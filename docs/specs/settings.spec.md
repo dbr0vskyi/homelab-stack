@@ -1,0 +1,56 @@
+# Settings
+
+## Purpose
+
+The settings are the values `homespeaker` needs from its environment: provider keys, the tracing account and how it logs. They are read once at start from environment variables and the `.env` file, checked, and never shown with their secret values.
+
+## Behaviours
+
+### CFG-B1 Settings come from the environment, then from `.env`
+
+WHEN `homespeaker` reads its settings THE settings SHALL take each value from the environment variable of that name, else from the `.env` file in the working directory, else from its default.
+
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` in the environment and `SPEAKER_LOG_LEVEL=WARNING` in `.env` WHEN the settings are read THEN the log level is `DEBUG`
+- GIVEN `SPEAKER_LOG_LEVEL=WARNING` in `.env` only WHEN the settings are read THEN the log level is `WARNING`
+- GIVEN neither WHEN the settings are read THEN the log level is `INFO`
+
+### CFG-B2 The settings and their defaults
+
+WHEN a setting is not given THE settings SHALL use its default: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` not set, `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_TIMEZONE` `Europe/Warsaw`.
+
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com` and `ANTHROPIC_API_KEY` is not set
+
+### CFG-B3 Unknown variables are ignored
+
+WHEN the environment or `.env` holds a variable that is not a setting THE settings SHALL ignore it.
+
+- GIVEN `POSTGRES_PASSWORD` in `.env` WHEN the settings are read THEN reading succeeds and no setting holds that value
+
+### CFG-B4 An invalid value stops the program and names the variable
+
+WHEN a setting holds a value that is not valid for it THE `homespeaker config` command SHALL exit with code 2 and print the name of each invalid variable.
+
+- GIVEN `SPEAKER_LOG_LEVEL=LOUD` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_LOG_LEVEL`
+- GIVEN `SPEAKER_TIMEZONE=Mars/Olympus` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_TIMEZONE`
+
+### CFG-B5 A secret's value is never printed
+
+WHEN any setting holding a key or secret is printed, logged or shown in an error THE settings SHALL show `**********` in place of its value.
+
+- GIVEN `ANTHROPIC_API_KEY` set WHEN the settings object is printed THEN the output holds `**********` and not the key
+- GIVEN `LANGFUSE_SECRET_KEY` set and `SPEAKER_LOG_LEVEL` invalid WHEN `homespeaker config` runs THEN the output does not hold the secret key
+
+### CFG-B6 The config command shows every setting
+
+WHEN `homespeaker config` runs with valid settings THE command SHALL print one line per setting with its variable name and its value, a secret shown as `**********` when set and as `not set` when not, and exit 0.
+
+- GIVEN `ANTHROPIC_API_KEY` set and `LANGFUSE_SECRET_KEY` not set WHEN `homespeaker config` runs THEN the lines read `ANTHROPIC_API_KEY=**********` and `LANGFUSE_SECRET_KEY=not set`
+
+## Acceptance criteria
+
+- CFG-AC1 (CFG-B1): A value in the environment wins over the same variable in `.env`, and a value in `.env` wins over the default
+- CFG-AC2 (CFG-B2): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2
+- CFG-AC3 (CFG-B3): Reading the settings from a `.env` that holds variables of the Compose stack succeeds
+- CFG-AC4 (CFG-B4): `homespeaker config` exits 2 and names the variable for an invalid log level and for an unknown time zone
+- CFG-AC5 (CFG-B5): Neither the printed settings object nor the output of a failed `homespeaker config` contains a secret's value
+- CFG-AC6 (CFG-B6): `homespeaker config` exits 0 and prints `**********` for a set secret and `not set` for a missing one
