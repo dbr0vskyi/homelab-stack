@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- n8n, Ollama, their workflows, scripts, timeout patch, investigation reports and slash commands (ADR `remove-n8n-and-ollama-from-the-stack`)
+- Tailscale serve configuration and Funnel commands
+- `scripts/diagnose-universal.sh` and the broken `scripts/test-thermal-monitoring.sh`
+
+### Added
+
+- `homespeaker` Python project: uv, Python 3.14, ruff, mypy strict, pytest with network blocked
+- `homespeaker config` command and settings with masked secrets
+- `make check`, pre-commit hooks with gitleaks, and CI with a full-history secret scan
+- Behaviour specs in `docs/specs/` and decision records in `docs/adr/`
+
+### Changed
+
+- Alerts from the thermal exporter and the Wi-Fi monitor go to `ALERT_WEBHOOK_URL`
+- Postgres defaults to database and user `homelab` (an existing `.env` keeps its values)
+
 ### Changed
 
 - **Docker Compose**: Removed deprecated `version: '3.8'` specification for Docker Compose v2 compatibility

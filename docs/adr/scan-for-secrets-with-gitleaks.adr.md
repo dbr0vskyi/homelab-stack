@@ -6,7 +6,7 @@ The repository is public and will soon sit next to real API keys on the Pi. A le
 
 ## Current state
 
-`.gitignore` ignores `.env`, keys and certificates. Nothing scans commits.
+`.gitignore` ignores `.env`, keys and certificates. Nothing scans commits. A full-history scan with gitleaks 8.30.1 on 2026-12-19 found no leaks in the 117 existing commits.
 
 ## Forces
 
@@ -20,8 +20,8 @@ The repository is public and will soon sit next to real API keys on the Pi. A le
 
 ### gitleaks in pre-commit and in CI
 
-How it works: the gitleaks pre-commit hook scans staged changes; a CI job scans the full history with the official action, free for personal accounts.
-For: F1 and F2 both; open source (C2); pre-commit builds gitleaks itself, so nothing else to install (F3).
+How it works: the gitleaks pre-commit hook scans staged changes; a CI job downloads a pinned gitleaks release, checks its SHA-256, and scans every commit.
+For: F1 and F2 both; open source (C2); pre-commit builds gitleaks itself, so nothing else to install (F3). The official `gitleaks-action` was not used: on a pull request it scans only the pull request's commits, and it needs a licence once the repository moves to an organization.
 
 ### GitHub secret scanning and push protection only
 
@@ -51,8 +51,8 @@ A false positive needs an entry in `.gitleaks.toml` or a `gitleaks:allow` commen
 
 ## Assumptions
 
-- A1: the account stays personal, so the action needs no licence. Check: the action's README. If wrong: run the gitleaks binary in CI instead.
+- A1: the gitleaks release checksums on GitHub are trustworthy. Check: compare with the release's signature. If wrong: a tampered binary runs in CI with a read-only token.
 
 ## Revisit when
 
-The repository moves to a GitHub organization.
+The gitleaks version moves.
