@@ -1,0 +1,68 @@
+# Development checks
+
+## Purpose
+
+The development checks decide whether a change may be merged. One command runs them on a developer's machine, the same checks run in CI on every pull request, and a secret scan stops a password, key or token from reaching the public repository.
+
+## Depends on
+
+- Outside: uv, which installs the Python tools at the versions in `uv.lock`
+- Outside: gitleaks, the secret scanner
+- Outside: pre-commit, which runs hooks before each commit
+- Outside: GitHub Actions
+
+## Behaviours
+
+### DEV-B1 One command runs every check
+
+WHEN a developer runs `make check` THE checks SHALL run the linter, the format check, the type check, the shell syntax check and the tests, and exit with a non-zero code when any of them fails.
+
+- GIVEN a Python file with an unused import WHEN `make check` runs THEN it exits non-zero
+- GIVEN a clean tree WHEN `make check` runs THEN it exits 0
+
+### DEV-B2 The type check is strict
+
+WHEN the type check runs THE checks SHALL fail on any function in `src/` or `tests/` that has a parameter or return value without a type annotation.
+
+- GIVEN a function in `src/` with an unannotated parameter WHEN the type check runs THEN it fails
+
+### DEV-B3 Shell scripts must parse
+
+WHEN the shell syntax check runs THE checks SHALL fail when any `.sh` file under `scripts/` or `config/` does not parse in bash.
+
+- GIVEN a script with an unclosed `if` WHEN the shell syntax check runs THEN it fails and names the file
+
+### DEV-B4 A commit with a secret is refused
+
+WHEN a developer commits staged changes that contain a secret and the pre-commit hooks are installed THE pre-commit hook SHALL refuse the commit.
+
+- GIVEN a staged file holding a string in the shape of an API key WHEN `git commit` runs THEN the commit is refused and the secret's value is redacted in the output
+- GIVEN a staged `.env.example` holding only placeholders WHEN `git commit` runs THEN the commit is made
+
+### DEV-B5 CI runs the same checks
+
+WHEN a pull request is opened or updated, or a commit is pushed to `main`, THE CI SHALL run every check of `make check` and fail the run when any of them fails.
+
+- GIVEN a pull request whose tests fail WHEN CI runs THEN the run fails
+
+### DEV-B6 CI scans the whole history for secrets
+
+WHEN CI runs THE CI SHALL scan every commit of the branch for secrets and fail the run when one is found.
+
+- GIVEN a branch where an earlier commit added an API key and a later one removed it WHEN CI runs THEN the run fails
+
+### DEV-B7 Tests make no network call
+
+WHEN the tests run THE checks SHALL fail any test that opens a network connection.
+
+- GIVEN a test that opens a socket to a remote host WHEN the tests run THEN that test fails
+
+## Acceptance criteria
+
+- DEV-AC1 (DEV-B1): `make check` exits 0 on the branch, and exits non-zero after an unused import is added to a file in `src/`
+- DEV-AC2 (DEV-B2): The type checker's configuration requires annotations on every function in `src/` and `tests/`
+- DEV-AC3 (DEV-B3): The shell syntax check reports and fails on a `.sh` file with a syntax error
+- DEV-AC4 (DEV-B4): The pre-commit configuration runs gitleaks on staged changes with redacted output
+- DEV-AC5 (DEV-B5): The CI workflow runs on pull requests and on pushes to `main`, and runs `make check`
+- DEV-AC6 (DEV-B6): The CI workflow checks out the full history and runs gitleaks over it
+- DEV-AC7 (DEV-B7): A test that opens a socket fails with a blocked-network error
