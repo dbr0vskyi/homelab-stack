@@ -1,0 +1,67 @@
+[project]
+name = "homespeaker"
+version = "0.1.0"
+description = "Home voice assistant: voice gateway and agents for a Raspberry Pi"
+license = "MIT"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "pydantic-settings>=2.16.4",
+]
+
+[project.scripts]
+homespeaker = "homespeaker.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.17,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-socket>=0.8.1",
+    "pyyaml>=6.0.5",
+    "ruff>=0.17.8",
+    "types-pyyaml>=6.0.12.20261217",
+]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "tests"]
+# The thermal exporter is an older, separately built container: not linted yet.
+extend-exclude = ["config/thermal-exporter"]
+# Apply the exclude even when a tool (pre-commit) passes file names directly.
+force-exclude = true
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I isort, B bugbear, UP pyupgrade,
+# SIM simplify, RUF ruff-specific, S bandit (security), PT pytest style,
+# N naming, C4 comprehensions, PTH pathlib, ANN annotations.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "S", "PT", "N", "C4", "PTH", "ANN"]
+
+[tool.ruff.lint.per-file-ignores]
+# In tests: assert is how pytest checks (S101), fake secrets are the point
+# (S105, S106), and subprocess runs fixed commands (S603, S607).
+"tests/**" = ["S101", "S105", "S106", "S603", "S607"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# --disable-socket: a test that opens a network connection fails (DEV-B7).
+# --strict-markers: a typo in a marker name is an error, not a silent no-op.
+addopts = ["--disable-socket", "--strict-markers", "-ra"]
+xfail_strict = true

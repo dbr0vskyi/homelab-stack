@@ -1,0 +1,38 @@
+# Hooks that run before each commit. Install once with:
+#   uv run pre-commit install
+# Run on every file with:
+#   uv run pre-commit run --all-files
+repos:
+  # DEV-B4: refuse a commit whose staged changes hold a secret.
+  # The hook runs `gitleaks git --pre-commit --redact --staged`; pre-commit
+  # builds gitleaks itself, so nothing else needs installing.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  # Ruff from the project's own environment, so the hook and `make check`
+  # always use the same version (the one in uv.lock).
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]

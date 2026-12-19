@@ -1,0 +1,83 @@
+"""Settings read from the environment and the `.env` file (settings.spec.md).
+
+pydantic-settings does the work: each field below is one setting, its type
+is checked when the settings are read, and `SecretStr` fields never show
+their value when printed or logged (CFG-B5).
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import AfterValidator, Field, HttpUrl, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class LogLevel(StrEnum):
+    """The log levels of Python's `logging` module."""
+
+    DEBUG = "DEBUG"
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+    CRITICAL = "CRITICAL"
+
+
+def _known_time_zone(name: str) -> str:
+    """Accept only names in the IANA time zone database, such as Europe/Warsaw."""
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError) as error:
+        msg = f"unknown time zone {name!r}"
+        raise ValueError(msg) from error
+    return name
+
+
+TimeZoneName = Annotated[str, AfterValidator(_known_time_zone)]
+
+
+class Settings(BaseSettings):
+    """Every setting of homespeaker, with its environment variable and default (CFG-B2)."""
+
+    model_config = SettingsConfigDict(
+        # CFG-B1: environment first, then .env in the working directory, then defaults.
+        env_file=".env",
+        env_file_encoding="utf-8",
+        # CFG-B3: the shared .env also holds the Compose stack's variables.
+        extra="ignore",
+        # Treat `ANTHROPIC_API_KEY=` (empty) as not set, as .env.example has it.
+        env_ignore_empty=True,
+        # Settings do not change while the program runs.
+        frozen=True,
+    )
+
+    anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
+    langfuse_public_key: SecretStr | None = Field(default=None, alias="LANGFUSE_PUBLIC_KEY")
+    langfuse_secret_key: SecretStr | None = Field(default=None, alias="LANGFUSE_SECRET_KEY")
+    langfuse_host: HttpUrl = Field(
+        default=HttpUrl("https://cloud.langfuse.com"), alias="LANGFUSE_HOST"
+    )
+    log_level: LogLevel = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
+    timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
+
+
+MASK = "**********"
+NOT_SET = "not set"
+
+
+def describe(settings: Settings) -> list[str]:
+    """One `NAME=value` line per setting, secrets masked (CFG-B6)."""
+    lines: list[str] = []
+    for name, field in Settings.model_fields.items():
+        variable = field.alias or name.upper()
+        value = getattr(settings, name)
+        if value is None:
+            shown = NOT_SET
+        elif isinstance(value, SecretStr):
+            shown = MASK
+        else:
+            shown = str(value).rstrip("/") if isinstance(value, HttpUrl) else str(value)
+        lines.append(f"{variable}={shown}")
+    return lines
