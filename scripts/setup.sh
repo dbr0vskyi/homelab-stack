@@ -16,8 +16,6 @@ source "${LIB_DIR}/environment.sh"
 source "${LIB_DIR}/ssl.sh"
 source "${LIB_DIR}/tailscale.sh"
 source "${LIB_DIR}/services.sh"
-source "${LIB_DIR}/ollama.sh"
-source "${LIB_DIR}/workflows.sh"
 source "${LIB_DIR}/display.sh"
 
 # Main setup workflow
@@ -26,27 +24,16 @@ main() {
     echo "🏠 Homelab Stack Setup"
     echo "======================"
     echo
-    
+
     check_prerequisites
     setup_environment
-    setup_ssl_certificates
-    
+
     # Enable monitoring by default
     export ENABLE_MONITORING=true
-    
+
     init_volumes
     start_services true  # Force recreate containers in setup
-    setup_ollama_models
-    import_initial_workflows
-    
-    # Setup Tailscale funnel for n8n webhooks if Tailscale is available
-    if is_tailscale_installed && is_tailscale_connected; then
-        setup_tailscale_funnel
-    else
-        log_warning "Tailscale not available - n8n will only be accessible locally"
-        log_info "To enable external webhook access, install and connect Tailscale, then run: ./scripts/setup.sh funnel"
-    fi
-    
+
     show_info
 }
 
@@ -72,20 +59,8 @@ case "${1:-}" in
         start_services true  # Force recreate when called directly
         exit 0
         ;;
-    "models")
-        setup_ollama_models
-        exit 0
-        ;;
-    "funnel")
-        setup_tailscale_funnel
-        exit 0
-        ;;
-    "funnel-stop")
-        stop_tailscale_funnel
-        exit 0
-        ;;
-    "funnel-status")
-        show_tailscale_funnel_status
+    "tailscale")
+        interactive_tailscale_setup
         exit 0
         ;;
     "monitoring")
@@ -106,13 +81,10 @@ case "${1:-}" in
         echo "Commands:"
         echo "  prereq       - Check prerequisites only"
         echo "  env          - Setup environment configuration only"
-        echo "  ssl          - Setup SSL certificates only"
+        echo "  ssl          - Create TLS certificates (Tailscale or self-signed)"
         echo "  volumes      - Initialize Docker volumes only"
         echo "  services     - Start Docker services only (recreates containers)"
-        echo "  models       - Download Ollama models only"
-        echo "  funnel       - Setup Tailscale funnel for n8n webhooks"
-        echo "  funnel-stop  - Stop Tailscale funnel"
-        echo "  funnel-status- Show Tailscale funnel status"
+        echo "  tailscale    - Check Tailscale and MagicDNS for certificates"
         echo "  monitoring   - Setup monitoring stack only (Prometheus + Grafana)"
         echo "  info         - Show setup information"
         echo "  help         - Show this help message"

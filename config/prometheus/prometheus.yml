@@ -9,11 +9,8 @@ global:
 rule_files:
   - "rules/*.yml"
 
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets: ["n8n:5678"]
-      path_prefix: "/webhook/prometheus-alert"
+# No Alertmanager yet: alerts from rules/ show in the Prometheus UI.
+# The home Telegram bot of a later milestone becomes the receiver.
 
 scrape_configs:
   - job_name: "prometheus"
@@ -29,8 +26,3 @@ scrape_configs:
     static_configs:
       - targets: ["thermal-exporter:9200"]
     scrape_interval: 15s
-
-  - job_name: "n8n"
-    static_configs:
-      - targets: ["n8n:5678"]
-    scrape_interval: 60s

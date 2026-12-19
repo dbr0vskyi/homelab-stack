@@ -41,9 +41,6 @@ echo "ENABLE_MONITORING=true" >> .env
 
 # Check status
 ./scripts/manage.sh monitoring-status
-
-# Test thermal sensors
-./scripts/manage.sh thermal-test
 ```
 
 ## Key Metrics
@@ -60,13 +57,11 @@ echo "ENABLE_MONITORING=true" >> .env
 - **Throttling**: Any throttling detected
 - **Under-voltage**: Power supply issues
 
-## N8N Integration
+## Alert webhook
 
-Add webhook endpoint in N8N workflows:
+Set `ALERT_WEBHOOK_URL` in `.env` to receive thermal alerts as a JSON POST. Empty disables them.
 
-- URL: `http://n8n:5678/webhook/thermal-alert`
-- Method: POST
-- Payload: `{"alert_type": "warning", "temperature": 78, "message": "High temp"}`
+- Payload: `{"alert_type": "warning", "temperature": 78, "message": "High temp", "timestamp": "...", "hostname": "..."}`
 
 ## Troubleshooting
 

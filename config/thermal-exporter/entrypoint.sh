@@ -22,7 +22,7 @@ export COLLECT_INTERVAL="${COLLECT_INTERVAL:-30}"
 echo "Configuration:"
 echo "  Metrics Port: $METRICS_PORT"
 echo "  Collection Interval: ${COLLECT_INTERVAL}s"
-echo "  N8N Webhook: ${N8N_WEBHOOK_URL:-disabled}"
+echo "  Alert webhook: ${ALERT_WEBHOOK_URL:-disabled}"
 
 # Start the thermal exporter
 exec python3 thermal_exporter.py
