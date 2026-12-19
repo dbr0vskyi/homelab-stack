@@ -31,6 +31,7 @@ WHEN the environment or `.env` holds a variable that is not a setting THE settin
 WHEN a setting holds a value that is not valid for it THE `homespeaker config` command SHALL exit with code 2 and print the name of each invalid variable.
 
 - GIVEN `SPEAKER_LOG_LEVEL=LOUD` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_LOG_LEVEL`
+- GIVEN `SPEAKER_LOG_LEVEL=debug` WHEN `homespeaker config` runs THEN it exits 0 and the log level is `DEBUG`
 - GIVEN `SPEAKER_TIMEZONE=Mars/Olympus` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_TIMEZONE`
 
 ### CFG-B5 A secret's value is never printed
