@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 setup_environment() {
     log_info "Setting up environment configuration..."
-    
+
     if [[ ! -f "$ENV_FILE" ]]; then
         create_env_file
         generate_secure_credentials
@@ -14,7 +14,7 @@ setup_environment() {
         log_warning "Environment file already exists, skipping creation"
         return
     fi
-    
+
     show_env_setup_instructions
 }
 
@@ -29,17 +29,13 @@ create_env_file() {
 }
 
 generate_secure_credentials() {
-    log_info "Generating secure passwords and encryption keys..."
-    
+    log_info "Generating secure passwords..."
+
     local postgres_password=$(generate_password 25)
-    local n8n_password=$(generate_password 25)
-    local n8n_encryption_key=$(generate_encryption_key 32)
-    
+
     if command_exists sed; then
         update_env_value "POSTGRES_PASSWORD" "$postgres_password"
-        update_env_value "N8N_PASSWORD" "$n8n_password"
-        update_env_value "N8N_ENCRYPTION_KEY" "$n8n_encryption_key"
-        log_success "Generated secure passwords and keys"
+        log_success "Generated secure passwords"
     else
         log_warning "Could not automatically generate passwords. Please update .env manually."
     fi
@@ -47,9 +43,8 @@ generate_secure_credentials() {
 
 show_env_setup_instructions() {
     log_info "Please edit $ENV_FILE and add your API tokens:"
-    echo "  - TELEGRAM_BOT_TOKEN"
-    echo "  - NOTION_API_TOKEN"
-    echo "  - GMAIL credentials (optional)"
-    echo "  - OPENAI_API_KEY (optional)"
+    echo "  - ANTHROPIC_API_KEY (voice assistant)"
+    echo "  - LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY (tracing)"
     echo "  - TAILSCALE_AUTH_KEY (optional)"
+    echo "  - ALERT_WEBHOOK_URL (optional)"
 }

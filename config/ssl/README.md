@@ -48,8 +48,8 @@ docker compose up -d
 3. **Update environment** (if needed):
 
    ```bash
-   # Update N8N_HOST in .env to match your certificate
-   N8N_HOST=yourdomain.com
+   # Update HOMELAB_HOST in .env to match your certificate
+   HOMELAB_HOST=yourdomain.com
    ```
 
 4. **Restart services**:
