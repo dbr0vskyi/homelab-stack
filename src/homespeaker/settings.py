@@ -11,7 +11,7 @@ from enum import StrEnum
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, Field, HttpUrl, SecretStr
+from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -38,6 +38,14 @@ def _known_time_zone(name: str) -> str:
 TimeZoneName = Annotated[str, AfterValidator(_known_time_zone)]
 
 
+def _upper(value: object) -> object:
+    """Let `debug` mean `DEBUG`, as Python's logging module does."""
+    return value.upper() if isinstance(value, str) else value
+
+
+LogLevelName = Annotated[LogLevel, BeforeValidator(_upper)]
+
+
 class Settings(BaseSettings):
     """Every setting of homespeaker, with its environment variable and default (CFG-B2)."""
 
@@ -59,7 +67,7 @@ class Settings(BaseSettings):
     langfuse_host: HttpUrl = Field(
         default=HttpUrl("https://cloud.langfuse.com"), alias="LANGFUSE_HOST"
     )
-    log_level: LogLevel = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
+    log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
 
 

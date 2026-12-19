@@ -29,6 +29,12 @@ def test_env_file_wins_over_default(clean_env: Path) -> None:
     assert Settings().log_level is LogLevel.WARNING
 
 
+# CFG-AC4 boundary: case does not make a log level invalid
+def test_log_level_ignores_case(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "debug")
+    assert Settings().log_level is LogLevel.DEBUG
+
+
 # CFG-AC2
 @pytest.mark.usefixtures("clean_env")
 def test_defaults() -> None:
