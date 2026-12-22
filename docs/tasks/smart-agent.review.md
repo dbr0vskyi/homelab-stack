@@ -1,0 +1,29 @@
+# Review: smart-agent
+
+## Findings
+
+1. `src/homespeaker/telegram/watch.py:173` blocking: wrong result. The spending alert still adds up only input and output tokens; the new `costs.entries_cost` is never called. `input_tokens` now includes the cached ones, so a cache read of the brain's model is counted at 2.00 dollars a million instead of 0.10, a 5-minute cache write at 2.00 instead of 2.50, and every web search as nothing. Alerts therefore come too early or too late. This breaks TGB-B20 as used by TGB-B10, TGB-AC24 (which also has no test) and criterion 15, "so that the spending alerts count what is really charged". `docs/setup-guide.md:177` says the alerts do not count these, against the specs of the same change
+2. `src/homespeaker/brain/limits.py:354` not blocking: a closing request adds a user text message even when the reply before it left a web search or page read without its result (a paused reply, or a web call beside a call to our own tool). Whether the real API accepts that body was not tried (the research note's F19 says so for the second case). If it refuses it, the run fails with an error where it should have closed. The fake API accepts any body, so `tests/test_brain_limits.py:492` cannot show this
+3. `src/homespeaker/brain/limits.py:84` not blocking: criterion 8 says a run that reaches a limit ends with a reply that says it could not finish. After a closing request the reply is the model's own words; it is only asked to "say what could not be checked", and no code makes the reply say so. A reached search or page limit tells the person nothing by itself. `brain-limits.spec.md` allows this, but the criterion ranks above it
+4. `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md:101` not blocking: the record says a read PDF is not cut to the page limit, so 1.06 and 0.34 dollars are not the largest cost the limits allow, and the larger figure is not worked out (criterion 15). By the record's own 125,000 tokens for a 500 kB PDF, two of them in a voice question add about 0.62 dollars. `BLIM-AC9` states the bound without this exception
+5. `src/homespeaker/brain/assistant.py:298` not blocking: a run that fails, is cancelled or is stopped after `set_reminder` or `cancel_reminder` ran keeps that effect, while the memory keeps only "not finished" and the reply asks to try again. The person can end up with the same reminder twice, or believe a cancelled one still exists
+6. `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md:21` not blocking: the source of constraint C4 is "a direction of the agents that operate this run", which tells a later reader of the repository nothing
+
+## Examined
+
+
+1. `src/homespeaker/brain/assistant.py:268` a text run's memory is the thread of a hash of its conversation, in SQLite, and reminder tools are bound to that conversation (`tests/test_brain_agent.py:69`, `tests/test_brain_service.py:412`)
+2. `src/homespeaker/brain/assistant.py:323` the researcher sub-agent holds the web tools and is given only its task; time and tram tools are shared; the instructions ask for links (`tests/test_brain_agent.py:190`)
+3. `src/homespeaker/brain/reminders.py:74` a reminder is marked sent only after the outbox holds it and is deleted after the memory does; due ones are read again after a restart (`tests/test_reminders.py:142`, `tests/test_reminders.py:224`, `tests/test_reminders.py:252`)
+4. `src/homespeaker/brain/service.py:262` a pending run leaves its text, or the notice that it was not finished, in the outbox for the chat or the owner (`tests/test_brain_service.py:447`, `tests/test_brain_service.py:556`)
+5. `src/homespeaker/brain/service.py:145` with no account set a voice question is given up when its wait ends and is never `pending` (`tests/test_brain_service.py:477`)
+6. `src/homespeaker/brain/server.py:62` a closed connection cancels the handler, which gives the run up (`tests/test_brain_service.py:522`)
+7. `src/homespeaker/brain/assistant.py:363` the voice agent has the time, tram, search and page tools and no checkpointer; one voice run at a time and the two-part split are in `service.py` (`tests/test_brain_agent.py:174`, `tests/test_brain_service.py:182`, `tests/test_brain_service.py:241`)
+8. `src/homespeaker/brain/limits.py:325` the closing condition and the request, search, task and time bounds, lower for voice; see findings 2 and 3 (`tests/test_brain_limits.py:83`, `tests/test_brain_limits.py:137`, `tests/test_brain_limits.py:196`, `tests/test_brain_service.py:339`)
+9. `src/homespeaker/brain/client.py:70` connection and parsing errors become a reply, and a failed run's reply holds a stage and a type name only (`tests/test_brain_client.py:90`, `tests/test_brain_service.py:645`)
+10. `src/homespeaker/agent_evaluation.py:34` the price of `claude-sonnet-5-6` is held and it is the default of `SPEAKER_BRAIN_MODEL` (`tests/test_costs.py:97`); for what the alert adds up see finding 1
+11. `src/homespeaker/brain/service.py:289` every run's end sends one trace with its model and tool calls; LangSmith switches are set to false and the conversation is hashed (`tests/test_brain_records.py:320`, `tests/test_brain_records.py:434`, `tests/test_brain_records.py:470`)
+12. `docker-compose.yml:372` the service has its profile, a measured limit, no port, a health check and three secrets; the scripts start it with `ENABLE_BRAIN` (`tests/test_brain_compose.py:53`, `tests/test_brain_compose.py:116`)
+13. `tests/test_brain_client.py:192` a process of its own imports the other programs and checks that no agent library is loaded
+14. `src/homespeaker/cli.py:188` `think` asks over the socket, prints the answer and exits 1 on a failure (`tests/test_brain_client.py:107`)
+15. `src/homespeaker/telegram/watch.py:173` the record holds cache and search counts (`tests/test_brain_records.py:233`) and the decision record works out 1.06 and 0.34 dollars, but the alert does not count these numbers; see findings 1 and 4
