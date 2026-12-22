@@ -1,7 +1,7 @@
 ---
 task: m2-tram-departures
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/tram-departures.spec.md, docs/specs/settings.spec.md, docs/specs/dev-checks.spec.md]
 ---
 
@@ -102,13 +102,13 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R8 | `tests/test_settings.py` | CFG-AC2, AC 8 | Add tests, each marked `# CFG-AC2, AC 8`, using `clean_env`: with nothing set, `data_dir` is `.local/share/homespeaker` under the test's `HOME`, with `~` expanded; `SPEAKER_DATA_DIR=~/x` is expanded; a relative value stays relative; an empty value gives the default; `describe` prints the line `SPEAKER_DATA_DIR=<expanded path>`. The existing line-count test of `describe` still holds with the new field | |
-| 1.2 | code | R8 | `src/homespeaker/settings.py` | | Add `data_dir: Path` with alias `SPEAKER_DATA_DIR`, default `Path("~/.local/share/homespeaker")`, `validate_default=True` and `AfterValidator(Path.expanduser)` | |
-| 1.3 | chore | R8 | `.env.example` | | In the homespeaker section add a comment naming the folder's purpose and its default, then an empty `SPEAKER_DATA_DIR=` line | |
-| 1.4 | test | R11 | `tests/test_dev_checks.py` | AC 11, DEV-AC7 | Add a test marked `# AC 11`: calling `urllib.request.urlopen` with no fake feed raises `AssertionError` | |
-| 1.5 | chore | R11 | `tests/conftest.py` | | Add an autouse fixture that replaces `urllib.request.urlopen` with a function raising `AssertionError`; make `clean_env` also point `HOME` at a folder under `tmp_path` | |
-| 1.6 | chore | R6, R7 | `pyproject.toml` | | Add the dependency `gtfs-realtime-bindings>=2.0.0` and a `[[tool.mypy.overrides]]` for `google.*` with `ignore_missing_imports = true` | |
-| 1.7 | chore | R6, R7 | `uv.lock` | | Lock the new dependency: `uv run` rewrites the file; commit the result | |
+| 1.1 | test | R8 | `tests/test_settings.py` | CFG-AC2, AC 8 | Add tests, each marked `# CFG-AC2, AC 8`, using `clean_env`: with nothing set, `data_dir` is `.local/share/homespeaker` under the test's `HOME`, with `~` expanded; `SPEAKER_DATA_DIR=~/x` is expanded; a relative value stays relative; an empty value gives the default; `describe` prints the line `SPEAKER_DATA_DIR=<expanded path>`. The existing line-count test of `describe` still holds with the new field | ✓ 2026-12-22 |
+| 1.2 | code | R8 | `src/homespeaker/settings.py` | | Add `data_dir: Path` with alias `SPEAKER_DATA_DIR`, default `Path("~/.local/share/homespeaker")`, `validate_default=True` and `AfterValidator(Path.expanduser)` | ✓ 2026-12-22 |
+| 1.3 | chore | R8 | `.env.example` | | In the homespeaker section add a comment naming the folder's purpose and its default, then an empty `SPEAKER_DATA_DIR=` line | ✓ 2026-12-22 |
+| 1.4 | test | R11 | `tests/test_dev_checks.py` | AC 11, DEV-AC7 | Add a test marked `# AC 11`: calling `urllib.request.urlopen` with no fake feed raises `AssertionError` | ✓ 2026-12-22 |
+| 1.5 | chore | R11 | `tests/conftest.py` | | Add an autouse fixture that replaces `urllib.request.urlopen` with a function raising `AssertionError`; make `clean_env` also point `HOME` at a folder under `tmp_path` | ✓ 2026-12-22 |
+| 1.6 | chore | R6, R7 | `pyproject.toml` | | Add the dependency `gtfs-realtime-bindings>=2.0.0` and a `[[tool.mypy.overrides]]` for `google.*` with `ignore_missing_imports = true` | ✓ 2026-12-22 |
+| 1.7 | chore | R6, R7 | `uv.lock` | | Lock the new dependency: `uv run` rewrites the file; commit the result | ✓ 2026-12-22 |
 
 ### Phase 2: Timetable and stop names
 
