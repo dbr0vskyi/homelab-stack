@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `homespeaker gateway`: hears questions from the speaker, asks the agent and speaks the answer, with Whisper `base.en`, Silero VAD and Piper on the machine itself
+- `homespeaker say` speaks a text on the speaker, and `homespeaker voice-check` runs a WAV recording through the gateway's stages without a speaker
+- Compose service `gateway` in a profile of its own; `ENABLE_GATEWAY=true` makes the scripts start it. Its keys reach it as Compose secrets
+- Settings `SPEAKER_HOST`, `SPEAKER_API_KEY` and `SPEAKER_LANGUAGE`, and keys read from files in `/run/secrets`
 - `homespeaker` Python project: uv, Python 3.14, ruff, mypy strict, pytest with network blocked
 - `homespeaker config` command and settings with masked secrets
 - `make check`, pre-commit hooks with gitleaks, and CI with a full-history secret scan
@@ -27,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `homespeaker eval` command: runs the golden cases against the agent with a fixed time and fixed tram data, writes a report and compares it with an earlier one (`--compare`)
 - 20 golden cases for the agent (`evals/golden.yaml`)
 - Timetable download limits: with a cached copy a download that receives nothing for 5 seconds is given up, and after a failed download none is tried for 10 minutes
+- Firmware of the home speaker (ESPHome, `firmware/`): wake word on the device, voice turns with the gateway, LED ring, mute and volume buttons
+- `make firmware-check`, which CI runs beside `make check`
+- Speaker guide: flash backup, flashing over USB and over the air, logs and restore (`docs/speaker-guide.md`)
 
 ### Fixed
 

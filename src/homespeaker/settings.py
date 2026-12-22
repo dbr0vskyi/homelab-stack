@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, SecretStr
@@ -76,6 +76,17 @@ def _expand_user(path: Path) -> Path:
 UserPath = Annotated[Path, AfterValidator(_expand_user)]
 
 
+class _SecretFiles(SecretsSettingsSource):
+    """Secret files, of which an empty one counts as not set.
+
+    `env_ignore_empty` does not cover files, and Compose makes an empty file
+    for an empty variable.
+    """
+
+    def __call__(self) -> dict[str, Any]:
+        return {name: value for name, value in super().__call__().items() if value != ""}
+
+
 class Settings(BaseSettings):
     """Every setting of homespeaker, with its environment variable and default (CFG-B2)."""
 
@@ -105,7 +116,7 @@ class Settings(BaseSettings):
         sources = (init_settings, env_settings, dotenv_settings)
         if not SECRETS_DIR.is_dir():  # pydantic-settings would warn about it
             return sources
-        return (*sources, SecretsSettingsSource(settings_cls, secrets_dir=SECRETS_DIR))
+        return (*sources, _SecretFiles(settings_cls, secrets_dir=SECRETS_DIR))
 
     anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
     langfuse_public_key: SecretStr | None = Field(default=None, alias="LANGFUSE_PUBLIC_KEY")

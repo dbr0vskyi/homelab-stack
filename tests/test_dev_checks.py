@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
 import tomllib
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -111,7 +114,7 @@ def ci_workflow() -> dict[Any, Any]:
     return data
 
 
-# DEV-AC5
+# DEV-AC5, AC 10
 def test_ci_runs_make_check_on_pull_requests_and_main() -> None:
     workflow = ci_workflow()
     triggers = workflow[True]  # YAML 1.1 reads the key `on` as True
@@ -119,6 +122,7 @@ def test_ci_runs_make_check_on_pull_requests_and_main() -> None:
     assert triggers["push"]["branches"] == ["main"]
     steps = [step.get("run", "") for job in workflow["jobs"].values() for step in job["steps"]]
     assert any("make check" in run for run in steps)
+    assert any("make firmware-check" in run for run in steps)
 
 
 # DEV-AC6
@@ -134,6 +138,99 @@ def test_ci_scans_full_history_with_gitleaks() -> None:
 def test_network_is_blocked_in_tests() -> None:
     with pytest.raises(SocketBlockedError):
         socket.create_connection(("example.com", 80), timeout=1)
+
+
+@dataclass
+class FirmwareCheck:
+    """What one run of the firmware check did with a stand-in `uv`."""
+
+    exit_code: int
+    firmware: Path  # the firmware folder of the copied repository
+    arguments: list[str]  # what `uv` was called with
+    checked: Path  # a snapshot of the folder that held the checked configuration
+
+
+def run_firmware_check(tmp_path: Path, uv_exit_code: int = 0) -> FirmwareCheck:
+    """Run a copy of the firmware check in `tmp_path`, never the real ESPHome.
+
+    The copy holds a developer's own `secrets.yaml`. A stand-in `uv`, first on
+    `PATH`, records its arguments and the files it was given.
+    """
+    repo = tmp_path / "repo"
+    firmware = repo / "firmware"
+    shutil.copytree(
+        REPO_ROOT / "firmware", firmware, ignore=shutil.ignore_patterns(".venv", ".esphome")
+    )
+    (firmware / "secrets.yaml").write_text('wifi_ssid: "developers_own"\n', encoding="utf-8")
+    (repo / "scripts").mkdir()
+    shutil.copy(REPO_ROOT / "scripts" / "firmware-check.sh", repo / "scripts")
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stand_in = bin_dir / "uv"
+    stand_in.write_text(
+        "#!/usr/bin/env bash\n"
+        'printf \'%s\\n\' "$@" > "$RECORD/arguments"\n'
+        'cp -R "$(dirname "${@: -1}")" "$RECORD/checked"\n'
+        f"exit {uv_exit_code}\n",
+        encoding="utf-8",
+    )
+    stand_in.chmod(0o755)
+    record = tmp_path / "record"
+    record.mkdir()
+
+    result = subprocess.run(
+        ["bash", str(repo / "scripts" / "firmware-check.sh")],
+        cwd=tmp_path,
+        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "RECORD": str(record)},
+        check=False,
+    )
+    return FirmwareCheck(
+        exit_code=result.returncode,
+        firmware=firmware.resolve(),
+        arguments=(record / "arguments").read_text(encoding="utf-8").splitlines(),
+        checked=record / "checked",
+    )
+
+
+# DEV-AC10, AC 10
+@pytest.mark.parametrize("uv_exit_code", [0, 2])
+def test_firmware_check_validates_with_the_example_secrets(
+    tmp_path: Path, uv_exit_code: int
+) -> None:
+    run = run_firmware_check(tmp_path, uv_exit_code)
+
+    assert run.exit_code == uv_exit_code
+    assert run.arguments[:-1] == [
+        "run",
+        "--project",
+        str(run.firmware),
+        "--locked",
+        "esphome",
+        "config",  # validates only, never `compile`
+    ]
+    checked_config = Path(run.arguments[-1])
+    assert checked_config.name == "speaker.yaml"
+    assert not checked_config.parent.exists()  # the temporary folder is removed
+    for checked, source in [
+        ("speaker.yaml", "speaker.yaml"),
+        ("secrets.yaml", "secrets.example.yaml"),
+    ]:
+        assert (run.checked / checked).read_bytes() == (run.firmware / source).read_bytes()
+    own = (run.firmware / "secrets.yaml").read_text(encoding="utf-8")
+    assert own == 'wifi_ssid: "developers_own"\n'
+
+
+# DEV-AC10, AC 10
+def test_make_firmware_check_is_apart_from_make_check() -> None:
+    def commands(target: str) -> str:
+        """What `make <target>` would run; `-n` runs nothing."""
+        return subprocess.run(
+            ["make", "-n", target], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+        ).stdout
+
+    assert "scripts/firmware-check.sh" in commands("firmware-check")
+    assert "firmware-check" not in commands("check")
 
 
 # DEV-B7, AC 11: a fetch for which a test gave no fake feed fails

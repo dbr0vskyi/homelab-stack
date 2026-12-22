@@ -11,6 +11,7 @@ The voice gateway and the speaker's firmware are built at the same time and meet
 | ESPHome 2026.12.2, voice assistant | code | wheel `esphome==2026.12.2`, `esphome/components/voice_assistant/voice_assistant.cpp` (VA below) |
 | ESPHome 2026.12.2, native API and microphone | code | same wheel, `esphome/components/api/api_connection.cpp`, `esphome/components/microphone/` |
 | aioesphomeapi 46.34.0 | code | wheel `aioesphomeapi==46.34.0`, `aioesphomeapi/client.py` |
+| ESPHome 2026.12.2, voice assistant at its tag | code | https://raw.githubusercontent.com/esphome/esphome/2026.12.2/esphome/components/voice_assistant/voice_assistant.cpp (VA) and `__init__.py` beside it |
 
 The code was read on 2026-12-22. Nothing was tried on a board.
 
@@ -52,12 +53,22 @@ VA `client_subscription` refuses a second client with a log line on the device o
 
 The `wake_word` field of `voice_assistant.start` reaches `handle_start` as `wake_word_phrase`.
 
+### F10 After `TTS_STREAM_START`, a playing answer ends only on `TTS_STREAM_END` or a lost connection `supported`
+
+VA `loop()` in the playing state: once `TTS_STREAM_START` has arrived it cancels its playback watchdog and waits for `TTS_STREAM_END`. Without that event, a watchdog of 2 seconds (`PLAYBACK_STALL_TIMEOUT_MS`) ends the turn after the speaker stops. `RUN_END` leaves the playing state as it is, and `request_start` acts only from idle.
+
+### F11 The optional `wake_word_audio` sends sound from before the wake word `supported`
+
+The block is off unless the configuration sets it. With it, and a client that asks for it, the device sends the audio buffered up to the detection, which holds the wake word (`buffer_duration`, 1.5 s by default), and ends the turn itself when no verdict on the wake word comes in time (`timeout`, 2 s by default). VA arms no other timer that ends a turn while it records or waits for the answer.
+
 ## Conclusions
 
 1. The gateway can hold a whole turn on the one connection, and must pace the answer's audio (F1, F2, F3).
 2. Stopping a playing answer needs a signal that the firmware adds, and the gateway must end the stream (F4).
 3. `say` needs an action that the firmware adds (F6), and can tell its turn from a spoken one by the phrase (F9).
 4. `homespeaker say` cannot hold the voice assistant while the gateway does (F8).
+5. With the order of events that sends `TTS_STREAM_START`, the firmware's public actions cannot end a playing answer's turn, so a new turn after an interruption waits for the client or for another means in the firmware (F4, F10). (inferred)
+6. With `wake_word_audio` left unset, the device sends no sound from before the wake word and sets no time limit of its own on a recording or on the wait for an answer (F10, F11). (inferred)
 
 ## Open questions
 
