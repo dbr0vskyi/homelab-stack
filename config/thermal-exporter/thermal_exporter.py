@@ -9,7 +9,8 @@ import subprocess
 import logging
 import os
 import re
-import glob
+import fcntl
+import struct
 import requests
 from datetime import datetime
 from prometheus_client import start_http_server, Gauge, Counter, Histogram, Info
@@ -23,9 +24,36 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# The kernel publishes these readings as files, so they need no vcgencmd.
+# The kernel publishes the CPU frequency as a file, so it needs no vcgencmd.
 CPU_FREQ_FILE = '/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq'  # kHz
-THROTTLED_GLOB = '/sys/devices/platform/soc*/*firmware/get_throttled'  # hex bitmask
+
+# The Pi's firmware answers questions through this device ("the mailbox").
+# vcgencmd asks through it too, but that program does not run on Alpine.
+MAILBOX_DEVICE = '/dev/vcio'
+MAILBOX_REQUEST = 0xC0086400  # the kernel's IOCTL_MBOX_PROPERTY on a 64-bit system
+MAILBOX_OK = 0x80000000
+TAG_GET_THROTTLED = 0x00030046
+
+
+def read_mailbox_throttled() -> Optional[int]:
+    """Ask the firmware for the throttling bitmask, or return None"""
+    # Eight 32-bit numbers: message size, status, then one question (its tag,
+    # the size of its value, its status, its value), an end mark and padding.
+    # Value 0 asks the firmware to keep its "occurred since boot" bits.
+    message = bytearray(struct.pack('=8I', 32, 0, TAG_GET_THROTTLED, 4, 0, 0, 0, 0))
+    try:
+        with open(MAILBOX_DEVICE, 'rb', buffering=0) as device:
+            fcntl.ioctl(device, MAILBOX_REQUEST, message)  # the answer replaces the message
+    except OSError as e:
+        logger.warning(f"Could not ask the firmware about throttling: {e}")
+        return None
+
+    _, status, _, _, tag_status, value, _, _ = struct.unpack('=8I', message)
+    # The top bit of the tag's status says that the firmware knew the question.
+    if status != MAILBOX_OK or not tag_status & MAILBOX_OK:
+        logger.warning("The firmware did not answer the throttling question")
+        return None
+    return value
 
 
 class RaspberryPiThermalExporter:
@@ -240,20 +268,14 @@ class RaspberryPiThermalExporter:
         return None
 
     def read_throttled_bitmask(self) -> Optional[int]:
-        """Read the throttling bitmask from vcgencmd or from the kernel"""
+        """Read the throttling bitmask from vcgencmd or from the firmware's mailbox"""
         output = self.run_vcgencmd("get_throttled")
         if output:
             match = re.search(r"throttled=0x([0-9A-Fa-f]+)", output)
             if match:
                 return int(match.group(1), 16)
 
-        for path in glob.glob(THROTTLED_GLOB):
-            try:
-                with open(path, 'r') as f:
-                    return int(f.read().strip(), 16)
-            except (OSError, ValueError) as e:
-                logger.warning(f"Could not read {path}: {e}")
-        return None
+        return read_mailbox_throttled()
 
     def get_throttling_status(self) -> Tuple[Optional[int], Dict[str, bool]]:
         """Get throttling status and decode flags"""
