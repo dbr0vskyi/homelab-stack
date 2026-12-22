@@ -1,136 +1,74 @@
-# Homelab Automation Stack
+# Homelab Stack
 
-Self-hosted automation platform for Raspberry Pi 5 and macOS. Build AI-powered workflows with n8n, local LLMs (Ollama), and integrate with popular services like Telegram, Notion, and Gmail.
+Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
-## Features
+- **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
+- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. Milestone 1 (this state) sets up the project, its checks and its settings.
 
-- **Local AI Processing**: Privacy-first LLM inference with Ollama (no cloud dependencies)
-- **Workflow Automation**: Visual workflow builder with n8n for complex automations
-- **Fully Containerized**: Docker-based stack with persistent volumes and automated backups
-- **Secure Remote Access**: Optional Tailscale integration for external webhooks
-- **Monitoring Built-in**: Prometheus and Grafana for system and thermal tracking
-- **Production-Ready**: Comprehensive timeout handling for long-running LLM operations
-
-## Stack Components
-
-- **n8n** - Workflow automation platform
-- **PostgreSQL** - Database backend for n8n workflows and execution history
-- **Ollama** - Local LLM inference server
-- **Prometheus + Grafana** - Monitoring and thermal tracking
-- **Tailscale** - Zero-trust network access (optional)
-- **Redis** - Caching and rate limiting (optional)
-- **Watchtower** - Automatic container updates (optional)
-
-## 🚀 Quick Start
+## Quick start
 
 ```bash
-# Clone repository
-git clone <your-repo> homelab-stack && cd homelab-stack
+git clone https://github.com/dbr0vskyi/homelab-stack.git && cd homelab-stack
 
-# Run setup script (checks prerequisites, generates config, starts services)
-./scripts/setup.sh
+# Infrastructure
+./scripts/setup.sh                 # .env, volumes, services, monitoring
 
-# Configure API credentials
-cp .env.example .env
-nano .env  # Add your tokens
+# Python project
+uv sync                            # Python 3.14 and all dependencies
+uv run homespeaker config          # settings it read, secrets masked
+make check                         # lint, format, types, shell syntax, tests
+uv run pre-commit install          # secret scan before every commit
 ```
 
-**Access Points**:
-- n8n UI: `https://localhost:8443`
-- Ollama API: `http://localhost:11434`
-- Grafana: `http://localhost:3000` (if monitoring enabled)
+See the [Setup Guide](docs/setup-guide.md).
 
-**See**: [Setup Guide](docs/setup-guide.md) for detailed installation instructions and [API Setup](docs/api-setup.md) for credential configuration.
+## Stack
+
+| Service | Profile | Purpose |
+| --- | --- | --- |
+| postgres | default | Memory store for the voice assistant |
+| tailscale | `tailscale` | Private remote access; nothing is published to the internet |
+| redis | `redis` | Caching |
+| prometheus, grafana, node-exporter, thermal-exporter | `monitoring` | Metrics and Pi thermal dashboards |
+| watchtower | `watchtower` | Automatic image updates |
+
+## Repository layout
+
+```
+src/homespeaker/     Python package (voice gateway and agents)
+tests/               pytest suite; network is blocked in tests
+docs/specs/          behaviour specs: what the system does (start at overview.spec.md)
+docs/adr/            decision records: why it is built this way
+docs/templates/      fill-in templates for specs, ADRs and plans
+scripts/             setup, manage, backup, Wi-Fi tools (scripts/lib/ holds the modules)
+config/              service configuration
+```
+
+## How changes are made
+
+Specs come first. A change that alters behaviour edits its spec in `docs/specs/` and, for a decision worth explaining, adds a record in `docs/adr/`, following the rules in `.claude/rules/temperspec/`. Then tests, then code. `make check` must pass, and CI runs it on every pull request together with a full-history secret scan.
+
+## Public repository, private life
+
+This repository is public. It holds code, templates and fake example data only. API keys live in `.env` on the Pi (git-ignored), and personal facts, memory and recordings live outside the repository. gitleaks blocks commits that contain a key.
 
 ## Management
 
-Common operations via management scripts:
-
 ```bash
-./scripts/manage.sh status       # Check service health
-./scripts/manage.sh logs n8n     # View logs
-./scripts/manage.sh restart      # Restart services
-./scripts/backup.sh              # Create full backup
+./scripts/manage.sh status         # services and health
+./scripts/manage.sh logs postgres  # logs of one service
+./scripts/backup.sh                # full backup
+./scripts/manage.sh wifi-status    # Wi-Fi state
 ```
-
-**Workflow Management**:
-```bash
-./scripts/manage.sh import-workflows   # Import workflow JSON files
-./scripts/manage.sh export-workflows   # Export workflows to files
-./scripts/manage.sh exec-latest        # View execution history
-```
-
-Run any script without arguments to see all available options.
-
-**See**: [Workflow Documentation](docs/workflows/) for detailed workflow management and [Monitoring Guide](docs/monitoring.md) for observability setup.
-
-## Hardware Requirements
-
-**Current Setup**: Raspberry Pi 5 with 16GB RAM (recommended for production use)
-
-**Minimum**:
-- Raspberry Pi 5 (4GB RAM) or Apple Silicon Mac
-- 32GB storage (SD card or SSD)
-- Network connectivity
-
-**Recommended**:
-- Raspberry Pi 5 with 8GB+ RAM or Apple Silicon Mac
-- 64GB+ SSD storage for better performance
-- Active cooling for sustained LLM workloads
-
-Model performance scales with available RAM - see [Hardware Setup Guide](docs/hardware-setup.md) for detailed recommendations and optimization.
 
 ## Documentation
 
-**Getting Started**:
-- [Setup Guide](docs/setup-guide.md) - Complete installation walkthrough
-- [API Configuration](docs/api-setup.md) - Telegram, Notion, Gmail credential setup
-- [Hardware Setup](docs/hardware-setup.md) - Platform-specific optimization
-
-**Workflows**:
-- [Workflow Documentation](docs/workflows/) - Individual workflow guides and management
-- [Email Sanitization](docs/email-sanitization.md) - Email processing implementation
-- [Investigation System](docs/investigation-system.md) - Workflow debugging tools
-
-**Operations**:
-- [Monitoring Setup](docs/monitoring.md) - Prometheus, Grafana, and thermal tracking
-- [Tailscale Setup](docs/tailscale-setup.md) - External webhook access
-- [Roadmap](docs/roadmap.md) - Planned features and improvements
-
-## Architecture Notes
-
-### LLM Integration
-
-Workflows use **HTTP Request nodes** to communicate directly with Ollama (`http://ollama:11434/api/generate`) instead of n8n's AI Agent node. This provides:
-
-- Flexible timeout control for long-running inference (minutes to hours on Raspberry Pi)
-- Direct API access with full control over Ollama parameters
-- Predictable behavior without abstraction layer limitations
-
-### Timeout Configuration
-
-The stack includes custom timeout patches to support extended LLM operations:
-- Workflow execution: 12 hours
-- HTTP request timeouts: configurable per request
-- Fetch API timeouts: extended for streaming responses
-
-**Implementation details**: See [CLAUDE.md](CLAUDE.md) for architecture documentation and timeout configuration.
-
-## Troubleshooting
-
-```bash
-./scripts/manage.sh diagnose    # Full system diagnostic
-./scripts/manage.sh restart     # Restart all services
-./scripts/manage.sh logs n8n    # View service logs
-```
-
-**Common Issues**:
-- Port conflicts or SSL certificate errors → [Setup Guide](docs/setup-guide.md)
-- Workflow execution failures → [Workflow Documentation](docs/workflows/)
-- LLM timeout or performance issues → [Hardware Setup](docs/hardware-setup.md)
-
-Use the investigation system for detailed workflow debugging: `/diagnose-workflow <execution-id>` or `/investigate <execution-id>`
+- [Setup Guide](docs/setup-guide.md)
+- [Hardware Setup](docs/hardware-setup.md)
+- [Monitoring](docs/monitoring.md)
+- [Tailscale](docs/tailscale-setup.md)
+- [Wi-Fi Monitoring](docs/wifi-monitoring.md)
 
 ## License
 
-MIT License - For personal use. Review security settings before exposing to the internet.
+MIT

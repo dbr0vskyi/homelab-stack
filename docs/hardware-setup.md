@@ -2,7 +2,7 @@
 
 ## 🖥️ Raspberry Pi 5 Setup
 
-**⭐ This project uses: Raspberry Pi 5 with 16GB RAM** - the optimal configuration for running larger LLM models.
+**⭐ This project uses: Raspberry Pi 5 with 16GB RAM** - shared by the infrastructure, the voice gateway and Tempergraph.
 
 ### Hardware Requirements
 
@@ -48,7 +48,7 @@ sudo reboot
 
 ```bash
 # Add to /boot/firmware/config.txt
-gpu_mem=16              # Minimal GPU memory  
+gpu_mem=16              # Minimal GPU memory
 arm_64bit=1             # Enable 64-bit mode
 dtparam=pcie=on         # Enable PCIe for NVMe
 ```
@@ -73,21 +73,7 @@ brew install --cask docker
 
 ### Memory Configuration
 
-Edit `.env` for your hardware:
-
-```bash
-# 4GB Pi - Conservative
-OLLAMA_MAX_LOADED_MODELS=1
-OLLAMA_NUM_PARALLEL=1
-
-# 8GB Pi - Balanced  
-OLLAMA_MAX_LOADED_MODELS=2
-OLLAMA_NUM_PARALLEL=1
-
-# 16GB Pi - Aggressive
-OLLAMA_MAX_LOADED_MODELS=3
-OLLAMA_NUM_PARALLEL=2
-```
+The Pi is shared with Tempergraph, so every new service gets a memory limit in `docker-compose.yml`. The monitoring profile uses about 768 MB.
 
 ### Storage Setup (Pi 5)
 

@@ -1,0 +1,46 @@
+# Homelab stack
+
+## Purpose
+
+The homelab stack is the infrastructure of a Raspberry Pi home server and the Python project of a home voice assistant that runs on it. The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, and its settings are described in `settings.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
+
+## Depends on
+
+- `settings.spec.md`: the settings the Python project reads
+- `dev-checks.spec.md`: the checks that every change passes
+- Outside: Docker with Compose v2
+
+## Behaviours
+
+### SYS-B1 The stack defines only infrastructure services
+
+WHEN the Compose file is read with every profile enabled THE stack SHALL define exactly the services `postgres`, `tailscale`, `redis`, `prometheus`, `grafana`, `node-exporter`, `thermal-exporter` and `watchtower`.
+
+- GIVEN the Compose file WHEN its services are listed with all profiles THEN the list holds those eight names and no other
+- GIVEN the Compose file WHEN its services are listed with no profile THEN the list holds `postgres` only
+
+### SYS-B2 The tailnet node publishes nothing to the internet
+
+WHEN the `tailscale` service starts THE stack SHALL start it with no serve or funnel configuration.
+
+- GIVEN the Compose file WHEN the `tailscale` service is read THEN it sets no `TS_SERVE_CONFIG`
+
+### SYS-B3 Alerts go to one configurable webhook
+
+WHEN the thermal exporter or the Wi-Fi monitor raises an alert THE stack SHALL send it only to the URL in `ALERT_WEBHOOK_URL`.
+
+- GIVEN `ALERT_WEBHOOK_URL` is empty WHEN the temperature crosses the alert threshold THEN no request is sent
+- GIVEN `ALERT_WEBHOOK_URL` holds a URL WHEN the temperature crosses the alert threshold THEN one request is sent to that URL
+
+### SYS-B4 The example environment file holds no real value
+
+WHEN `.env.example` is read THE repository SHALL hold in it only placeholder values for every password, key and token.
+
+- GIVEN `.env.example` WHEN a line names a password, key, secret or token THEN its value is empty or starts with `your_` or `change_me`
+
+## Acceptance criteria
+
+- SYS-AC1 (SYS-B1): The services of `docker-compose.yml` with every profile enabled are exactly the eight infrastructure services, and with no profile only `postgres`
+- SYS-AC2 (SYS-B2): The `tailscale` service of `docker-compose.yml` sets no `TS_SERVE_CONFIG`
+- SYS-AC3 (SYS-B3): No file in the repository reads `N8N_WEBHOOK_URL`, and the thermal exporter and the Wi-Fi monitor read `ALERT_WEBHOOK_URL`
+- SYS-AC4 (SYS-B4): Every password, key, secret or token line of `.env.example` has an empty value or one that starts with `your_` or `change_me`

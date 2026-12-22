@@ -19,6 +19,8 @@ KillMode=process
 TimeoutStopSec=30
 
 # Environment variables
+# ALERT_WEBHOOK_URL and the rest come from the stack's .env (optional file).
+EnvironmentFile=-/opt/homelab-stack/.env
 Environment=DAEMON_MODE=true
 Environment=WIFI_MONITOR_INTERVAL=30
 Environment=WIFI_FAILURE_THRESHOLD=3

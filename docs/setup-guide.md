@@ -1,215 +1,78 @@
 # Setup Guide
 
-Complete installation and configuration guide for the homelab automation stack.
+How to install the homelab stack on a Raspberry Pi 5 (or a Mac for development).
 
-## 📋 Prerequisites
+## Prerequisites
 
-- **Hardware**: Raspberry Pi 4/5 (4GB+ RAM) or equivalent Linux system
-- **OS**: Ubuntu/Debian-based system with Docker support
-- **Network**: Internet connection for downloads
-
-## 🔧 Installation Steps
-
-### 1. System Setup
+- Raspberry Pi 5 (Raspberry Pi OS or another Debian-based system), or an Apple Silicon Mac
+- Docker with Compose v2
+- [uv](https://docs.astral.sh/uv/) for the Python project
 
 ```bash
-# Update system
-sudo apt update && sudo apt upgrade -y
-
-# Install Docker
+# Docker
 curl -fsSL https://get.docker.com -o get-docker.sh
 sudo sh get-docker.sh
-sudo usermod -aG docker $USER
+sudo usermod -aG docker $USER   # log out and back in
 
-# Logout and login again to apply group changes
+# uv
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-### 2. Project Setup
+## Infrastructure
 
-````bash
-# Clone repository
-git clone <repository-url>
+```bash
+git clone https://github.com/dbr0vskyi/homelab-stack.git
 cd homelab-stack
 
-# Run automated setup
-./scripts/setup.sh
+./scripts/setup.sh            # full setup: .env, volumes, services, monitoring
 
-# Or step-by-step setup
-./scripts/setup.sh prereq    # Check prerequisites
-./scripts/setup.sh env       # Setup environment
-./scripts/setup.sh ssl       # Setup SSL certificates
-./scripts/setup.sh services  # Start services
-./scripts/setup.sh models    # Download AI models
-```### 3. API Configuration
-
-Edit `.env` file with your API tokens:
-
-```bash
-# Telegram Bot (required)
-TELEGRAM_BOT_TOKEN=your-bot-token
-
-# Notion API (optional)
-NOTION_API_TOKEN=your-notion-token
-NOTION_DATABASE_ID=your-database-id
-
-# Gmail API (optional)
-GMAIL_CLIENT_ID=your-gmail-client-id
-GMAIL_CLIENT_SECRET=your-gmail-secret
-````
-
-### 4. Access Services
-
-- **n8n**: `https://localhost:8443` (or your Tailscale domain)
-- **Ollama**: `http://localhost:11434`
-
-## 📊 Monitoring (Included by Default)
-
-Performance monitoring and thermal tracking are automatically deployed during setup:
-
-```bash
-# Access monitoring interfaces (available after setup)
-# - Prometheus: http://localhost:9090
-# - Grafana: http://localhost:3000 (admin/admin)
-
-# Management commands
-./scripts/manage.sh monitoring-status    # Check health
-./scripts/manage.sh monitoring-stop     # Stop monitoring
-./scripts/manage.sh monitoring-start    # Start monitoring
-
-# Manual monitoring setup (if needed separately)
-./scripts/setup.sh monitoring
+# or step by step
+./scripts/setup.sh prereq     # check prerequisites
+./scripts/setup.sh env        # create .env with generated passwords
+./scripts/setup.sh volumes    # create the Docker volumes
+./scripts/setup.sh services   # start the services
+./scripts/setup.sh ssl        # optional: TLS certificates (Tailscale or self-signed)
 ```
 
-**Resource Usage**: ~768MB RAM, 2GB storage (7-day retention)
-**Benefits**: Thermal monitoring, performance tracking, workflow correlation
+`setup.sh env` copies `.env.example` to `.env` and fills in a random Postgres password. Add the remaining keys by hand. `.env` is git-ignored: never commit it.
 
-## 🌐 Tailscale Integration (Optional)
-
-### SSL Certificates
+## The Python project
 
 ```bash
-# Install Tailscale first
-curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up
-
-# Enable MagicDNS in Tailscale admin console
-# Then run SSL setup
-./scripts/setup.sh ssl
+uv sync                       # installs Python 3.14 and every dependency
+uv run homespeaker config     # shows the settings it read, secrets masked
+make check                    # lint, types, shell syntax, tests
+uv run pre-commit install     # secret scan and lint before each commit
 ```
 
-### External Access (Funnel)
+## Monitoring
+
+Prometheus, Grafana and the exporters run in the `monitoring` profile, enabled by `setup.sh`.
+
+- Prometheus: `http://localhost:9090`
+- Grafana: `http://localhost:3000` (credentials in `.env`)
+
+See [monitoring.md](monitoring.md).
+
+## Remote access
+
+Remote access is through Tailscale only, from devices in your tailnet. Nothing is published to the internet with Tailscale Funnel. See [tailscale-setup.md](tailscale-setup.md).
+
+## Management
 
 ```bash
-# Enable public webhook access
-./scripts/setup.sh funnel
-
-# Your services will be available at:
-# https://your-machine.tailnet.ts.net/
-```
-
-## 🤖 API Setup
-
-### Telegram Bot
-
-1. Message [@BotFather](https://t.me/BotFather)
-2. Send `/newbot` → Name your bot → Save token
-3. Add to `.env`: `TELEGRAM_BOT_TOKEN=your-token`
-
-### Notion API
-
-1. Go to [Notion Developers](https://developers.notion.com/)
-2. Create integration → Save token
-3. Create database with properties:
-   - **Title** (Title)
-   - **Description** (Text)
-   - **Status** (Select: To Do, In Progress, Done)
-   - **Priority** (Select: High, Medium, Low)
-   - **Source** (Select: Telegram, Gmail, Manual)
-4. Share database with integration
-5. Add to `.env`: `NOTION_API_TOKEN=token` and `NOTION_DATABASE_ID=id`
-
-## 📱 Workflow Setup
-
-### Import Workflows
-
-```bash
-# Import pre-built workflows
-./scripts/manage.sh import-workflows
-```
-
-### Create Webhook Workflows
-
-1. Open n8n web interface
-2. Create new workflow
-3. Add **Webhook** trigger node:
-   - **Path**: `telegram` (for Telegram webhooks)
-   - **Method**: `POST`
-   - **Authentication**: `None`
-4. Add processing nodes (AI, Notion, etc.)
-5. **Save and Activate** workflow
-
-### Configure Telegram Webhook
-
-```bash
-# Set webhook URL (replace BOT_TOKEN and domain)
-curl -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://your-domain/webhook/telegram"}'
-```
-
-## 🔧 Management Commands
-
-```bash
-# Check status and logs
 ./scripts/manage.sh status
-./scripts/manage.sh logs
-
-# Monitor workflow executions
-./scripts/manage.sh exec-latest    # Latest execution
-./scripts/manage.sh exec-history   # Recent executions
-./scripts/manage.sh exec-failed    # Failed executions
-
-# Backup and restore
+./scripts/manage.sh logs postgres
 ./scripts/backup.sh
 ./scripts/restore.sh <backup-file>
-
-# External access (Tailscale required)
-./scripts/setup.sh funnel
 ```
 
-Run any script without arguments to see all available options.
+Run any script without arguments to see all options.
 
-## 🛠️ Troubleshooting
+## Troubleshooting
 
-### Common Issues
-
-| Problem                      | Solution                                        |
-| ---------------------------- | ----------------------------------------------- |
-| **Can't access n8n**         | Check if services running: `docker ps`          |
-| **SSL certificate warnings** | Use `./scripts/setup.sh ssl` for trusted certs  |
-| **Telegram webhook 404**     | Create and activate webhook workflow in n8n     |
-| **Out of memory**            | Reduce Ollama model size or increase RAM        |
-| **Funnel not working**       | Check Tailscale connection and tailnet settings |
-
-### Diagnostics
-
-```bash
-# Full system check
-./scripts/manage.sh diagnose
-
-# View logs
-docker compose logs -f n8n
-
-# Check Tailscale
-tailscale status
-```
-
-## 🎯 Next Steps
-
-1. **Test Workflows**: Send a message to your Telegram bot
-2. **Monitor Executions**: Use `./scripts/manage.sh exec-latest` to track workflows
-3. **Check Performance**: Review system resources and execution times
-4. **Set Up Backups**: Schedule regular backups
-5. **Security Review**: Enable authentication and monitor access
-
-For advanced topics, see specialized documentation files.
+| Problem | Solution |
+| --- | --- |
+| Postgres unhealthy | `docker compose logs postgres` |
+| Certificate warnings | `./scripts/setup.sh ssl` with MagicDNS enabled |
+| `homespeaker config` exits 2 | The output names the invalid variable; fix it in `.env` |
