@@ -10,7 +10,7 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 - G2: `docs/specs/reminders.spec.md` (REM-B1 to REM-B10), criterion 3
 - G3: `docs/specs/brain-client.spec.md` (BASK-B1 to BASK-B9), criteria 4, 5, 6 and 9
 - G4: `docs/specs/brain.spec.md` (BRAIN-B16 to BRAIN-B23), criterion 7
-- G5: `docs/specs/brain-limits.spec.md` (BLIM-B1 to BLIM-B11), criterion 8
+- G5: `docs/specs/brain-limits.spec.md` (BLIM-B1 to BLIM-B22), criterion 8
 - G6: `docs/specs/brain-records.spec.md` (BREC-B5 to BREC-B9), criterion 11
 - G7: `docs/specs/brain-service.spec.md` (BSVC-B1 to BSVC-B8), criterion 12
 - G8: `docs/specs/brain-client.spec.md` (BASK-B10 to BASK-B12), criterion 14
@@ -26,8 +26,8 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 
 ## Uncertainties closed
 
-- U1: Owner: b. `telegram/` is not changed. The new counts are recorded and one shared, tested sum outside `telegram/` prices journal entries completely (TGB-B20). The clause of criterion 15 about the spending alerts stays (TGB-B10, TGB-AC24) and is not done until `telegram/watch.py` calls that sum.
-- U2: Assumed: default a, the limits of BLIM-B1 to BLIM-B8 and BLIM-B11. If wrong: questions end as "could not finish" or wait too often, or the home spends more at once than wanted.
+- U1: Answered: the task's "Out of scope" excludes any change in `telegram/` (`docs/tasks/smart-agent.task.md`, line 20), so option b holds. The agent that operates this run settled it from that section; the owner did not answer it. The new counts are recorded and one shared, tested sum outside `telegram/` prices journal entries completely (TGB-B20). The clause of criterion 15 about the spending alerts stays (TGB-B10, TGB-AC24) and is not done until `telegram/watch.py` calls that sum.
+- U2: Assumed: default a, the limits of BLIM-B1 to BLIM-B8 and BLIM-B11, with searches and page reads counted per research task and per voice question, as a person settled on review. If wrong: questions end as "could not finish" or wait too often, or the home spends more at once than wanted.
 - U3: Assumed: default a, the whole run ends (BLIM-B9). If wrong: questions that could have been answered in part get no answer.
 - U4: Assumed: default a, a terminal conversation with memory and no reminders (BASK-B12, REM-B10). If wrong: a reminder cannot be set or tried from the terminal.
 - U5: Assumed: default a, only an orderly stop is reported (BASK-B7). If wrong: after a crash a person waits for an answer that never comes.
@@ -51,15 +51,16 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 
 ## Decisions
 
-- U1: answered b: `telegram/` untouched, as above.
-- U2: default taken a: a text message 12 model requests outside research, 3 research tasks of at most 6, 300 seconds; a voice question 5 requests, 120 seconds; 4 searches and 3 page reads; 3 messages at once. The searches and page reads are counted per research task or voice question (Open questions).
+- U1: answered b, not by the owner: settled by the agent that operates this run from the task's "Out of scope"; `telegram/` untouched, as above.
+- U2: default taken a: a text message 12 model requests outside research, 3 research tasks of at most 6, 300 seconds; a voice question 5 requests, 120 seconds; 4 searches and 3 page reads; 3 messages at once. The searches and page reads are counted per research task and per voice question, as a person settled on review.
+- A person asked on review for a spending limit per message, a bound on the input of a request and no unbounded run of a model without a price, beside the limits above. The numbers are chosen here: 0.60 and 0.06 dollars, 50,000 and 16,000 input tokens, 8,000 and 4,000 output tokens, 5,000 and 2,500 tokens a page, one request of a message at a time; the most is 0.98 dollars as text and 0.30 by voice (decision record).
 - U3: default taken a.
 - U4: default taken a.
 - U5: default taken a.
 - U6: default taken a.
 - U7: default taken b.
 - A model call of criterion 8 is any request to the model, continuations and summaries included.
-- Both agents are built with `create_deep_agent`, narrowed (decision record): file tools hidden, no general-purpose sub-agent, own request count, `drop_block`, 16,000 output tokens per request, 5-minute cache.
+- Both agents are built with `create_deep_agent`, narrowed (decision record): file tools hidden, no general-purpose sub-agent, own middleware for every limit, `drop_block`, 5-minute cache.
 - A recorded call's input tokens include cache reads and writes, as LangChain reports them (TGB-B21). A `pending` reply holds no calls; the agent journals what no caller records (BREC-B2, BREC-B4).
 
 ## Inferred behaviours
@@ -72,6 +73,9 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 - BRAIN-B14: AGT-B7
 - BRAIN-B18: the interface's `earlier`; read in `src/homespeaker/brain/assistant.py` (lines 171-172)
 - BRAIN-B21, BRAIN-B22: read in the draft, `src/homespeaker/brain/service.py` (lines 119-120)
+- BLIM-B12 to BLIM-B15, BLIM-B22: asked by a person on review of this task, not by its criteria
+- BLIM-B16 to BLIM-B20: what makes the most of a message a known amount (decision record; research note Deep Agents F15, F16)
+- BLIM-B21: follows from BLIM-B14 and BRAIN-B15, without which a long conversation could not be answered
 - REM-B2, REM-B3: read in the draft, `src/homespeaker/brain/reminders.py` (lines 101-103)
 - REM-B6: the isolation of criterion 1
 - REM-B7 (10 seconds): the draft checks every 5 seconds, `src/homespeaker/brain/service.py` (lines 186-192)
@@ -86,11 +90,9 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 
 ## Open questions
 
-- The provider counts its search and page read limits over a whole turn, so BLIM-B5 and BLIM-B6 count them per research task and voice question, while the default of U2 says per model call. Options: a) per research task and voice question, as the draft's setting does; b) per model request, raising the provider's limit on each continuation, which allows more research and adds at most 0.60 dollars of search fees to a text message and 0.16 to a voice question. Until answered: a
+- The provider cuts a page of text but not a PDF (research note Deep Agents F16), so a request that reads one can pass the bound, and a message can pass 0.98 dollars as text or 0.30 by voice: about 0.31 dollars more for each 500 kB PDF, at most 3 to a research task or voice question. Options: a) keep page reading, the spending limit still stopping the next request; b) no page reading, so that research and voice answers rest on search results and the figure has no such exception. Until answered: a
 
 ## Left to the plan
-
-Five empty spec files named after the task id are left in `docs/specs/` from a rename to `brain*.spec.md`, because discovery could not delete files. They must be deleted; the structure and naming checks fail on them until then.
 
 Not done within the task's scope:
 
@@ -110,6 +112,7 @@ Where the draft departs from the documents:
 
 - Its voice agent is offered the library's file tools (BRAIN-B17)
 - A research task's call limit ends only the task, and a fourth task is only refused; a passed search limit is not noticed; continuations and summaries are not counted (BLIM-B3, BLIM-B9)
+- It has no spending limit, no bound on what a request sends, lets research tasks' requests run at once, asks for 16,000 output tokens and 8,000 tokens a page for text and voice alike, and asks a model without a price (BLIM-B12 to BLIM-B22)
 - No cache counts, searches or tool calls of Anthropic's web tools are recorded; `ModelCall` and the journal's `Usage` need the fields, and lines without them must still be read, since invalid lines are skipped (TGB-B21, BREC-B6)
 - `LANGSMITH_TRACING_V2` is not set (BREC-B7)
 - The thread id is the conversation's name, which the SQLite driver logs at DEBUG (BREC-B8, research note F11)
@@ -132,7 +135,12 @@ Cases no criterion asks for:
 - A research task that fails by itself; a researcher's last reply that holds search blocks must give back its words only (BRAIN-B11)
 - Whether the agent adds the links of web citations itself (BRAIN-B12 only asks the model)
 - Removing the `brain` profile leaves reminders unsent until it runs again
-- No limit bounds a request's tokens, so the ceiling of the decision record is high
+- How a request's input is counted before it is sent: the count endpoint refuses the web tools (research note Deep Agents F15), also for the blocks of a continuation
+- The length at which a memory is shortened has to sit well below the bound of BLIM-B14, research reports included
+- A message longer than that bound (only a local client can send one), and long `earlier` exchanges that put a voice question over BLIM-B15
+- A voice answer cut at 4,000 output tokens fails the run (BRAIN-B13), so the thinking effort for voice matters; a research report can be cut at 8,000
+- A warning at start when `SPEAKER_BRAIN_MODEL` has no held price (BLIM-B22), as TGB-B24 has it for the light agent
+- What a run has spent needs the shared sum of TGB-B20 while the run works, before the next request
 - The container needs `TELEGRAM_ACCOUNTS`, `SPEAKER_BRAIN_MODEL`, `SPEAKER_TIMEZONE`, `SPEAKER_LOG_LEVEL`, `SPEAKER_DATA_DIR` and `LANGFUSE_HOST`; `README.md`, `docs/setup-guide.md`, `CHANGELOG.md` and `.env.example` need the service and setting
 
 ## Reach
@@ -159,14 +167,15 @@ Cases no criterion asks for:
 
 - `docs/tasks/smart-agent.task.md` (lines 5-22): the fixed interface names, what the draft taught and what is out of scope
 - `docs/specs/brain.spec.md` (BRAIN-B1 to BRAIN-B23): answers, memory, research and voice
-- `docs/specs/brain-limits.spec.md` (BLIM-B1 to BLIM-B11): the limits
+- `docs/specs/brain-limits.spec.md` (BLIM-B1 to BLIM-B22): the limits, the spending limit and the bounds of a request
 - `docs/specs/brain-records.spec.md` (BREC-B1 to BREC-B9): records, traces and logs
 - `docs/specs/reminders.spec.md` (REM-B1 to REM-B10): reminders
 - `docs/specs/brain-client.spec.md` (BASK-B1 to BASK-B12): client, pending, stop and `think`
 - `docs/specs/brain-service.spec.md` (BSVC-B1 to BSVC-B9): the service and its scripts
 - `docs/specs/telegram-bot.spec.md` (TGB-B10, TGB-B12, TGB-B20 to TGB-B24): journal and cost
 - `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md` (Decision): how the harness is narrowed
-- `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md` (F1 to F14): what the libraries and the API do
+- `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md` (F1 to F16): what the libraries and the API do
+- `src/homespeaker/evaluation/report.py` (lines 27-33): the type of a held price, which needs cache and search prices
 - `docs/research/claude-sonnet-5-6-prices.rsrch.md` (F1 to F8): prices and how LangChain reports counts
 - `src/homespeaker/brain/assistant.py` (lines 55-255): the graphs, tools and model settings
 - `src/homespeaker/brain/service.py` (lines 51-240): runs, pending, late results, reminders and stop
