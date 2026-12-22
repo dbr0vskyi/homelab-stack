@@ -104,25 +104,75 @@ specs: [docs/specs/evaluation.spec.md, docs/specs/dev-checks.spec.md]
 Goal: a case file loads into typed cases or is refused with the case and the problem, with its libraries declared as runtime dependencies (R1, R2).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R1, R2 | `tests/test_eval_cases.py` | EVAL-AC1, EVAL-AC2, EVAL-AC3, EVAL-AC4, EVAL-AC12 | New file; each test commented with its spec id and task criterion (`# EVAL-AC1, AC 1`; `# EVAL-AC4, AC 4`). Write invented YAML to `tmp_path` and call `load_cases`: two cases load as two; one case with one item of each kind has six expectations; an item naming two kinds, or none, is refused; an unknown field, a repeated id and an empty or missing `expect` each raise `CaseFileError` naming the case (by id, else `case number <n>`) and the problem, with a recording fake answer function that is never called; `matches: '('` is refused. Also refused: an empty `cases` list, a key written twice in one mapping, an unquoted date as an argument value, `no_tool_call: false`, `max_words: 0`, `runs: 0`, a YAML syntax error and a non-UTF-8 file; a missing file raises `OSError` | |
+| 1.2 | chore | R1 | `pyproject.toml` | | Add `pydantic>=2.14.4` to `dependencies` and move `pyyaml>=6.0.5` from the `dev` group to `dependencies`; `types-pyyaml` stays in `dev` | |
+| 1.3 | chore | R1 | `uv.lock` | | Update with `uv lock` so the `homespeaker` entry lists `pydantic` and `pyyaml` as runtime dependencies and `pyyaml` leaves the `dev` group | |
+| 1.4 | code | R1 | `src/homespeaker/evaluation/__init__.py` | | New subpackage holding a docstring only; callers import from the modules | |
+| 1.5 | code | R2, R3, R4 | `src/homespeaker/evaluation/folding.py` | | New `strip_polish_marks(text: str) -> str` (NFC, then a `str.maketrans` table of the nine Polish letters in both cases) and `fold(text: str) -> str` (`strip_polish_marks(text).casefold()`) | |
+| 1.6 | code | R1, R2 | `src/homespeaker/evaluation/cases.py` | | New module as section 0 "Case file" says: frozen strict pydantic models with `extra="forbid"` (`CaseFile`, `Case`, the six expectation models and their tagged union with a callable `Discriminator` that also accepts a model instance), `Matches` compiling the pattern and its stripped form, `CaseFileError(ValueError)` and `load_cases(path) -> list[Case]` (UTF-8 read, `safe_load`, repeated-key walk over `yaml.compose`, validation, repeated ids), one message line per problem with the case label and field path | |
+
 ### Phase 2: Checks and runs
 
 Goal: loaded cases run against a function, every run is checked in plain code and an error stays in its run (R3, R4, R5, R6).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R3, R4 | `tests/test_eval_checks.py` | EVAL-AC5, EVAL-AC6, EVAL-AC7, EVAL-AC8, EVAL-AC9, EVAL-AC10, EVAL-AC11, EVAL-AC13 | New file; each test commented with its spec id and task criterion (`# EVAL-AC6, AC 2`; `# EVAL-AC5, AC 3`). Build expectation models and `AgentResult` values and call `check` and `values_equal`: `swietych` matches `Świętych` in the answer and in an argument; `zrodlo` matches `Źródło` and `cafe` differs from `café`; `tool_call` holds with extra arguments and other calls, not with a missing or different one; a list of accepted values against a single value, a list value written as a nested list; `1` against `"1"` and `True`, `1` against `1.0`, lists item by item, a tuple seen, mappings with the same keys only; `no_tool_call`; `contains` and `not_contains` inside a longer word; `matches` with `\d+`, `^warm` and `\S` kept upper-case; `max_words: 3` on three and four words; a `Failure` shows what was expected and what was seen | |
+| 2.2 | test | R5, R6 | `tests/test_eval_run.py` | EVAL-AC14, EVAL-AC15, EVAL-AC16, EVAL-AC17, EVAL-AC18 | New file; each test commented with its spec id and task criterion (`# EVAL-AC16, AC 5`; `# EVAL-AC18, AC 6`; `# EVAL-AC15, AC 7`). Call `run_cases` with fake answer functions: the fixed answer is checked and the reported 2 seconds is the run's time; `runs: 3` calls three times and no `runs` once; one failing expectation fails the run, whose failures give what was expected and what was seen; one failed run of three fails the case; a function raising for one case (and for the first of two runs) gives `error` as `<ExceptionType>: <message>` with no time while every other run and case is made; `KeyboardInterrupt` stops the whole run | |
+| 2.3 | code | R5, R6, R7 | `src/homespeaker/evaluation/report.py` | | New module with the pydantic models `Failure`, `RunResult`, `CaseResult` and `Report` (`extra="forbid"`, the field names of section 0, no defaults on `Report`) and `build_report`: a case passes when every run passes, its share of runs passed, the share of cases passed, `statistics.median` and the nearest-rank 95th percentile over the runs that returned a result, both `None` when there is none. It imports nothing from `checks.py` or `runner.py` | |
+| 2.4 | code | R5 | `src/homespeaker/evaluation/interface.py` | | New frozen dataclasses `ToolCall(name: str, arguments: Mapping[str, object])` and `AgentResult(answer: str, tool_calls: Sequence[ToolCall], seconds: float)`, and `type AnswerFunction = Callable[[str], AgentResult]` | |
+| 2.5 | code | R3, R4 | `src/homespeaker/evaluation/checks.py` | | New `values_equal(expected, seen)` (kind decided first: boolean, text by `fold`, number, null, list or tuple, mapping) and `check(expectation, result) -> Failure \| None` for the six kinds as section 0 "Comparing and checking" says, with `seen` showing the answer (and word count for `max_words`) or each call with its arguments, or `no tool call` | |
+| 2.6 | code | R5, R6 | `src/homespeaker/evaluation/runner.py` | | New `run_cases(cases, answer: AnswerFunction) -> Report`: cases in file order, each `case.runs` times; only the call of `answer` inside `try`, with `except Exception` giving a failed run with its error and no time; a run passes when every expectation holds; the result goes through `build_report` | |
 
 ### Phase 3: Report, comparison and verdict
 
 Goal: the results come as text and JSON, two reports can be compared and a pass or fail verdict is given (R7, R8, R9).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R7 | `tests/test_eval_report.py` | EVAL-AC19, EVAL-AC20, EVAL-AC21, EVAL-AC22, EVAL-AC23 | New file; each test commented with its spec id and task criterion (`# EVAL-AC19, AC 7`; `# EVAL-AC23, AC 8`). 3 of 4 runs gives a failed case with share 0.75; a failed run lists both failed expectations with expected and seen, or the error; 3 of 4 cases gives 0.75; median and 95th percentile come only from runs that returned (1, 2, 9 gives median 2; 1, 3 and an error gives 2), nearest rank, `None` and `no data` with no result; `to_text` and the file from `write_report` (parsed with `json`, times formatted to two decimals) hold the same cases, reasons, share and times; `read_report` gives the report back and refuses a file that is not one | |
+| 3.2 | test | R8 | `tests/test_eval_report.py` | EVAL-AC24, EVAL-AC25, EVAL-AC26 | Tests of `compare`, commented `# EVAL-AC24, AC 9` and so on: only the case that passed earlier and failed in the later report is newly failing, only the one that failed and then passed is newly passing, a case in only one report is in neither list, medians of 2 then 3 seconds give +1, a `None` median gives a `None` change, no shared id gives empty lists | |
+| 3.3 | test | R9 | `tests/test_eval_report.py` | EVAL-AC27 | Tests of `passes`, commented `# EVAL-AC27, AC 10`: a failure below the threshold and above it with a newly failing case, a pass at the threshold with no comparison and with a comparison listing none, `ValueError` for a threshold outside 0 to 1 | |
+| 3.4 | code | R7 | `src/homespeaker/evaluation/report.py` | | Add `to_text(report)` (share of cases passed, median and 95th percentile with two decimals or `no data`, per case `PASS` or `FAIL`, id and share of runs passed, under a failed run each failure or the error), `write_report(report, path)` (`model_dump_json(indent=2)`, UTF-8, overwrites) and `read_report(path)` (`Report.model_validate_json`) | |
+| 3.5 | code | R8 | `src/homespeaker/evaluation/report.py` | | Add the `Comparison` dataclass (`newly_failing`, `newly_passing`, `median_change_seconds: float \| None`) and `compare(earlier, later) -> Comparison`, ids matched and listed in the later report's order | |
+| 3.6 | code | R9 | `src/homespeaker/evaluation/report.py` | | Add `passes(report, *, threshold: float, comparison: Comparison \| None = None) -> bool`: false below the threshold or with a newly failing case; `ValueError` for a threshold outside 0 to 1 | |
+
 ### Phase 4: Sample, page and repository documents
 
 Goal: the repository holds a sample that loads, a page that teaches how to add a case, and lists both (R10).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R10 | `tests/test_eval_sample.py` | EVAL-AC28, EVAL-AC29 | New file, paths from `tests.conftest.REPO_ROOT`; tests commented `# EVAL-AC28, AC 11` and `# EVAL-AC29, AC 11`: `load_cases` accepts `evals/sample.yaml`, which holds at least three cases and all six expectation models; `evals/README.md` has the headings `## Add a case` and `## Why code checks tool calls, not a model`, with numbered steps under the first and the reasons under the second | |
+| 4.2 | code | R10 | `evals/sample.yaml` | | New sample file with invented data: at least three cases using all six kinds, one argument given as a list of accepted values, one case with `runs: 3`, text values quoted | |
+| 4.3 | docs | R10 | `evals/README.md` | | New learner page as section 0 "Sample, page, repository" says: `## Add a case` (steps and fields), `## Why code checks tool calls, not a model` (same answer every time, no cost, no network, says what differed), the advice to quote text, a short Python example with a fake function (load, run, print, write, compare, verdict to exit code, wrapping an async function), and reports written under `evals/reports/` with a baseline under its own name, because writing overwrites and reports hold answers and error texts | |
+| 4.4 | chore | R10 | `.gitignore` | | Ignore `evals/reports/` | |
+| 4.5 | docs | R10 | `README.md` | | Add `src/homespeaker/evaluation/` (the harness) and `evals/` to the repository layout, and a link to `evals/README.md` in the Documentation list | |
+| 4.6 | docs | R10 | `CHANGELOG.md` | | Under Unreleased, in its `Added` list, add the evaluation harness: golden cases in YAML, text and JSON reports, comparison and pass or fail verdict | |
+
 ## 3. Verification
 
 - `uv run pytest`
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_eval_cases.py` | `uv run pytest` |
+| AC 2 | `tests/test_eval_checks.py` | `uv run pytest` |
+| AC 3 | `tests/test_eval_checks.py` | `uv run pytest` |
+| AC 4 | `tests/test_eval_cases.py` | `uv run pytest` |
+| AC 5 | `tests/test_eval_run.py` | `uv run pytest` |
+| AC 6 | `tests/test_eval_run.py` | `uv run pytest` |
+| AC 7 | `tests/test_eval_report.py` | `uv run pytest` |
+| AC 8 | `tests/test_eval_report.py` | `uv run pytest` |
+| AC 9 | `tests/test_eval_report.py` | `uv run pytest` |
+| AC 10 | `tests/test_eval_report.py` | `uv run pytest` |
+| AC 11 | `tests/test_eval_sample.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
