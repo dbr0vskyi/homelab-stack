@@ -45,6 +45,17 @@ make check                    # lint, types, shell syntax, tests
 uv run pre-commit install     # secret scan and lint before each commit
 ```
 
+### Asking the text agent
+
+```bash
+uv run homespeaker ask "<question>"
+```
+
+`ask` needs `ANTHROPIC_API_KEY` in `.env`. Two more things are optional:
+
+- `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`: with both set, each question is traced in Langfuse after the answer is printed, also when the model call failed.
+- `SPEAKER_LLM_MODEL`: the Claude model the agent uses.
+
 ## Monitoring
 
 Prometheus, Grafana and the exporters run in the `monitoring` profile, enabled by `setup.sh`.
@@ -76,3 +87,5 @@ Run any script without arguments to see all options.
 | Postgres unhealthy | `docker compose logs postgres` |
 | Certificate warnings | `./scripts/setup.sh ssl` with MagicDNS enabled |
 | `homespeaker config` exits 2 | The output names the invalid variable; fix it in `.env` |
+| `homespeaker ask` exits 2 | The output names the missing key or the invalid variable; fix it in `.env`. It also exits 2 for an empty question |
+| `homespeaker ask` exits 1 | The model call failed; the printed line names the cause, such as a rejected key or no connection. An API that stays silent for 15 seconds is tried once more, then counts as no connection |

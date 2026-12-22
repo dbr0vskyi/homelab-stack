@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     )
     log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
+    llm_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_LLM_MODEL")
 
 
 MASK = "**********"
