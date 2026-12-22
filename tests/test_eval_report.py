@@ -84,7 +84,6 @@ def test_report_gives_the_share_of_cases_passed() -> None:
     assert "0.75" in to_text(report)
 
 
-# EVAL-AC22, AC 8
 @pytest.mark.parametrize(
     ("runs", "median", "p95"),
     [
@@ -95,6 +94,7 @@ def test_report_gives_the_share_of_cases_passed() -> None:
         ([raised()], None, None),
     ],
 )
+# EVAL-AC22, AC 8
 def test_times_come_from_the_runs_that_returned(
     runs: list[RunResult], median: float | None, p95: float | None
 ) -> None:
@@ -194,11 +194,11 @@ def test_newly_passing_holds_only_what_failed_and_now_passes() -> None:
     assert compare(earlier, later).newly_passing == ["fixed"]
 
 
-# EVAL-AC26, AC 9
 @pytest.mark.parametrize(
     ("earlier", "later", "change"),
     [(2.0, 3.0, 1.0), (None, 3.0, None), (2.0, None, None)],
 )
+# EVAL-AC26, AC 9
 def test_change_in_median_time(
     earlier: float | None, later: float | None, change: float | None
 ) -> None:
@@ -233,8 +233,8 @@ def test_verdict(threshold: float, a_passed_earlier: bool | None, verdict: bool)
     assert passes(report, threshold=threshold, comparison=comparison) is verdict
 
 
-# EVAL-AC27, AC 10
 @pytest.mark.parametrize("threshold", [-0.1, 1.1, 75])
+# EVAL-AC27, AC 10
 def test_threshold_outside_0_to_1_is_refused(threshold: float) -> None:
     with pytest.raises(ValueError, match="threshold"):
         passes(report_of(a=True), threshold=threshold)
