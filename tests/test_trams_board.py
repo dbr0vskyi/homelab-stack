@@ -117,7 +117,7 @@ def test_every_platform_of_the_name_is_listed(world: World) -> None:
     assert [departure.line for departure in board.departures] == ["4", "10"]
 
 
-# TRAM-AC7: both edges of the 60 minutes are inside.
+# TRAM-AC7, AC 1: both edges of the 60 minutes are inside.
 def test_only_the_next_60_minutes_are_listed(world: World) -> None:
     times = ["09:59:00", "10:00:00", "10:59:00", "11:00:00", "11:01:00"]
     world.timetable(*(to_Wawel(f"t{n}", time) for n, time in enumerate(times)))
@@ -127,7 +127,7 @@ def test_only_the_next_60_minutes_are_listed(world: World) -> None:
     assert [departure.minutes_from_now for departure in board.departures] == [0, 59, 60]
 
 
-# TRAM-AC8
+# TRAM-AC8, AC 1
 def test_the_next_dates_service_is_listed_before_midnight(world: World) -> None:
     world.now = at(23, 40)
     world.live()
@@ -140,7 +140,7 @@ def test_the_next_dates_service_is_listed_before_midnight(world: World) -> None:
     ]
 
 
-# TRAM-AC9: by time, then line, then headsign.
+# TRAM-AC9, AC 1: by time, then line, then headsign.
 def test_the_soonest_departure_comes_first(world: World) -> None:
     calls = [("a1", "10:12:00"), ("c", "10:30:00")]
     world.timetable(
@@ -160,7 +160,7 @@ def test_the_soonest_departure_comes_first(world: World) -> None:
     ]
 
 
-# TRAM-AC29: a line is compared without case and outer spaces; zeros count.
+# TRAM-AC29, AC 9: a line is compared without case and outer spaces; zeros count.
 @pytest.mark.parametrize(
     ("asked", "expected"),
     [(None, ["04", "4", "N1"]), (" 4 ", ["4"]), ("04", ["04"]), ("n1", ["N1"]), ("99", [])],
@@ -226,7 +226,7 @@ def test_05_00_is_05_00_when_the_clocks_change(world: World, day: date) -> None:
     assert board.departures[0].minutes_from_now == 30
 
 
-# TRAM-AC14
+# TRAM-AC14, AC 5
 def test_times_are_warsaw_times_in_another_zone(world: World) -> None:
     world.monkeypatch.setenv("SPEAKER_TIMEZONE", "Asia/Tokyo")
     world.timetable(to_Wawel("t1", "10:10:00"))
@@ -325,7 +325,7 @@ def test_live_data_of_other_stops(
     assert [(d.departure_time.strftime("%H:%M"), d.live) for d in board.departures] == expected
 
 
-# AC 6: an update moves only the run of its date.
+# TRAM-AC18, AC 6: an update moves only the run of its date.
 def test_an_update_applies_to_one_run(world: World) -> None:
     world.now = at(23, 40)
     world.timetable(to_Wawel("t1", "23:50:00"), to_Wawel("t2", "0:10:00"))
@@ -373,7 +373,7 @@ def test_without_live_data_departures_are_scheduled(world: World, answer: Reply)
     assert [(d.minutes_from_now, d.live) for d in board.departures] == [(5, False)]
 
 
-# TRAM-AC30: a timetable from an earlier date that cannot be renewed.
+# TRAM-AC30, AC 9: a timetable from an earlier date that cannot be renewed.
 def test_the_result_says_when_the_timetable_may_be_out_of_date(world: World) -> None:
     world.timetable(to_Wawel("t1", "10:05:00"))
     assert not next_departures("Rondo Mogilskie").timetable_may_be_out_of_date
@@ -407,7 +407,7 @@ def test_a_record_holds_the_departure(world: World) -> None:
     )
 
 
-# TRAM-AC34
+# TRAM-AC34, AC 8
 def test_a_second_query_of_the_day_uses_the_cached_timetable(world: World) -> None:
     world.timetable(to_Wawel("t1", "23:58:00"))
     world.now = at(0, 5)

@@ -150,11 +150,13 @@ def test_the_nearest_active_run_is_taken(
 
 
 # AC 6: as near to the end of yesterday's run as to the start of today's.
-def test_the_earlier_date_wins_a_tie(web: FakeWeb) -> None:
+@pytest.mark.parametrize("absolute", [True, False], ids=["update's time", "feed's time"])
+def test_the_earlier_date_wins_a_tie(web: FakeWeb, absolute: bool) -> None:
     halfway = at(22, 7, YESTERDAY) + timedelta(seconds=30)
-    update = update_of(web, LiveStop("a", departure=halfway))
+    stop = LiveStop("a", departure=halfway) if absolute else LiveStop("a", departure_delay=60)
+    update = update_of(web, stop)
 
-    assert run_date(update, LINE, DAYS, NOW) == YESTERDAY
+    assert run_date(update, LINE, DAYS, NOW if absolute else halfway) == YESTERDAY
 
 
 # AC 6: by sequence when given, whatever the stop id says.
