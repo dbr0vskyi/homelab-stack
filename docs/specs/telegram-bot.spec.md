@@ -7,7 +7,9 @@ The Telegram bot, `homespeaker telegram`, carries text between approved people a
 ## Depends on
 
 - `settings.spec.md`: the token, the approved accounts, the Claude key and the hiding of a secret's value
-- `text-agent.spec.md`: the answer to a question and its trace
+- `text-agent.spec.md`: the answer to a question, its trace and the limits of its model calls
+- `outbox.spec.md`: which failures to send a message of the outbox are tried again
+- `question-journal.spec.md`: the entry that a question adds
 - Outside: Telegram's Bot API
 - Outside: Docker with Compose v2
 
@@ -112,6 +114,13 @@ WHEN an answer, or a part of it, has not reached the chat because Telegram did n
 - GIVEN a Telegram that does not take an answer WHEN the account asks its next question THEN only that question's answer arrives
 - GIVEN a bot that has asked Telegram for newer messages and is still working out an answer WHEN it is killed and restarted THEN it does not answer that question
 
+### TGB-B39 An answer under way is sent before the bot stops
+
+WHEN `homespeaker telegram` gets SIGTERM while a question is being answered THE bot SHALL send that question's answer before it ends.
+
+- GIVEN an answer that takes a minute WHEN the bot gets SIGTERM ten seconds after the question THEN the answer arrives, the journal holds its entry (JRN-B3) and the command then exits with code 0
+- GIVEN a question that the agent fails to answer WHEN the bot gets SIGTERM while the agent works on it THEN the account gets the apology (TGB-B5) before the command ends
+
 ### TGB-B3 Nobody else gets anything
 
 WHEN a message comes from an account that is not approved, or from a group, THE bot SHALL send nothing and ask the agent nothing.
@@ -146,7 +155,7 @@ WHEN an approved account sends a command, or a message that is not text, THE bot
 
 ### TGB-B11 What could not be sent is tried again
 
-WHEN an alert or a message of the outbox cannot be sent THE bot SHALL keep trying to send it, at most one minute apart, for as long as it is due.
+WHEN an alert cannot be sent, or a message of the outbox cannot be sent for the moment (OUT-B12), THE bot SHALL keep trying to send it, at most one minute apart, for as long as it is due.
 
 - GIVEN a speaker that stays away and a Telegram that cannot be reached for ten minutes WHEN Telegram can be reached THEN the message that the speaker is down arrives once
 - GIVEN a speaker that was away and is back before Telegram can be reached WHEN Telegram can be reached THEN nothing about that outage is sent
@@ -231,6 +240,12 @@ WHEN the Compose file is read THE `telegram` service SHALL have a profile that n
 
 - GIVEN only the gateway's profile enabled WHEN the stack starts THEN no bot runs
 
+### TGB-B40 A stop of the service leaves time for an answer
+
+WHEN the Compose file is read THE `telegram` service SHALL have a stop grace period of at least the silence limit of a try of a model call (AGT-B21) times the tries of one call (AGT-B22) times the most model calls of one turn (AGT-B13).
+
+- GIVEN those limits, 15 seconds, 2 tries and 6 model calls for 5 rounds of tool calls, WHEN the `telegram` service is read THEN its stop grace period is 180 seconds or more
+
 ## Acceptance criteria
 
 - TGB-AC1 (TGB-B1): `homespeaker telegram` without the token, an account or the Claude key exits 2, names what is missing and makes no request
@@ -242,7 +257,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a profile that n
 - TGB-AC10 (TGB-B11): An alert whose sending fails is sent at the next check, once
 - TGB-AC11 (TGB-B12): After an answered and a failed question no log line at INFO or higher holds a word of the question or the answer, the account's number or the token
 - TGB-AC14 (TGB-B15): `--list-accounts` prints the number of an account whose message waits, and nothing is sent
-- TGB-AC17 (TGB-B11): A message of the outbox whose sending fails stays there and is sent at a later try
+- TGB-AC17 (TGB-B11): A message of the outbox whose sending fails for the moment stays there and is sent at a later try
 - TGB-AC18 (TGB-B19): While one account's question is being answered, another account gets its answer, and one account's answers keep their order
 - TGB-AC19 (TGB-B20): With a token that Telegram rejects, `homespeaker telegram` exits 1 with and without `--list-accounts`, names `TELEGRAM_BOT_TOKEN` and writes the token nowhere
 - TGB-AC20 (TGB-B21): Started while Telegram cannot be reached, the bot does not exit and answers a waiting text once Telegram answers
@@ -266,3 +281,6 @@ WHEN the Compose file is read THE `telegram` service SHALL have a profile that n
 - TGB-AC38 (TGB-B15): With 101 messages waiting, `--list-accounts` lists an account whose only message is the 100th oldest and not one whose only message is the newest
 - TGB-AC39 (TGB-B37): `--list-accounts` says that accounts may be missing when 100 messages wait, and not when 99 do
 - TGB-AC40 (TGB-B38): After `--list-accounts` has run with 101 messages waiting, Telegram still holds all 101 for the bot
+- TGB-AC41 (TGB-B39): With SIGTERM sent while a question is being answered, the chat gets the answer and the command then exits with code 0
+- TGB-AC42 (TGB-B39, JRN-B3): With SIGTERM sent while a question is being answered, the journal holds that question's entry when the command has exited
+- TGB-AC43 (TGB-B40): The stop grace period of the `telegram` service is at least the product of the silence limit of a try, the tries of a model call and the most model calls of a turn, as the agent sets them
