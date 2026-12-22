@@ -1,7 +1,7 @@
 ---
 task: smart-agent
 complexity: complex
-status: completed
+status: planned
 specs: [docs/specs/brain.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain-records.spec.md, docs/specs/reminders.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-service.spec.md, docs/specs/settings.spec.md, docs/specs/overview.spec.md, docs/specs/telegram-bot.spec.md]
 ---
 
@@ -12,19 +12,22 @@ specs: [docs/specs/brain.spec.md, docs/specs/brain-limits.spec.md, docs/specs/br
 - Triage note: `docs/tasks/smart-agent.triage.md`; hand-off of discovery: `docs/tasks/smart-agent.handoff.md`
 - Specs read: the nine of the front matter; decision record `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md`; both research notes of the reading list
 - Why this design: the draft in `src/homespeaker/brain/` is kept and changed, since its split (interface, graphs, service, store) fits the specs. Limits, records and the cost sum move to places of their own, because the library's limits do not see every request (research note Deep Agents F14).
-- Complexity `complex`: five phases, two of them heavy, far more than 12 rows and 10 files.
+- Complexity `complex`: seven phases, two of them heavy, far more than 12 rows and 10 files.
+- Phases 1 to 5 are built. Phases 6 and 7 are the round of fixes after the review: the specs already state the behaviour (BLIM-B9, BLIM-B25, BRAIN-B24, REM-B11), and the design is under "Fixes after the review".
 
 Files opened beyond the reading list, and why: `overview.spec.md` and `settings.spec.md` (edited by the run); `telegram/watch.py`, `telegram/bot.py` and `telegram/brain.py` (the shape of the cost call, journal sources and conversation names); `conversation.py` (the `Exchange` merged from `main`); `outbox.py`, `tracing.py`, `settings.py` (called or changed); `tests/conftest.py`, `test_stack.py`, `test_gateway_compose.py`, `test_gateway_memory.py` and searches of `tests/` (tests that pin what changes); `.dockerignore`, `Makefile`, `tempergraph.commands.json`, `README.md`, `setup-guide.md`, `CHANGELOG.md`, the journal ADR and searches of `evaluation.spec.md` and `text-agent.spec.md` (commands, documents, rules of changed files). The libraries are not installed in this worktree, so no library source was read: library facts come from the research notes and the run's rulings, and the code step confirms method and parameter names in the installed packages.
 
+Files opened for the fixes, and why: the review and the code report (the findings and what the tests pin); `brain/limits.py`, `service.py`, `assistant.py`, `reminders.py`, `recorder.py`, `messages.py` and `tools.py` (the code the fixes change, and how a tool's schema is made); `tests/fake_claude_brain.py`, `test_brain_limits.py`, `test_reminders.py`, `test_brain_service.py` and searches of the other tests (assertions the fixes would break).
+
 Not done by this run:
 
-- The clause of criterion 15 about the spending alerts, and with it TGB-AC24. Nothing in `telegram/` changes (the task's "Out of scope"; ruling). What is left: in `src/homespeaker/telegram/watch.py`, `_check_spending`, call `homespeaker.costs.entries_cost(entries: Iterable[Entry]) -> float` where it calls `cost` (line 128). The code report names this function with its module and signature and lists the clause as not done. TGB-AC24 gets no test. `telegram/bot.py` warns of a missing price for `SPEAKER_LLM_MODEL` only.
+- The clause of criterion 15 about the spending alerts, and with it TGB-AC24. Nothing in `telegram/` changes (the task's "Out of scope"; ruling). What is left: in `src/homespeaker/telegram/watch.py`, `_check_spending`, call `homespeaker.costs.entries_cost(entries: Iterable[Entry]) -> float` where it calls `cost` (line 128). The code report names this function with its module and signature and lists the clause as not done. TGB-AC24 gets no test. `telegram/bot.py` warns of a missing price for `SPEAKER_LLM_MODEL` only. Finding 1 of the review is this open clause: by the ruling it does not block and sends no step back.
 
 For a person, after the merge (each needs a key or the Pi):
 
 - One real request that searched twice: compare what it billed with what it read (decision record A1), and its count before sending with its bill (A5).
 - A conversation past 30,000 tokens, asked through `homespeaker think`: it is summarized and answered (A3).
-- One real closing request while a web tool call is still open (after a paused reply, or beside a call of ours): whether the API accepts it and still runs the call (research note Deep Agents F19).
+- One real closing request behind a paused reply with an open web call: the API was tried only with such a call beside a tool of ours (research note Deep Agents F19).
 - Memory of the `brain` service on the Pi, against the limit in the Compose file.
 - Nothing under `.claude/` needs a change.
 
@@ -61,7 +64,7 @@ Phase 3 (`test_brain_agent.py`, `test_brain_limits.py`, a fake API in `fake_clau
 - A request is a closing one (BLIM-B9) when any holds: it is the last of the count (text 12 outside research, research 6 per task, voice 5); a research task was just refused; less than 60 s (text) or 30 s (voice) are left to the deadline (BLIM-B23); it is a text request, not the run's first, still over 50,000 input tokens after the cut below; or spent + its most + the most of the closing requests after it is over 1.06 (text) or 0.34 (voice). Spent is `costs.calls_cost(recorder.model_calls)`. A closing request is sent only if spent + its own most (for a researcher also the answering model's closing) is within the same limit; else `LimitReached`. A finished answer is given whatever it cost.
 - The most a request can cost, a pure function tested against the decision record's table, at the model's held prices: the counted input, 10,000 tokens a search and the page cap a page read that its web tools allow, all at the 5-minute write price; the output cap; 0.01 a search; and, when it offers web tools, what is read again between uses, the record's 0.08 (research) or 0.03 (voice). A web call that a reply left open (`server_tool_use` with no result block) adds one more search or page read, to a closing request too.
 - The most of the closing request after it: that input, all the request can add (searches, pages, output) and 2,000 tokens for results of our tools, at the write price, and the closing output cap. After a researcher's request the answering model's closing also counts: its last request's count, that reply's output, 2,000, and 8,000 for each task of that reply without a report. After a summary: 50,000 input and 4,000 output.
-- A closing request: the same system message and tools; `tool_choice={"type": "none"}`, the dictionary (the string is dropped silently, F19); the cap of BLIM-B24; and a `HumanMessage` added at the end of the request only, never to memory, which says that no tool may be used, asks for the answer from what the run has (the researcher: its report, with links) and to say what could not be checked.
+- A closing request: the same system message and tools; `tool_choice={"type": "none"}`, the dictionary (the string is dropped silently, F19); the cap of BLIM-B24; and a `HumanMessage` added at the end of the request only, never to memory, which says that no tool may be used, asks for the answer from what the run has (the researcher: its report, with links) and to say what could not be checked. Behind a reply with an open web call no message is added (see "Fixes after the review").
 - Research tasks: `awrap_tool_call` on `task` sets a `ContextVar` holding this task's request count, which the researcher's `LimitMiddleware` reads. A fourth call, or one for which not even a researcher's closing request fits (its middleware raises an error that the wrapper catches), gets a `ToolMessage` saying it was not run, and the answering model's next request closes. Every other call of ours has its result before the next request, as the graph runs all calls of a reply first.
 - After a closing reply that agent, or that research task, sends no further request. One that says `pause_turn` is not continued: `LimitMiddleware` renames its stop reason before the pause middleware sees it. An answering model's closing reply that is paused, cut off, refused or without words raises `LimitReached`. A researcher's closing words are its report; with none, the task's result says no report was made and the answering model goes on.
 - The web tools declare `max_uses` 4 and 3 (research) or 2 and 2 (voice), `allowed_callers` `["direct"]` and `max_content_tokens` 5,000 or 2,500. A `max_uses_exceeded` result changes nothing: the model goes on (BLIM-B5, BLIM-B6).
@@ -98,6 +101,30 @@ Phase 5 (`test_brain_compose.py`, `test_brain_memory.py`, `test_stack.py`, `test
 - `scripts/lib/services.sh`: `brain_enabled` (`ENABLE_BRAIN`, environment or `.env`), which also calls `init_gateway_storage` in `init_volumes`, and starts `brain`. `.env.example`: `ENABLE_BRAIN=false`, `SPEAKER_BRAIN_MODEL=claude-sonnet-5-6`.
 - `test_stack.py` (the eleven services) and the secrets test of `test_gateway_compose.py` pin the old set: each gets a row.
 - `brain/__init__.py` names a spec that does not exist (`smart-agent.spec.md`): correct its docstring.
+
+### Fixes after the review (Phases 6 and 7)
+
+Findings of the review: 1 is the open clause above; 2 is settled by R20, 3 by R21, 5 by R22; 4 (a PDF is not cut) and 6 (the source of constraint C4) stay as the rulings accept them, and nothing changes for them. R23 comes from the trial with the real API. `agent.py`, `voice/`, `gateway/`, `trams/`, `telegram/` and what a trace shows stay untouched. Each new test has its criterion id in the comment line directly above `def test_`.
+
+Phase 6 (`tests/fake_claude_brain.py`, `tests/test_brain_limits.py`):
+
+- `brain/limits.py`, `LimitMiddleware._send`: when a closing request is due and `_open_web_calls(messages)` finds a search or a page read, add no `HumanMessage`. `tool_choice={"type": "none"}`, the cap and the spending check stay, computed on the messages as sent, with the open use counted as now. The request then ends with the paused reply, or with the results of our own tools. This holds for the text model, the voice model, the researcher and a paused reply.
+- The stand-in: `FakeClaude` refuses, before its script, with status 400 and `invalid_request_error`, a body in which a user message holding anything but `tool_result` blocks (a plain string too) stands behind a `server_tool_use` block whose result block (`tool_use_id`) has not come before that message, whatever `tool_choice` says. The refused body is still kept in `bodies`. Every test file that uses the fake runs against this; `test_a_web_call_left_open_counts_as_one_more_use` needs no change and passes only with the fix.
+- BLIM-AC17 cases: an open search beside a call of ours (the closing request's last message holds tool results only); a paused reply with an open search (voice) and one with an open page read (researcher), where the request ends with that reply; the run is answered; the stand-in refuses a text block behind an open call.
+- `brain/recorder.py`: `RunRecorder.answered_at_limit: bool = False`. `LimitMiddleware` sets it after the closing reply of the answering model (text or voice) passed `_check_closing_reply`, never for a researcher's.
+- `brain/service.py`: `AT_LIMIT = "A limit was reached, so this answer may be incomplete."`. In `_reply`, only for a run with an answer and the flag set: `text` gets an empty line and `AT_LIMIT`; for voice `spoken` gets a full stop if it ends with none of `.!?`, a space and `AT_LIMIT`. A text message's `spoken` stays empty. The late message is `text`, so it holds the sentence; the trace keeps the model's words; memory is written by the graph and never holds it.
+- BLIM-AC18 cases, asked through the service: a text and a voice reply of a closing request hold the sentence; a run that reached no limit does not, also one whose researcher alone closed; the next request of the conversation does not hold it.
+- Pinned today: `test_a_summary_counts_among_the_twelve_requests` in `tests/test_brain_limits.py` compares the closing reply's `text` with the model's words; it expects the words, an empty line and the sentence.
+
+Phase 7 (`tests/test_brain_service.py`, `tests/test_reminders.py`):
+
+- `brain/reminders.py`: `set_reminder(text: str, at: datetime | None = None, in_minutes: int | None = None)`. Unless exactly one of the two is given it raises `ValueError` with a sentence that says to give `at` or `in_minutes`. `now()` is read once; `due` is that moment plus `timedelta(minutes=in_minutes)`, or `at` as today; the existing past check refuses 0 or less. The docstring says `in_minutes` for a time counted from now and `at` for a date or a clock time. The instructions files do not change.
+- REM-AC8: with the assistant's `now` fixed at a time 59 seconds past a minute, a reminder set with `in_minutes=2` is not in the outbox 119 seconds later and is at 120. Both ways given, and neither, set nothing and tell the model why.
+- `reminder_tools` gains a required `changed: Callable[[str], None]`, called right after the store call succeeded, with `Reminder <number> is set for <local time>: <words>` or `Reminder <number> is cancelled: <words>`. `ReminderStore.remove` returns the removed `Reminder` or `None` (`DELETE … RETURNING`); the one test that calls it ignores the result. No test calls `reminder_tools` or `remember_unfinished`.
+- `brain/recorder.py`: `RunRecorder.reminder_changes: list[str]`, empty at first.
+- `brain/assistant.py`: `_text_tools` takes the run's recorder and passes `recorder.reminder_changes.append`; `remember_unfinished(thread, before, incoming, changes: Sequence[str])` writes `UNFINISHED` and each change on a line of its own.
+- `brain/service.py`: for a run without an answer, `text` is the "could not …" sentence and each change on a line of its own, `spoken` equal to it; the note gets the same list. The stop notice of a `pending` run (`NOT_FINISHED`) gets them too, since it is sent in place of the reply. A run cancelled by its caller gets no reply; its note has them. An answered run adds nothing.
+- BRAIN-AC17 cases: a run that sets one reminder, cancels another and fails (reply and note name both); a cancelled run (the note names them); a `pending` run cut by a stop (the outbox notice names them).
 
 ### Lines left to the plan
 
@@ -143,7 +170,7 @@ Phase 5 (`test_brain_compose.py`, `test_brain_memory.py`, `test_stack.py`, `test
 | R6 | AC 1, AC 8 | A long memory is shortened and fits the bound of a request, and changed instructions, tools or memory stop no conversation | BRAIN-B5, BRAIN-B6, BLIM-B21, BRAIN-AC4, BRAIN-AC5, BLIM-AC14 |
 | R7 | AC 2 | A text message has the date, time and tram tools and reaches the web only through one researcher, whose report alone is remembered; sources are named as links; tool and web text is data | BRAIN-B8 to BRAIN-B12, BRAIN-B14, BRAIN-AC7, BRAIN-AC8, BRAIN-AC9, BRAIN-AC11 |
 | R8 | AC 7 | A voice question gets the four look-up tools only, nothing private, its earlier exchanges and no memory; it gives `spoken` and `text`; one runs at a time | BRAIN-B16 to BRAIN-B23, BRAIN-AC13 to BRAIN-AC16 |
-| R9 | AC 8 | Model requests, research tasks, searches, page reads and working time are limited as the specs number them. The last request the limits allow is a closing request, with the same tools and none allowed, that answers from what the run has and says what was not checked. A run that no closing request fits, or whose closing request gives no words, replies that it could not finish. Three messages are worked on at once | BLIM-B1 to BLIM-B11, BLIM-B23, BLIM-B24, BLIM-AC1 to BLIM-AC8, BLIM-AC16 |
+| R9 | AC 8 | Model requests, research tasks, searches, page reads and working time are limited as the specs number them. The last request the limits allow is a closing request, with the same tools and none allowed, that answers from what the run has and says what was not checked, the asking for that being left out behind an open web call (R20). A run that no closing request fits, or whose closing request gives no words, replies that it could not finish. Three messages are worked on at once | BLIM-B1 to BLIM-B11, BLIM-B23, BLIM-B24, BLIM-AC1 to BLIM-AC8, BLIM-AC16 |
 | R10 | AC 8, AC 15 | A request that may use tools is sent only when the closing requests after it still fit the run's spending; input and output of a request and page size are bounded, one request of a run is under way at a time and a model without a price is not asked: the figures the decision record's largest cost rests on | BLIM-B12 to BLIM-B20, BLIM-B22, BLIM-AC9 to BLIM-AC13, BLIM-AC15 |
 | R11 | AC 3 | Reminders are set, listed and cancelled in their conversation, sent through the outbox when due, also after an outage, never lost, and remembered; the terminal has none | REM-B1 to REM-B10, REM-AC1 to REM-AC7 |
 | R12 | AC 4, AC 5 | A run past `wait_seconds` is `pending` and its result goes to the conversation or the owner; without an owner a voice run ends instead; an orderly stop is told, a crash is not | BASK-B3, BASK-B4, BASK-B5, BASK-B7, BASK-B13, BASK-AC3, BASK-AC4, BASK-AC6, BASK-AC10 |
@@ -154,6 +181,10 @@ Phase 5 (`test_brain_compose.py`, `test_brain_memory.py`, `test_stack.py`, `test
 | R17 | AC 12 | The `brain` service has its own profile, a measured memory limit, no port, a health check, a user other than root, three secrets and its data in the shared volume, and the scripts start it when `ENABLE_BRAIN` is `true` | BSVC-B1 to BSVC-B6, BSVC-B8, BASK-B2, SYS-B1, SYS-AC1, BSVC-AC1 to BSVC-AC5, BASK-AC2 |
 | R18 | AC 13 | No command but `brain`, and no program loading the client, loads LangChain or Deep Agents | BSVC-B9, BSVC-AC6 |
 | R19 | AC 14 | `homespeaker think` asks the running service in a conversation of the terminal's own and prints the answer | BASK-B10, BASK-B11, BASK-B12, REM-B10, BASK-AC8, BASK-AC9 |
+| R20 | AC 8 | A closing request behind a reply with an open web search or page read holds behind that reply only the results of the brain's own tools and forbids tools by `tool_choice`; the tests' stand-in for the API refuses what the real one refuses | BLIM-B9, BLIM-AC16, BLIM-AC17 |
+| R21 | AC 8 | The reply of a run answered by a closing request says in a sentence of its own that a limit was reached, by voice in `spoken` too; no other reply and no memory holds that sentence | BLIM-B25, BLIM-AC18 |
+| R22 | AC 3, AC 8 | A text run that set or cancelled a reminder and did not finish names each such reminder in its reply and in its memory note | BRAIN-B24, BRAIN-AC17 |
+| R23 | AC 3 | A reminder can be set for a number of minutes from now, counted by the brain to the second; exactly one of that and a time is taken | REM-B11, REM-AC8 |
 
 ## 2. Phases
 
@@ -258,6 +289,16 @@ Weight: light
 | 5.12 | docs | R1, R7 | `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md` | | Rewrite the two Current state lines about the draft and the one-model price list so that they are true of the code as built | ✓ 2026-12-22 |
 | 5.13 | docs | R15 | `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md` | | Make F6, F10 and the source table true without the draft's code; the LangSmith source names the pinned langsmith 0.18.2 | ✓ 2026-12-22 |
 | 5.14 | docs | R1, R3 | `docs/research/claude-sonnet-5-6-prices.rsrch.md` | | Make the problem statement and F9 true: the repository holds the prices of both default models, cache prices included, and the sum counts them | ✓ 2026-12-22 |
+
+### Phase 6: Closing requests the API accepts, and saying so
+
+Goal: a closing request behind an open web call is one the real API takes, the tests' stand-in refuses any other, and an answer given at a limit says so (R20, R21).
+Weight: light
+
+### Phase 7: Reminders in unfinished runs and times from now
+
+Goal: an unfinished run names the reminders it set or cancelled, and a reminder "in N minutes" is due to the second (R22, R23).
+Weight: light
 
 ## 3. Verification
 
