@@ -1,0 +1,640 @@
+"""The brain's runs: queues, time limits, `pending`, cancel, stop and memory notes."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import httpx2
+import pytest
+
+from homespeaker import cli, outbox
+from homespeaker.brain import server
+from homespeaker.brain.client import ask, socket_path
+from homespeaker.brain.messages import Incoming, Reply, Request, Source
+from homespeaker.brain.service import BrainService, run
+from homespeaker.conversation import Exchange
+from homespeaker.settings import Settings
+from tests.fake_claude_brain import (
+    Body,
+    FakeClaude,
+    brain,
+    closing,
+    reply,
+    role,
+    sent,
+    task,
+    tool_names,
+    tool_results,
+    use,
+)
+
+NOTE = "(This message was not finished.)"
+FAKE_KEY = "sk-ant-fake"
+
+
+@pytest.fixture(autouse=True)
+def home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """A home folder whose path is short enough for a Unix socket."""
+    folder = Path(tempfile.mkdtemp(prefix="hs-", dir="/tmp"))
+    monkeypatch.setenv("HOME", str(folder))
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
+    yield folder
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.fixture
+def claude(monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
+    return FakeClaude(monkeypatch)
+
+
+class Gate:
+    """Holds the requests that match until it is opened. It keeps every request's body."""
+
+    def __init__(self, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.asked: list[Body] = []
+        self.hold: Callable[[Body], bool] = lambda body: False
+        self._open = asyncio.Event()
+        answer = httpx2.AsyncHTTPTransport.handle_async_request
+
+        async def held(transport: object, request: httpx2.Request) -> httpx2.Response:
+            body = json.loads(request.content)
+            self.asked.append(body)
+            if self.hold(body):
+                await self._open.wait()
+            return await answer(transport, request)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", held)
+
+    def open(self) -> None:
+        self.hold = lambda body: False
+        self._open.set()
+
+    async def requests(self, number: int) -> None:
+        async with asyncio.timeout(10):
+            while len(self.asked) < number:
+                await asyncio.sleep(0.01)
+
+
+@pytest.fixture
+def gate(claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> Gate:
+    return Gate(claude, monkeypatch)
+
+
+def holding(*words: str) -> Callable[[Body], bool]:
+    """Whether the current message of a request holds one of these words."""
+    return lambda body: any(word in json.dumps(body["messages"][-1]) for word in words)
+
+
+@asynccontextmanager
+async def service(
+    folder: Path, *, text_seconds: float = 300.0, voice_seconds: float = 120.0
+) -> AsyncIterator[BrainService]:
+    async with brain(folder) as home:
+        running = BrainService(
+            home.assistant, text_seconds=text_seconds, voice_seconds=voice_seconds
+        )
+        try:
+            yield running
+        finally:
+            await running.close(grace=1)
+
+
+def asked(
+    text: str,
+    conversation: str = "chat-1",
+    *,
+    wait: float | None = None,
+    voice: bool = False,
+    terminal: bool = False,
+    earlier: tuple[Exchange, ...] = (),
+) -> Request:
+    source = Source.VOICE if voice else Source.TELEGRAM
+    return Request(Incoming(text, conversation, source, earlier), wait, terminal)
+
+
+def left() -> list[tuple[str, str | None]]:
+    """What the outbox holds: each text with its conversation."""
+    return [(message.text, message.conversation) for _, message in outbox.waiting(Settings())]
+
+
+async def outbox_holds(number: int, seconds: float = 10) -> None:
+    async with asyncio.timeout(seconds):
+        while len(left()) < number:
+            await asyncio.sleep(0.01)
+
+
+async def serving() -> None:
+    """Wait until the service answers on its socket."""
+    async with asyncio.timeout(10):
+        while True:
+            try:
+                _reader, writer = await asyncio.open_unix_connection(socket_path())
+            except OSError:
+                await asyncio.sleep(0.01)
+            else:
+                writer.close()
+                return
+
+
+# BRAIN-AC6
+def test_two_messages_of_one_conversation_run_in_order(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    claude.script = lambda body: reply(
+        "Second answer." if holding("second")(body) else "First answer."
+    )
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            gate.hold = holding("first")
+            first = asyncio.create_task(running.handle(asked("first question")))
+            second = asyncio.create_task(running.handle(asked("second question")))
+            await gate.requests(1)
+            await asyncio.sleep(0.2)
+            assert len(gate.asked) == 1
+            gate.open()
+            assert (await first).text == "First answer."
+            assert (await second).text == "Second answer."
+
+    asyncio.run(scenario())
+
+    assert "First answer." in sent(gate.asked[1])
+
+
+# BRAIN-AC13
+def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, tmp_path: Path) -> None:
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            claude.script = lambda body: reply("Noted: teal.")
+            await running.handle(asked("My colour is teal."))
+            claude.script = lambda body: reply("It is noon.")
+            await running.handle(asked("spoken otter question", voice=True))
+            await running.handle(asked("And again?"))
+
+    asyncio.run(scenario())
+
+    _, voice, later = claude.bodies
+    assert "teal" not in sent(voice)
+    assert "otter" not in sent(later)
+
+
+# BRAIN-AC15
+@pytest.mark.parametrize(
+    ("answer", "spoken", "text"),
+    [
+        ("Short.\n\nOne.\n\nTwo.", "Short.", "One.\n\nTwo."),
+        ("Just one sentence.", "Just one sentence.", "Just one sentence."),
+    ],
+)
+def test_a_voice_answer_is_split_at_the_first_empty_line(
+    claude: FakeClaude, tmp_path: Path, answer: str, spoken: str, text: str
+) -> None:
+    claude.script = lambda body: reply(answer)
+
+    async def scenario() -> Reply:
+        async with service(tmp_path) as running:
+            return await running.handle(asked("A question?", voice=True))
+
+    result = asyncio.run(scenario())
+
+    assert (result.spoken, result.text) == (spoken, text)
+
+
+# BRAIN-AC16
+def test_a_second_voice_question_is_turned_away_while_the_first_still_runs(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            gate.hold = holding("first")
+            first = await running.handle(asked("first", voice=True, wait=0.05))
+            assert first.pending
+            await gate.requests(1)
+            busy = await running.handle(asked("second", voice=True))
+            assert busy.spoken == busy.text
+            assert "earlier question" in busy.spoken
+            assert len(gate.asked) == 1
+            gate.open()
+            await outbox_holds(1)
+            assert (await running.handle(asked("third", voice=True))).failure is None
+
+    asyncio.run(scenario())
+
+
+# BLIM-AC6, BLIM-AC7
+@pytest.mark.parametrize("voice", [False, True])
+def test_a_run_ends_at_its_time_and_waiting_is_not_counted(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, voice: bool
+) -> None:
+    async def scenario() -> None:
+        async with service(tmp_path, text_seconds=0.6, voice_seconds=0.6) as running:
+            gate.hold = holding("never")
+            started = asyncio.get_running_loop().time()
+            late = await running.handle(asked("never answered", voice=voice))
+            assert 0.5 < asyncio.get_running_loop().time() - started < 5
+            assert late.failure is not None
+            assert late.failure.kind in ("TimeoutError", "limit")
+            assert late.failure.stage == "brain"
+            assert "could not finish" in late.text
+            assert late.spoken == late.text
+            if voice:
+                return
+            # A second message waits longer than the limit for the first, and is answered.
+            blocking = asyncio.create_task(running.handle(asked("never again")))
+            waiting = asyncio.create_task(running.handle(asked("waiting")))
+            assert (await blocking).failure is not None
+            assert (await waiting).failure is None
+
+    asyncio.run(scenario())
+
+
+# BLIM-AC8
+def test_three_of_four_messages_run_and_the_fourth_begins_when_one_ends(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            gate.hold = holding("question")
+            runs = [
+                asyncio.create_task(running.handle(asked(f"question {n}", f"chat-{n}")))
+                for n in range(4)
+            ]
+            await gate.requests(3)
+            await asyncio.sleep(0.2)
+            assert len(gate.asked) == 3
+            runs[0].cancel()
+            await gate.requests(4)
+            gate.open()
+            await asyncio.gather(*runs, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+
+# BLIM-AC15
+def test_a_model_without_a_price_is_not_asked_and_reminders_are_still_sent(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-unpriced-1")
+
+    async def scenario() -> Reply:
+        async with brain(tmp_path) as home:
+            now = home.assistant.now()
+            home.assistant.reminders.add("chat-1", "Water the plants.", now)
+            running = BrainService(home.assistant)
+            result = await running.handle(asked("Hello"))
+            await running.send_due_reminders(home.assistant.now())
+            await running.close()
+            return result
+
+    result = asyncio.run(scenario())
+
+    assert claude.bodies == []
+    assert result.failure is not None
+    assert result.failure.kind == "NoPrice"
+    assert "could not answer" in result.text
+    assert left() == [("Reminder: Water the plants.", "chat-1")]
+
+
+# BSVC-AC4
+def test_memory_and_reminders_survive_a_new_service_in_a_private_folder(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    due = "2099-01-31T08:30:00"
+
+    def script(body: Body) -> Body:
+        if "remind me" in sent(body) and not tool_results(body):
+            return reply(use("set_reminder", {"text": "Call.", "at": due}))
+        if holding("which")(body):
+            return reply(use("list_reminders", call="9"))
+        return reply("Noted.")
+
+    claude.script = script
+
+    async def once(text: str) -> None:
+        running = asyncio.create_task(run(Settings()))
+        await serving()
+        assert (await ask(Incoming(text, "chat-1", Source.TELEGRAM))).failure is None
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+
+    asyncio.run(once("teal: remind me"))
+    asyncio.run(once("which reminders?"))
+
+    assert "teal" in sent(claude.bodies[-1])
+    assert "Call." in json.dumps(tool_results(claude.bodies[-1]))
+    folder = Settings().data_dir / "brain"
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+
+
+# BASK-AC3
+@pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
+def test_a_slow_run_is_pending_and_its_text_goes_to_the_outbox(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    voice: bool,
+    conversation: str | None,
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+    claude.script = lambda body: reply("Short.\n\nThe full answer." if voice else "Full.")
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            gate.hold = holding("slow")
+            result = await running.handle(asked("slow", voice=voice, wait=0.05))
+            assert result.pending
+            assert result.failure is None
+            assert "answer" in result.text
+            assert left() == []
+            gate.open()
+            await outbox_holds(1)
+            quick = await running.handle(asked("quick", voice=voice, wait=30))
+            assert not quick.pending
+
+    asyncio.run(scenario())
+
+    assert left() == [("The full answer." if voice else "Full.", conversation)]
+
+
+# BASK-AC4
+def test_without_an_owner_a_slow_voice_question_ends_in_time(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    claude.script = lambda body: reply(use("current_date_and_time"))
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            gate.hold = lambda body: bool(tool_results(body))
+            result = await running.handle(asked("slow", voice=True, wait=0.5))
+            assert result.pending is False
+            assert "in time" in result.spoken
+            assert result.failure is not None
+            assert len(result.model_calls) == 1
+            gate.open()
+            await asyncio.sleep(0.2)
+
+    asyncio.run(scenario())
+
+    assert len(gate.asked) == 2
+    assert left() == []
+
+
+# BASK-AC5, BRAIN-AC12
+def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
+    claude: FakeClaude, gate: Gate
+) -> None:
+    claude.script = lambda body: reply(use("current_date_and_time"))
+
+    async def scenario() -> None:
+        running = asyncio.create_task(run(Settings()))
+        await serving()
+        gate.hold = holding("alpha")
+        first = asyncio.create_task(ask(Incoming("alpha", "chat-1", Source.TELEGRAM)))
+        await gate.requests(1)
+        second = asyncio.create_task(ask(Incoming("bravo", "chat-1", Source.TELEGRAM)))
+        await asyncio.sleep(0.2)
+        second.cancel()  # closes its connection
+        await asyncio.sleep(0.2)
+        first.cancel()
+        await asyncio.sleep(0.5)
+        gate.open()
+        claude.script = lambda body: reply("Fine.")
+        assert (await ask(Incoming("charlie", "chat-1", Source.TELEGRAM))).text == "Fine."
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+    assert len(gate.asked) == 2
+    later = json.dumps(gate.asked[-1]["messages"])
+    assert later.index("alpha") < later.index("bravo") < later.index("charlie")
+    assert later.count(NOTE) == 2
+    assert "tool_use" not in later
+
+
+# BASK-AC6, BRAIN-AC12
+@pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
+def test_a_stop_says_where_the_result_was_due_that_the_work_was_not_finished(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    voice: bool,
+    conversation: str | None,
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            gate.hold = holding("slow")
+            assert (await running.handle(asked("slow", voice=voice, wait=0.05))).pending
+            await running.close(grace=0.1)
+            gate.open()
+            if not voice:
+                await BrainService(home.assistant).handle(asked("next"))
+
+    asyncio.run(scenario())
+
+    [(text, where)] = left()
+    assert "not finished" in text
+    assert where == conversation
+    if not voice:
+        assert NOTE in sent(claude.bodies[-1])
+
+
+# The service is killed while a caller was told `pending`.
+KILLED = """
+import asyncio, os
+import httpx2
+
+async def hang(*arguments):
+    await asyncio.sleep(60)
+
+httpx2.AsyncHTTPTransport.handle_async_request = hang
+
+from homespeaker.brain.client import Incoming, Source, ask, socket_path
+from homespeaker.brain.service import run
+from homespeaker.settings import Settings
+
+async def main():
+    running = asyncio.create_task(run(Settings()))
+    while not socket_path().exists():
+        await asyncio.sleep(0.01)
+    reply = await ask(Incoming("slow", "chat-1", Source.TELEGRAM), wait_seconds=0.2)
+    assert reply.pending, reply
+    os._exit(7)
+
+asyncio.run(main())
+"""
+
+
+# BASK-AC10
+def test_a_killed_service_leaves_nothing_about_its_run(claude: FakeClaude) -> None:
+    done = subprocess.run(
+        [sys.executable, "-c", KILLED], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 7, done.stderr
+
+    async def scenario() -> None:
+        running = asyncio.create_task(run(Settings()))
+        await serving()
+        await asyncio.sleep(0.5)
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+    assert left() == []
+
+
+def refused() -> httpx2.Response:
+    return httpx2.Response(400, json={"type": "error", "error": {"message": "secret cause"}})
+
+
+# BASK-AC7, BRAIN-AC10, BRAIN-AC12
+@pytest.mark.parametrize(
+    "answer",
+    [
+        refused(),
+        reply("half a sen", stop="refusal"),
+        reply("half a sen", stop="max_tokens"),
+        reply(),
+    ],
+    ids=["failed model", "refused", "cut off", "wordless"],
+)
+def test_a_failed_run_is_a_reply_without_the_error_or_the_models_words(
+    claude: FakeClaude, tmp_path: Path, answer: Body | httpx2.Response
+) -> None:
+    async def scenario() -> Reply:
+        async with service(tmp_path) as running:
+            claude.script = lambda body: answer
+            result = await running.handle(asked("failing message"))
+            claude.script = lambda body: reply("Fine.")
+            await running.handle(asked("next"))
+            return result
+
+    result = asyncio.run(scenario())
+
+    assert result.failure is not None
+    assert result.failure.stage == "brain"
+    assert result.failure.kind.endswith("Error")
+    assert "could not answer" in result.text
+    assert "secret cause" not in result.text
+    assert "half a sen" not in result.text
+    later = sent(claude.bodies[-1])
+    assert "failing message" in later
+    assert NOTE in later
+    assert "half a sen" not in later
+
+
+# BRAIN-AC12, BLIM-AC7
+def test_a_run_that_could_not_finish_leaves_the_message_and_the_note_only(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            return reply("THE REPORT")
+        # The closing request, after a fourth task, gives no words.
+        return reply() if closing(body) else reply(task())
+
+    claude.script = script
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            first = await running.handle(asked("researched message"))
+            assert first.failure is not None
+            assert first.failure.kind == "limit"
+            assert "could not finish" in first.text
+            claude.script = lambda body: reply("Fine.")
+            await running.handle(asked("next"))
+
+    asyncio.run(scenario())
+
+    later = sent(claude.bodies[-1])
+    assert "researched message" in later
+    assert NOTE in later
+    assert "THE REPORT" not in later
+
+
+# BRAIN-AC12
+def test_a_memory_with_a_dangling_tool_call_still_takes_a_message(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    claude.script = lambda body: reply(task())
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            gate.hold = lambda body: role(body) == "research"
+            # Run without the service and cut off, as a crash leaves the memory.
+            crashed = asyncio.create_task(home.text("before the crash"))
+            await gate.requests(2)
+            crashed.cancel()
+            await asyncio.gather(crashed, return_exceptions=True)
+            gate.open()
+            claude.script = lambda body: reply("Fine.")
+            running = BrainService(home.assistant)
+            assert (await running.handle(asked("after the crash"))).text == "Fine."
+            await running.close()
+
+    asyncio.run(scenario())
+
+    assert "task" in tool_names(claude.bodies[-1])
+    assert "before the crash" in sent(claude.bodies[-1])
+
+
+# BASK-AC9
+def test_think_has_a_conversation_of_its_own(claude: FakeClaude, tmp_path: Path) -> None:
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            claude.script = lambda body: reply("Teal noted.")
+            await running.handle(asked("chat secret", "terminal"))
+            claude.script = lambda body: reply("First.")
+            await running.handle(asked("first think", "terminal", terminal=True))
+            await running.handle(asked("second think", "terminal", terminal=True))
+
+    asyncio.run(scenario())
+
+    second = sent(claude.bodies[-1])
+    assert "first think" in second
+    assert "First." in second
+    assert "chat secret" not in second
+
+
+def test_brain_without_a_key_exits_2_and_names_it(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["brain"]) == 2
+    assert "ANTHROPIC_API_KEY" in capsys.readouterr().err
+
+
+def test_a_second_brain_exits_1(claude: FakeClaude) -> None:
+    async def other(request: Request) -> Reply:
+        return Reply(text="ready")
+
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever)
+    thread.start()
+    try:
+        listening = asyncio.run_coroutine_threadsafe(server.serve(other, socket_path()), loop)
+        first = listening.result(timeout=5)
+
+        assert cli.main(["brain"]) == 1
+
+        loop.call_soon_threadsafe(first.close)
+    finally:
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join()
+        loop.close()

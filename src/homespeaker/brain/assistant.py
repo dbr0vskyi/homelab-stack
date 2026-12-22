@@ -14,6 +14,7 @@ Voice has neither memory nor reminders and searches by itself, which is faster.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -37,6 +38,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool, ToolException
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import StateSnapshot
 
 from homespeaker.agent import default_tools
 from homespeaker.brain import limits
@@ -76,6 +78,20 @@ register_harness_profile(
 
 class NoAnswerError(Exception):
     """The run ended without an answer in words. The message is the kind of failure."""
+
+
+# What the memory keeps of a message whose run did not end with an answer.
+UNFINISHED = "(This message was not finished.)"
+
+
+def thread_id(conversation: str, *, terminal: bool = False) -> str:
+    """The name of a conversation's memory: a hash, so that the name is written nowhere."""
+    name = "terminal" if terminal else f"chat:{conversation}"
+    return hashlib.sha256(name.encode()).hexdigest()
+
+
+def _thread(thread: str) -> RunnableConfig:
+    return {"configurable": {"thread_id": thread}}
 
 
 def make_model(settings: Settings) -> ChatAnthropic:
@@ -236,8 +252,7 @@ class Assistant:
             seconds = limits.VOICE_SECONDS if voice else limits.TEXT_SECONDS
             deadline = asyncio.get_running_loop().time() + seconds
         run_limits = self._limits(voice, recorder, deadline)
-        time = self.now().astimezone(ZoneInfo(self.settings.timezone))
-        asked = HumanMessage(f"[{time:%A, %d %B %Y, %H:%M}] {incoming.text}")
+        asked = self._asked(incoming)
         config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
         if voice:
             graph = self._voice_graph(run_limits)
@@ -250,7 +265,9 @@ class Assistant:
                 self._text_tools(incoming.conversation, terminal=terminal),
             )
             graph = self._text_graph(incoming.conversation, run_limits, terminal=terminal)
-            config["configurable"] = {"thread_id": incoming.conversation}
+            config["configurable"] = {
+                "thread_id": thread_id(incoming.conversation, terminal=terminal)
+            }
         messages: list[BaseMessage] = []
         for exchange in incoming.earlier:
             messages += [HumanMessage(exchange.question), AIMessage(exchange.answer)]
@@ -260,13 +277,36 @@ class Assistant:
 
     async def remember_sent(self, conversation: str, text: str) -> None:
         """Note in a chat's memory a message that was sent without being asked for."""
-        # No model is asked here, so these limits are never looked at.
-        run_limits = self._limits(False, RunRecorder(self.settings), 0.0)
-        await self._text_graph(conversation, run_limits).aupdate_state(
-            {"configurable": {"thread_id": conversation}},
-            {"messages": [AIMessage(text)]},
-            as_node="model",
+        await self._memory_graph().aupdate_state(
+            _thread(thread_id(conversation)), {"messages": [AIMessage(text)]}, as_node="model"
         )
+
+    async def memory_before(self, thread: str) -> StateSnapshot:
+        """The memory as it is before a run, to go back to if the run is not finished."""
+        return await self._memory_graph().aget_state(_thread(thread))
+
+    async def remember_unfinished(
+        self, thread: str, before: StateSnapshot, incoming: Incoming
+    ) -> None:
+        """Keep of a run only its message, with a note that it was not finished (BRAIN-B15)."""
+        if before.created_at is None:  # the conversation was new: there is nothing to keep
+            await self.memory.adelete_thread(thread)
+            config = _thread(thread)
+        else:
+            # Writing to an earlier checkpoint leaves out everything that came after it.
+            config = before.config
+        messages = [self._asked(incoming), AIMessage(UNFINISHED)]
+        await self._memory_graph().aupdate_state(config, {"messages": messages}, as_node="model")
+
+    def _memory_graph(self) -> Graph:
+        """A graph to read and write memory with. No model is asked through it."""
+        run_limits = self._limits(False, RunRecorder(self.settings), 0.0)
+        return self._text_graph("", run_limits)
+
+    def _asked(self, incoming: Incoming) -> HumanMessage:
+        """A message as the model gets it: with the time at which it is worked on."""
+        time = self.now().astimezone(ZoneInfo(self.settings.timezone))
+        return HumanMessage(f"[{time:%A, %d %B %Y, %H:%M}] {incoming.text}")
 
     def _limits(self, voice: bool, recorder: RunRecorder, deadline: float) -> limits.RunLimits:
         return limits.RunLimits(
@@ -371,5 +411,10 @@ def _answer(messages: Sequence[BaseMessage]) -> str:
 
 def keep_langsmith_off() -> None:
     """LangChain would send every run to LangSmith if the environment asked for it."""
-    os.environ["LANGSMITH_TRACING"] = "false"
-    os.environ["LANGCHAIN_TRACING_V2"] = "false"
+    for name in (
+        "LANGSMITH_TRACING_V2",
+        "LANGCHAIN_TRACING_V2",
+        "LANGSMITH_TRACING",
+        "LANGCHAIN_TRACING",
+    ):
+        os.environ[name] = "false"

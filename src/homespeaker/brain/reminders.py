@@ -15,7 +15,6 @@ from zoneinfo import ZoneInfo
 
 from homespeaker.clock import utc_now
 
-MAX_PER_CONVERSATION = 50
 _TIME_SHOWN = "%A, %d %B %Y, %H:%M"
 
 
@@ -30,8 +29,9 @@ class Reminder:
 class ReminderStore:
     """The reminders of every conversation.
 
-    Each call opens the file anew: tools run in threads, and a SQLite connection
-    belongs to the thread that made it.
+    A reminder is first still to come, then marked as sent, and deleted once the
+    conversation's memory holds it. Each call opens the file anew: tools run in
+    threads, and a SQLite connection belongs to the thread that made it.
     """
 
     def __init__(self, path: Path) -> None:
@@ -40,7 +40,8 @@ class ReminderStore:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS reminders ("
                 "number INTEGER PRIMARY KEY AUTOINCREMENT,"
-                " conversation TEXT NOT NULL, text TEXT NOT NULL, due REAL NOT NULL)"
+                " conversation TEXT NOT NULL, text TEXT NOT NULL, due REAL NOT NULL,"
+                " sent INTEGER NOT NULL DEFAULT 0)"
             )
 
     def _connect(self) -> sqlite3.Connection:
@@ -56,15 +57,27 @@ class ReminderStore:
         return cursor.lastrowid
 
     def of(self, conversation: str) -> list[Reminder]:
-        """The reminders of one conversation, the soonest first."""
-        return self._select("WHERE conversation = ?", conversation)
+        """The reminders of one conversation that are still to come, the soonest first."""
+        return self._select("WHERE sent = 0 AND conversation = ?", conversation)
 
     def due(self, now: datetime) -> list[Reminder]:
-        """Every conversation's reminders whose time has come."""
-        return self._select("WHERE due <= ?", now.timestamp())
+        """Every conversation's reminders whose time has come and that are not sent."""
+        return self._select("WHERE sent = 0 AND due <= ?", now.timestamp())
+
+    def sent(self) -> list[Reminder]:
+        """Those sent that no conversation's memory holds yet."""
+        return self._select("WHERE sent = ?", 1)
+
+    def mark_sent(self, number: int) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute("UPDATE reminders SET sent = 1 WHERE number = ?", (number,))
+
+    def delete(self, number: int) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM reminders WHERE number = ?", (number,))
 
     def _select(self, where: str, value: object) -> list[Reminder]:
-        # `where` is one of the two texts above, never anything from outside.
+        # `where` is one of the texts above, never anything from outside.
         query = f"SELECT number, conversation, text, due FROM reminders {where} ORDER BY due"  # noqa: S608
         with closing(self._connect()) as db:
             rows = db.execute(query, (value,)).fetchall()
@@ -74,10 +87,10 @@ class ReminderStore:
         ]
 
     def remove(self, conversation: str, number: int) -> bool:
-        """Remove one reminder of this conversation. Say whether there was one."""
+        """Cancel a reminder of this conversation. Say whether there was one to come."""
         with closing(self._connect()) as db, db:
             cursor = db.execute(
-                "DELETE FROM reminders WHERE number = ? AND conversation = ?",
+                "DELETE FROM reminders WHERE number = ? AND conversation = ? AND sent = 0",
                 (number, conversation),
             )
         return cursor.rowcount > 0
@@ -101,8 +114,6 @@ def reminder_tools(
         due = at if at.tzinfo else at.replace(tzinfo=zone)
         if due <= now():
             raise ValueError("that time has passed")
-        if len(store.of(conversation)) >= MAX_PER_CONVERSATION:
-            raise ValueError("this chat has too many reminders; cancel one first")
         number = store.add(conversation, text, due)
         return f"Reminder {number} is set for {due.astimezone(zone).strftime(_TIME_SHOWN)}."
 
