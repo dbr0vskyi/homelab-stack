@@ -48,7 +48,6 @@ def test_a_missing_model_is_fetched_once_and_then_read_from_disk(tmp_path: Path)
     assert calls[0] != first
 
 
-# GATE-AC19
 def test_a_failed_download_is_never_read_as_a_model(tmp_path: Path) -> None:
     # What an interrupted run leaves behind.
     leftover = tmp_path / "models" / "a-model-1.abc.partial"
@@ -65,7 +64,6 @@ def test_a_failed_download_is_never_read_as_a_model(tmp_path: Path) -> None:
     assert (folder / "weights").read_text() == "whole"
 
 
-# GATE-AC19
 def test_a_new_version_takes_a_new_folder(tmp_path: Path) -> None:
     calls: list[Path] = []
 
@@ -101,7 +99,6 @@ def test_the_english_voice_is_downloaded_once_from_pinned_addresses(
     assert all(a.startswith("https://") and "/resolve/v1.0.0/" in a for a in addresses)
 
 
-# GATE-AC19
 def test_a_download_that_ends_early_is_not_kept(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

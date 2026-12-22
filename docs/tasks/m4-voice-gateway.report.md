@@ -14,9 +14,9 @@
 | AC 8 | done | `tests/test_gateway_connection.py::test_each_loss_is_logged_once_and_a_return_once` |
 | AC 9 | done | `tests/test_gateway_command.py::test_a_missing_setting_is_named_and_nothing_is_connected` |
 | AC 10 | done | `tests/test_say.py::test_say_goes_through_a_running_gateway` |
-| AC 11 | done | `tests/test_gateway_compose.py::test_the_gateway_has_a_memory_limit_and_publishes_no_port` |
+| AC 11 | done | `tests/test_gateway_compose.py::test_the_services_health_check_follows_the_models_and_the_process` |
 | AC 12 | done | `tests/test_gateway_privacy.py::test_no_line_above_debug_quotes_the_transcript` |
-| AC 13 | done | `tests/test_speech_to_text.py::test_voice_check_gives_speech_to_text_the_listed_names` |
+| AC 13 | done | `tests/test_speech_to_text.py::test_voice_check_hints_the_listed_names_and_speaks_english` |
 
 AC 10 also covers `voice-check`, proved by `tests/test_voice_check.py`.
 
@@ -35,6 +35,7 @@ The phases' own test runs, each of that phase's files only, showed:
 - Phase 7: `tests/test_stack.py` and `tests/test_gateway_compose.py`, 12 passed; mypy clean.
 - After the phases: `tests/test_speech_to_text.py`, 11 passed.
 - After the review: the changed test files and every test that uses the fake device, 99 passed; `ruff check`, format check and mypy clean. Before the two source fixes, 6 of these tests failed: five on the client library's connection lines, one on the late speech.
+- After the second review: the 23 test files that carry this change's criterion ids, 204 passed; `ruff check`, format check and mypy clean. Before the detector fix, the new test of 20 s of speech through the Silero detector failed with 15.5 s recorded.
 
 Not verified:
 
@@ -105,6 +106,15 @@ After the review:
 - The wait for the first speech is 5 s plus the detector's start delay, not the plan's flat 5 s, which dropped speech that began just before 5 s (TURN-B4).
 - The deadline test of `tests/test_gateway_failures.py` moves the event loop's clock instead of putting 1.5 s in place of 20 s.
 - Criterion ids were removed from five tests that do not prove them: two of `voice-check` refusals, two of the Compose files and one of the `barge_in` event.
+
+After the second review:
+
+- The Silero detector reported speech later than its start time, so a question was cut after more than 15 s of speech (TURN-B3): 15.5 s for the first question after a start. `voice/detector.py` now counts 0.2 s for the rise of the analyser's smoothed volume, and fills its volume window with silence before the first question. The wait for the first speech and the audio kept before it grow by the same 0.2 s. The 0.2 s was chosen with synthetic audio and is not measured on real voices.
+- Criterion ids were taken off tests that do not observe the criterion's result. Where a plan row's file then had no test that did, one was added that runs the real stage code through the gateway or a command, with the engine, the Piper program and the model's hearing stood in for.
+- The test of GATE-AC9 no longer replaces the loading of the models; it counts the loads of each model and the starts of Piper.
+- The test of GATE-AC18 in `tests/test_gateway_compose.py` runs the health check's command of the Compose file, though row 7.2 says the test reads the files.
+- The test of DEV-AC9 collects the marked test with and without `-m real_models`, though row 1.1 says it asserts from `pyproject.toml`.
+- `tests/fake_device.py` gained `served()`, and `tests/fake_speech.py` a fake engine and the fetched models' folders, for those tests.
 
 ## Specs read outside the plan
 

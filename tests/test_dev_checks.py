@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import itertools
 import re
 import socket
 import subprocess
+import sys
 import tomllib
 import urllib.request
 from pathlib import Path
@@ -51,11 +51,25 @@ def test_the_checks_install_no_speech_engine_and_no_sound_device_package() -> No
 
 # DEV-AC9 (DEV-B9)
 def test_tests_with_real_models_run_only_when_asked_for() -> None:
-    options = pyproject()["tool"]["pytest"]["ini_options"]
-    assert any(marker.startswith("real_models:") for marker in options["markers"])
-    addopts = options["addopts"]
-    assert ("-m", "not real_models") in itertools.pairwise(addopts)
+    def collected(*options: str) -> str:
+        """What pytest, run as `make check` runs it, would run of the marked tests."""
+        command = [sys.executable, "-m", "pytest", "--collect-only", "-q", *options]
+        return subprocess.run(
+            [*command, "tests/test_real_models.py"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        ).stdout
+
+    assert "::test_each_place_name_is_heard" not in collected()
+    assert "::test_each_place_name_is_heard" in collected("-m", "real_models")
+
+
+def test_tests_may_open_unix_sockets_and_no_network_connection() -> None:
     # Unix sockets are local to the machine; the network stays blocked (DEV-B7).
+    addopts = pyproject()["tool"]["pytest"]["ini_options"]["addopts"]
     assert "--disable-socket" in addopts
     assert "--allow-unix-socket" in addopts
 

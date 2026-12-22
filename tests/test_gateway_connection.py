@@ -209,7 +209,6 @@ def test_a_rejected_key_is_one_line_and_tried_every_30_seconds(
 
 
 def test_a_key_rejected_after_a_loss_adds_one_line(caplog: pytest.LogCaptureFixture) -> None:
-    # GATE-AC6
     async def run() -> None:
         device, waits = Device(), Waits()
         waits.limit = 5

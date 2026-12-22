@@ -24,7 +24,14 @@ from homespeaker.gateway import control, service
 from homespeaker.settings import Settings
 from homespeaker.voice.models import ModelError
 from tests.fake_device import KEY, QUESTION, SPOKEN, FakeDevice, LabelledVoice, wait_until
-from tests.fake_speech import FakeDetector, FakeTranscriber
+from tests.fake_speech import (
+    FakeDetector,
+    FakeTranscriber,
+    fake_faster_whisper,
+    fetched_models,
+    peak,
+    write_fake_piper,
+)
 from tests.test_agent import API_KEY, FakeClaude, words
 
 HOST = "speaker.invalid"
@@ -125,7 +132,6 @@ def test_a_missing_setting_is_named_and_nothing_is_connected(
 
 
 def test_it_runs_until_sigterm_then_disconnects_and_removes_its_socket(fakes: Fakes) -> None:
-    # GATE-AC1, AC 9: with all three set it keeps running.
     seen: list[bool] = []
 
     class Stopped(CountingDevice):
@@ -168,20 +174,65 @@ def test_a_running_gateway_opens_no_tcp_listener(fakes: Fakes) -> None:
     asyncio.run(run())
 
 
-def test_each_model_is_loaded_once_and_before_connecting(fakes: Fakes) -> None:
-    # GATE-AC9
+def test_the_models_are_loaded_before_the_device_is_connected(fakes: Fakes) -> None:
     async def run() -> None:
         async with running_gateway(fakes):
-            for turn in range(1, 4):
-                await fakes.device.wake()
-                await fakes.device.send_speech(SPOKEN)
-                await fakes.device.turns_ended(turn)
+            pass
 
     asyncio.run(run())
 
-    assert len(fakes.transcriber.heard) == 3
-    assert fakes.loads == 1
     assert fakes.connections_at_load == [0]
+
+
+# GATE-AC9
+def test_after_several_turns_each_speech_model_has_been_loaded_once(
+    gateway_env: Path, clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipecat.audio.vad.silero import SileroVADAnalyzer
+
+    # The program loads its real stages: only the engine, the Piper program and
+    # what the detector's model hears are stood in for.
+    engine = fake_faster_whisper(monkeypatch)
+    fetched_models(Settings().data_dir)
+    write_fake_piper(clean_env, name="piper_tts")
+    detectors: list[object] = []
+    load_detector = SileroVADAnalyzer.__init__
+
+    def counting(self: SileroVADAnalyzer, **options: object) -> None:
+        detectors.append(self)
+        load_detector(self, **options)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(SileroVADAnalyzer, "__init__", counting)
+    monkeypatch.setattr(
+        SileroVADAnalyzer,
+        "voice_confidence",
+        lambda _self, buffer: 1.0 if peak(buffer) >= 10_000 else 0.0,
+    )
+    device = CountingDevice()
+    claude = FakeClaude(*[words("It is noon.")] * 3)
+    monkeypatch.setattr(service, "make_device", lambda settings: device)
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+
+    async def run() -> None:
+        task = asyncio.create_task(service.run(Settings()))
+        try:
+            await wait_until(lambda: device.connected)
+            for turn in range(1, 4):
+                await device.wake()
+                await device.send_speech(SPOKEN)
+                await device.turns_ended(turn)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(run())
+
+    assert len(claude.requests) == 3
+    assert engine.builds == 1
+    assert len(detectors) == 1
+    # One Piper process loaded the voice and spoke the apology and three answers.
+    assert len((clean_env / "starts.txt").read_text(encoding="utf-8").splitlines()) == 1
+    assert len((clean_env / "lines.txt").read_text(encoding="utf-8").splitlines()) == 4
 
 
 def test_a_model_that_cannot_be_loaded_is_logged_once_and_exits_1(

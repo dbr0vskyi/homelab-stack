@@ -11,9 +11,10 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
-from homespeaker import tracing
+from homespeaker import agent, tracing
+from homespeaker.settings import Settings
 from tests.fake_device import QUESTION, SPOKEN, LabelledVoice, gateway, tone, wait_until
-from tests.fake_speech import FakeTranscriber, silence
+from tests.fake_speech import FakeTranscriber, silence, speech
 from tests.test_agent import API_KEY, FakeClaude, words
 from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, refused
 
@@ -93,6 +94,11 @@ def test_a_turn_that_asked_the_agent_is_traced_once(
     assert QUESTION in turn.to_json()
     # The answer is on the turn's span, a failed call's cause on the call's.
     assert any(outcome in span.to_json() for span in langfuse.spans)
+    # The agent had all its tools, and no span holds audio.
+    [request] = claude.requests
+    assert request["tools"] == agent.default_tools(Settings()).definitions()
+    audio = speech(0.002).hex()
+    assert not [s for s in langfuse.spans if audio in s.to_json() or "\\u00" in s.to_json()]
 
 
 @pytest.mark.parametrize(
@@ -113,7 +119,6 @@ def test_a_turn_without_words_sends_nothing(
 
 
 def test_the_next_turn_does_not_wait_for_a_trace_to_be_sent(langfuse: Langfuse) -> None:
-    # TURN-AC21
     async def run() -> None:
         async with gateway(FakeClaude(words("One."), words("Two."))) as rig:
             langfuse.held.clear()

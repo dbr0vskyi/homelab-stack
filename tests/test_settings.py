@@ -49,7 +49,7 @@ def test_log_level_ignores_case(clean_env: Path, monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.usefixtures("clean_env")
-# CFG-AC2, AC 9
+# CFG-AC2
 def test_defaults() -> None:
     settings = Settings()
     assert settings.anthropic_api_key is None
@@ -266,6 +266,7 @@ def test_config_shows_the_speaker_settings_and_hides_the_device_key(
     assert "SPEAKER_HOST=speaker.local" in lines
     assert f"SPEAKER_API_KEY={MASK}" in lines
     assert "SPEAKER_LANGUAGE=en" in lines
+    assert f"LANGFUSE_SECRET_KEY={NOT_SET}" in lines
     assert FAKE_DEVICE_KEY not in captured.out + captured.err
 
 

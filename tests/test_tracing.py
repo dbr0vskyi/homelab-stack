@@ -379,26 +379,41 @@ def test_a_trace_holds_the_times_of_the_stages_it_is_given(
 ) -> None:
     # AGT-AC36, AC 2
     settings = Settings()
-    result = run(FakeClaude(words("It is noon.")))
+    claude = FakeClaude(words("It is noon."))
+    # With all the agent's tools, as a spoken question is answered.
+    result = agent.run_turn(
+        "What time is it?",
+        settings=settings,
+        client=claude.client,
+        tools=agent.default_tools(settings),
+    )
+    tracing.send_trace("What time is it?", result, settings)
+    assert claude.requests[0]["tools"] == agent.default_tools(settings).definitions()
     [plain] = [span for span in exported.get_finished_spans() if span.parent is None]
     assert {span.name for span in exported.get_finished_spans()} == {"turn", "model-call"}
     exported.clear()
 
     # One stage starts before the first model call and one ends after the last.
     first, last = result.model_calls[0].started_ns, result.model_calls[-1].ended_ns
-    before = StageTime("speech-to-text", first - 2000, first - 1000)
-    after = StageTime("text-to-speech", last + 1000, last + 2000)
-    tracing.send_trace("What time is it?", result, settings, stages=[before, after])
+    stages = [
+        StageTime("speech-to-text", first - 2000, first - 1000),
+        StageTime("agent", first, last),
+        StageTime("text-to-speech", last + 1000, last + 2000),
+    ]
+    tracing.send_trace("What time is it?", result, settings, stages=stages)
 
     spans = {span.name: span for span in exported.get_finished_spans()}
     root = spans["turn"]
     assert root.context is not None
-    for stage in (before, after):
+    for stage in stages:
         span = spans[stage.name]
         assert (span.start_time, span.end_time) == (stage.started_ns, stage.ended_ns)
         assert span.parent is not None
         assert span.parent.span_id == root.context.span_id
-    assert (root.start_time, root.end_time) == (before.started_ns, after.ended_ns)
+    assert (root.start_time, root.end_time) == (stages[0].started_ns, stages[-1].ended_ns)
+    assert attributes(root)["langfuse.trace.input"] == "What time is it?"
+    assert attributes(root)["langfuse.trace.output"] == "It is noon."
+    # The stages add times only: the turn's span holds what it held without them.
     assert attributes(root) == attributes(plain)
 
 

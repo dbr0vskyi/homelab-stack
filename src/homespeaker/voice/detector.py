@@ -26,6 +26,12 @@ TOTAL_GUARD_SECONDS = 20.0
 LEAD_SECONDS = 1.0
 # The detector is asked about this much audio at a time: 32 ms.
 _CHUNK_BYTES = 1024
+# Pipecat's analyser smooths the volume it measures, so it reports speech this
+# much later than its start time alone says.
+_VOLUME_RISE_SECONDS = 0.2
+# It measures volume over a window that is empty at first: this much silence
+# fills it, so that the first question is heard no later than the others.
+_FILL_BYTES = 16 * _CHUNK_BYTES
 
 
 class Hearing(StrEnum):
@@ -65,6 +71,7 @@ class SileroDetector:
         self._params = VADParams(stop_secs=END_PAUSE_SECONDS)
         self._analyzer = SileroVADAnalyzer(sample_rate=RATE, params=self._params)
         self._analyzer.set_sample_rate(RATE)
+        self._filled = False
         self._heard = {
             VADState.QUIET: Hearing.QUIET,
             VADState.STARTING: Hearing.QUIET,
@@ -74,9 +81,12 @@ class SileroDetector:
 
     @property
     def start_delay(self) -> float:
-        return self._params.start_secs
+        return self._params.start_secs + _VOLUME_RISE_SECONDS
 
     async def hear(self, chunk: bytes) -> Hearing:
+        if not self._filled:
+            self._filled = True
+            await self._analyzer.analyze_audio(bytes(_FILL_BYTES))
         return self._heard[await self._analyzer.analyze_audio(chunk)]
 
     def reset(self) -> None:

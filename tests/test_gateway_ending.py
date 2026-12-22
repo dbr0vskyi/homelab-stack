@@ -55,7 +55,7 @@ def test_a_wake_word_during_an_answer_stops_it_and_records_the_next() -> None:
 
 @pytest.mark.parametrize("signal", ["wake word", "stop request"])
 def test_a_turn_waiting_for_the_agent_is_ended_and_its_answer_never_sent(signal: str) -> None:
-    # TURN-AC14, TURN-AC15, AC 7
+    # TURN-AC15
     async def run() -> None:
         claude, release = held_claude("Next.", "Too late.")
         async with gateway(claude) as rig:
@@ -79,7 +79,6 @@ def test_a_turn_waiting_for_the_agent_is_ended_and_its_answer_never_sent(signal:
 
 
 def test_a_wake_word_while_recording_records_the_next_question_only() -> None:
-    # TURN-AC14, AC 7
     async def run() -> None:
         async with gateway(FakeClaude(words("Next."))) as rig:
             await rig.device.wake()

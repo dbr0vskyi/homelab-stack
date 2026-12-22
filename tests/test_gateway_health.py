@@ -55,7 +55,6 @@ def test_not_healthy_while_the_models_load(fakes: Fakes) -> None:
 
 
 def test_not_healthy_when_nothing_listens(gateway_env: Path) -> None:
-    # GATE-AC18
     assert health.main() != 0
 
 

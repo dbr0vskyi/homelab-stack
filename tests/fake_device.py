@@ -34,6 +34,9 @@ from aioesphomeapi.core import APIConnectionError, InvalidEncryptionKeyAPIError
 
 from homespeaker.gateway.service import GatewayService
 from homespeaker.settings import Settings
+from homespeaker.voice.detector import SpeechDetector
+from homespeaker.voice.speech_to_text import Transcriber
+from homespeaker.voice.text_to_speech import Synthesizer
 from tests.fake_speech import FakeDetector, FakeSynthesizer, FakeTranscriber, silence, speech
 from tests.test_agent import FakeClaude
 
@@ -325,6 +328,34 @@ async def serve(device: FakeDevice, service: GatewayService) -> None:
 
 
 @asynccontextmanager
+async def served(
+    claude: FakeClaude,
+    *,
+    transcriber: Transcriber,
+    synthesizer: Synthesizer,
+    detector: SpeechDetector | None = None,
+    answer_seconds: float = 20.0,
+) -> AsyncIterator[tuple[FakeDevice, GatewayService]]:
+    """A gateway with the given speech stages, real or fake, serving a fake device."""
+    device = FakeDevice()
+    service = GatewayService(
+        device,
+        Settings(),
+        transcriber=transcriber,
+        synthesizer=synthesizer,
+        detector=detector or FakeDetector(),
+        client=claude.client,
+        answer_seconds=answer_seconds,
+    )
+    await service.start()
+    await serve(device, service)
+    try:
+        yield device, service
+    finally:
+        await service.close()
+
+
+@asynccontextmanager
 async def gateway(
     claude: FakeClaude,
     *,
@@ -332,21 +363,10 @@ async def gateway(
     voice: LabelledVoice | None = None,
     answer_seconds: float = 20.0,
 ) -> AsyncIterator[Gateway]:
-    device = FakeDevice()
+    """A gateway with fake speech stages."""
     transcriber = transcriber or FakeTranscriber(QUESTION)
     voice = voice or LabelledVoice()
-    service = GatewayService(
-        device,
-        Settings(),
-        transcriber=transcriber,
-        synthesizer=voice,
-        detector=FakeDetector(),
-        client=claude.client,
-        answer_seconds=answer_seconds,
-    )
-    await service.start()
-    await serve(device, service)
-    try:
+    async with served(
+        claude, transcriber=transcriber, synthesizer=voice, answer_seconds=answer_seconds
+    ) as (device, service):
         yield Gateway(device, service, claude, transcriber, voice)
-    finally:
-        await service.close()
