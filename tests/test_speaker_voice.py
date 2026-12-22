@@ -331,6 +331,8 @@ def test_the_answer_plays_through_the_echo_canceller_uncut() -> None:
     assert loudspeaker["audio_dac"] == codec["id"]
     assert sound_format(loudspeaker) == (16000, 16, 1)
     assert "media_player" not in config
+    (amplifier,) = [s for s in config["switch"] if s.get("id") == "amplifier"]
+    assert amplifier["restore_mode"] == "ALWAYS_ON"  # or nothing is heard after a boot
     config["script"] = [s for s in config["script"] if s["id"] != "interrupt"]
     del config["voice_assistant"]["on_client_disconnected"]
     for cut in ("speaker.stop", "speaker.finish", "speaker.mute_on", "switch.turn_off"):
@@ -459,7 +461,8 @@ def test_an_interruption_without_a_gateway_starts_nothing() -> None:
 def test_the_amplifier_stays_off_until_the_old_turn_is_over(gateway_ends_turn: bool) -> None:
     log = interrupted(gateway_ends_turn=gateway_ends_turn).log
     amplifier_on = log.index(("switch.turn_on", "amplifier"))
-    assert log.index(("switch.turn_off", "amplifier")) < amplifier_on
+    # Off before the first wait, or the old turn's speech is heard while waiting.
+    assert log.index(("switch.turn_off", "amplifier")) < log.index(("wait", "1200ms"))
     assert amplifier_on > log.index(("wait", None))
     assert amplifier_on < log.index(("script.execute", "start_wake_turn"))
 
