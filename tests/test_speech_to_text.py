@@ -65,7 +65,7 @@ def listed_names() -> list[str]:
     return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
 
 
-# TURN-AC16
+# TURN-AC16, TURN-AC36, TURN-AC37, AC 8
 def test_names_of_the_settings_are_hints_too(
     engine: FakeWhisper, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -78,9 +78,8 @@ def test_names_of_the_settings_are_hints_too(
 
     # The names of the settings first, and none twice.
     others = [name for name in listed_names() if name != "Wawel"]
-    assert engine.asked["initial_prompt"] == (
-        f"When is the next tram from Nowy Kleparz? Tram 8 leaves {', '.join(['Wawel', *others])}."
-    )
+    hinted = ", ".join(["Nowy Kleparz", "Wawel", *others])
+    assert engine.asked["initial_prompt"] == f"When is the next tram? Tram 8 leaves {hinted}."
 
 
 # TURN-AC16, AC 13
@@ -104,7 +103,7 @@ def test_every_listed_name_is_a_hint(engine: FakeWhisper, tmp_path: Path) -> Non
     assert engine.asked["max_new_tokens"] == 120
 
 
-# TURN-AC16, TURN-AC17, TURN-AC18, AC 13
+# TURN-AC16, TURN-AC17, TURN-AC18, TURN-AC35, TURN-AC36, AC 8, AC 13
 def test_voice_check_hints_the_listed_names_and_speaks_english(
     engine: FakeWhisper,
     clean_env: Path,
@@ -115,6 +114,7 @@ def test_voice_check_hints_the_listed_names_and_speaks_english(
     monkeypatch.setenv("SPEAKER_DATA_DIR", str(data))
     monkeypatch.setenv("SPEAKER_LANGUAGE", "en")
     monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
+    monkeypatch.setenv("SPEAKER_PLACE_NAMES", "Nowy Kleparz")
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
     claude = FakeClaude(words("In 3 minutes."))
     monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
@@ -130,8 +130,8 @@ def test_voice_check_hints_the_listed_names_and_speaks_english(
     assert cli.main(["voice-check", "question.wav"]) == cli.EXIT_OK
 
     assert engine.asked["samples"] == 16_000
-    for name in listed_names():
-        assert name in engine.asked["initial_prompt"]
+    hinted = ", ".join(["Nowy Kleparz", *listed_names()])
+    assert engine.asked["initial_prompt"] == f"When is the next tram? Tram 8 leaves {hinted}."
     assert engine.asked["language"] == "en"
     # The voice's process was started with the English voice and spoke the answer.
     [started] = (clean_env / "starts.txt").read_text(encoding="utf-8").splitlines()
@@ -147,6 +147,7 @@ def test_voice_check_hints_the_listed_names_and_speaks_english(
     assert repr(piece)[2:-1] not in logged
 
 
+# TURN-AC35, TURN-AC36, AC 8: the list alone, in its order.
 def test_a_name_added_to_the_list_is_a_hint(engine: FakeWhisper, tmp_path: Path) -> None:
     names = tmp_path / "names.txt"
     names.write_text("# comment\n\nWawel\n  Nowy Kleparz  \n", encoding="utf-8")
@@ -154,10 +155,39 @@ def test_a_name_added_to_the_list_is_a_hint(engine: FakeWhisper, tmp_path: Path)
     transcribe(tmp_path, names)
 
     assert engine.asked["initial_prompt"] == (
-        "When is the next tram from Wawel? Tram 8 leaves Nowy Kleparz."
+        "When is the next tram? Tram 8 leaves Wawel, Nowy Kleparz."
     )
 
 
+@pytest.mark.parametrize(
+    ("more_names", "listed", "hinted"),
+    [
+        ((), "Wierzbowa\n", "Wierzbowa"),
+        (("Wierzbowa", "Brzezina"), "# nothing yet\n", "Wierzbowa, Brzezina"),
+        (("wierzbowa",), "Wierzbowa\n", "wierzbowa, Wierzbowa"),
+    ],
+    ids=["one name", "the settings' names only", "written in another way"],
+)
+# TURN-AC35, TURN-AC36, TURN-AC37, AC 8
+def test_the_hint_lists_the_names_after_the_question(
+    engine: FakeWhisper,
+    tmp_path: Path,
+    more_names: tuple[str, ...],
+    listed: str,
+    hinted: str,
+) -> None:
+    names = tmp_path / "names.txt"
+    names.write_text(listed, encoding="utf-8")
+
+    use(
+        make_transcriber(tmp_path, Language.EN, names, more_names),
+        lambda made: made.transcribe(speech(1)),
+    )
+
+    assert engine.asked["initial_prompt"] == f"When is the next tram? Tram 8 leaves {hinted}."
+
+
+# TURN-AC38, AC 8
 def test_an_empty_list_gives_no_hints_and_a_missing_one_stops_the_start(
     engine: FakeWhisper, tmp_path: Path
 ) -> None:

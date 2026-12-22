@@ -1,4 +1,4 @@
-"""The tram departures tool (AGT-B28 to AGT-B33).
+"""The tram departures tool (tram-departures-tool.spec.md).
 
 The tool turns what `next_departures` returns or raises into a result the model
 can read. Each result is a normal one, so the turn goes on.
@@ -17,6 +17,32 @@ from homespeaker.trams.timetable import TimetableUnavailableError
 # before it answers, so only the soonest are given in full.
 IN_FULL = 5
 
+# When the tool answers for the closest stop instead of asking (TTOOL-B1). In a
+# try made before this was built, 32 of 40 misheard spellings had the right stop
+# at a likeness of 0.8 or more and 0.1 ahead of the next, and none had a wrong
+# one there. Wrong stops came nearly always from names of two letters or from
+# what was left of a short name, so those are never matched this way.
+CLOSEST_LIKENESS = 0.8
+CLOSEST_LEAD = 0.1
+FEWEST_LETTERS = 4
+
+INSTRUCTION = (
+    "No stop has the name asked for. These are the departures of the stop with the "
+    "closest name. Name that stop in the answer. If it is clearly another place, say "
+    "instead that no tram stop has the name asked for."
+)
+# Told only that no single stop has the name, the model chose a name of the list itself
+# in 7 of 10 tries with a list of one, and never when told to ask.
+WHICH_STOP = (
+    "No single stop has the name asked for. Ask which of these stops is meant, "
+    "and do not choose one yourself:"
+)
+# Final on purpose: told only that there is no such stop, the model tried other names.
+NO_SUCH_STOP = (
+    "No tram stop in the current timetable has this name or a similar one. "
+    "The timetable holds only stops that trams serve now, so do not try another name."
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -34,17 +60,28 @@ def tram_departures_tool(
         now until it leaves and whether that time is live or scheduled. At a busy
         stop only the soonest are in full: later_departures holds the minutes
         from now of all the others by line, and last_departure the last of all.
+
+        A result with stop_used is for another stop, because no stop has the name
+        asked for: name the stop_used stop in the answer, or, when the name asked
+        for is clearly another place, say instead that no tram stop has it. When
+        a result holds stop_names instead of departures, ask which of them is
+        meant, and do not choose one yourself. When a result says that no tram stop
+        has the name or a similar one, do not call this tool with another name.
         """
+        taken: dict[str, object] = {}  # what to say when another stop is answered for
         try:
-            board = departures(stop, line)
-        except UnknownStopError as error:
-            if not error.stop_names:
-                return {"message": "The timetable has no stop with this name or a similar one."}
-            return {
-                "message": "No single stop has the name asked for. "
-                "Stop names that match or are closest:",
-                "stop_names": list(error.stop_names),
-            }
+            try:
+                board = departures(stop, line)
+            except UnknownStopError as error:
+                closest = _clearly_closest(error)
+                if closest is None:
+                    return _no_single_stop(error.stop_names)
+                board = departures(closest, line)
+                taken = {
+                    "name_asked_for": stop,
+                    "stop_used": closest,
+                    "instruction": INSTRUCTION,
+                }
         except TimetableUnavailableError:
             return {"message": "The timetable is not available."}
 
@@ -52,6 +89,7 @@ def tram_departures_tool(
             logger.info("Live tram feed %s", board.live_feed_report)
 
         result: dict[str, object] = {
+            **taken,
             "departures": [_facts(departure) for departure in board.departures[:IN_FULL]],
             **_later(board.departures[IN_FULL:]),
             "live_data_unavailable": board.live_data_unavailable,
@@ -67,6 +105,31 @@ def tram_departures_tool(
         return result
 
     return tram_departures
+
+
+def _clearly_closest(error: UnknownStopError) -> str | None:
+    """The stop to answer for in place of the name asked for, or `None`."""
+    if sum(character.isalpha() for character in error.asked) < FEWEST_LETTERS:
+        return None
+    if not error.likenesses:  # no similar name, or several names contain it
+        return None
+    best = error.likenesses[0]
+    second = error.likenesses[1] if len(error.likenesses) > 1 else 0.0
+    # The tolerance is for binary floating point, in which 0.9 - 0.8 is below 0.1.
+    rounding = 1e-9
+    if best < CLOSEST_LIKENESS - rounding or best - second < CLOSEST_LEAD - rounding:
+        return None
+    return error.stop_names[0]
+
+
+def _no_single_stop(stop_names: Sequence[str]) -> dict[str, object]:
+    """The result for a name that selects no stop and has no clearly closest one."""
+    if not stop_names:
+        return {"message": NO_SUCH_STOP}
+    return {
+        "message": WHICH_STOP,
+        "stop_names": list(stop_names),
+    }
 
 
 def _later(departures: Sequence[Departure]) -> dict[str, object]:
