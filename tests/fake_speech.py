@@ -39,6 +39,11 @@ def speech(seconds: float) -> bytes:
     return _samples(seconds, 20_000)
 
 
+def louder(seconds: float) -> bytes:
+    """Speech that a test can tell from `speech()`, to see which part was kept."""
+    return _samples(seconds, 30_000)
+
+
 def silence(seconds: float) -> bytes:
     return _samples(seconds, 0)
 

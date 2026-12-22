@@ -37,6 +37,7 @@ The phases' own test runs, each of that phase's files only, showed:
 - After the review: the changed test files and every test that uses the fake device, 99 passed; `ruff check`, format check and mypy clean. Before the two source fixes, 6 of these tests failed: five on the client library's connection lines, one on the late speech.
 - After the second review: the 23 test files that carry this change's criterion ids, 204 passed; `ruff check`, format check and mypy clean. Before the detector fix, the new test of 20 s of speech through the Silero detector failed with 15.5 s recorded.
 - After the review verdict: `tests/test_say.py` and `tests/test_gateway_compose.py`, 22 passed; `ruff check`, format check and mypy clean. Before the two fixes, both new tests failed: `say` exited 0 after the connection dropped, and `setup.sh` made no gateway volume with `ENABLE_GATEWAY=true` in `.env`.
+- After the gate's finding on TURN-AC3: `tests/test_gateway_turn.py` and `tests/test_detector.py`, 20 passed; `ruff check`, format check and mypy clean. No source file changed.
 
 Not verified:
 
@@ -122,6 +123,10 @@ After the review verdict:
 - `scripts/lib/services.sh` reads `ENABLE_GATEWAY` from the environment, or else from `.env`, as the setup guide and `.env.example` say. The other `ENABLE_` variables are still read from the environment only; that is unchanged.
 - A send that fails now makes `say` report a lost connection and exit 1, in `gateway/say.py`, both alone and through a gateway. A connection that dies without the client library noticing cannot be seen this way, as the device acknowledges no audio.
 - The test of the script is in `tests/test_gateway_compose.py` (row 7.2's file), though that row says the test reads the files.
+
+After the gate's finding on TURN-AC3:
+
+- The two tests that carry TURN-AC3, in `tests/test_gateway_turn.py` and `tests/test_detector.py`, used one kind of speech throughout, so keeping the last 15 s would have passed them. The speech after the first 15 s is now louder, and both check that none of it is heard. `tests/fake_speech.py` gained `louder()` for this.
 
 ## Specs read outside the plan
 
