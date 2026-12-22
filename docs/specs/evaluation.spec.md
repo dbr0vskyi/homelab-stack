@@ -31,7 +31,7 @@ WHEN a case's `expect` list is read THE harness SHALL take each item as one expe
 WHEN a case file has an unknown field, a repeated id, a case without an expectation or anything else that breaks its format THE harness SHALL refuse the whole file before any case runs, with a message that names the problem and, where it lies in a case, that case by its id or else its position.
 
 - GIVEN a file whose second case has a field that the format does not have WHEN it is loaded THEN no case runs and the message names that case and the field
-- GIVEN a file in which two cases have the same id WHEN it is loaded THEN it is refused and the message names the id
+- GIVEN a file in which two cases have the same id and a third has an unknown field WHEN it is loaded THEN it is refused and the message names the id and the field
 - GIVEN a case whose `expect` list is empty WHEN its file is loaded THEN it is refused and the message names that case
 
 ### EVAL-B4 Text is compared without regard to letter case or Polish diacritics
@@ -175,6 +175,7 @@ WHEN a report is made THE harness SHALL give it as text for a person and as a JS
 
 - GIVEN a report with one failed case WHEN its text is read THEN it names that case and why it failed
 - GIVEN the same report WHEN a JSON parser reads its file THEN it holds the same case, reason, share and times
+- GIVEN 200 cases of which 199 passed WHEN the text is read THEN it says `199 of 200` beside the rounded share
 
 ### EVAL-B24 A comparison lists the newly failing cases
 
@@ -204,6 +205,12 @@ WHEN the caller asks for the verdict on a report, with a threshold from 0 to 1 a
 - GIVEN a share of 0.75, a threshold of 0.75 and no comparison WHEN the verdict is asked THEN it is a pass
 - GIVEN a share of 0.5 and a threshold of 0.75 WHEN the verdict is asked THEN it is a failure
 - GIVEN a share above the threshold and a comparison that lists a newly failing case WHEN the verdict is asked THEN it is a failure
+
+### EVAL-B30 A run without cases is refused
+
+WHEN the caller asks to run an empty list of cases THE harness SHALL refuse it with an error that says there is no case to run.
+
+- GIVEN a caller that filters the loaded cases down to none WHEN it runs them THEN it gets that error and no report
 
 ### EVAL-B28 The repository holds a sample case file
 
@@ -249,3 +256,4 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 - EVAL-AC27 (EVAL-B27): The verdict is a failure below the threshold or with a newly failing case, and a pass at the threshold with none
 - EVAL-AC28 (EVAL-B28): The sample case file loads without error, holds at least three cases and uses every kind of expectation
 - EVAL-AC29 (EVAL-B29): The page on adding a case gives the steps to add one and says why code checks tool calls
+- EVAL-AC30 (EVAL-B30): Running an empty list of cases raises an error that says there is no case to run

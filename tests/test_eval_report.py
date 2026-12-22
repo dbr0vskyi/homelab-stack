@@ -103,6 +103,16 @@ def test_times_come_from_the_runs_that_returned(
     assert (report.median_seconds, report.p95_seconds) == (median, p95)
 
 
+# EVAL-B23, AC 8: rounded, 199 of 200 reads like all of them, and 2 ms like nothing
+def test_text_does_not_hide_a_failed_case_or_a_short_time() -> None:
+    results = [(str(number), [passed(0.002)]) for number in range(199)]
+    text = to_text(build_report([*results, ("last", [failed(seconds=0.002)])]))
+
+    assert "199 of 200" in text
+    assert "0 of 1" in text
+    assert "0.002 s" in text
+
+
 # EVAL-B22, AC 8
 def test_text_says_when_there_is_no_time() -> None:
     assert "no data" in to_text(build_report([("a", [raised()])]))
@@ -149,8 +159,8 @@ def test_text_and_json_file_hold_the_same(tmp_path: Path) -> None:
     assert data["median_seconds"] == pytest.approx((1.234 + 2.345) / 2)
     assert data["p95_seconds"] == 2.345
     assert f"{data['share_passed']:.2f}" in text
-    assert f"{data['median_seconds']:.2f}" in text
-    assert f"{data['p95_seconds']:.2f}" in text
+    assert f"{data['median_seconds']:.3f}" in text
+    assert f"{data['p95_seconds']:.3f}" in text
 
 
 # EVAL-B23, AC 8

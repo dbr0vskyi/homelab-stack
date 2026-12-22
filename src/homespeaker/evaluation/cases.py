@@ -157,7 +157,9 @@ def _unreadable(root: yaml.Node | None) -> list[tuple[_Location, str]]:
         found_before = len(problems)
         if isinstance(node, yaml.MappingNode):
             for key, value in node.value:
-                walk(key, location)
+                # The merge key `<<` has meaning only inside its mapping, which is tried below.
+                if key.tag != "tag:yaml.org,2002:merge":
+                    walk(key, location)
                 walk(value, (*location, str(key.value)))
         elif isinstance(node, yaml.SequenceNode):
             for index, item in enumerate(node.value):
@@ -223,6 +225,24 @@ def _without_tag(location: _Location) -> _Location:
     return location
 
 
+def _repeated_ids(data: object) -> list[tuple[_Location, str]]:
+    """Find ids used twice, in the plain data: a break elsewhere must not hide them."""
+    match data:
+        case {"cases": list(items)}:
+            pass
+        case _:
+            return []
+    problems: list[tuple[_Location, str]] = []
+    ids: set[str] = set()
+    for index, item in enumerate(items):
+        match item:
+            case {"id": str(case_id)}:
+                if case_id in ids:
+                    problems.append((("cases", index, "id"), "used by more than one case"))
+                ids.add(case_id)
+    return problems
+
+
 def load_cases(path: Path) -> list[Case]:
     """Read a case file; raise CaseFileError before any case can be run."""
     try:
@@ -260,11 +280,7 @@ def load_cases(path: Path) -> list[Case]:
             _line(data, _without_tag(detail["loc"]), detail["msg"]) for detail in error.errors()
         ]
 
-    ids: set[str] = set()
-    for index, case in enumerate(cases):
-        if case.id in ids:
-            problems.append(_line(data, ("cases", index, "id"), "used by more than one case"))
-        ids.add(case.id)
+    problems += [_line(data, location, problem) for location, problem in _repeated_ids(data)]
 
     if problems:
         raise CaseFileError("\n".join(problems))

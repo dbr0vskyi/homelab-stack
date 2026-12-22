@@ -73,20 +73,26 @@ def build_report(results: Sequence[tuple[str, Sequence[RunResult]]]) -> Report:
 
 
 def _seconds(value: float | None) -> str:
-    return "no data" if value is None else f"{value:.2f} s"
+    return "no data" if value is None else f"{value:.3f} s"
+
+
+def _share(share: float, passed: list[bool]) -> str:
+    """The share with the counts behind it: rounded alone, 199 of 200 can read as all."""
+    return f"{share:.2f}, {sum(passed)} of {len(passed)}"
 
 
 def to_text(report: Report) -> str:
     """The report for a person to read."""
     lines = [
-        f"Share of cases passed: {report.share_passed:.2f}",
+        f"Share of cases passed: {_share(report.share_passed, [c.passed for c in report.cases])}",
         f"Median time: {_seconds(report.median_seconds)}",
         f"95th percentile: {_seconds(report.p95_seconds)}",
         "",
     ]
     for case in report.cases:
         verdict = "PASS" if case.passed else "FAIL"
-        lines.append(f"{verdict} {case.id} (share of runs passed: {case.share_passed:.2f})")
+        share = _share(case.share_passed, [run.passed for run in case.runs])
+        lines.append(f"{verdict} {case.id} (share of runs passed: {share})")
         for number, run in enumerate(case.runs, start=1):
             if run.error is not None:
                 lines.append(f"  run {number}: error: {run.error}")

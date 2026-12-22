@@ -105,6 +105,8 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         (f"cases:\n{GOOD}  - id: b\n    question: Hi?\n", "case 'b'", "expect"),
         (f"cases:\n{GOOD}  - id: b\n    question: Hi?\n    expect: []\n", "case 'b'", "expect"),
         (f"cases:\n{GOOD}  - question: Hi?\n    expect: []\n", "case number 2", "expect"),
+        # a repeated id is named even when another case is broken too
+        (f"cases:\n{GOOD}{GOOD}  - id: b\n    question: Hi?\n", "case 'a'", "more than one case"),
         # other breaks of the format
         ("cases: []\n", "cases", "at least 1"),
         ("", "", "valid dictionary"),
@@ -161,6 +163,27 @@ def test_broken_file_is_refused_before_any_run(
     assert label in message
     assert problem in message
     assert asked == []
+
+
+# EVAL-B3, AC 4: YAML's merge key `<<` is fine in itself, so it is never blamed
+def test_merge_key_is_not_named_as_a_problem(tmp_path: Path) -> None:
+    good = "&good {id: a, question: 'Hi?', expect: [{contains: a}]}"
+    broken = "{<<: *good, id: b, question: !!bool foo}"
+    path = write(tmp_path, f"cases:\n  - {good}\n  - {broken}\n")
+
+    with pytest.raises(CaseFileError) as refusal:
+        load_cases(path)
+
+    assert "case 'b': question" in str(refusal.value)
+    assert "<<" not in str(refusal.value)
+
+
+# EVAL-B3, AC 4: when the merge itself is wrong, the message gives YAML's reason
+def test_wrong_merge_gives_the_reason(tmp_path: Path) -> None:
+    path = write(tmp_path, "cases:\n  - {id: a, <<: 5}\n")
+
+    with pytest.raises(CaseFileError, match="for merging"):
+        load_cases(path)
 
 
 # EVAL-B3, AC 4
