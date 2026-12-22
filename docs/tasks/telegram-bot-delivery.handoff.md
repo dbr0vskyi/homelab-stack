@@ -10,7 +10,7 @@ One outbox message that Telegram refuses for good stays first and holds back eve
 - G2: `docs/specs/outbox.spec.md` (OUT-B6, OUT-B9, OUT-B13, OUT-B7; TGB-AC16, OUT-AC6, OUT-AC9, OUT-AC15)
 - G3: `docs/specs/outbox.spec.md` (OUT-B11, OUT-AC13); that no log line holds the words or an account number is TGB-B12 and TGB-AC31, unchanged
 - G4: `docs/specs/telegram-bot.spec.md` (TGB-B39, TGB-B40; TGB-AC41, TGB-AC43)
-- G5: `docs/specs/telegram-bot.spec.md` (TGB-B39, TGB-AC42) for answers and their journal entry, `docs/specs/outbox.spec.md` (OUT-B7) for a message being sent at a stop; rests on `docs/research/telegram-polling-across-restarts.rsrch.md` (F6)
+- G5: `docs/specs/telegram-bot.spec.md` (TGB-B39, TGB-B41; TGB-AC41, TGB-AC42) for answers and their journal entry, `docs/specs/outbox.spec.md` (OUT-B7) for a message being sent at a stop; rests on `docs/research/telegram-polling-across-restarts.rsrch.md` (F6)
 - G6: `docs/specs/question-journal.spec.md` (JRN-AC8, proving JRN-B7, which is unchanged)
 - G7: no document changed: covered by TGB-B15 and TGB-AC38 (`docs/specs/telegram-bot.spec.md`), which stop the listing at the 100 oldest waiting updates
 - G8: no document changed: covered by TGB-B37 and TGB-AC39 (`docs/specs/telegram-bot.spec.md`), which have the listing say that accounts may be missing
@@ -25,7 +25,7 @@ One outbox message that Telegram refuses for good stays first and holds back eve
 ## Changed documents
 
 - `docs/specs/outbox.spec.md`: OUT-B6, OUT-B7, OUT-B9 rewritten; OUT-B10 to OUT-B13 new; TGB-AC16, OUT-AC6, OUT-AC7, OUT-AC9 rewritten; OUT-AC10 to OUT-AC15 new; one row under Depends on changed, one under Does not own new
-- `docs/specs/telegram-bot.spec.md`: TGB-B11 and TGB-AC17 rewritten; TGB-B39, TGB-B40, TGB-AC41 to TGB-AC43 new; rows under Depends on
+- `docs/specs/telegram-bot.spec.md`: TGB-B11 and TGB-AC17 rewritten; TGB-B39 to TGB-B41, TGB-AC41 to TGB-AC43 new; rows under Depends on
 - `docs/specs/question-journal.spec.md`: JRN-AC8 new
 - `docs/research/telegram-send-refusals.rsrch.md`: new
 - `docs/research/telegram-polling-across-restarts.rsrch.md`: F6 and conclusion 6 new, the open question on SIGTERM removed
@@ -39,7 +39,8 @@ One outbox message that Telegram refuses for good stays first and holds back eve
 - OUT-B12 (a revoked token and an unknown answer keep the message): read `src/homespeaker/telegram/bot.py` (151-159); `docs/research/telegram-send-refusals.rsrch.md` (F5). The task names no network, a rate limit and a server error only
 - OUT-B10 (a refused later part deletes the whole message): triage A4; read `src/homespeaker/telegram/bot.py` (143-148)
 - OUT-B7 (a message whose sending a stop cuts short is sent whole again): read `src/homespeaker/telegram/bot.py` (135-148, 186-189), `src/homespeaker/outbox.py` (52-61)
-- TGB-B39 (the journal entry and exit code 0): read `src/homespeaker/telegram/bot.py` (77-96, 186-209); the exit code tested `tests/test_telegram_bot.py` (122-127, 210)
+- TGB-B39 (the exit code 0 in its scenario and TGB-AC41): read `src/homespeaker/telegram/bot.py` (186-213); tested `tests/test_telegram_bot.py` (122-127, 210)
+- TGB-B41 (the journal entry of an answer under way is added before the bot ends): read `src/homespeaker/telegram/bot.py` (77-96, 186-194); `docs/research/telegram-polling-across-restarts.rsrch.md` (F6). Gap G5
 
 ## Open questions
 
@@ -56,7 +57,7 @@ One outbox message that Telegram refuses for good stays first and holds back eve
 - A trace still being sent at a stop is not awaited by the library (`src/homespeaker/telegram/brain.py`, 59-64; triage A3)
 - An alert whose sending a stop cuts short may be sent again, as its state is saved after the sending (`src/homespeaker/telegram/watch.py`, 96-140)
 - A stop while the bot waits for Telegram at its start (TGB-B21), or during the wait before an outbox retry, was not read
-- A message for an approved account that never wrote to the bot cannot be sent (research F3 of the refusals note), so it is deleted at the first try
+- A message for an approved account that never wrote to the bot cannot be sent (`docs/research/telegram-send-refusals.rsrch.md`, F3). No source read names the answer's code; if it is 400 or 403, the message is deleted at the first try
 - After the upgrade, a refused message that holds back the queue now is deleted at the first try, and those behind it are sent
 - The tests' fake Telegram fails sends by count and not by chat, and answers no 403 (`tests/test_telegram_bot.py`, 128-136), so OUT-AC10 to OUT-AC15 need a fake that does both; the test of OUT-AC6 uses two messages of one chat (470-480)
 - TGB-B38's first scenario, a listed text answered when the bot starts, has no test that lists and then starts the bot, and the cap of 100 in the tests is the fake's own (`tests/test_telegram_bot.py`, 114-121). Criterion 7 leaves the listing to the review
@@ -75,7 +76,7 @@ One outbox message that Telegram refuses for good stays first and holds back eve
 ## Reading list
 
 - `docs/specs/outbox.spec.md` (TGB-B18, OUT-B6 to OUT-B13, TGB-AC16, OUT-AC6 to OUT-AC15): the delivery rules the plan implements
-- `docs/specs/telegram-bot.spec.md` (TGB-B11, TGB-B12, TGB-B39, TGB-B40, TGB-AC17, TGB-AC31, TGB-AC41 to TGB-AC43, TGB-B15, TGB-B37, TGB-B38): retry, stop and listing
+- `docs/specs/telegram-bot.spec.md` (TGB-B11, TGB-B12, TGB-B39 to TGB-B41, TGB-AC17, TGB-AC31, TGB-AC41 to TGB-AC43, TGB-B15, TGB-B37, TGB-B38): retry, stop and listing
 - `docs/specs/question-journal.spec.md` (JRN-B7, JRN-AC8): the criterion of the gateway's test
 - `docs/research/telegram-send-refusals.rsrch.md` (F2, F5): what 400 and 403 mean and how the library raises them
 - `docs/research/telegram-polling-across-restarts.rsrch.md` (F3, F6): what a stop waits for

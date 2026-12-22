@@ -118,8 +118,14 @@ WHEN an answer, or a part of it, has not reached the chat because Telegram did n
 
 WHEN `homespeaker telegram` gets SIGTERM while a question is being answered THE bot SHALL send that question's answer before it ends.
 
-- GIVEN an answer that takes a minute WHEN the bot gets SIGTERM ten seconds after the question THEN the answer arrives, the journal holds its entry (JRN-B3) and the command then exits with code 0
+- GIVEN an answer that takes a minute WHEN the bot gets SIGTERM ten seconds after the question THEN the answer arrives and the command then exits with code 0
 - GIVEN a question that the agent fails to answer WHEN the bot gets SIGTERM while the agent works on it THEN the account gets the apology (TGB-B5) before the command ends
+
+### TGB-B41 An answer under way is journalled before the bot stops
+
+WHEN `homespeaker telegram` gets SIGTERM while a question is being answered THE bot SHALL add that question's entry to the journal (JRN-B3) before it ends.
+
+- GIVEN an answer that takes a minute WHEN the bot gets SIGTERM ten seconds after the question THEN the journal holds the question's entry when the command has exited
 
 ### TGB-B3 Nobody else gets anything
 
@@ -282,5 +288,5 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC39 (TGB-B37): `--list-accounts` says that accounts may be missing when 100 messages wait, and not when 99 do
 - TGB-AC40 (TGB-B38): After `--list-accounts` has run with 101 messages waiting, Telegram still holds all 101 for the bot
 - TGB-AC41 (TGB-B39): With SIGTERM sent while a question is being answered, the chat gets the answer and the command then exits with code 0
-- TGB-AC42 (TGB-B39, JRN-B3): With SIGTERM sent while a question is being answered, the journal holds that question's entry when the command has exited
+- TGB-AC42 (TGB-B41): With SIGTERM sent while a question is being answered, the journal holds that question's entry when the command has exited
 - TGB-AC43 (TGB-B40): The stop grace period of the `telegram` service is at least the product of the silence limit of a try, the tries of a model call and the most model calls of a turn, as the agent sets them
