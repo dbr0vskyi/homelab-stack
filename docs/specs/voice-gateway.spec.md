@@ -55,9 +55,10 @@ WHEN the gateway loses its connection to the device, or its first try to connect
 
 ### GATE-B6 A rejected key is logged once
 
-WHEN the device rejects `SPEAKER_API_KEY` THE gateway SHALL write one log line that says the key was rejected, however many further tries the device rejects.
+WHEN the device rejects `SPEAKER_API_KEY` at a try to connect THE gateway SHALL write one log line that says the key was rejected, in place of the line of GATE-B5 when that try is the first, however many further tries the device rejects before the gateway is connected.
 
-- GIVEN a wrong key WHEN five tries have been made THEN one line says the key was rejected, and no line holds the key (CFG-B5)
+- GIVEN a wrong key WHEN the gateway starts and makes five tries THEN one line in all tells of the failed tries: it says the key was rejected and does not hold the key (CFG-B5)
+- GIVEN a lost connection that the gateway has logged WHEN the device then rejects the key at several tries THEN one further line says the key was rejected
 
 ### GATE-B7 After a rejected key the gateway waits 30 seconds
 
@@ -149,7 +150,7 @@ WHEN the `gateway` service is restarted or recreated after it has fetched its sp
 - GATE-AC3 (GATE-B3): A running gateway listens on no TCP port
 - GATE-AC4 (GATE-B4): After a loss and after a failed try, the next try starts at most 30 seconds later, and a device that comes back is connected
 - GATE-AC5 (GATE-B5): A device that stays away through many tries leaves one log line about the loss
-- GATE-AC6 (GATE-B6): With a wrong key, one log line says that the key was rejected and no line holds the key
+- GATE-AC6 (GATE-B6): With a key that is wrong from the start, one log line in all tells of the failed tries, it says that the key was rejected, and no line holds the key
 - GATE-AC7 (GATE-B7): With a wrong key, the tries are 30 seconds apart
 - GATE-AC8 (GATE-B8): A turn that is under way when the connection drops is not resumed after the gateway has connected
 - GATE-AC9 (GATE-B9): After several turns, each speech model has been loaded once
