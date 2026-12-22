@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, SecretStr
 from pydantic_settings import (
     BaseSettings,
+    NoDecode,
     PydanticBaseSettingsSource,
     SecretsSettingsSource,
     SettingsConfigDict,
@@ -74,6 +75,17 @@ def _expand_user(path: Path) -> Path:
 
 # A folder path in which a leading `~` means the user's home folder, as in a shell.
 UserPath = Annotated[Path, AfterValidator(_expand_user)]
+
+
+def _split_names(value: object) -> object:
+    """Turn `a, b` into `("a", "b")`; empty parts are dropped."""
+    if not isinstance(value, str):
+        return value
+    return tuple(name for part in value.split(",") if (name := part.strip()))
+
+
+# `NoDecode`: pydantic-settings would else read the variable as JSON.
+PlaceNames = Annotated[tuple[str, ...], NoDecode, BeforeValidator(_split_names)]
 
 
 class _SecretFiles(SecretsSettingsSource):
@@ -137,6 +149,9 @@ class Settings(BaseSettings):
     # The home speaker: its address, and the firmware's `api_encryption_key`.
     speaker_host: str | None = Field(default=None, alias="SPEAKER_HOST")
     speaker_api_key: SecretStr | None = Field(default=None, alias="SPEAKER_API_KEY")
+    # More place names for speech-to-text, separated by commas. They stay in `.env`: the
+    # list in this public repository holds only well-known places.
+    place_names: PlaceNames = Field(default=(), alias="SPEAKER_PLACE_NAMES")
     language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
 
 
@@ -150,10 +165,12 @@ def describe(settings: Settings) -> list[str]:
     for name, field in Settings.model_fields.items():
         variable = field.alias or name.upper()
         value = getattr(settings, name)
-        if value is None:
+        if value is None or value == ():
             shown = NOT_SET
         elif isinstance(value, SecretStr):
             shown = MASK
+        elif isinstance(value, tuple):
+            shown = ",".join(value)
         else:
             shown = str(value).rstrip("/") if isinstance(value, HttpUrl) else str(value)
         lines.append(f"{variable}={shown}")

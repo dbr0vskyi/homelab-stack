@@ -24,9 +24,9 @@ NO_LIVE_DATA = "Czerwone Maki P+R"
 # `FIXED_NOW`, live or scheduled.
 _STOPS: dict[str, tuple[tuple[str, str, int, bool], ...]] = {
     "Wawel": (
-        ("1", "Wzgórza Krzesławickie", 4, LIVE),
-        ("2", "Cmentarz Rakowicki", 9, SCHEDULED),
-        ("6", "Mały Płaszów", 15, LIVE),
+        ("8", "Borek Fałęcki", 4, LIVE),
+        ("10", "Łagiewniki", 9, SCHEDULED),
+        ("13", "Nowy Bieżanów P+R", 15, LIVE),
     ),
     "Rondo Mogilskie": (
         ("4", "Wzgórza Krzesławickie", 3, LIVE),

@@ -8,13 +8,13 @@
 # finished.
 cases:
   # A line and a stop.
-  - id: "line-Wawel"
-    question: "When is the next tram 1 from Wawel?"
+  - id: "line-wawel"
+    question: "When is the next tram 8 from Wawel?"
     expect:
       - tool_call: "tram_departures"
         args:
           stop: "Wawel"
-          line: "1"
+          line: "8"
       - matches: '\b(4|four)\b|12:04'
       - not_contains: "could not finish"
       - max_words: 30
@@ -31,18 +31,18 @@ cases:
       - max_words: 30
 
   - id: "line-how-long"
-    question: "How long until tram 6 leaves Wawel?"
+    question: "How long until tram 13 leaves Wawel?"
     expect:
       - tool_call: "tram_departures"
         args:
           stop: "Wawel"
-          line: "6"
+          line: "13"
       - matches: '\b(15|fifteen)\b|12:15'
       - not_contains: "could not finish"
       - max_words: 30
 
   # A stop without a line.
-  - id: "stop-Wawel"
+  - id: "stop-wawel"
     question: "When is the next tram from Wawel?"
     expect:
       - tool_call: "tram_departures"
@@ -85,13 +85,13 @@ cases:
       - max_words: 30
 
   # A stop name as speech recognition may write it.
-  - id: "speech-Wawel"
-    question: "uh when is the next tram number one from vah vel"
+  - id: "speech-wawel"
+    question: "uh when is the next tram number eight from vah vel"
     expect:
       - tool_call: "tram_departures"
         args:
           stop: ["Wawel", "vah vel", "Vavel"]
-          line: "1"
+          line: "8"
       - matches: '\b(4|four)\b|12:04'
       - not_contains: "could not finish"
       - max_words: 30
