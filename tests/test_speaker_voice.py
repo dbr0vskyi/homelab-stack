@@ -459,6 +459,7 @@ def test_an_interruption_without_a_gateway_starts_nothing() -> None:
 def test_the_amplifier_stays_off_until_the_old_turn_is_over(gateway_ends_turn: bool) -> None:
     log = interrupted(gateway_ends_turn=gateway_ends_turn).log
     amplifier_on = log.index(("switch.turn_on", "amplifier"))
+    assert log.index(("switch.turn_off", "amplifier")) < amplifier_on
     assert amplifier_on > log.index(("wait", None))
     assert amplifier_on < log.index(("script.execute", "start_wake_turn"))
 
