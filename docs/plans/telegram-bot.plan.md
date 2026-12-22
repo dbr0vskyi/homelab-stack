@@ -1,7 +1,7 @@
 ---
 task: telegram-bot
 complexity: complex
-status: completed
+status: planned
 specs: [docs/specs/telegram-bot.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/outbox.spec.md, docs/specs/question-journal.spec.md, docs/specs/settings.spec.md, docs/specs/overview.spec.md, docs/specs/tram-departures.spec.md, docs/specs/voice-turn.spec.md, docs/specs/voice-gateway.spec.md]
 ---
 
@@ -13,7 +13,7 @@ specs: [docs/specs/telegram-bot.spec.md, docs/specs/owner-alerts.spec.md, docs/s
 - Specs read: `docs/specs/telegram-bot.spec.md`, `docs/specs/owner-alerts.spec.md`, `docs/specs/outbox.spec.md`, `docs/specs/question-journal.spec.md`, `docs/specs/settings.spec.md`, `docs/specs/overview.spec.md`, and by id `docs/specs/tram-departures.spec.md`, `docs/specs/voice-turn.spec.md`, `docs/specs/voice-gateway.spec.md`, `docs/specs/text-agent.spec.md`; both decision records and `docs/research/telegram-polling-across-restarts.rsrch.md`
 - Why this design: the draft already does what nearly every behaviour states, so it stays and gets the tests that prove the criteria. Code changes only where reading it against a behaviour found a gap. No interface of assumption A1 changes, and no spec, decision record or dependency changes.
 - Complexity signs: more than 3 phases, more than 6 test rows, more than 12 task rows and more than 10 files.
-- Files opened beyond the reading list: `src/homespeaker/voice/stages.py`, `src/homespeaker/agent.py`, `src/homespeaker/tracing.py`, `src/homespeaker/agent_evaluation.py`, `src/homespeaker/redaction.py` and `src/homespeaker/trams/board.py` (leads under Reach: what can raise, what is logged, which model name the prices match); `tempergraph.commands.json`, `Makefile` and `pyproject.toml` (the check commands); `tests/test_gateway_ending.py` and `tests/test_tracing.py` (helpers for new tests).
+- Files opened beyond the reading list: `src/homespeaker/voice/stages.py`, `src/homespeaker/agent.py`, `src/homespeaker/tracing.py`, `src/homespeaker/agent_evaluation.py`, `src/homespeaker/redaction.py` and `src/homespeaker/trams/board.py` (leads under Reach: what can raise, what is logged, which model name the prices match); `tempergraph.commands.json`, `Makefile` and `pyproject.toml` (the check commands); `tests/test_gateway_ending.py` and `tests/test_tracing.py` (helpers for new tests); `docs/tasks/telegram-bot.review.md` (its findings on the listing and on stopping) and `telegram/constants.py` of the installed python-telegram-bot (the name of Telegram's limit).
 
 ### The code changes
 
@@ -22,11 +22,14 @@ specs: [docs/specs/telegram-bot.spec.md, docs/specs/owner-alerts.spec.md, docs/s
 3. `src/homespeaker/telegram/watch.py` (TGB-B11): `CHECK_SECONDS` becomes 30.0, and `run` starts each check that long after the one before began (by the event loop's clock, at once when a check took longer), so the time a failing send takes is not added to the wait. `check` does not change. The docstrings that say "once a minute" say what `run` then does.
 4. `src/homespeaker/telegram/bot.py`, `_parts` (TGB-B23): a piece that holds only white space is left out. Telegram refuses such a message as empty, so a long outbox message ending in one would stay first for good.
 5. `src/homespeaker/telegram/bot.py`, `run` (ALR-B2): the warning about an unpriced model says that its calls count as costing nothing. It still names the model. It no longer claims that there are no spending alerts, since priced calls still raise them.
+6. `src/homespeaker/telegram/bot.py`, `list_accounts` (TGB-B37): when the one request gives `PollingLimit.MAX_LIMIT` updates (100), a line after the list says that accounts may be missing and how to reach one. The request itself stays as it is, with no `offset` and no `limit`, so it reads the 100 oldest and takes none (TGB-B15, TGB-B38).
 
 ### For the task rows
 
+- Row 3.15 proves `AC 3`. TGB-AC4 is the criterion of the Compose service, which row 5.12 proves.
+- The test of change 6 (row 6.2) fails at the base commit and has no `Guard` text. The other tests of phase 6 guard what the one request already does.
 - Tests of changes 1 to 4 fail at the base commit: entries of two old months with months between them and a first entry of December; a turn ended by a wake word whose model call then fails; the time between the starts of two attempts of an alert whose failing send takes long (with `CHECK_SECONDS` patched to a fraction of a second and `run` driven for a bounded time); an outbox message of the largest length followed by a line end, against a fake Telegram that refuses a blank text. Each has a row without `Guard` text.
-- Every other test proves what the draft already does: it goes in a row with `Guard` text, apart from the four above. Change 5 alters wording only, which no test pins.
+- Every other test proves what the draft already does: it goes in a row with `Guard` text, apart from those named above. Change 5 alters wording only, which no test pins.
 - An existing test that proves a criterion gets that id in its comment and is widened where the criterion asks more (the rejected token also with `--list-accounts`, for TGB-AC19; the timetable test of two refreshes, for TRAM-AC47). No existing test breaks: none pins the number of seconds, `_parts`, the warning's words or the removal of old files by count.
 - Tests replace Telegram at `FakeTelegram` in `tests/test_telegram_bot.py`, the model at `FakeClaude` and Langfuse at the exporter. No test reaches the network, and all data is invented.
 
@@ -43,9 +46,10 @@ specs: [docs/specs/telegram-bot.spec.md, docs/specs/owner-alerts.spec.md, docs/s
 - An outbox file of another user: no row. Assumption A2 has one user, and OUT-B6 holds the later ones.
 - Messages piling up while the bot is off, a container left running after `ENABLE_TELEGRAM=false`, two bots on one data folder: no row. No behaviour covers them, the gateway's switch works the same way, and Compose runs one bot.
 - An agent that raises: no row for code. `Brain` does not raise for a failed question, and `voice_agent` gets every exception of the turn as a failed turn; R1's test covers one that is not the model's reply.
-- A stop during a question: no row. No behaviour asks that the question finishes; TGB-B30 and JRN-B3 hold as written.
-- A token revoked while running: no row. TGB-B20 is about the start.
-- `--list-accounts` beyond the first batch: no row. Its one request already takes Telegram's largest batch, 100, and asking further would confirm messages the bot must still answer (TGB-B22). Beside a running bot, Telegram's refusal falls under TGB-B34.
+- A stop during a question, with its trace not awaited and no `stop_grace_period` on the service: no row. No behaviour asks that the question finishes; TGB-B30 and JRN-B3 hold as written.
+- A token revoked while running, and a rejected one restarted by Compose over and over: no row. TGB-B20 is about the start, and the program ends as it states.
+- `--list-accounts` at Telegram's limit: R16 (TGB-B15, TGB-B37, TGB-B38), change 6 and phase 6. Beside a running bot, Telegram's refusal falls under TGB-B34.
+- The words of the TGB-B37 line, and how to reach an account behind 100 updates: the printed line says both (change 6). The setup guide's steps stay true, so it gets no further row.
 - The guide's missing Claude key: docs row (R16). `scripts/manage.sh start`: no row; SYS-B8 and SYS-B9 are about `scripts/setup.sh`.
 
 ### Notes of the previous review
@@ -71,7 +75,7 @@ They are about wording inside specs and change nothing in the design; this plan 
 | R13 | AC 9 | The first entry of a month removes every month before the two that precede it, also when months without entries lie between | TGB-B14, TGB-AC13 |
 | R14 | AC 10 | No log line at INFO or higher, of the program or a library, holds a message's words or an account number, and the token appears in no output | TGB-B12, CFG-B5, TGB-AC11, TGB-AC31 |
 | R15 | AC 11 | The `telegram` service is optional, bounded and gets exactly its four secrets, no other service gets the Telegram token and only the gateway the speaker's key; setup prepares and starts an enabled bot | TGB-B16, TGB-B17, GATE-B20, SYS-B8, SYS-B9, SYS-B10, TGB-AC4, GATE-AC20, SYS-AC8, SYS-AC9, SYS-AC10 |
-| R16 | AC 12 | `--list-accounts` lists once each account whose message waits, needs only the token, says when nobody wrote or Telegram cannot be asked, and the setup guide gives the steps to create, fill in and start the bot | TGB-B15, TGB-B32, TGB-B33, TGB-B34, TGB-B35, TGB-B36, TGB-AC14, TGB-AC32, TGB-AC33, TGB-AC34, TGB-AC35, TGB-AC36, TGB-AC37 |
+| R16 | AC 12 | `--list-accounts` lists once each account with a message among the 100 oldest waiting, takes none away, says when its list may be cut short, needs only the token, says when nobody wrote or Telegram cannot be asked, and the setup guide gives the steps to create, fill in and start the bot | TGB-B15, TGB-B32, TGB-B33, TGB-B34, TGB-B35, TGB-B36, TGB-B37, TGB-B38, TGB-AC14, TGB-AC32, TGB-AC33, TGB-AC34, TGB-AC35, TGB-AC36, TGB-AC37, TGB-AC38, TGB-AC39, TGB-AC40 |
 | R17 | AC 13 | While two runs replace the timetable in one data folder, every read sees a complete one | TRAM-B38, TRAM-AC47 |
 
 ## 2. Phases
@@ -189,6 +193,18 @@ Weight: light
 | 5.14 | test | R4 | `tests/test_cli.py` | CFG-AC11 | New test with the comment `# CFG-AC11`: `homespeaker config` exits 2 and names the variable for `TELEGRAM_ACCOUNTS=abc` and for `SPEAKER_SPEND_ALERTS=0` | ✓ 2026-12-22 | Invalid list items |
 | 5.15 | test | R17 | `tests/test_trams_timetable.py` | TRAM-AC47 | Add the comment `# TRAM-AC47, TRAM-B38` to the test of two refreshes at once, and have its reader assert on every read that both trips' four calls are there | ✓ 2026-12-22 | Every read sees a complete timetable |
 | 5.16 | docs | R16 | `docs/research/telegram-polling-across-restarts.rsrch.md` | | In the row of the bot's call of the library, cite `_UPDATES` and `run` of `src/homespeaker/telegram/bot.py` in place of line numbers | ✓ 2026-12-22 | |
+
+### Phase 6: Listing at Telegram's limit
+
+Goal: `--list-accounts` says when its list may be cut short, and the limit of 100 and the waiting messages are proven against a fake Telegram that keeps them as Telegram does (R16; code change 6).
+Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 6.1 | test | R16 | `tests/test_telegram_bot.py` | TGB-AC38 | Make `FakeTelegram`'s `getUpdates` keep updates as Telegram does: a positive `offset` drops those with a lower `update_id`, a negative one keeps only that many of the newest, and it gives the oldest `limit` (100 when none is asked) of those left, which stay until an `offset` drops them; `update` and the constructor are typed `dict[str, Any]`. Only this file uses them, and the tests of the bot keep passing, as the library confirms with `offset`. New test with the comment `# TGB-AC38`: 101 waiting messages, the 100th from an account of its own and the 101st from another: `--list-accounts` exits 0, lists the first of the two and not the second | | Only the accounts of the 100 oldest are listed |
+| 6.2 | test | R16 | `tests/test_telegram_bot.py` | TGB-AC39 | One new test with the comment `# TGB-AC39`, running `--list-accounts` with 100 waiting messages and then with 99: both exit 0 and list the account, the output of the first holds `may miss accounts` and that of the second does not | | |
+| 6.3 | test | R16 | `tests/test_telegram_bot.py` | TGB-AC40 | New test with the comment `# TGB-AC40`: after `--list-accounts` with 101 messages waiting, the fake Telegram still holds all 101 | | Listing takes no message away |
+| 6.4 | code | R16 | `src/homespeaker/telegram/bot.py` | | In `list_accounts`, when `len(updates) == PollingLimit.MAX_LIMIT`, print to standard output, after the list: `The list may miss accounts that wrote later: Telegram gives at most 100 waiting messages. They leave it once the bot has fetched them, or after a day; then have the missing account write again and, with the bot stopped, list again.` Import `PollingLimit` on the line that imports from `telegram.constants`, and add no line above the `get_updates` call, whose line numbers the research note cites. The request, the exit code and the signature stay | | |
 
 ## 3. Verification
 
