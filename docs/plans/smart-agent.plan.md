@@ -1,7 +1,7 @@
 ---
 task: smart-agent
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/brain.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain-records.spec.md, docs/specs/reminders.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-service.spec.md, docs/specs/settings.spec.md, docs/specs/overview.spec.md, docs/specs/telegram-bot.spec.md]
 ---
 
@@ -198,7 +198,7 @@ Weight: light
 |---|---|---|---|---|---|---|---|
 | 1.1 | test | R1 | `tests/test_settings.py` | CFG-AC2 | `test_defaults` also requires `brain_model` to be `claude-sonnet-5-6`, and `describe` to show `SPEAKER_BRAIN_MODEL` with that default or the value set | ✓ 2026-12-22 | |
 | 1.2 | test | R2 | `tests/test_journal.py` | TGB-AC20 | A recorded call with cache reads, 5-minute writes, 1-hour writes and searches is read back with each number; a line written without the four fields reads with 0 | ✓ 2026-12-22 | |
-| 1.3 | test | R1, R3 | `tests/test_costs.py` | TGB-AC19, TGB-AC21, TGB-AC22 | New file. `calls_cost` and `entries_cost` count cached input, both writes and searches once each at their own price (1,000,000 input with 600,000 cache reads at 2.00 and 0.10 costs 0.86; 2 searches add 0.02); both default models of the settings have a held price with all five numbers above 0; an unpriced model's tokens add 0 and its searches still count | | |
+| 1.3 | test | R1, R3 | `tests/test_costs.py` | TGB-AC19, TGB-AC21, TGB-AC22 | New file. `calls_cost` and `entries_cost` count cached input, both writes and searches once each at their own price (1,000,000 input with 600,000 cache reads at 2.00 and 0.10 costs 0.86; 2 searches add 0.02); both default models of the settings have a held price with all five numbers above 0; an unpriced model's tokens add 0 and its searches still count | ✓ 2026-12-23 | |
 | 1.4 | test | R1 | `tests/test_telegram_bot.py` | TGB-AC23 | The bot started with a `SPEAKER_LLM_MODEL` without a held price logs a warning naming it, and with the default model logs no such warning | ✓ 2026-12-22 | The bot already warns of a model without a price; the change must not alter it |
 | 1.5 | code | R2 | `src/homespeaker/records.py` | | Add `cache_read_tokens`, `cache_write_5m_tokens`, `cache_write_1h_tokens` and `web_searches` to `ModelCall`, integers defaulting to 0, after `ended_ns`; the positional constructions in `tests/test_journal.py` and `tests/test_telegram_watch.py` keep working | ✓ 2026-12-22 | |
 | 1.6 | code | R2 | `src/homespeaker/journal.py` | | Add the same four fields with default 0 to `Usage`, and `Journal.record` copies them from each call | ✓ 2026-12-22 | |
