@@ -56,7 +56,8 @@ init_gateway_storage() {
 add_missing_secret_names() {
     [[ -f "$ENV_FILE" ]] || return 0
     local name
-    for name in ANTHROPIC_API_KEY SPEAKER_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY; do
+    for name in ANTHROPIC_API_KEY SPEAKER_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY \
+        SPEAKER_HOME_POSITION; do
         if ! grep -q "^${name}=" "$ENV_FILE"; then
             # On a line of its own, also after a last line without a line end.
             [[ -z "$(tail -c 1 "$ENV_FILE")" ]] || echo >> "$ENV_FILE"
