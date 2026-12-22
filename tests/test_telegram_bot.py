@@ -311,7 +311,7 @@ def test_a_rejected_token_ends_the_program_without_showing_it(
     telegram = FakeTelegram(token_works=False)
     assert run(monkeypatch, telegram, FakeClaude(), *arguments) == 1
     shown = "".join(capsys.readouterr())
-    assert "TELEGRAM_BOT_TOKEN" in shown
+    assert bot.REJECTED in shown
     assert TOKEN not in shown + caplog.text
 
 
