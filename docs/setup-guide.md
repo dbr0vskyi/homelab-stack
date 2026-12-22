@@ -94,7 +94,7 @@ The two `sudo` lines give the gateway the first call on busy cores while it list
 
 The service declares a memory limit, but a Raspberry Pi that boots with `cgroup_disable=memory` does not enforce it. The program bounds its own memory: one copy of each model, one turn at a time and a recording of at most 15 seconds.
 
-Speech-to-text and the voice were timed on a Mac (see the records in `docs/adr/`). Times and memory on the Pi are still to be measured.
+On a busy Pi 5 speech-to-text takes about a second for a question, and the gateway with its two speech programs uses about 510 MB (see the records in `docs/adr/`).
 
 ### say and voice-check
 

@@ -93,7 +93,7 @@ def test_every_listed_name_is_a_hint(engine: FakeWhisper, tmp_path: Path) -> Non
     assert "#" not in engine.asked["initial_prompt"]
     [built] = engine.builds
     assert built["path"] == str(tmp_path / "model")
-    assert built["cpu_threads"] == 4
+    assert built["cpu_threads"] == 2
     assert built["local_files_only"] is True
     # The settings the model was measured with: its speed and memory depend on them.
     assert built["compute_type"] == "int8"
