@@ -3,7 +3,7 @@
 Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
 - **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
-- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings, the text agent and the voice gateway: `homespeaker ask` answers a typed question, also one about trams, with Claude, which may use tools, `homespeaker trams next` prints tram departures, `homespeaker eval` measures the agent on golden cases, `homespeaker gateway` answers spoken questions on the speaker, `homespeaker say` speaks a text on it, and `homespeaker voice-check` runs a WAV recording through speech-to-text, the agent and text-to-speech without a speaker. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
+- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings, the text agent and the voice gateway: `homespeaker ask` answers a typed question, also one about trams or the weather, with Claude, which may use tools, `homespeaker trams next` prints tram departures, `homespeaker eval` measures the agent on golden cases, `homespeaker gateway` answers spoken questions on the speaker, `homespeaker say` speaks a text on it, and `homespeaker voice-check` runs a WAV recording through speech-to-text, the agent and text-to-speech without a speaker. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
 
 ## Quick start
 
@@ -45,7 +45,20 @@ cp evals/reports/latest.json evals/reports/baseline.json # keep this report
 uv run homespeaker eval --compare evals/reports/baseline.json
 ```
 
-`eval` runs [`evals/golden.yaml`](evals/golden.yaml) against the real model, with a fixed time and fixed tram data, so run it from the repository root. It exits 0 only when every case passed and, with `--compare`, none newly fails. Each run overwrites `latest.json`, so keep the report you compare against under its own name.
+`eval` runs [`evals/golden.yaml`](evals/golden.yaml) against the real model, with a fixed time, fixed tram data and fixed weather, so run it from the repository root. It exits 0 only when every case passed and, with `--compare`, none newly fails. Each run overwrites `latest.json`, so keep the report you compare against under its own name.
+
+## Weather
+
+The agent also answers questions about the weather now and up to a week ahead, at home or in a place you name. It needs `ANTHROPIC_API_KEY`:
+
+```bash
+uv run homespeaker ask "Do I need an umbrella today?"
+uv run homespeaker ask "What is the weather like in Gdańsk tomorrow?"
+```
+
+`SPEAKER_HOME_POSITION` in `.env` is the home's position, latitude and longitude with a comma between them: its weather is given when no place is named. Without it, only questions that name a place are answered. It is a secret, and only one decimal of each number is sent to the weather service.
+
+The weather comes from [Open-Meteo](https://open-meteo.com/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The place names come from GeoNames, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Voice gateway
 
