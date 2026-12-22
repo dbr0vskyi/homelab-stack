@@ -69,6 +69,28 @@ def test_audio_that_stops_before_any_speech_ends_the_wait(before: bytes) -> None
     assert record(before, recorder).audio == b""
 
 
+# TURN-B4: a detector reports speech a little after it began, so the wait for
+# speech that begins at the last moment is that much longer.
+def test_speech_that_begins_just_before_the_wait_ends_is_recorded() -> None:
+    class Slow(FakeDetector):
+        start_delay = 0.5
+
+    async def run() -> Recording:
+        chunks: asyncio.Queue[bytes | None] = asyncio.Queue()
+
+        async def arrive() -> None:
+            await asyncio.sleep(0.25)  # after the wait itself, within the delay
+            chunks.put_nowait(speech(1))
+            chunks.put_nowait(None)
+
+        sending = asyncio.create_task(arrive())
+        recording = await Recorder(Slow(), speech_wait=0.1, total_wait=2).record(chunks)
+        await sending
+        return recording
+
+    assert seconds_of(asyncio.run(run()).audio) == pytest.approx(1, abs=0.05)
+
+
 # TURN-AC2
 def test_audio_that_stops_during_speech_ends_the_recording() -> None:
     recorder = Recorder(FakeDetector(), speech_wait=0.05, total_wait=0.2)

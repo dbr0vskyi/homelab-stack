@@ -160,7 +160,6 @@ def test_a_file_that_is_no_recording_is_refused(
     capsys: pytest.CaptureFixture[str],
     make: Callable[[Path], Path],
 ) -> None:
-    # TURN-AC24
     assert voice_check(make(clean_env)) == cli.EXIT_BAD_SETTINGS
 
     out, err = capsys.readouterr()
@@ -175,7 +174,6 @@ def test_a_missing_claude_key_is_named(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # TURN-AC24
     monkeypatch.delenv("ANTHROPIC_API_KEY")
 
     assert voice_check(wav(clean_env / "question.wav")) == cli.EXIT_BAD_SETTINGS

@@ -126,8 +126,11 @@ class Recorder:
         pause_bytes = 0
         started = last_arrival = time.monotonic()
 
+        # A speech that begins at the last moment is reported a little later.
+        speech_wait = self._speech_wait + self._detector.start_delay
+
         while True:
-            wait = self._total_wait if end_at is not None else self._speech_wait
+            wait = self._total_wait if end_at is not None else speech_wait
             try:
                 async with asyncio.timeout(started + wait - time.monotonic()):
                     chunk = await chunks.get()

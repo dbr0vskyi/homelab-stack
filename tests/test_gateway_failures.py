@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -85,13 +84,20 @@ def test_a_slow_answer_is_apologised_for_20_seconds_after_the_speech_ended() -> 
                 release.wait(10)
 
         claude.on_call = hold_the_first_call
-        # 1.5 s in place of 20: of these, 1 s of silence had passed when recording ended.
-        async with gateway(claude, answer_seconds=1.5) as rig:
+        # The event loop's clock, which the deadline runs on, is moved forward
+        # instead of waiting.
+        loop, skipped = asyncio.get_running_loop(), [0.0]
+        real_time = loop.time
+        loop.time = lambda: real_time() + skipped[0]  # type: ignore[method-assign]
+        async with gateway(claude) as rig:
             await rig.ask()
             await wait_until(lambda: "STT_VAD_END" in rig.device.events)
-            ended = time.monotonic()
+            # 1 s of silence had passed when the recording ended: 19 s are left.
+            skipped[0] += 18.5
+            await asyncio.sleep(0.1)
+            assert not rig.device.received
+            skipped[0] += 0.5
             await wait_until(lambda: rig.device.received)
-            assert time.monotonic() - ended < 1.2
             await rig.device.turns_ended()
             assert bytes(rig.device.received) == SORRY
 
