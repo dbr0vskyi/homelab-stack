@@ -214,7 +214,6 @@ def test_reports_with_no_shared_case_list_nothing() -> None:
     assert (comparison.newly_failing, comparison.newly_passing) == ([], [])
 
 
-# EVAL-AC27, AC 10
 @pytest.mark.parametrize(
     ("threshold", "a_passed_earlier", "verdict"),
     [
@@ -224,6 +223,7 @@ def test_reports_with_no_shared_case_list_nothing() -> None:
         (0.5, True, False),  # case `a` newly fails
     ],
 )
+# EVAL-AC27, AC 10
 def test_verdict(threshold: float, a_passed_earlier: bool | None, verdict: bool) -> None:
     report = report_of(a=False, b=True, c=True, d=True)
     comparison = None
