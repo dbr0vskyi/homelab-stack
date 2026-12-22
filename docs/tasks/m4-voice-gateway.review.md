@@ -2,6 +2,34 @@
 
 ## Findings
 
+1. `src/homespeaker/voice/speech_to_text.py:74` not blocking: speech-to-text has one worker thread and no time limit, and its work goes on after the turn has apologised or ended, so a later turn's transcription waits behind it. A transcription that takes well over 20 seconds, or hangs, makes the following turns apologise too, against criterion 6 and TURN-B13, and only a restart ends a hang. Piper has a per-sentence limit and is restarted; this stage has nothing like it, and the tests only cover a transcriber that raises
+2. `src/homespeaker/gateway/connection.py:118` not blocking: when the device closes the connection and gives a reason, `aioesphomeapi` writes its own INFO line "Device requested disconnect, reason: ..." (`log_errors=False` does not suppress it), so at the default level that loss leaves two lines, where criterion 8 and GATE-B5 ask for one. The fake device has no such case
+3. `src/homespeaker/gateway/service.py:184` not blocking: on SIGTERM, `close` waits without limit for each turn's agent call and trace, and the Compose service sets no stop grace period. A stop during a call that lasts more than Docker's 10 seconds ends in SIGKILL, which loses that trace and skips the closing of Piper
+4. `src/homespeaker/voice/models.py:96` not blocking: a fetch that is killed (a stop or restart during the first start's download) leaves its `.partial` folder in the volume, and no later start removes it, so each such stop can leave up to a model's size behind
+5. `docker-compose.yml:270` not blocking: the control socket works only when the host account that owns this folder is uid 1000. With another uid the gateway gets a `PermissionError` when it makes the socket, which `run` does not catch, so it ends with a traceback and is restarted again and again. The setup guide says the container runs as user 1000, not that the host account must be that user
+6. `src/homespeaker/cli.py:39` not blocking: every command that reads the settings now configures logging at INFO by default, so `ask`, `eval` and `trams next` also print library lines, such as the HTTP client's request lines, to standard error, where they wrote none before. CFG-B8 asks for this; the older tests now set `WARNING` to keep their output
+7. `src/homespeaker/voice/audio.py:11` not blocking: `numpy` and `pipecat_resampler` are imported directly but `pyproject.toml` declares neither; both arrive only through `pipecat-ai`
+8. `CHANGELOG.md:8` not blocking: the Unreleased section has no entry for the voice gateway, `homespeaker say` or `homespeaker voice-check`
+
+## Examined
+
+
+1. `src/homespeaker/gateway/turn.py:326` the recorder stage takes the audio after a start request, the recorder ends it on the end pause, and the answer goes back to the same device; `tests/test_gateway_turn.py` covers this against the fake device
+2. `src/homespeaker/gateway/turn.py:150` a turn that asked the agent is traced once with the transcript, the outcome and the times of the stages that ran; the agent is built with `default_tools`; the trace gets no audio
+3. `src/homespeaker/gateway/turn.py:375` text-to-speech pushes one piece per sentence while the device stage plays; `tests/test_gateway_turn.py:108` shows the first piece arriving before the second is made
+4. `src/homespeaker/voice/detector.py:170` with no speech after 5 seconds plus the detector's delay the recording is empty, so no model is called; `tests/test_gateway_turn.py:91` covers it
+5. `src/homespeaker/voice/detector.py:169` the recording is cut 15 seconds after the speech began, with up to 1 second of lead before it
+6. `src/homespeaker/gateway/turn.py:191` a failed stage or a passed deadline leads to the apology, whose audio is made at start; `tests/test_gateway_failures.py:45` covers raising stages; see finding 1 for a slow speech-to-text
+7. `src/homespeaker/gateway/service.py:137` the `barge_in` wake word ends the turn under way and closes it on the device, and the next start request begins a new one
+8. `src/homespeaker/gateway/connection.py:26` delays up to 20 seconds with a try limit of 10, and 30 after a rejected key; one gateway line per loss; see finding 2
+9. `src/homespeaker/cli.py:193` `gateway` exits 2 naming each missing setting before anything is loaded or connected; the key is a `SecretStr`, shown masked by `config`
+10. `src/homespeaker/voice/check.py:50` `voice-check` prints the transcript, the answer and three stage times with no device; `say` goes through the gateway's socket or connects itself
+11. `docker-compose.yml:241` the `gateway` service has its own profile, a 1600M limit, no published port, a health check and a named volume for `/data`; the image switches to a non-root user
+12. `src/homespeaker/logs.py:32` audio in log arguments is replaced by its size; no code path read here writes a recording to a file; transcripts are logged at DEBUG only
+13. `src/homespeaker/voice/speech_to_text.py:86` the names of `src/homespeaker/place_names.txt` are passed to faster-whisper as `hotwords`
+
+## Earlier review
+
 1. `src/homespeaker/voice/detector.py:24` not blocking: the 20 s wall-clock limit on a whole recording equals the 5 s wait for speech plus the 15 s of speech, with no margin, and it starts before the device has sent any audio. When speech begins close to 5 s and lasts about 15 s, the limit ends the recording before the last fraction of a second (the device's start delay) has arrived
 2. `docker-compose.yml:270` not blocking: the gateway runs as uid 1000 and writes its socket into a folder of the host user. If that user is not uid 1000, or Docker created the folder as root because the setup script did not run first, `control.serve` raises `PermissionError`, which `run` does not catch (`src/homespeaker/gateway/service.py`, line 266), and the service restarts in a loop. The setup guide says the gateway runs as user 1000 but not that the host user must be that user
 3. `src/homespeaker/gateway/service.py:185` not blocking: on SIGTERM `close` waits without a limit for the agent call of an ended turn, which can take longer than Docker's default 10 s before it kills the container (the service sets no `stop_grace_period`). That question's trace is then lost and Piper is not closed
@@ -9,27 +37,3 @@
 5. `tests/test_gateway_failures.py:43` not blocking: the failure cases are the model call, speech-to-text and text-to-speech. No case makes the speech detector fail, although the spec counts it among the speech models whose failure must be answered with the apology
 6. `pyproject.toml:19` not blocking: the code imports `numpy` and `pipecat_resampler` directly (`src/homespeaker/voice/audio.py`, lines 11-15) and neither is declared as a dependency, so a change in Pipecat's own dependencies would break the import
 7. `CHANGELOG.md:16` not blocking: the list of additions names nothing of this change: no `gateway`, `say` or `voice-check` command and no speaker settings
-
-## Examined
-
-
-1. `src/homespeaker/gateway/turn.py:239` the pipeline runs recorder, speech-to-text, agent, text-to-speech and device in that order, and the recorder ends on the end pause; `tests/test_gateway_turn.py` line 41 plays an answer on the fake device after a spoken question
-2. `src/homespeaker/gateway/turn.py:159` the trace gets the question, the outcome and the stage times and is given no audio; `src/homespeaker/voice/stages.py` line 58 gives the agent `default_tools`; `tests/test_gateway_tracing.py` line 65 checks the spans and the tools
-3. `src/homespeaker/gateway/turn.py:387` each sentence's audio is pushed on as soon as it is made; `tests/test_gateway_turn.py` line 108 sees audio on the device while only the first sentence has been spoken
-4. `src/homespeaker/voice/detector.py:170` the recording ends empty after 5 s plus the detector's start delay without speech, and no frame reaches the agent; `tests/test_gateway_turn.py` line 91 checks that no model is called
-5. `src/homespeaker/voice/detector.py:169` the recording is cut 15 s after the speech began; `tests/test_gateway_turn.py` line 70 checks that the later, louder speech is not heard (see finding 1)
-6. `src/homespeaker/gateway/turn.py:222` a stage failure or the deadline set at the end of the recording leads to the apology, whose audio is made at start; `tests/test_gateway_failures.py` lines 45 and 75 check it and the turn after it (see finding 5)
-7. `src/homespeaker/gateway/service.py:137` a `barge_in` wake word ends the turn and sends the closing events; `tests/test_gateway_ending.py` line 34 checks that the old answer stops and the next question is answered
-8. `src/homespeaker/gateway/connection.py:116` a loss ends the turn, logs one warning and connects again after at most 20 s, or 30 s for a rejected key; `tests/test_gateway_connection.py` lines 135 and 153 count the waits and the lines
-9. `src/homespeaker/settings.py:104` the key is a `SecretStr`, and `src/homespeaker/cli.py` lines 195-199 refuse to start without it; `tests/test_gateway_command.py` line 118 checks the exit code, the message and that nothing connects
-10. `src/homespeaker/voice/check.py:65` `voice-check` prints transcript, answer and three times with no device, and `say` goes through the socket or connects itself; `tests/test_voice_check.py` line 79 and `tests/test_say.py` lines 48 and 73 check them
-11. `docker-compose.yml:241` the service has its own profile, a 1600M limit, no `ports`, a health check and the named volume at `/data`, and `config/gateway/Dockerfile` line 25 sets a user that is not root; `tests/test_gateway_compose.py` lines 51 and 76 read the files and run the check's command, and neither builds the image
-12. `src/homespeaker/gateway/turn.py:346` the transcript is logged at DEBUG only, warnings carry types, and `src/homespeaker/logs.py` line 32 replaces the client library's audio messages by their size; `tests/test_gateway_privacy.py` lines 28 and 69 check files, log lines and spans
-13. `src/homespeaker/voice/speech_to_text.py:86` the names of `src/homespeaker/place_names.txt` are passed as `hotwords`; `tests/test_speech_to_text.py` line 48 checks that every listed name is among them
-
-## Earlier review
-
-1. `scripts/lib/services.sh:24` blocking: failure on the documented setup. `docs/setup-guide.md:69` and `.env.example:35` say that `ENABLE_GATEWAY=true` in `.env` makes the scripts create the gateway's volume and socket folder and start it, but no script loads `.env` or reads this variable from it, so `./scripts/setup.sh volumes` (`docs/setup-guide.md:80`) skips `init_gateway_storage`. `docker compose --profile gateway up -d gateway` then has no `homelab_gateway_data`, an external volume (`docker-compose.yml:303`), and the socket folder is not created for the user who runs the scripts. No test covers the variable. Visit: built
-2. `src/homespeaker/gateway/say.py:141` blocking: wrong result when `say` connects to the device itself (no gateway running). `_say_on` connects with no `on_stop` (`src/homespeaker/gateway/say.py:190`), and `_send_audio` and `_event` swallow `APIConnectionError`. If the connection drops while the text is being sent, every later send fails in silence, `_speak` still sets `failure = None`, and the command exits 0 although the device did not get the whole text. No test in `tests/test_say.py` drops the connection during a direct `say`. Visit: built
-3. `CHANGELOG.md:57` not blocking: the changelog has no entry for the voice gateway, `homespeaker say`, `homespeaker voice-check` or the settings `SPEAKER_HOST`, `SPEAKER_API_KEY` and `SPEAKER_LANGUAGE`.
-4. `src/homespeaker/voice/audio.py:15` not blocking: `pipecat_resampler`, like `numpy` (`src/homespeaker/voice/audio.py:11`), is imported directly but is not among the dependencies of `pyproject.toml`; both arrive only through other packages.
