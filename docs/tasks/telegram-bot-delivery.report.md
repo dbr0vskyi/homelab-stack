@@ -5,7 +5,7 @@
 | Row | Status | Note |
 |---|---|---|
 | AC 1 | done | `tests/test_telegram_bot.py::test_a_refused_message_is_dropped_and_the_later_ones_are_sent` |
-| AC 2 | done | `tests/test_telegram_bot.py::test_a_message_that_cannot_be_sent_for_the_moment_stays` |
+| AC 2 | done | `tests/test_telegram_bot.py::test_a_message_left_while_another_chat_waits_is_sent` |
 | AC 3 | done | `tests/test_telegram_bot.py::test_a_refused_message_is_dropped_and_the_later_ones_are_sent` |
 | AC 4 | done | `tests/test_gateway_compose.py::test_a_stop_of_the_telegram_service_leaves_time_for_an_answer` |
 | AC 5 | done | `tests/test_outbox.py::test_the_tests_name_the_specs_that_own_their_behaviours` |
@@ -20,9 +20,9 @@ What the phases' own test runs showed:
 - `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py`: before the grace period was added, 1 failed (the grace period test) and 72 passed; after it, 73 passed. The guard tests of the stop and of the listing passed before any change to the service.
 - `uv run pytest tests/test_journal.py tests/test_outbox.py`: before the first line of `tests/test_telegram_watch.py` was changed, 1 failed (the test of AC 5) and 23 passed.
 - `uv run pytest tests/test_journal.py tests/test_outbox.py tests/test_telegram_watch.py`: 40 passed.
-- `tests/test_stack.py` and `make check` were not run.
-
-The final preview (`tempergraph self-check`) did not run: it exited 127 with `tempergraph: the engine is not installed`. No verification command of the plan has had its final run in this session. In its place, `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` each passed after the last code change.
+- `uv run pytest tests/test_telegram_bot.py`, after the case ids of the AC 2 test were written with hyphens in place of spaces: 57 passed.
+- `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` each passed after the last code change.
+- `tests/test_stack.py` and `make check` were not run. The preview (`tempergraph self-check`) exits 127 here with `tempergraph: the engine is not installed`.
 
 ## Deviations
 
