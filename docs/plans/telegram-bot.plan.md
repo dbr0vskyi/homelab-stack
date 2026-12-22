@@ -1,7 +1,7 @@
 ---
 task: telegram-bot
 complexity: complex
-status: completed
+status: planned
 specs: [docs/specs/telegram-bot.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/outbox.spec.md, docs/specs/question-journal.spec.md, docs/specs/settings.spec.md, docs/specs/overview.spec.md, docs/specs/tram-departures.spec.md, docs/specs/voice-turn.spec.md, docs/specs/voice-gateway.spec.md]
 ---
 
@@ -138,7 +138,7 @@ Weight: heavy (many-tests)
 | 3.12 | test | R4 | `tests/test_telegram_bot.py` | TGB-AC1 | Extend the missing-setting test: with all three unset the command exits 2, names each of them and makes no request | ✓ 2026-12-22 | Missing settings are named |
 | 3.13 | test | R4 | `tests/test_telegram_bot.py` | TGB-AC3 | Extend the strangers test: nothing is journalled and no typing sign is asked | ✓ 2026-12-22 | Strangers and groups cost nothing |
 | 3.14 | test | R4 | `tests/test_telegram_bot.py` | TGB-AC30 | New test with the comment `# TGB-AC30`: an `edited_message` update of an approved account sends nothing and calls no model, and the bot asks `getUpdates` for `message` only | ✓ 2026-12-22 | Edits are not answered |
-| 3.15 | test | R5 | `tests/test_telegram_bot.py` | TGB-AC4 | New test with the comment `# TGB-AC4, TGB-B4`: a run of the bot asks no `setWebhook` (a `deleteWebhook` is allowed) and gets its messages by `getUpdates` | ✓ 2026-12-22 | The bot only makes requests |
+| 3.15 | test | R5 | `tests/test_telegram_bot.py` | AC 3 | New test with the comment `# AC 3, TGB-B4`: a run of the bot asks no `setWebhook` (a `deleteWebhook` is allowed) and gets its messages by `getUpdates` | | The bot only makes requests |
 | 3.16 | test | R5 | `tests/test_telegram_bot.py` | TGB-AC19 | Give the rejected-token test the comment `# TGB-AC19` and run it with and without `--list-accounts`: exit 1, `REJECTED` shown, the token nowhere in output or log | ✓ 2026-12-22 | A rejected token ends the program |
 | 3.17 | test | R5 | `tests/test_telegram_bot.py` | TGB-AC20 | New test with the comment `# TGB-AC20`: `FakeTelegram` gains a number of first requests that raise `telegram.error.NetworkError`; the bot does not exit and answers the waiting text once they are used up. The library's first retry delay is about 1 second, so use few failures | ✓ 2026-12-22 | A start waits for Telegram |
 | 3.18 | test | R7 | `tests/test_telegram_bot.py` | TGB-AC18 | Extend the test of the slow first chat: the first question of one account waits on an event that the other account's answer sets, so the order does not rest on a sleep; one account's answers keep their order | ✓ 2026-12-22 | A long answer holds up only its chat |
