@@ -148,12 +148,12 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 4.1 | test | R10 | `tests/test_eval_sample.py` | EVAL-AC28, EVAL-AC29 | New file, paths from `tests.conftest.REPO_ROOT`; tests commented `# EVAL-AC28, AC 11` and `# EVAL-AC29, AC 11`: `load_cases` accepts `evals/sample.yaml`, which holds at least three cases and all six expectation models; `evals/README.md` has the headings `## Add a case` and `## Why code checks tool calls, not a model`, with numbered steps under the first and the reasons under the second | |
-| 4.2 | code | R10 | `evals/sample.yaml` | | New sample file with invented data: at least three cases using all six kinds, one argument given as a list of accepted values, one case with `runs: 3`, text values quoted | |
-| 4.3 | docs | R10 | `evals/README.md` | | New learner page as section 0 "Sample, page, repository" says: `## Add a case` (steps and fields), `## Why code checks tool calls, not a model` (same answer every time, no cost, no network, says what differed), the advice to quote text, a short Python example with a fake function (load, run, print, write, compare, verdict to exit code, wrapping an async function), and reports written under `evals/reports/` with a baseline under its own name, because writing overwrites and reports hold answers and error texts | |
-| 4.4 | chore | R10 | `.gitignore` | | Ignore `evals/reports/` | |
-| 4.5 | docs | R10 | `README.md` | | Add `src/homespeaker/evaluation/` (the harness) and `evals/` to the repository layout, and a link to `evals/README.md` in the Documentation list | |
-| 4.6 | docs | R10 | `CHANGELOG.md` | | Under Unreleased, in its `Added` list, add the evaluation harness: golden cases in YAML, text and JSON reports, comparison and pass or fail verdict | |
+| 4.1 | test | R10 | `tests/test_eval_sample.py` | EVAL-AC28, EVAL-AC29 | New file, paths from `tests.conftest.REPO_ROOT`; tests commented `# EVAL-AC28, AC 11` and `# EVAL-AC29, AC 11`: `load_cases` accepts `evals/sample.yaml`, which holds at least three cases and all six expectation models; `evals/README.md` has the headings `## Add a case` and `## Why code checks tool calls, not a model`, with numbered steps under the first and the reasons under the second | ✓ 2026-12-22 |
+| 4.2 | code | R10 | `evals/sample.yaml` | | New sample file with invented data: at least three cases using all six kinds, one argument given as a list of accepted values, one case with `runs: 3`, text values quoted | ✓ 2026-12-22 |
+| 4.3 | docs | R10 | `evals/README.md` | | New learner page as section 0 "Sample, page, repository" says: `## Add a case` (steps and fields), `## Why code checks tool calls, not a model` (same answer every time, no cost, no network, says what differed), the advice to quote text, a short Python example with a fake function (load, run, print, write, compare, verdict to exit code, wrapping an async function), and reports written under `evals/reports/` with a baseline under its own name, because writing overwrites and reports hold answers and error texts | ✓ 2026-12-22 |
+| 4.4 | chore | R10 | `.gitignore` | | Ignore `evals/reports/` | ✓ 2026-12-22 |
+| 4.5 | docs | R10 | `README.md` | | Add `src/homespeaker/evaluation/` (the harness) and `evals/` to the repository layout, and a link to `evals/README.md` in the Documentation list | ✓ 2026-12-22 |
+| 4.6 | docs | R10 | `CHANGELOG.md` | | Under Unreleased, in its `Added` list, add the evaluation harness: golden cases in YAML, text and JSON reports, comparison and pass or fail verdict | ✓ 2026-12-22 |
 
 ## 3. Verification
 
