@@ -1,0 +1,90 @@
+"""Finding a stop by its name (`homespeaker.trams.stops`)."""
+
+from __future__ import annotations
+
+import pytest
+
+from homespeaker.trams.stops import UnknownStopError, find_stop, fold
+
+STOPS = [
+    ("1", "Łagiewniki"),
+    ("2", "Mały Płaszów"),
+    ("3", "Bronowice"),
+    ("4", "Bronowice Małe"),
+    ("5", "Czerwone Maki P+R"),
+    ("6", "Dworzec Główny Tunel"),
+    ("7", "Dworzec Główny Zachód"),
+    ("8", "Święty Wawrzyniec"),
+    ("9", "SWIETY WAWRZYNIEC"),
+]
+
+
+def refused(asked: str, stops: list[tuple[str, str]] = STOPS) -> tuple[str, ...]:
+    with pytest.raises(UnknownStopError) as raised:
+        find_stop(asked, stops)
+    assert raised.value.asked == asked
+    return raised.value.stop_names
+
+
+def test_fold_drops_case_diacritics_and_extra_spaces() -> None:
+    assert fold("  ŁAGIEWNIKI   Święty ") == "lagiewniki swiety"
+
+
+# TRAM-AC2, AC 3
+@pytest.mark.parametrize(
+    ("asked", "platforms"),
+    [
+        ("lagiewniki", ["1"]),
+        ("MALY PLASZOW", ["2"]),
+        ("  mały   płaszów ", ["2"]),
+    ],
+)
+def test_case_diacritics_and_spaces_do_not_matter(asked: str, platforms: list[str]) -> None:
+    assert find_stop(asked, STOPS) == platforms
+
+
+# AC 3: names that differ only in case or diacritics are one stop.
+def test_platforms_of_one_name_are_one_stop() -> None:
+    assert sorted(find_stop("swiety wawrzyniec", STOPS)) == ["8", "9"]
+
+
+# TRAM-AC3, AC 3
+def test_whole_name_wins_over_a_longer_one() -> None:
+    assert find_stop("bronowice", STOPS) == ["3"]
+
+
+# TRAM-AC4, AC 3
+def test_only_containing_name_is_chosen() -> None:
+    assert find_stop("maki", STOPS) == ["5"]
+
+
+# AC 4: several names contain the text.
+def test_text_in_several_names_is_refused_with_them() -> None:
+    assert refused("dworzec glowny") == ("Dworzec Główny Tunel", "Dworzec Główny Zachód")
+
+
+def test_at_most_five_containing_names_in_folded_order() -> None:
+    names = ["Plac Żółty", "Plac Cichy", "Plac Łąkowy", "Plac Ładny", "Plac Dobry", "Plac Zacny"]
+    stops = [(str(number), name) for number, name in enumerate(names)]
+
+    assert refused("plac", stops) == (
+        "Plac Cichy",
+        "Plac Dobry",
+        "Plac Ładny",
+        "Plac Łąkowy",
+        "Plac Zacny",
+    )
+
+
+# TRAM-AC6, AC 4
+def test_misspelled_name_gets_close_names() -> None:
+    names = refused("lagiewnicki")
+
+    assert "Łagiewniki" in names
+    assert len(names) <= 5
+
+
+# AC 4: an empty name is contained in every name.
+def test_empty_name_is_refused_with_the_first_names() -> None:
+    assert len(refused("")) == 5
+    assert find_stop("", [("1", "Bronowice")]) == ["1"]
