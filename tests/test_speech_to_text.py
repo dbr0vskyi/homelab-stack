@@ -72,6 +72,11 @@ def test_every_listed_name_is_a_hint_and_the_language_is_english(
     assert engine.built["path"] == str(tmp_path / "model")
     assert engine.built["cpu_threads"] == 4
     assert engine.built["local_files_only"] is True
+    # The settings the model was measured with: its speed and memory depend on them.
+    assert engine.built["compute_type"] == "int8"
+    assert engine.built["num_workers"] == 1
+    assert engine.asked["condition_on_previous_text"] is False
+    assert engine.asked["without_timestamps"] is True
 
 
 # TURN-AC16

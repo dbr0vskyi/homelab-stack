@@ -101,8 +101,9 @@ class FakeSynthesizer:
 
 
 # A command line that behaves like Piper's: one input line, one WAV file in
-# `--output-dir`. Words in a line say how it is to misbehave: "die" ends the
-# process, "hang" never finishes, "slow" takes half a second.
+# `--output-dir`, then a "Wrote <file>" line on standard error. Words in a line
+# say how it is to misbehave: "die" ends the process, "hang" never finishes,
+# "slow" takes half a second.
 _FAKE_PIPER = """\
 import os
 import sys
@@ -128,7 +129,8 @@ for line in sys.stdin:
         lines.write(line + "\\n")
     if "die" in line:
         sys.exit(1)
-    with wave.open(str(output / f"{time.monotonic_ns()}.wav"), "wb") as out:
+    path = output / f"{time.monotonic_ns()}.wav"
+    with wave.open(str(path), "wb") as out:
         out.setnchannels(1)
         out.setsampwidth(2)
         out.setframerate(rate)
@@ -138,6 +140,7 @@ for line in sys.stdin:
             time.sleep(0.5)
         # The loudness says which line the audio belongs to.
         out.writeframes(array("h", [len(line) * 100] * (rate // 10)).tobytes())
+    print(f"INFO:__main__:Wrote {path}", file=sys.stderr, flush=True)
 """
 
 
