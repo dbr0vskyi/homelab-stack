@@ -17,6 +17,8 @@ The repository is public, and a question can hold anything. So an issue is never
 
 The real questions stay on the home server, in the data folder, so that they can be looked at while an ability is being built.
 
+The check in the voice gateway runs apart from `Turn.settle`, which the service waits for when it closes: a task of its own with a time limit, one at a time, not on the event loop's thread, and dropped at shutdown. A turn that was interrupted, or in which no words were heard, is not a case by rule. A question that was handed to the smart agent and is still pending is noted by the smart agent, not by the gateway.
+
 Out of scope: building the missing abilities, changing the golden cases, and any change to what the agents answer.
 
 Tests never touch the network. Tests, examples and documents use made-up questions only.
@@ -35,5 +37,5 @@ Acceptance criteria:
 10. The issue is opened with a token of its own, a setting that is a secret, given to the `telegram` service only. Without the token everything else works and the owner is still told. When GitHub cannot be reached, the next day's run tries again without opening a duplicate.
 11. The owner gets at most one message a day in the private chat, and only when there are new cases: the abilities that were missing, how often, the links of issues opened or reopened, and for `other` the explanations.
 12. The cost of the checks is in the journal, so that spending alerts count it, and the checks do not count as questions in the daily summary.
-13. `evals/` has a set of at least 30 made-up questions with answers and the expected verdict, with honest "no" answers, refusals, half answers and misheard questions among them, and a command runs the check over it and reports the misses, wrongly found cases and wrong abilities. The operator runs it with the real model; the run itself cannot.
-14. The setup guide says what is kept, where, for how long, how to delete it and how to turn it off, and how to make the GitHub token with access to the issues of this one repository only.
+13. `evals/` has a set of at least 30 made-up questions with answers and the expected verdict, with honest "no" answers, refusals, half answers and misheard questions, with misheard stop names, among them, and a command runs the check over it and reports the misses, wrongly found cases and wrong abilities. The operator runs it with the real model; the run itself cannot.
+14. The setup guide says that what people at home said is kept, guests included, and where, for how long, how to delete it and how to turn it off, and how to make the GitHub token with access to the issues of this one repository only.
