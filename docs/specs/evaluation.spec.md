@@ -177,6 +177,14 @@ WHEN a report is made THE harness SHALL give it as text for a person and as a JS
 - GIVEN the same report WHEN a JSON parser reads its file THEN it holds the same case, reason, share and times
 - GIVEN 200 cases of which 199 passed WHEN the text is read THEN it says `199 of 200` beside the rounded share
 
+### EVAL-B31 The JSON report says what was measured
+
+WHEN the caller states the model and the instructions of the function under test THE harness SHALL record in the JSON report the model's name and a fingerprint of the instructions, a value computed from their text alone.
+
+- GIVEN a caller that states a model's name WHEN the JSON file is read THEN it holds that name
+- GIVEN two reports made with the same instructions WHEN their JSON files are read THEN both hold the same fingerprint
+- GIVEN instructions that differ by one character WHEN a report is made with each THEN the two fingerprints differ
+
 ### EVAL-B24 A comparison lists the newly failing cases
 
 WHEN two JSON reports are compared, an earlier and a later one, THE harness SHALL list as newly failing each case, matched by its id, that passed in the earlier report and failed in the later.
@@ -257,3 +265,4 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 - EVAL-AC28 (EVAL-B28): The sample case file loads without error, holds at least three cases and uses every kind of expectation
 - EVAL-AC29 (EVAL-B29): The page on adding a case gives the steps to add one and says why code checks tool calls
 - EVAL-AC30 (EVAL-B30): Running an empty list of cases raises an error that says there is no case to run
+- EVAL-AC31 (EVAL-B31): The JSON report made with a stated model and instructions holds that model's name and a fingerprint that is the same for the same instructions and different for instructions that differ

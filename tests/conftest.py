@@ -27,6 +27,7 @@ def no_web(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError(msg)
 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr("homespeaker.trams.web.look_up", refuse)
 
 
 @pytest.fixture
