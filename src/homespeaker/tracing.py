@@ -47,15 +47,22 @@ def make_exporter(settings: Settings) -> SpanExporter:
     )
 
 
-def send_trace(question: str, turn: TurnResult | FailedTurn, settings: Settings) -> None:
+def send_trace(
+    question: str,
+    turn: TurnResult | FailedTurn,
+    settings: Settings,
+    *,
+    evaluation: bool = False,
+) -> None:
     """Send the trace of one ended turn, if both Langfuse keys are set.
 
+    With `evaluation`, the trace is marked as an evaluation's (AGT-B36).
     Waits for at most `SEND_TIMEOUT_SECONDS` and never raises.
     """
     if settings.langfuse_public_key is None or settings.langfuse_secret_key is None:
         return
     try:
-        spans = _build_spans(question, turn, settings)
+        spans = _build_spans(question, turn, settings, evaluation=evaluation)
         exporter = make_exporter(settings)
         # A thread, so that waiting for an unreachable Langfuse has a limit.
         # `daemon` lets the program exit while the thread is still waiting.
@@ -80,14 +87,16 @@ def _log_failure(error: Exception, settings: Settings) -> None:
 
 
 def _build_spans(
-    question: str, turn: TurnResult | FailedTurn, settings: Settings
+    question: str, turn: TurnResult | FailedTurn, settings: Settings, *, evaluation: bool
 ) -> tuple[ReadableSpan, ...]:
     """Turn the record of a turn into finished spans, with no key in them."""
     finished = InMemorySpanExporter()
+    resource = {"service.name": "homespeaker"}
+    if evaluation:
+        # Resource attributes belong to every span, so this marks the whole trace.
+        resource["langfuse.environment"] = "evaluation"
     # A provider of its own: the global one is left for whoever else wants it.
-    provider = TracerProvider(
-        resource=Resource.create({"service.name": "homespeaker"}), shutdown_on_exit=False
-    )
+    provider = TracerProvider(resource=Resource.create(resource), shutdown_on_exit=False)
     provider.add_span_processor(SimpleSpanProcessor(finished))
     tracer = provider.get_tracer("homespeaker")
 

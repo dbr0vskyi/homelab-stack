@@ -14,9 +14,9 @@ import sqlite3
 import tempfile
 import zipfile
 import zlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from compression import zstd
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -27,6 +27,12 @@ from homespeaker.trams.web import FetchError, fetch
 
 TIMETABLE_URL = "https://gtfs.ztp.krakow.pl/GTFS_KRK_T.zip"
 DOWNLOAD_SECONDS = 30
+# A silence this long ends a download, when an earlier copy can answer instead.
+SILENT_SECONDS = 5
+# After a failed download no other one is started for this long. The time of
+# the failure is kept in a file, so that the next run of the program sees it.
+PAUSE = timedelta(minutes=10)
+FAILED_NAME = "timetable-failed.txt"
 WARSAW = ZoneInfo("Europe/Warsaw")
 # Raise this when the tables change, so that an older program's file is rebuilt.
 SCHEMA = 1
@@ -153,18 +159,27 @@ class Timetable:
             return database.execute(query, parameters).fetchall()
 
 
-def load(data_dir: Path, today: date) -> Timetable:
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def load(data_dir: Path, today: date, clock: Callable[[], datetime] = _utc_now) -> Timetable:
     """Today's timetable, downloaded when the cached one is from another date.
 
     When the download fails, an earlier copy answers, marked as one that may be
-    out of date. With no usable copy: `TimetableUnavailableError`.
+    out of date. With no usable copy: `TimetableUnavailableError`. For `PAUSE`
+    after a failure the answer is the same, with no download. `clock` tells the
+    time for that pause.
     """
     path = data_dir / FILE_NAME
+    failed = data_dir / FAILED_NAME
     downloaded_on = _downloaded_on(path)
     if downloaded_on == today:
         return Timetable(path, may_be_out_of_date=False)
+    if _held_back(failed, clock()):
+        return _earlier_copy(path, downloaded_on)
     try:
-        _download(path, today)
+        _download(path, today, None if downloaded_on is None else SILENT_SECONDS)
     # Every way a download or its reading can fail, named one by one: catching
     # `Exception` would also hide mistakes in this program.
     except (
@@ -185,11 +200,34 @@ def load(data_dir: Path, today: date) -> Timetable:
         csv.Error,
         sqlite3.Error,
     ) as error:
-        if downloaded_on is None:
-            msg = "the timetable is not available"
-            raise TimetableUnavailableError(msg) from error
-        return Timetable(path, may_be_out_of_date=True)
+        # A record that cannot be written must not change the answer.
+        with suppress(OSError):
+            failed.write_text(clock().isoformat())
+        return _earlier_copy(path, downloaded_on, error)
+    with suppress(OSError):
+        failed.unlink(missing_ok=True)
     return Timetable(path, may_be_out_of_date=False)
+
+
+def _earlier_copy(
+    path: Path, downloaded_on: date | None, error: Exception | None = None
+) -> Timetable:
+    """The answer without today's download: the earlier copy, when there is one."""
+    if downloaded_on is None:
+        msg = "the timetable is not available"
+        raise TimetableUnavailableError(msg) from error
+    return Timetable(path, may_be_out_of_date=True)
+
+
+def _held_back(failed: Path, now: datetime) -> bool:
+    """Whether the file `failed` records a failure less than `PAUSE` before `now`."""
+    try:
+        failed_at = datetime.fromisoformat(failed.read_text())
+        # A time after `now` means the clock was set back: that holds nothing back.
+        return timedelta() <= now - failed_at < PAUSE
+    # TypeError: a time without a zone. ValueError: not a time, or not text.
+    except OSError, TypeError, ValueError:
+        return False
 
 
 def instant(day: date, seconds: int) -> datetime:
@@ -222,12 +260,14 @@ def _downloaded_on(path: Path) -> date | None:
         return None
 
 
-def _download(path: Path, today: date) -> None:
+def _download(path: Path, today: date, silent_seconds: float | None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    archive = fetch(TIMETABLE_URL, DOWNLOAD_SECONDS)
     # Built aside, then moved over the old file in one step: nothing half-written
-    # is ever read, and two queries at once cannot mix their files.
+    # is ever read, and two queries at once cannot mix their files. The folder is
+    # made before the request: where nothing can be written, a failure could not
+    # be recorded either, so no request is made.
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        archive = fetch(TIMETABLE_URL, DOWNLOAD_SECONDS, silent_seconds)
         built = Path(folder) / path.name
         _build(archive, built, today)
         built.replace(path)
