@@ -37,3 +37,4 @@ Acceptance criteria:
 12. The service runs from `docker-compose.yml` under a profile of its own, with a memory limit based on a measurement, no port, a health check, a user that is not root, only the secrets it needs, and its data in the shared data volume, readable by its user only. The scripts start it as they start the gateway and the bot.
 13. Starting the gateway, the bot or any other command does not import LangChain or Deep Agents.
 14. `homespeaker think "<question>"` asks the running service from a terminal and prints the answer.
+15. What a message costs can be known: its record holds, beside the input and output tokens, the input tokens read from and written to the prompt cache and the number of web searches, those of the sub-agent included, so that the spending alerts count what is really charged. The largest cost that the limits of criterion 8 allow for one text message and one voice question is worked out in the decision record from the current prices.
