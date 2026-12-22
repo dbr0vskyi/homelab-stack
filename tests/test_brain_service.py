@@ -696,6 +696,63 @@ def test_a_run_that_could_not_finish_leaves_the_message_and_the_note_only(
     assert "THE REPORT" not in later
 
 
+@pytest.mark.parametrize("end", ["failed", "cancelled", "stopped"])
+# BRAIN-AC17
+def test_an_unfinished_run_names_the_reminders_it_set_and_cancelled(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+    change = reply(
+        use("set_reminder", {"text": "Buy bread.", "at": "2099-01-31T08:30:00"}),
+        use("cancel_reminder", {"number": 1}, call="2"),
+    )
+
+    def named(text: str) -> None:
+        first, *changes = text.split("\n")
+        assert first.startswith("Sorry")
+        cancelled, added = sorted(changes, key=lambda line: "is set for" in line)
+        assert cancelled == "Reminder 1 is cancelled: Old words."
+        assert added.startswith("Reminder 2 is set for ")
+        assert added.endswith(": Buy bread.")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            home.assistant.reminders.add("chat-1", "Old words.", home.assistant.now())
+            running = BrainService(home.assistant)
+            claude.script = lambda body: refused() if tool_results(body) else change
+            if end == "failed":
+                result = await running.handle(asked("change them"))
+                assert "could not answer" in result.text
+                assert result.spoken == result.text
+                named(result.text)
+            else:
+                gate.hold = lambda body: bool(tool_results(body))
+                wait = 0.05 if end == "stopped" else None
+                asking = asyncio.create_task(running.handle(asked("change them", wait=wait)))
+                await gate.requests(2)  # both tools have run
+                if end == "cancelled":
+                    asking.cancel()
+                    await asyncio.gather(asking, return_exceptions=True)
+                else:
+                    assert (await asking).pending
+                    await running.close(grace=0.1)
+                    [(notice, _)] = left()
+                    assert "not finished" in notice
+                    named(notice)
+                    running = BrainService(home.assistant)
+                gate.open()
+            claude.script = lambda body: reply("Fine.")
+            await running.handle(asked("next"))
+            await running.close()
+
+    asyncio.run(scenario())
+
+    later = sent(claude.bodies[-1])
+    assert NOTE in later
+    assert "Reminder 1 is cancelled: Old words." in later
+    assert "Reminder 2 is set for " in later
+
+
 def test_a_memory_with_a_dangling_tool_call_still_takes_a_message(
     claude: FakeClaude, gate: Gate, tmp_path: Path
 ) -> None:

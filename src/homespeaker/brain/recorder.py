@@ -38,6 +38,8 @@ class RunRecorder(BaseCallbackHandler):
         self.failed_calls: list[FailedModelCall] = []
         # The answer is that of a closing request, which the reply says (BLIM-B25).
         self.answered_at_limit = False
+        # The reminders set or cancelled, which an unfinished run names (BRAIN-B24).
+        self.reminder_changes: list[str] = []
 
     def all_model_calls(self, cause: str) -> list[ModelCall | FailedModelCall]:
         """Every request of the run, in the order sent. `cause` is for one without an end."""
