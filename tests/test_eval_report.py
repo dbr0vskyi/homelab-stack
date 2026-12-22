@@ -11,6 +11,7 @@ from homespeaker.evaluation.cases import Case, Contains
 from homespeaker.evaluation.interface import AgentResult
 from homespeaker.evaluation.report import (
     Failure,
+    Price,
     Report,
     RunResult,
     build_report,
@@ -279,3 +280,33 @@ def test_verdict(threshold: float, a_passed_earlier: bool | None, verdict: bool)
 def test_threshold_outside_0_to_1_is_refused(threshold: float) -> None:
     with pytest.raises(ValueError, match="threshold"):
         passes(report_of(a=True), threshold=threshold)
+
+
+# EVAL-AC32
+def test_report_sums_the_tokens_and_their_cost(tmp_path: Path) -> None:
+    golden = [Case(id=name, question=name, expect=[Contains(contains="noon")]) for name in "abc"]
+
+    def answer(question: str) -> AgentResult:
+        if question == "c":
+            msg = "no model"
+            raise RuntimeError(msg)
+        return AgentResult("noon", [], 1.0, input_tokens=1000, output_tokens=100)
+
+    report = run_cases(golden, answer, price=Price(input=0.10, output=0.50))
+    write_report(report, tmp_path / "report.json")
+    data = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+
+    assert (data["input_tokens"], data["output_tokens"]) == (2000, 200)
+    assert data["cost_dollars"] == pytest.approx(0.0003)
+    assert "Tokens: 2000 in, 200 out ($0.0003)" in to_text(report)
+    assert "Tokens: 2000 in, 200 out (price not known)" in to_text(run_cases(golden, answer))
+    assert "Tokens: no data" in to_text(report_of(a=True))
+
+    # A report from before the tokens were given.
+    for name in ("input_tokens", "output_tokens", "cost_dollars"):
+        del data[name]
+        for case in data["cases"]:
+            for run in case["runs"]:
+                run.pop(name, None)
+    (tmp_path / "old.json").write_text(json.dumps(data), encoding="utf-8")
+    assert read_report(tmp_path / "old.json").input_tokens is None

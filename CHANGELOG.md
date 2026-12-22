@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The evaluation report gives the tokens used and what they cost
 - `homespeaker gateway`: hears questions from the speaker, asks the agent and speaks the answer, with Whisper `base.en`, Silero VAD and Piper on the machine itself
 - `homespeaker say` speaks a text on the speaker, and `homespeaker voice-check` runs a WAV recording through the gateway's stages without a speaker
 - Compose service `gateway` in a profile of its own; `ENABLE_GATEWAY=true` makes the scripts start it. Its keys reach it as Compose secrets
@@ -42,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The agent answers in at most 25 words, and says in one short sentence when it has no live tram times
+- A model reply may take 4,096 tokens instead of 1,024, so that a long departure board no longer ends in "I could not finish that"
 - Alerts from the thermal exporter and the Wi-Fi monitor go to `ALERT_WEBHOOK_URL`
 - Postgres defaults to database and user `homelab` (an existing `.env` keeps its values)
 
