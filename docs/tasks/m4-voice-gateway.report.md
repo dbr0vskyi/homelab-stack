@@ -134,6 +134,23 @@ After the gate's finding on TURN-AC3:
 
 ## Left open
 
-- The review's two findings that do not block are not addressed: `CHANGELOG.md` has no entry for the gateway, and `pyproject.toml` declares neither `pipecat_resampler` nor `numpy`, which the code imports.
 - The client library still writes two `INFO` lines of its own that `log_errors` does not govern: when the device itself asks to disconnect and gives a reason, and when a write to it fails. At the default level either can stand beside the gateway's line about a loss (GATE-B5). Filtering them would break CFG-B8, which writes every library line at the level or higher.
 - The line numbers in `docs/tasks/m4-voice-gateway.handoff.md` were not checked again, and the build has changed many of the files they point to.
+
+## After the run, by hand
+
+- The keys reach the container as Compose secrets (`docs/adr/gateway-keys-as-compose-secrets.adr.md`, CFG-B1, GATE-B20). pydantic-settings counts an empty secret file as a value, so `settings.py` drops it.
+- The review's findings on the changelog, the two undeclared dependencies, the stop grace period and the socket folder of another user are addressed. The recorder's wall-clock guards are 6 and 22 s, so that they do not cut a recording before the limits that count its audio.
+- The real-model test speaks without Piper's random variation and gives the same result each time.
+- After the merge with main, the firmware check is DEV-B10 and DEV-AC10; both branches had used DEV-B8.
+
+Measured on 2026-12-22 on a Mac with the image and fake keys: ready 18 s after the first start, downloads included, and within 12 s after a stop or a kill; 436 MB with the models loaded; no key in the environment or `docker inspect`. Docker Desktop cannot hold the control socket in a folder shared with the Mac, so the test used a volume; on Linux it is an ordinary folder.
+
+Measured on the same day with the speaker, the gateway on the Mac and the real Claude API; macOS voices asked the questions. Seconds from the end of the speech, medians of 18 turns in two rounds of 6 and 12:
+
+| Round | Wait for the end of speech | Speech-to-text | Claude and its tools | First sentence of speech | Total | Slowest |
+|---|---|---|---|---|---|---|
+| 6 turns | 1.00 | 0.37 | 2.06 | 0.04 | 3.48 | 6.60 |
+| 12 turns | 1.00 | 0.35 | 1.80 | 0.06 | 3.25 | 7.91 |
+
+The total ends when the first sound is sent to the speaker, which plays it a little later. The wake word was heard in each of the 18 turns and in 4 of 5 interruptions of an answer. One answer was "Sorry, I could not finish that.", to a question about every tram of ten minutes.
