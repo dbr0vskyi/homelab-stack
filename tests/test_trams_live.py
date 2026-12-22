@@ -110,7 +110,7 @@ def test_a_recent_feed_is_used(web: FakeWeb, age: timedelta) -> None:
     assert list(feed.trips) == ["t1"]
 
 
-# AC 14
+# TRAM-AC22, AC 14: the mark that keeps a trip off the departure board.
 @pytest.mark.parametrize(
     ("relationship", "cancelled"), [("CANCELED", True), ("DELETED", True), (None, False)]
 )
