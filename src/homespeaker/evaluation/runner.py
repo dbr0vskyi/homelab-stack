@@ -21,11 +21,19 @@ def _run(case: Case, answer: AnswerFunction) -> RunResult:
     return RunResult(passed=not failures, seconds=result.seconds, error=None, failures=failures)
 
 
-def run_cases(cases: Sequence[Case], answer: AnswerFunction) -> Report:
-    """Run the cases one after another, each as often as it says."""
+def run_cases(
+    cases: Sequence[Case],
+    answer: AnswerFunction,
+    *,
+    model: str | None = None,
+    instructions: str | None = None,
+) -> Report:
+    """Run the cases one after another, each as often as it says.
+
+    `model` and `instructions` are only passed on to the report.
+    """
     if not cases:
         msg = "there is no case to run"
         raise ValueError(msg)
-    return build_report(
-        [(case.id, [_run(case, answer) for _ in range(case.runs)]) for case in cases]
-    )
+    results = [(case.id, [_run(case, answer) for _ in range(case.runs)]) for case in cases]
+    return build_report(results, model=model, instructions=instructions)

@@ -13,8 +13,9 @@ import pytest
 
 from homespeaker.cli import main
 from homespeaker.trams import next_departures
+from homespeaker.trams import timetable as timetable_module
 from homespeaker.trams.live import LIVE_URL
-from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW, load
+from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW, TimetableUnavailableError, load
 from homespeaker.trams.web import FetchError, fetch
 from tests.fake_feeds import FakeWeb, LiveStop, LiveTrip, Reply, live_feed, timetable_zip
 
@@ -74,6 +75,8 @@ def test_the_cached_timetable_answers_after_a_broken_download(
     reply: Reply,
 ) -> None:
     # TRAM-AC35, AC 15: without a cached timetable, then with one.
+    # TRAM-AC45, AC 5: the failed download is recorded. Until 10 minutes later
+    # no request is made, though the download would now succeed.
     data = clean_env / "data"
     monkeypatch.setenv("SPEAKER_DATA_DIR", str(data))
     monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: NOW)
@@ -81,15 +84,26 @@ def test_the_cached_timetable_answers_after_a_broken_download(
     web.answers[TIMETABLE_URL] = reply
     assert main(["trams", "next", "Rondo Mogilskie"]) == 1
     assert capsys.readouterr().err == "The timetable is not available.\n"
-
+    assert (data / "timetable-failed.txt").is_file()
     web.answers[TIMETABLE_URL] = TIMETABLE
-    load(data, TODAY - timedelta(days=1))
+    assert main(["trams", "next", "Rondo Mogilskie"]) == 1
+    assert capsys.readouterr().err == "The timetable is not available.\n"
+    assert web.requests.count(TIMETABLE_URL) == 1
+
+    def later() -> datetime:
+        return NOW + timedelta(minutes=10)
+
+    load(data, TODAY - timedelta(days=1), clock=later)
     web.answers[TIMETABLE_URL] = reply
 
-    timetable = load(data, TODAY)
+    timetable = load(data, TODAY, clock=later)
 
     assert timetable.may_be_out_of_date
     assert ("a", "Rondo Mogilskie") in timetable.stops()
+    web.answers[TIMETABLE_URL] = TIMETABLE
+    assert load(data, TODAY, clock=later).may_be_out_of_date
+    assert web.requests.count(TIMETABLE_URL) == 3
+    web.answers[TIMETABLE_URL] = reply
     assert main(["trams", "next", "Rondo Mogilskie"]) == 0
     assert capsys.readouterr().out.splitlines() == [
         "  4  Bronowice  5 min  scheduled",
@@ -123,6 +137,105 @@ def test_departures_are_scheduled_when_the_live_body_is_slow(
 
     assert board.live_data_unavailable
     assert [(d.minutes_from_now, d.live) for d in board.departures] == [(5, False)]
+
+
+def cached_yesterday(web: FakeWeb, data: Path) -> None:
+    web.answers[TIMETABLE_URL] = TIMETABLE
+    load(data, TODAY - timedelta(days=1))
+
+
+@pytest.mark.parametrize(
+    ("silences", "lookup_delay"),
+    [((1.0,), 0.0), ((0.0, 1.0), 0.0), ((), 1.0)],
+    ids=["silent-server", "silent-body", "silent-lookup"],
+)
+# TRAM-AC43, AC 5: a silence past the limit is a failed download.
+def test_a_silent_download_is_given_up_when_a_copy_can_answer(
+    web: FakeWeb,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    silences: tuple[float, ...],
+    lookup_delay: float,
+) -> None:
+    monkeypatch.setattr("homespeaker.trams.timetable.SILENT_SECONDS", 0.2)
+    cached_yesterday(web, tmp_path)
+    web.answers[TIMETABLE_URL] = Reply(body=TIMETABLE, silences=silences)
+    web.lookup_delay = lookup_delay
+    started = time.monotonic()
+
+    timetable = load(tmp_path, TODAY)
+
+    assert timetable.may_be_out_of_date
+    assert time.monotonic() - started < 0.8
+
+
+@pytest.mark.parametrize(
+    ("silences", "lookup_delay", "copy"),
+    [
+        ((0.1, 0.1, 0.1, 0.1, 0.1), 0.0, True),
+        ((0.2,), 0.2, True),
+        ((0.5,), 0.0, False),
+    ],
+    ids=["parts-within-the-limit", "lookup-then-first-wait", "no-copy"],
+)
+# TRAM-AC43, AC 5: no sum of waits is limited, and without a copy no silence is.
+def test_a_download_that_is_not_silent_too_long_answers(
+    web: FakeWeb,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    silences: tuple[float, ...],
+    lookup_delay: float,
+    copy: bool,
+) -> None:
+    monkeypatch.setattr("homespeaker.trams.timetable.SILENT_SECONDS", 0.3)
+    if copy:
+        cached_yesterday(web, tmp_path)
+    web.answers[TIMETABLE_URL] = Reply(body=TIMETABLE, silences=silences)
+    web.lookup_delay = lookup_delay
+
+    assert not load(tmp_path, TODAY).may_be_out_of_date
+
+
+# TRAM-AC43, AC 5: the real limits, and the live feed keeps its own.
+def test_the_download_limits_leave_the_live_feed_alone(
+    web: FakeWeb, clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert (timetable_module.SILENT_SECONDS, timetable_module.DOWNLOAD_SECONDS) == (5, 30)
+    data = clean_env / "data"
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(data))
+    monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: NOW)
+    web.answers[LIVE_URL] = live_feed(timestamp=NOW)
+    cached_yesterday(web, data)
+    assert (web.timeouts, web.lookups) == ([30], [])
+
+    next_departures("Rondo Mogilskie")
+
+    assert web.requests == [TIMETABLE_URL, TIMETABLE_URL, LIVE_URL]
+    assert web.lookups == [TIMETABLE_URL]
+    assert web.timeouts[1] == 5
+    live_timeout = web.timeouts[2]
+    assert live_timeout is not None
+    assert 2.5 < live_timeout <= 3
+
+
+@pytest.mark.parametrize("copy", [True, False], ids=["copy", "no-copy"])
+# TRAM-AC42, AC 5: a download that still sends after the time in all.
+def test_a_download_has_a_limit_in_all(
+    web: FakeWeb, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, copy: bool
+) -> None:
+    monkeypatch.setattr("homespeaker.trams.timetable.DOWNLOAD_SECONDS", 0.3)
+    if copy:
+        cached_yesterday(web, tmp_path)
+    web.answers[TIMETABLE_URL] = Reply(body=TIMETABLE, silences=(0.1,) * 10)
+    started = time.monotonic()
+
+    if copy:
+        assert load(tmp_path, TODAY).may_be_out_of_date
+    else:
+        with pytest.raises(TimetableUnavailableError):
+            load(tmp_path, TODAY)
+
+    assert time.monotonic() - started < 0.8
 
 
 def test_other_errors_are_raised_unchanged() -> None:

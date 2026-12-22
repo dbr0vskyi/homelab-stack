@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The homelab stack is the infrastructure of a Raspberry Pi home server and the Python project of a home voice assistant that runs on it. The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, its settings are described in `settings.spec.md` and its text agent in `text-agent.spec.md`. The tram departures it reports are described in `tram-departures.spec.md`. It also holds the harness that measures how its agents answer golden cases, described in `evaluation.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
+The homelab stack is the infrastructure of a Raspberry Pi home server and the Python project of a home voice assistant that runs on it. The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, its settings are described in `settings.spec.md` and its text agent in `text-agent.spec.md`. The tram departures it reports are described in `tram-departures.spec.md`. It also holds the harness that measures how its agents answer golden cases, described in `evaluation.spec.md`. The `homespeaker eval` command, which measures the text agent on the repository's golden cases, is described in `agent-evaluation.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
 
 ## Depends on
 
@@ -44,6 +44,12 @@ WHEN Grafana starts with the repository's provisioning folder THE stack SHALL gi
 
 - GIVEN a dashboard file WHEN it is read THEN its top level holds a non-empty `title` and its `panels`
 
+### SYS-B6 The README explains tram questions and evaluations
+
+WHEN the repository's `README.md` is read THE repository SHALL explain in one section of it how to ask about trams with `homespeaker ask` and how to run an evaluation with `homespeaker eval` and compare it with an earlier one.
+
+- GIVEN `README.md` WHEN that section is read THEN it shows a tram question put to `homespeaker ask`, a run of `homespeaker eval` and a run of it with `--compare`
+
 ## Acceptance criteria
 
 - SYS-AC1 (SYS-B1): The services of `docker-compose.yml` with every profile enabled are exactly the eight infrastructure services, and with no profile only `postgres`
@@ -51,3 +57,4 @@ WHEN Grafana starts with the repository's provisioning folder THE stack SHALL gi
 - SYS-AC3 (SYS-B3): No file in the repository reads `N8N_WEBHOOK_URL`, and the thermal exporter and the Wi-Fi monitor read `ALERT_WEBHOOK_URL`
 - SYS-AC4 (SYS-B4): Every password, key, secret or token line of `.env.example` has an empty value or one that starts with `your_` or `change_me`
 - SYS-AC5 (SYS-B5): Every JSON file in `config/grafana/dashboards/` holds a non-empty `title` and at least one panel at its top level
+- SYS-AC6 (SYS-B6): One section of `README.md` shows how to ask `homespeaker ask` about trams, how to run `homespeaker eval` and how to compare with `--compare`
