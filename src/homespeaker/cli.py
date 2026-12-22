@@ -206,6 +206,19 @@ def _think(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _brain(_: argparse.Namespace) -> int:
+    settings = _load_settings()
+    if settings is None or _missing(ANTHROPIC_API_KEY=settings.anthropic_api_key):
+        return EXIT_BAD_SETTINGS
+    # Imported here: only this command loads LangChain and Deep Agents (BSVC-B9).
+    import asyncio
+
+    from homespeaker.brain.service import run
+
+    with redacted_logs(settings):
+        return asyncio.run(run(settings))
+
+
 def _missing(**settings: object) -> bool:
     """Name each of these settings that is not set, and say whether any is."""
     names = [name for name, value in settings.items() if value is None]
@@ -327,6 +340,8 @@ def build_parser() -> argparse.ArgumentParser:
     ask = commands.add_parser("ask", help="answer a question with the text agent")
     ask.add_argument("question", help="the question, in quotes")
     ask.set_defaults(handler=_ask)
+    brain = commands.add_parser("brain", help="serve the smart agent until stopped")
+    brain.set_defaults(handler=_brain)
     think = commands.add_parser("think", help="ask the running smart agent")
     think.add_argument("question", help="the question, in quotes")
     think.set_defaults(handler=_think)
