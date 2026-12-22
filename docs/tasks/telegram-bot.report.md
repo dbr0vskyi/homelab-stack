@@ -15,12 +15,12 @@
 | AC 9 | done | `tests/test_journal.py::test_a_spoken_turn_adds_one_entry_without_its_words` |
 | AC 10 | done | `tests/test_telegram_bot.py::test_a_question_leaves_no_words_in_the_log` |
 | AC 11 | done | `tests/test_gateway_compose.py::test_the_telegram_service_is_optional_bounded_and_closed` |
-| AC 12 | done | `tests/test_telegram_bot.py::test_the_accounts_that_wrote_are_listed` |
+| AC 12 | open | `tests/test_telegram_bot.py::test_the_accounts_that_wrote_are_listed` |
 | AC 13 | done | `tests/test_trams_timetable.py::test_two_refreshes_at_once_never_show_a_half_written_file` |
 
 ## Verification
 
-Every row of the plan is marked. The gate runs the commands of the plan after the session, and its result is the evidence; the preview (`tempergraph self-check`) could not run here (`the engine is not installed`). Seen in the sessions, which also ran `ruff check` and `ruff format --check` on the two test files changed last and `uv run mypy`, all clean:
+Every row of the plan is marked. The gate runs the commands of the plan after the session, and its result is the evidence. The visit after the review changed this report only. In the visit before it, the preview (`tempergraph self-check`) could not run (`the engine is not installed`). Seen in the sessions, which also ran `ruff check` and `ruff format --check` on the two test files changed last and `uv run mypy`, all clean:
 
 | Command of the plan | Seen in the runs of the steps |
 |---|---|
@@ -43,6 +43,7 @@ The specs outside the plan's front matter (`agent-evaluation`, `dev-checks`, `ev
 
 ## Deviations
 
+- Review finding 1 (criterion 12, TGB-B15) is not resolved, and AC 12 is `open`. `--list-accounts` reads one batch of at most 100 waiting updates, the oldest first, so an account whose messages all come later is not printed. No code change makes TGB-B15 true: Telegram confirms every update below the `offset` of a later request, so reading further would leave those texts unanswered (TGB-B22). The plan's line "`--list-accounts` beyond the first batch: no row" rests on a behaviour that promises each account. What is needed: discovery limits TGB-B15 to the accounts among the 100 oldest waiting messages and states that the command says when its list may be cut short (it read 100); then the plan adds the test, the change to `list_accounts` and, if wanted, a line in the setup guide.
 - Phases 1 to 5, after the plan came back from the plan step: most rows were marked again because their change was already in its file from an earlier visit. No source or test file changed, so no test was seen failing in that pass.
 - Phase 4: the rows were marked again instead of being returned as `UPSTREAM expand`, since their marks appear to have been cleared only because the test files changed after marking.
 - `src/homespeaker/gateway/turn.py`: the cut of the failure's cause before the first colon moved into a small helper, `_kind`, used by the agent stage and `Turn.settle`, so the rule is written once.
