@@ -1,7 +1,7 @@
 ---
 task: m5-speaker-firmware
 complexity: complex
-status: completed
+status: planned
 specs: [docs/specs/speaker-voice.spec.md, docs/specs/speaker-setup.spec.md, docs/specs/dev-checks.spec.md]
 ---
 
@@ -14,12 +14,13 @@ specs: [docs/specs/speaker-voice.spec.md, docs/specs/speaker-setup.spec.md, docs
 - Why this design: one ESPHome file, `firmware/speaker.yaml`, in a uv project of its own, implements the connection record with documented features plus one lambda (Interruption, below). With no board and no network in tests, the tests read the configuration and run the check script against a stand-in `uv`.
 - Files opened beyond the reading list: the rule files (the format); `tests/test_readme.py` (it reads `README.md`, which changes); `CHANGELOG.md` and `docs/plans/` (earlier plans add a changelog entry); `.python-version` (uv would read 3.14 for `firmware/`); `scripts/check-shell-syntax.sh` (it parses the new script); `docs/specs/overview.spec.md` (edited by discovery, pinned by `tests/test_stack.py`); `docs/tasks/m4-voice-gateway.task.md` (the other end); `docs/adr/scan-for-secrets-with-gitleaks.adr.md` (named by the hand-off).
 
-**Before the code step (not verified by this run)**
+**For the code step**
 
-- `firmware/uv.lock` is written by `uv lock --project firmware` only, never by hand; it needs the network. Without it the lock row stays open.
-- The keys of `aec_speexdsp` were not read. Take them from the component's own documentation at commit 3b167408 (https://github.com/MichalZaniewicz/esphome-aec) and the board's MIT configuration at commit 5adbf06d (research note). `ref:` takes the full 40-character hash of that commit. Without access to them the echo-cancellation row stays open.
-- The `on_event` call under Interruption was not read in ESPHome's source. `esphome compile` shows that it compiles, the board that it ends the turn. If it does not compile, leave the row open and say so; do not patch the component (rejected by the connection record).
+- The rows are built. A row with an empty Completed cell is one whose text changed or whose file changed after it was marked: check it against the file, change the file only where the two differ, and mark it.
+- SPS-AC2 (compiling exits 0) has no test and no row asks for one: a compile fetches ESPHome's toolchain and the tests block the network. No test carries that id. It is proven by hand (next bullet).
 - `make firmware-check` and `esphome compile` are not in `tempergraph.commands.json`, so no gate runs them. They are run by hand before merge, with the example copied as `firmware/secrets.yaml` for the compile (SPS-AC2); also add an unknown option once and see the check fail (DEV-AC8).
+- The compile shows that the `on_event` call under Interruption compiles, the board that it ends the turn. The component is never patched (rejected by the connection record).
+- Files opened on the trip back from `code`: the review and code reports (which rows the code changed), `tests/test_speaker_setup.py` (row 1.3's test), `tempergraph.commands.json` (no command compiles).
 
 **Files and names**
 
@@ -33,7 +34,7 @@ specs: [docs/specs/speaker-voice.spec.md, docs/specs/speaker-setup.spec.md, docs
 **Tests** (no board, no network, never run ESPHome)
 
 - `tests/esphome_yaml.py`: a typed `yaml.SafeLoader` subclass that keeps `!secret` and `!lambda` as tagged values.
-- `tests/test_speaker_setup.py` (SPS ids), `tests/test_speaker_voice.py` (SPK ids), `tests/test_dev_checks.py` (DEV-AC5 also wants `make firmware-check`; DEV-AC8). Every SPK-AC, SPS-AC, DEV-AC5 and DEV-AC8 is carried by a test on the configuration, the files or the guide; behaviour on hardware is the operator's check (triage A1).
+- `tests/test_speaker_setup.py` (SPS ids), `tests/test_speaker_voice.py` (SPK ids), `tests/test_dev_checks.py` (DEV-AC5 also wants `make firmware-check`; DEV-AC8). Every SPK-AC, every SPS-AC but SPS-AC2, DEV-AC5 and DEV-AC8 is carried by a test on the configuration, the files or the guide; behaviour on hardware is the operator's check (triage A1).
 - DEV-AC8: run a copy of the script and `firmware/` in `tmp_path`, with a developer's `secrets.yaml` there, and a stand-in `uv` first on `PATH` that records its arguments and the copied files and exits with a chosen code. Assert `config` (not `compile`), the example's values, `--locked`, the code passed on, the developer's file unchanged.
 - SPS-AC4: `git check-ignore` on `firmware/secrets.yaml` and a path under `firmware/.esphome/`.
 
@@ -49,14 +50,14 @@ specs: [docs/specs/speaker-voice.spec.md, docs/specs/speaker-setup.spec.md, docs
 
 - Pins: MCLK 12, BCLK 13, LRCLK 14, data in 15, data out 16. `es7210` at 0x40 (`tdm: true`, `channel_gains` 24, 24, 30 and 0 dB, tuned on the board) and `es8311` at 0x18. `aec_speexdsp`, pinned as above, owns the bus, takes the third ES7210 input as reference and gives the one microphone and speaker that the two voice components use, 16 kHz, 16 bit, mono. That speaker names the `es8311` as its `audio_dac`, since `aec_speexdsp` applies no volume of its own (read in its source). The codec's volume is 0 dB at 0.75 and clips above about 0.8 (`es8311.cpp`), so step n of 10 is 0.50 + 0.03 n.
 - The file header credits the model (`okay_nabu`, Apache-2.0, Open Home Foundation, by Kevin Ahrendt), `aec_speexdsp` (MIT, SpeexDSP BSD) and the MIT configuration; text copied from it keeps its copyright and permission notice. Nothing comes from the ESPHome device pages.
-- `micro_wake_word`: `model: okay_nabu`, `stop_after_detection: false`, started on boot. `voice_assistant`: that microphone and speaker; no `use_wake_word`, `wake_word_audio`, `media_player`, sounds or timeout.
+- `micro_wake_word`: `models:` list with `okay_nabu` (the schema of the pinned ESPHome), `stop_after_detection: false`, started on boot. `voice_assistant`: that microphone and speaker; no `use_wake_word`, `wake_word_audio`, `media_player`, sounds or timeout.
 - Flags (globals, not restored): `turn_recording`, `turn_is_say`, `stream_open`, `speech_playing`.
 - Script `start_wake_turn`: `turn_is_say` false, `turn_recording` true, `voice_assistant.start` with `wake_word: "Okay Nabu"`.
 - On wake word: if `speech_playing` and not muted, run `interrupt`; else, if `voice_assistant.connected`, no turn runs, `interrupt` is not running and not muted, run `start_wake_turn`; else nothing (also while listening, thinking, or in a `say` turn before its speech).
 - `speak` (no arguments): only if connected, no turn runs and `interrupt` is not running: set both turn flags, run `apply_mute`, `voice_assistant.start` with `wake_word: "say"`.
 - Script `apply_mute`: `microphone.mute` when the mute switch is on or (`turn_recording` and `turn_is_say`), else `microphone.unmute`.
 - `on_stt_vad_end`: `turn_recording` false, `apply_mute`. `on_tts_stream_start`: `stream_open` true. `on_client_disconnected`: `speaker.stop`.
-- `interval` of 100 ms: when `stream_open` and the speaker is running, `speech_playing` true; when no turn runs and a flag is set, clear all four and run `apply_mute`.
+- `interval` of 100 ms: when `stream_open` and the loudspeaker holds audio (`has_buffered_data()`; `speaker.is_playing` also holds with nothing to play), `speech_playing` true; when no turn runs and a flag is set, clear all four and run `apply_mute`.
 
 **Interruption** (script `interrupt`, `mode: single`)
 
@@ -80,7 +81,7 @@ specs: [docs/specs/speaker-voice.spec.md, docs/specs/speaker-setup.spec.md, docs
 | 7 | ready | otherwise | dim white |
 
 - After an interruption the ring shows thinking, not listening, because what is said then is not sent.
-- Mute: template switch `mic_muted`, `restore_mode: RESTORE_DEFAULT_OFF`, on either change `apply_mute`. Volume: template number `volume_step`, 1 to 10, step 1, `initial_value: 6`, `restore_value: true`; on value `speaker.volume_set` to 0.50 + 0.03 × step. The lowest step is not silent.
+- Mute: template switch `mic_muted`, `optimistic: true`, `restore_mode: RESTORE_DEFAULT_OFF`, on either change `apply_mute`. Volume: template number `volume_step`, 1 to 10, step 1, `initial_value: 6`, `restore_value: true`; on value `speaker.volume_set` to 0.50 + 0.03 × step. The lowest step is not silent.
 - On boot (priority -100): `apply_mute`, set the volume, then `micro_wake_word.start`.
 - `preferences: flash_write_interval: 0s`, so a power cut just after a press loses nothing.
 - Buttons: Key1 (pin 9) toggles mute, Key2 (pin 10) volume down, Key3 (pin 11) volume up, with `cycle: false` on increment and decrement.
@@ -128,25 +129,24 @@ Weight: light
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
 | 1.1 | test | R1, R2, R3, R4 | `tests/esphome_yaml.py` | SPS-AC3 | New typed helper for the configuration tests: a `yaml.SafeLoader` subclass that keeps `!secret` and `!lambda` as tagged values, and a function that loads a file with it | ✓ 2026-12-22 | |
-| 1.2 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | New file: `firmware/pyproject.toml` pins exactly `esphome==2026.12.2` and Python `==3.13.*`, `firmware/.python-version` is `3.13`, `firmware/uv.lock` locks esphome 2026.12.2, and `scripts/firmware-check.sh` runs `uv run --project <firmware> --locked esphome` | ✓ 2026-12-22 | |
-| 1.3 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC2 | The configuration names what the compile needs for the board: `esp32-s3-devkitc-1`, variant `esp32s3`, `flash_size: 16MB`, framework `esp-idf`, `psram` `octal` at `80MHz`, `logger` on `USB_SERIAL_JTAG`, `i2c` on SDA 11 and SCL 10 | ✓ 2026-12-22 | |
-| 1.4 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC3 | `wifi` `ssid` and `password`, `api` `encryption.key` and the `ota` `password` are `!secret` tags naming `wifi_ssid`, `wifi_password`, `api_encryption_key` and `ota_password`, with no literal value for any, and the example holds every name the configuration reads | ✓ 2026-12-22 | |
-| 1.5 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC4 | `git check-ignore` reports `firmware/secrets.yaml` and a path under `firmware/.esphome/` as ignored | ✓ 2026-12-22 | |
-| 1.6 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC5 | Every value of `firmware/secrets.example.yaml` is a placeholder: names and passwords start with `your_` or `change_me`, and the key is base64 of 32 equal non-zero bytes | ✓ 2026-12-22 | |
-| 1.7 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC10 | `api` has an `encryption.key`, so no unencrypted API is configured | ✓ 2026-12-22 | |
-| 1.8 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC11 | `ota` is the platform `esphome` with a `password` and no `encryption`, and no other update platform is configured | ✓ 2026-12-22 | |
-| 1.9 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC12 | The configuration has no `web_server` and no `captive_portal` | ✓ 2026-12-22 | |
-| 1.10 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC13 | `api` `reboot_timeout` is `15min` | ✓ 2026-12-22 | |
-| 1.11 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC6 | `wifi` joins the one network of the secrets `wifi_ssid` and `wifi_password` | ✓ 2026-12-22 | |
-| 1.12 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC7 | `improv_serial` is configured and the logger is on `USB_SERIAL_JTAG` | ✓ 2026-12-22 | |
-| 1.13 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC8 | What keeps a network given over USB and drops it on a changed build is left to ESPHome: `improv_serial` is configured, and `wifi` has no setting or lambda of its own that saves or restores a network | ✓ 2026-12-22 | |
-| 1.14 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC9 | `wifi` has no `ap`, and there is no `captive_portal` and no `esp32_improv` | ✓ 2026-12-22 | |
+| 1.2 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | New file: `firmware/pyproject.toml` pins exactly `esphome==2026.12.2` and Python `==3.13.*`, `firmware/.python-version` is `3.13`, `firmware/uv.lock` locks esphome 2026.12.2, and `scripts/firmware-check.sh` runs `uv run --project <firmware> --locked esphome`; a further test, with no criterion id because it passes when a compile fails, checks what the compile needs for the board: `esp32-s3-devkitc-1`, variant `esp32s3`, `flash_size: 16MB`, framework `esp-idf`, `psram` `octal` at `80MHz`, `logger` on `USB_SERIAL_JTAG`, `i2c` on SDA 11 and SCL 10 | | |
+| 1.4 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC3 | `wifi` `ssid` and `password`, `api` `encryption.key` and the `ota` `password` are `!secret` tags naming `wifi_ssid`, `wifi_password`, `api_encryption_key` and `ota_password`, with no literal value for any, and the example holds every name the configuration reads | | |
+| 1.5 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC4 | `git check-ignore` reports `firmware/secrets.yaml` and a path under `firmware/.esphome/` as ignored | | |
+| 1.6 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC5 | Every value of `firmware/secrets.example.yaml` is a placeholder: names and passwords start with `your_` or `change_me`, and the key is base64 of 32 equal non-zero bytes | | |
+| 1.7 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC10 | `api` has an `encryption.key`, so no unencrypted API is configured | | |
+| 1.8 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC11 | `ota` is the platform `esphome` with a `password` and no `encryption`, and no other update platform is configured | | |
+| 1.9 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC12 | The configuration has no `web_server` and no `captive_portal` | | |
+| 1.10 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC13 | `api` `reboot_timeout` is `15min` | | |
+| 1.11 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC6 | `wifi` joins the one network of the secrets `wifi_ssid` and `wifi_password` | | |
+| 1.12 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC7 | `improv_serial` is configured and the logger is on `USB_SERIAL_JTAG` | | |
+| 1.13 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC8 | What keeps a network given over USB and drops it on a changed build is left to ESPHome: `improv_serial` is configured, and `wifi` has no setting or lambda of its own that saves or restores a network | | |
+| 1.14 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC9 | `wifi` has no `ap`, and there is no `captive_portal` and no `esp32_improv` | | |
 | 1.15 | code | R1 | `firmware/pyproject.toml` | | New project `homespeaker-firmware`, `requires-python = "==3.13.*"`, `dependencies = ["esphome==2026.12.2"]`, no build system | ✓ 2026-12-22 | |
 | 1.16 | chore | R1 | `firmware/.python-version` | | `3.13`, so uv does not take the root's 3.14 | ✓ 2026-12-22 | |
 | 1.17 | chore | R1 | `firmware/uv.lock` | | Written by `uv lock --project firmware` only, never by hand | ✓ 2026-12-22 | |
 | 1.18 | code | R2 | `firmware/.gitignore` | | Ignore `/.esphome/` and `/secrets.yaml` | ✓ 2026-12-22 | |
 | 1.19 | code | R2 | `firmware/secrets.example.yaml` | | `wifi_ssid: "your_wifi_name"`, `wifi_password: "change_me_wifi_password"`, `ota_password: "change_me_ota_password"`, `api_encryption_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="`, with a comment that says to copy the file to `secrets.yaml` | ✓ 2026-12-22 | |
-| 1.20 | code | R1, R2, R3, R4 | `firmware/speaker.yaml` | | New configuration as under Board and access: host name `homespeaker`, friendly name `Home speaker`, `esp32`, `psram`, `logger`, `i2c` with `scan: true`, `wifi` by `!secret` with no `ap`, `improv_serial:`, `api` with the key by `!secret` and `reboot_timeout: 15min`, `ota` with the password by `!secret`, and `tca9555` at 0x20 with the `gpio` switch `amplifier` on pin 8 (`restore_mode: ALWAYS_ON`, `internal: true`); pins 6 and 7 are never configured | ✓ 2026-12-22 | |
+| 1.20 | code | R1, R2, R3, R4 | `firmware/speaker.yaml` | | New configuration as under Board and access: host name `homespeaker`, friendly name `Home speaker`, `esp32`, `psram`, `logger`, `i2c` with `scan: true`, `wifi` by `!secret` with no `ap`, `improv_serial:`, `api` with the key by `!secret` and `reboot_timeout: 15min`, `ota` with the password by `!secret`, and `tca9555` at 0x20 with the `gpio` switch `amplifier` on pin 8 (`restore_mode: ALWAYS_ON`, `internal: true`); pins 6 and 7 are never configured | | |
 | 1.21 | test | R5 | `tests/test_dev_checks.py` | DEV-AC8 | Run a copy of `scripts/firmware-check.sh` and `firmware/` in `tmp_path`, with a developer's `secrets.yaml` there and a stand-in `uv` first on `PATH` that records its arguments and the copied files and exits with a chosen code: assert the command is `esphome config` and not `compile`, it has `--locked`, the copied secrets are the example's values, the exit code is passed on and the developer's file is unchanged; assert too that the `Makefile` target `firmware-check` runs the script and `check` does not depend on it | ✓ 2026-12-22 | |
 | 1.22 | test | R5 | `tests/test_dev_checks.py` | DEV-AC5 | The CI test also asserts that a step of the workflow runs `make firmware-check`, keeping the triggers and `make check` assertions | ✓ 2026-12-22 | |
 | 1.23 | code | R5 | `scripts/firmware-check.sh` | | New script: `set -euo pipefail`; find `firmware/` from the script's own path; `mktemp -d` with a `trap` that removes it; copy `speaker.yaml`, and the example as `secrets.yaml`, into it; `uv run --project <firmware> --locked esphome config <copy>/speaker.yaml` | ✓ 2026-12-22 | |
@@ -161,24 +161,24 @@ Weight: heavy (large-context)
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 2.1 | test | R6 | `tests/test_speaker_voice.py` | SPK-AC1 | New file, reading the configuration with `tests/esphome_yaml.py`: `micro_wake_word` has the model `okay_nabu`, `stop_after_detection: false`, and is started on boot; on a wake word `start_wake_turn` runs only when `voice_assistant.connected`, no turn runs, `interrupt` is not running and the speaker is not muted, and it calls `voice_assistant.start` with `wake_word: "Okay Nabu"` | ✓ 2026-12-22 | |
-| 2.2 | test | R6 | `tests/test_speaker_voice.py` | SPK-AC2 | `voice_assistant` has no `use_wake_word` and no `wake_word_audio`, and `voice_assistant.start` appears only in `start_wake_turn` and in the action `speak` | ✓ 2026-12-22 | |
-| 2.3 | test | R6 | `tests/test_speaker_voice.py` | SPK-AC3 | The microphone that `voice_assistant` and `micro_wake_word` use is the one of `aec_speexdsp`, at 16000 Hz, 16 bit, mono | ✓ 2026-12-22 | |
-| 2.4 | test | R6 | `tests/test_speaker_voice.py` | SPK-AC4 | `on_stt_vad_end` sets `turn_recording` false and runs `apply_mute`, which mutes the microphone only when the mute switch is on or the turn is a recording `say` turn, and so the end of the recording is left to the voice assistant and the gateway | ✓ 2026-12-22 | |
-| 2.5 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC5 | The speaker of `voice_assistant` is the one of `aec_speexdsp` at 16000 Hz, 16 bit, mono, with the `es8311` as its `audio_dac`; there is no `media_player`, and nothing but `interrupt` and `on_client_disconnected` cuts playback | ✓ 2026-12-22 | |
-| 2.6 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC6 | The 100 ms interval clears `turn_recording`, `turn_is_say`, `stream_open` and `speech_playing` and runs `apply_mute` once no turn runs and a flag is set, and `voice_assistant` has no sounds | ✓ 2026-12-22 | |
-| 2.7 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC7 | `on_client_disconnected` runs `speaker.stop` and plays nothing | ✓ 2026-12-22 | |
-| 2.8 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC8 | `voice_assistant` has no timeout, and no `delay` or time limit ends a turn outside the script `interrupt` | ✓ 2026-12-22 | |
-| 2.9 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC25 | Neither `apply_mute` nor the mute switch touches the speaker or the amplifier, so speech reaches a muted speaker | ✓ 2026-12-22 | |
-| 2.10 | test | R8 | `tests/test_speaker_voice.py` | SPK-AC9 | On a wake word `interrupt` runs only when `speech_playing` and not muted, and its first step is `switch.turn_off: amplifier`, followed by clearing `speech_playing` and `stream_open` | ✓ 2026-12-22 | |
-| 2.11 | test | R8 | `tests/test_speaker_voice.py` | SPK-AC10 | The event entity named `barge_in` has the type `wake_word`, and `interrupt` triggers it | ✓ 2026-12-22 | |
-| 2.12 | test | R8 | `tests/test_speaker_voice.py` | SPK-AC11 | `interrupt` is `mode: single`; it waits at most 1200 ms for the turn to end, then only if the turn still runs passes `VOICE_ASSISTANT_TTS_STREAM_END` to `on_event`, waits until no turn runs, and runs `start_wake_turn` once, only if connected | ✓ 2026-12-22 | |
-| 2.13 | test | R8 | `tests/test_speaker_voice.py` | SPK-AC29 | `interrupt` turns the amplifier on only after the wait that ends the old turn and before `start_wake_turn`; `aec_speexdsp` is pinned to a 40-character commit and takes the third ES7210 input as its reference | ✓ 2026-12-22 | |
-| 2.14 | test | R9 | `tests/test_speaker_voice.py` | SPK-AC12 | The API action `speak` has no arguments and, only when connected, with no turn running and `interrupt` not running, sets `turn_recording` and `turn_is_say`, runs `apply_mute` and calls `voice_assistant.start` with `wake_word: "say"` | ✓ 2026-12-22 | |
-| 2.15 | test | R9 | `tests/test_speaker_voice.py` | SPK-AC13 | Every step of `speak` is under the condition that no turn runs, so a call during a turn does nothing | ✓ 2026-12-22 | |
-| 2.16 | code | R8 | `firmware/speaker.yaml` | | Audio as under Audio and turns: `es7210` at 0x40 (`tdm: true`, `channel_gains`) and `es8311` at 0x18; `external_components` with `aec_speexdsp` from https://github.com/MichalZaniewicz/esphome-aec at the full 40-character hash of commit 3b167408, its keys taken from the component's documentation at that commit and the board configuration at commit 5adbf06d; it owns the bus on MCLK 12, BCLK 13, LRCLK 14, data in 15, data out 16, takes the third ES7210 input as reference and gives one microphone and one speaker, 16 kHz, 16 bit, mono, with the `es8311` as `audio_dac` of the speaker; the file header credits `okay_nabu` (Apache-2.0, Open Home Foundation, Kevin Ahrendt), `aec_speexdsp` (MIT, SpeexDSP BSD) and the MIT configuration, keeping the notices of copied text | ✓ 2026-12-22 | |
-| 2.17 | code | R6, R7, R9 | `firmware/speaker.yaml` | | Turns: `micro_wake_word` (`okay_nabu`, `stop_after_detection: false`, started on boot), `voice_assistant` on that microphone and speaker with no `use_wake_word`, `wake_word_audio`, `media_player`, sounds or timeout; the four globals, not restored; scripts `start_wake_turn` and `apply_mute`; the template switch `mic_muted` with `restore_mode: RESTORE_DEFAULT_OFF`, `internal: true`; the wake word handler; the action `speak`; `on_stt_vad_end`, `on_tts_stream_start`, `on_client_disconnected`; the 100 ms interval that sets `speech_playing` and clears the flags | ✓ 2026-12-22 | |
-| 2.18 | code | R8 | `firmware/speaker.yaml` | | Interruption: the `event` entity `barge_in` with type `wake_word` and the script `interrupt` (`mode: single`): amplifier off, clear `speech_playing` and `stream_open`, trigger the event, wait until no turn runs for at most 1200 ms, if the turn still runs a lambda passes a `VoiceAssistantEventResponse` of type `VOICE_ASSISTANT_TTS_STREAM_END` to `on_event`, wait until no turn runs, amplifier on, and if connected run `start_wake_turn` | ✓ 2026-12-22 | |
+| 2.1 | test | R6 | `tests/test_speaker_voice.py` | SPK-AC1 | New file, reading the configuration with `tests/esphome_yaml.py`: `micro_wake_word` has the model `okay_nabu`, `stop_after_detection: false`, and is started on boot; on a wake word `start_wake_turn` runs only when `voice_assistant.connected`, no turn runs, `interrupt` is not running and the speaker is not muted, and it calls `voice_assistant.start` with `wake_word: "Okay Nabu"` | | |
+| 2.2 | test | R6 | `tests/test_speaker_voice.py` | SPK-AC2 | `voice_assistant` has no `use_wake_word` and no `wake_word_audio`, and `voice_assistant.start` appears only in `start_wake_turn` and in the action `speak` | | |
+| 2.3 | test | R6 | `tests/test_speaker_voice.py` | SPK-AC3 | The microphone that `voice_assistant` and `micro_wake_word` use is the one of `aec_speexdsp`, at 16000 Hz, 16 bit, mono | | |
+| 2.4 | test | R6 | `tests/test_speaker_voice.py` | SPK-AC4 | `on_stt_vad_end` sets `turn_recording` false and runs `apply_mute`, which mutes the microphone only when the mute switch is on or the turn is a recording `say` turn, and so the end of the recording is left to the voice assistant and the gateway | | |
+| 2.5 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC5 | The speaker of `voice_assistant` is the one of `aec_speexdsp` at 16000 Hz, 16 bit, mono, with the `es8311` as its `audio_dac`; there is no `media_player`, and nothing but `interrupt` and `on_client_disconnected` cuts playback | | |
+| 2.6 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC6 | The 100 ms interval clears `turn_recording`, `turn_is_say`, `stream_open` and `speech_playing` and runs `apply_mute` once no turn runs and a flag is set, and `voice_assistant` has no sounds | | |
+| 2.7 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC7 | `on_client_disconnected` runs `speaker.stop` and plays nothing | | |
+| 2.8 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC8 | `voice_assistant` has no timeout, and no `delay` or time limit ends a turn outside the script `interrupt` | | |
+| 2.9 | test | R7 | `tests/test_speaker_voice.py` | SPK-AC25 | Neither `apply_mute` nor the mute switch touches the speaker or the amplifier, so speech reaches a muted speaker | | |
+| 2.10 | test | R8 | `tests/test_speaker_voice.py` | SPK-AC9 | On a wake word `interrupt` runs only when `speech_playing` and not muted, and its first step is `switch.turn_off: amplifier`, followed by clearing `speech_playing` and `stream_open`; with the stream open and no audio in the loudspeaker yet, `speech_playing` stays false, so nothing is interrupted and the ring shows thinking | | |
+| 2.11 | test | R8 | `tests/test_speaker_voice.py` | SPK-AC10 | The event entity named `barge_in` has the type `wake_word`, and `interrupt` triggers it | | |
+| 2.12 | test | R8 | `tests/test_speaker_voice.py` | SPK-AC11 | `interrupt` is `mode: single`; it waits at most 1200 ms for the turn to end, then only if the turn still runs passes `VOICE_ASSISTANT_TTS_STREAM_END` to `on_event`, waits until no turn runs, and runs `start_wake_turn` once, only if connected | | |
+| 2.13 | test | R8 | `tests/test_speaker_voice.py` | SPK-AC29 | `interrupt` turns the amplifier on only after the wait that ends the old turn and before `start_wake_turn`; `aec_speexdsp` is pinned to a 40-character commit and takes the third ES7210 input as its reference | | |
+| 2.14 | test | R9 | `tests/test_speaker_voice.py` | SPK-AC12 | The API action `speak` has no arguments and, only when connected, with no turn running and `interrupt` not running, sets `turn_recording` and `turn_is_say`, runs `apply_mute` and calls `voice_assistant.start` with `wake_word: "say"` | | |
+| 2.15 | test | R9 | `tests/test_speaker_voice.py` | SPK-AC13 | Every step of `speak` is under the condition that no turn runs, so a call during a turn does nothing | | |
+| 2.16 | code | R8 | `firmware/speaker.yaml` | | Audio as under Audio and turns: `es7210` at 0x40 (`tdm: true`, `channel_gains`) and `es8311` at 0x18; `external_components` with `aec_speexdsp` from https://github.com/MichalZaniewicz/esphome-aec at the full 40-character hash of commit 3b167408, its keys taken from the component's documentation at that commit and the board configuration at commit 5adbf06d; it owns the bus on MCLK 12, BCLK 13, LRCLK 14, data in 15, data out 16, takes the third ES7210 input as reference and gives one microphone and one speaker, 16 kHz, 16 bit, mono, with the `es8311` as `audio_dac` of the speaker; the file header credits `okay_nabu` (Apache-2.0, Open Home Foundation, Kevin Ahrendt), `aec_speexdsp` (MIT, SpeexDSP BSD) and the MIT configuration, keeping the notices of copied text | | |
+| 2.17 | code | R6, R7, R9 | `firmware/speaker.yaml` | | Turns: `micro_wake_word` (a `models:` list with `okay_nabu`, `stop_after_detection: false`, started on boot), `voice_assistant` on that microphone and speaker with no `use_wake_word`, `wake_word_audio`, `media_player`, sounds or timeout; the four globals, not restored; scripts `start_wake_turn` and `apply_mute`; the template switch `mic_muted` with `optimistic: true`, `restore_mode: RESTORE_DEFAULT_OFF`, `internal: true`; the wake word handler; the action `speak`; `on_stt_vad_end`, `on_tts_stream_start`, `on_client_disconnected`; the 100 ms interval that sets `speech_playing` when `stream_open` and `loudspeaker` has buffered data, and clears the flags | | |
+| 2.18 | code | R8 | `firmware/speaker.yaml` | | Interruption: the `event` entity `barge_in` with type `wake_word` and the script `interrupt` (`mode: single`): amplifier off, clear `speech_playing` and `stream_open`, trigger the event, wait until no turn runs for at most 1200 ms, if the turn still runs a lambda passes a `VoiceAssistantEventResponse` of type `VOICE_ASSISTANT_TTS_STREAM_END` to `on_event`, wait until no turn runs, amplifier on, and if connected run `start_wake_turn` | | |
 
 ### Phase 3: Ring, mute and volume
 
@@ -187,22 +187,22 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 3.1 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC14 | `show_state` has one `light.turn_on` for each of the seven states, and no two have the same colour and effect | ✓ 2026-12-22 | |
-| 3.2 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC15 | The state computation tests `speech_playing` first and gives speaking (solid green), muted or not | ✓ 2026-12-22 | |
-| 3.3 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC16 | Second in order, not `wifi.connected` gives no Wi-Fi (red, slow pulse), ahead of muted | ✓ 2026-12-22 | |
-| 3.4 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC17 | Third, not `voice_assistant.connected` gives no gateway (orange, slow pulse), which a log reader does not change | ✓ 2026-12-22 | |
-| 3.5 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC18 | Fourth, the mute switch on gives muted (solid red), ahead of listening and thinking | ✓ 2026-12-22 | |
-| 3.6 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC19 | Fifth, a running turn with `turn_recording`, not `turn_is_say` and `interrupt` not running gives listening (solid blue) | ✓ 2026-12-22 | |
-| 3.7 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC20 | Sixth, any other running turn gives thinking (purple, fast pulse) | ✓ 2026-12-22 | |
-| 3.8 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC21 | Last, otherwise gives ready (dim white), and the ring is `esp32_rmt_led_strip` on GPIO38 with 7 LEDs, updated by the 100 ms interval on a change of state | ✓ 2026-12-22 | |
-| 3.9 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC22 | Key1, expander pin 9, inverted with `delayed_on: 20ms`, toggles `mic_muted`, and either change of the switch runs `apply_mute` | ✓ 2026-12-22 | |
-| 3.10 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC23 | The wake word handler starts no turn while `mic_muted` is on | ✓ 2026-12-22 | |
-| 3.11 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC24 | `apply_mute` runs `microphone.mute` whenever `mic_muted` is on, in a turn or not, and nothing else unmutes the microphone | ✓ 2026-12-22 | |
-| 3.12 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC26 | `mic_muted` has `restore_mode: RESTORE_DEFAULT_OFF`, `preferences` has `flash_write_interval: 0s`, boot at priority -100 runs `apply_mute` before `micro_wake_word.start`, and the end of a turn runs `apply_mute` | ✓ 2026-12-22 | |
-| 3.13 | test | R12 | `tests/test_speaker_voice.py` | SPK-AC27 | `volume_step` goes from 1 to 10 in steps of 1 with `initial_value: 6`, a change sets `speaker.volume_set` to 0.50 + 0.03 × step, and Key2 (pin 10) decrements and Key3 (pin 11) increments with `cycle: false` | ✓ 2026-12-22 | |
-| 3.14 | test | R12 | `tests/test_speaker_voice.py` | SPK-AC28 | `volume_step` has `restore_value: true`, `preferences` writes at once, and boot sets the volume from it | ✓ 2026-12-22 | |
-| 3.15 | code | R10 | `firmware/speaker.yaml` | | Ring as under Ring, buttons, volume: `esp32_rmt_led_strip` on GPIO38, 7 LEDs, `WS2812`, `GRB`, `internal: true`, with `pulse` effects; the 100 ms interval computes the state by the table, first match wins, and on a change runs the script `show_state` with one `light.turn_on` per state | ✓ 2026-12-22 | |
-| 3.16 | code | R11, R12 | `firmware/speaker.yaml` | | The internal template number `volume_step` (1 to 10, step 1, `initial_value: 6`, `restore_value: true`, on value `speaker.volume_set`); `mic_muted` runs `apply_mute` on either change; the three internal buttons on expander pins 9 to 11 (inverted, `delayed_on: 20ms`) for mute, volume down and volume up with `cycle: false`; on boot at priority -100 `apply_mute`, set the volume, then `micro_wake_word.start`; `preferences: flash_write_interval: 0s` | ✓ 2026-12-22 | |
+| 3.1 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC14 | `show_state` has one `light.turn_on` for each of the seven states, and no two have the same colour and effect | | |
+| 3.2 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC15 | The state computation tests `speech_playing` first and gives speaking (solid green), muted or not | | |
+| 3.3 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC16 | Second in order, not `wifi.connected` gives no Wi-Fi (red, slow pulse), ahead of muted | | |
+| 3.4 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC17 | Third, not `voice_assistant.connected` gives no gateway (orange, slow pulse), which a log reader does not change | | |
+| 3.5 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC18 | Fourth, the mute switch on gives muted (solid red), ahead of listening and thinking | | |
+| 3.6 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC19 | Fifth, a running turn with `turn_recording`, not `turn_is_say` and `interrupt` not running gives listening (solid blue) | | |
+| 3.7 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC20 | Sixth, any other running turn gives thinking (purple, fast pulse) | | |
+| 3.8 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC21 | Last, otherwise gives ready (dim white), and the ring is `esp32_rmt_led_strip` on GPIO38 with 7 LEDs, updated by the 100 ms interval on a change of state | | |
+| 3.9 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC22 | Key1, expander pin 9, inverted with `delayed_on: 20ms`, toggles `mic_muted`, and either change of the switch runs `apply_mute` | | |
+| 3.10 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC23 | The wake word handler starts no turn while `mic_muted` is on | | |
+| 3.11 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC24 | `apply_mute` runs `microphone.mute` whenever `mic_muted` is on, in a turn or not, and nothing else unmutes the microphone | | |
+| 3.12 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC26 | `mic_muted` has `restore_mode: RESTORE_DEFAULT_OFF`, `preferences` has `flash_write_interval: 0s`, boot at priority -100 runs `apply_mute` before `micro_wake_word.start`, and the end of a turn runs `apply_mute` | | |
+| 3.13 | test | R12 | `tests/test_speaker_voice.py` | SPK-AC27 | `volume_step` goes from 1 to 10 in steps of 1 with `initial_value: 6`, a change sets `speaker.volume_set` to 0.50 + 0.03 × step, and Key2 (pin 10) decrements and Key3 (pin 11) increments with `cycle: false` | | |
+| 3.14 | test | R12 | `tests/test_speaker_voice.py` | SPK-AC28 | `volume_step` has `restore_value: true`, `preferences` writes at once, and boot sets the volume from it | | |
+| 3.15 | code | R10 | `firmware/speaker.yaml` | | Ring as under Ring, buttons, volume: `esp32_rmt_led_strip` on GPIO38, 7 LEDs, `WS2812`, `GRB`, `internal: true`, with `pulse` effects; the 100 ms interval computes the state by the table, first match wins, and on a change runs the script `show_state` with one `light.turn_on` per state | | |
+| 3.16 | code | R11, R12 | `firmware/speaker.yaml` | | The internal template number `volume_step` (1 to 10, step 1, `initial_value: 6`, `restore_value: true`, on value `speaker.volume_set`); `mic_muted` runs `apply_mute` on either change; the three internal buttons on expander pins 9 to 11 (inverted, `delayed_on: 20ms`) for mute, volume down and volume up with `cycle: false`; on boot at priority -100 `apply_mute`, set the volume, then `micro_wake_word.start`; `preferences: flash_write_interval: 0s` | | |
 
 ### Phase 4: Guide and documents
 
@@ -211,12 +211,12 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 4.1 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC14 | `docs/speaker-guide.md` gives `read-flash 0 0x1000000` with the size check of 16777216 bytes before the first `esphome upload` and the first `write-flash` | ✓ 2026-12-22 | |
-| 4.2 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC15 | The guide gives `write-flash 0 speaker-flash.bin` | ✓ 2026-12-22 | |
-| 4.3 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC16 | The guide gives `esphome compile` and `esphome upload --device` with a serial port | ✓ 2026-12-22 | |
-| 4.4 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC17 | The guide gives `esphome upload` with `--device homespeaker.local` | ✓ 2026-12-22 | |
-| 4.5 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC18 | The guide gives `esphome logs` | ✓ 2026-12-22 | |
-| 4.6 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | Every `esphome` and `esptool` command of the guide runs through `uv run --project firmware --locked` | ✓ 2026-12-22 | |
+| 4.1 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC14 | `docs/speaker-guide.md` gives `read-flash 0 0x1000000` with the size check of 16777216 bytes before the first `esphome upload` and the first `write-flash` | | |
+| 4.2 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC15 | The guide gives `write-flash 0 speaker-flash.bin` | | |
+| 4.3 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC16 | The guide gives `esphome compile` and `esphome upload --device` with a serial port | | |
+| 4.4 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC17 | The guide gives `esphome upload` with `--device homespeaker.local` | | |
+| 4.5 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC18 | The guide gives `esphome logs` | | |
+| 4.6 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | Every `esphome` and `esptool` command of the guide runs through `uv run --project firmware --locked` | | |
 | 4.7 | docs | R13 | `docs/speaker-guide.md` | | New guide in the order under Guide: set up the secrets file (new key, warning about the example's public key, `SPEAKER_API_KEY` and `SPEAKER_HOST`); save the flash, keeping the copy outside the repository; build, flash over USB, update over the air, read logs, restore; another network with Improv Serial and its limits; buttons, ring looks, credits and the board checks; every command through `uv run --project firmware --locked` | ✓ 2026-12-22 | |
 | 4.8 | docs | R13, R5 | `README.md` | | Line 6: the current state names the speaker's firmware; line 63: `make firmware-check` and CI running it; the layout lists `firmware/`; the documentation list links the speaker guide | ✓ 2026-12-22 | |
 | 4.9 | docs | R5 | `CLAUDE.md` | | Line 17 no longer calls `make check` everything CI runs, and the command list gains `make firmware-check` | ✓ 2026-12-22 | |
@@ -242,6 +242,8 @@ Weight: light
 | AC 9 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
 | AC 10 | `tests/test_dev_checks.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
 | AC 11 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+
+For AC 1 the tests prove the pinned ESPHome (SPS-AC1). That `esphome config` accepts the configuration and `esphome compile` builds it (SPS-AC2) is shown by the hand runs under For the code step.
 
 `tests/conftest.py` and `tests/fake_feeds.py` carry ids of the dev-checks spec and hold no tests of their own; they are named beside the test files, so pytest loads them in the same run.
 
