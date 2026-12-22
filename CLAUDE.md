@@ -24,7 +24,7 @@ uv run pre-commit run --all-files
 
 ## Rules
 
-- **Public repository.** Never commit a secret, a real `.env`, personal data, real names, addresses, calendar or email content. Test data is fake. gitleaks runs before every commit and in CI.
+- **Public repository.** Never commit a secret, a real `.env`, personal data, real names, addresses, calendar or email content, or anything that hints at a location. The same holds for commit messages, branch names and pull requests. Test data is fake. gitleaks runs before every commit and in CI.
 - Never push to `main`. Work on a branch and open a pull request.
 - Python 3.14, src layout, `mypy --strict`. Every function is annotated.
 - Tests never touch the network (`pytest-socket` blocks it). Mock the boundary instead.

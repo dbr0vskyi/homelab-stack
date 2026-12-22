@@ -95,10 +95,17 @@ class WhisperTranscriber:
 
 
 def load_transcriber(
-    model_dir: Path, language: Language, names_file: Path = PLACE_NAMES
+    model_dir: Path,
+    language: Language,
+    names_file: Path = PLACE_NAMES,
+    more_names: Sequence[str] = (),
 ) -> WhisperTranscriber:
-    """Read the place names and load the model from `model_dir`, with no download."""
-    names = read_place_names(names_file)
+    """Read the place names and load the model from `model_dir`, with no download.
+
+    `more_names` come first, before those of the file.
+    """
+    # A dictionary drops a name given twice and keeps the order.
+    names = list(dict.fromkeys([*more_names, *read_place_names(names_file)]))
     # Imported here: the engine is part of the optional `speech` extra.
     from faster_whisper import WhisperModel
 

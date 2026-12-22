@@ -42,7 +42,7 @@ def load_speech_models(settings: Settings) -> tuple[Transcriber, _OwnSynthesizer
     whisper = ensure_model(settings.data_dir, WHISPER)
     voice = ensure_model(settings.data_dir, voice_for(settings.language))
     return (
-        load_transcriber(whisper, settings.language),
+        load_transcriber(whisper, settings.language, more_names=settings.place_names),
         PiperSynthesizer(voice_file(voice, settings.language)),
     )
 
