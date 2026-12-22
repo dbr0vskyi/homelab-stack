@@ -78,6 +78,7 @@ WHEN only one more model request of a run, or of a research task, fits its limit
 - GIVEN a voice question that searched the web and then asked for the tram times WHEN only a closing request still fits THEN the tram tool is run and the closing request answers with both
 - GIVEN a tool call that a limit refuses WHEN the closing request is sent THEN it holds a result for that call which says that it was not run
 - GIVEN a researcher that closes WHEN its report is given THEN the answering model goes on with it
+- GIVEN a reply that left a web search or a page read without its result WHEN the closing request is sent THEN nothing but the results of the brain's own tools stands behind that reply, and the API runs that web use and answers
 
 ### BLIM-B10 The reply says that it could not finish
 
@@ -179,6 +180,14 @@ WHEN the brain sends a closing request THE brain SHALL allow at most 4,000 outpu
 
 - GIVEN a voice question WHEN its closing request is read THEN it allows at most 2,000 output tokens
 
+### BLIM-B25 An answer at a limit says so
+
+WHEN the answer of a run is that of a closing request THE brain SHALL add to the reply's `text`, and for a voice question to its `spoken` too, a sentence of its own which says that a limit was reached and that the answer may be incomplete.
+
+- GIVEN a text message whose twelfth request answers WHEN it is replied to THEN `text` holds the answer and the sentence, whatever the answer's words are
+- GIVEN a voice question answered by a closing request WHEN it is replied to THEN `spoken` ends with the sentence
+- GIVEN a message answered before any limit WHEN it is replied to THEN the sentence is not there
+
 ## Acceptance criteria
 
 - BLIM-AC1 (BLIM-B1, BLIM-B9): A text message whose model keeps asking for tools sends 12 requests outside research tasks and no more, a summary's counted, and the answer of the twelfth, a closing request, is the reply
@@ -189,11 +198,13 @@ WHEN the brain sends a closing request THE brain SHALL allow at most 4,000 outpu
 - BLIM-AC6 (BLIM-B7, BLIM-B8): A text message ends at 300 seconds of work and a voice question at 120, and the time spent waiting for its turn is not counted
 - BLIM-AC7 (BLIM-B10): A run whose time is up, one that no closing request fits and one whose closing request gives no words are replied to with a failure that says it could not finish and no part of an answer
 - BLIM-AC8 (BLIM-B11): Of four messages of four conversations sent at once, three are worked on and the fourth begins when one of them ends
-- BLIM-AC9 (BLIM-B12, BLIM-B13): At the held prices, with every request billed at the most it can cost, no text message costs more than 1.06 dollars and no voice question more than 0.34, and each is still answered by a closing request; a voice question that searched twice and then asks for the tram is answered with its times
+- BLIM-AC9 (BLIM-B12, BLIM-B13): At the held prices, with every request billed at the most it can cost and no PDF read, no text message costs more than 1.06 dollars and no voice question more than 0.34, and each is still answered by a closing request; a voice question that searched twice and then asks for the tram is answered with its times
 - BLIM-AC10 (BLIM-B14, BLIM-B15): A request of a text message that would send more than 50,000 input tokens is replaced by a closing request, or not sent when it is the first, and a voice question whose first request would send more than 16,000 asks no model
 - BLIM-AC11 (BLIM-B16, BLIM-B17): Every model request of a text message allows at most 8,000 output tokens, and every one of a voice question at most 4,000
 - BLIM-AC12 (BLIM-B18, BLIM-B19): Page reading is limited to 5,000 tokens a page for a research task and 2,500 for a voice question
 - BLIM-AC13 (BLIM-B20): With research tasks handed out at once, no two model requests of one message are under way at the same time
 - BLIM-AC14 (BLIM-B21): A conversation whose memory would put a request over its bound is sent a shortened memory and is answered, also after a message that was too long
 - BLIM-AC15 (BLIM-B22): With a model that has no held price no request goes to the Claude API, the reply holds a failure, and a due reminder is still sent
-- BLIM-AC16 (BLIM-B9, BLIM-B23, BLIM-B24): A closing request offers the same tools with none allowed, so that the thinking of the run stays valid, asks for an answer that says what was not checked, allows at most 4,000 output tokens as text and 2,000 by voice, and takes the place of a request due in the last 60 seconds of a text message or 30 of a voice question
+- BLIM-AC16 (BLIM-B9, BLIM-B23, BLIM-B24): A closing request offers the same tools with none allowed, so that the thinking of the run stays valid, asks for an answer that says what was not checked unless a web use is still open, allows at most 4,000 output tokens as text and 2,000 by voice, and takes the place of a request due in the last 60 seconds of a text message or 30 of a voice question
+- BLIM-AC17 (BLIM-B9): A closing request behind a reply with a web search or a page read still open holds no message behind that reply but the results of the brain's own tools, and a test's stand-in for the API refuses it otherwise, as the real one does
+- BLIM-AC18 (BLIM-B25): The reply of a run answered by a closing request says that a limit was reached, by voice in `spoken` too, and no other reply says so

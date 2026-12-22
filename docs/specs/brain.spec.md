@@ -169,6 +169,13 @@ WHEN a voice question arrives while the run of an earlier one has not ended, als
 - GIVEN a voice question answered with `pending` WHEN another arrives before its run has ended THEN its `spoken` says that an earlier question is still being worked on, and no model is asked
 - GIVEN the earlier one has ended WHEN another arrives THEN it is answered
 
+### BRAIN-B24 A reminder changed by an unfinished run is told
+
+WHEN a text message's run set or cancelled a reminder and then failed, could not finish or was cut short THE brain SHALL say so for each such reminder, in the reply's `text` and in the note that memory keeps of the message (BRAIN-B15).
+
+- GIVEN a run that set a reminder and then failed WHEN it is replied to THEN `text` says that it could not answer and which reminder is set
+- GIVEN the same run WHEN the next message of its conversation arrives THEN the model is sent the note with that reminder in it
+
 ## Acceptance criteria
 
 - BRAIN-AC1 (BRAIN-B2, BRAIN-B3): A text message gets the model's answer as `text` under instructions that ask for plain text, and a later message of its conversation sends the model both, also after the service was restarted
@@ -187,3 +194,4 @@ WHEN a voice question arrives while the run of an earlier one has not ended, als
 - BRAIN-AC14 (BRAIN-B18): The earlier exchanges of a voice question are sent before it in their order
 - BRAIN-AC15 (BRAIN-B20, BRAIN-B21, BRAIN-B22): The voice instructions ask for the two parts, and answers with and without an empty line come back split into `spoken` and `text` or in both
 - BRAIN-AC16 (BRAIN-B23): While a voice question answered with `pending` still runs, another gets the line about it before that run ends, with no model request
+- BRAIN-AC17 (BRAIN-B24): After a run that set one reminder, cancelled another and then failed, the reply and the note sent with the next message name both changes
