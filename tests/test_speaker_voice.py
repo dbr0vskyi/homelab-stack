@@ -288,7 +288,8 @@ def test_the_wake_word_is_hey_jarvis_detected_on_the_speaker() -> None:
 
 # AC 3
 def test_nothing_names_the_old_wake_word() -> None:
-    old = "na" + "bu"  # in parts, so that this file does not name it itself
+    # In parts, so that this file does not name it itself. The company of that name may stand.
+    old = re.compile("okay[ _-]?" + "nabu", re.IGNORECASE)
     # Only what git tracks: build output and secrets stay out of the search.
     tracked = subprocess.run(
         ["git", "ls-files", "-z", "firmware", "tests", "src"],
@@ -301,7 +302,8 @@ def test_nothing_names_the_old_wake_word() -> None:
     naming = [
         path
         for path in tracked
-        if old in path.lower() or old.encode() in (REPO_ROOT / path).read_bytes().lower()
+        if old.search(path)
+        or old.search((REPO_ROOT / path).read_text(encoding="utf-8", errors="replace"))
     ]
     assert naming == []
 
