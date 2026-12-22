@@ -1,0 +1,18 @@
+# ESPHome, apart from the root project: it pins its own dependencies and needs
+# Python 3.13 (docs/adr/esphome-in-its-own-uv-project.adr.md).
+# Run it from the repository root: uv run --project firmware --locked esphome ...
+[project]
+name = "homespeaker-firmware"
+version = "0.1.0"
+description = "ESPHome firmware of the home speaker"
+license = "MIT"
+requires-python = "==3.13.*"
+dependencies = ["esphome==2026.12.2"]
+
+# ESPHome 2026.12.2 cannot be installed on a Mac with an Intel processor: it and
+# aioesphomeapi 46.34.0 ask for versions of `cryptography` that exclude each other.
+[tool.uv]
+environments = [
+    "sys_platform == 'linux'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]

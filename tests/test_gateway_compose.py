@@ -122,7 +122,9 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
 # GATE-AC20
 def test_the_gateways_keys_are_secrets_and_not_in_its_environment() -> None:
     keys = {
-        field.alias for field in Settings.model_fields.values() if "SecretStr" in str(field.annotation)
+        field.alias
+        for field in Settings.model_fields.values()
+        if "SecretStr" in str(field.annotation)
     }
     assert "ANTHROPIC_API_KEY" in keys
     assert not keys & set(environment())

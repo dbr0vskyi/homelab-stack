@@ -83,7 +83,9 @@ docker compose --profile gateway up -d gateway
 docker compose logs -f gateway
 ```
 
-The first start downloads the speech models into the volume `homelab_gateway_data`, so it takes longer; later starts download nothing. The gateway uses the host's network, listens on no TCP port and runs as user 1000.
+The first start downloads the speech models into the volume `homelab_gateway_data`, so it takes longer; later starts download nothing. The gateway uses the host's network, listens on no TCP port and runs as user 1000. The account that starts it must be user 1000 too, the first user of Raspberry Pi OS, or the gateway cannot make its control socket and says so in its log.
+
+The keys (`ANTHROPIC_API_KEY`, `SPEAKER_API_KEY` and the two Langfuse keys) stay in `.env` and reach the container as files in `/run/secrets`. Compose does not start the gateway while one of these names has no line in `.env`; an empty value means not set. `setup.sh volumes` adds missing names. After changing a key, run `docker compose --profile gateway up -d --force-recreate gateway`.
 
 The service declares a memory limit, but a Raspberry Pi that boots with `cgroup_disable=memory` does not enforce it. The program bounds its own memory: one copy of each model, one turn at a time and a recording of at most 15 seconds.
 

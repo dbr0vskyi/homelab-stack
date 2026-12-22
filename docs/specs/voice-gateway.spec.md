@@ -143,6 +143,13 @@ WHEN the `gateway` service is restarted or recreated after it has fetched its sp
 
 - GIVEN a service that has fetched its models WHEN it is recreated with no way to reach the model hosts THEN it starts and reports healthy
 
+### GATE-B20 The gateway service gets its keys as secret files
+
+WHEN the `gateway` service starts THE service SHALL give the gateway its keys as Compose secrets, which only this service gets, and none of them as an environment variable.
+
+- GIVEN a running service WHEN its environment and `docker inspect` are read THEN neither holds a key
+- GIVEN `.env` with an empty `LANGFUSE_SECRET_KEY` WHEN the service starts THEN the gateway counts it as not set
+
 ## Acceptance criteria
 
 - GATE-AC1 (GATE-B1): `homespeaker gateway` without `SPEAKER_HOST`, `SPEAKER_API_KEY` or `ANTHROPIC_API_KEY` exits 2, names what is missing and connects to nothing
@@ -164,3 +171,4 @@ WHEN the `gateway` service is restarted or recreated after it has fetched its sp
 - GATE-AC17 (GATE-B17): The gateway image runs as a user other than root
 - GATE-AC18 (GATE-B18): The health check of the gateway service passes with loaded models and no device, and fails while models load and when the process hangs
 - GATE-AC19 (GATE-B19): The gateway's models are in a named volume, and a recreated service starts with no access to the model hosts
+- GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names every key as a secret and none in its environment, and no other service names one
