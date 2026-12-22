@@ -26,6 +26,12 @@ class LogLevel(StrEnum):
     CRITICAL = "CRITICAL"
 
 
+class Language(StrEnum):
+    """The languages the assistant hears and speaks (CFG-B7)."""
+
+    EN = "en"
+
+
 def _known_time_zone(name: str) -> str:
     """Accept only names in the IANA time zone database, such as Europe/Warsaw."""
     try:
@@ -93,6 +99,10 @@ class Settings(BaseSettings):
         alias="SPEAKER_DATA_DIR",
         validate_default=True,
     )
+    # The home speaker: its address, and the firmware's `api_encryption_key`.
+    speaker_host: str | None = Field(default=None, alias="SPEAKER_HOST")
+    speaker_api_key: SecretStr | None = Field(default=None, alias="SPEAKER_API_KEY")
+    language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
 
 
 MASK = "**********"

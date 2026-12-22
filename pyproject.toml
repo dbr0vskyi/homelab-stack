@@ -13,6 +13,23 @@ dependencies = [
     "gtfs-realtime-bindings>=2.0.0",
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.5",
+    # The voice gateway: the audio pipeline with its Silero speech detector,
+    # ESPHome's native API (the version the contract with the firmware names),
+    # and loguru, which Pipecat logs with.
+    "pipecat-ai[silero]>=1.19.0",
+    "aioesphomeapi==46.34.0",
+    "loguru>=0.7.3",
+]
+
+# The speech models' engines: `uv sync --extra speech`. The checks and CI do not
+# install them (DEV-B8).
+[project.optional-dependencies]
+speech = [
+    # GPL-3.0: run as a program of its own, never imported (TURN-B26).
+    "piper-tts>=1.9.2",
+    "faster-whisper>=1.2.1",
+    # Ships no wheel for other platforms, CI's x86_64 Linux among them.
+    "moonshine-voice>=0.1.6;(sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and platform_machine == 'aarch64')",
 ]
 
 [project.scripts]
@@ -32,6 +49,15 @@ dev = [
     "requests>=2.34.2",
     "ruff>=0.17.8",
     "types-pyyaml>=6.0.12.20261217",
+]
+
+# The machines the project runs on: the Pi and CI (Linux) and an Apple Silicon
+# Mac. The lock cannot be solved for an Intel Mac: aioesphomeapi 46.34.0 needs a
+# newer `cryptography` than that platform is allowed.
+[tool.uv]
+environments = [
+    "sys_platform == 'linux'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 
 # ---------------------------------------------------------------- ruff
@@ -68,6 +94,11 @@ warn_unreachable = true
 module = ["google.*"]
 ignore_missing_imports = true
 
+# The speech engines are an optional extra, so mypy runs without them installed.
+[[tool.mypy.overrides]]
+module = ["faster_whisper", "faster_whisper.*", "moonshine_voice", "moonshine_voice.*"]
+ignore_missing_imports = true
+
 [tool.pydantic-mypy]
 init_forbid_extra = true
 init_typed = true
@@ -76,6 +107,18 @@ init_typed = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # --disable-socket: a test that opens a network connection fails (DEV-B7).
+# --allow-unix-socket: asyncio and the gateway's control socket use sockets that
+# never leave the machine; the network stays blocked.
+# -m: tests with real speech models run only when asked for (DEV-B9), as in
+# `uv run pytest -m real_models`.
 # --strict-markers: a typo in a marker name is an error, not a silent no-op.
-addopts = ["--disable-socket", "--strict-markers", "-ra"]
+addopts = [
+    "--disable-socket",
+    "--allow-unix-socket",
+    "-m",
+    "not real_models",
+    "--strict-markers",
+    "-ra",
+]
+markers = ["real_models: needs the fetched speech models and the `speech` extra"]
 xfail_strict = true
