@@ -24,10 +24,12 @@ The plan's commands are `make check` and `uv run pytest`. What the phases' own t
 - Phase 2: `tests/test_weather_forecast.py`: 53 passed.
 - Phase 3: `tests/test_weather_tool.py`, `tests/test_agent.py`, `tests/test_tools.py`, `tests/test_trams_tool.py`, `tests/test_agent_evaluation.py` and `tests/test_golden_cases.py`: 186 passed; ruff check, ruff format check and mypy clean.
 - Phase 4: `tests/test_readme.py`: the new tests failed first, then 4 passed.
+- After the review of the tests: `tests/test_weather_forecast.py`, `tests/test_weather_tool.py` and `tests/test_settings.py`: 150 passed. With the zone setting ignored in `agent.py` for one run, the three FCST-AC4 cases failed; `agent.py` was then restored.
 
 ## Deviations
 
 - Row 1.1: the refused-value test uses distinctive positions of its own instead of the row's literal ones, so that no digit matches error boilerplate, and it checks `nan` and `inf` only as part of the whole value, because "inf" occurs in pydantic's help text.
+- Row 2.1: FCST-AC4 is asserted on what the weather tool shows, through `default_tools` with `SPEAKER_TIMEZONE=America/New_York`, not on the source's hours with `Europe/Warsaw`. The source gives UTC hours and Warsaw is the default, so the row's form could not fail on an ignored setting.
 - Phase 3: the completed marks were written in two plan edits, not one, because row 3.11 has a Guard cell.
 - Row 3.12: `fixed_weather` cuts its days and its rainy afternoon in `Europe/Warsaw`, the fixed clock's zone, because UTC days spilled the snowy Saturday into Sunday.
 
@@ -36,6 +38,7 @@ No row is left unmarked.
 ## Not changed
 
 - `src/homespeaker/redaction.py` has a docstring that says "key", although it also masks the home's position. No row names the file, so it was left as it is.
+- In a zone that is half an hour off UTC, such as `Asia/Kolkata`, the hours start at :30, so "today" and "tonight" can run 30 minutes past midnight or 06:00. The code follows the plan's rule (an hour belongs to the window in which it starts). No spec scenario covers such a zone; whether it should be handled is open.
 
 ## Specs outside the plan
 

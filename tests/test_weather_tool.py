@@ -357,10 +357,16 @@ def turn(tools: ToolRegistry, **arguments: str) -> tuple[TurnResult, dict[str, A
     return result, json.loads(sent["content"]), claude
 
 
-def body_of_today() -> bytes:
-    """A forecast for the fake web that begins with the running day."""
+def body_of_today(temperature: float | None = None) -> bytes:
+    """A forecast for the fake web that begins with the running day.
+
+    `temperature`, when given, is that of every hour, to tell two places apart.
+    """
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    return encode(forecast_body(today - timedelta(days=1), hours=264))
+    body = forecast_body(today - timedelta(days=1), hours=264)
+    if temperature is not None:
+        body["hourly"]["temperature_2m"] = [temperature] * 264
+    return encode(body)
 
 
 def test_the_home_and_a_named_place_are_answered(  # WTOOL-AC2, WTOOL-AC6, AC 3, AC 4
@@ -368,9 +374,9 @@ def test_the_home_and_a_named_place_are_answered(  # WTOOL-AC2, WTOOL-AC6, AC 3,
 ) -> None:
     monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.52,13.41")
     web = FakeWeb(monkeypatch)
-    web.answers[forecast_url()] = body_of_today()
+    web.answers[forecast_url()] = body_of_today(temperature=1.0)
     web.answers[search_url("Gdansk")] = search_body(found("Gdansk"))
-    web.answers[forecast_url("54.4", "18.6")] = body_of_today()
+    web.answers[forecast_url("54.4", "18.6")] = body_of_today(temperature=9.0)
     web.answers[search_url("Atlantis")] = encode({})
     tools = agent.default_tools(Settings())
 
@@ -378,8 +384,9 @@ def test_the_home_and_a_named_place_are_answered(  # WTOOL-AC2, WTOOL-AC6, AC 3,
     _, named, _ = turn(tools, when="tomorrow", place="Gdansk")
     _, unknown, _ = turn(tools, when="now", place="Atlantis")
 
-    assert home["blocks"]
+    assert {(block["lowest"], block["highest"]) for block in home["blocks"]} == {(1, 1)}
     assert "place" not in home
+    assert {(block["lowest"], block["highest"]) for block in named["blocks"]} == {(9, 9)}
     assert named["place"]["name"] == "Gdansk"
     assert unknown == NO_PLACE
 

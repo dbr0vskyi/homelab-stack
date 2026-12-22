@@ -13,15 +13,15 @@ import sys
 import time
 import traceback
 import urllib.error
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from email.message import Message
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
-from zoneinfo import ZoneInfo
 
 import pytest
 
+from homespeaker import agent
 from homespeaker.settings import Settings
 from homespeaker.weather.forecast import (
     Current,
@@ -109,45 +109,72 @@ def source(kept: KeptAnswers | None = None) -> WeatherSource:
     return open_meteo_weather(Settings(), kept=kept)
 
 
+def asked_at(moment: datetime, when: str, place: str | None = None) -> dict[str, Any]:
+    """What the agent's weather tool shows at a moment, in the set time zone."""
+    tools = agent.default_tools(Settings(), now=lambda: moment)
+    text, failed = tools.run("weather", {"when": when, "place": place})
+    assert not failed, text
+    result: dict[str, Any] = json.loads(text)
+    return result
+
+
 @pytest.mark.parametrize(
-    ("first", "noon_local", "changing_date", "hours_of_that_date"),
+    ("first", "noon_today", "noon_tomorrow", "midnight", "hours_of_that_date"),
     [
-        # FCST-AC4: the clocks go back on 25 October 2026.
-        (datetime(2026, 10, 23, tzinfo=UTC), [14, 13], date(2026, 10, 25), 25),
-        # They go forward on 29 March 2026.
-        (datetime(2026, 3, 27, tzinfo=UTC), [13, 14], date(2026, 3, 29), 23),
+        # FCST-AC4: in New York the clocks go back on 1 November 2026...
+        (datetime(2026, 10, 31, tzinfo=UTC), "08:00 to 09:00", "07:00 to 08:00", 28, 25),
+        # ...and forward on 8 March 2026.
+        (datetime(2026, 3, 7, tzinfo=UTC), "07:00 to 08:00", "08:00 to 09:00", 29, 23),
     ],
+    ids=["back", "forward"],
 )
 def test_hours_are_those_of_the_set_zone_across_a_clock_change(  # FCST-AC4, AC 2
     web: FakeWeb,
     monkeypatch: pytest.MonkeyPatch,
     first: datetime,
-    noon_local: list[int],
-    changing_date: date,
+    noon_today: str,
+    noon_tomorrow: str,
+    midnight: int,
     hours_of_that_date: int,
 ) -> None:
-    monkeypatch.setenv("SPEAKER_TIMEZONE", "Europe/Warsaw")
-    web.answers[forecast_url()] = encode(forecast_body(first))
-    zone = ZoneInfo("Europe/Warsaw")
+    # Not the default zone, so that an ignored setting shows.
+    monkeypatch.setenv("SPEAKER_TIMEZONE", "America/New_York")
+    body = forecast_body(first)
+    hourly = body["hourly"]
+    # Rain at 12:00 UTC of both days. Its chance is stamped with the hour's end.
+    for noon in (12, 36):
+        hourly["precipitation_probability"][noon + 1] = 90
+    # The first and last hour of the date of the change, and the hours around it.
+    # `midnight` is the hour of the body at which that date begins.
+    last = midnight + hours_of_that_date - 1
+    hourly["temperature_2m"][midnight - 1] = -30.0
+    hourly["temperature_2m"][midnight] = -5.0
+    hourly["temperature_2m"][last] = 25.0
+    hourly["temperature_2m"][last + 1] = 30.0
+    web.answers[forecast_url()] = encode(body)
+    morning = first + timedelta(hours=10)
 
-    hours = source()(None).hours
-
-    assert [hour.start for hour in hours] == [first + timedelta(hours=i) for i in range(215)]
-    noons = [first + timedelta(hours=12), first + timedelta(days=4, hours=12)]
-    local = {hour.start: hour.start.astimezone(zone) for hour in hours}
-    assert [local[noon].hour for noon in noons] == noon_local
-    assert sum(at.date() == changing_date for at in local.values()) == hours_of_that_date
+    assert asked_at(morning, "today")["rain_likely"] == [noon_today]
+    assert asked_at(morning, "tomorrow")["rain_likely"] == [noon_tomorrow]
+    changing_date = asked_at(morning, "week")["days"][0]
+    assert changing_date["day"] == "Sunday"
+    assert (changing_date["lowest"], changing_date["highest"]) == (-5, 25)
 
 
-def test_a_place_in_another_zone_has_the_same_utc_hours(web: FakeWeb) -> None:  # FCST-AC4
-    web.answers[search_url("Toronto")] = search_body(
-        found("Toronto", 43.70, -79.42) | {"timezone": "America/Toronto"}
+def test_a_place_in_another_zone_is_shown_in_the_set_zone(  # FCST-AC4, AC 2
+    web: FakeWeb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_TIMEZONE", "America/New_York")
+    web.answers[search_url("Tokyo")] = search_body(
+        found("Tokyo", 35.69, 139.69) | {"timezone": "Asia/Tokyo"}
     )
-    web.answers[forecast_url("43.7", "-79.4")] = encode(forecast_body())
+    body = forecast_body()
+    body["hourly"]["precipitation_probability"][37] = 90  # 12:00 to 13:00 UTC on 10 March
+    web.answers[forecast_url("35.7", "139.7")] = encode(body)
 
-    weather = source()("Toronto")
+    result = asked_at(FIRST_HOUR + timedelta(hours=34), "today", place="Tokyo")
 
-    assert weather.hours[0].start == FIRST_HOUR
+    assert result["rain_likely"] == ["08:00 to 09:00"]
 
 
 def test_rain_counts_for_the_hour_that_ends_at_its_time(web: FakeWeb) -> None:  # FCST-AC5, AC 2
