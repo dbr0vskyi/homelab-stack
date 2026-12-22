@@ -12,8 +12,10 @@ import urllib.request
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 import pytest
+from google.transit import gtfs_realtime_pb2
 
 WEEKDAY_COLUMNS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
@@ -62,6 +64,70 @@ def timetable_zip(
             # With a byte order mark, as some GTFS publishers write it.
             archive.writestr(name, text.getvalue().encode("utf-8-sig"))
     return buffer.getvalue()
+
+
+@dataclass(frozen=True)
+class LiveStop:
+    """One stop update of a live trip. Times are aware datetimes, delays are seconds."""
+
+    stop_id: str = ""
+    sequence: int | None = None
+    relationship: str | None = None  # "SKIPPED" or "NO_DATA"
+    arrival: datetime | None = None
+    arrival_delay: int | None = None
+    departure: datetime | None = None
+    departure_delay: int | None = None
+
+
+@dataclass(frozen=True)
+class LiveTrip:
+    """One trip update of the live feed."""
+
+    trip_id: str
+    stops: Sequence[LiveStop] = ()
+    start_date: str | None = None
+    relationship: str | None = None  # "CANCELED" or "DELETED"
+
+
+def live_feed(trips: Sequence[LiveTrip] = (), *, timestamp: datetime | None) -> bytes:
+    """A GTFS-Realtime feed. A `timestamp` of `None` leaves the header's out."""
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.header.gtfs_realtime_version = "2.0"
+    if timestamp is not None:
+        feed.header.timestamp = int(timestamp.timestamp())
+    for number, trip in enumerate(trips):
+        entity = feed.entity.add()
+        entity.id = str(number)
+        update = entity.trip_update
+        update.trip.trip_id = trip.trip_id
+        if trip.start_date is not None:
+            update.trip.start_date = trip.start_date
+        if trip.relationship is not None:
+            update.trip.schedule_relationship = getattr(
+                gtfs_realtime_pb2.TripDescriptor, trip.relationship
+            )
+        for stop in trip.stops:
+            _add_stop(update.stop_time_update.add(), stop)
+    return bytes(feed.SerializeToString())
+
+
+def _add_stop(message: gtfs_realtime_pb2.TripUpdate.StopTimeUpdate, stop: LiveStop) -> None:
+    if stop.stop_id:
+        message.stop_id = stop.stop_id
+    if stop.sequence is not None:
+        message.stop_sequence = stop.sequence
+    if stop.relationship is not None:
+        message.schedule_relationship = getattr(
+            gtfs_realtime_pb2.TripUpdate.StopTimeUpdate, stop.relationship
+        )
+    if stop.arrival is not None:
+        message.arrival.time = int(stop.arrival.timestamp())
+    if stop.arrival_delay is not None:
+        message.arrival.delay = stop.arrival_delay
+    if stop.departure is not None:
+        message.departure.time = int(stop.departure.timestamp())
+    if stop.departure_delay is not None:
+        message.departure.delay = stop.departure_delay
 
 
 @dataclass(frozen=True)
