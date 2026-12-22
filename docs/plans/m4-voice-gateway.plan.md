@@ -86,39 +86,154 @@ specs: [docs/specs/voice-turn.spec.md, docs/specs/voice-gateway.spec.md, docs/sp
 Goal: the new libraries install on Python 3.14 (R7, R18), the three settings exist (R1), the log level picks the lines of the program and its libraries without ever printing audio (R2, R16), and tests may open Unix sockets while the network stays blocked (R18). The existing blank-question test is tagged `AGT-AC37` (R3).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 1.1 | test | R18 | `tests/test_dev_checks.py` | DEV-AC8, DEV-AC9 | Assert from `pyproject.toml` that the marker `real_models` is registered, that `addopts` holds `-m "not real_models"` and `--allow-unix-socket` beside `--disable-socket`, and that neither the main dependencies nor the `dev` group holds a speech engine or a sound-device package | | |
+| 1.2 | test | R7 | `tests/test_piper.py` | TURN-AC26 | New file. `piper-tts` is listed in the `speech` extra of `pyproject.toml`, and walking `uv.lock` from `homespeaker`'s main and `dev` dependencies, without extras, reaches no Piper package | | |
+| 1.3 | test | R7 | `tests/test_piper.py` | TURN-AC27 | No tracked file (`git ls-files`) lies in a `piper` or `piper_tts` source folder, and no tracked Python file declares Piper's voice class or carries Piper's GPL header | | The repository holds no Piper code |
+| 1.4 | chore | R7, R18 | `pyproject.toml` | | Main dependencies gain `pipecat-ai[silero]`, `aioesphomeapi==46.34.0` and `loguru`; new optional extra `speech` with `piper-tts`, `faster-whisper` and `moonshine-voice` (marker: arm64 macOS and arm64 Linux); a mypy override for each engine that ships no types; pytest `addopts` gains `--allow-unix-socket` and `-m "not real_models"`; register the marker `real_models`. If the libraries do not install on Python 3.14, end blocked | | |
+| 1.5 | chore | R7, R18 | `uv.lock` | | Lock the new dependencies with `uv lock` | | |
+| 1.6 | chore | R2 | `tests/conftest.py` | | Add an autouse fixture that restores the root logger's level and handlers and the log record factory after each test | | |
+| 1.7 | test | R2, R16 | `tests/test_logs.py` | CFG-AC8, AC 12 | New file. At each `SPEAKER_LOG_LEVEL` a program line and a library line (`logging`, and `loguru` after `forward_loguru()`) at that level or higher reach standard error and a lower one does not; configuring twice writes a line once and keeps other handlers; a `VoiceAssistantAudio` argument and a `bytes` argument over 32 bytes are written as their size; a set key is masked inside `redacted_logs` | | |
+| 1.8 | test | R1 | `tests/test_settings.py` | CFG-AC2, CFG-AC5, CFG-AC6, CFG-AC7, AC 9 | The three settings default to not set, not set and `en`; `config` shows them, the device key as `**********` and never its value; `SPEAKER_LANGUAGE=pl` makes `config` exit 2 naming the variable | | |
+| 1.9 | test | R2 | `tests/test_cli.py` | AGT-AC1 | The `api_key` fixture sets `SPEAKER_LOG_LEVEL=WARNING`, so the HTTP client's request lines stay off standard error | | `ask` writes exactly its answer or its one error line |
+| 1.10 | test | R3 | `tests/test_cli.py` | AGT-AC37 | Tag `test_ask_refuses_an_empty_question` with `AGT-AC37` | | `ask` exits 2 for an empty or blank question and calls no model |
+| 1.11 | test | R2 | `tests/test_tracing.py` | AGT-AC24 | The `langfuse_keys` fixture sets `SPEAKER_LOG_LEVEL=WARNING` | | `ask` writes only its answer while it traces |
+| 1.12 | test | R2 | `tests/test_agent.py` | AGT-AC3 | `test_failed_model_call_raises_one_line_cause` sets `SPEAKER_LOG_LEVEL=WARNING`, as it compares all of standard error | | A failed model call prints one line that names the cause |
+| 1.13 | code | R1 | `src/homespeaker/settings.py` | | Add `Language(StrEnum)` with the one value `en` and the fields `speaker_host: str \| None` (`SPEAKER_HOST`), `speaker_api_key: SecretStr \| None` (`SPEAKER_API_KEY`) and `language: Language` (`SPEAKER_LANGUAGE`, default `en`) | | |
+| 1.14 | code | R2, R16 | `src/homespeaker/logs.py` | | New module. `configure_logging(level)` sets the root level, replaces its own stderr handler only and wraps the record factory once so that a `VoiceAssistantAudio` argument or `bytes` over 32 bytes shows as its size. `forward_loguru()` removes loguru's default sink and adds one (`level=0`, `diagnose=False`, `backtrace=False`) that passes each line to the stdlib logger at the same level number. First read every debug line of `aioesphomeapi`'s `connection.py` and `_frame_helper/` for other carriers of message content and cover each | | |
+| 1.15 | code | R2 | `src/homespeaker/cli.py` | | `_load_settings` calls `configure_logging(settings.log_level)` once the settings are valid | | |
+
 ### Phase 2: Measure the speech models and choose
 
 Goal: the place-name list exists, the three speech-to-text candidates, the voice and the detector are timed on the run's Mac, idle and under CPU load, the speech-to-text model is chosen by the record's rule, the losing engine leaves the dependencies and the three records hold the numbers (R17). This phase ends before any speech-to-text code is written.
 Weight: heavy (long-running)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R17 | `tests/test_place_names.py` | AC 13 | New file. The repository's `src/homespeaker/place_names.txt` holds, one per line beside `#` comments and blank lines, at least Salwator, Rondo Mogilskie and Bronowice | |
+| 2.2 | code | R17 | `src/homespeaker/place_names.txt` | | New list: Salwator, Rondo Mogilskie, Bronowice, with a `#` comment that says what it is for | |
+| 2.3 | docs | R17 | `docs/adr/speech-to-text-model-chosen-by-measurement.adr.md` | | Measure first, with a temporary script in a `mktemp -d` folder that is not committed: macOS `say` with two or more English voices speaks "When is the next tram from <name>?" for each listed name as 16 kHz mono WAV; check that the released `moonshine-voice` reads `MOONSHINE_ORT_SINGLE_THREAD` (else take `base.en`); run Moonshine Tiny Streaming and Small Streaming (one thread) and faster-whisper `base.en` (1, 2, 4 threads) with the names as hints, idle and with one busy process per core; compare names with `homespeaker.trams.stops.fold`; take the smallest on disk that writes every name, else the one that writes most, at the thread count with the lowest time under load. Then write into the record the Mac (model, chip, macOS version, no host name), every time, the chosen model and threads and the peak memory of the chosen set, say that the Pi is still to be measured, and update `Current state`. If the models cannot be downloaded, end blocked | |
+| 2.4 | docs | R7, R17 | `docs/adr/piper-voice-en-us-ryan-low.adr.md` | | Time first audio and all of a two-sentence answer with `en_US-ryan-low`, idle and loaded; write the times and the Mac into the record, say that the Pi is still to be measured, and update `Current state` | |
+| 2.5 | docs | R5 | `docs/adr/silero-vad-detects-the-end-of-speech.adr.md` | | Time the detector per chunk, idle and loaded; write the times, the Mac and the end pause of 1.0 second into the record, say that the Pi is still to be measured, and update `Current state` | |
+| 2.6 | chore | R17 | `pyproject.toml` | | Remove the losing speech-to-text engine from the `speech` extra, with its mypy override and marker | |
+| 2.7 | chore | R17 | `uv.lock` | | Lock again after the losing engine is removed | |
 
 ### Phase 3: Speech stages
 
 Goal: models are fetched once into the data folder (R12), and there are tested modules for hinted speech-to-text (R17), speech from a Piper process sentence by sentence (R7), the end of a recording (R5), 16 kHz audio and the reading of a WAV file (R8, R14).
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | chore | R5, R7, R17, R18 | `tests/fake_speech.py` | | New fakes that need no model or sound device: a speech detector that reads "speech" from the samples, a transcriber that records audio, hints and language and returns a scripted text, a synthesizer that yields scripted 16 kHz audio per sentence with a set delay or failure, and a small fake Piper command-line script written into `tmp_path` | |
+| 3.2 | test | R8, R14 | `tests/test_audio.py` | TURN-AC10 | New file. 22.05 kHz audio is resampled to 16 kHz, 16 bit, mono; a 16-bit PCM WAV, mono or stereo at any rate made in `tmp_path`, is read into that form in memory; a missing, non-WAV or non-16-bit file raises one error with a one-line message | |
+| 3.3 | test | R12 | `tests/test_models.py` | GATE-AC19 | New file, downloaders faked. A model that is there under `<data dir>/models/<name and version>/` is used with no network call; a missing one is downloaded under a temporary name and renamed when whole; a partial or failed download is never read as a model; a new version takes a new folder | |
+| 3.4 | test | R5 | `tests/test_detector.py` | TURN-AC2, TURN-AC3, TURN-AC4, AC 4, AC 5 | New file. The recording ends after 1.0 s without speech, also with steady noise; after 15 s of speech from where it began, counted in samples; with no speech within 5 s; the wall-clock guard of 5 s and 20 s ends a recording whose audio stops; at most 1 s before the speech is kept; `reset()` clears the state; the trailing silence is reported | |
+| 3.5 | test | R17, R5, R16 | `tests/test_speech_to_text.py` | TURN-AC16, TURN-AC17, TURN-AC4, TURN-AC18, AC 13 | New file, engine faked. Every name of the list is a hint, and a name added to a list file is one too; a missing file raises, an empty one gives no hints; the language is `en` and the thread count is set; audio is passed from memory and no file is written; a transcript with no letter or digit outside bracketed sound labels counts as no words | |
+| 3.6 | test | R7, R17 | `tests/test_text_to_speech.py` | TURN-AC7, TURN-AC23, TURN-AC17, TURN-AC10, AC 3 | New file, run with `asyncio.run` against the fake command line. One process of its own serves several answers; importing and using the module loads no `piper` module; the English voice is named; the first sentence's audio is yielded before the second is written to the process; line breaks and sentence ends split as designed; a cancelled answer leaves no old audio for the next; a sentence over its time limit or a dead process is replaced at the next use; another sample rate is resampled | |
+| 3.7 | code | R5, R7, R17 | `src/homespeaker/voice/__init__.py` | | New package of the speech stages, with a docstring only and no heavy import | |
+| 3.8 | code | R8, R14 | `src/homespeaker/voice/audio.py` | | New: the 16 kHz, 16 bit, mono constants, resampling and `read_wav` for 16-bit PCM, mono or stereo, any rate, all in memory | |
+| 3.9 | code | R12 | `src/homespeaker/voice/models.py` | | New: folders under `<SPEAKER_DATA_DIR>/models/<name and version>/`; use present files with no network call (faster-whisper local files only); else download under a temporary name and rename when whole (voice files with `urllib` from pinned addresses, the engine's model with its downloader); `python -m homespeaker.voice.models` fetches all | |
+| 3.10 | code | R5 | `src/homespeaker/voice/detector.py` | | New: a `Protocol` for per-chunk speech detection with `reset()`, `SileroVADAnalyzer` behind it (Pipecat's default confidence, start time and volume, `stop_secs=1.0`, imported inside functions) and the recorder with the 5 s, 15 s, guard and 1 s pre-buffer constants and the trailing silence | |
+| 3.11 | code | R17, R5, R16 | `src/homespeaker/voice/speech_to_text.py` | | New: read the place-name list when the transcriber is built; `transcribe(pcm: bytes) -> str` behind a `Protocol`, on the engine chosen in phase 2 with its explicit thread count, the settings' language and all hints, on one worker thread, from memory; return an empty string for no words | |
+| 3.12 | code | R7, R17 | `src/homespeaker/voice/text_to_speech.py` | | New: one long-lived Piper process started as `sys.executable -m <module of its command line>`, never imported; the sentence-end marker is the first of the two ways under Design that the installed command line offers (else end blocked); one sentence per input line; a cancelled turn does not cancel the task that reads a sentence; a 20 s limit per sentence and a dead process kill it for a fresh start at the next use; resample to 16 kHz | |
+
 ### Phase 4: Answering, tracing and voice-check
 
 Goal: a transcript is answered by the agent and the turn is traced with stage times (R4, R6), and `homespeaker voice-check` runs end to end without a device (R14).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R4 | `tests/test_tracing.py` | AGT-AC36, AC 2 | With both keys, two given stage times become two child spans named after their stages, the root spans them, the root's attributes are unchanged and no stage span exists when none is given | |
+| 4.2 | test | R4, R6 | `tests/test_stages.py` | TURN-AC5, TURN-AC6, TURN-AC21 | New file, fake Claude. The agent is asked exactly the transcript with `default_tools`, and its answer is what is spoken; each stage returns its `StageTime`; a failed model call and any other exception give a `FailedTurn` that can be traced, the latter with the error's type as cause | |
+| 4.3 | test | R14, R4, R16 | `tests/test_voice_check.py` | TURN-AC24, TURN-AC25, TURN-AC18, TURN-AC19, TURN-AC21, TURN-AC22, AC 10 | New file, fake speech and Claude. A WAV in `tmp_path` prints `Transcript:`, `Answer:` and three stage times and exits 0 with no device settings and no device made; at `DEBUG` no file or log line holds its audio; with both keys one trace holds the three times and no audio; no words exits 1 with no model call and no trace; a missing key, unreadable or unsupported file exits 2 with one line; a failed model call or speech stage exits 1 with one line that holds no key | |
+| 4.4 | code | R4 | `src/homespeaker/records.py` | | Add the frozen dataclass `StageTime(name: str, started_ns: int, ended_ns: int)` | |
+| 4.5 | code | R4 | `src/homespeaker/tracing.py` | | `send_trace` and `_build_spans` take `stages: Sequence[StageTime] = ()`: one child span per stage, never a root attribute, and the root starts and ends around the stages and the model calls. Existing calls stay valid | |
+| 4.6 | code | R4, R6 | `src/homespeaker/voice/stages.py` | | New: timed functions for transcribe, answer and speak with the stage names `speech-to-text`, `agent` and `text-to-speech`; answer runs `run_turn` with `default_tools` in a thread, in a task that cancelling the turn does not cancel, and turns a `ModelCallError` or any other exception into a `FailedTurn` | |
+| 4.7 | code | R14, R4, R16 | `src/homespeaker/voice/check.py` | | New: read the WAV, transcribe, end with no model call on no words, answer, synthesize without writing audio, print transcript, answer and the three times, then trace once when the agent was asked; a warning names the stage and the error's type only | |
+| 4.8 | code | R14 | `src/homespeaker/cli.py` | | Add `voice-check <file.wav>`: heavy imports inside the handler, `forward_loguru()` before the first import of `pipecat`, require `ANTHROPIC_API_KEY`, run inside `redacted_logs`, and map the outcomes to exit codes 0, 1 and 2 as row 4.3 states | |
 
 ### Phase 5: A spoken turn against the fake device
 
 Goal: a fake device with the library's API drives one Pipecat pipeline per turn, which follows the contract's events, paces the audio, apologises, gives way to a new wake word and keeps audio and transcripts private (R4, R5, R6, R7, R8, R9, R10, R16).
 Weight: heavy (large-context)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 5.1 | chore | R6, R8, R10 | `tests/fake_device.py` | | New fake of `DeviceClient` with the library's own types and errors and contract points 1 to 5: accepts only the right key, can be switched off and dropped, holds 16 KiB of answer audio drained at 32000 bytes per second and records drops, events and order, and offers `wake`, `send_speech`, `barge_in`, a stop request and the `speak` action | |
+| 5.2 | test | R5, R6, R7, R8 | `tests/test_gateway_turn.py` | TURN-AC1, TURN-AC2, TURN-AC3, TURN-AC4, TURN-AC6, TURN-AC7, TURN-AC8, TURN-AC9, TURN-AC10, AC 1, AC 3, AC 4, AC 5 | New file. The speech after a wake word reaches speech-to-text and the answer plays on the device with the contract's events in order; silence ends the question; 20 s of speech is answered from 15 s; no speech and no words end with `STT_VAD_END`, `RUN_END` and no model call; the stop to listening comes before audio; sentence one arrives before sentence two is made; audio is 16 kHz both ways | |
+| 5.3 | test | R8 | `tests/test_gateway_pacing.py` | TURN-AC11 | New file. 10 s of audio reaches the 16 KiB device with no drop and never more than 8192 unplayed bytes counted by the sender, in chunks of 1024 bytes, with a controlled clock | |
+| 5.4 | test | R9 | `tests/test_gateway_failures.py` | TURN-AC12, TURN-AC13, AC 6 | New file, short deadline by a controlled clock or patched constant. A failed model call, speech-to-text or text-to-speech (also after part of an answer), and no answer audio 20 s minus the trailing silence after the recording, each play the apology exactly once; the next question is answered, also while the old agent call still runs | |
+| 5.5 | test | R10 | `tests/test_gateway_ending.py` | TURN-AC9, TURN-AC14, TURN-AC15, AC 7 | New file. A wake word during an answer, while waiting for the agent and while recording ends that turn with the closing events that apply and records the next; a stop request ends it; a new start request sends nothing that ends the newer turn; the signal of the old turn does not end the new one; a late answer is never sent | |
+| 5.6 | test | R16 | `tests/test_gateway_privacy.py` | TURN-AC18, TURN-AC19, TURN-AC20, AC 12 | New file. At `DEBUG` a turn leaves no audio in a file or log line, through `aioesphomeapi`'s and loguru's lines too; the device receives no audio of the question and the trace holds none; at `INFO` and above no line quotes the transcript, also when a stage fails with it in the error message | |
+| 5.7 | test | R4 | `tests/test_gateway_tracing.py` | TURN-AC21, TURN-AC22, AC 2 | New file. With both keys an answered, a failed, a timed-out and an interrupted turn each send one trace with the transcript, the outcome and the times of the stages that ran; a turn with no speech or no words sends nothing; the next turn does not wait for sending | |
+| 5.8 | code | R6, R8 | `src/homespeaker/gateway/__init__.py` | | New package of the gateway, with a docstring only and no heavy import | |
+| 5.9 | code | R6, R8 | `src/homespeaker/gateway/device.py` | | New: the `DeviceClient` `Protocol` of the `APIClient` methods used, and `make_device(settings)` returning `APIClient(host, 6053, None, noise_psk=key)`; check each signature in the installed 46.34.0 | |
+| 5.10 | code | R8 | `src/homespeaker/gateway/pacing.py` | | New: send 1024-byte chunks, keep the time until which sent audio plays and send only while the unplayed bytes stay within 8192 | |
+| 5.11 | code | R5, R6, R7, R8, R9, R16, R4 | `src/homespeaker/gateway/turn.py` | | New: one `Pipeline` and `PipelineTask` per turn with no idle timeout (recorder, transcription, agent, speech, device output), a bounded input buffer, processors that catch their own errors, the events in the order under Design, the deadline and the one apology, words logged at `DEBUG` only, warnings naming stage and error type, and one trace in a background task when the agent was asked | |
+| 5.12 | code | R9, R10, R6 | `src/homespeaker/gateway/service.py` | | New: hold one current turn and the once-synthesized apology in memory; start a turn on a start request (answer port 0); a `barge_in` `wake_word` event or stop request ends the turn with its closing events, a new start or lost connection ends it sending nothing, always the turn current when the signal arrived. Check in `client.py` what `handle_stop`'s `abort` means: a stop request ends the turn, an end of audio ends only the recording | |
+
 ### Phase 6: Connection, say and the gateway command
 
 Goal: `homespeaker gateway` loads its models once, connects and reconnects, answers its Unix socket for `say` and the health check, and `homespeaker say` works with and without a running gateway (R11, R12, R13, R15).
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 6.1 | test | R11 | `tests/test_gateway_connection.py` | GATE-AC2, GATE-AC4, GATE-AC5, GATE-AC6, GATE-AC7, GATE-AC8, AC 8 | New file, fake device and controlled waits. One connection with the key; waits of 1, 2, 4, 8, 16, 20 s with a 10 s try limit; one line per loss or failed first try however many tries; one "key rejected" line, alone when the first try is rejected, one more after a logged loss, holding no key, with tries 30 s apart, also for a malformed key; one `INFO` line on restore; a missing `barge_in` or `speak` is a warning; a turn under way at a drop is not resumed | |
+| 6.2 | test | R11, R12 | `tests/test_gateway_command.py` | GATE-AC1, GATE-AC3, GATE-AC9, AC 9 | New file. Each missing one of the three settings exits 2, is named and no device is made; a running gateway opens no TCP listener; each model is loaded once over several turns and before connecting; a model that fails to load is logged once and exits 1; `SIGTERM` disconnects and removes the socket; a stale socket file is removed and a second gateway exits | |
+| 6.3 | test | R15, R12 | `tests/test_gateway_health.py` | GATE-AC18 | New file, short socket path under `/tmp`. `health` exits 0 with loaded models and no device; non-zero while models load, when nothing listens and when the gateway does not answer within its limit; the socket's mode is 600 | |
+| 6.4 | test | R13 | `tests/test_say.py` | GATE-AC10, GATE-AC11, GATE-AC12, GATE-AC13, AC 10 | New file. With a gateway `say` uses the socket and opens no connection; without one it connects itself and the device speaks; no model is called; during a turn it is refused and the answer plays on; an unasked `say` turn ends with no transcription or model call; blank text and missing settings exit 2; busy, unreachable, rejected key, no `speak`, no turn in 5 s and loading models exit 1 with one line | |
+| 6.5 | code | R11 | `src/homespeaker/gateway/connection.py` | | New: the connect and reconnect loop, delays, the two log flags, finding `barge_in` and `speak`, subscribing to states and the voice assistant, and telling the service of a loss | |
+| 6.6 | code | R13, R15 | `src/homespeaker/gateway/control.py` | | New: Unix socket `~/.local/share/homespeaker/run/gateway.sock`, mode 600, one JSON line in and one out, for `say` and `health`; remove a socket nobody answers, refuse to start if one answers; the path can be set by a caller for tests | |
+| 6.7 | code | R15, R12 | `src/homespeaker/gateway/health.py` | | New: `python -m homespeaker.gateway.health` asks the socket with a 5 s limit and exits 0 only on the answer `ready` | |
+| 6.8 | code | R13 | `src/homespeaker/gateway/service.py` | | Serve `say`: refuse while a turn is under way, else call `speak`, serve the turn with phrase `say` (ignore its audio, `STT_VAD_END` at once, speak the text), drop the request after 5 s with no turn or when a wake word comes first; end an unasked `say` turn unanswered | |
+| 6.9 | code | R11, R12 | `src/homespeaker/gateway/service.py` | | The run function: open the control socket, load the models in a thread, synthesize the apology, then connect; a model that cannot be fetched or loaded is logged once and gives exit 1; `SIGTERM` and `SIGINT` disconnect and remove the socket | |
+| 6.10 | code | R13 | `src/homespeaker/gateway/say.py` | | New: give the text to a running gateway; only when nothing listens, connect to the device, take the voice assistant and serve the own `say` turn with Piper alone; one line per failure | |
+| 6.11 | code | R11, R13 | `src/homespeaker/cli.py` | | Add the commands `gateway` and `say "<text>"`: check the settings they need and name each missing one (exit 2), refuse blank text, heavy imports inside the handlers, `forward_loguru()` before the first `pipecat` import, run inside `redacted_logs` | |
 
 ### Phase 7: Container and documents
 
 Goal: the `gateway` Compose service is built and listed (R15), the real-model test exists and is off by default (R18), and the Piper record, `README.md` and the setup guide say what the system now does (R7, R15).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 7.1 | test | R15 | `tests/test_stack.py` | SYS-AC1 | The set of services gains `gateway`, and only `postgres` has no profile | |
+| 7.2 | test | R15, R12 | `tests/test_gateway_compose.py` | GATE-AC14, GATE-AC15, GATE-AC16, GATE-AC17, GATE-AC18, GATE-AC19, AC 11 | New file, reads the files. `gateway` has a profile no other service has, a memory limit, no `ports`, a health check running `homespeaker.gateway.health`, an external named volume at `/data` with `SPEAKER_DATA_DIR=/data`, settings listed one by one and no `env_file`; the Dockerfile's last `USER` is not root; `.dockerignore` lets no `.env` into the build | |
+| 7.3 | chore | R18, R17 | `tests/test_real_models.py` | | New test marked `real_models`, with no criterion id: speak each listed place name with Piper and transcribe it with the chosen model. Run it once with `uv run pytest -m real_models` and report it | |
+| 7.4 | code | R15 | `config/gateway/Dockerfile` | | New: `python:3.14-slim` with uv, `uv sync --locked --no-dev --extra speech`, a user of uid 1000 that owns `/data` and the socket folder, `USER` set, and the system libraries the engine needs to import | |
+| 7.5 | code | R15 | `.dockerignore` | | New: exclude everything but `pyproject.toml`, `uv.lock`, `src/` and the three files the thermal exporter's Dockerfile copies | |
+| 7.6 | code | R15, R12 | `docker-compose.yml` | | Add `gateway`: built from `config/gateway/Dockerfile`, profile `gateway`, `network_mode: host`, memory limit `1G` (twice the measured peak if that is over 512 MB), `cpu_shares: 2048`, `restart: unless-stopped`, the settings listed one by one, `SPEAKER_DATA_DIR=/data`, the external volume `homelab_gateway_data` at `/data`, a bind of the host's socket folder and a health check (30 s, 10 s timeout, 3 retries, 15 min start period). Try `docker compose --profile gateway build` and report it | |
+| 7.7 | code | R15 | `scripts/lib/services.sh` | | With `ENABLE_GATEWAY=true`, create the volume `homelab_gateway_data` and the socket folder and start `gateway` | |
+| 7.8 | code | R15, R1 | `.env.example` | | Add `ENABLE_GATEWAY=false` and `SPEAKER_HOST=`, `SPEAKER_API_KEY=`, `SPEAKER_LANGUAGE=en` with a comment on each, saying the key is the firmware's `api_encryption_key` | |
+| 7.9 | docs | R7 | `docs/adr/piper-runs-as-a-program-of-its-own.adr.md` | | New decision record: Piper (GPL-3.0) runs as a separate program from the optional `speech` extra with no Piper code here, weighed against importing it as a library; it says what the built image holds; the memory bounds are stated in the gateway's own record | |
+| 7.10 | docs | R15, R14, R13 | `README.md` | | Say that the project has the voice gateway, `say` and `voice-check`, list `gateway` with its profile in the service table, and say that `uv sync` installs the main dependencies and `uv sync --extra speech` the speech ones | |
+| 7.11 | docs | R15, R14, R13 | `docs/setup-guide.md` | | Correct what `uv sync` installs; add the gateway's settings, enabling its profile, `say`, `voice-check`, the first start's model download, the declared memory limit that the Pi's kernel does not enforce beside the program's own bounds, and that times on the Pi are still to be measured | |
+
 ## 3. Verification
 
 - `make check`
+
+`make check` runs the linter, the format check, the type check, the shell syntax check and every test but those marked `real_models`. `tests/test_real_models.py` is not run here because it needs the fetched models and the `speech` extra, which the checks do not install; row 7.3 has it run once by hand.
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_gateway_turn.py` | `make check` |
+| AC 2 | `tests/test_gateway_tracing.py` | `make check` |
+| AC 3 | `tests/test_gateway_turn.py` | `make check` |
+| AC 4 | `tests/test_gateway_turn.py` | `make check` |
+| AC 5 | `tests/test_gateway_turn.py` | `make check` |
+| AC 6 | `tests/test_gateway_failures.py` | `make check` |
+| AC 7 | `tests/test_gateway_ending.py` | `make check` |
+| AC 8 | `tests/test_gateway_connection.py` | `make check` |
+| AC 9 | `tests/test_gateway_command.py` | `make check` |
+| AC 10 | `tests/test_say.py` | `make check` |
+| AC 11 | `tests/test_gateway_compose.py` | `make check` |
+| AC 12 | `tests/test_gateway_privacy.py` | `make check` |
+| AC 13 | `tests/test_speech_to_text.py` | `make check` |
 
 ## 4. Docs to update
 
