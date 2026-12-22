@@ -71,13 +71,21 @@ class Gate:
         self.asked: list[Body] = []
         self.hold: Callable[[Body], bool] = lambda body: False
         self._open = asyncio.Event()
+        # A held request that is cancelled says so, and takes this long to stop.
+        self.cancelled = asyncio.Event()
+        self.seconds_to_stop = 0.0
         answer = httpx2.AsyncHTTPTransport.handle_async_request
 
         async def held(transport: object, request: httpx2.Request) -> httpx2.Response:
             body = json.loads(request.content)
             self.asked.append(body)
             if self.hold(body):
-                await self._open.wait()
+                try:
+                    await self._open.wait()
+                except asyncio.CancelledError:
+                    self.cancelled.set()
+                    await asyncio.sleep(self.seconds_to_stop)
+                    raise
             return await answer(transport, request)  # type: ignore[arg-type]
 
         monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", held)
@@ -488,6 +496,28 @@ def test_without_an_owner_a_slow_voice_question_ends_in_time(
     assert left() == []
 
 
+def test_a_stop_while_a_voice_question_is_given_up_does_not_record_it_twice(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    claude.script = lambda body: reply(use("current_date_and_time"))
+
+    async def scenario() -> Reply:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            gate.hold = lambda body: bool(tool_results(body))
+            gate.seconds_to_stop = 0.2
+            asking = asyncio.create_task(running.handle(asked("slow", voice=True, wait=0.5)))
+            async with asyncio.timeout(10):
+                await gate.cancelled.wait()  # the wait is over, the run is still stopping
+            await running.close(grace=0)
+            return await asking
+
+    result = asyncio.run(scenario())
+
+    assert len(result.model_calls) == 1  # the caller records these
+    assert journal() == []
+
+
 # BASK-AC5, BRAIN-AC12, AC 6
 def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
     claude: FakeClaude, gate: Gate
@@ -521,7 +551,7 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
     assert "tool_use" not in later
 
 
-# BASK-AC6, BRAIN-AC12, AC 4
+# BASK-AC6, AC 4
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
 def test_a_stop_says_where_the_result_was_due_that_the_work_was_not_finished(
     claude: FakeClaude,
@@ -613,14 +643,14 @@ def refused() -> httpx2.Response:
 )
 # BASK-AC7, BRAIN-AC10, BRAIN-AC12, AC 9
 def test_a_failed_run_is_a_reply_without_the_error_or_the_models_words(
-    claude: FakeClaude, tmp_path: Path, answer: Body | httpx2.Response
+    claude: FakeClaude, answer: Body | httpx2.Response
 ) -> None:
     async def scenario() -> Reply:
-        async with service(tmp_path) as running:
+        async with service_on_socket():
             claude.script = lambda body: answer
-            result = await running.handle(asked("failing message"))
+            result = await ask(Incoming("failing message", "chat-1", Source.TELEGRAM))
             claude.script = lambda body: reply("Fine.")
-            await running.handle(asked("next"))
+            await ask(Incoming("next", "chat-1", Source.TELEGRAM))
             return result
 
     result = asyncio.run(scenario())

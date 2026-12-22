@@ -79,7 +79,6 @@ def test_each_billed_number_is_counted_once_at_its_own_price(
     assert entries_cost([entry(made)], TEST_PRICES) == pytest.approx(dollars)
 
 
-# TGB-AC19
 def test_the_calls_and_the_entries_are_added_up() -> None:
     made = call(input_tokens=MILLION)
     assert calls_cost([made, made], TEST_PRICES) == pytest.approx(4.00)

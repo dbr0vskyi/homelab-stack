@@ -6,6 +6,7 @@ They are kept in a small SQLite file, so that a restart loses none.
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass
@@ -36,6 +37,8 @@ class ReminderStore:
 
     def __init__(self, path: Path) -> None:
         self._path = path
+        # Held while a reminder is sent, so that a cancel cannot come in between.
+        self._sending = threading.Lock()
         with closing(self._connect()) as db, db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS reminders ("
@@ -68,6 +71,19 @@ class ReminderStore:
         """Those sent that no conversation's memory holds yet."""
         return self._select("WHERE sent = ?", 1)
 
+    def send_if_due(self, number: int, send: Callable[[], object]) -> bool:
+        """Send a reminder by calling `send`, unless it was cancelled or already sent.
+
+        Say whether it was sent. It is marked only after `send`: a crash in between
+        repeats a reminder but never loses one.
+        """
+        with self._sending:
+            if not self._select("WHERE sent = 0 AND number = ?", number):
+                return False
+            send()
+            self.mark_sent(number)
+        return True
+
     def mark_sent(self, number: int) -> None:
         with closing(self._connect()) as db, db:
             db.execute("UPDATE reminders SET sent = 1 WHERE number = ?", (number,))
@@ -88,7 +104,7 @@ class ReminderStore:
 
     def remove(self, conversation: str, number: int) -> bool:
         """Cancel a reminder of this conversation. Say whether there was one to come."""
-        with closing(self._connect()) as db, db:
+        with self._sending, closing(self._connect()) as db, db:
             cursor = db.execute(
                 "DELETE FROM reminders WHERE number = ? AND conversation = ? AND sent = 0",
                 (number, conversation),
