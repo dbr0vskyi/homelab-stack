@@ -1,0 +1,70 @@
+"""The agent's Unix socket: one line of JSON in, one line back.
+
+It listens on no port. Only the user who runs the agent may open it (mode 600).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+from homespeaker.brain.client import LINE_BYTES
+from homespeaker.brain.messages import Reply, Request, reply_to_line, request_from_line
+
+Handler = Callable[[Request], Awaitable[Reply]]
+
+logger = logging.getLogger(__name__)
+
+
+class AlreadyRunningError(Exception):
+    """Another agent answers on the socket."""
+
+
+async def serve(handler: Handler, path: Path) -> asyncio.Server:
+    """Answer requests on the socket. A handler is cancelled when its client goes away."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        try:
+            _reader, writer = await asyncio.open_unix_connection(path)
+        except ConnectionRefusedError:  # left behind by an agent that was killed
+            path.unlink(missing_ok=True)
+        else:
+            writer.close()
+            raise AlreadyRunningError
+
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            await _answer(handler, reader, writer)
+        except (OSError, ValueError) as error:
+            # The type only: pydantic's message would quote what was said.
+            logger.warning("A request was not answered: %s", type(error).__name__)
+        finally:
+            writer.close()
+
+    server = await asyncio.start_unix_server(answer, path, limit=LINE_BYTES)
+    path.chmod(0o600)
+    return server
+
+
+async def _answer(
+    handler: Handler, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+) -> None:
+    line = await reader.readline()
+    if not line:
+        return
+    work = asyncio.ensure_future(handler(request_from_line(line)))
+    # A client sends nothing after its request, so this ends when the client goes away.
+    gone = asyncio.create_task(reader.read(1))
+    try:
+        await asyncio.wait([work, gone], return_when=asyncio.FIRST_COMPLETED)
+        if work.done():
+            writer.write(reply_to_line(work.result()))
+            await writer.drain()
+    finally:
+        work.cancel()
+        gone.cancel()
+        with contextlib.suppress(asyncio.CancelledError, OSError):
+            await gone
