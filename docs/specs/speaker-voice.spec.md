@@ -63,11 +63,13 @@ WHEN the connection to the gateway is lost during a voice turn THE speaker SHALL
 
 - GIVEN a listening speaker WHEN the connection of the gateway drops THEN the voice turn ends, nothing is played and the ring shows no gateway
 
-### SPK-B8 The speaker puts no time limit on a voice turn
+### SPK-B8 A silent gateway does not hold the speaker
 
-WHEN a voice turn that has had no interruption runs while the gateway stays connected THE speaker SHALL end it only when the gateway ends it, never on a time limit of its own.
+WHEN the gateway stays connected but, for 30 seconds from the start of a voice turn, does not end the recording or, for 30 seconds from the end of the recording, sends no speech THE speaker SHALL end that voice turn with no sound.
 
-- GIVEN a speaker that shows thinking and a gateway that stays connected and sends nothing WHEN 10 minutes pass THEN it still shows thinking
+- GIVEN a listening speaker and a gateway that sends nothing WHEN 30 seconds pass THEN the microphones' sound is no longer sent and the ring shows ready
+- GIVEN a speaker that shows thinking and a gateway that sends nothing WHEN 30 seconds pass THEN the ring shows ready
+- GIVEN an answer that takes a minute to play WHEN it plays THEN it is heard to its end
 
 ### SPK-B9 The wake word silences what is playing
 
@@ -141,7 +143,7 @@ WHEN an unmuted speaker on a Wi-Fi network with a gateway records a voice turn o
 
 ### SPK-B20 Thinking
 
-WHEN an unmuted speaker on a Wi-Fi network with a gateway runs a voice turn whose recording has ended and in which none of the gateway's speech has played yet THE speaker SHALL show thinking.
+WHEN an unmuted speaker on a Wi-Fi network with a gateway runs a voice turn whose recording has ended and in which none of the gateway's speech has played yet, or whose speech the wake word has just stopped, THE speaker SHALL show thinking.
 
 - GIVEN a listening speaker WHEN the gateway ends the recording THEN the ring shows thinking until the answer starts to play
 
@@ -199,7 +201,7 @@ WHEN the speaker restarts THE speaker SHALL play at the volume it had before.
 - SPK-AC5 (SPK-B5): Speech that the gateway sends during a voice turn with no interruption is heard from the speaker to its end
 - SPK-AC6 (SPK-B6): After the gateway ends a voice turn that has no answer the speaker plays nothing and takes the next wake word
 - SPK-AC7 (SPK-B7): Dropping the connection during a voice turn leaves the speaker silent and showing no gateway
-- SPK-AC8 (SPK-B8): With a connected gateway that sends nothing after ending the recording, the speaker still shows thinking after 10 minutes
+- SPK-AC8 (SPK-B8): With a connected gateway that sends nothing, the speaker is ready again 30 seconds after the wake word, or after the end of the recording, and a playing answer is not cut short
 - SPK-AC9 (SPK-B9): "Okay Nabu" said during an answer stops the sound, and does not while the speaker is muted
 - SPK-AC10 (SPK-B10): The gateway receives the event `barge_in` with type `wake_word` when the wake word stops a playback
 - SPK-AC11 (SPK-B11): After an interruption one new voice turn starts, when the gateway ends the old one and otherwise 2 seconds after the wake word
@@ -211,7 +213,7 @@ WHEN the speaker restarts THE speaker SHALL play at the volume it had before.
 - SPK-AC17 (SPK-B17): A speaker on Wi-Fi with no voice subscriber shows no gateway, a connected log reader or not
 - SPK-AC18 (SPK-B18): A muted speaker with a gateway shows muted whenever it plays no speech, in a voice turn or not
 - SPK-AC19 (SPK-B19): From the start of a voice turn of the wake word until its recording ends an unmuted speaker shows listening
-- SPK-AC20 (SPK-B20): From the end of the recording until the answer starts an unmuted speaker shows thinking
+- SPK-AC20 (SPK-B20): From the end of the recording until the answer starts, and between an interruption and the new voice turn, an unmuted speaker shows thinking
 - SPK-AC21 (SPK-B21): An unmuted speaker with a gateway and no voice turn shows ready
 - SPK-AC22 (SPK-B22): Each press of the mute button switches between muted and unmuted
 - SPK-AC23 (SPK-B23): A muted speaker starts no voice turn on "Okay Nabu"
