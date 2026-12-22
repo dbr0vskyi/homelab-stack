@@ -35,6 +35,8 @@ SECRET_KEY = "sk-lf-fake-9876543210"  # gitleaks:allow
 def langfuse_keys(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
     monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    # These tests compare all of what `ask` writes, so no request lines (CFG-B8).
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "WARNING")
 
 
 def send_to(monkeypatch: pytest.MonkeyPatch, exporter: SpanExporter) -> None:

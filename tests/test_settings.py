@@ -22,6 +22,7 @@ from tests.fake_feeds import FakeWeb, live_feed, timetable_zip
 FAKE_KEY = "sk-ant-test-0000000000000000"  # gitleaks:allow (fake value for tests)
 FAKE_PUBLIC_KEY = "pk-lf-test-1111111111111111"  # gitleaks:allow (fake value for tests)
 FAKE_SECRET_KEY = "sk-lf-test-2222222222222222"  # gitleaks:allow (fake value for tests)
+FAKE_DEVICE_KEY = "ZmFrZS1kZXZpY2Uta2V5LWZvci10ZXN0cy0wMDAwMDA="  # gitleaks:allow (fake value)
 
 
 def write_env(directory: Path, text: str) -> None:
@@ -48,7 +49,7 @@ def test_log_level_ignores_case(clean_env: Path, monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.usefixtures("clean_env")
-# CFG-AC2
+# CFG-AC2, AC 9
 def test_defaults() -> None:
     settings = Settings()
     assert settings.anthropic_api_key is None
@@ -59,6 +60,9 @@ def test_defaults() -> None:
     assert settings.timezone == "Europe/Warsaw"
     assert settings.llm_model == "claude-haiku-5-5"
     assert settings.data_dir == Path.home() / ".local" / "share" / "homespeaker"
+    assert settings.speaker_host is None
+    assert settings.speaker_api_key is None
+    assert settings.language == "en"
 
 
 # CFG-AC2
@@ -246,3 +250,31 @@ def test_describe_masks_set_and_marks_missing_secrets(
     assert f"LANGFUSE_SECRET_KEY={NOT_SET}" in lines
     assert "LANGFUSE_HOST=https://cloud.langfuse.com" in lines
     assert len(lines) == len(Settings.model_fields)
+
+
+# CFG-AC5, CFG-AC6, AC 9
+def test_config_shows_the_speaker_settings_and_hides_the_device_key(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("SPEAKER_HOST", "speaker.local")
+    monkeypatch.setenv("SPEAKER_API_KEY", FAKE_DEVICE_KEY)
+
+    assert main(["config"]) == 0
+
+    captured = capsys.readouterr()
+    lines = captured.out.splitlines()
+    assert "SPEAKER_HOST=speaker.local" in lines
+    assert f"SPEAKER_API_KEY={MASK}" in lines
+    assert "SPEAKER_LANGUAGE=en" in lines
+    assert FAKE_DEVICE_KEY not in captured.out + captured.err
+
+
+# CFG-AC7
+def test_a_language_other_than_english_is_named(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("SPEAKER_LANGUAGE", "pl")
+
+    assert main(["config"]) == EXIT_BAD_SETTINGS
+
+    assert "SPEAKER_LANGUAGE" in capsys.readouterr().err

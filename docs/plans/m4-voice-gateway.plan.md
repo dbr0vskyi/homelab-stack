@@ -1,7 +1,7 @@
 ---
 task: m4-voice-gateway
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/voice-turn.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/settings.spec.md, docs/specs/text-agent.spec.md, docs/specs/dev-checks.spec.md, docs/specs/overview.spec.md]
 ---
 
@@ -88,21 +88,21 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 1.1 | test | R18 | `tests/test_dev_checks.py` | DEV-AC8, DEV-AC9 | Assert from `pyproject.toml` that the marker `real_models` is registered, that `addopts` holds `-m "not real_models"` and `--allow-unix-socket` beside `--disable-socket`, and that neither the main dependencies nor the `dev` group holds a speech engine or a sound-device package | | |
-| 1.2 | test | R7 | `tests/test_piper.py` | TURN-AC26 | New file. `piper-tts` is listed in the `speech` extra of `pyproject.toml`, and walking `uv.lock` from `homespeaker`'s main and `dev` dependencies, without extras, reaches no Piper package | | |
-| 1.3 | test | R7 | `tests/test_piper.py` | TURN-AC27 | No tracked file (`git ls-files`) lies in a `piper` or `piper_tts` source folder, and no tracked Python file declares Piper's voice class or carries Piper's GPL header | | The repository holds no Piper code |
-| 1.4 | chore | R7, R18 | `pyproject.toml` | | Main dependencies gain `pipecat-ai[silero]`, `aioesphomeapi==46.34.0` and `loguru`; new optional extra `speech` with `piper-tts`, `faster-whisper` and `moonshine-voice` (marker: arm64 macOS and arm64 Linux); a mypy override for each engine that ships no types; pytest `addopts` gains `--allow-unix-socket` and `-m "not real_models"`; register the marker `real_models`. If the libraries do not install on Python 3.14, end blocked | | |
-| 1.5 | chore | R7, R18 | `uv.lock` | | Lock the new dependencies with `uv lock` | | |
-| 1.6 | chore | R2 | `tests/conftest.py` | | Add an autouse fixture that restores the root logger's level and handlers and the log record factory after each test | | |
-| 1.7 | test | R2, R16 | `tests/test_logs.py` | CFG-AC8, AC 12 | New file. At each `SPEAKER_LOG_LEVEL` a program line and a library line (`logging`, and `loguru` after `forward_loguru()`) at that level or higher reach standard error and a lower one does not; configuring twice writes a line once and keeps other handlers; a `VoiceAssistantAudio` argument and a `bytes` argument over 32 bytes are written as their size; a set key is masked inside `redacted_logs` | | |
-| 1.8 | test | R1 | `tests/test_settings.py` | CFG-AC2, CFG-AC5, CFG-AC6, CFG-AC7, AC 9 | The three settings default to not set, not set and `en`; `config` shows them, the device key as `**********` and never its value; `SPEAKER_LANGUAGE=pl` makes `config` exit 2 naming the variable | | |
-| 1.9 | test | R2 | `tests/test_cli.py` | AGT-AC1 | The `api_key` fixture sets `SPEAKER_LOG_LEVEL=WARNING`, so the HTTP client's request lines stay off standard error | | `ask` writes exactly its answer or its one error line |
-| 1.10 | test | R3 | `tests/test_cli.py` | AGT-AC37 | Tag `test_ask_refuses_an_empty_question` with `AGT-AC37` | | `ask` exits 2 for an empty or blank question and calls no model |
-| 1.11 | test | R2 | `tests/test_tracing.py` | AGT-AC24 | The `langfuse_keys` fixture sets `SPEAKER_LOG_LEVEL=WARNING` | | `ask` writes only its answer while it traces |
-| 1.12 | test | R2 | `tests/test_agent.py` | AGT-AC3 | `test_failed_model_call_raises_one_line_cause` sets `SPEAKER_LOG_LEVEL=WARNING`, as it compares all of standard error | | A failed model call prints one line that names the cause |
-| 1.13 | code | R1 | `src/homespeaker/settings.py` | | Add `Language(StrEnum)` with the one value `en` and the fields `speaker_host: str \| None` (`SPEAKER_HOST`), `speaker_api_key: SecretStr \| None` (`SPEAKER_API_KEY`) and `language: Language` (`SPEAKER_LANGUAGE`, default `en`) | | |
-| 1.14 | code | R2, R16 | `src/homespeaker/logs.py` | | New module. `configure_logging(level)` sets the root level, replaces its own stderr handler only and wraps the record factory once so that a `VoiceAssistantAudio` argument or `bytes` over 32 bytes shows as its size. `forward_loguru()` removes loguru's default sink and adds one (`level=0`, `diagnose=False`, `backtrace=False`) that passes each line to the stdlib logger at the same level number. First read every debug line of `aioesphomeapi`'s `connection.py` and `_frame_helper/` for other carriers of message content and cover each | | |
-| 1.15 | code | R2 | `src/homespeaker/cli.py` | | `_load_settings` calls `configure_logging(settings.log_level)` once the settings are valid | | |
+| 1.1 | test | R18 | `tests/test_dev_checks.py` | DEV-AC8, DEV-AC9 | Assert from `pyproject.toml` that the marker `real_models` is registered, that `addopts` holds `-m "not real_models"` and `--allow-unix-socket` beside `--disable-socket`, and that neither the main dependencies nor the `dev` group holds a speech engine or a sound-device package | ✓ 2026-12-22 | |
+| 1.2 | test | R7 | `tests/test_piper.py` | TURN-AC26 | New file. `piper-tts` is listed in the `speech` extra of `pyproject.toml`, and walking `uv.lock` from `homespeaker`'s main and `dev` dependencies, without extras, reaches no Piper package | ✓ 2026-12-22 | |
+| 1.3 | test | R7 | `tests/test_piper.py` | TURN-AC27 | No tracked file (`git ls-files`) lies in a `piper` or `piper_tts` source folder, and no tracked Python file declares Piper's voice class or carries Piper's GPL header | ✓ 2026-12-22 | The repository holds no Piper code |
+| 1.4 | chore | R7, R18 | `pyproject.toml` | | Main dependencies gain `pipecat-ai[silero]`, `aioesphomeapi==46.34.0` and `loguru`; new optional extra `speech` with `piper-tts`, `faster-whisper` and `moonshine-voice` (marker: arm64 macOS and arm64 Linux); a mypy override for each engine that ships no types; pytest `addopts` gains `--allow-unix-socket` and `-m "not real_models"`; register the marker `real_models`. If the libraries do not install on Python 3.14, end blocked | ✓ 2026-12-22 | |
+| 1.5 | chore | R7, R18 | `uv.lock` | | Lock the new dependencies with `uv lock` | ✓ 2026-12-22 | |
+| 1.6 | chore | R2 | `tests/conftest.py` | | Add an autouse fixture that restores the root logger's level and handlers and the log record factory after each test | ✓ 2026-12-22 | |
+| 1.7 | test | R2, R16 | `tests/test_logs.py` | CFG-AC8, AC 12 | New file. At each `SPEAKER_LOG_LEVEL` a program line and a library line (`logging`, and `loguru` after `forward_loguru()`) at that level or higher reach standard error and a lower one does not; configuring twice writes a line once and keeps other handlers; a `VoiceAssistantAudio` argument and a `bytes` argument over 32 bytes are written as their size; a set key is masked inside `redacted_logs` | ✓ 2026-12-22 | |
+| 1.8 | test | R1 | `tests/test_settings.py` | CFG-AC2, CFG-AC5, CFG-AC6, CFG-AC7, AC 9 | The three settings default to not set, not set and `en`; `config` shows them, the device key as `**********` and never its value; `SPEAKER_LANGUAGE=pl` makes `config` exit 2 naming the variable | ✓ 2026-12-22 | |
+| 1.9 | test | R2 | `tests/test_cli.py` | AGT-AC1 | The `api_key` fixture sets `SPEAKER_LOG_LEVEL=WARNING`, so the HTTP client's request lines stay off standard error | ✓ 2026-12-22 | `ask` writes exactly its answer or its one error line |
+| 1.10 | test | R3 | `tests/test_cli.py` | AGT-AC37 | Tag `test_ask_refuses_an_empty_question` with `AGT-AC37` | ✓ 2026-12-22 | `ask` exits 2 for an empty or blank question and calls no model |
+| 1.11 | test | R2 | `tests/test_tracing.py` | AGT-AC24 | The `langfuse_keys` fixture sets `SPEAKER_LOG_LEVEL=WARNING` | ✓ 2026-12-22 | `ask` writes only its answer while it traces |
+| 1.12 | test | R2 | `tests/test_agent.py` | AGT-AC3 | `test_failed_model_call_raises_one_line_cause` sets `SPEAKER_LOG_LEVEL=WARNING`, as it compares all of standard error | ✓ 2026-12-22 | A failed model call prints one line that names the cause |
+| 1.13 | code | R1 | `src/homespeaker/settings.py` | | Add `Language(StrEnum)` with the one value `en` and the fields `speaker_host: str \| None` (`SPEAKER_HOST`), `speaker_api_key: SecretStr \| None` (`SPEAKER_API_KEY`) and `language: Language` (`SPEAKER_LANGUAGE`, default `en`) | ✓ 2026-12-22 | |
+| 1.14 | code | R2, R16 | `src/homespeaker/logs.py` | | New module. `configure_logging(level)` sets the root level, replaces its own stderr handler only and wraps the record factory once so that a `VoiceAssistantAudio` argument or `bytes` over 32 bytes shows as its size. `forward_loguru()` removes loguru's default sink and adds one (`level=0`, `diagnose=False`, `backtrace=False`) that passes each line to the stdlib logger at the same level number. First read every debug line of `aioesphomeapi`'s `connection.py` and `_frame_helper/` for other carriers of message content and cover each | ✓ 2026-12-22 | |
+| 1.15 | code | R2 | `src/homespeaker/cli.py` | | `_load_settings` calls `configure_logging(settings.log_level)` once the settings are valid | ✓ 2026-12-22 | |
 
 ### Phase 2: Measure the speech models and choose
 

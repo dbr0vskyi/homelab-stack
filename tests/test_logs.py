@@ -1,0 +1,115 @@
+"""Tests for what reaches the log (settings.spec.md, and TURN-B18's "no audio")."""
+
+from __future__ import annotations
+
+import io
+import logging
+from pathlib import Path
+
+import pytest
+
+# Generated protobuf code: mypy cannot see the classes it creates.
+from aioesphomeapi.api_pb2 import VoiceAssistantAudio  # type: ignore[attr-defined]
+from loguru import logger as loguru_logger
+
+from homespeaker.logs import configure_logging, forward_loguru
+from homespeaker.redaction import redacted_logs
+from homespeaker.settings import MASK, LogLevel, Settings
+
+FAKE_KEY = "sk-ant-test-0000000000000000"  # gitleaks:allow (fake value for tests)
+
+
+# CFG-AC8 (CFG-B8), AC 12
+@pytest.mark.parametrize("configured", list(LogLevel))
+def test_the_log_level_picks_the_lines_of_the_program_and_its_libraries(
+    capsys: pytest.CaptureFixture[str], configured: LogLevel
+) -> None:
+    configure_logging(configured)
+    forward_loguru()
+
+    for level in LogLevel:
+        number = logging.getLevelNamesMapping()[level]
+        logging.getLogger("homespeaker.test").log(number, "program %s line", level)
+        logging.getLogger("a.library").log(number, "library %s line", level)
+        loguru_logger.log(level.value, "loguru {} line", level.value)
+
+    err = capsys.readouterr().err
+    lowest = logging.getLevelNamesMapping()[configured]
+    for level in LogLevel:
+        expected = 1 if logging.getLevelNamesMapping()[level] >= lowest else 0
+        for source in ("program", "library", "loguru"):
+            assert err.count(f"{source} {level} line") == expected, (source, level)
+
+
+# CFG-B8
+def test_configuring_twice_writes_a_line_once_and_keeps_other_handlers(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    other = io.StringIO()
+    handler = logging.StreamHandler(other)
+    logging.getLogger().addHandler(handler)
+
+    configure_logging(LogLevel.INFO)
+    configure_logging(LogLevel.INFO)
+    forward_loguru()
+    forward_loguru()
+    logging.getLogger("homespeaker.test").info("from the program")
+    loguru_logger.info("from loguru")
+
+    err = capsys.readouterr().err
+    assert err.count("from the program") == 1
+    assert err.count("from loguru") == 1
+    assert "from the program" in other.getvalue()
+
+
+# TURN-B18, AC 12: the line is written (CFG-B8), its audio is not
+def test_audio_in_a_log_line_is_written_as_its_size(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging(LogLevel.DEBUG)
+    log = logging.getLogger("a.library")
+
+    log.debug("got %s", VoiceAssistantAudio(data=b"SPEECH" * 100))
+    log.debug("sending %s and %s", b"SOUND" * 40, "more")
+    log.debug(VoiceAssistantAudio(data=b"SPEECH" * 100))
+    log.debug("a short value %r", b"x" * 32)
+
+    err = capsys.readouterr().err
+    assert "SPEECH" not in err
+    assert "SOUND" not in err
+    assert "got <600 bytes of audio>" in err
+    assert "sending <200 bytes> and more" in err
+    assert repr(b"x" * 32) in err
+
+
+# TURN-B18, AC 12: the two ways `aioesphomeapi` puts bytes into a text
+def test_bytes_written_out_as_text_are_not_logged(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging(LogLevel.DEBUG)
+    log = logging.getLogger("a.library")
+
+    log.debug("Sending frame: [%s]", (b"SOUND" * 40).hex())
+    log.debug("error: %s", ValueError(f"invalid message: data={b'SPEECH' * 10!r}"))
+
+    err = capsys.readouterr().err
+    assert (b"SOUND" * 40).hex()[:20] not in err
+    assert "SPEECH" not in err
+    assert "Sending frame: [<200 bytes>]" in err
+    assert "error: invalid message: data=" in err
+
+
+# CFG-AC5 (CFG-B5)
+def test_a_key_is_masked_in_a_written_line(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
+    configure_logging(LogLevel.INFO)
+    forward_loguru()
+
+    with redacted_logs(Settings()):
+        logging.getLogger("a.library").warning("calling with %s", FAKE_KEY)
+        loguru_logger.warning("loguru calling with {}", FAKE_KEY)
+
+    err = capsys.readouterr().err
+    assert f"calling with {MASK}" in err
+    assert f"loguru calling with {MASK}" in err
+    assert FAKE_KEY not in err

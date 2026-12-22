@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from homespeaker.logs import configure_logging
 from homespeaker.records import FailedTurn, TurnResult
 from homespeaker.redaction import redacted_logs
 from homespeaker.settings import Settings, describe
@@ -25,7 +26,7 @@ EXIT_UNKNOWN_STOP = 2
 def _load_settings() -> Settings | None:
     """Read the settings, or name the variables that are not valid and return `None`."""
     try:
-        return Settings()
+        settings = Settings()
     except ValidationError as error:
         # CFG-B4 and CFG-B5: name each bad variable, never echo its value.
         # `error.errors()` holds the input value, so only `loc` and `msg` are used.
@@ -34,6 +35,8 @@ def _load_settings() -> Settings | None:
             variable = ".".join(str(part) for part in problem["loc"])
             print(f"  {variable}: {problem['msg']}", file=sys.stderr)
         return None
+    configure_logging(settings.log_level)
+    return settings
 
 
 def _config(_: argparse.Namespace) -> int:

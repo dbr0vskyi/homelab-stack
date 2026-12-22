@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import itertools
+import re
 import socket
 import subprocess
 import tomllib
@@ -19,6 +21,43 @@ from tests.conftest import REPO_ROOT
 def pyproject() -> dict[str, Any]:
     with (REPO_ROOT / "pyproject.toml").open("rb") as handle:
         return tomllib.load(handle)
+
+
+# Packages that run a speech model or talk to a sound device (DEV-B8). They may
+# only be optional extras, which `make check` and CI do not install.
+SPEECH_OR_SOUND_PACKAGES = {
+    "faster-whisper",
+    "moonshine-voice",
+    "openai-whisper",
+    "piper-tts",
+    "pyaudio",
+    "sounddevice",
+}
+
+
+def package_name(requirement: str) -> str:
+    """The package of a requirement such as `pipecat-ai[silero]>=1.0`."""
+    match = re.match(r"[A-Za-z0-9._-]+", requirement)
+    assert match is not None
+    return match.group().lower().replace("_", "-")
+
+
+# DEV-AC8 (DEV-B8)
+def test_the_checks_install_no_speech_engine_and_no_sound_device_package() -> None:
+    project = pyproject()
+    installed = project["project"]["dependencies"] + project["dependency-groups"]["dev"]
+    assert not SPEECH_OR_SOUND_PACKAGES & {package_name(item) for item in installed}
+
+
+# DEV-AC9 (DEV-B9)
+def test_tests_with_real_models_run_only_when_asked_for() -> None:
+    options = pyproject()["tool"]["pytest"]["ini_options"]
+    assert any(marker.startswith("real_models:") for marker in options["markers"])
+    addopts = options["addopts"]
+    assert ("-m", "not real_models") in itertools.pairwise(addopts)
+    # Unix sockets are local to the machine; the network stays blocked (DEV-B7).
+    assert "--disable-socket" in addopts
+    assert "--allow-unix-socket" in addopts
 
 
 # DEV-AC2
