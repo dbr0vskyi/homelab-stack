@@ -46,13 +46,19 @@ def test_only_polish_marks_and_case_are_disregarded() -> None:
 @pytest.mark.parametrize(
     ("calls", "holds"),
     [
-        ([weather(city="Łódź", days=2)], True),
-        ([ToolCall(name="clock", arguments={}), weather(city="Lodz")], True),
-        ([weather(city="Gdynia"), weather(city="Lodz")], True),
+        ([weather(city="Łódź", days=2, units="metric")], True),
+        ([ToolCall(name="clock", arguments={}), weather(city="Lodz", days=2)], True),
+        ([weather(city="Gdynia", days=2), weather(city="Lodz", days=2)], True),
+        # One expected argument is missing.
+        ([weather(city="Lodz")], False),
         ([weather(days=2)], False),
-        ([weather(city="Gdynia")], False),
-        ([weather(City="Lodz")], False),
-        ([ToolCall(name="Weather", arguments={"city": "Lodz"})], False),
+        # One expected argument has another value while the other matches.
+        ([weather(city="Gdynia", days=2)], False),
+        ([weather(city="Lodz", days=3)], False),
+        # Every expected argument must be in the same call.
+        ([weather(city="Lodz"), weather(days=2)], False),
+        ([weather(City="Lodz", days=2)], False),
+        ([ToolCall(name="Weather", arguments={"city": "Lodz", "days": 2})], False),
         ([], False),
     ],
 )
@@ -60,7 +66,7 @@ def test_only_polish_marks_and_case_are_disregarded() -> None:
 def test_tool_call_needs_the_name_and_every_expected_argument(
     calls: list[ToolCall], holds: bool
 ) -> None:
-    expectation = ToolCallExpected(tool_call="weather", args={"city": "Lodz"})
+    expectation = ToolCallExpected(tool_call="weather", args={"city": "Lodz", "days": 2})
 
     assert (check(expectation, answered("", *calls)) is None) is holds
 
