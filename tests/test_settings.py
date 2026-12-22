@@ -359,6 +359,7 @@ def test_the_home_position_is_masked_wherever_settings_are_printed(
     assert f"SPEAKER_HOME_POSITION={MASK}" in captured.out.splitlines()
     settings = Settings()
     for text in (captured.out + captured.err, repr(settings), str(settings.model_dump())):
+        assert MASK in text
         assert "52.52" not in text
         assert "13.41" not in text
     assert redact("at 52.52,13.41 now", settings) == f"at {MASK} now"
