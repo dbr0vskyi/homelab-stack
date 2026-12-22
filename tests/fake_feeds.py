@@ -138,14 +138,20 @@ class Reply:
     error: Exception | None = None
     delay: float = 0.0
     on_read: bool = False  # the delay and the error happen in read(), not in urlopen()
+    # The waits before each part of the body: the first in urlopen(), the rest
+    # in read(). The timeout given to urlopen() limits each of them.
+    silences: tuple[float, ...] = ()
 
 
 class _Response(io.BytesIO):
-    def __init__(self, reply: Reply) -> None:
+    def __init__(self, reply: Reply, timeout: float | None) -> None:
         super().__init__(reply.body)
         self._reply = reply
+        self._timeout = timeout
 
     def read(self, size: int | None = -1) -> bytes:
+        for silence in self._reply.silences[1:]:
+            _wait(silence, self._timeout)
         if self._reply.on_read:
             _play(self._reply)
         return super().read(size)
@@ -157,20 +163,41 @@ def _play(reply: Reply) -> None:
         raise reply.error
 
 
+def _wait(silence: float, timeout: float | None) -> None:
+    """Keep silent as a server does: a socket gives up after `timeout` seconds."""
+    if timeout is not None and silence > timeout:
+        time.sleep(timeout)
+        msg = "timed out"
+        raise TimeoutError(msg)
+    time.sleep(silence)
+
+
 class FakeWeb:
     """Replaces `urllib.request.urlopen`: URL to bytes or `Reply`, requests recorded.
 
     A list answers one request with each of its items, and the last item answers
     every request after that.
+
+    It also replaces the name lookup of `homespeaker.trams.web`, which takes
+    `lookup_delay` seconds.
     """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.answers: dict[str, bytes | Reply | list[bytes | Reply]] = {}
         self.requests: list[str] = []
+        self.timeouts: list[float | None] = []  # one for each request
+        self.lookups: list[str] = []
+        self.lookup_delay = 0.0
         monkeypatch.setattr(urllib.request, "urlopen", self._urlopen)
+        monkeypatch.setattr("homespeaker.trams.web.look_up", self._look_up)
+
+    def _look_up(self, url: str) -> None:
+        self.lookups.append(url)
+        time.sleep(self.lookup_delay)
 
     def _urlopen(self, url: str, timeout: float | None = None) -> io.BytesIO:
         self.requests.append(url)
+        self.timeouts.append(timeout)
         if url not in self.answers:
             msg = f"a test gave no fake feed for {url}"
             raise AssertionError(msg)
@@ -178,6 +205,8 @@ class FakeWeb:
         if isinstance(answer, list):
             answer = answer.pop(0) if len(answer) > 1 else answer[0]
         reply = answer if isinstance(answer, Reply) else Reply(body=answer)
+        if reply.silences:
+            _wait(reply.silences[0], timeout)
         if not reply.on_read:
             _play(reply)
-        return _Response(reply)
+        return _Response(reply, timeout)
