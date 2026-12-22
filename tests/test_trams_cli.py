@@ -1,0 +1,180 @@
+"""The `homespeaker trams next` command (tram-departures.spec.md)."""
+
+from __future__ import annotations
+
+import urllib.error
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_NO_TIMETABLE, EXIT_OK, EXIT_UNKNOWN_STOP, main
+from homespeaker.trams.live import LIVE_URL
+from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
+from tests.fake_feeds import FakeWeb, LiveStop, LiveTrip, Reply, live_feed, timetable_zip
+
+NOW = datetime(2026, 12, 22, 10, 0, tzinfo=WARSAW)
+DOWN = Reply(error=urllib.error.URLError("down"))
+NO_DEPARTURE = "No departure in the next 60 minutes."
+NO_LIVE_DATA = "Live data is unavailable."
+OLD_TIMETABLE = "The timetable may be out of date."
+STOP_NAMES = [
+    "Rondo Mogilskie",
+    "Salwator",
+    "Dworzec Główny Tunel",
+    "Dworzec Główny Zachód",
+    "Łagiewniki",
+    "Bronowice",
+    "Czerwone Maki",
+]
+
+
+class World:
+    """The fake feeds and clock of one test: two trams leave `Rondo Mogilskie`."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.web = FakeWeb(monkeypatch)
+        self.now = NOW
+        monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: self.now)
+        self.web.answers[TIMETABLE_URL] = timetable_zip(
+            stops=[(str(number), name) for number, name in enumerate(STOP_NAMES)],
+            routes=[("6", "6"), ("14", "14")],
+            trips=[("late", "6", "daily", "Salwator"), ("soon", "14", "daily", "Bronowice")],
+            stop_times=[
+                ("late", "10:09:00", "10:09:00", "0", 1),
+                ("late", "10:30:00", "10:30:00", "1", 2),
+                ("soon", "10:02:00", "10:02:00", "0", 1),
+                ("soon", "10:30:00", "10:30:00", "5", 2),
+            ],
+            calendar=[("daily", "1111111", "20260101", "20271231")],
+        )
+        self.live()
+
+    def live(self) -> None:
+        """A fresh live feed that has the line 6 tram leave at 10:04."""
+        trip = LiveTrip("late", [LiveStop("0", departure=NOW + timedelta(minutes=4))])
+        self.web.answers[LIVE_URL] = live_feed([trip], timestamp=self.now)
+
+
+@pytest.fixture
+def world(monkeypatch: pytest.MonkeyPatch, clean_env: Path) -> World:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
+    return World(monkeypatch)
+
+
+def run(capsys: pytest.CaptureFixture[str], *arguments: str) -> tuple[int, list[str], str]:
+    """The exit code, the lines on stdout and the text on stderr of `trams next`."""
+    code = main(["trams", "next", *arguments])
+    output = capsys.readouterr()
+    return code, output.out.splitlines(), output.err
+
+
+# TRAM-AC25, TRAM-AC28, AC 1: soonest first, and no notice when both feeds are fine.
+def test_one_line_per_departure(world: World, capsys: pytest.CaptureFixture[str]) -> None:
+    code, lines, errors = run(capsys, "rondo mogilskie")
+
+    assert code == EXIT_OK
+    assert lines == [" 14  Bronowice  2 min  scheduled", "  6  Salwator  4 min  live"]
+    assert errors == ""
+
+
+# TRAM-AC10, AC 2
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [("6", ["  6  Salwator  4 min  live"]), ("50", [NO_DEPARTURE])],
+)
+def test_a_line_can_be_picked(
+    world: World, capsys: pytest.CaptureFixture[str], line: str, expected: list[str]
+) -> None:
+    code, lines, _ = run(capsys, "Rondo Mogilskie", "--line", line)
+
+    assert code == EXIT_OK
+    assert lines == expected
+
+
+# TRAM-AC5, AC 4
+def test_a_part_of_two_names_is_refused_with_both(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, lines, errors = run(capsys, "dworzec glowny")
+
+    assert code == EXIT_UNKNOWN_STOP == 2
+    assert lines == []
+    assert errors.splitlines() == [
+        "Unknown stop: dworzec glowny. Stop names that match or are closest:",
+        "  Dworzec Główny Tunel",
+        "  Dworzec Główny Zachód",
+    ]
+
+
+# TRAM-AC6, AC 4
+def test_a_misspelled_name_gets_up_to_5_names(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, _, errors = run(capsys, "lagiewnicki")
+
+    suggested = errors.splitlines()[1:]
+    assert code == EXIT_UNKNOWN_STOP
+    assert len(suggested) == 5
+    assert "  Łagiewniki" in suggested
+
+
+# TRAM-AC26, TRAM-AC27, TRAM-AC28, TRAM-AC35, AC 15, AC 16
+@pytest.mark.parametrize("later", [False, True], ids=["departures", "no departure"])
+@pytest.mark.parametrize(
+    ("live_down", "download_down"),
+    [(False, False), (True, False), (False, True), (True, True)],
+    ids=["no notice", "live", "timetable", "both"],
+)
+def test_the_notices_that_apply_are_printed(
+    world: World,
+    capsys: pytest.CaptureFixture[str],
+    later: bool,
+    live_down: bool,
+    download_down: bool,
+) -> None:
+    run(capsys, "Rondo Mogilskie")  # caches today's timetable
+    # The next date: the timetable is requested again.
+    world.now = NOW + timedelta(days=1, hours=2 if later else 0)
+    world.live()
+    if live_down:
+        world.web.answers[LIVE_URL] = DOWN
+    if download_down:
+        world.web.answers[TIMETABLE_URL] = DOWN
+
+    code, lines, _ = run(capsys, "Rondo Mogilskie")
+
+    notices = [NO_LIVE_DATA] * live_down + [OLD_TIMETABLE] * download_down
+    assert code == EXIT_OK
+    if later:
+        assert lines == [NO_DEPARTURE, *notices]
+    else:
+        assert len(lines) == 2 + len(notices)
+        assert lines[2:] == notices
+
+
+# TRAM-AC36, AC 15
+def test_without_any_timetable_the_command_fails(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.web.answers[TIMETABLE_URL] = DOWN
+
+    code, lines, errors = run(capsys, "Rondo Mogilskie")
+
+    assert code == EXIT_NO_TIMETABLE == 1
+    assert lines == []
+    assert errors == "The timetable is not available.\n"
+
+
+def test_an_invalid_setting_is_named(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "LOUD")
+
+    code, lines, errors = run(capsys, "Rondo Mogilskie")
+
+    assert code == EXIT_BAD_SETTINGS
+    assert lines == []
+    assert "SPEAKER_LOG_LEVEL" in errors
+    assert "LOUD" not in errors
+    assert "Traceback" not in errors

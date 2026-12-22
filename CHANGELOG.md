@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `homespeaker config` command and settings with masked secrets
 - `make check`, pre-commit hooks with gitleaks, and CI with a full-history secret scan
 - Behaviour specs in `docs/specs/` and decision records in `docs/adr/`
+- `homespeaker trams next` command: the next trams from a Kraków stop, with live times (data: ZTP Kraków, CC BY 4.0)
+- `next_departures`, a typed Python function that returns the same departures
+- `SPEAKER_DATA_DIR` setting: the folder that caches the timetable
 
 ### Changed
 
