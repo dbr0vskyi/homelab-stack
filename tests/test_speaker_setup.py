@@ -95,7 +95,7 @@ def test_the_configuration_is_for_the_board() -> None:
     assert (config["i2c"]["sda"], config["i2c"]["scl"]) == (11, 10)
 
 
-# SPS-AC3
+# SPS-AC3, AC 8
 def test_the_four_secrets_are_references_the_example_fills() -> None:
     config = speaker()
     assert config["wifi"]["ssid"] == Tagged("!secret", "wifi_ssid")
@@ -105,7 +105,7 @@ def test_the_four_secrets_are_references_the_example_fills() -> None:
     assert secret_names(config) <= set(example_secrets())
 
 
-# SPS-AC4
+# SPS-AC4, AC 8
 @pytest.mark.parametrize(
     "path", ["firmware/secrets.yaml", "firmware/.esphome/build/homespeaker/firmware.bin"]
 )
@@ -114,7 +114,7 @@ def test_git_ignores_the_secrets_and_the_build(path: str) -> None:
     assert result.returncode == 0
 
 
-# SPS-AC5
+# SPS-AC5, AC 8
 def test_the_example_holds_placeholders_only() -> None:
     secrets = example_secrets()
     key = base64.b64decode(secrets.pop("api_encryption_key"), validate=True)
@@ -176,7 +176,7 @@ def test_the_speaker_opens_no_network_of_its_own() -> None:
     assert "esp32_improv" not in config
 
 
-# SPS-AC14: the whole 16 MB is read, and its size checked, before anything is written.
+# SPS-AC14, AC 11: the whole 16 MB is read, and its size checked, before anything is written.
 def test_the_guide_saves_the_flash_before_it_writes_to_the_board() -> None:
     read = first_command("read-flash 0 0x1000000 speaker-flash.bin")
     size = first_command("wc -c speaker-flash.bin")
@@ -185,23 +185,23 @@ def test_the_guide_saves_the_flash_before_it_writes_to_the_board() -> None:
     assert "16777216" in (REPO_ROOT / "docs" / "speaker-guide.md").read_text(encoding="utf-8")
 
 
-# SPS-AC15
+# SPS-AC15, AC 11
 def test_the_guide_writes_the_saved_copy_back() -> None:
     first_command("write-flash 0 speaker-flash.bin")
 
 
-# SPS-AC16
+# SPS-AC16, AC 11
 def test_the_guide_builds_and_flashes_over_usb() -> None:
     first_command("esphome compile firmware/speaker.yaml")
     first_command("esphome upload firmware/speaker.yaml --device <port>")
 
 
-# SPS-AC17
+# SPS-AC17, AC 11
 def test_the_guide_updates_over_the_air() -> None:
     first_command("esphome upload firmware/speaker.yaml --device homespeaker.local")
 
 
-# SPS-AC18
+# SPS-AC18, AC 11
 def test_the_guide_reads_the_logs() -> None:
     first_command("esphome logs firmware/speaker.yaml")
 

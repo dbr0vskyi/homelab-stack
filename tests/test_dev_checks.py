@@ -62,7 +62,7 @@ def ci_workflow() -> dict[Any, Any]:
     return data
 
 
-# DEV-AC5
+# DEV-AC5, AC 10
 def test_ci_runs_make_check_on_pull_requests_and_main() -> None:
     workflow = ci_workflow()
     triggers = workflow[True]  # YAML 1.1 reads the key `on` as True
@@ -141,7 +141,7 @@ def run_firmware_check(tmp_path: Path, uv_exit_code: int = 0) -> FirmwareCheck:
     )
 
 
-# DEV-AC8
+# DEV-AC8, AC 10
 @pytest.mark.parametrize("uv_exit_code", [0, 2])
 def test_firmware_check_validates_with_the_example_secrets(
     tmp_path: Path, uv_exit_code: int
@@ -169,7 +169,7 @@ def test_firmware_check_validates_with_the_example_secrets(
     assert own == 'wifi_ssid: "developers_own"\n'
 
 
-# DEV-AC8
+# DEV-AC8, AC 10
 def test_make_firmware_check_is_apart_from_make_check() -> None:
     def commands(target: str) -> str:
         """What `make <target>` would run; `-n` runs nothing."""

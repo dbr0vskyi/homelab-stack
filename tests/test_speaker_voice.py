@@ -244,7 +244,7 @@ def test_the_wake_word_is_okay_nabu_detected_on_the_speaker() -> None:
     assert "micro_wake_word.start" in keys(config["esphome"]["on_boot"])
 
 
-# SPK-AC1
+# SPK-AC1, AC 2
 def test_the_wake_word_on_a_ready_speaker_starts_a_turn() -> None:
     device = Device()
     device.wake_word()
@@ -272,7 +272,7 @@ def test_the_wake_word_starts_nothing_on_a_speaker_that_is_not_ready(
     assert device.log == []
 
 
-# SPK-AC2
+# SPK-AC2, AC 2: before the wake word no turn runs, so no audio leaves
 def test_only_the_wake_word_and_speak_start_a_turn() -> None:
     config = speaker()
     assert "use_wake_word" not in config["voice_assistant"]
@@ -421,9 +421,10 @@ def test_an_interruption_fires_barge_in() -> None:
     assert ("event.trigger", {"id": event["id"], "event_type": "wake_word"}) in device.log
 
 
-# SPK-AC11
+# SPK-AC11, AC 4
 def test_one_new_turn_starts_when_the_gateway_ends_the_old_one() -> None:
     device = interrupted()
+    assert ("switch.turn_off", "amplifier") in device.log  # the playback stops
     (script,) = [s for s in device.config["script"] if s["id"] == "interrupt"]
     assert script["mode"] == "single"
     assert [value for kind, value in device.log if kind == "wait"] == ["1200ms", None]
@@ -519,7 +520,7 @@ def look(turn_on: Node) -> tuple[tuple[str, str, str], str]:
     return (turn_on["red"], turn_on["green"], turn_on["blue"]), turn_on["effect"]
 
 
-# SPK-AC14
+# SPK-AC14, AC 5
 def test_the_seven_states_each_have_a_look_of_their_own() -> None:
     assert len(set(LOOKS.values())) == len(STATES)
     for state in STATES:
@@ -535,7 +536,7 @@ ANSWER = ("stream_open", "speech_playing")
 RECORDING = ("turn_recording",)
 
 
-# SPK-AC15, SPK-AC16, SPK-AC17, SPK-AC18, SPK-AC19, SPK-AC20, SPK-AC21
+# SPK-AC15, SPK-AC16, SPK-AC17, SPK-AC18, SPK-AC19, SPK-AC20, SPK-AC21, AC 5
 @pytest.mark.parametrize(
     ("state", "expected"),
     [
@@ -602,11 +603,13 @@ def test_the_buttons_are_read_from_the_io_expander(pin: int) -> None:
     assert found["filters"] == [{"delayed_on": "20ms"}]
 
 
-# SPK-AC22, SPK-AC23, SPK-AC24
+# SPK-AC22, SPK-AC23, SPK-AC24, AC 6
 def test_the_mute_button_switches_between_muted_and_unmuted() -> None:
     device = Device()
     device.press(9)
     assert (device.muted, device.mic_muted) == (True, True)
+    device.tick()
+    assert look(device.looks[-1]) == LOOKS["muted"]  # the ring shows it
     device.wake_word()
     assert device.starts() == []
     device.press(9)
@@ -649,7 +652,7 @@ def test_a_muted_speaker_stays_muted_after_a_say_turn() -> None:
 # The volume
 
 
-# SPK-AC27
+# SPK-AC27, AC 6
 @pytest.mark.parametrize(
     ("step", "pin", "expected"),
     [(6, 11, 7), (6, 10, 5), (10, 11, 10), (1, 10, 1)],
@@ -664,7 +667,7 @@ def test_a_volume_button_moves_the_volume_one_step(step: int, pin: int, expected
     assert device.volume == pytest.approx(0.50 + 0.03 * expected)
 
 
-# SPK-AC28
+# SPK-AC28, AC 6
 def test_the_volume_is_kept_over_a_restart() -> None:
     config = speaker()
     (number,) = config["number"]
