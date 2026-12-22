@@ -1,0 +1,42 @@
+# Code report: weather-tool
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_weather_tool.py::test_every_model_call_offers_the_weather_tool` |
+| AC 2 | done | `tests/test_weather_forecast.py::test_hours_are_those_of_the_set_zone_across_a_clock_change` |
+| AC 3 | done | `tests/test_weather_tool.py::test_without_a_home_position_only_a_named_place_is_answered` |
+| AC 4 | done | `tests/test_weather_tool.py::test_the_home_and_a_named_place_are_answered` |
+| AC 5 | done | `tests/test_weather_tool.py::test_no_result_trace_or_log_holds_the_position` |
+| AC 6 | done | `tests/test_weather_tool.py::test_a_service_that_cannot_answer_ends_in_time` |
+| AC 7 | done | `tests/test_weather_forecast.py::test_a_usable_answer_is_kept_for_10_minutes` |
+| AC 8 | done | `tests/test_agent.py::test_instructions_say_how_to_answer_about_the_weather` |
+| AC 9 | done | `tests/test_agent_evaluation.py::test_eval_gives_the_same_fixed_weather_everywhere` |
+| AC 10 | done | `tests/test_readme.py::test_the_readme_names_the_sources_of_the_weather` |
+| AC 11 | done | `tests/test_golden_cases.py::test_the_golden_case_file_holds_20_cases` |
+
+## Verification
+
+The plan's commands are `make check` and `uv run pytest`. What the phases' own test runs showed:
+
+- Phase 1: `tests/test_settings.py`, `tests/test_gateway_compose.py` and `tests/test_stack.py`: 54 passed.
+- Phase 2: `tests/test_weather_forecast.py`: 53 passed.
+- Phase 3: `tests/test_weather_tool.py`, `tests/test_agent.py`, `tests/test_tools.py`, `tests/test_trams_tool.py`, `tests/test_agent_evaluation.py` and `tests/test_golden_cases.py`: 186 passed; ruff check, ruff format check and mypy clean.
+- Phase 4: `tests/test_readme.py`: the new tests failed first, then 4 passed.
+
+## Deviations
+
+- Row 1.1: the refused-value test uses distinctive positions of its own instead of the row's literal ones, so that no digit matches error boilerplate, and it checks `nan` and `inf` only as part of the whole value, because "inf" occurs in pydantic's help text.
+- Phase 3: the completed marks were written in two plan edits, not one, because row 3.11 has a Guard cell.
+- Row 3.12: `fixed_weather` cuts its days and its rainy afternoon in `Europe/Warsaw`, the fixed clock's zone, because UTC days spilled the snowy Saturday into Sunday.
+
+No row is left unmarked.
+
+## Not changed
+
+- `src/homespeaker/redaction.py` has a docstring that says "key", although it also masks the home's position. No row names the file, so it was left as it is.
+
+## Specs outside the plan
+
+Searched for what the changed source files give to someone outside, and read the behaviours found: `conversation-memory.spec.md`, `dev-checks.spec.md`, `evaluation.spec.md`, `speaker-setup.spec.md`, `speaker-voice.spec.md`, `tram-departures-tool.spec.md` (AGT-B28 among them), `tram-departures.spec.md` (TRAM-B32 among them) and `voice-turn.spec.md`. None is made false by the change.

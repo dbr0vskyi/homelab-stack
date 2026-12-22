@@ -1,7 +1,7 @@
 ---
 task: weather-tool
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/weather-forecast-tool.spec.md, docs/specs/weather-forecast.spec.md, docs/specs/settings.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/text-agent.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/overview.spec.md]
 ---
 
