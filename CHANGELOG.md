@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 20 golden cases for the agent (`evals/golden.yaml`)
 - Timetable download limits: with a cached copy a download that receives nothing for 5 seconds is given up, and after a failed download none is tried for 10 minutes
 
+### Fixed
+
+- The Grafana thermal dashboard loads again: its file held the dashboard one level too deep
+
 ### Changed
 
 - Alerts from the thermal exporter and the Wi-Fi monitor go to `ALERT_WEBHOOK_URL`

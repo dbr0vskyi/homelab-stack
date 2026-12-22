@@ -38,7 +38,13 @@ WHEN `.env.example` is read THE repository SHALL hold in it only placeholder val
 
 - GIVEN `.env.example` WHEN a line names a password, key, secret or token THEN its value is empty or starts with `your_` or `change_me`
 
-### SYS-B5 The README explains tram questions and evaluations
+### SYS-B5 Grafana loads every dashboard of the repository
+
+WHEN Grafana starts with the repository's provisioning folder THE stack SHALL give it each dashboard as a file whose top level is the dashboard itself, with a title.
+
+- GIVEN a dashboard file WHEN it is read THEN its top level holds a non-empty `title` and its `panels`
+
+### SYS-B6 The README explains tram questions and evaluations
 
 WHEN the repository's `README.md` is read THE repository SHALL explain in one section of it how to ask about trams with `homespeaker ask` and how to run an evaluation with `homespeaker eval` and compare it with an earlier one.
 
@@ -50,4 +56,5 @@ WHEN the repository's `README.md` is read THE repository SHALL explain in one se
 - SYS-AC2 (SYS-B2): The `tailscale` service of `docker-compose.yml` sets no `TS_SERVE_CONFIG`
 - SYS-AC3 (SYS-B3): No file in the repository reads `N8N_WEBHOOK_URL`, and the thermal exporter and the Wi-Fi monitor read `ALERT_WEBHOOK_URL`
 - SYS-AC4 (SYS-B4): Every password, key, secret or token line of `.env.example` has an empty value or one that starts with `your_` or `change_me`
-- SYS-AC5 (SYS-B5): One section of `README.md` shows how to ask `homespeaker ask` about trams, how to run `homespeaker eval` and how to compare with `--compare`
+- SYS-AC5 (SYS-B5): Every JSON file in `config/grafana/dashboards/` holds a non-empty `title` and at least one panel at its top level
+- SYS-AC6 (SYS-B6): One section of `README.md` shows how to ask `homespeaker ask` about trams, how to run `homespeaker eval` and how to compare with `--compare`
