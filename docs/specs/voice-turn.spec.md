@@ -137,21 +137,23 @@ WHEN `homespeaker` turns a recording into a transcript with a speech-to-text tha
 
 WHEN `homespeaker` gives place names to speech-to-text as hints THE program SHALL give it one text, `When is the next tram? Tram 8 leaves A, B, C.`, with every place name, separated by a comma and a space, in place of `A, B, C`.
 
-- GIVEN the place names `Wawel` and `Rondo Mogilskie` WHEN a recording is transcribed THEN speech-to-text receives `When is the next tram? Tram 8 leaves Wawel, Rondo Mogilskie.`
-- GIVEN the one place name `Wawel` WHEN a recording is transcribed THEN speech-to-text receives `When is the next tram? Tram 8 leaves Wawel.`
+- GIVEN the place names `Wierzbowa` and then `Stara Olszyna` WHEN a recording is transcribed THEN speech-to-text receives `When is the next tram? Tram 8 leaves Wierzbowa, Stara Olszyna.`
+- GIVEN the one place name `Wierzbowa` WHEN a recording is transcribed THEN speech-to-text receives `When is the next tram? Tram 8 leaves Wierzbowa.`
 
-### TURN-B35 The names of the settings come first in the hint
+### TURN-B35 The hint keeps the order of the names, the settings' first
 
-WHEN both `SPEAKER_PLACE_NAMES` and the repository's place-name list hold names THE program SHALL put those of `SPEAKER_PLACE_NAMES` first in the hint, in the order given there, and the listed ones after them, in the list's order.
+WHEN `homespeaker` gives speech-to-text the hint of TURN-B34 THE program SHALL list in it the names of `SPEAKER_PLACE_NAMES` first, in the order given there, and after them those of the repository's place-name list, in the list's order.
 
-- GIVEN `SPEAKER_PLACE_NAMES` holding `Nowy Kleparz` and a list holding `Wawel` and then `Bronowice` WHEN a recording is transcribed THEN the hint lists `Nowy Kleparz, Wawel, Bronowice`
+- GIVEN `SPEAKER_PLACE_NAMES` holding `Brzezina` and a list holding `Wierzbowa` and then `Stara Olszyna` WHEN a recording is transcribed THEN the hint lists `Brzezina, Wierzbowa, Stara Olszyna`
+- GIVEN `SPEAKER_PLACE_NAMES` not set and a list holding `Wierzbowa` and then `Brzezina` WHEN a recording is transcribed THEN the hint lists `Wierzbowa, Brzezina`
+- GIVEN `SPEAKER_PLACE_NAMES` holding `Wierzbowa,Brzezina` and a list that holds no name WHEN a recording is transcribed THEN the hint lists `Wierzbowa, Brzezina`
 
 ### TURN-B36 A name given twice is hinted once
 
 WHEN a place name is given more than once, written the same way each time, THE program SHALL put it in the hint once, at the first place it has in the order of TURN-B35.
 
-- GIVEN `Wawel` both in `SPEAKER_PLACE_NAMES` and in the list WHEN a recording is transcribed THEN the hint holds `Wawel` once, among the names of the settings
-- GIVEN `wawel` in `SPEAKER_PLACE_NAMES` and `Wawel` in the list WHEN a recording is transcribed THEN the hint holds both
+- GIVEN `Wierzbowa` both in `SPEAKER_PLACE_NAMES` and in the list WHEN a recording is transcribed THEN the hint holds `Wierzbowa` once, among the names of the settings
+- GIVEN `wierzbowa` in `SPEAKER_PLACE_NAMES` and `Wierzbowa` in the list WHEN a recording is transcribed THEN the hint holds both
 
 ### TURN-B37 Without a place name there is no hint
 
@@ -313,6 +315,6 @@ WHEN a turn fails, ends with no part of a finished answer sent to the device, or
 - TURN-AC33 (TURN-B32): A turn that a wake word cuts short after part of its answer was sent, whether the device reports the wake word or starts a turn on it, is given with the next question, with the whole answer, and restarts the 5 minutes, and one cut short before any of its answer was sent is not given
 - TURN-AC34 (TURN-B33): A failed turn, a turn with no speech or no words, a turn whose answer a lost connection or a stop request cut short and a `say` turn are not given with a later question and do not restart the 5 minutes
 - TURN-AC35 (TURN-B34): Speech-to-text receives `When is the next tram? Tram 8 leaves A, B, C.` with every place name in place of `A, B, C`, also when there is only one
-- TURN-AC36 (TURN-B35): The hint lists the names of `SPEAKER_PLACE_NAMES` first, in their order, and then the listed names, in the list's order
+- TURN-AC36 (TURN-B35): The hint lists the names of `SPEAKER_PLACE_NAMES` in their order and after them the listed names in the list's order, also when only one of the two holds names
 - TURN-AC37 (TURN-B36): A name given both in `SPEAKER_PLACE_NAMES` and in the list is in the hint once, at its first place
 - TURN-AC38 (TURN-B37): With no place name in `SPEAKER_PLACE_NAMES` or in the list, speech-to-text receives no hint

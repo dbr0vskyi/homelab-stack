@@ -44,7 +44,7 @@ A stalled request for the live feed is followed only after 1 second, a misheard 
 - TRAM-B40: read in `src/homespeaker/trams/stops.py` (lines 25-44, 69-78). `w` read as `v` is tested with `Vavel` (`tests/test_trams_stops.py`, lines 138-157); no test isolates the parts or the spaces
 - TRAM-B41: read in `src/homespeaker/trams/stops.py` (lines 9-13, 73-78); the effect is tested (`tests/test_trams_stops.py`, lines 138-157), the exact 0.7 is not
 - "Usable feed" in the Purpose of the departure board: read in `src/homespeaker/trams/live.py` (lines 71-118)
-- TURN-B35: tested (`tests/test_speech_to_text.py`, lines 68-83); code `src/homespeaker/voice/speech_to_text.py` (lines 196-209)
+- TURN-B35: the order with both sources is tested (`tests/test_speech_to_text.py`, lines 68-83) and with the list alone too (lines 150-158); with the settings alone it is read in `src/homespeaker/settings.py` (lines 80-88) and `src/homespeaker/voice/speech_to_text.py` (lines 196-209)
 - TURN-B36: tested for a name in both sources (same test); read for a repeat within one source and for case
 - TURN-B37: tested (`tests/test_speech_to_text.py`, lines 161-168)
 

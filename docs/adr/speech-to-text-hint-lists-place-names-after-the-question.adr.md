@@ -39,12 +39,12 @@ For: the first name is heard right most often (F1) and is written in place of an
 ### A public name in the example question
 
 How it works: a public stop stands after `from`, and the list holds every name.
-Against: a hinted name was heard instead of another one 18 times in one round (F2).
+For: it keeps a question that names a stop, as the first option does, which heard the other questions best (F3). Against: a hinted name was heard instead of another one 18 times in one round (F2).
 
 ### The first name last in the list
 
 How it works: the list of the second option, with the first name at its end.
-Against: over half of the recordings that named it were misheard (F1).
+For: like the second option it names no place in the question (F2). Against: over half of the recordings that named the first name were misheard (F1).
 
 ## Decision
 
@@ -70,5 +70,5 @@ The example question is the same whatever places are listed, and the first name 
 
 ## Revisit when
 
-- The operator's measurement of the finished change shows the first name of `SPEAKER_PLACE_NAMES` written in place of another name in 21 or more of 900 recordings that name another, as often as today's hint did in the try.
+- The operator's measurement of the finished change shows the first name of `SPEAKER_PLACE_NAMES` written in place of another name in 21 or more of 900 recordings that do not name it, as often as the hint with that name in its question did in the try.
 - The speech-to-text model changes.
