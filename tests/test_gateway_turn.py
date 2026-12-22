@@ -8,7 +8,15 @@ from pathlib import Path
 import pytest
 
 from tests.fake_device import QUESTION, SPOKEN, LabelledVoice, gateway, tone, wait_until
-from tests.fake_speech import FakeTranscriber, noise, seconds_of, silence, speech
+from tests.fake_speech import (
+    FakeTranscriber,
+    louder,
+    noise,
+    peak,
+    seconds_of,
+    silence,
+    speech,
+)
 from tests.test_agent import API_KEY, FakeClaude, words
 
 ANSWERED = [
@@ -63,11 +71,13 @@ def test_speech_that_does_not_stop_is_answered_after_15_seconds() -> None:
     # TURN-AC3, AC 5
     async def run() -> None:
         async with gateway(FakeClaude(words(ANSWER))) as rig:
-            await rig.ask(speech(20))
+            # 20 s of speech; what follows its first 15 s is louder, give or take a chunk.
+            await rig.ask(speech(15.1) + louder(4.9))
             await rig.device.turns_ended()
 
             [heard] = rig.transcriber.heard
             assert seconds_of(heard) == pytest.approx(15, abs=0.1)
+            assert peak(heard) == peak(speech(1))  # none of the later speech
             assert bytes(rig.device.received) == tone(ANSWER)
 
     asyncio.run(run())

@@ -20,6 +20,7 @@ from tests.fake_device import LabelledVoice as Voice
 from tests.fake_speech import (
     FakeDetector,
     FakeTranscriber,
+    louder,
     noise,
     peak,
     seconds_of,
@@ -140,7 +141,9 @@ def loud_is_speech(monkeypatch: pytest.MonkeyPatch) -> None:
 # TURN-AC2, TURN-AC3, AC 5
 @pytest.mark.parametrize(
     ("audio", "heard_seconds"),
-    [(speech(2) + silence(4), 3), (speech(20), 15)],
+    # In the second, what follows the first 15 s is louder, give or take the
+    # detector's delay.
+    [(speech(2) + silence(4), 3), (speech(15.2) + louder(4.8), 15)],
     ids=["silence after the question", "20 seconds of speech"],
 )
 def test_a_question_is_answered_by_itself_with_the_silero_detector(
@@ -169,6 +172,7 @@ def test_a_question_is_answered_by_itself_with_the_silero_detector(
     for heard in transcriber.heard:
         assert heard.startswith(speech(0.5))
         assert seconds_of(heard) == pytest.approx(heard_seconds, abs=0.2)
+        assert peak(heard) == peak(speech(1))  # none of the later speech
 
 
 def hum(seconds: int) -> bytes:
