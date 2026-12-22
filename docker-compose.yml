@@ -266,6 +266,9 @@ services:
       - SPEAKER_API_KEY
       - LANGFUSE_PUBLIC_KEY
       - LANGFUSE_SECRET_KEY
+      # The home's position, for the weather: from Open-Meteo, place names from
+      # GeoNames, each CC BY 4.0.
+      - SPEAKER_HOME_POSITION
     # Time to finish a question's answer and trace.
     stop_grace_period: 45s
     volumes:
@@ -303,6 +306,8 @@ secrets:
     environment: LANGFUSE_PUBLIC_KEY
   LANGFUSE_SECRET_KEY:
     environment: LANGFUSE_SECRET_KEY
+  SPEAKER_HOME_POSITION:
+    environment: SPEAKER_HOME_POSITION
 
 volumes:
   postgres_data:

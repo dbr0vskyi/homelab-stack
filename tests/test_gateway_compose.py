@@ -140,7 +140,7 @@ def test_the_gateways_keys_are_secrets_and_not_in_its_environment() -> None:
         for field in Settings.model_fields.values()
         if "SecretStr" in str(field.annotation)
     }
-    assert "ANTHROPIC_API_KEY" in keys
+    assert {"ANTHROPIC_API_KEY", "SPEAKER_HOME_POSITION"} <= keys
     assert not keys & set(environment())
     assert set(gateway()["secrets"]) == keys
     # Each comes from the variable of its name, and `.env.example` has a line for it.
@@ -149,17 +149,29 @@ def test_the_gateways_keys_are_secrets_and_not_in_its_environment() -> None:
     assert keys <= {line.split("=")[0] for line in example}
     others = [service for name, service in compose()["services"].items() if name != "gateway"]
     assert not any("secrets" in service for service in others)
+    # AC 10: the file names the sources of the weather and their licence.
+    text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    for name in ("Open-Meteo", "GeoNames", "CC BY 4.0"):
+        assert name in text
 
 
+# GATE-AC22
 # The setup guide sets `ENABLE_GATEWAY` in `.env`, then runs these commands.
+@pytest.mark.parametrize("position", [None, "52.52,13.41"], ids=["older", "position set"])
 @pytest.mark.parametrize("enabled", ["true", "false"])
 def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
-    tmp_path: Path, enabled: str
+    tmp_path: Path, enabled: str, position: str | None
 ) -> None:
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
     env_file = example.replace("ENABLE_GATEWAY=false", f"ENABLE_GATEWAY={enabled}")
-    # An older `.env`, without a secret's name and without a last line end.
-    env_file = env_file.replace("LANGFUSE_SECRET_KEY=\n", "").rstrip("\n")
+    # An older `.env`, without secrets' names and without a last line end.
+    env_file = env_file.replace("LANGFUSE_SECRET_KEY=\n", "")
+    env_file = env_file.replace("SPEAKER_HOME_POSITION=\n", "").rstrip("\n")
+    added = "LANGFUSE_SECRET_KEY=\n"
+    if position is None:
+        added += "SPEAKER_HOME_POSITION=\n"
+    else:
+        env_file += f"\nSPEAKER_HOME_POSITION={position}"
     (tmp_path / ".env").write_text(env_file, encoding="utf-8")
     docker = tmp_path / "bin" / "docker"  # records what it is asked to do
     docker.parent.mkdir()
@@ -181,7 +193,7 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
     assert ("compose up -d --force-recreate gateway" in calls) is wanted
     assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir() is wanted
     after = (tmp_path / ".env").read_text(encoding="utf-8")
-    assert after == (f"{env_file}\nLANGFUSE_SECRET_KEY=\n" if wanted else env_file)
+    assert after == (f"{env_file}\n{added}" if wanted else env_file)
 
 
 # The image is built from the repository root, where `.env` lies.
