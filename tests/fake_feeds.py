@@ -158,10 +158,14 @@ def _play(reply: Reply) -> None:
 
 
 class FakeWeb:
-    """Replaces `urllib.request.urlopen`: URL to bytes or `Reply`, requests recorded."""
+    """Replaces `urllib.request.urlopen`: URL to bytes or `Reply`, requests recorded.
+
+    A list answers one request with each of its items, and the last item answers
+    every request after that.
+    """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.answers: dict[str, bytes | Reply] = {}
+        self.answers: dict[str, bytes | Reply | list[bytes | Reply]] = {}
         self.requests: list[str] = []
         monkeypatch.setattr(urllib.request, "urlopen", self._urlopen)
 
@@ -171,6 +175,8 @@ class FakeWeb:
             msg = f"a test gave no fake feed for {url}"
             raise AssertionError(msg)
         answer = self.answers[url]
+        if isinstance(answer, list):
+            answer = answer.pop(0) if len(answer) > 1 else answer[0]
         reply = answer if isinstance(answer, Reply) else Reply(body=answer)
         if not reply.on_read:
             _play(reply)

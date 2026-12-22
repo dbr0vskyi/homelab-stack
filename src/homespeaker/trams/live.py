@@ -14,7 +14,7 @@ from google.protobuf.message import DecodeError
 from google.transit import gtfs_realtime_pb2
 
 from homespeaker.trams.timetable import Call, instant
-from homespeaker.trams.web import FetchError, fetch
+from homespeaker.trams.web import FetchError, fetch_usable
 
 LIVE_URL = "https://gtfs.ztp.krakow.pl/TripUpdates_T.pb"
 LIVE_SECONDS = 3
@@ -74,22 +74,31 @@ def fetch_live(now: datetime) -> LiveFeed | None:
     timestamp of its own, or older than 5 minutes by that timestamp.
     """
     try:
+        # ZTP writes the feed over the old one, so a request can meet half a file.
+        feed = fetch_usable(LIVE_URL, LIVE_SECONDS, _read)
+    except FetchError:
+        return None
+    return None if now - feed.timestamp > MAX_AGE else feed
+
+
+def _read(body: bytes) -> LiveFeed:
+    """The feed in `body`; `FetchError` when it is unreadable or has no timestamp."""
+    try:
         message = gtfs_realtime_pb2.FeedMessage()
-        message.ParseFromString(fetch(LIVE_URL, LIVE_SECONDS))
+        message.ParseFromString(body)
         if not message.header.HasField("timestamp"):
-            return None
-        timestamp = _moment(message.header.timestamp)
-        if now - timestamp > MAX_AGE:
-            return None
+            msg = "the live feed has no timestamp"
+            raise FetchError(msg)
         trips: dict[str, list[TripUpdate]] = {}
         for entity in message.entity:
             if entity.HasField("trip_update"):
                 trip_id = str(entity.trip_update.trip.trip_id)
                 trips.setdefault(trip_id, []).append(_trip_update(entity.trip_update))
+        return LiveFeed(_moment(message.header.timestamp), trips)
     # A time or date out of range is a ValueError, OverflowError or OSError.
-    except FetchError, DecodeError, ValueError, OverflowError, OSError:
-        return None
-    return LiveFeed(timestamp, trips)
+    except (DecodeError, ValueError, OverflowError, OSError) as error:
+        msg = f"the live feed cannot be read: {error}"
+        raise FetchError(msg) from error
 
 
 def run_date(
