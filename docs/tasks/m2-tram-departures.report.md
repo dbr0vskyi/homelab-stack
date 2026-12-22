@@ -32,6 +32,7 @@ What the test runs of the phases and of this session showed. Both commands of th
 - Phase 3: `tests/test_trams_live.py` and `tests/test_trams_board.py` passed, 69 tests.
 - Phase 4: `tests/test_trams_cli.py`, `tests/test_trams_speed.py` and `tests/test_readme.py` passed, 17 tests.
 - The code step: before the two fixes, the new cases of `tests/test_trams_timetable.py` (number too large, encrypted, unsupported method, damaged LZMA and Zstandard) and of `tests/test_settings.py` (unknown user in `SPEAKER_DATA_DIR`) failed with the escaping errors, 17 failures. After the fixes and the retagging, the timetable, stops, web, live, board, command, settings, dev-checks and speed test files passed together (208 tests), with `ruff check`, `ruff format --check` and `mypy` clean; `tests/test_settings.py` and `tests/test_trams_cli.py` were run again after their last edit.
+- After the review: the slow case of `test_without_live_data_departures_are_scheduled` now serves a fresh, valid feed with a delay for the trip. It failed with `LIVE_SECONDS` temporarily raised to 10, and the limit was then restored. The new `absurd-time` cases of `tests/test_trams_timetable.py` failed before their fix (3 failures). `tests/test_trams_board.py`, `tests/test_trams_timetable.py` and `tests/test_trams_cli.py` then passed together, 130 tests.
 
 ## Specs outside the plan's front matter
 
@@ -40,6 +41,7 @@ What the test runs of the phases and of this session showed. Both commands of th
 ## Deviations
 
 - Section 0 and row 2.6 list the errors that make a download fail, and the list was incomplete (TRAM-B29, TRAM-B30). `load` now also handles `RuntimeError` (an encrypted file in the zip; `NotImplementedError`, an unsupported compression method), `OverflowError` (a number too large for SQLite), `lzma.LZMAError` and `compression.zstd.ZstdError`. Of the other compression methods of `zipfile`, deflate (`zlib.error`) and bzip2 (`OSError`) were already handled. `Exception` is not caught, so the test guard's `AssertionError` still surfaces.
+- Beyond section 0: a timetable time of 1000 hours or more now makes the download unreadable (TRAM-B29, TRAM-B30). Before, `9999999999:00:00` was stored over the good copy and would have raised `OverflowError` when its stop was queried. The bound is this step's choice; no spec or plan names one.
 - Section 0 and row 1.2 give the validator as `AfterValidator(Path.expanduser)`. `~name` of an unknown user raised `RuntimeError`, which ended a command in a traceback (CFG-B4); the validator now turns it into a `ValueError`.
 - Criterion ids stand only on tests that assert the criterion's whole result; narrower tests carry a behaviour id. So that each row's file still carries the criteria the row names, tests through `next_departures` or the command were added or extended in the files of rows 1.1, 2.2, 2.5, 2.7, 3.2, 3.4 and 4.1. No assertion was removed or weakened. For row 1.4, DEV-AC7 is carried by the socket test only.
 - Id comments that stood above a decorator now stand between the decorator and the `def` or in the test body, in the test files of this change.

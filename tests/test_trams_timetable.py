@@ -214,6 +214,13 @@ BAD_DOWNLOADS: dict[str, bytes | Reply] = {
         stop_times=[("t1", "noon", "noon", "s1", 1)],
         calendar=CALENDAR,
     ),
+    "absurd-time": timetable_zip(
+        stops=STOPS,
+        routes=ROUTES,
+        trips=TRIPS,
+        stop_times=[("t1", "9999999999:00:00", "9999999999:00:00", "s1", 1)],
+        calendar=CALENDAR,
+    ),
     "number-too-large": timetable_zip(
         stops=STOPS,
         routes=ROUTES,
