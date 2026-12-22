@@ -52,7 +52,7 @@ Automated WiFi connectivity monitoring and recovery system for Raspberry Pi home
 
 ### 📊 **Integration & Alerting**
 
-- n8n webhook notifications for connectivity issues
+- JSON POST to `ALERT_WEBHOOK_URL` on connectivity issues
 - Structured logging for monitoring and debugging
 - Prometheus metrics integration (planned)
 - Systemd service for automatic startup
@@ -106,7 +106,7 @@ WIFI_RECOVERY_COOLDOWN=300      # Wait 5 minutes between recoveries
 
 # Debugging and alerts
 WIFI_DEBUG=false                # Enable debug logging
-N8N_WEBHOOK_URL=https://...     # Webhook for alerts (optional)
+ALERT_WEBHOOK_URL=https://...   # Webhook for alerts (optional)
 ```
 
 ## 🎯 Usage Examples
@@ -261,7 +261,6 @@ sudo journalctl -u wifi-monitor -f
 
 ### Integration Goals
 
-- Enhanced n8n workflow integration for network events
 - Temperature correlation analysis (WiFi performance vs. thermal state)
 - Automated network optimization based on usage patterns
 - Remote management capabilities via Tailscale

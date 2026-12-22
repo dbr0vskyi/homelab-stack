@@ -36,7 +36,7 @@ If NetworkManager is not available, you can use the `wifi-template.conf` as a st
 The WiFi management system integrates with:
 
 - **Monitoring**: Prometheus metrics for connectivity status
-- **Alerting**: n8n webhook notifications for connection issues
+- **Alerting**: JSON POST to `ALERT_WEBHOOK_URL` on connection issues
 - **Logging**: Structured logs in `/var/log/homelab/`
 - **Recovery**: Automatic recovery procedures for connection failures
 

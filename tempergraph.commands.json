@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "commands": [
+    "make check",
+    "uv run pytest",
+    "uv run ruff check",
+    "uv run ruff format --check",
+    "uv run mypy",
+    "pytest",
+    "python -m pytest",
+    "ruff check",
+    "ruff format --check",
+    "mypy"
+  ]
+}
