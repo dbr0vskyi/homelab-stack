@@ -146,9 +146,19 @@ def test_contains_looks_inside_longer_words(expectation: Expectation, holds: boo
         (r"\S", "   ", False),
         ("zrodlo", "ŹRÓDŁO", True),
         ("Źródło", "zrodlo", True),
+        # A Polish letter written as a regular expression escape is that letter too.
+        (r"z\u0142oty", "złoty", True),
+        (r"kr\xf3l", "Król", True),
+        (r"kr\363l", "krol", True),
+        (r"\U00000141\N{LATIN SMALL LETTER O WITH ACUTE}d[\u017a]", "Łódź", True),
+        (r"\świat", "Świat", True),
+        # An escaped backslash and then text, and an escape of a letter that is not Polish.
+        (r"z\\u0142", "zl", False),
+        (r"z\\u0142", r"z\u0142", True),
+        (r"caf\u00e9", "cafe", False),
     ],
 )
-# EVAL-AC11, AC 2
+# EVAL-AC11, AC 2; AC 3 for the Polish letters
 def test_pattern_matches_somewhere_in_the_answer(pattern: str, answer: str, holds: bool) -> None:
     assert (check(Matches(matches=pattern), answered(answer)) is None) is holds
 

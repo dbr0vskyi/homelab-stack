@@ -21,7 +21,7 @@ from pydantic import (
     field_validator,
 )
 
-from homespeaker.evaluation.folding import strip_polish_marks
+from homespeaker.evaluation.folding import strip_polish_marks_in_pattern
 
 _KINDS = ("tool_call", "no_tool_call", "contains", "not_contains", "matches", "max_words")
 
@@ -69,7 +69,7 @@ class Matches(_Model):
         # The check uses the stripped form, so both forms must be regular expressions.
         try:
             re.compile(pattern)
-            re.compile(strip_polish_marks(pattern))
+            re.compile(strip_polish_marks_in_pattern(pattern))
         except (re.error, OverflowError, RecursionError) as error:  # as in `a{4294967296}`
             msg = f"not a regular expression: {error}"
             raise ValueError(msg) from error

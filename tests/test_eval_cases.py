@@ -139,6 +139,8 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         ("cases: [\n", "", "YAML"),
         # not a regular expression
         (case_file("matches: '('"), "case 'a'", "regular expression"),
+        # a range that is in order as written, and `[z-a]` without the Polish mark
+        (case_file("matches: '[z-\\u0105]'"), "case 'a'", "regular expression"),
     ],
 )
 # EVAL-B3, EVAL-AC3, EVAL-AC4, EVAL-AC12, AC 4
