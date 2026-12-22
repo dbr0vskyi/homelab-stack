@@ -2,6 +2,17 @@
 # Specs: docs/specs/speaker-setup.spec.md and docs/specs/speaker-voice.spec.md.
 # The secrets come from secrets.yaml beside this file; see secrets.example.yaml.
 # Check it from the repository root with: make firmware-check
+#
+# Credits:
+# - Wake word model okay_nabu: Apache-2.0, Open Home Foundation, by Kevin Ahrendt
+#   (https://github.com/esphome/micro-wake-word-models)
+# - Echo canceller aec_speexdsp: MIT, copyright (c) 2026 matt123p, with parts of
+#   SpeexDSP and Kiss FFT under a BSD licence
+#   (https://github.com/matt123p/esphome-aec, the fork pinned below)
+# - The settings of the echo canceller and of the two codecs follow
+#   https://github.com/MichalZaniewicz/esphome-waveshare-esp32-s3-audio-va
+#   at commit 5adbf06d2e0e98156b01039ba4e132e5b64394fa (MIT), which measured them
+#   on this board.
 
 esphome:
   name: homespeaker # reached as homespeaker.local
@@ -17,6 +28,16 @@ esp32:
   flash_size: 16MB
   framework:
     type: esp-idf
+    sdkconfig_options:
+      # The echo canceller and the wake word share the processor with everything
+      # else: larger caches, code and constants in PSRAM, compiled for speed.
+      CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
+      CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
+      CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB: "y"
+      CONFIG_SPIRAM_RODATA: "y"
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: "y"
+    advanced:
+      compiler_optimization: PERF
 
 psram:
   mode: octal
@@ -114,6 +135,84 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+
+# The two codecs share one I2S bus, which the echo canceller owns: every 16 kHz
+# frame carries the four inputs of the ES7210 in and the speech for the ES8311
+# out on one clock, so that it can take the speaker's own sound out of the
+# microphone's. Without it the wake word is not heard during an answer.
+external_components:
+  - source:
+      type: git
+      url: https://github.com/MichalZaniewicz/esphome-aec
+      ref: 3b167408851baa67b6f1f939bcfd6b94411cd285
+      path: src/esphome
+    components: [aec_speexdsp]
+
+audio_adc:
+  - platform: es7210
+    id: microphone_codec
+    address: 0x40
+    bits_per_sample: 16bit
+    sample_rate: 16000
+    tdm: true
+    # Inputs 1 and 2 are the microphones, 3 the loudspeaker's signal, 4 unused.
+    # Tune the first two on the board.
+    channel_gains: [24db, 24db, 30db, 0db]
+
+audio_dac:
+  - platform: es8311
+    id: loudspeaker_codec
+    address: 0x18
+    bits_per_sample: 16bit
+    sample_rate: 16000
+
+aec_speexdsp:
+  id: echo_canceller
+  audio_adc: microphone_codec
+  mclk_pin: 12
+  bclk_pin: 13
+  lrclk_pin: 14
+  din_pin: 15
+  dout_pin: 16
+  tdm_slots: 4
+  # The slots carry the inputs in the order 1, 3, 2, 4: slot 0 is the first
+  # microphone and slot 1 the third input, the echo reference.
+  microphone_slots: [0]
+  reference_source: analog_slot
+  reference_slot: 1
+  tx_slots: [0, 1]
+  # Larger values do not fit in the internal memory.
+  frame_size: 128
+  filter_length: 512
+  noise_suppression: true
+  noise_suppression_level_db: 10
+  echo_suppress_db: 25
+  echo_suppress_active_db: 10
+  agc:
+    enabled: true
+  # Keeps the echo reference from clipping.
+  playback_gain_db: -12
+  playback_buffer: 500ms
+  playback_rebuffer: 150ms
+  resampler: true
+
+microphone:
+  - platform: aec_speexdsp
+    id: mic
+    aec_speexdsp_id: echo_canceller
+    sample_rate: 16000
+    bits_per_sample: 16
+    num_channels: 1
+
+speaker:
+  - platform: aec_speexdsp
+    id: loudspeaker
+    aec_speexdsp_id: echo_canceller
+    sample_rate: 16000
+    bits_per_sample: 16
+    num_channels: 1
+    # The echo canceller applies no volume, so the codec does.
+    audio_dac: loudspeaker_codec
 
 micro_wake_word:
   microphone: mic

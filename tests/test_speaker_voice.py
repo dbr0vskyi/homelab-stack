@@ -168,6 +168,10 @@ def only_platform(config: dict[str, Any], domain: str) -> dict[str, Any]:
     return dict(entry)
 
 
+def sound_format(entry: dict[str, Any]) -> tuple[int, int, int]:
+    return entry["sample_rate"], entry["bits_per_sample"], entry["num_channels"]
+
+
 # SPK-AC1
 def test_the_wake_word_is_okay_nabu_detected_on_the_speaker() -> None:
     config = speaker()
@@ -222,6 +226,7 @@ def test_both_voice_parts_hear_through_the_echo_canceller() -> None:
     microphone = only_platform(config, "microphone")
     assert config["voice_assistant"]["microphone"] == microphone["id"]
     assert config["micro_wake_word"]["microphone"] == microphone["id"]
+    assert sound_format(microphone) == (16000, 16, 1)
 
 
 # SPK-AC4
@@ -258,7 +263,10 @@ def test_the_answer_plays_through_the_echo_canceller_uncut() -> None:
     config = speaker()
     loudspeaker = only_platform(config, "speaker")
     assert config["voice_assistant"]["speaker"] == loudspeaker["id"]
-    assert "audio_dac" not in loudspeaker
+    (codec,) = config["audio_dac"]
+    assert codec["platform"] == "es8311"
+    assert loudspeaker["audio_dac"] == codec["id"]
+    assert sound_format(loudspeaker) == (16000, 16, 1)
     assert "media_player" not in config
     config["script"] = [s for s in config["script"] if s["id"] != "interrupt"]
     del config["voice_assistant"]["on_client_disconnected"]
@@ -394,6 +402,18 @@ def test_the_echo_canceller_is_pinned_to_a_commit() -> None:
     (source,) = speaker()["external_components"]
     assert "aec_speexdsp" in source["components"]
     assert re.fullmatch(r"[0-9a-f]{40}", source["source"]["ref"])
+
+
+# SPK-AC29: the ES7210 sends its inputs in the order 1, 3, 2, 4.
+def test_the_echo_canceller_compares_with_the_loudspeakers_signal() -> None:
+    config = speaker()
+    canceller = config["aec_speexdsp"]
+    (codec,) = config["audio_adc"]
+    assert codec["tdm"] is True
+    assert canceller["audio_adc"] == codec["id"]
+    assert canceller["reference_source"] == "analog_slot"
+    assert canceller["reference_slot"] == 1
+    assert canceller["microphone_slots"] == [0]
 
 
 # SPK-AC12
