@@ -6,6 +6,10 @@
 esphome:
   name: homespeaker # reached as homespeaker.local
   friendly_name: Home speaker
+  on_boot:
+    priority: -100 # after every component is set up
+    then:
+      - micro_wake_word.start:
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -40,6 +44,29 @@ api:
     key: !secret api_encryption_key
   # Restart after this long without a client that holds the key.
   reboot_timeout: 15min
+  actions:
+    # The gateway speaks without a wake word. The turn starts muted: ESPHome
+    # starts every turn with the microphone, and a muted one sends zeros.
+    - action: speak
+      then:
+        - if:
+            condition:
+              and:
+                - voice_assistant.connected:
+                - not:
+                    voice_assistant.is_running:
+                - not:
+                    script.is_running: interrupt
+            then:
+              - globals.set:
+                  id: turn_recording
+                  value: "true"
+              - globals.set:
+                  id: turn_is_say
+                  value: "true"
+              - script.execute: apply_mute
+              - voice_assistant.start:
+                  wake_word: "say"
 
 ota:
   - platform: esphome
@@ -62,3 +89,182 @@ switch:
       number: 8
       mode:
         output: true
+  - platform: template
+    id: mic_muted
+    name: mic_muted
+    internal: true
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+# What the current turn is doing. Nothing of it is kept over a restart.
+globals:
+  - id: turn_recording # the microphone's sound belongs to the turn
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: turn_is_say # the action `speak` started it, not the wake word
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: stream_open # the gateway has begun to send speech
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: speech_playing # the loudspeaker has begun to play it
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
+micro_wake_word:
+  microphone: mic
+  models:
+    - model: okay_nabu
+  stop_after_detection: false # keeps listening, so it can stop an answer
+  on_wake_word_detected:
+    then:
+      - if:
+          condition:
+            and:
+              - lambda: return id(speech_playing);
+              - switch.is_off: mic_muted
+          then:
+            - script.execute: interrupt
+          else:
+            - if:
+                condition:
+                  and:
+                    - voice_assistant.connected:
+                    - not:
+                        voice_assistant.is_running:
+                    - not:
+                        script.is_running: interrupt
+                    - switch.is_off: mic_muted
+                then:
+                  - script.execute: start_wake_turn
+
+voice_assistant:
+  id: assistant
+  microphone: mic
+  speaker: loudspeaker
+  # The gateway says when the speech has ended.
+  on_stt_vad_end:
+    - globals.set:
+        id: turn_recording
+        value: "false"
+    - script.execute: apply_mute
+  on_tts_stream_start:
+    - globals.set:
+        id: stream_open
+        value: "true"
+  on_client_disconnected:
+    - speaker.stop: loudspeaker
+
+event:
+  # Tells the gateway that the wake word stopped its answer.
+  - platform: template
+    id: barge_in
+    name: barge_in
+    event_types:
+      - wake_word
+
+script:
+  - id: start_wake_turn
+    then:
+      - globals.set:
+          id: turn_is_say
+          value: "false"
+      - globals.set:
+          id: turn_recording
+          value: "true"
+      - voice_assistant.start:
+          wake_word: "Okay Nabu"
+
+  - id: apply_mute
+    then:
+      - if:
+          condition:
+            or:
+              - switch.is_on: mic_muted
+              - lambda: return id(turn_recording) && id(turn_is_say);
+          then:
+            - microphone.mute: mic
+          else:
+            - microphone.unmute: mic
+
+  # ESPHome cannot stop an answer that streams, so the amplifier silences it.
+  - id: interrupt
+    mode: single
+    then:
+      - switch.turn_off: amplifier
+      - globals.set:
+          id: speech_playing
+          value: "false"
+      - globals.set:
+          id: stream_open
+          value: "false"
+      - event.trigger:
+          id: barge_in
+          event_type: wake_word
+      # The gateway ends the old turn when it sees the event.
+      - wait_until:
+          condition:
+            not:
+              voice_assistant.is_running:
+          timeout: 1200ms
+      - if:
+          condition:
+            voice_assistant.is_running:
+          then:
+            # A silent gateway: end the stream in its place. `on_event` is a
+            # public C++ method, not a documented feature, so an ESPHome
+            # upgrade can break it.
+            - lambda: |-
+                esphome::api::VoiceAssistantEventResponse msg;
+                msg.event_type = esphome::api::enums::VOICE_ASSISTANT_TTS_STREAM_END;
+                id(assistant).on_event(msg);
+      - wait_until:
+          condition:
+            not:
+              voice_assistant.is_running:
+      - switch.turn_on: amplifier
+      - if:
+          condition:
+            voice_assistant.connected:
+          then:
+            - script.execute: start_wake_turn
+
+interval:
+  - interval: 100ms
+    then:
+      - if:
+          condition:
+            and:
+              - lambda: return id(stream_open);
+              - speaker.is_playing: loudspeaker
+          then:
+            - globals.set:
+                id: speech_playing
+                value: "true"
+      # The turn is over: forget it and give the microphone back.
+      - if:
+          condition:
+            and:
+              - not:
+                  voice_assistant.is_running:
+              - lambda: >-
+                  return id(turn_recording) || id(turn_is_say) ||
+                  id(stream_open) || id(speech_playing);
+          then:
+            - globals.set:
+                id: turn_recording
+                value: "false"
+            - globals.set:
+                id: turn_is_say
+                value: "false"
+            - globals.set:
+                id: stream_open
+                value: "false"
+            - globals.set:
+                id: speech_playing
+                value: "false"
+            - script.execute: apply_mute
