@@ -92,9 +92,9 @@ warn_unreachable = true
 module = ["google.*"]
 ignore_missing_imports = true
 
-# The speech engines are an optional extra, so mypy runs without them installed.
+# The speech-to-text engine is an optional extra, so mypy runs without it installed.
 [[tool.mypy.overrides]]
-module = ["faster_whisper", "faster_whisper.*", "moonshine_voice", "moonshine_voice.*"]
+module = ["faster_whisper", "faster_whisper.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
