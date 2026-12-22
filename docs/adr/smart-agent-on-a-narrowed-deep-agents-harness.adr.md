@@ -17,7 +17,7 @@ The brain, the home's larger agent, needs a loop of model and tool calls, a memo
 
 - C1 (constraint): built with Deep Agents on a larger Claude model with the same key. Source: `docs/tasks/smart-agent.task.md`
 - C2 (constraint): a question by voice gets tools that look things up and no other. Source: BRAIN-B17 (`docs/specs/brain.spec.md`)
-- C3 (constraint): a run that passes a limit ends as a whole. Source: BLIM-B9 (`docs/specs/brain-limits.spec.md`)
+- C3 (constraint): the last request that the limits allow answers from what the run has. Source: BLIM-B9 (`docs/specs/brain-limits.spec.md`)
 - C4 (constraint): one message spends at most about 1 dollar as text and 0.30 by voice, requests under way included. Source: a direction of the agents that operate this run, stated in BLIM-B12 to BLIM-B20 (`docs/specs/brain-limits.spec.md`)
 - F1: little code of our own, in one shape, that an owner learning Python can read
 - F2: an upgrade of a library does not change what the agent may do without being seen
@@ -49,7 +49,7 @@ We will build both agents with `create_deep_agent`, narrowed, and fix these sett
 - The moving of large results and messages into files is turned off.
 - Web search and page reading are declared with `allowed_callers` `["direct"]` and the page caps of BLIM-B18 and BLIM-B19.
 - Every model request asks for `block_binding.prefix_mismatch_behavior` `drop_block`, allows the output of BLIM-B16 or BLIM-B17 and carries a cache marker with the 5-minute lifetime.
-- Middleware of our own counts model requests, continuations and summaries included, counts what a request would send before it is sent, adds up what the run has spent, lets one request of a run be under way at a time and ends a run at any limit.
+- Middleware of our own counts model requests, continuations and summaries included, counts what a request would send before it is sent, adds up what the run has spent, keeps enough of every limit for a closing request, and lets one request of a run be under way at a time.
 
 ## Decision rationale
 
@@ -57,8 +57,8 @@ We will build both agents with `create_deep_agent`, narrowed, and fix these sett
 |---|---|
 | C1 | Deep Agents, the same key |
 | C2 | the file tools are hidden, and a test pins the tool list |
-| C3 | our own middleware ends the run; the library's call limit does not see every request (finding F14 of the research note) |
-| C4 | the same middleware, the bounds of a request and one request at a time hold it to within a few cents, 1.06 and 0.34 dollars with what is read again; this rests on A1 and A4 to A6 and does not hold when a PDF is read |
+| C3 | our own middleware sends the closing request; the library's call limit does not see every request (finding F14 of the research note) |
+| C4 | the same middleware works out the most a request can cost before it is sent, one request at a time; the figures, 1.06 and 0.34 dollars, rest on A1 and A4 to A6 and do not hold when a PDF is read |
 | F1 | one constructor; the middleware of our own is the added code |
 | F2 | partly given up for F1; the version bound in `pyproject.toml` and the pinned tool list catch a change |
 | F3 | kept |
@@ -66,20 +66,22 @@ We will build both agents with `create_deep_agent`, narrowed, and fix these sett
 
 ## Consequences
 
-The most one message can spend is its spending limit and one request more, at the prices of `docs/research/claude-sonnet-5-6-prices.rsrch.md`:
+The most one message can spend is 1.06 dollars as text and 0.34 by voice, by the way the limit works (BLIM-B12, BLIM-B13): a request that may use tools is sent only when, at the most it can cost, the closing requests after it still fit. The run then answers from what it has instead of ending with its money spent. The largest cases, at the prices of `docs/research/claude-sonnet-5-6-prices.rsrch.md`, all input written to the cache at 2.50 per million:
 
-| | Text message | Voice question |
+| | Researcher's request | Voice question's first request |
 |---|---|---|
-| Spending limit (BLIM-B12, BLIM-B13), dollars | 0.60 | 0.06 |
-| Largest request, input tokens sent (BLIM-B14, BLIM-B15) | 50,000 | 16,000 |
-| Added by 4 searches of 10,000 tokens (A4) | 40,000 | 40,000 |
-| Added by 3 page reads (BLIM-B18, BLIM-B19) | 15,000 | 7,500 |
-| That input, written to the cache at 2.50 per million, dollars | 0.263 | 0.159 |
+| Input tokens sent | 50,000 | 16,000 |
+| Added by searches of 10,000 tokens (A4) | 4: 40,000 | 2: 20,000 |
+| Added by page reads (BLIM-B18, BLIM-B19) | 3: 15,000 | 2: 5,000 |
+| That input, dollars | 0.263 | 0.103 |
 | Output (BLIM-B16, BLIM-B17) at 10 per million | 0.080 | 0.040 |
-| 4 searches (BLIM-B5) at 0.01 | 0.040 | 0.040 |
-| Most: the limit and one such request | 0.98 | 0.30 |
-| Read again between its tool uses, at most | 0.08 | 0.04 |
-| Largest cost, no PDF read | 1.06 | 0.34 |
+| Searches at 0.01 | 0.040 | 0.020 |
+| Read again between its tool uses, at most | 0.08 | 0.03 |
+| This request | 0.46 | 0.19 |
+| Its closing request, everything above sent again and written anew | 0.32 | 0.14 |
+| Together | 0.78, and the answering model's closing request | 0.33 |
+
+A closing request keeps the tool list and forbids calls with `tool_choice` of type `none`. The thinking blocks stay valid, but the cache of the messages does not (finding F19 of the research note), so it is counted at the write price.
 
 A request that uses tools 7 times makes up to 8 passes; each later one reads what came before from the cache at 0.10 per million and writes the output before it at 2.50 (finding F10 of the price note).
 
@@ -89,7 +91,7 @@ What questions cost, all input written to the cache:
 - A researched one, two requests of 10,000 input tokens and a research task of 30,000 with 2 searches: about 0.19 dollars, with three such tasks about 0.42.
 - Not the ordinary case, a long conversation of 35,000 input tokens a request: two requests without research cost about 0.20 dollars.
 
-At the search size of A4, a voice question that searches twice and then asks for a tool has passed its spending limit and ends. Research tasks' requests go one after another, so three tasks take longer, within the 300 seconds of BLIM-B7: three research requests under way could cost 3 × 0.46 = 1.38 dollars by themselves. An edited instructions file or an upgrade costs the earlier thinking of each conversation.
+At the search size of A4, a voice question that searches twice and then asks for a tool of the home has spent about 0.09 dollars and is answered with that tool's result. A voice question gets 2 searches and 2 page reads, fewer than a research task, so that this holds. Research tasks' requests go one after another, so three tasks take longer, within the 300 seconds of BLIM-B7: three research requests under way could cost 3 × 0.46 = 1.38 dollars by themselves. An edited instructions file or an upgrade costs the earlier thinking of each conversation.
 
 ## Risks
 
