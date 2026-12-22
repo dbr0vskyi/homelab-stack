@@ -1,5 +1,7 @@
 # Target Python 3.14
 
+Beside: `docs/adr/esphome-in-its-own-uv-project.adr.md`
+
 ## Context
 
 The project needs one Python version for development, CI and the Pi.

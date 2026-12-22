@@ -2,7 +2,7 @@
 
 ## Problem statement
 
-The firmware task gives the board's wiring from a community page and asks for a check against Waveshare's schematic. Whether the wake word can be heard while the board plays decides how criterion 4 is met.
+The firmware task gives the board's wiring from a community page and asks for a check against Waveshare's schematic. Whether the wake word can be heard while the board plays decides how criterion 4 is met. The task also names two troubles from the community, the wake word's memory allocation and low microphone gain.
 
 ## Sources consulted
 
@@ -13,6 +13,10 @@ The firmware task gives the board's wiring from a community page and asks for a 
 | Configuration for this board, commit 5adbf06d | other | https://github.com/MichalZaniewicz/esphome-waveshare-esp32-s3-audio-va (MIT) |
 | Echo canceller `aec_speexdsp`, commit 3b167408 | other | https://github.com/MichalZaniewicz/esphome-aec (MIT, with parts of SpeexDSP under BSD) |
 | Test with and without echo cancellation | other | https://github.com/bigbabol1/esphome-waveshare-s3-audio-afe (MIT) |
+| ESPHome 2026.12.2, wake word component | code | https://raw.githubusercontent.com/esphome/esphome/2026.12.2/esphome/components/micro_wake_word/__init__.py |
+| Fixes for the wake word's memory allocation | maintainer | https://github.com/esphome/esphome/pull/15628 and https://github.com/esphome/esphome/issues/15680 |
+| ES7210 component | docs | https://esphome.io/components/audio_adc/es7210/ |
+| Thread on this board's microphone level | other | https://community.home-assistant.io/t/waveshare-s3-audio-board-esphome-voiceassistant/932316?page=2 |
 
 ## Key findings
 
@@ -56,11 +60,21 @@ One project's small test on this board found 0 of 8 wake words over music withou
 
 `wifi_component.cpp` loads a saved network with `set_sta`, which clears the configured ones. The saved entry's key contains the hash of the configuration and version.
 
+### F11 ESPHome 2026.12.2 needs no manual `esp-nn` pin for the wake word `inferred`
+
+Pull request 15628 (merged 2026-04-10, for 2026.4.0) pinned `esp-nn` and made the wake word component probe the size of its tensor arena, after a new `esp-nn` release made the allocation fail. Issue 15680, the wake word then never being accepted, is closed. The component of 2026.12.2 pins `esp-tflite-micro` 1.4.1 and `esp-nn` 1.5.0 itself.
+
+### F12 One report says the microphones record quietly, with no measured fix `supported`
+
+A poster reports low capture on this board; `gain_factor` values of 20 and 10 made no difference to them, and another poster suggests 16. The ES7210 component's gain is 24 dB by default and at most 37.5 dB.
+
 ## Conclusions
 
 1. The task's wiring can be used as it is, with the expander's address to be confirmed by the I2C scan at start (F1 to F5).
 2. EXIO6 and EXIO7 must not be driven, or USB flashing and logs are lost (F6).
 3. Criterion 4 needs echo cancellation (F8, F9). `aec_speexdsp` pinned to a commit is usable under its licence, with credit.
+4. The configuration adds no `esp-nn` pin of its own (F11).
+5. The microphone gain is a value to try on the board (F12).
 
 ## Open questions
 
