@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the Telegram bot's token and accounts, the amounts for spending alerts, the language, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values.
+The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the Telegram bot's token and accounts, the token for the GitHub issues, for how many days unanswered questions are kept, the amounts for spending alerts, the language, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values.
 
 ## Behaviours
 
@@ -51,6 +51,7 @@ WHEN output, a log line, an error message or a trace of `homespeaker` would hold
 WHEN `homespeaker config` runs with valid settings THE command SHALL print one line per setting with its variable name and its value, a secret shown as `**********` when set and as `not set` when not, and exit 0.
 
 - GIVEN `ANTHROPIC_API_KEY` set and `LANGFUSE_SECRET_KEY` not set WHEN `homespeaker config` runs THEN the lines read `ANTHROPIC_API_KEY=**********` and `LANGFUSE_SECRET_KEY=not set`
+- GIVEN `GITHUB_ISSUES_TOKEN` set WHEN `homespeaker config` runs THEN its line reads `GITHUB_ISSUES_TOKEN=**********`
 
 ### CFG-B7 English is the only language
 
@@ -81,10 +82,23 @@ WHEN an item of `TELEGRAM_ACCOUNTS` is not a whole number, or an item of `SPEAKE
 - GIVEN `TELEGRAM_ACCOUNTS=100,abc` WHEN `homespeaker config` runs THEN it exits 2 and the output names `TELEGRAM_ACCOUNTS`
 - GIVEN `SPEAKER_SPEND_ALERTS=5,0` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_SPEND_ALERTS`
 
+### CFG-B11 The days cases are kept are a whole number
+
+WHEN `SPEAKER_CASE_DAYS` holds a value that is not a whole number of 0 or more THE settings SHALL count the value as not valid (CFG-B4).
+
+- GIVEN `SPEAKER_CASE_DAYS=-1` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_CASE_DAYS`
+- GIVEN `SPEAKER_CASE_DAYS=0` WHEN `homespeaker config` runs THEN it exits 0
+
+### CFG-B12 The settings for unanswered questions and their defaults
+
+WHEN a setting for unanswered questions is not given THE settings SHALL use its default: `GITHUB_ISSUES_TOKEN` not set, `SPEAKER_CASE_DAYS` `30`.
+
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `GITHUB_ISSUES_TOKEN` is not set and `SPEAKER_CASE_DAYS` is 30
+
 ## Acceptance criteria
 
 - CFG-AC1 (CFG-B1): A value in the environment wins over the same variable in `.env`, and a value in `.env` wins over the default
-- CFG-AC2 (CFG-B2): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2
+- CFG-AC2 (CFG-B2, CFG-B12): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2 or CFG-B12
 - CFG-AC3 (CFG-B3): Reading the settings from a `.env` that holds variables of the Compose stack succeeds
 - CFG-AC4 (CFG-B4): Every `homespeaker` command that reads the settings exits 2 and names the variable for an invalid log level and for an unknown time zone
 - CFG-AC5 (CFG-B5): With keys set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds a key's value, also when a provider's error message holds one
@@ -94,3 +108,4 @@ WHEN an item of `TELEGRAM_ACCOUNTS` is not a whole number, or an item of `SPEAKE
 - CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set
 - CFG-AC10 (CFG-B9): A list setting with spaces around its items and an empty part holds the items without them, and one of commas only holds none
 - CFG-AC11 (CFG-B10): A `homespeaker` command that reads the settings exits 2 and names the variable for an account that is not a whole number and for an amount of 0
+- CFG-AC12 (CFG-B11): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_CASE_DAYS` for a negative number and for a number that is not whole, and accepts 0
