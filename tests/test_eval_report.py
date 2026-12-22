@@ -1,5 +1,6 @@
 """The report, the comparison and the verdict (evaluation.spec.md). All data is invented."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -171,6 +172,36 @@ def test_written_report_is_read_back(tmp_path: Path) -> None:
     write_report(report, path)
 
     assert read_report(path) == report
+
+
+# EVAL-AC31, AC 11
+def test_report_names_the_model_and_fingerprints_the_instructions(tmp_path: Path) -> None:
+    golden = [Case(id="a", question="When?", expect=[Contains(contains="noon")])]
+    path = tmp_path / "report.json"
+
+    def written(instructions: str) -> dict[str, object]:
+        report = run_cases(
+            golden,
+            lambda question: AgentResult("noon", [], 1.0),
+            model="model-under-test",
+            instructions=instructions,
+        )
+        write_report(report, path)
+        data: dict[str, object] = json.loads(path.read_text(encoding="utf-8"))
+        return data
+
+    first = written("Be brief. Łódź.")
+
+    assert first["model"] == "model-under-test"
+    expected = hashlib.sha256("Be brief. Łódź.".encode()).hexdigest()
+    assert first["instructions_fingerprint"] == expected
+    assert written("Be brief. Łódź.")["instructions_fingerprint"] == expected
+    assert written("Be long.")["instructions_fingerprint"] != expected
+
+    # A report from before the two fields existed is still read and compared.
+    del first["model"], first["instructions_fingerprint"]
+    path.write_text(json.dumps(first), encoding="utf-8")
+    assert compare(read_report(path), report_of(a=False)).newly_failing == ["a"]
 
 
 # EVAL-B23, AC 8
