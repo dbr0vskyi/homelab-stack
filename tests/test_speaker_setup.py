@@ -82,7 +82,7 @@ def test_the_firmware_check_runs_the_locked_esphome(tmp_path: Path) -> None:
     assert run.arguments[:5] == ["run", "--project", str(run.firmware), "--locked", "esphome"]
 
 
-# SPS-AC2
+# What the compile needs to know of the board. The compile itself is run by hand.
 def test_the_configuration_is_for_the_board() -> None:
     config = speaker()
     esp32 = config["esp32"]

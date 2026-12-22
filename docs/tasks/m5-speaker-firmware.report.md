@@ -29,6 +29,7 @@ What the test runs of the phases showed. Both commands of the plan are run once,
 
 ## Not checked
 
+- SPS-AC2 (compiling the configuration exits 0) has no test. It is proven by the hand run of `esphome compile` before merge, with the example copied as `firmware/secrets.yaml`.
 - `has_buffered_data()` is part of ESPHome's `speaker` interface (`speaker.h`), but the source of `aec_speexdsp`, which implements it, was not read. On the board, check that the ring shows thinking until the answer is heard, then speaking.
 
 - The guide's commands for the board (save, flash, update, logs, restore) and the speaker's behaviour on hardware are the operator's check after flashing.
@@ -44,5 +45,6 @@ What the test runs of the phases showed. Both commands of the plan are run once,
 - Row 2.17: the 100 ms interval sets `speech_playing` when `stream_open` and the loudspeaker holds audio (`has_buffered_data()`), not when the speaker is running as under Audio and turns. ESPHome starts the speaker on `TTS_START` and `speaker.is_playing` also holds with nothing to play, so the plan's condition showed speaking, and let the wake word interrupt, before any speech (SPK-B9, SPK-B20).
 - Row 4.7: the guide moves `speaker-flash.bin` to `~/speaker-backup` after the size check and copies it back to restore, which keeps the copy out of the public repository.
 - Rows 1.7 and 1.12: SPS-AC10 and SPS-AC7 have no test of their own. The test of the four secrets and the test of the Wi-Fi settings carry them.
-- Row 2.13: the tests of the echo canceller's pin and reference input carry SPK-AC9, not SPK-AC29, which the test of the amplifier proves.
+- Row 1.3: the plan says the test of the board's settings proves SPS-AC2, but it passes when the compile fails, so it carries no criterion id. No test here can prove SPS-AC2: a compile fetches ESPHome's toolchain and the tests block the network. The plan is at fault, and the gate's `ts-code-proof` check fails on this row until the plan stops asking a test for SPS-AC2.
+- Row 2.13: the test of the echo canceller's pin carries no criterion id, and the test of its reference input carries SPK-AC9. The test of the amplifier proves SPK-AC29.
 - Row 3.9: the test of the buttons' wiring carries no criterion id. The test of the mute button carries SPK-AC22.
