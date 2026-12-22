@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -86,3 +87,13 @@ def test_env_example_holds_only_placeholders() -> None:
         value = value.split("#", 1)[0].strip()
         assert value == "" or value.startswith(("your_", "change_me")), name
     assert checked >= 5  # guard against the parser silently matching nothing
+
+
+# SYS-AC5
+def test_dashboards_have_the_shape_grafana_loads_from_a_file() -> None:
+    files = sorted((REPO_ROOT / "config/grafana/dashboards").glob("*.json"))
+    assert files
+    for file in files:
+        dashboard = json.loads(file.read_text(encoding="utf-8"))
+        assert dashboard.get("title"), file.name
+        assert dashboard.get("panels"), file.name
