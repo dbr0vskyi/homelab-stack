@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from homespeaker import agent, cli
-from homespeaker.settings import Language
+from homespeaker.settings import Language, Settings
 from homespeaker.voice.speech_to_text import PLACE_NAMES, load_transcriber
 from tests.fake_device import SPOKEN, served
 from tests.fake_speech import (
@@ -42,6 +42,20 @@ def listed_names() -> list[str]:
     """The names of the repository's list, read by the test itself."""
     lines = PLACE_NAMES.read_text(encoding="utf-8").splitlines()
     return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+
+
+# TURN-AC16
+def test_names_of_the_settings_are_hints_too(
+    engine: FakeWhisper, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_PLACE_NAMES", " Nowy Kleparz, Wawel ,,")
+    more = Settings().place_names
+    transcriber = load_transcriber(tmp_path, Language.EN, more_names=more)
+    asyncio.run(transcriber.transcribe(speech(1)))
+
+    hints = engine.asked["hotwords"].split(", ")
+    assert hints[:2] == ["Nowy Kleparz", "Wawel"]
+    assert sorted(hints) == sorted({"Nowy Kleparz", *listed_names()})
 
 
 # TURN-AC16, AC 13

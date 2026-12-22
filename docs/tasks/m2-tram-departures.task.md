@@ -1,12 +1,12 @@
 # Tram departures from Kraków's open data
 
-The voice assistant's first tool answers "when is the next tram 1 from Wawel?". It reads ZTP Kraków's public tram feeds (CC BY 4.0): the timetable `https://gtfs.ztp.krakow.pl/GTFS_KRK_T.zip` (GTFS) and the live feed `https://gtfs.ztp.krakow.pl/TripUpdates_T.pb` (GTFS-Realtime). A person uses it from the `homespeaker` command line; the text agent will call it as a typed Python function. The agent and its wiring are another task. It runs on a Raspberry Pi 5 that also runs other services, so it stays fast and light.
+The voice assistant's first tool answers "when is the next tram 8 from Wawel?". It reads ZTP Kraków's public tram feeds (CC BY 4.0): the timetable `https://gtfs.ztp.krakow.pl/GTFS_KRK_T.zip` (GTFS) and the live feed `https://gtfs.ztp.krakow.pl/TripUpdates_T.pb` (GTFS-Realtime). A person uses it from the `homespeaker` command line; the text agent will call it as a typed Python function. The agent and its wiring are another task. It runs on a Raspberry Pi 5 that also runs other services, so it stays fast and light.
 
 Facts read from the feeds on 2026-12-22:
 
 - `calendar.txt` has 0 for every weekday; only `calendar_dates.txt` says which service runs on a date.
 - Times in `stop_times.txt` pass 24:00:00 (up to 28:56:00) and belong to the service day before.
-- One stop name covers several platforms. A trip that starts at Wawel calls at two of them, and a trip that ends there also calls at two, the last one with `pickup_type` 1.
+- One stop name covers several platforms. A trip can call at two platforms of its first stop, and at two of its last stop, the last one with `pickup_type` 1.
 - The live feed gives absolute times, no delays, by `trip_id` and `stop_id`, and no start date. All 398 of its trips were in the timetable.
 - The timetable is 5 MB zipped and has 454,000 stop times.
 
@@ -16,7 +16,7 @@ Acceptance criteria:
 
 1. `homespeaker trams next <stop>` prints the departures from that stop in the next 60 minutes, soonest first, one line each with the line number, the headsign, the minutes from now and whether the time is live or scheduled.
 2. `homespeaker trams next <stop> --line <n>` prints only departures of that line.
-3. A stop name matches regardless of case and of Polish diacritics, so `Wawel` finds `Wawel` and `swietych` finds a stop whose name contains `Świętych`.
+3. A stop name matches regardless of case and of Polish diacritics, so `wawel` finds `Wawel` and `swietych` finds a stop whose name contains `Świętych`.
 4. An unknown stop name exits with code 2 and prints up to 5 stop names closest to it.
 5. Scheduled times come from the services active today in Europe/Warsaw time, as `calendar.txt` and `calendar_dates.txt` say together, including trips whose times in the feed are past 24:00.
 6. When the realtime feed has an update for a departure, the departure uses the updated time and is marked live.

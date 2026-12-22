@@ -8,6 +8,7 @@ the health check are read from the files; the check's command is run.
 from __future__ import annotations
 
 import asyncio
+import configparser
 import os
 import subprocess
 import sys
@@ -71,6 +72,19 @@ def test_the_gateway_service_is_bounded_closed_and_keeps_its_models() -> None:
     volume = compose()["volumes"][mounts[data_dir]]
     assert volume["external"] is True
     assert volume["name"] == "homelab_gateway_data"
+
+
+# GATE-AC21
+def test_the_gateway_comes_first_on_busy_cores() -> None:
+    services: dict[str, dict[str, Any]] = compose()["services"]
+    in_the_slice = [
+        name for name, spec in services.items() if spec.get("cgroup_parent") == "speaker.slice"
+    ]
+    assert in_the_slice == ["gateway"]
+
+    unit = configparser.ConfigParser()
+    unit.read(REPO_ROOT / "config/systemd/speaker.slice", encoding="utf-8")
+    assert unit["Slice"]["CPUWeight"] == "1000"
 
 
 # GATE-AC18, AC 11
