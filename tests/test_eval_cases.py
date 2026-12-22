@@ -1,13 +1,16 @@
 """Loading a case file (evaluation.spec.md). All data is invented."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
+from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import (
     Case,
     CaseFileError,
     Contains,
+    EarlierExchange,
     Matches,
     MaxWords,
     NotContains,
@@ -80,7 +83,7 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
     ]
     answers = iter(results)
     case = case.model_copy(update={"runs": 2})
-    [ran] = run_cases([case], lambda question: next(answers)).cases
+    [ran] = run_cases([case], lambda question, earlier: next(answers)).cases
     failed_kinds = [
         [failure.expected.split(":")[0] for failure in run.failures] for run in ran.runs
     ]
@@ -89,6 +92,25 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         ["no_tool_call"],
         ["tool_call", "contains", "not_contains", "matches", "max_words"],
     ]
+
+
+# EVAL-AC33, AC 9
+def test_earlier_exchanges_load_in_the_order_written(tmp_path: Path) -> None:
+    earlier = (
+        "    earlier:\n"
+        "      - {question: Say one., answer: One.}\n"
+        "      - {question: Say two., answer: Two.}\n"
+    )
+    text = case_file("contains: a", extra=earlier)
+    text += "  - id: b\n    question: Hi?\n    expect:\n      - contains: a\n"
+
+    with_earlier, without = load_cases(write(tmp_path, text))
+
+    assert with_earlier.earlier == [
+        EarlierExchange(question="Say one.", answer="One."),
+        EarlierExchange(question="Say two.", answer="Two."),
+    ]
+    assert without.earlier == []
 
 
 @pytest.mark.parametrize(
@@ -143,16 +165,37 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         (case_file("matches: '('"), "case 'a'", "regular expression"),
         # a range that is in order as written, and `[z-a]` without the Polish mark
         (case_file("matches: '[z-\\u0105]'"), "case 'a'", "regular expression"),
+        # EVAL-AC33, AC 9: an earlier exchange in a wrong format
+        (
+            case_file("contains: a", extra="    earlier: [{answer: One.}]\n"),
+            "case 'a'",
+            "earlier.0.question",
+        ),
+        (
+            case_file("contains: a", extra="    earlier: [{question: Say one.}]\n"),
+            "case 'a'",
+            "earlier.0.answer",
+        ),
+        (
+            case_file("contains: a", extra="    earlier: [{question: q, answer: a, colour: c}]\n"),
+            "case 'a'",
+            "earlier.0.colour",
+        ),
+        (
+            case_file("contains: a", extra="    earlier: once\n"),
+            "case 'a'",
+            "earlier: Input should be a valid list",
+        ),
     ],
 )
-# EVAL-B3, EVAL-AC3, EVAL-AC4, EVAL-AC12, AC 4
+# EVAL-B3, EVAL-AC3, EVAL-AC4, EVAL-AC12, EVAL-AC33, AC 4, AC 9
 def test_broken_file_is_refused_before_any_run(
     tmp_path: Path, text: str, label: str, problem: str
 ) -> None:
     path = write(tmp_path, text)
     asked: list[str] = []
 
-    def fake_answer(question: str) -> AgentResult:
+    def fake_answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         asked.append(question)
         return AgentResult(answer="noon", tool_calls=[], seconds=1.0)
 
