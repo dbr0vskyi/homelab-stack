@@ -218,7 +218,7 @@ def test_a_fourth_research_task_does_not_run(claude: FakeClaude, tmp_path: Path)
     assert "Task 3" in str(recorded[-1].arguments)
 
 
-# BLIM-AC2, BLIM-AC9
+# BLIM-AC9
 def test_a_task_that_not_even_a_closing_request_fits_is_refused(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -269,7 +269,7 @@ def test_a_request_due_in_the_last_seconds_is_a_closing_one(
         assert_closing(only, output)
 
 
-# BLIM-AC3, BLIM-AC16
+# BLIM-AC3
 def test_a_paused_closing_reply_is_not_continued(claude: FakeClaude, tmp_path: Path) -> None:
     def script(body: Body) -> Body:
         if role(body) != "research":
@@ -331,7 +331,6 @@ def test_a_run_that_no_closing_request_fits_could_not_finish(
     assert len(claude.bodies) == 1
 
 
-# BLIM-AC9
 def test_the_most_cost_is_that_of_the_decision_record() -> None:
     price = PRICES["claude-sonnet-5-6"]
     research = most_cost(
@@ -354,7 +353,7 @@ def greedy(body: Body) -> Body:
     return billed_most(body, reply(use("current_date_and_time", call=number)))
 
 
-# BLIM-AC9, BLIM-AC13, BLIM-AC1
+# BLIM-AC9, BLIM-AC13
 @pytest.mark.parametrize(("voice", "dollars"), [(False, 1.06), (True, 0.34)])
 def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
     claude: FakeClaude, tmp_path: Path, voice: bool, dollars: float
@@ -474,7 +473,7 @@ def test_a_web_call_left_open_counts_as_one_more_use(claude: FakeClaude, tmp_pat
     assert closes_after(reply(search(), stop="pause_turn", usage=usage))
 
 
-# BLIM-AC9
+# The most a request can cost assumes a cache write of the 5-minute lifetime.
 def test_every_request_carries_a_short_cache_marker(claude: FakeClaude, tmp_path: Path) -> None:
     def script(body: Body) -> Body:
         if role(body) == "summary":

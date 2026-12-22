@@ -49,6 +49,8 @@ The third visit moved the id comments of this task's parametrized tests from abo
 
 The fourth visit fixed the review's two findings and two smaller remarks. `tests/test_brain_limits.py`, `tests/test_brain_records.py`, `tests/test_brain_service.py` and `tests/test_brain_agent.py` gave 91 passed; `ruff check`, `ruff format --check` and `mypy` were clean. The strengthened tests of BRAIN-AC9, BRAIN-AC15, BLIM-AC6 and BREC-B1 were seen to fail with their behaviour taken away (the code was then restored), and the new tests of refused calls and of a given-up voice question failed before the fix.
 
+The fifth visit changed comment lines in tests only: a criterion id was removed from each test that does not assert that criterion's result. These are the five the review named (BASK-AC8, BLIM-AC9, BRAIN-AC12, BLIM-AC1, BLIM-AC2) and two more of the same kind in `tests/test_brain_limits.py`: BLIM-AC16 on the paused closing reply and BLIM-AC9 on the arithmetic of the largest cost. Every one of these criteria is still carried by another test. The three files touched, `tests/test_brain_client.py`, `tests/test_brain_limits.py` and `tests/test_brain_service.py`, gave 72 passed.
+
 ## Deviations
 
 Fourth visit:
