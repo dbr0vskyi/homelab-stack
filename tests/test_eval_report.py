@@ -2,11 +2,13 @@
 
 import hashlib
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
+from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import Case, Contains
 from homespeaker.evaluation.interface import AgentResult
 from homespeaker.evaluation.report import (
@@ -46,7 +48,7 @@ def report_of(seconds: float | None = 1.0, **cases: bool) -> Report:
     """
     golden = [Case(id=name, question=name, expect=[Contains(contains="noon")]) for name in cases]
 
-    def answer(question: str) -> AgentResult:
+    def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         if seconds is None:
             msg = "no model"
             raise RuntimeError(msg)
@@ -129,7 +131,7 @@ def test_text_and_json_file_hold_the_same(tmp_path: Path) -> None:
     # Two runs return a result and the third raises.
     results = iter([AgentResult("It is noon.", [], 1.234), AgentResult("It is noon.", [], 2.345)])
 
-    def answer(question: str) -> AgentResult:
+    def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         result = next(results, None)
         if result is None:
             msg = "no model"
@@ -183,7 +185,7 @@ def test_report_names_the_model_and_fingerprints_the_instructions(tmp_path: Path
     def written(instructions: str) -> dict[str, object]:
         report = run_cases(
             golden,
-            lambda question: AgentResult("noon", [], 1.0),
+            lambda question, earlier: AgentResult("noon", [], 1.0),
             model="model-under-test",
             instructions=instructions,
         )
@@ -286,7 +288,7 @@ def test_threshold_outside_0_to_1_is_refused(threshold: float) -> None:
 def test_report_sums_the_tokens_and_their_cost(tmp_path: Path) -> None:
     golden = [Case(id=name, question=name, expect=[Contains(contains="noon")]) for name in "abc"]
 
-    def answer(question: str) -> AgentResult:
+    def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         if question == "c":
             msg = "no model"
             raise RuntimeError(msg)

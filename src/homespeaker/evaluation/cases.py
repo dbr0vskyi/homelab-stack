@@ -1,4 +1,4 @@
-"""The case file: its format and how it is loaded (EVAL-B1 to EVAL-B3).
+"""The case file: its format and how it is loaded (EVAL-B1 to EVAL-B3, EVAL-B33).
 
 pydantic checks the shape of the YAML data: each model below is one part of
 the file, and a file that does not fit is refused as a whole.
@@ -106,9 +106,18 @@ type Expectation = Annotated[
 ]
 
 
+class EarlierExchange(_Model):
+    """A question and its answer from before the case's question."""
+
+    question: str
+    answer: str
+
+
 class Case(_Model):
     id: str
     question: str
+    # The oldest first.
+    earlier: list[EarlierExchange] = Field(default_factory=list)
     runs: int = Field(default=1, ge=1)
     expect: list[Expectation] = Field(min_length=1)
 

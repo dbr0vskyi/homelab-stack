@@ -1,7 +1,8 @@
-"""Running cases against the function under test (EVAL-B13 to EVAL-B18)."""
+"""Running cases against the function under test (EVAL-B13 to EVAL-B18, EVAL-B33)."""
 
 from collections.abc import Sequence
 
+from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import Case
 from homespeaker.evaluation.checks import check
 from homespeaker.evaluation.interface import AnswerFunction
@@ -9,8 +10,9 @@ from homespeaker.evaluation.report import Price, Report, RunResult, build_report
 
 
 def _run(case: Case, answer: AnswerFunction) -> RunResult:
+    earlier = tuple(Exchange(item.question, item.answer) for item in case.earlier)
     try:
-        result = answer(case.question)
+        result = answer(case.question, earlier)
     # Any error of the function fails this run only. KeyboardInterrupt and
     # SystemExit are not subclasses of Exception, so they still stop everything.
     except Exception as error:
