@@ -3,7 +3,7 @@
 Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
 - **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
-- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings and the text agent: `homespeaker ask` answers a typed question, also one about trams, with Claude, which may use tools, `homespeaker trams next` prints tram departures, and `homespeaker eval` measures the agent on golden cases.
+- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings and the text agent: `homespeaker ask` answers a typed question, also one about trams, with Claude, which may use tools, `homespeaker trams next` prints tram departures, and `homespeaker eval` measures the agent on golden cases. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
 
 ## Quick start
 
@@ -66,13 +66,14 @@ tests/               pytest suite; network is blocked in tests
 docs/specs/          behaviour specs: what the system does (start at overview.spec.md)
 docs/adr/            decision records: why it is built this way
 docs/templates/      fill-in templates for specs, ADRs and plans
+firmware/            ESPHome firmware of the speaker, a uv project of its own
 scripts/             setup, manage, backup, Wi-Fi tools (scripts/lib/ holds the modules)
 config/              service configuration
 ```
 
 ## How changes are made
 
-Specs come first. A change that alters behaviour edits its spec in `docs/specs/` and, for a decision worth explaining, adds a record in `docs/adr/`, following the rules in `.claude/rules/temperspec/`. Then tests, then code. `make check` must pass, and CI runs it on every pull request together with a full-history secret scan.
+Specs come first. A change that alters behaviour edits its spec in `docs/specs/` and, for a decision worth explaining, adds a record in `docs/adr/`, following the rules in `.claude/rules/temperspec/`. Then tests, then code. `make check` and `make firmware-check`, which validates the speaker's configuration, must pass, and CI runs both on every pull request together with a full-history secret scan.
 
 ## Public repository, private life
 
@@ -90,6 +91,7 @@ This repository is public. It holds code, templates and fake example data only. 
 ## Documentation
 
 - [Setup Guide](docs/setup-guide.md)
+- [Speaker Guide](docs/speaker-guide.md)
 - [Hardware Setup](docs/hardware-setup.md)
 - [Monitoring](docs/monitoring.md)
 - [Tailscale](docs/tailscale-setup.md)

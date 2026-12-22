@@ -14,7 +14,8 @@ Specs live in `docs/specs/` (start at `overview.spec.md`), decision records in `
 
 ```bash
 uv sync                      # install
-make check                   # everything CI runs: ruff, ruff format --check, mypy, shell syntax, pytest
+make check                   # ruff, ruff format --check, mypy, shell syntax, pytest; CI runs it
+make firmware-check          # validates the speaker's firmware configuration; CI runs it too
 make fix                     # apply ruff fixes and formatting
 uv run pytest tests/test_settings.py -k defaults
 uv run homespeaker config

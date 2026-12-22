@@ -1,7 +1,7 @@
-# One command for every check (dev-checks.spec.md, DEV-B1).
-# CI runs `make check` too, so a green `make check` here means a green CI.
+# One command for the code checks (dev-checks.spec.md, DEV-B1) and one for the
+# firmware (DEV-B8). CI runs `make check` and `make firmware-check`.
 
-.PHONY: check lint format-check typecheck shell test format fix
+.PHONY: check lint format-check typecheck shell test firmware-check format fix
 
 check: lint format-check typecheck shell test
 
@@ -19,6 +19,10 @@ shell:
 
 test:
 	uv run pytest
+
+# Apart from `check`: it installs ESPHome, which is large.
+firmware-check:
+	bash scripts/firmware-check.sh
 
 # Helpers that change files: not part of `check`.
 format:
