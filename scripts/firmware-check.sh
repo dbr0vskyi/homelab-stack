@@ -8,7 +8,7 @@ firmware="$(cd "$(dirname "${BASH_SOURCE[0]}")/../firmware" && pwd)"
 # Check a copy, so that a developer's own secrets.yaml is neither read nor changed.
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-cp "$firmware/speaker.yaml" "$work/speaker.yaml"
+cp "$firmware/speaker.yaml" "$firmware"/*.h "$work/"
 cp "$firmware/secrets.example.yaml" "$work/secrets.yaml"
 
 # --locked: fail if firmware/uv.lock is out of date with firmware/pyproject.toml.

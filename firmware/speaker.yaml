@@ -17,6 +17,8 @@
 esphome:
   name: homespeaker # reached as homespeaker.local
   friendly_name: Home speaker
+  includes:
+    - forget_stream.h
   on_boot:
     priority: -100 # after every component is set up
     then:
@@ -95,6 +97,7 @@ api:
                   id: turn_is_say
                   value: "true"
               - script.execute: apply_mute
+              - script.execute: forget_old_stream
               - voice_assistant.start:
                   wake_word: "say"
               - script.execute: turn_limit
@@ -219,6 +222,10 @@ light:
 
 # What the current turn is doing. Nothing of it is kept over a restart.
 globals:
+  - id: interrupted_at # when, in milliseconds since the start
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
   - id: turn_recording # the microphone's sound belongs to the turn
     type: bool
     restore_value: false
@@ -361,6 +368,7 @@ voice_assistant:
     - script.execute: apply_mute
     - script.execute: turn_limit
   on_tts_stream_start:
+    - switch.turn_on: amplifier # an interruption may have turned it off
     - globals.set:
         id: stream_open
         value: "true"
@@ -384,9 +392,15 @@ script:
       - globals.set:
           id: turn_recording
           value: "true"
+      - script.execute: forget_old_stream
       - voice_assistant.start:
           wake_word: "Okay Nabu"
       - script.execute: turn_limit
+
+  # So that the end of an earlier answer does not cut the next one: see the header.
+  - id: forget_old_stream
+    then:
+      - lambda: homespeaker::forget_stream(*id(assistant));
 
   # A gateway that hangs while connected would leave the speaker recording or
   # thinking for ever. The gateway's own limits are 20 s for each. The end of the
@@ -399,7 +413,7 @@ script:
           condition:
             voice_assistant.is_running:
           then:
-            - voice_assistant.stop: # stops the microphone and tells the gateway
+            - voice_assistant.stop: # stops the microphone
             # While the speaker waits for an answer, only the gateway's events end
             # the turn: give them in its place. See `interrupt` on `on_event`.
             - lambda: |-
@@ -423,7 +437,8 @@ script:
           else:
             - microphone.unmute: mic
 
-  # ESPHome cannot stop an answer that streams, so the amplifier silences it.
+  # ESPHome cannot stop an answer that streams, so the amplifier silences it. It
+  # stays off until the next answer begins, so nothing late of the old one is heard.
   - id: interrupt
     mode: single
     then:
@@ -437,13 +452,19 @@ script:
       - event.trigger:
           id: barge_in
           event_type: wake_word
-      - speaker.stop: loudspeaker # drops what it has not played yet
-      # The gateway ends the old turn when it sees the event.
-      - wait_until:
+      - globals.set:
+          id: interrupted_at
+          value: !lambda return millis();
+      # The gateway ends the old turn when it sees the event. The turn is over once
+      # the loudspeaker holds nothing, so drop all audio, also what is on its way.
+      - while:
           condition:
-            not:
-              voice_assistant.is_running:
-          timeout: 1800ms
+            and:
+              - voice_assistant.is_running:
+              - lambda: return millis() - id(interrupted_at) < 1800;
+          then:
+            - speaker.stop: loudspeaker
+            - delay: 10ms
       - if:
           condition:
             voice_assistant.is_running:
@@ -457,15 +478,13 @@ script:
                 id(assistant).on_event(msg);
                 msg.event_type = esphome::api::enums::VOICE_ASSISTANT_RUN_END;
                 id(assistant).on_event(msg);
-      # The turn is over once the loudspeaker holds nothing, and a gateway that
-      # missed the event still sends audio: drop it until then.
+      # A gateway that missed the event still sends audio: drop it until then.
       - while:
           condition:
             voice_assistant.is_running:
           then:
             - speaker.stop: loudspeaker
             - delay: 10ms
-      - switch.turn_on: amplifier
       - if:
           condition:
             and:

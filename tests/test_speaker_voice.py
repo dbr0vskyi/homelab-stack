@@ -112,6 +112,8 @@ class Device:
                     self.run(value[branch])
             case "globals.set" if value["id"] in RING:
                 self.ring[value["id"]] = self._text(value["value"])
+            case "globals.set" if value["id"] == "interrupted_at":
+                assert value["value"].value.strip() == "return millis();"
             case "globals.set":
                 self.flags[value["id"]] = value["value"] == "true"
                 self.log.append((value["id"], self.flags[value["id"]]))
@@ -145,11 +147,14 @@ class Device:
             case "microphone.mute" | "microphone.unmute":
                 self.mic_muted = kind == "microphone.mute"
                 self.log.append((kind, value))
-            case "wait_until":
-                assert value["condition"] == {"not": {"voice_assistant.is_running": None}}
-                timeout = value.get("timeout")
-                assert timeout is not None, "a wait with no limit may never end"
-                self.log.append(("wait", timeout))
+            case "while" if "and" in value["condition"]:  # until a time has passed
+                running, in_time = value["condition"]["and"]
+                assert running == {"voice_assistant.is_running": None}
+                code = r"return millis\(\) - id\(interrupted_at\) < (\d+);"
+                found = re.fullmatch(code, in_time["lambda"])
+                assert found, f"unknown lambda {in_time}"
+                self.log.append(("wait", f"{found[1]}ms"))
+                self.run(value["then"])
                 if self.gateway_ends_turn:
                     self.turn = False
             case "while":
@@ -514,7 +519,10 @@ def test_one_new_turn_starts_when_the_gateway_ends_the_old_one() -> None:
     (script,) = [s for s in device.config["script"] if s["id"] == "interrupt"]
     assert script["mode"] == "single"
     assert [value for kind, value in device.log if kind == "wait"] == ["1800ms"]
-    assert "lambda" not in [kind for kind, _ in device.log]
+    # Audio on its way would hold up the end of the old turn: it is dropped meanwhile.
+    wait = device.log.index(("wait", "1800ms"))
+    assert device.log[wait + 1 : wait + 3] == [("speaker.stop", "loudspeaker"), ("delay", "10ms")]
+    assert "on_event" not in str(device.log)  # the gateway ended it
     assert device.starts() == ["Okay Nabu"]
 
 
@@ -525,10 +533,10 @@ def test_a_silent_gateway_is_not_waited_for() -> None:
     first_wait = kinds.index("wait")
     # The rest of the 2 seconds is for what follows.
     assert device.log[first_wait] == ("wait", "1800ms")
-    assert kinds[first_wait + 1] == "lambda"
     # Audio that still arrives is dropped, or the old turn would not end.
-    assert kinds[first_wait + 2 : first_wait + 4] == ["speaker.stop", "delay"]
-    code = str(device.log[first_wait + 1][1])
+    drop = ["speaker.stop", "delay"]
+    assert kinds[first_wait + 1 : first_wait + 6] == [*drop, "lambda", *drop]
+    code = str(device.log[first_wait + 3][1])
     assert "VOICE_ASSISTANT_TTS_STREAM_END" in code
     assert "VOICE_ASSISTANT_RUN_END" in code
     assert "on_event" in code
@@ -551,13 +559,26 @@ def test_mute_pressed_during_an_interruption_starts_no_turn() -> None:
 
 # SPK-AC29
 @pytest.mark.parametrize("gateway_ends_turn", [True, False])
-def test_the_amplifier_stays_off_until_the_old_turn_is_over(gateway_ends_turn: bool) -> None:
-    log = interrupted(gateway_ends_turn=gateway_ends_turn).log
-    amplifier_on = log.index(("switch.turn_on", "amplifier"))
+def test_the_amplifier_stays_off_until_the_next_answer(gateway_ends_turn: bool) -> None:
+    device = interrupted(gateway_ends_turn=gateway_ends_turn)
     # Off before the first wait, or the old turn's speech is heard while waiting.
-    assert log.index(("switch.turn_off", "amplifier")) < log.index(("wait", "1800ms"))
-    assert amplifier_on > log.index(("turn over", None))
-    assert amplifier_on < log.index(("script.execute", "start_wake_turn"))
+    off = device.log.index(("switch.turn_off", "amplifier"))
+    assert off < device.log.index(("wait", "1800ms"))
+    assert device.starts() == ["Okay Nabu"]
+    assert ("switch.turn_on", "amplifier") not in device.log
+
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    assert ("switch.turn_on", "amplifier") in device.log
+
+
+# SPK-AC5: ESPHome would take the new answer's stream for ended and cut it at a gap.
+@pytest.mark.parametrize("start", ["wake_word", "speak"])
+def test_every_turn_forgets_the_stream_of_an_earlier_one(start: str) -> None:
+    device = Device()
+    getattr(device, start)()
+    before = device.log[: [kind for kind, _ in device.log].index("start")]
+    assert before[-1] == ("lambda", "homespeaker::forget_stream(*id(assistant));")
+    assert "forget_stream.h" in device.config["esphome"]["includes"]
 
 
 # A commit, not a branch, so that a build does not change by itself.
