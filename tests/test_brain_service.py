@@ -105,6 +105,22 @@ def gate(claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> Gate:
     return Gate(claude, monkeypatch)
 
 
+def moving_clock(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], None]:
+    """Return how to move the running event loop's clock forward.
+
+    A wait then ends when the test says, after what it had to see, and not after
+    a short real time that a busy machine can use up first.
+    """
+    loop = asyncio.get_running_loop()
+    real_time, passed = loop.time, [0.0]
+    monkeypatch.setattr(loop, "time", lambda: real_time() + passed[0])
+
+    def forward(seconds: float) -> None:
+        passed[0] += seconds
+
+    return forward
+
+
 def holding(*words: str) -> Callable[[Body], bool]:
     """Whether the current message of a request holds one of these words."""
     return lambda body: any(word in json.dumps(body["messages"][-1]) for word in words)
@@ -337,7 +353,11 @@ def test_a_text_message_has_300_seconds_and_a_voice_question_120(
 @pytest.mark.parametrize("voice", [False, True])
 # BLIM-AC6, BLIM-AC7, AC 8
 def test_a_run_ends_at_its_time_and_waiting_is_not_counted(
-    claude: FakeClaude, gate: Gate, tmp_path: Path, voice: bool
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    voice: bool,
 ) -> None:
     async def scenario() -> None:
         async with service(tmp_path, text_seconds=0.6, voice_seconds=0.6) as running:
@@ -350,11 +370,16 @@ def test_a_run_ends_at_its_time_and_waiting_is_not_counted(
             assert late.failure.stage == "brain"
             assert "could not finish" in late.text
             assert late.spoken == late.text
-            if voice:
-                return
-            # A second message waits longer than the limit for the first, and is answered.
+        if voice:
+            return
+        # A second message waits longer than the limit for the first, and is answered.
+        forward = moving_clock(monkeypatch)
+        async with service(tmp_path) as running:
+            before = len(gate.asked)
             blocking = asyncio.create_task(running.handle(asked("never again")))
             waiting = asyncio.create_task(running.handle(asked("waiting")))
+            await gate.requests(before + 1)  # the first of these two is at work
+            forward(302)
             assert (await blocking).failure is not None
             assert (await waiting).failure is None
 
@@ -475,14 +500,19 @@ def test_a_slow_run_is_pending_and_its_text_goes_to_the_outbox(
 
 # BASK-AC4, AC 5
 def test_without_an_owner_a_slow_voice_question_ends_in_time(
-    claude: FakeClaude, gate: Gate
+    claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     claude.script = lambda body: reply(use("current_date_and_time"))
 
     async def scenario() -> None:
+        forward = moving_clock(monkeypatch)
         async with service_on_socket():
             gate.hold = lambda body: bool(tool_results(body))
-            result = await ask(Incoming("slow", "chat-1", Source.VOICE), wait_seconds=0.5)
+            incoming = Incoming("slow", "chat-1", Source.VOICE)
+            asking = asyncio.create_task(ask(incoming, wait_seconds=30))
+            await gate.requests(2)  # the first request is answered, the second held
+            forward(31)
+            result = await asking
             assert result.pending is False
             assert "in time" in result.spoken
             assert result.failure is not None
@@ -497,16 +527,19 @@ def test_without_an_owner_a_slow_voice_question_ends_in_time(
 
 
 def test_a_stop_while_a_voice_question_is_given_up_does_not_record_it_twice(
-    claude: FakeClaude, gate: Gate, tmp_path: Path
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     claude.script = lambda body: reply(use("current_date_and_time"))
 
     async def scenario() -> Reply:
+        forward = moving_clock(monkeypatch)
         async with brain(tmp_path) as home:
             running = BrainService(home.assistant)
             gate.hold = lambda body: bool(tool_results(body))
             gate.seconds_to_stop = 0.2
-            asking = asyncio.create_task(running.handle(asked("slow", voice=True, wait=0.5)))
+            asking = asyncio.create_task(running.handle(asked("slow", voice=True, wait=30)))
+            await gate.requests(2)
+            forward(31)
             async with asyncio.timeout(10):
                 await gate.cancelled.wait()  # the wait is over, the run is still stopping
             await running.close(grace=0)
@@ -535,7 +568,8 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
         second.cancel()  # closes its connection
         await asyncio.sleep(0.2)
         first.cancel()
-        await asyncio.sleep(0.5)
+        async with asyncio.timeout(10):
+            await gate.cancelled.wait()  # the service has stopped the request under way
         gate.open()
         claude.script = lambda body: reply("Fine.")
         assert (await ask(Incoming("charlie", "chat-1", Source.TELEGRAM))).text == "Fine."

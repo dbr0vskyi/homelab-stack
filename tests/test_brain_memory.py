@@ -59,6 +59,9 @@ async def research_at_once(folder: Path) -> None:
     with pytest.MonkeyPatch.context() as patch:
         claude = FakeClaude(patch)
         claude.script = script
+        # Every message makes the same three requests, and each is answered only
+        # when all three messages have theirs under way: the same peak every run.
+        claude.together = asyncio.Barrier(MESSAGES)
         async with brain(folder) as home:
             service = BrainService(home.assistant)
             replies = await asyncio.gather(
@@ -70,6 +73,7 @@ async def research_at_once(folder: Path) -> None:
                 )
             )
             await service.close()
+    assert claude.held_alone == "", claude.held_alone
     assert [answer.failure for answer in replies] == [None] * MESSAGES
     assert len(claude.of("research")) == MESSAGES
     assert claude.most_under_way == MESSAGES

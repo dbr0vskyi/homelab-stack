@@ -36,6 +36,9 @@ Script = Callable[[Body], "Body | httpx2.Response"]
 READ_AGAIN_TOKENS = {"research": 800_000, "voice": 300_000}
 SEARCH_TOKENS = 10_000
 
+# How long an answer is held for the other requests that have to be under way with it.
+HOLD_SECONDS = 30
+
 
 def words(text: str) -> Block:
     return {"type": "text", "text": text}
@@ -211,6 +214,11 @@ class FakeClaude:
         # A run calls this while a request is under way, to show overlaps.
         self.under_way = 0
         self.most_under_way = 0
+        # An answer that comes at once leaves it to chance whether requests
+        # overlap, so a test about that sets one of these.
+        self.linger = 0.0  # seconds that an answer takes, for a second request to arrive
+        self.together: asyncio.Barrier | None = None  # holds answers until all have arrived
+        self.held_alone = ""  # why `together` gave up, for the test to show
 
         async def handle(transport: object, request: httpx2.Request) -> httpx2.Response:
             body = json.loads(request.content)
@@ -221,8 +229,7 @@ class FakeClaude:
             self.under_way += 1
             self.most_under_way = max(self.most_under_way, self.under_way)
             try:
-                for _ in range(20):  # let anything else that is ready run
-                    await asyncio.sleep(0)
+                await self._hold()
                 answer = self.script(body)
             finally:
                 self.under_way -= 1
@@ -231,6 +238,26 @@ class FakeClaude:
             return httpx2.Response(200, json=answer, request=request)
 
         monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
+
+    async def _hold(self) -> None:
+        """Keep an answer back while other requests arrive."""
+        if self.together is None:
+            for _ in range(20):  # let anything else that is ready run
+                await asyncio.sleep(0)
+            await asyncio.sleep(self.linger)
+            return
+        try:
+            async with asyncio.timeout(HOLD_SECONDS):
+                await self.together.wait()
+        except TimeoutError:
+            # Raising here would reach the brain as a lost connection and be retried.
+            self.held_alone = (
+                f"after {HOLD_SECONDS} s only {self.under_way} of "
+                f"{self.together.parties} requests were under way"
+            )
+            await self.together.abort()  # holds nothing from now on
+        except asyncio.BrokenBarrierError:
+            pass  # given up already, and `held_alone` says why
 
     def of(self, who: str) -> list[Body]:
         return [body for body in self.bodies if role(body) == who]
