@@ -31,6 +31,7 @@ START_SECONDS = 5.0
 NO_TURN = "The speaker started no turn: it is busy."
 WAKE_WORD_FIRST = "A wake word came first, so the text was not spoken."
 NOT_SPOKEN = "The text was not spoken to its end."
+CONNECTION_LOST = "The connection to the speaker was lost, so the text was not spoken to its end."
 
 _CONNECT_SECONDS = 10.0
 # A gateway speaks the whole text before it answers.
@@ -137,12 +138,19 @@ class SayTurn:
             self._device.send_voice_assistant_event(event, data)
         except APIConnectionError:
             logger.debug("Not connected: %s was not sent", event.name)
+            self._lose_connection()
 
     def _send_audio(self, chunk: bytes) -> None:
         try:
             self._device.send_voice_assistant_audio(chunk)
         except APIConnectionError:
             logger.debug("Not connected: audio was not sent")
+            self._lose_connection()
+
+    def _lose_connection(self) -> None:
+        """A send failed: nothing more can arrive, and the command must say so."""
+        self.failure = CONNECTION_LOST
+        self.over = True
 
 
 async def ask_gateway(text: str) -> str | None:

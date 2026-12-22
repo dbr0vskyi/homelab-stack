@@ -175,6 +175,25 @@ def test_say_alone_fails_with_one_line(
     assert not alone.device.connected
 
 
+def test_say_alone_fails_when_the_connection_drops_during_the_text(
+    alone: Alone, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    send = alone.device.send_voice_assistant_audio
+
+    def send_then_drop(data: bytes) -> None:
+        send(data)
+        alone.device.drop()
+
+    monkeypatch.setattr(alone.device, "send_voice_assistant_audio", send_then_drop)
+
+    assert cli.main(["say", TEXT]) == cli.EXIT_MODEL_FAILED
+
+    assert 0 < len(alone.device.sent_audio) < len(tone(TEXT))
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.count("\n") == 1
+
+
 def test_a_wake_word_that_comes_first_is_not_answered_by_say(
     alone: Alone, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

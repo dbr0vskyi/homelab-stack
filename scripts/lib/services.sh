@@ -21,7 +21,7 @@ init_volumes() {
         create_volume "homelab_grafana_data" "grafana"
     fi
 
-    if [[ "${ENABLE_GATEWAY:-false}" == "true" ]]; then
+    if gateway_enabled; then
         init_gateway_storage
     fi
 
@@ -36,6 +36,11 @@ create_volume() {
     if ! docker volume create "$volume_name" 2>/dev/null; then
         log_info "${service_name^} volume already exists or created"
     fi
+}
+
+# ENABLE_GATEWAY is read from the environment, or else from .env.
+gateway_enabled() {
+    [[ "${ENABLE_GATEWAY:-$(get_env_value ENABLE_GATEWAY)}" == "true" ]]
 }
 
 init_gateway_storage() {
@@ -90,7 +95,7 @@ start_optional_services() {
         start_service "watchtower" "Watchtower" "$force_recreate"
     fi
 
-    if [[ "${ENABLE_GATEWAY:-false}" == "true" ]]; then
+    if gateway_enabled; then
         init_gateway_storage
         start_service "gateway" "Voice gateway" "$force_recreate"
     fi
