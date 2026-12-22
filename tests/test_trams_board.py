@@ -439,6 +439,28 @@ def test_a_second_query_of_the_day_uses_the_cached_timetable(world: World) -> No
     assert world.web.requests.count(TIMETABLE_URL) == 1
 
 
+# TRAM-B5, TRAM-B18: the board is as of the end of the download, not its start.
+def test_time_spent_downloading_the_timetable_has_passed(world: World) -> None:
+    times = ["10:00:10", "10:05:00", "11:00:20"]
+    world.timetable(*(to_salwator(f"t{n}", time) for n, time in enumerate(times)))
+    # 4:45 old when the query starts, and 5:15 old when the download is done.
+    world.live(age=timedelta(minutes=4, seconds=45))
+    serve = urllib.request.urlopen  # the fake web
+
+    def slow_download(url: str, timeout: float | None = None) -> object:
+        if url == TIMETABLE_URL:
+            world.now += timedelta(seconds=30)
+        return serve(url, timeout=timeout)
+
+    world.monkeypatch.setattr(urllib.request, "urlopen", slow_download)
+
+    board = next_departures("Rondo Mogilskie")
+
+    assert clock(board) == ["10:05", "11:00"]
+    assert [departure.minutes_from_now for departure in board.departures] == [4, 59]
+    assert board.live_data_unavailable
+
+
 # TRAM-AC31
 def test_an_unknown_stop_raises_with_names(world: World) -> None:
     world.timetable(to_salwator("t1", "10:05:00"))

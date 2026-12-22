@@ -33,6 +33,7 @@ What the test runs of the phases and of this session showed. Both commands of th
 - Phase 4: `tests/test_trams_cli.py`, `tests/test_trams_speed.py` and `tests/test_readme.py` passed, 17 tests.
 - The code step: before the two fixes, the new cases of `tests/test_trams_timetable.py` (number too large, encrypted, unsupported method, damaged LZMA and Zstandard) and of `tests/test_settings.py` (unknown user in `SPEAKER_DATA_DIR`) failed with the escaping errors, 17 failures. After the fixes and the retagging, the timetable, stops, web, live, board, command, settings, dev-checks and speed test files passed together (208 tests), with `ruff check`, `ruff format --check` and `mypy` clean; `tests/test_settings.py` and `tests/test_trams_cli.py` were run again after their last edit.
 - After the review: the slow case of `test_without_live_data_departures_are_scheduled` now serves a fresh, valid feed with a delay for the trip. It failed with `LIVE_SECONDS` temporarily raised to 10, and the limit was then restored. The new `absurd-time` cases of `tests/test_trams_timetable.py` failed before their fix (3 failures). `tests/test_trams_board.py`, `tests/test_trams_timetable.py` and `tests/test_trams_cli.py` then passed together, 130 tests.
+- Review finding 1 (the clock was read before the timetable download): the new `test_time_spent_downloading_the_timetable_has_passed` of `tests/test_trams_board.py` failed before the fix, listing a tram that had left; `tests/test_trams_board.py` then passed, 43 tests.
 
 ## Specs outside the plan's front matter
 
@@ -40,6 +41,7 @@ What the test runs of the phases and of this session showed. Both commands of th
 
 ## Deviations
 
+- Section 0 takes one `now` before `load`. A first query of a day downloads in `load`, so that reading was old by then (TRAM-B5, TRAM-B18). `next_departures` now takes only the download date from it and reads the clock again after `load`, for the window, the minutes from now, the service dates and the age of the live feed.
 - Section 0 and row 2.6 list the errors that make a download fail, and the list was incomplete (TRAM-B29, TRAM-B30). `load` now also handles `RuntimeError` (an encrypted file in the zip; `NotImplementedError`, an unsupported compression method), `OverflowError` (a number too large for SQLite), `lzma.LZMAError` and `compression.zstd.ZstdError`. Of the other compression methods of `zipfile`, deflate (`zlib.error`) and bzip2 (`OSError`) were already handled. `Exception` is not caught, so the test guard's `AssertionError` still surfaces.
 - Beyond section 0: a timetable time of 1000 hours or more now makes the download unreadable (TRAM-B29, TRAM-B30). Before, `9999999999:00:00` was stored over the good copy and would have raised `OverflowError` when its stop was queried. The bound is this step's choice; no spec or plan names one.
 - Section 0 and row 1.2 give the validator as `AfterValidator(Path.expanduser)`. `~name` of an unknown user raised `RuntimeError`, which ended a command in a traceback (CFG-B4); the validator now turns it into a `ValueError`.
