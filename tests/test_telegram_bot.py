@@ -563,7 +563,7 @@ def test_a_refused_part_ends_its_message(monkeypatch: pytest.MonkeyPatch) -> Non
 @pytest.mark.parametrize(
     "code",
     [0, 429, 500, 401],
-    ids=["no connection", "rate limit", "server error", "revoked token"],
+    ids=["no-connection", "rate-limit", "server-error", "revoked-token"],
 )
 def test_a_message_that_cannot_be_sent_for_the_moment_stays(
     monkeypatch: pytest.MonkeyPatch, code: int
@@ -598,6 +598,7 @@ def test_a_message_left_while_another_chat_waits_is_sent(monkeypatch: pytest.Mon
 
     assert telegram.sent == [(1002, "Okapi")]
     assert telegram.attempts.count((OWNER, "Narwhal")) == 1
+    assert [message.text for _, message in outbox.waiting(Settings())] == ["Narwhal"]
 
 
 # TGB-AC22, TGB-B23
