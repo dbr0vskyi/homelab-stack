@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `next_departures`, a typed Python function that returns the same departures
 - `SPEAKER_DATA_DIR` setting: the folder that caches the timetable
 
+### Fixed
+
+- The Grafana thermal dashboard loads again: its file held the dashboard one level too deep
+
 ### Changed
 
 - Alerts from the thermal exporter and the Wi-Fi monitor go to `ALERT_WEBHOOK_URL`
