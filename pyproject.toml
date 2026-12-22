@@ -5,7 +5,9 @@ description = "Home voice assistant: voice gateway and agents for a Raspberry Pi
 license = "MIT"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.5",
 ]
 
 [project.scripts]
@@ -21,7 +23,6 @@ dev = [
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-socket>=0.8.1",
-    "pyyaml>=6.0.5",
     "ruff>=0.17.8",
     "types-pyyaml>=6.0.12.20261217",
 ]

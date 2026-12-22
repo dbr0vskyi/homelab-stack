@@ -1,0 +1,205 @@
+"""The case file: its format and how it is loaded (EVAL-B1 to EVAL-B3).
+
+pydantic checks the shape of the YAML data: each model below is one part of
+the file, and a file that does not fit is refused as a whole.
+"""
+
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Annotated
+
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    JsonValue,
+    Tag,
+    ValidationError,
+    field_validator,
+)
+
+from homespeaker.evaluation.folding import strip_polish_marks
+
+_KINDS = ("tool_call", "no_tool_call", "contains", "not_contains", "matches", "max_words")
+
+
+class CaseFileError(ValueError):
+    """The case file breaks its format; the message has one line per problem."""
+
+
+class _Model(BaseModel):
+    # forbid: an unknown field is an error. strict: no conversion, so `1` is not a text.
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+
+class ToolCallExpected(_Model):
+    tool_call: str
+    args: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class NoToolCall(_Model):
+    no_tool_call: bool
+
+    @field_validator("no_tool_call")
+    @classmethod
+    def _only_true(cls, value: bool) -> bool:
+        if not value:
+            msg = "the only value is true"
+            raise ValueError(msg)
+        return value
+
+
+class Contains(_Model):
+    contains: str
+
+
+class NotContains(_Model):
+    not_contains: str
+
+
+class Matches(_Model):
+    matches: str
+
+    @field_validator("matches")
+    @classmethod
+    def _compiles(cls, pattern: str) -> str:
+        # The check uses the stripped form, so both forms must be regular expressions.
+        try:
+            re.compile(pattern)
+            re.compile(strip_polish_marks(pattern))
+        except re.error as error:
+            msg = f"not a regular expression: {error}"
+            raise ValueError(msg) from error
+        return pattern
+
+
+class MaxWords(_Model):
+    max_words: int = Field(ge=1)
+
+
+def _kind(item: object) -> str | None:
+    """The one kind key an expectation has, or None when it has none or several."""
+    if isinstance(item, BaseModel):
+        item = dict(item)
+    if not isinstance(item, Mapping):
+        return None
+    found = [kind for kind in _KINDS if kind in item]
+    return found[0] if len(found) == 1 else None
+
+
+# A "tagged union": _kind picks the model, so errors are about that model only.
+type Expectation = Annotated[
+    Annotated[ToolCallExpected, Tag("tool_call")]
+    | Annotated[NoToolCall, Tag("no_tool_call")]
+    | Annotated[Contains, Tag("contains")]
+    | Annotated[NotContains, Tag("not_contains")]
+    | Annotated[Matches, Tag("matches")]
+    | Annotated[MaxWords, Tag("max_words")],
+    Discriminator(
+        _kind,
+        custom_error_type="expectation_kind",
+        custom_error_message=f"an expectation has exactly one of: {', '.join(_KINDS)}",
+    ),
+]
+
+
+class Case(_Model):
+    id: str
+    question: str
+    runs: int = Field(default=1, ge=1)
+    expect: list[Expectation] = Field(min_length=1)
+
+
+class CaseFile(_Model):
+    cases: list[Case] = Field(min_length=1)
+
+
+type _Location = tuple[int | str, ...]
+
+
+def _repeated_keys(root: yaml.Node | None) -> list[tuple[_Location, str]]:
+    """Find keys written twice in one mapping: `safe_load` silently keeps the last."""
+    problems: list[tuple[_Location, str]] = []
+    visited: set[int] = set()  # an alias can point back to a node that holds it
+
+    def walk(node: yaml.Node, location: _Location) -> None:
+        if id(node) in visited:
+            return
+        visited.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            seen: set[tuple[str, str]] = set()
+            for key, value in node.value:
+                if (key.tag, key.value) in seen:
+                    problems.append(((*location, key.value), "key written twice"))
+                seen.add((key.tag, key.value))
+                walk(value, (*location, key.value))
+        elif isinstance(node, yaml.SequenceNode):
+            for index, item in enumerate(node.value):
+                walk(item, (*location, index))
+
+    if root is not None:
+        walk(root, ())
+    return problems
+
+
+def _line(data: object, location: _Location, problem: str) -> str:
+    """One line of the message: the case, the field path and the problem."""
+    parts: list[str] = []
+    match location:
+        case ("cases", int(index), *rest):
+            label = f"case number {index + 1}"
+            match data:
+                case {"cases": list(items)}:
+                    match items[index]:
+                        case {"id": str(case_id)}:
+                            label = f"case {case_id!r}"
+            parts.append(label)
+        case _:
+            rest = list(location)
+    if rest:
+        parts.append(".".join(str(part) for part in rest))
+    return ": ".join([*parts, problem])
+
+
+def _without_tag(location: _Location) -> _Location:
+    """pydantic puts the union tag after `expect.<n>`; the file has no such level."""
+    match location:
+        case ("cases", number, "expect", item, _, *rest):
+            return ("cases", number, "expect", item, *rest)
+    return location
+
+
+def load_cases(path: Path) -> list[Case]:
+    """Read a case file; raise CaseFileError before any case can be run."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        data: object = yaml.safe_load(text)
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except UnicodeDecodeError as error:
+        msg = f"the file is not UTF-8 text: {error}"
+        raise CaseFileError(msg) from error
+    except (yaml.YAMLError, ValueError) as error:  # ValueError: an impossible date
+        msg = f"the file is not valid YAML: {' '.join(str(error).split())}"
+        raise CaseFileError(msg) from error
+
+    problems = [_line(data, location, problem) for location, problem in _repeated_keys(root)]
+    cases: list[Case] = []
+    try:
+        cases = CaseFile.model_validate(data).cases
+    except ValidationError as error:
+        problems += [
+            _line(data, _without_tag(detail["loc"]), detail["msg"]) for detail in error.errors()
+        ]
+
+    ids: set[str] = set()
+    for index, case in enumerate(cases):
+        if case.id in ids:
+            problems.append(_line(data, ("cases", index, "id"), "used by more than one case"))
+        ids.add(case.id)
+
+    if problems:
+        raise CaseFileError("\n".join(problems))
+    return cases

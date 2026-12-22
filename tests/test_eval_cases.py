@@ -1,0 +1,130 @@
+"""Loading a case file (evaluation.spec.md). All data is invented."""
+
+from pathlib import Path
+
+import pytest
+
+from homespeaker.evaluation.cases import (
+    Case,
+    CaseFileError,
+    Contains,
+    Matches,
+    MaxWords,
+    NoToolCall,
+    NotContains,
+    ToolCallExpected,
+    load_cases,
+)
+
+
+def write(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "cases.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def case_file(*expectations: str, extra: str = "") -> str:
+    """A file with one case `a` that holds the given expectation items."""
+    items = "".join(f"      - {item}\n" for item in expectations)
+    return f"cases:\n  - id: a\n    question: What time is it?\n{extra}    expect:\n{items}"
+
+
+GOOD = "  - id: a\n    question: What time is it?\n    expect:\n      - contains: noon\n"
+
+
+# EVAL-AC1, AC 1
+def test_two_cases_load_as_two(tmp_path: Path) -> None:
+    text = f"cases:\n{GOOD}  - id: b\n    question: Will it rain?\n    runs: 3\n"
+    text += "    expect:\n      - contains: rain\n"
+
+    cases = load_cases(write(tmp_path, text))
+
+    assert [(case.id, case.question, case.runs) for case in cases] == [
+        ("a", "What time is it?", 1),
+        ("b", "Will it rain?", 3),
+    ]
+
+
+# EVAL-AC2, AC 1
+def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
+    text = case_file(
+        "tool_call: weather\n        args: {city: Lodz, days: [1, '1']}",
+        "no_tool_call: true",
+        "contains: rain",
+        "not_contains: snow",
+        "matches: '\\d+'",
+        "max_words: 3",
+    )
+
+    [case] = load_cases(write(tmp_path, text))
+
+    assert [type(item) for item in case.expect] == [
+        ToolCallExpected,
+        NoToolCall,
+        Contains,
+        NotContains,
+        Matches,
+        MaxWords,
+    ]
+    # A case can also be built in code from expectation objects.
+    assert Case(id=case.id, question=case.question, expect=case.expect) == case
+
+
+@pytest.mark.parametrize(
+    ("text", "label", "problem"),
+    [
+        # EVAL-AC3, AC 4: an item names two kinds, or none
+        (case_file("{contains: a, max_words: 2}"), "case 'a'", "exactly one of"),
+        (case_file("{args: {city: Lodz}}"), "case 'a'", "exactly one of"),
+        # EVAL-AC4, AC 4: unknown field, repeated id, no expectation
+        (case_file("contains: a", extra="    colour: red\n"), "case 'a'", "colour"),
+        (case_file("{contains: a, colour: red}"), "case 'a'", "colour"),
+        (f"colour: red\ncases:\n{GOOD}", "colour", "not permitted"),
+        (f"cases:\n{GOOD}{GOOD}", "case 'a'", "more than one case"),
+        (f"cases:\n{GOOD}  - id: b\n    question: Hi?\n", "case 'b'", "expect"),
+        (f"cases:\n{GOOD}  - id: b\n    question: Hi?\n    expect: []\n", "case 'b'", "expect"),
+        (f"cases:\n{GOOD}  - question: Hi?\n    expect: []\n", "case number 2", "expect"),
+        # Other breaks of the format
+        ("cases: []\n", "cases", "at least 1"),
+        ("", "", "valid dictionary"),
+        (case_file("contains: a", extra="    question: Again?\n"), "case 'a'", "written twice"),
+        (case_file("{tool_call: w, args: {when: 2026-01-02}}"), "case 'a'", "when"),
+        (case_file("{tool_call: w, args: {when: 2026-13-45}}"), "", "month"),
+        (case_file("no_tool_call: false"), "case 'a'", "no_tool_call"),
+        (case_file("max_words: 0"), "case 'a'", "max_words"),
+        (case_file("contains: a", extra="    runs: 0\n"), "case 'a'", "runs"),
+        ("cases: [\n", "", "YAML"),
+        # EVAL-AC12, AC 4: not a regular expression
+        (case_file("matches: '('"), "case 'a'", "regular expression"),
+    ],
+)
+def test_broken_file_is_refused_before_any_run(
+    tmp_path: Path, text: str, label: str, problem: str
+) -> None:
+    path = write(tmp_path, text)
+    asked: list[str] = []
+
+    def load_and_ask() -> None:
+        for case in load_cases(path):
+            asked.append(case.question)
+
+    with pytest.raises(CaseFileError) as refusal:
+        load_and_ask()
+
+    message = str(refusal.value)
+    assert label in message
+    assert problem in message
+    assert asked == []
+
+
+def test_file_that_is_not_utf8_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "cases.yaml"
+    path.write_bytes(b"cases: \xff\n")
+
+    with pytest.raises(CaseFileError, match="UTF-8"):
+        load_cases(path)
+
+
+def test_missing_file_raises_os_error(tmp_path: Path) -> None:
+    with pytest.raises(OSError, match=r"nowhere\.yaml"):
+        load_cases(tmp_path / "nowhere.yaml")
