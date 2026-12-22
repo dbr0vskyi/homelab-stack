@@ -29,6 +29,7 @@ What the test runs of the phases showed. Both commands of the plan are run once,
 - Phase 3: `tests/test_speaker_voice.py` passed, 69 tests; ruff, the format check and mypy were clean on that file.
 - Phase 4: `tests/test_speaker_setup.py` passed, 21 tests; the 6 guide tests failed before the guide existed.
 - After the task's criterion ids were added to the tests: `tests/test_speaker_setup.py`, `tests/test_speaker_voice.py` and `tests/test_dev_checks.py` passed, 100 tests; ruff and the format check were clean on `tests/`.
+- After the case tables of the tests named for AC 5 and AC 8 were moved into constants, so that each `# AC` comment sits above a one-line decorator: `tests/test_speaker_voice.py` and `tests/test_speaker_setup.py` passed, 90 tests; the format check was clean on `tests/`.
 - `make firmware-check` and `esphome compile`: no run of this code step ran them, and no gate does. The operator reported in phase 2 that the check was valid and the compile succeeded. Phase 3 changed `firmware/speaker.yaml` afterwards, so both are still to be run on the final file.
 
 ## Before merge, by hand

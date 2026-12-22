@@ -105,10 +105,11 @@ def test_the_four_secrets_are_references_the_example_fills() -> None:
     assert secret_names(config) <= set(example_secrets())
 
 
+IGNORED_PATHS = ["firmware/secrets.yaml", "firmware/.esphome/build/homespeaker/firmware.bin"]
+
+
 # SPS-AC4, AC 8
-@pytest.mark.parametrize(
-    "path", ["firmware/secrets.yaml", "firmware/.esphome/build/homespeaker/firmware.bin"]
-)
+@pytest.mark.parametrize("path", IGNORED_PATHS)
 def test_git_ignores_the_secrets_and_the_build(path: str) -> None:
     result = subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO_ROOT, check=False)
     assert result.returncode == 0
