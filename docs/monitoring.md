@@ -46,7 +46,7 @@ echo "ENABLE_MONITORING=true" >> .env
 ## Key Metrics
 
 - `rpi_cpu_temperature_celsius` - CPU temperature
-- `rpi_throttling_active` - Throttling status
+- `rpi_throttling_active` - Throttling status, by reason (absent when the Pi gives no reading)
 - `rpi_cpu_frequency_hz` - Current CPU frequency
 - `rpi_voltage_volts` - Supply voltage
 
