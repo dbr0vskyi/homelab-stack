@@ -157,6 +157,30 @@ def _eval(args: argparse.Namespace) -> int:
     return EXIT_OK if passed else EXIT_EVALUATION_FAILED
 
 
+def _voice_check(args: argparse.Namespace) -> int:
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    if settings.anthropic_api_key is None:
+        print("Missing setting: ANTHROPIC_API_KEY", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31). Pipecat logs with
+    # loguru as soon as it is imported, so loguru is redirected first.
+    from homespeaker.logs import forward_loguru
+
+    forward_loguru()
+    from homespeaker.voice.audio import AudioFileError
+    from homespeaker.voice.check import Outcome, check_recording
+
+    with redacted_logs(settings):
+        try:
+            outcome = check_recording(args.file, settings)
+        except AudioFileError as error:
+            print(f"{error}", file=sys.stderr)
+            return EXIT_BAD_SETTINGS
+    return EXIT_OK if outcome is Outcome.ANSWERED else EXIT_MODEL_FAILED
+
+
 def _trams_next(args: argparse.Namespace) -> int:
     # Report a bad setting here, before the function reads the settings itself.
     if _load_settings() is None:
@@ -202,6 +226,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )
     evaluate.set_defaults(handler=_eval)
+    voice_check = commands.add_parser(
+        "voice-check", help="run a recording through speech-to-text, the agent and speech"
+    )
+    voice_check.add_argument("file", type=Path, help="a 16-bit PCM WAV file of a question")
+    voice_check.set_defaults(handler=_voice_check)
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)
