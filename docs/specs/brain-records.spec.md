@@ -13,6 +13,7 @@ What the brain records of its runs: the model calls with what they are billed fo
 ## Does not own
 
 - How the cost of recorded calls is added up and told to the owner: `telegram-bot.spec.md`
+- That neither the journal nor a log line above DEBUG holds the words of a message or an answer: `telegram-bot.spec.md`
 - The limits of a run: `brain-limits.spec.md`
 - How the text agent's turns are traced: `text-agent.spec.md`
 
@@ -33,14 +34,14 @@ WHEN the brain replies `pending` (BASK-B3) THE brain SHALL put no model call in 
 
 ### BREC-B3 Each billed count is recorded
 
-WHEN the brain records a model call THE brain SHALL give for it every count of TGB-B21 as the API reported it, its web searches included.
+WHEN the brain records a model call THE brain SHALL give for it every number of TGB-B21 from what the API reported for the call, its web searches included.
 
-- GIVEN an API reply with 1,000 tokens read from the cache and 2 searches WHEN its call is recorded THEN the record holds both numbers
+- GIVEN an API reply with 500 input tokens outside the cache, 1,000 read from it and 2 searches WHEN its call is recorded THEN the record holds 1,500 input tokens, 1,000 cache reads and 2 searches
 - GIVEN cache writes reported per lifetime WHEN the call is recorded THEN the record holds each lifetime's number
 
 ### BREC-B4 Work that no caller records is journalled
 
-WHEN a run ends whose caller was told `pending`, cancelled or was lost, that a stop of the service cut short, or that `homespeaker think` asked for, THE brain SHALL add one journal entry with where it was asked, its model calls and any failure.
+WHEN a run ends that was answered `pending`, cancelled, left by a lost connection, cut short by a stop of the service or asked by `homespeaker think`, THE brain SHALL add one journal entry with where it was asked, its model calls and any failure.
 
 - GIVEN a voice question answered after `pending` WHEN its run ends THEN one entry names `speaker` and holds all its calls
 - GIVEN a question of `homespeaker think` WHEN its run ends THEN one entry names `terminal`
@@ -72,19 +73,12 @@ WHEN the brain writes a log line or a trace THE brain SHALL leave the conversati
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a message is remembered and a reminder is kept THEN no line holds the name
 - GIVEN a run that fails WHEN it is logged and traced THEN neither holds the name
 
-### BREC-B9 Words are logged only at DEBUG
-
-WHEN the brain or one of its libraries logs the words of a message or an answer THE brain SHALL write that line at the DEBUG level.
-
-- GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN a message is answered THEN no line holds a word of the message or of the answer
-
 ## Acceptance criteria
 
 - BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher, and a `pending` reply holds none
-- BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each number as the API reported it
+- BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
 - BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, a stopped one and one of `think` each add one journal entry with their calls and place, and a run whose caller waited adds none
 - BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with both keys set, and none with a key missing
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
-- BREC-AC8 (BREC-B9): At the INFO level no line of the service holds a word of a message or an answer

@@ -87,6 +87,14 @@ It answers `invalid_request_error` to a request with a server tool such as web s
 
 Web fetch's `max_content_tokens` truncates text, approximately; "The limit applies to text content, not to binary content such as PDFs." The same page gives about 2,500 tokens for an average web page and about 125,000 for a 500 kB PDF. Web search has no parameter for the size of what a search adds, only for the number of searches and the domains.
 
+### F17 Large results and messages are moved into files `supported`
+
+By default the file middleware writes a tool result above 20,000 tokens, or a human message above 50,000, counted at 4 characters a token, to a file and gives the model a preview that points to `read_file`. A limit set to `None` turns this off (`middleware/filesystem.py`).
+
+### F18 A summary names the file that holds the older messages `supported`
+
+The summarization middleware writes the messages it summarizes to `/conversation_history/<generated id>.md`, not named after the thread, and the summary message tells the model that the history was saved there (`middleware/summarization.py`).
+
 ## Conclusions
 
 1. Without `drop_block`, or without removing earlier thinking, an edited instructions file or a changed tool list fails every later message of a conversation (F1, F2). The library's own summary already leaves the kept thinking out (F3).
@@ -97,6 +105,7 @@ Web fetch's `max_content_tokens` truncates text, approximately; "The limit appli
 6. Keeping LangSmith off means setting all four switches, `LANGSMITH_TRACING_V2` above all (F10).
 7. The driver's logger has to stay above DEBUG, or the stored key must not be the conversation's name (F11).
 8. What a request sends can be bounded before it is sent, by an estimate that leaves out the web tools' definitions, and a page of text can be cut; what a search adds, and a PDF, have no bound of their own (F15, F16).
+9. With the file tools hidden, the moving of large results and messages into files has to be turned off, or the model is pointed to a tool it does not have (F6, F17). A summary still names a file the model cannot open (F18).
 
 ## Open questions
 

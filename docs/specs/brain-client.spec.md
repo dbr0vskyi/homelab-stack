@@ -13,7 +13,7 @@ How other programs of the home, and the owner at a terminal, ask the brain and g
 ## Does not own
 
 - What the brain does with a message: `brain.spec.md`
-- How much a message may use, and how many are worked on at once: `brain-limits.spec.md`
+- How much a message may use, and how many messages of all conversations are worked on at once: `brain-limits.spec.md`
 - What a reply holds of model calls: `brain-records.spec.md`
 - Running the service, and what its client loads: `brain-service.spec.md`
 
@@ -34,7 +34,7 @@ WHEN the brain listens on its socket THE brain SHALL let only its own user open 
 
 ### BASK-B3 A slow answer is announced as pending
 
-WHEN a program gives `wait_seconds` and the run has not ended after that many seconds THE brain SHALL reply `pending`, with a `text` saying that the answer will follow.
+WHEN a program gives `wait_seconds` and the run has not ended after that many seconds THE brain SHALL reply `pending`, with a `text` saying that the answer will follow, except where BASK-B5 says otherwise.
 
 - GIVEN `wait_seconds` of 5 and a run that takes 20 seconds WHEN 5 seconds have passed THEN the reply has `pending` true and the run goes on
 - GIVEN a run that ends within the wait WHEN it ends THEN the reply holds the answer and `pending` is false
@@ -60,12 +60,18 @@ WHEN a program cancels its message, or loses its connection, before it was told 
 - GIVEN a program that cancels after one second WHEN the run is at work THEN it stops and no further model request is sent
 - GIVEN a program that ends while it waits WHEN the connection is lost THEN the run stops
 
-### BASK-B7 A stop is told to whoever waits for a result
+### BASK-B7 An orderly stop is told to whoever waits for a result
 
-WHEN the service stops before a run whose caller was told `pending` has ended THE brain SHALL leave in the outbox, where its result was due, that the work was not finished.
+WHEN a stop asked of the service, as by `docker compose stop`, cuts short a run whose caller was told `pending` THE brain SHALL leave in the outbox, where its result was due, that the work was not finished.
 
 - GIVEN a pending `telegram` message WHEN the service is stopped before its run ends THEN its conversation is told that the work was not finished
 - GIVEN a pending `voice` question WHEN the service is stopped before its run ends THEN the owner is told
+
+### BASK-B13 A crash or a power cut is told to nobody
+
+WHEN a crash or a power cut ends the service while a run is under way THE brain SHALL send no word of that run, also when it next starts.
+
+- GIVEN a pending `telegram` message WHEN the service is killed and started again THEN its conversation gets neither an answer nor a notice
 
 ### BASK-B8 An absent service is a reply, not an error
 
@@ -81,10 +87,10 @@ WHEN a run fails THE brain SHALL reply with a `text` saying that it could not an
 
 ### BASK-B10 The terminal gets the answer
 
-WHEN `homespeaker think` runs with a question while the service can be reached THE command SHALL wait for the run to end, print the answer and exit with code 0.
+WHEN `homespeaker think` gets a reply with no `failure` THE command SHALL print the reply's text and exit with code 0.
 
 - GIVEN a running service WHEN `homespeaker think "What day is it?"` runs THEN it prints the answer and exits 0
-- GIVEN a run that takes minutes WHEN `think` waits for it THEN it gets no `pending`
+- GIVEN a run that takes minutes WHEN `think` asks THEN it waits for the answer and gets no `pending`
 
 ### BASK-B11 A failed question ends the command with an error
 
@@ -110,3 +116,4 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 - BASK-AC7 (BASK-B8, BASK-B9): With no service, and with a model that fails, the program gets a reply with a sentence to send and a failure without the error's text, and nothing is raised
 - BASK-AC8 (BASK-B10, BASK-B11): `homespeaker think` prints the answer and exits 0, and with a failed run or no service prints the sentence to standard error and exits 1
 - BASK-AC9 (BASK-B12): A second `think` question is sent the first and its answer, and nothing of another conversation
+- BASK-AC10 (BASK-B13): A service killed with a pending run and started again leaves nothing about that run in the outbox

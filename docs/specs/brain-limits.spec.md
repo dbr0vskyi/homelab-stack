@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How much one message to the brain may use and spend, and how many messages it works on at once. A model request is one request sent to the model: the continuation of a paused reply and a request for a summary are requests of their own. A research task is one task that a text message's model hands to the researcher. What a run has spent is the cost of its model requests that got a reply, research tasks and web searches included, added up as TGB-B20 does from the counts that the API reported.
+How much one message to the brain may use and spend, and how many messages of all conversations it works on at once. A model request is one request sent to the model: the continuation of a paused reply and a request for a summary are requests of their own. A research task is one task that a text message's model hands to the researcher. What a run has spent is the cost of its model requests that got a reply, research tasks and web searches included, added up as TGB-B20 does from the counts that the API reported.
 
 ## Depends on
 
@@ -48,13 +48,13 @@ WHEN the brain works on a voice question THE brain SHALL send at most 5 model re
 
 ### BLIM-B5 Web searches
 
-WHEN the web is searched for a research task or a voice question THE brain SHALL allow at most 4 searches for that task or question, so that no model request holds more.
+WHEN the web is searched for a research task or a voice question THE brain SHALL allow at most 4 searches for that task or question.
 
 - GIVEN a voice question whose model tries a fifth search WHEN the API answers that the limit is passed THEN the run ends at the limit
 
 ### BLIM-B6 Page reads
 
-WHEN web pages are read for a research task or a voice question THE brain SHALL allow at most 3 page reads for that task or question, so that no model request holds more.
+WHEN web pages are read for a research task or a voice question THE brain SHALL allow at most 3 page reads for that task or question.
 
 - GIVEN a research task whose researcher tries a fourth page WHEN the API answers that the limit is passed THEN the run ends at the limit
 
@@ -108,7 +108,7 @@ WHEN a further model request is due for a voice question whose run has spent 0.0
 
 ### BLIM-B14 Input of a request of a text message
 
-WHEN a model request of a text message would send more than 50,000 input tokens, its memory shortened as BLIM-B21 says, THE brain SHALL end the run at the limit without sending it.
+WHEN a model request of a text message would send more than 50,000 input tokens even with the memory shortened (BLIM-B21) THE brain SHALL end the run at the limit without sending it.
 
 - GIVEN a message of 60,000 tokens WHEN it arrives THEN no model is asked and the reply says it could not finish
 - GIVEN a request of 49,000 input tokens WHEN it is due THEN it is sent
@@ -153,14 +153,14 @@ WHEN a model request of a run has not ended THE brain SHALL send no other reques
 
 ### BLIM-B21 A memory too long for a request is shortened
 
-WHEN a conversation's memory is what would put a model request over the bound of BLIM-B14 THE brain SHALL send the request with that memory shortened (BRAIN-B5) to fit.
+WHEN a conversation's memory would put a model request over the bound of BLIM-B14 THE brain SHALL send the request with that memory shortened (BRAIN-B5) to fit the bound.
 
 - GIVEN a memory that would make the next request send 60,000 tokens WHEN its next message arrives THEN the model is sent a shortened memory and the message is answered
 - GIVEN a message too long for a request was not answered WHEN the next message of its conversation arrives THEN it is answered
 
 ### BLIM-B22 A model without a price is not asked
 
-WHEN a message arrives while `SPEAKER_BRAIN_MODEL` names a model with no held price (TGB-B23) THE brain SHALL send no model request for it and reply that it could not answer (BASK-B9).
+WHEN a message arrives while `SPEAKER_BRAIN_MODEL` names a model with no held price (TGB-B23) THE brain SHALL answer it with a failed reply (BASK-B9) without any model request.
 
 - GIVEN a model that the repository holds no price for WHEN a message is sent THEN no request goes to the Claude API and the reply holds a failure
 - GIVEN such a model WHEN a reminder is due THEN it is sent all the same
