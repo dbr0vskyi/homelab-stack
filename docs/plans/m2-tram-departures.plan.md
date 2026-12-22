@@ -157,6 +157,7 @@ Weight: light
 ## 3. Verification
 
 - `make check`
+- `uv run pytest tests/test_cli.py tests/test_settings.py tests/test_stack.py tests/test_dev_checks.py`
 
 | Criterion | Test | Command |
 |---|---|---|
