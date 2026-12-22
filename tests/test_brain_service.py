@@ -32,6 +32,9 @@ from tests.fake_claude_brain import (
     reply,
     role,
     sent,
+    service_on_socket,
+    serving,
+    system_text,
     task,
     tool_names,
     tool_results,
@@ -134,19 +137,6 @@ async def outbox_holds(number: int, seconds: float = 10) -> None:
             await asyncio.sleep(0.01)
 
 
-async def serving() -> None:
-    """Wait until the service answers on its socket."""
-    async with asyncio.timeout(10):
-        while True:
-            try:
-                _reader, writer = await asyncio.open_unix_connection(socket_path())
-            except OSError:
-                await asyncio.sleep(0.01)
-            else:
-                writer.close()
-                return
-
-
 # BRAIN-AC6
 def test_two_messages_of_one_conversation_run_in_order(
     claude: FakeClaude, gate: Gate, tmp_path: Path
@@ -172,19 +162,36 @@ def test_two_messages_of_one_conversation_run_in_order(
     assert "First answer." in sent(gate.asked[1])
 
 
-# BRAIN-AC13
-def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, tmp_path: Path) -> None:
+# BRAIN-AC13, AC 7
+def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, gate: Gate) -> None:
     async def scenario() -> None:
-        async with service(tmp_path) as running:
+        async with service_on_socket():
             claude.script = lambda body: reply("Noted: teal.")
-            await running.handle(asked("My colour is teal."))
-            claude.script = lambda body: reply("It is noon.")
-            await running.handle(asked("spoken otter question", voice=True))
-            await running.handle(asked("And again?"))
+            await ask(Incoming("My colour is teal.", "chat-1", Source.TELEGRAM))
+            claude.script = lambda body: reply("Noon.\n\nIt is exactly noon.")
+            gate.hold = holding("otter")
+            otter = Incoming("spoken otter question", "chat-1", Source.VOICE)
+            first = asyncio.create_task(ask(otter))
+            await gate.requests(2)
+            busy = await ask(Incoming("another question", "chat-1", Source.VOICE))
+            assert busy.spoken == busy.text
+            assert "earlier question" in busy.spoken
+            gate.open()
+            answer = await first
+            assert (answer.spoken, answer.text) == ("Noon.", "It is exactly noon.")
+            await ask(Incoming("And again?", "chat-1", Source.TELEGRAM))
 
     asyncio.run(scenario())
 
     _, voice, later = claude.bodies
+    # Only tools that look things up, and so no reminders.
+    assert set(tool_names(voice)) == {
+        "current_date_and_time",
+        "tram_departures",
+        "web_search",
+        "web_fetch",
+    }
+    assert "25 words" in system_text(voice)
     assert "teal" not in sent(voice)
     assert "otter" not in sent(later)
 
@@ -234,7 +241,7 @@ def test_a_second_voice_question_is_turned_away_while_the_first_still_runs(
     asyncio.run(scenario())
 
 
-# BLIM-AC6, BLIM-AC7
+# BLIM-AC6, BLIM-AC7, AC 8
 @pytest.mark.parametrize("voice", [False, True])
 def test_a_run_ends_at_its_time_and_waiting_is_not_counted(
     claude: FakeClaude, gate: Gate, tmp_path: Path, voice: bool
@@ -308,10 +315,8 @@ def test_a_model_without_a_price_is_not_asked_and_reminders_are_still_sent(
     assert left() == [("Reminder: Water the plants.", "chat-1")]
 
 
-# BSVC-AC4
-def test_memory_and_reminders_survive_a_new_service_in_a_private_folder(
-    claude: FakeClaude, tmp_path: Path
-) -> None:
+# BSVC-AC4, AC 1, AC 12
+def test_memory_and_reminders_survive_a_new_service_in_a_private_folder(claude: FakeClaude) -> None:
     due = "2099-01-31T08:30:00"
 
     def script(body: Body) -> Body:
@@ -323,46 +328,51 @@ def test_memory_and_reminders_survive_a_new_service_in_a_private_folder(
 
     claude.script = script
 
-    async def once(text: str) -> None:
-        running = asyncio.create_task(run(Settings()))
-        await serving()
-        assert (await ask(Incoming(text, "chat-1", Source.TELEGRAM))).failure is None
-        running.cancel()
-        await asyncio.gather(running, return_exceptions=True)
+    async def once(text: str, conversation: str = "chat-1") -> None:
+        async with service_on_socket():
+            answer = await ask(Incoming(text, conversation, Source.TELEGRAM))
+            assert (answer.text, answer.failure) == ("Noted.", None)
 
     asyncio.run(once("teal: remind me"))
     asyncio.run(once("which reminders?"))
 
     assert "teal" in sent(claude.bodies[-1])
     assert "Call." in json.dumps(tool_results(claude.bodies[-1]))
+    assert "plain text" in system_text(claude.bodies[-1]).lower()
+
+    asyncio.run(once("which reminders?", "chat-2"))
+
+    # Another conversation sees neither the messages nor the reminders.
+    assert "teal" not in sent(claude.bodies[-1])
+    assert "Call." not in json.dumps(tool_results(claude.bodies[-1]))
     folder = Settings().data_dir / "brain"
     assert stat.S_IMODE(folder.stat().st_mode) == 0o700
 
 
-# BASK-AC3
+# BASK-AC3, AC 4
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
 def test_a_slow_run_is_pending_and_its_text_goes_to_the_outbox(
     claude: FakeClaude,
     gate: Gate,
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     voice: bool,
     conversation: str | None,
 ) -> None:
     monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
     claude.script = lambda body: reply("Short.\n\nThe full answer." if voice else "Full.")
+    source = Source.VOICE if voice else Source.TELEGRAM
 
     async def scenario() -> None:
-        async with service(tmp_path) as running:
+        async with service_on_socket():
             gate.hold = holding("slow")
-            result = await running.handle(asked("slow", voice=voice, wait=0.05))
+            result = await ask(Incoming("slow", "chat-1", source), wait_seconds=0.05)
             assert result.pending
             assert result.failure is None
             assert "answer" in result.text
             assert left() == []
             gate.open()
             await outbox_holds(1)
-            quick = await running.handle(asked("quick", voice=voice, wait=30))
+            quick = await ask(Incoming("quick", "chat-1", source), wait_seconds=30)
             assert not quick.pending
 
     asyncio.run(scenario())
@@ -370,16 +380,16 @@ def test_a_slow_run_is_pending_and_its_text_goes_to_the_outbox(
     assert left() == [("The full answer." if voice else "Full.", conversation)]
 
 
-# BASK-AC4
+# BASK-AC4, AC 5
 def test_without_an_owner_a_slow_voice_question_ends_in_time(
-    claude: FakeClaude, gate: Gate, tmp_path: Path
+    claude: FakeClaude, gate: Gate
 ) -> None:
     claude.script = lambda body: reply(use("current_date_and_time"))
 
     async def scenario() -> None:
-        async with service(tmp_path) as running:
+        async with service_on_socket():
             gate.hold = lambda body: bool(tool_results(body))
-            result = await running.handle(asked("slow", voice=True, wait=0.5))
+            result = await ask(Incoming("slow", "chat-1", Source.VOICE), wait_seconds=0.5)
             assert result.pending is False
             assert "in time" in result.spoken
             assert result.failure is not None
@@ -393,7 +403,7 @@ def test_without_an_owner_a_slow_voice_question_ends_in_time(
     assert left() == []
 
 
-# BASK-AC5, BRAIN-AC12
+# BASK-AC5, BRAIN-AC12, AC 6
 def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
     claude: FakeClaude, gate: Gate
 ) -> None:
@@ -426,7 +436,7 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
     assert "tool_use" not in later
 
 
-# BASK-AC6, BRAIN-AC12
+# BASK-AC6, BRAIN-AC12, AC 4
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
 def test_a_stop_says_where_the_result_was_due_that_the_work_was_not_finished(
     claude: FakeClaude,
@@ -506,7 +516,7 @@ def refused() -> httpx2.Response:
     return httpx2.Response(400, json={"type": "error", "error": {"message": "secret cause"}})
 
 
-# BASK-AC7, BRAIN-AC10, BRAIN-AC12
+# BASK-AC7, BRAIN-AC10, BRAIN-AC12, AC 9
 @pytest.mark.parametrize(
     "answer",
     [

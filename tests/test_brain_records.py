@@ -24,7 +24,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import tracing
-from homespeaker.brain.client import ask, socket_path
+from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService, run
@@ -39,6 +39,8 @@ from tests.fake_claude_brain import (
     reply,
     role,
     search,
+    service_on_socket,
+    serving,
     task,
     tool_results,
 )
@@ -211,20 +213,44 @@ async def until(condition: Any) -> None:  # noqa: ANN401
             await asyncio.sleep(0.01)
 
 
-# BREC-AC1, BREC-AC3
+def billed(body: Body) -> Body:
+    """`researched`, with cache reads and writes on every request and the researcher's searches."""
+    usage: Body = {
+        "input_tokens": 10,
+        "output_tokens": 20,
+        "cache_read_input_tokens": 100,
+        "cache_creation_input_tokens": 200,
+        "cache_creation": {"ephemeral_5m_input_tokens": 200, "ephemeral_1h_input_tokens": 0},
+    }
+    if role(body) == "research":
+        usage["server_tool_use"] = {"web_search_requests": 2}
+    return {**researched(body), "usage": usage}
+
+
+# BREC-AC1, BREC-AC2, BREC-AC3, AC 15
 def test_a_waited_reply_holds_every_call_and_is_not_journalled(
-    home: Path, claude: FakeClaude, tmp_path: Path
+    home: Path, claude: FakeClaude
 ) -> None:
-    claude.script = researched
+    claude.script = billed
 
     async def scenario() -> Reply:
-        async with service(tmp_path) as running:
-            return await running.handle(asked("Research this."))
+        async with service_on_socket():
+            return await ask(Incoming("Research this.", CHAT, Source.TELEGRAM))
 
     result = asyncio.run(scenario())
 
-    assert len(result.model_calls) == len(claude.bodies) == 3
-    assert claude.of("research")
+    assert [role(body) for body in claude.bodies] == ["text", "research", "text"]
+    # Input tokens include the cached ones; the second request is the sub-agent's.
+    assert [
+        (
+            call.input_tokens,
+            call.output_tokens,
+            call.cache_read_tokens,
+            call.cache_write_5m_tokens,
+            call.web_searches,
+        )
+        for call in result.model_calls
+    ] == [(310, 20, 100, 200, 0), (310, 20, 100, 200, 2), (310, 20, 100, 200, 0)]
     assert journal() == []
 
 
@@ -288,12 +314,11 @@ def traces(exporter: InMemorySpanExporter) -> list[list[ReadableSpan]]:
     return list(spans.values())
 
 
-# BREC-AC4, BREC-AC5
+# BREC-AC4, BREC-AC5, AC 11
 def test_each_run_is_one_trace_with_every_call(
     home: Path,
     claude: FakeClaude,
     exported: InMemorySpanExporter,
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     for name, value in KEYS.items():
@@ -302,17 +327,22 @@ def test_each_run_is_one_trace_with_every_call(
     slow = Slow(monkeypatch)
 
     async def scenario() -> None:
-        async with service(tmp_path) as running:
-            await running.handle(asked("Research this."))
+        async with service_on_socket():
+            await ask(Incoming("Research this.", CHAT, Source.TELEGRAM))
             claude.script = lambda body: reply("cut", stop="max_tokens")
-            await running.handle(asked("A failing one."))
+            await ask(Incoming("A failing one.", CHAT, Source.TELEGRAM))
             slow.hold = True
-            cancelled = asyncio.create_task(running.handle(asked("A cancelled one.")))
+            incoming = Incoming("A cancelled one.", CHAT, Source.TELEGRAM)
+            cancelled = asyncio.create_task(ask(incoming))
             await until(lambda: slow.arrived == 5)
             cancelled.cancel()
             await asyncio.gather(cancelled, return_exceptions=True)
+            await until(lambda: len(traces(exported)) == 3)
 
     asyncio.run(scenario())
+
+    attributes = [dict(span.attributes or {}) for span in exported.get_finished_spans()]
+    assert CHAT not in json.dumps(attributes)
 
     first, failed, cancelled = traces(exported)
     names = sorted(span.name for span in first)
@@ -345,19 +375,7 @@ def test_no_trace_with_a_key_missing(
     assert exported.get_finished_spans() == ()
 
 
-async def serving() -> None:
-    async with asyncio.timeout(10):
-        while True:
-            try:
-                _reader, writer = await asyncio.open_unix_connection(socket_path())
-            except OSError:
-                await asyncio.sleep(0.01)
-            else:
-                writer.close()
-                return
-
-
-# BREC-AC6
+# BREC-AC6, AC 11
 def test_nothing_is_sent_to_langsmith(
     home: Path, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -393,7 +411,7 @@ def test_nothing_is_sent_to_langsmith(
     assert sent_to == []
 
 
-# BREC-AC7, TGB-AC11
+# BREC-AC7, TGB-AC11, AC 11
 def test_no_name_in_any_line_or_trace_and_no_words_above_debug(
     home: Path,
     claude: FakeClaude,
