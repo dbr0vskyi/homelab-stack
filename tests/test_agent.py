@@ -399,6 +399,26 @@ def test_failed_model_call_raises_one_line_cause(
     assert capsys.readouterr() == ("", f"Model call failed: {line}\n")
 
 
+def test_failed_model_call_hands_over_what_the_turn_did_before(clean_env: Path) -> None:
+    # AGT-AC25
+    refused = httpx.Response(529, json={"type": "error", "error": {"message": "busy"}})
+    first = asks(use("set_timer", {"minutes": 3}), tokens=(20, 7))
+    with pytest.raises(agent.ModelCallError) as raised:
+        run(FakeClaude(first, refused), set_timer)
+    turn = raised.value.turn
+    assert turn.failed_call.cause == str(raised.value)
+    assert turn.failed_call.cause.startswith("the Claude API answered 529: ")
+    assert turn.failed_call.model == "claude-haiku-5-5"
+    assert [(c.input_tokens, c.output_tokens) for c in turn.model_calls] == [(20, 7)]
+    assert [(c.name, c.arguments) for c in turn.tool_calls] == [("set_timer", {"minutes": 3})]
+
+    with pytest.raises(agent.ModelCallError) as raised:
+        run(FakeClaude(refused), set_timer)
+    turn = raised.value.turn
+    assert turn.failed_call.cause.startswith("the Claude API answered 529: ")
+    assert (turn.model_calls, turn.tool_calls) == ((), ())
+
+
 def test_unexpected_exception_of_a_model_call_is_named(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

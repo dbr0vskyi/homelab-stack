@@ -6,7 +6,9 @@ needs a real key or the network.
 
 from __future__ import annotations
 
+import io
 import logging
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,7 @@ from typing import Any
 # The SDK is built on `httpx2`, the successor of `httpx`.
 import httpx2 as httpx
 import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import cli, tracing
 from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_MODEL_FAILED, EXIT_OK, main
@@ -223,3 +226,54 @@ def test_ask_prints_the_answer_when_langfuse_cannot_be_reached(
     answer_with(monkeypatch, FakeClaude(words("It is Tuesday.")))
     assert main(["ask", "What day is it?"]) == EXIT_OK
     assert capsys.readouterr().out == "It is Tuesday.\n"
+
+
+# AGT-B19
+@pytest.mark.usefixtures("api_key")
+def test_ask_exits_1_when_the_model_call_fails_and_langfuse_cannot_be_reached(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: RaisingExporter())
+    answer_with(monkeypatch, FakeClaude(httpx.ConnectError("no route")))
+    assert main(["ask", "What day is it?"]) == EXIT_MODEL_FAILED
+    assert capsys.readouterr() == ("", "Model call failed: the Claude API cannot be reached\n")
+
+
+# AGT-AC23
+@pytest.mark.parametrize(
+    ("reply", "stream", "line"),
+    [
+        (words("It is Tuesday."), "stdout", "It is Tuesday.\n"),
+        (
+            httpx.ConnectError("no route"),
+            "stderr",
+            "Model call failed: the Claude API cannot be reached\n",
+        ),
+    ],
+    ids=["answer", "failed call"],
+)
+@pytest.mark.usefixtures("api_key")
+def test_ask_has_written_and_flushed_its_line_when_sending_starts(
+    monkeypatch: pytest.MonkeyPatch,
+    reply: dict[str, Any] | Exception,
+    stream: str,
+    line: str,
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    answer_with(monkeypatch, FakeClaude(reply))
+    # Like a pipe or a file: text stays in the wrapper until it is flushed, and
+    # only then reaches `arrived`.
+    arrived = io.BytesIO()
+    monkeypatch.setattr(sys, stream, io.TextIOWrapper(arrived, encoding="utf-8"))
+    arrived_before_sending: list[str] = []
+
+    def start_sending(settings: Settings) -> InMemorySpanExporter:
+        arrived_before_sending.append(arrived.getvalue().decode())
+        return InMemorySpanExporter()
+
+    monkeypatch.setattr(tracing, "make_exporter", start_sending)
+    main(["ask", "What day is it?"])
+    assert arrived_before_sending == [line]

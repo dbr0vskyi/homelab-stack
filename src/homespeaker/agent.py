@@ -1,7 +1,9 @@
 """Answer one question with the Claude model and the tools (text-agent.spec.md).
 
 A turn is a short loop: call the model, and while it asks for tools, run them
-and call it again with their results. `run_turn` is what a program calls.
+and call it again with their results. `run_turn` is what a program calls. It
+sends nothing to Langfuse: the program calls `tracing.send_trace` with what the
+turn returned, once the user has the answer (AGT-B23).
 """
 
 from __future__ import annotations
@@ -14,11 +16,10 @@ import anthropic
 from anthropic.types import Message, MessageParam, ToolParam, ToolResultBlockParam
 
 from homespeaker.clock import current_date_and_time_tool
-from homespeaker.records import ModelCall, ToolCall, TurnResult
+from homespeaker.records import FailedModelCall, FailedTurn, ModelCall, ToolCall, TurnResult
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
-from homespeaker.tracing import send_trace
 
 INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
 MAX_TOKENS = 1024
@@ -32,7 +33,14 @@ COULD_NOT_FINISH = "Sorry, I could not finish that."
 
 
 class ModelCallError(Exception):
-    """A call to the model failed. The message is one line that holds no key."""
+    """A call to the model failed. The message is one line that holds no key.
+
+    `turn` is what the turn did until then, so that a caller can still trace it.
+    """
+
+    def __init__(self, turn: FailedTurn) -> None:
+        super().__init__(turn.failed_call.cause)
+        self.turn = turn
 
 
 def make_client(settings: Settings) -> anthropic.Anthropic:
@@ -56,7 +64,10 @@ def default_tools(settings: Settings) -> ToolRegistry:
 def run_turn(
     question: str, *, settings: Settings, client: anthropic.Anthropic, tools: ToolRegistry
 ) -> TurnResult:
-    """Answer the question and return the answer with what was done to reach it."""
+    """Answer the question and return the answer with what was done to reach it.
+
+    Raises `ModelCallError` when a model call fails.
+    """
     started = time.monotonic()
     # Read on every turn, so an edit takes effect without a restart (AGT-B5).
     instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
@@ -66,7 +77,16 @@ def run_turn(
     rounds = 0
 
     while True:
-        reply, model_call = _call_model(client, settings, instructions, messages, tools)
+        called = _call_model(client, settings, instructions, messages, tools)
+        if isinstance(called, FailedModelCall):
+            raise ModelCallError(
+                FailedTurn(
+                    failed_call=called,
+                    tool_calls=tuple(tool_calls),
+                    model_calls=tuple(model_calls),
+                )
+            )
+        reply, model_call = called
         model_calls.append(model_call)
         if reply.stop_reason == "end_turn":
             said = "".join(block.text for block in reply.content if block.type == "text")
@@ -112,14 +132,12 @@ def run_turn(
         messages.append({"role": "assistant", "content": reply.content})
         messages.append({"role": "user", "content": results})
 
-    result = TurnResult(
+    return TurnResult(
         answer=redact(answer, settings),
         tool_calls=tuple(tool_calls),
         model_calls=tuple(model_calls),
         seconds=time.monotonic() - started,
     )
-    send_trace(question, result, settings)  # AGT-B15; never raises
-    return result
 
 
 def _call_model(
@@ -128,8 +146,8 @@ def _call_model(
     instructions: str,
     messages: list[MessageParam],
     tools: ToolRegistry,
-) -> tuple[Message, ModelCall]:
-    """Make one model call and record it, or raise `ModelCallError`."""
+) -> tuple[Message, ModelCall] | FailedModelCall:
+    """Make one model call and return the reply with its record, or the record of the failure."""
     started = time.time_ns()
     try:
         reply = client.messages.create(
@@ -140,9 +158,14 @@ def _call_model(
             messages=messages,
         )
     except Exception as error:
-        cause = " ".join(redact(_cause(error), settings).split())
-        # `from None` keeps the original error, which may hold a key, out of tracebacks.
-        raise ModelCallError(cause) from None
+        # Returned, not raised: an exception raised here would carry the original
+        # error, which may hold a key, into tracebacks.
+        return FailedModelCall(
+            model=settings.llm_model,
+            cause=" ".join(redact(_cause(error), settings).split()),
+            started_ns=started,
+            ended_ns=time.time_ns(),
+        )
     record = ModelCall(
         model=settings.llm_model,
         input_tokens=reply.usage.input_tokens,
