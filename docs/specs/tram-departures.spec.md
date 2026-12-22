@@ -198,11 +198,11 @@ WHEN the Python function is called while no timetable is cached and none can be 
 
 ### TRAM-B27 The first query of a day downloads the timetable
 
-WHEN departures are asked for and no timetable downloaded on the current Europe/Warsaw date is cached THE departure board SHALL download the timetable into the folder that `SPEAKER_DATA_DIR` names (CFG-B2).
+WHEN departures are asked for, no timetable downloaded on the current Europe/Warsaw date is cached and no download is held back (TRAM-B36) THE departure board SHALL download the timetable into the folder that `SPEAKER_DATA_DIR` names (CFG-B2).
 
 - GIVEN an empty data folder WHEN departures are asked for THEN the timetable is requested and kept in that folder
 - GIVEN a timetable downloaded yesterday WHEN departures are asked for today THEN the timetable is requested
-- GIVEN a download that failed earlier today WHEN departures are asked for THEN the timetable is requested again
+- GIVEN a download that failed an hour ago, on the same date WHEN departures are asked for THEN the timetable is requested
 
 ### TRAM-B28 A timetable downloaded today is not requested again
 
@@ -223,6 +223,36 @@ WHEN a timetable download fails, or brings a file that cannot be read as a timet
 WHEN a timetable download fails, or brings a file that cannot be read as a timetable, and none is cached THE `homespeaker trams next` command SHALL say that the timetable is not available and exit with code 1.
 
 - GIVEN an empty data folder and a download that fails WHEN the command runs THEN it says the timetable is not available and exits 1
+
+### TRAM-B34 A download has 30 seconds in all
+
+WHEN a timetable download has not arrived in full 30 seconds after its request THE departure board SHALL treat that download as failed.
+
+- GIVEN a download that has arrived in full after 29 seconds WHEN departures are asked for THEN the downloaded timetable answers
+- GIVEN a copy from yesterday and a download that still sends after 30 seconds WHEN those seconds have passed THEN yesterday's copy answers as one that may be out of date
+- GIVEN an empty data folder and a server that sends nothing WHEN 30 seconds have passed THEN `homespeaker trams next` says the timetable is not available
+
+### TRAM-B35 A silent download ends after 5 seconds when a copy can answer
+
+WHEN a timetable download receives nothing for 5 seconds while an earlier download is cached THE departure board SHALL treat that download as failed.
+
+- GIVEN a copy from yesterday and a server that sends nothing WHEN 5 seconds have passed THEN yesterday's copy answers as one that may be out of date
+- GIVEN a copy from yesterday and a download that sends a part every 4 seconds WHEN it arrives in full 20 seconds after its request THEN it replaces the copy
+- GIVEN an empty data folder and a server that sends nothing for 6 seconds and then the whole file WHEN it arrives THEN it answers the query
+
+### TRAM-B36 A failed download pauses further ones
+
+WHEN departures are asked for less than 10 minutes after a download into the `SPEAKER_DATA_DIR` folder failed or brought a file that cannot be read as a timetable, in whichever run of `homespeaker`, THE departure board SHALL not request the timetable.
+
+- GIVEN a download that failed 9 minutes ago in a program that called the Python function WHEN `homespeaker trams next` runs THEN no request for the timetable is made
+- GIVEN a download that failed 10 minutes ago WHEN departures are asked for THEN the timetable is requested
+
+### TRAM-B37 A held-back download answers as a failed one
+
+WHEN a timetable download is held back as TRAM-B36 says THE departure board SHALL answer as it does after a failed download (TRAM-B26, TRAM-B29, TRAM-B30).
+
+- GIVEN a copy from yesterday and a download that failed 5 minutes ago WHEN departures are asked for THEN yesterday's copy answers and the timetable may be out of date
+- GIVEN an empty data folder and a download that failed 5 minutes ago WHEN `homespeaker trams next` runs THEN it says the timetable is not available and exits 1
 
 ### TRAM-B31 A query on a cached timetable ends within 500 milliseconds
 
@@ -278,7 +308,7 @@ WHEN a request for the live feed has brought no usable feed after 1 second, or h
 - TRAM-AC30 (TRAM-B24): The function's result tells whether the live data was unavailable and whether the timetable may be out of date
 - TRAM-AC31 (TRAM-B25): For a name that selects no stop the function raises an error holding the stop names the command would print
 - TRAM-AC32 (TRAM-B26): With no cached timetable and a failing download the function raises its no-timetable error
-- TRAM-AC33 (TRAM-B27): A query with no download from today requests the timetable and keeps it in the `SPEAKER_DATA_DIR` folder
+- TRAM-AC33 (TRAM-B27): A query with no download from today, and no failed download in the last 10 minutes, requests the timetable and keeps it in the `SPEAKER_DATA_DIR` folder
 - TRAM-AC34 (TRAM-B28): A second query on the same Warsaw date makes no request for the timetable
 - TRAM-AC35 (TRAM-B29): When the download fails or brings a file that is not a readable timetable, the cached one answers as one that may be out of date
 - TRAM-AC36 (TRAM-B30): With no cached timetable and a failed download the command says the timetable is not available and exits 1
@@ -287,3 +317,7 @@ WHEN a request for the live feed has brought no usable feed after 1 second, or h
 - TRAM-AC39 (TRAM-B4): Of more than 5 stop names that contain the text, the 5 closest to it are printed
 - TRAM-AC40 (TRAM-B33): When the first request for the live feed stalls or brings an empty body, a second one makes the departures live
 - TRAM-AC41 (TRAM-B33): A live feed that takes 2 seconds to arrive is used
+- TRAM-AC42 (TRAM-B34): A download that has not arrived in full 30 seconds after its request is given up as failed, with a cached copy and without one
+- TRAM-AC43 (TRAM-B35): With a copy cached, a download that sends nothing for 5 seconds is given up as failed, and one that sends a part every 4 seconds goes on
+- TRAM-AC44 (TRAM-B36): For 10 minutes after a failed download no run of `homespeaker` requests the timetable, and the first query after them does
+- TRAM-AC45 (TRAM-B37): In those 10 minutes a query answers from an earlier copy as one that may be out of date, or says the timetable is not available when none is cached
