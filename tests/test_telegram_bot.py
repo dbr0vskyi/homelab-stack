@@ -311,8 +311,25 @@ def test_a_rejected_token_ends_the_program_without_showing_it(
     telegram = FakeTelegram(token_works=False)
     assert run(monkeypatch, telegram, FakeClaude(), *arguments) == 1
     shown = "".join(capsys.readouterr())
-    assert bot.REJECTED in shown
+    assert "TELEGRAM_BOT_TOKEN" in shown
     assert TOKEN not in shown + caplog.text
+
+
+# TGB-B7, TGB-B10, AC 8
+def test_a_running_bot_tells_the_owner_of_a_passed_amount_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = FakeTelegram(update(1, text="What time is it?"))
+    assert run(monkeypatch, asked, FakeClaude(words("Noon."))) == 0
+    monkeypatch.setenv("SPEAKER_SPEND_ALERTS", "0.000001")  # that question cost more
+
+    told, restarted = FakeTelegram(), FakeTelegram()
+    assert run(monkeypatch, told, FakeClaude()) == 0
+    assert run(monkeypatch, restarted, FakeClaude()) == 0
+
+    # The owner is the first account of `TELEGRAM_ACCOUNTS`.
+    assert [chat for chat, _ in told.sent] == [OWNER]
+    assert restarted.sent == []
 
 
 # TGB-AC14, TGB-AC33, AC 12
