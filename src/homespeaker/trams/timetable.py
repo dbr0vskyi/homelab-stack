@@ -9,11 +9,13 @@ from __future__ import annotations
 import csv
 import io
 import json
+import lzma
 import sqlite3
 import tempfile
 import zipfile
 import zlib
 from collections.abc import Iterable, Iterator
+from compression import zstd
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -163,15 +165,23 @@ def load(data_dir: Path, today: date) -> Timetable:
         return Timetable(path, may_be_out_of_date=False)
     try:
         _download(path, today)
+    # Every way a download or its reading can fail, named one by one: catching
+    # `Exception` would also hide mistakes in this program.
     except (
         FetchError,
-        OSError,
+        OSError,  # also a damaged bzip2 file in the zip
         zipfile.BadZipFile,
-        zlib.error,
+        zlib.error,  # damaged deflate data
+        lzma.LZMAError,
+        zstd.ZstdError,
         EOFError,
         KeyError,
         TypeError,
         ValueError,
+        # An encrypted file in the zip; its subclass NotImplementedError is what
+        # an unsupported compression method raises.
+        RuntimeError,
+        OverflowError,  # a number too large for SQLite
         csv.Error,
         sqlite3.Error,
     ) as error:

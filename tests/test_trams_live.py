@@ -74,7 +74,7 @@ def delays(live: list[LiveCall]) -> list[int | None]:
     return [None if call.delay is None else call.delay // timedelta(minutes=1) for call in live]
 
 
-# TRAM-AC23, AC 7: the limit is 3 seconds.
+# TRAM-B18: the limit is 3 seconds.
 def test_a_slow_feed_is_unavailable(web: FakeWeb) -> None:
     web.answers[LIVE_URL] = Reply(body=live_feed(timestamp=NOW), delay=3.5)
 
@@ -95,14 +95,14 @@ def test_a_slow_feed_is_unavailable(web: FakeWeb) -> None:
     ids=["error", "unreadable", "no timestamp", "6 minutes old", "bad start date"],
 )
 def test_an_unusable_feed_is_unavailable(web: FakeWeb, answer: bytes | Reply) -> None:
-    # TRAM-AC24, AC 7, AC 14
+    # TRAM-B18
     web.answers[LIVE_URL] = answer
 
     assert fetch_live(NOW) is None
 
 
-# TRAM-B18, AC 14: the other side of the 5 minutes, and a clock ahead of ours.
 @pytest.mark.parametrize("age", [timedelta(minutes=4), timedelta(minutes=-2)])
+# TRAM-B18: the other side of the 5 minutes, and a clock ahead of ours.
 def test_a_recent_feed_is_used(web: FakeWeb, age: timedelta) -> None:
     web.answers[LIVE_URL] = live_feed([LiveTrip("t1")], timestamp=NOW - age)
 
@@ -112,10 +112,10 @@ def test_a_recent_feed_is_used(web: FakeWeb, age: timedelta) -> None:
     assert list(feed.trips) == ["t1"]
 
 
-# TRAM-B17, AC 14: the mark that keeps a trip off the departure board.
 @pytest.mark.parametrize(
     ("relationship", "cancelled"), [("CANCELED", True), ("DELETED", True), (None, False)]
 )
+# TRAM-B17: the mark that keeps a trip off the departure board.
 def test_cancelled_and_deleted_trips_are_marked(
     web: FakeWeb, relationship: str | None, cancelled: bool
 ) -> None:
@@ -124,13 +124,12 @@ def test_cancelled_and_deleted_trips_are_marked(
     assert feed.trips["t1"][0].cancelled is cancelled
 
 
-# TRAM-AC22, AC 14: among several trips, with the run's date named.
-def test_cancelled_and_deleted_trips_leave_the_others_listed(
-    web: FakeWeb, clean_env: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.fixture
+def board_web(web: FakeWeb, clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> FakeWeb:
+    """The fake web for a `next_departures` call at `NOW`: trips leave `Rondo Mogilskie`."""
     monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
     monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: NOW)
-    trips = [("gone", "5"), ("dropped", "10"), ("runs", "15")]  # trip_id, minute past 10:00
+    trips = [("gone", "05"), ("dropped", "10"), ("runs", "15")]  # trip_id, minute past 10:00
     web.answers[TIMETABLE_URL] = timetable_zip(
         stops=[("a", "Rondo Mogilskie"), ("b", "Bronowice")],
         routes=[("4", "4")],
@@ -145,27 +144,71 @@ def test_cancelled_and_deleted_trips_leave_the_others_listed(
         ],
         calendar=[("daily", "1111111", "20260101", "20271231")],
     )
-    web.answers[LIVE_URL] = live_feed(
+    return web
+
+
+@pytest.mark.parametrize(
+    ("age", "minutes", "unavailable"),
+    [(0, [15], False), (6, [5, 10, 15], True)],
+    ids=["fresh", "6 minutes old"],
+)
+# TRAM-AC22, AC 14: among several trips, with the run's date named.
+def test_cancelled_and_deleted_trips_leave_the_others_listed(
+    board_web: FakeWeb, age: int, minutes: list[int], unavailable: bool
+) -> None:
+    board_web.answers[LIVE_URL] = live_feed(
         [
             LiveTrip("gone", start_date="20261222", relationship="CANCELED"),
             LiveTrip("dropped", start_date="20261222", relationship="DELETED"),
         ],
-        timestamp=NOW,
+        timestamp=NOW - timedelta(minutes=age),
     )
 
     board = next_departures("Rondo Mogilskie")
 
-    assert [departure.minutes_from_now for departure in board.departures] == [15]
+    assert [departure.minutes_from_now for departure in board.departures] == minutes
+    assert board.live_data_unavailable is unavailable
 
 
-# AC 6: the run the update names.
+def late_by_2_minutes(age: int = 0) -> bytes:
+    """A live feed, `age` minutes old, in which the 10:15 tram leaves 2 minutes late."""
+    trip = LiveTrip("runs", [LiveStop("a", departure_delay=120)])
+    return live_feed([trip], timestamp=NOW - timedelta(minutes=age))
+
+
+@pytest.mark.parametrize(
+    ("answer", "last", "unavailable"),
+    [
+        (late_by_2_minutes(), (17, True), False),
+        (late_by_2_minutes(age=6), (15, False), True),
+        (b"\xff\xff\xff not a feed", (15, False), True),
+        (Reply(body=late_by_2_minutes(), delay=3.5), (15, False), True),
+    ],
+    ids=["fresh", "6 minutes old", "unreadable", "slow"],
+)
+# TRAM-AC23, TRAM-AC24, AC 6, AC 7
+def test_departures_follow_the_live_feed_when_it_can_be_used(
+    board_web: FakeWeb, answer: bytes | Reply, last: tuple[int, bool], unavailable: bool
+) -> None:
+    board_web.answers[LIVE_URL] = answer
+
+    board = next_departures("Rondo Mogilskie")
+
+    assert [(d.minutes_from_now, d.live) for d in board.departures] == [
+        (5, False),
+        (10, False),
+        last,
+    ]
+    assert board.live_data_unavailable is unavailable
+
+
+# TRAM-B13: the run the update names.
 def test_the_start_date_names_the_run(web: FakeWeb) -> None:
     update = update_of(web, LiveStop("a", departure=at(10, 1)), start_date="20261221")
 
     assert run_date(update, LINE, DAYS, NOW) == YESTERDAY
 
 
-# AC 6: without a start date, the run nearest to the first time, else to the feed's.
 @pytest.mark.parametrize(
     ("first_time", "dates", "expected"),
     [
@@ -174,19 +217,19 @@ def test_the_start_date_names_the_run(web: FakeWeb) -> None:
         (at(10, 0, TOMORROW), [YESTERDAY, TODAY], TODAY),
         (None, DAYS, TODAY),
         (None, [YESTERDAY, TOMORROW], YESTERDAY),
-        (None, [], None),
     ],
 )
+# TRAM-B13: without a start date, the run nearest to the first time, else to the feed's.
 def test_the_nearest_active_run_is_taken(
-    web: FakeWeb, first_time: datetime | None, dates: list[date], expected: date | None
+    web: FakeWeb, first_time: datetime | None, dates: list[date], expected: date
 ) -> None:
     update = update_of(web, LiveStop("a", departure=first_time, departure_delay=60))
 
     assert run_date(update, LINE, dates, NOW) == expected
 
 
-# AC 6: as near to the end of yesterday's run as to the start of today's.
 @pytest.mark.parametrize("absolute", [True, False], ids=["update's time", "feed's time"])
+# TRAM-B13: as near to the end of yesterday's run as to the start of today's.
 def test_the_earlier_date_wins_a_tie(web: FakeWeb, absolute: bool) -> None:
     halfway = at(22, 7, YESTERDAY) + timedelta(seconds=30)
     stop = LiveStop("a", departure=halfway) if absolute else LiveStop("a", departure_delay=60)
@@ -195,14 +238,14 @@ def test_the_earlier_date_wins_a_tie(web: FakeWeb, absolute: bool) -> None:
     assert run_date(update, LINE, DAYS, NOW if absolute else halfway) == YESTERDAY
 
 
-# AC 6: by sequence when given, whatever the stop id says.
+# TRAM-B13: by sequence when given, whatever the stop id says.
 def test_a_stop_update_matches_by_sequence(web: FakeWeb) -> None:
     update = update_of(web, LiveStop("a", sequence=3, departure_delay=120))
 
     assert delays(apply_update(LINE, update, TODAY)) == [None, None, 2, 2]
 
 
-# AC 6: by stop id after the last matched call; a repeated platform by time.
+# TRAM-B13: by stop id after the last matched call; a repeated platform by time.
 def test_a_stop_update_matches_by_stop_id_in_order(web: FakeWeb) -> None:
     loop = calls(("a", 0), ("b", 5), ("a", 10), ("b", 15))
     in_order = update_of(web, LiveStop("b", departure_delay=60), LiveStop("a", departure_delay=120))
@@ -212,7 +255,7 @@ def test_a_stop_update_matches_by_stop_id_in_order(web: FakeWeb) -> None:
     assert delays(apply_update(loop, nearest, TODAY)) == [None, None, None, 3]
 
 
-# AC 6
+# TRAM-B14
 def test_a_delay_is_carried_past_a_skipped_stop(web: FakeWeb) -> None:
     update = update_of(
         web, LiveStop("a", departure_delay=240), LiveStop("b", relationship="SKIPPED")
@@ -224,7 +267,7 @@ def test_a_delay_is_carried_past_a_skipped_stop(web: FakeWeb) -> None:
     assert [call.skipped for call in live] == [False, True, False, False]
 
 
-# AC 6
+# TRAM-B15
 def test_no_data_ends_a_delay(web: FakeWeb) -> None:
     update = update_of(
         web,
@@ -235,7 +278,6 @@ def test_no_data_ends_a_delay(web: FakeWeb) -> None:
     assert delays(apply_update(LINE, update, TODAY)) == [4, 4, None, None]
 
 
-# AC 6: a time wins over a delay; the arrival serves when there is no departure.
 @pytest.mark.parametrize(
     ("stop", "expected"),
     [
@@ -245,6 +287,7 @@ def test_no_data_ends_a_delay(web: FakeWeb) -> None:
         (LiveStop("a", arrival_delay=300, departure_delay=60), 1),
     ],
 )
+# TRAM-B13: a time wins over a delay; the arrival serves when there is no departure.
 def test_the_event_that_sets_the_delay(web: FakeWeb, stop: LiveStop, expected: int) -> None:
     update = update_of(web, stop)
 

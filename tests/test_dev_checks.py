@@ -84,7 +84,7 @@ def test_network_is_blocked_in_tests() -> None:
         socket.create_connection(("example.com", 80), timeout=1)
 
 
-# DEV-AC7, AC 11: a fetch for which a test gave no fake feed fails
+# DEV-B7, AC 11: a fetch for which a test gave no fake feed fails
 def test_urlopen_without_a_fake_feed_fails() -> None:
     with pytest.raises(AssertionError):
         urllib.request.urlopen("https://example.com/feed.zip")

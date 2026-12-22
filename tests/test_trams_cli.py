@@ -69,7 +69,7 @@ def run(capsys: pytest.CaptureFixture[str], *arguments: str) -> tuple[int, list[
     return code, output.out.splitlines(), output.err
 
 
-# TRAM-AC25, TRAM-AC28, AC 1: soonest first, and no notice when both feeds are fine.
+# TRAM-AC25, AC 1: soonest first, and no notice when both feeds are fine.
 def test_one_line_per_departure(world: World, capsys: pytest.CaptureFixture[str]) -> None:
     code, lines, errors = run(capsys, "rondo mogilskie")
 
@@ -92,8 +92,8 @@ def test_a_line_can_be_picked(
     assert lines == expected
 
 
-# TRAM-AC2, TRAM-AC4, AC 3: typed without capitals or Polish letters, whole or in part.
 @pytest.mark.parametrize("asked", ["lagiewniki", "lagiew"])
+# TRAM-AC2, TRAM-AC4, AC 3: typed without capitals or Polish letters, whole or in part.
 def test_a_name_without_diacritics_selects_the_stop(
     world: World, capsys: pytest.CaptureFixture[str], asked: str
 ) -> None:
@@ -132,30 +132,36 @@ def test_a_misspelled_name_gets_up_to_5_names(
 
 @pytest.mark.parametrize("later", [False, True], ids=["departures", "no departure"])
 @pytest.mark.parametrize(
-    ("live_down", "download_down"),
-    [(False, False), (True, False), (False, True), (True, True)],
-    ids=["no notice", "live", "timetable", "both"],
+    ("live_down", "download"),
+    [
+        (False, None),
+        (True, None),
+        (False, DOWN),
+        (True, DOWN),
+        (False, b"<html>maintenance</html>"),
+    ],
+    ids=["no notice", "live", "timetable", "both", "unreadable timetable"],
 )
 def test_the_notices_that_apply_are_printed(
     world: World,
     capsys: pytest.CaptureFixture[str],
     later: bool,
     live_down: bool,
-    download_down: bool,
+    download: Reply | bytes | None,
 ) -> None:
-    # TRAM-AC26, TRAM-AC27, TRAM-AC28, TRAM-AC35, AC 15, AC 16
+    # TRAM-AC26, TRAM-AC27, TRAM-AC28, TRAM-AC35, AC 16
     run(capsys, "Rondo Mogilskie")  # caches today's timetable
     # The next date: the timetable is requested again.
     world.now = NOW + timedelta(days=1, hours=2 if later else 0)
     world.live()
     if live_down:
         world.web.answers[LIVE_URL] = DOWN
-    if download_down:
-        world.web.answers[TIMETABLE_URL] = DOWN
+    if download is not None:
+        world.web.answers[TIMETABLE_URL] = download
 
     code, lines, _ = run(capsys, "Rondo Mogilskie")
 
-    notices = [NO_LIVE_DATA] * live_down + [OLD_TIMETABLE] * download_down
+    notices = [NO_LIVE_DATA] * live_down + [OLD_TIMETABLE] * (download is not None)
     assert code == EXIT_OK
     if later:
         assert lines == [NO_DEPARTURE, *notices]
@@ -164,10 +170,11 @@ def test_the_notices_that_apply_are_printed(
         assert lines[2:] == notices
 
 
-# TRAM-AC36, AC 15
-def test_without_any_timetable_the_command_fails(
+# TRAM-AC36, AC 15: without a cached timetable, then with one.
+def test_a_failed_download_without_and_with_a_cached_timetable(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    good = world.web.answers[TIMETABLE_URL]
     world.web.answers[TIMETABLE_URL] = DOWN
 
     code, lines, errors = run(capsys, "Rondo Mogilskie")
@@ -175,6 +182,18 @@ def test_without_any_timetable_the_command_fails(
     assert code == EXIT_NO_TIMETABLE == 1
     assert lines == []
     assert errors == "The timetable is not available.\n"
+
+    # Once a timetable is cached, a failed download of a later date is only noted.
+    world.web.answers[TIMETABLE_URL] = good
+    run(capsys, "Rondo Mogilskie")
+    world.now = NOW + timedelta(days=1)
+    world.live()
+    world.web.answers[TIMETABLE_URL] = DOWN
+
+    code, lines, _ = run(capsys, "Rondo Mogilskie")
+
+    assert code == EXIT_OK
+    assert lines[-1] == OLD_TIMETABLE
 
 
 def test_an_invalid_setting_is_named(
