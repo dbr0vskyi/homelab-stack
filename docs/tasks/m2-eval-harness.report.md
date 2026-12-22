@@ -44,3 +44,4 @@ Specs read outside the plan's edits: `docs/specs/overview.spec.md` (it already n
   - The text and JSON test builds its report with `run_cases` and asserts the share and times (AC 8).
   - The comparison and verdict tests get their reports from `run_cases` and their comparisons from `compare`. One comparison test reads them from JSON files (AC 9, AC 10).
   - A hand-built failed run now always holds a failure or an error, as a real one does.
+- Rows 1.1 and 3.3: the criterion comments of the two parametrized tests named for AC 4 and AC 10 were moved directly above their `def` lines, because the previous gate run found no test carrying either criterion.

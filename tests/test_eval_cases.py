@@ -119,6 +119,7 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         (case_file("matches: '('"), "case 'a'", "regular expression"),
     ],
 )
+# EVAL-B3, EVAL-AC3, EVAL-AC4, EVAL-AC12, AC 4
 def test_broken_file_is_refused_before_any_run(
     tmp_path: Path, text: str, label: str, problem: str
 ) -> None:
