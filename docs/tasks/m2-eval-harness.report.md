@@ -30,6 +30,7 @@ The plain runs before it showed:
 - Code step, after the fix for a doubled `cases` key: `tests/test_eval_cases.py`, 25 passed (its two new inputs failed first, one with `IndexError` and one by naming the wrong case).
 - Code step: `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` reported no issue.
 - Code step, after moving the criterion comments and extending the EVAL-AC14 test: `tests/test_eval_report.py`, `tests/test_eval_checks.py`, `tests/test_eval_run.py` and `tests/test_eval_cases.py`, 109 passed.
+- Code step, after relabelling two tests: `tests/test_eval_report.py`, 24 passed.
 
 The Python example and the load one-liner in `evals/README.md` were not executed. The names the example imports were compared with the code by reading it.
 
@@ -50,3 +51,5 @@ Specs read outside the plan's edits: `docs/specs/overview.spec.md` (it already n
 - Rows 1.1, 2.1, 3.1, 3.2 and 3.3: the criterion comment of each parametrized test stands between its decorator and its `def`, so that the id is credited to that test and not to the one before it. This covers `test_eval_cases.py`, `test_eval_checks.py` and `test_eval_report.py`.
 - Row 1.1: the comments inside the input list of `test_broken_file_is_refused_before_any_run` no longer name ids. The comment above its `def` names them all.
 - Row 2.2: `test_run_is_checked_against_what_the_function_returns` (EVAL-AC14) also runs an answer that breaks its expectation, and asserts that the run fails and that the failure's `seen` shows that answer.
+- Rows 3.1 and 3.3: `test_file_that_is_not_a_report_is_refused` and `test_threshold_outside_0_to_1_is_refused` carry the behaviour id (EVAL-B23, EVAL-B27) and not the criterion id, because neither asserts what its criterion states. Other tests carry EVAL-AC23 and EVAL-AC27.
+- Row 1.6, known gap: a value with a wrong explicit YAML tag, such as `!!bool foo`, would raise Python's own `KeyError` and not `CaseFileError`. No case runs. Found by reading the code, not by running it; not changed.

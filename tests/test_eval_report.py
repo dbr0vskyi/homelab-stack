@@ -163,7 +163,7 @@ def test_written_report_is_read_back(tmp_path: Path) -> None:
     assert read_report(path) == report
 
 
-# EVAL-AC23, AC 8
+# EVAL-B23, AC 8
 def test_file_that_is_not_a_report_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "report.json"
     path.write_text('{"cases": []}', encoding="utf-8")
@@ -234,7 +234,7 @@ def test_verdict(threshold: float, a_passed_earlier: bool | None, verdict: bool)
 
 
 @pytest.mark.parametrize("threshold", [-0.1, 1.1, 75])
-# EVAL-AC27, AC 10
+# EVAL-B27, AC 10
 def test_threshold_outside_0_to_1_is_refused(threshold: float) -> None:
     with pytest.raises(ValueError, match="threshold"):
         passes(report_of(a=True), threshold=threshold)
