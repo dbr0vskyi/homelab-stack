@@ -203,7 +203,7 @@ WHEN the tram departures tool is asked while no timetable is available (TRAM-B26
 WHEN no departure that the tram departures tool is asked for leaves in the next 60 minutes THE agent SHALL continue the turn with a result that says so in words.
 
 - GIVEN a stop whose next departure is 2 hours away WHEN the model asks the tool for it THEN the result says no tram leaves in the next 60 minutes and the turn ends with an answer
-- GIVEN a line with no departure from the stop in that time WHEN the model asks for that stop and line THEN the result says the same
+- GIVEN a line with no departure from the stop in that time WHEN the model asks for that stop and line THEN the result says that no tram of that line leaves the stop in the next 60 minutes, as other lines may
 
 ### AGT-B21 A try of a model call has a time limit
 

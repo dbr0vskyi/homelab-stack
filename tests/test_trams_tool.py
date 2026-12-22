@@ -188,14 +188,21 @@ def test_no_timetable_is_said_in_words(world: World) -> None:
 
 
 @pytest.mark.parametrize(
-    "arguments",
-    [{"stop": "Wawel"}, {"stop": "Rondo Mogilskie", "line": "50"}],
+    ("arguments", "said"),
+    [
+        ({"stop": "Wawel"}, NO_TRAM),
+        # Other lines may leave the stop, so the line is named.
+        (
+            {"stop": "Rondo Mogilskie", "line": "50"},
+            "No tram of line 50 leaves this stop in the next 60 minutes.",
+        ),
+    ],
     ids=["stop", "line"],
 )
-def test_no_departure_is_said_in_words(world: World, arguments: dict[str, str]) -> None:
+def test_no_departure_is_said_in_words(world: World, arguments: dict[str, str], said: str) -> None:
     # AGT-AC32, AC 4
     result, failed = ask_tool(**arguments)
 
     assert not failed
     assert result["departures"] == []
-    assert result["message"] == NO_TRAM
+    assert result["message"] == said

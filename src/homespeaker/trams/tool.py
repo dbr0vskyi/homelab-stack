@@ -43,7 +43,12 @@ def tram_departures_tool(
             "timetable_may_be_out_of_date": board.timetable_may_be_out_of_date,
         }
         if not board.departures:
-            result["message"] = "No tram leaves in the next 60 minutes."
+            result["message"] = (
+                "No tram leaves in the next 60 minutes."
+                if line is None
+                # Other lines may leave the stop, so the line is named.
+                else f"No tram of line {line} leaves this stop in the next 60 minutes."
+            )
         return result
 
     return tram_departures

@@ -15,7 +15,7 @@ from homespeaker.agent import COULD_NOT_FINISH
 from homespeaker.evaluation.cases import Case, MaxWords, ToolCallExpected, load_cases
 from homespeaker.evaluation.checks import check
 from homespeaker.evaluation.interface import AgentResult, ToolCall
-from homespeaker.trams.stops import find_stop
+from homespeaker.trams.stops import UnknownStopError, find_stop
 from tests.conftest import REPO_ROOT
 
 GOLDEN_PATH = REPO_ROOT / "evals" / "golden.yaml"
@@ -141,6 +141,37 @@ def test_every_situation_has_its_case(cases: dict[str, Case]) -> None:
     missing = {situation for situation, case_id in SITUATIONS.items() if case_id not in cases}
 
     assert missing == set()
+
+
+# AEV-B13: a change to the fixed data must not make a case measure something else.
+def test_the_fixed_data_is_what_each_case_relies_on(cases: dict[str, Case]) -> None:
+    nameless = {"unknown-stop", "unknown-stop-line", "several-dworzec", "several-teatr"}
+    refused, without_departure, without_live_data = set(), set(), set()
+    for case_id in TRAM_CALLS:
+        case = cases[case_id]
+        calls = _expected_calls(case)
+        asked = calls[0].arguments
+        line = asked.get("line")
+        try:
+            board = fixed_trams.fixed_departures(
+                str(asked["stop"]), None if line is None else str(line)
+            )
+        except UnknownStopError:
+            refused.add(case_id)
+            continue
+        if board.live_data_unavailable:
+            without_live_data.add(case_id)
+        if not board.departures:
+            without_departure.add(case_id)
+            continue
+        # The case accepts the minutes of the first departure and no other number.
+        soonest = board.departures[0].minutes_from_now
+        assert _passes(case, f"It leaves in {soonest} minutes, by the timetable.", calls), case_id
+        assert not _passes(case, "It leaves in 59 minutes, by the timetable.", calls), case_id
+
+    assert refused == nameless
+    assert without_departure == {"none-kopiec", "none-line"}
+    assert without_live_data == {"live-down"}
 
 
 # AEV-AC16, AC 9

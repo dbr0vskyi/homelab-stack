@@ -136,7 +136,7 @@ class StoppedClock(datetime):
 def test_a_turn_tells_the_time_of_the_set_zone(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, timezone: str, expected: str
 ) -> None:
-    # AGT-AC27, AGT-AC20, AC 1
+    # AGT-AC20, AGT-B28
     monkeypatch.setenv("SPEAKER_TIMEZONE", timezone)
     monkeypatch.setattr(clock, "datetime", StoppedClock)
 

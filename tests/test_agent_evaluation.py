@@ -269,7 +269,7 @@ def test_compare_prints_what_changed_and_fails_on_a_newly_failing_case(
     assert any(line.startswith("Change in median time: -") for line in lines)
 
 
-# AEV-AC9, AEV-AC11, AC 7
+# AEV-AC11, AEV-B9, AC 7
 def test_compare_with_the_latest_report_reads_the_earlier_run(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
