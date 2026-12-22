@@ -10,8 +10,8 @@ Acceptance criteria:
 
 1. A text of an approved account is answered by the smart agent, asked with the chat's conversation id and Telegram as its source. `voice_agent` and what only it used are removed.
 2. When the smart agent is not there, stops during a question, or fails, the person gets a short message that says so, and the bot goes on answering later messages.
-3. Each question is in the journal once, with the cost of its model calls and, if it failed, the stage and kind of failure, whichever of the two programs writes it.
+3. Each question is in the journal once, with the cost of its model calls and, if it failed, the stage and kind of failure. The bot writes the line for every reply it gets, except a pending one: the smart agent writes the line of a late result itself.
 4. The spending alert adds up costs with the smart agent's shared function, so that cached tokens and web searches count.
 5. The Compose service `telegram` gets no Claude key and no Langfuse key, and reaches the smart agent's socket. `homespeaker telegram` starts without a Claude key. A test holds this.
-6. The stop grace period and the bot's texts fit an answer that may take minutes, and an answer that the smart agent finishes after the bot was restarted reaches the chat or is said to be lost.
+6. The bot waits 60 seconds for an answer. One that takes longer comes back as pending: its text is sent as it is, and the result reaches the same chat through the outbox, also after a restart of the bot. When the bot is stopped, it still finishes a wait under way, and the stop grace period leaves time for that.
 7. The setup guide says that the bot needs the smart agent to run.
