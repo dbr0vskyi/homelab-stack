@@ -16,11 +16,11 @@ specs: [docs/specs/speaker-voice.spec.md, docs/specs/speaker-setup.spec.md, docs
 
 **For the code step**
 
-- A row with an empty Completed cell is one that is new, whose text changed or whose file changed after it was marked: check it against the file, change the file only where the two differ, and mark it. Only row 1.27 asks for a change that no file holds yet; rows 1.2 and 1.27 together split what `tests/test_speaker_setup.py` already tests.
+- Every Completed cell is empty, and most rows describe what their file already holds: check each row against its file, change the file only where the two differ, and mark the row. Row 1.27 asks for a change that no file holds yet (the id `SPS-AC2` and the check of the example's values); rows 1.2 and 1.27 share tests that `tests/test_speaker_setup.py` already has.
 - SPS-AC2 (compiling exits 0): row 1.27 puts the id on the test of what a compile reads from the repository. That test does not compile, since a compile fetches ESPHome's toolchain and tests do not touch the network, so it passes on a configuration whose compile fails. The exit code itself is shown by the hand run (next bullet; triage U12), and the test's comment says so.
 - `make firmware-check` and `esphome compile` are not in `tempergraph.commands.json`, so no gate runs them. They are run by hand before merge, with the example copied as `firmware/secrets.yaml` for the compile (SPS-AC2); also add an unknown option once and see the check fail (DEV-AC8).
 - The compile shows that the `on_event` call under Interruption compiles, the board that it ends the turn. The component is never patched (rejected by the connection record).
-- Files opened on the trips back: the review and code reports (which rows the code changed, and the changes made by hand after the second review), `firmware/speaker.yaml`, `tests/test_speaker_voice.py` and `docs/speaker-guide.md` (what those changes hold), `tests/test_speaker_setup.py` (the test that takes SPS-AC2), `tempergraph.commands.json` (no command compiles).
+- Files opened on the trips back: the review and code reports (which rows the code changed, and the changes made by hand after the second review), `firmware/speaker.yaml`, `tests/test_speaker_voice.py` and `docs/speaker-guide.md` (what those changes hold), `tests/test_speaker_setup.py` (the test that takes SPS-AC2), `tests/esphome_yaml.py` (the loader that test uses), `tempergraph.commands.json` (no command compiles).
 
 **Files and names**
 
@@ -129,32 +129,32 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 1.1 | test | R1, R2, R3, R4 | `tests/esphome_yaml.py` | SPS-AC3 | New typed helper for the configuration tests: a `yaml.SafeLoader` subclass that keeps `!secret` and `!lambda` as tagged values, and a function that loads a file with it | ✓ 2026-12-22 | |
+| 1.1 | test | R1, R2, R3, R4 | `tests/esphome_yaml.py` | SPS-AC3 | New typed helper for the configuration tests: a `yaml.SafeLoader` subclass that keeps `!secret` and `!lambda` as tagged values, and a function that loads a file with it | | |
 | 1.2 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | New file: `firmware/pyproject.toml` pins exactly `esphome==2026.12.2` and Python `==3.13.*`, `firmware/.python-version` is `3.13`, `firmware/uv.lock` locks esphome 2026.12.2, and `scripts/firmware-check.sh` runs `uv run --project <firmware> --locked esphome` | | |
 | 1.27 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC2 | `test_the_configuration_is_for_the_board` gets the comment `SPS-AC2, AC 1`, followed by a sentence that says it reads what a compile takes from the repository and does not compile, which is run by hand before merge. It checks the board (`esp32-s3-devkitc-1`, variant `esp32s3`, `flash_size: 16MB`, framework `esp-idf`, `psram` `octal` at `80MHz`, `logger` on `USB_SERIAL_JTAG`, `i2c` on SDA 11 and SCL 10), and that the example, copied as secrets, fills every `!secret` name of the configuration with a value of the form ESPHome takes: `wifi_ssid` of 1 to 32 characters, `wifi_password` of 8 to 64, a non-empty `ota_password`, and `api_encryption_key` base64 of 32 bytes | | |
-| 1.4 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC3 | `wifi` `ssid` and `password`, `api` `encryption.key` and the `ota` `password` are `!secret` tags naming `wifi_ssid`, `wifi_password`, `api_encryption_key` and `ota_password`, with no literal value for any, and the example holds every name the configuration reads | ✓ 2026-12-22 | |
-| 1.5 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC4 | `git check-ignore` reports `firmware/secrets.yaml` and a path under `firmware/.esphome/` as ignored | ✓ 2026-12-22 | |
-| 1.6 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC5 | Every value of `firmware/secrets.example.yaml` is a placeholder: names and passwords start with `your_` or `change_me`, and the key is base64 of 32 equal non-zero bytes | ✓ 2026-12-22 | |
-| 1.7 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC10 | `api` has an `encryption.key`, so no unencrypted API is configured | ✓ 2026-12-22 | |
-| 1.8 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC11 | `ota` is the platform `esphome` with a `password` and no `encryption`, and no other update platform is configured | ✓ 2026-12-22 | |
-| 1.9 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC12 | The configuration has no `web_server` and no `captive_portal` | ✓ 2026-12-22 | |
-| 1.10 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC13 | `api` `reboot_timeout` is `15min` | ✓ 2026-12-22 | |
-| 1.11 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC6 | `wifi` joins the one network of the secrets `wifi_ssid` and `wifi_password` | ✓ 2026-12-22 | |
-| 1.12 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC7 | `improv_serial` is configured and the logger is on `USB_SERIAL_JTAG` | ✓ 2026-12-22 | |
-| 1.13 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC8 | What keeps a network given over USB and drops it on a changed build is left to ESPHome: `improv_serial` is configured, and `wifi` has no setting or lambda of its own that saves or restores a network | ✓ 2026-12-22 | |
-| 1.14 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC9 | `wifi` has no `ap`, and there is no `captive_portal` and no `esp32_improv` | ✓ 2026-12-22 | |
-| 1.15 | code | R1 | `firmware/pyproject.toml` | | New project `homespeaker-firmware`, `requires-python = "==3.13.*"`, `dependencies = ["esphome==2026.12.2"]`, no build system; `[tool.uv]` `environments` holds Linux and Apple-silicon macOS only, with a comment that ESPHome 2026.12.2 cannot be installed on an Intel Mac | ✓ 2026-12-22 | |
-| 1.16 | chore | R1 | `firmware/.python-version` | | `3.13`, so uv does not take the root's 3.14 | ✓ 2026-12-22 | |
-| 1.17 | chore | R1 | `firmware/uv.lock` | | Written by `uv lock --project firmware` only, never by hand | ✓ 2026-12-22 | |
-| 1.18 | code | R2 | `firmware/.gitignore` | | Ignore `/.esphome/` and `/secrets.yaml` | ✓ 2026-12-22 | |
-| 1.19 | code | R2 | `firmware/secrets.example.yaml` | | `wifi_ssid: "your_wifi_name"`, `wifi_password: "change_me_wifi_password"`, `ota_password: "change_me_ota_password"`, `api_encryption_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="`, with a comment that says to copy the file to `secrets.yaml` | ✓ 2026-12-22 | |
+| 1.4 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC3 | `wifi` `ssid` and `password`, `api` `encryption.key` and the `ota` `password` are `!secret` tags naming `wifi_ssid`, `wifi_password`, `api_encryption_key` and `ota_password`, with no literal value for any, and the example holds every name the configuration reads | | |
+| 1.5 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC4 | `git check-ignore` reports `firmware/secrets.yaml` and a path under `firmware/.esphome/` as ignored | | |
+| 1.6 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC5 | Every value of `firmware/secrets.example.yaml` is a placeholder: names and passwords start with `your_` or `change_me`, and the key is base64 of 32 equal non-zero bytes | | |
+| 1.7 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC10 | `api` has an `encryption.key`, so no unencrypted API is configured | | |
+| 1.8 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC11 | `ota` is the platform `esphome` with a `password` and no `encryption`, and no other update platform is configured | | |
+| 1.9 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC12 | The configuration has no `web_server` and no `captive_portal` | | |
+| 1.10 | test | R3 | `tests/test_speaker_setup.py` | SPS-AC13 | `api` `reboot_timeout` is `15min` | | |
+| 1.11 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC6 | `wifi` joins the one network of the secrets `wifi_ssid` and `wifi_password` | | |
+| 1.12 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC7 | `improv_serial` is configured and the logger is on `USB_SERIAL_JTAG` | | |
+| 1.13 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC8 | What keeps a network given over USB and drops it on a changed build is left to ESPHome: `improv_serial` is configured, and `wifi` has no setting or lambda of its own that saves or restores a network | | |
+| 1.14 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC9 | `wifi` has no `ap`, and there is no `captive_portal` and no `esp32_improv` | | |
+| 1.15 | code | R1 | `firmware/pyproject.toml` | | New project `homespeaker-firmware`, `requires-python = "==3.13.*"`, `dependencies = ["esphome==2026.12.2"]`, no build system; `[tool.uv]` `environments` holds Linux and Apple-silicon macOS only, with a comment that ESPHome 2026.12.2 cannot be installed on an Intel Mac | | |
+| 1.16 | chore | R1 | `firmware/.python-version` | | `3.13`, so uv does not take the root's 3.14 | | |
+| 1.17 | chore | R1 | `firmware/uv.lock` | | Written by `uv lock --project firmware` only, never by hand | | |
+| 1.18 | code | R2 | `firmware/.gitignore` | | Ignore `/.esphome/` and `/secrets.yaml` | | |
+| 1.19 | code | R2 | `firmware/secrets.example.yaml` | | `wifi_ssid: "your_wifi_name"`, `wifi_password: "change_me_wifi_password"`, `ota_password: "change_me_ota_password"`, `api_encryption_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="`, with a comment that says to copy the file to `secrets.yaml` | | |
 | 1.20 | code | R1, R2, R3, R4 | `firmware/speaker.yaml` | | New configuration as under Board and access: host name `homespeaker`, friendly name `Home speaker`, `esp32`, `psram`, `logger`, `i2c` with `scan: true`, `wifi` by `!secret` with no `ap`, `improv_serial:`, `api` with the key by `!secret` and `reboot_timeout: 15min`, `ota` with the password by `!secret`, and `tca9555` at 0x20 with the `gpio` switch `amplifier` on pin 8 (`restore_mode: ALWAYS_ON`, `internal: true`); pins 6 and 7 are never configured | | |
-| 1.21 | test | R5 | `tests/test_dev_checks.py` | DEV-AC8 | Run a copy of `scripts/firmware-check.sh` and `firmware/` in `tmp_path`, with a developer's `secrets.yaml` there and a stand-in `uv` first on `PATH` that records its arguments and the copied files and exits with a chosen code: assert the command is `esphome config` and not `compile`, it has `--locked`, the copied secrets are the example's values, the exit code is passed on and the developer's file is unchanged; assert too that the `Makefile` target `firmware-check` runs the script and `check` does not depend on it | ✓ 2026-12-22 | |
-| 1.22 | test | R5 | `tests/test_dev_checks.py` | DEV-AC5 | The CI test also asserts that a step of the workflow runs `make firmware-check`, keeping the triggers and `make check` assertions | ✓ 2026-12-22 | |
-| 1.23 | code | R5 | `scripts/firmware-check.sh` | | New script: `set -euo pipefail`; find `firmware/` from the script's own path; `mktemp -d` with a `trap` that removes it; copy `speaker.yaml`, and the example as `secrets.yaml`, into it; `uv run --project <firmware> --locked esphome config <copy>/speaker.yaml` | ✓ 2026-12-22 | |
-| 1.24 | code | R5 | `Makefile` | | Add the target `firmware-check` (also in `.PHONY`), apart from `check`, running `bash scripts/firmware-check.sh`; rewrite the comment on lines 1-2 so it says CI runs `make check` and `make firmware-check` | ✓ 2026-12-22 | |
-| 1.25 | code | R5 | `.github/workflows/ci.yml` | | Add a job `firmware` with the same pinned checkout and setup-uv steps as `check`, then `make firmware-check` | ✓ 2026-12-22 | |
-| 1.26 | chore | R1 | `.pre-commit-config.yaml` | | Give `check-yaml` `exclude: ^firmware/speaker\.yaml$`, since it refuses `!secret` and `!lambda` | ✓ 2026-12-22 | |
+| 1.21 | test | R5 | `tests/test_dev_checks.py` | DEV-AC8 | Run a copy of `scripts/firmware-check.sh` and `firmware/` in `tmp_path`, with a developer's `secrets.yaml` there and a stand-in `uv` first on `PATH` that records its arguments and the copied files and exits with a chosen code: assert the command is `esphome config` and not `compile`, it has `--locked`, the copied secrets are the example's values, the exit code is passed on and the developer's file is unchanged; assert too that the `Makefile` target `firmware-check` runs the script and `check` does not depend on it | | |
+| 1.22 | test | R5 | `tests/test_dev_checks.py` | DEV-AC5 | The CI test also asserts that a step of the workflow runs `make firmware-check`, keeping the triggers and `make check` assertions | | |
+| 1.23 | code | R5 | `scripts/firmware-check.sh` | | New script: `set -euo pipefail`; find `firmware/` from the script's own path; `mktemp -d` with a `trap` that removes it; copy `speaker.yaml`, and the example as `secrets.yaml`, into it; `uv run --project <firmware> --locked esphome config <copy>/speaker.yaml` | | |
+| 1.24 | code | R5 | `Makefile` | | Add the target `firmware-check` (also in `.PHONY`), apart from `check`, running `bash scripts/firmware-check.sh`; rewrite the comment on lines 1-2 so it says CI runs `make check` and `make firmware-check` | | |
+| 1.25 | code | R5 | `.github/workflows/ci.yml` | | Add a job `firmware` with the same pinned checkout and setup-uv steps as `check`, then `make firmware-check` | | |
+| 1.26 | chore | R1 | `.pre-commit-config.yaml` | | Give `check-yaml` `exclude: ^firmware/speaker\.yaml$`, since it refuses `!secret` and `!lambda` | | |
 
 ### Phase 2: Voice turns
 
@@ -213,16 +213,16 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 4.1 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC14 | `docs/speaker-guide.md` gives `read-flash 0 0x1000000` with the size check of 16777216 bytes before the first `esphome upload` and the first `write-flash` | ✓ 2026-12-22 | |
-| 4.2 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC15 | The guide gives `write-flash 0 speaker-flash.bin` | ✓ 2026-12-22 | |
-| 4.3 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC16 | The guide gives `esphome compile` and `esphome upload --device` with a serial port | ✓ 2026-12-22 | |
-| 4.4 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC17 | The guide gives `esphome upload` with `--device homespeaker.local` | ✓ 2026-12-22 | |
-| 4.5 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC18 | The guide gives `esphome logs` | ✓ 2026-12-22 | |
-| 4.6 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | Every `esphome` and `esptool` command of the guide runs through `uv run --project firmware --locked` | ✓ 2026-12-22 | |
+| 4.1 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC14 | `docs/speaker-guide.md` gives `read-flash 0 0x1000000` with the size check of 16777216 bytes before the first `esphome upload` and the first `write-flash` | | |
+| 4.2 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC15 | The guide gives `write-flash 0 speaker-flash.bin` | | |
+| 4.3 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC16 | The guide gives `esphome compile` and `esphome upload --device` with a serial port | | |
+| 4.4 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC17 | The guide gives `esphome upload` with `--device homespeaker.local` | | |
+| 4.5 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC18 | The guide gives `esphome logs` | | |
+| 4.6 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | Every `esphome` and `esptool` command of the guide runs through `uv run --project firmware --locked` | | |
 | 4.7 | docs | R13 | `docs/speaker-guide.md` | | New guide in the order under Guide: set up the secrets file (new key, warning about the example's public key, `SPEAKER_API_KEY` and `SPEAKER_HOST`); save the flash, keeping the copy outside the repository; build, flash over USB, update over the air, read logs, restore; another network with Improv Serial and its limits; buttons, ring looks, the 30 seconds after which a hung gateway is given up, credits and the board checks; that an Intel Mac cannot build the firmware; every command through `uv run --project firmware --locked` | | |
-| 4.8 | docs | R13, R5 | `README.md` | | Line 6: the current state names the speaker's firmware; line 63: `make firmware-check` and CI running it; the layout lists `firmware/`; the documentation list links the speaker guide | ✓ 2026-12-22 | |
-| 4.9 | docs | R5 | `CLAUDE.md` | | Line 17 no longer calls `make check` everything CI runs, and the command list gains `make firmware-check` | ✓ 2026-12-22 | |
-| 4.10 | docs | R1, R5, R13 | `CHANGELOG.md` | | The Unreleased `Added` list gains the speaker's firmware, `make firmware-check` in CI and the speaker guide | ✓ 2026-12-22 | |
+| 4.8 | docs | R13, R5 | `README.md` | | Line 6: the current state names the speaker's firmware; line 63: `make firmware-check` and CI running it; the layout lists `firmware/`; the documentation list links the speaker guide | | |
+| 4.9 | docs | R5 | `CLAUDE.md` | | Line 17 no longer calls `make check` everything CI runs, and the command list gains `make firmware-check` | | |
+| 4.10 | docs | R1, R5, R13 | `CHANGELOG.md` | | The Unreleased `Added` list gains the speaker's firmware, `make firmware-check` in CI and the speaker guide | | |
 
 ## 3. Verification
 
