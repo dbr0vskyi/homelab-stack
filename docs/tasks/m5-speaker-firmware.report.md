@@ -66,3 +66,7 @@ The operator changed the firmware, its tests, the spec and the guide.
 - After the last code check: the 30 seconds run on until the answer is heard, not only until its stream opens, so a gateway that hangs between the two is given up on too. The operator then ended the run at its code step, with every check passing on the final files, and landed it by hand.
 - After a third review by hand, of the final file against ESPHome's source: every turn clears the mark that ESPHome keeps of an earlier answer's end (`forget_old_stream`); audio on its way is dropped while the gateway is given its time, so a new turn starts at once; the amplifier stays off until the next answer.
 - Known limit: a gateway that answers an interruption later than 1.8 seconds ends the new turn, because its events do not say which turn they mean. The owner says the wake word again.
+
+## On the board
+
+- The first start after flashing over USB crashed in a loop: the chip's download mode leaves interrupts of the USB port on (`INT_ENA` read 0x304), the restart keeps them, and ESP-IDF 6.1.1's driver never clears the ones it does not expect. `firmware/usb_after_flashing.h` switches them off before the driver starts. After that, three flashes in a row started cleanly.
