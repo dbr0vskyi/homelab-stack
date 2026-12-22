@@ -174,7 +174,13 @@ def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env
     run(claude)
     system = claude.requests[0]["system"]
     assert "Use a tool when the question needs information you do not have" in system
-    for wanted in ("English", "at most two short sentences", "lists", "headings", "markdown"):
+    for wanted in (
+        "English",
+        "at most two short sentences and 25 words",
+        "lists",
+        "headings",
+        "markdown",
+    ):
         assert wanted in system
     assert "emoji" in system
     assert "cannot be read aloud" in system

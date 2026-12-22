@@ -13,7 +13,7 @@ import anthropic
 
 from homespeaker.agent import ModelCallError, default_tools, run_turn
 from homespeaker.evaluation.interface import AgentResult, AnswerFunction, ToolCall
-from homespeaker.evaluation.report import Comparison
+from homespeaker.evaluation.report import Comparison, Price
 from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
 from homespeaker.settings import Settings
 from homespeaker.tracing import send_trace
@@ -21,6 +21,11 @@ from homespeaker.tracing import send_trace
 # Both from the working directory, as `.env` is: run `eval` in the repository.
 CASES_PATH = Path("evals/golden.yaml")
 REPORT_PATH = Path("evals/reports/latest.json")
+
+# US dollars per million tokens, for prompts of up to 100,000 tokens. From
+# https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-22.
+# A model that is not listed is reported without a cost.
+PRICES = {"claude-haiku-5-5": Price(input=0.10, output=0.50)}
 
 
 def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFunction:
@@ -39,6 +44,8 @@ def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFu
             tool_calls=[ToolCall(call.name, call.arguments) for call in turn.tool_calls],
             # The time of the turn only, without the time it took to send the trace.
             seconds=turn.seconds,
+            input_tokens=sum(call.input_tokens for call in turn.model_calls),
+            output_tokens=sum(call.output_tokens for call in turn.model_calls),
         )
 
     return answer
