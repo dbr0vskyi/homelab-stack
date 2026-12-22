@@ -127,16 +127,24 @@ def test_a_part_of_two_names_is_refused_with_both(
     ]
 
 
+# TRAM-AC46
+def test_a_name_like_no_stop_says_so(world: World, capsys: pytest.CaptureFixture[str]) -> None:
+    code, lines, errors = run(capsys, "hogwarts")
+
+    assert code == EXIT_UNKNOWN_STOP
+    assert lines == []
+    assert errors == "Unknown stop: hogwarts. No stop has a similar name.\n"
+
+
 # TRAM-AC6, AC 4
-def test_a_misspelled_name_gets_up_to_5_names(
+def test_a_misspelled_name_gets_the_similar_names(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, _, errors = run(capsys, "lagiewnicki")
 
     suggested = errors.splitlines()[1:]
     assert code == EXIT_UNKNOWN_STOP
-    assert len(suggested) == 5
-    assert "  Łagiewniki" in suggested
+    assert suggested == ["  Łagiewniki"]
 
 
 @pytest.mark.parametrize("later", [False, True], ids=["departures", "no departure"])

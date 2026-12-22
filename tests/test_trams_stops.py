@@ -116,6 +116,56 @@ def test_misspelled_name_gets_close_names(
     assert capsys.readouterr().err.splitlines()[1:] == [f"  {name}" for name in names]
 
 
+# The names are the city's own, of December 2026, when no stop held "Bronowice".
+CITY = [
+    (name, name)
+    for name in (
+        "Czerwone Maki P+R",
+        "Kurdwanów P+R",
+        "Mistrzejowice",
+        "Ogród Doświadczeń",
+        "Rondo Mogilskie",
+        "Rondo Piastowskie",
+        "Rzemieślnicza",
+        "Salwator",
+        "Teatr Bagatela",
+        "Turowicza",
+        "Wańkowicza",
+    )
+]
+
+
+@pytest.mark.parametrize("asked", ["Bronowice", "Bronowice Małe", "Wieliczka", "Hogwarts"])
+# TRAM-AC46
+def test_a_name_like_no_stop_gets_no_suggestion(asked: str) -> None:
+    assert refused(asked, CITY) == ()
+
+
+@pytest.mark.parametrize(
+    ("asked", "stop"),
+    [
+        ("Salvatore", "Salwator"),
+        ("sal vator", "Salwator"),
+        ("Rondo Mogilska", "Rondo Mogilskie"),
+        ("Chervone Maki", "Czerwone Maki P+R"),
+        ("Bagatella", "Teatr Bagatela"),  # like a part of the name
+        ("Kurdvanov", "Kurdwanów P+R"),
+    ],
+)
+# TRAM-AC6: names as speech-to-text may write them.
+def test_a_misheard_name_gets_its_stop_first(asked: str, stop: str) -> None:
+    assert refused(asked, CITY)[0] == stop
+
+
+# TRAM-AC6: at most 5, the closest first.
+def test_five_of_the_similar_names_are_given() -> None:
+    names = ["Łagiewniki", *(f"Łagiewniki {letter}" for letter in "ABCDEF")]
+
+    suggested = refused("lagiewnicki", [(name, name) for name in names])
+
+    assert suggested == tuple(names[:5])
+
+
 # TRAM-B4: an empty name is contained in every name.
 def test_empty_name_is_refused_with_the_first_names() -> None:
     assert len(refused("")) == 5

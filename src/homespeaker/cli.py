@@ -250,6 +250,9 @@ def _trams_next(args: argparse.Namespace) -> int:
     try:
         board = next_departures(args.stop, args.line)
     except UnknownStopError as error:
+        if not error.stop_names:
+            print(f"Unknown stop: {error.asked}. No stop has a similar name.", file=sys.stderr)
+            return EXIT_UNKNOWN_STOP
         print(
             f"Unknown stop: {error.asked}. Stop names that match or are closest:",
             file=sys.stderr,

@@ -187,10 +187,11 @@ WHEN the tram departures tool answers for a stop THE agent SHALL tell the model 
 
 ### AGT-B31 The tram departures tool offers stop names for a name that selects none
 
-WHEN the tram departures tool is asked for a stop name that selects no stop THE agent SHALL give the model, in that call's result, the up to 5 stop names that `homespeaker trams next` would print for it (TRAM-B4).
+WHEN the tram departures tool is asked for a stop name that selects no stop THE agent SHALL give the model, in that call's result, the up to 5 stop names that `homespeaker trams next` would print for it (TRAM-B4), or say in words that no stop has this name or a similar one.
 
 - GIVEN a name that two stop names contain and none equals WHEN the model asks the tool for it THEN the result holds both names
-- GIVEN a name that no stop name contains WHEN the model asks the tool for it THEN the result holds the closest stop names, at most 5
+- GIVEN a name that no stop name contains WHEN the model asks the tool for it THEN the result holds the closest of the similar stop names, at most 5
+- GIVEN a name that no stop name contains or is similar to WHEN the model asks the tool for it THEN the result says that there is no such stop and holds no stop name
 
 ### AGT-B32 The tram departures tool says when there is no timetable
 
@@ -304,7 +305,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC27 (AGT-B9, AGT-B28): A model call offers the tram departures tool beside the date and time tool, and the tool called with a stop and a line gives that line's departures from that stop
 - AGT-AC28 (AGT-B29): The tram departures tool's result holds for each departure the line, the headsign, the departure time, the minutes from now and live or scheduled
 - AGT-AC29 (AGT-B30): The tram departures tool's result tells whether the live data was unavailable and whether the timetable may be out of date
-- AGT-AC30 (AGT-B31): For an unknown stop name and for one that fits several stops, the tool's result holds the stop names that `homespeaker trams next` would print
+- AGT-AC30 (AGT-B31): For an unknown stop name and for one that fits several stops, the tool's result holds the stop names that `homespeaker trams next` would print, and says that there is none when it would print none
 - AGT-AC31 (AGT-B32): With no timetable available the tool's result says so in words and the turn ends with an answer
 - AGT-AC32 (AGT-B33): With no departure asked for in the next 60 minutes the tool's result says so in words and the turn ends with an answer
 - AGT-AC33 (AGT-B34): The instructions say to use a tool when the question needs information the model does not have
