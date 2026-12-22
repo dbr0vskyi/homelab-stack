@@ -6,7 +6,7 @@
 
 ## Acceptance criteria
 
-1. `homespeaker ask "When is the next tram 1 from Salwator?"` offers the model the tram departures tool beside the date and time tool, and the model's answer can use what the tool returned.
+1. `homespeaker ask "When is the next tram 8 from Wawel?"` offers the model the tram departures tool beside the date and time tool, and the model's answer can use what the tool returned.
 2. The tool's result tells the model, for each departure, the line, the headsign, the time, the minutes from now and whether the time is live, and also whether live data is unavailable or the timetable may be out of date.
 3. When the stop name is unknown or fits several stops, the tool's result holds the suggested stop names, so that the agent can ask which one is meant.
 4. When no timetable is available, or no tram leaves in the next 60 minutes, the tool's result says so in words and the turn goes on.

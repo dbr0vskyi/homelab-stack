@@ -70,6 +70,7 @@ Add to `.env`:
 | `SPEAKER_HOST` | the speaker's address, such as its `.local` name or IP address |
 | `SPEAKER_API_KEY` | the firmware's `api_encryption_key` |
 | `SPEAKER_LANGUAGE` | `en`, the only language for now |
+| `SPEAKER_PLACE_NAMES` | place names you often say, separated by commas, so that they are heard right; the list in the repository is public |
 | `ANTHROPIC_API_KEY` | as for `ask` |
 
 The gateway does not start without `SPEAKER_HOST`, `SPEAKER_API_KEY` and `ANTHROPIC_API_KEY`.

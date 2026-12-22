@@ -244,7 +244,7 @@ def test_tools_answer_from_one_fixed_moment_and_fixed_tram_data(
 def test_eval_requests_no_tram_data(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEAKER_DATA_DIR", str(folder / "data"))
     web = FakeWeb(monkeypatch)
-    results = evaluate_tools(monkeypatch, use("tram_departures", {"stop": "Salwator"}))
+    results = evaluate_tools(monkeypatch, use("tram_departures", {"stop": "Wawel"}))
     assert json.loads(results[0])["departures"]
     assert web.requests == []
 

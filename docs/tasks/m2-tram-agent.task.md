@@ -1,12 +1,12 @@
 # The agent answers tram questions, measured on 20 golden cases
 
-The text agent, the evaluation harness and the tram departures tool exist, each built by its own task, and none knows the others. This task joins them: `homespeaker ask` answers "when is the next tram 1 from Salwator?", and `homespeaker eval` measures the agent on golden cases with the real model.
+The text agent, the evaluation harness and the tram departures tool exist, each built by its own task, and none knows the others. This task joins them: `homespeaker ask` answers "when is the next tram 8 from Wawel?", and `homespeaker eval` measures the agent on golden cases with the real model.
 
 The timetable and the live feed change every minute, so a golden case cannot use them: the evaluation gives the agent the same tools with a fixed clock and fixed departures. The real model is called only when a person starts the evaluation; the tests and CI replace it and never touch the network. The golden cases hold no personal data. Only the owner changes the golden cases after this task: they are the measure, so nothing that is measured may edit them.
 
 Acceptance criteria:
 
-1. `homespeaker ask "When is the next tram 1 from Salwator?"` offers the model the tram departures tool beside the date and time tool, and the model's answer can use what the tool returned.
+1. `homespeaker ask "When is the next tram 8 from Wawel?"` offers the model the tram departures tool beside the date and time tool, and the model's answer can use what the tool returned.
 2. The tool's result tells the model, for each departure, the line, the headsign, the time, the minutes from now and whether the time is live, and also whether live data is unavailable or the timetable may be out of date.
 3. When the stop name is unknown or fits several stops, the tool's result holds the suggested stop names, so that the agent can ask which one is meant.
 4. When no timetable is available, or no tram leaves in the next 60 minutes, the tool's result says so in words and the turn goes on.

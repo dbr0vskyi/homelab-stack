@@ -20,7 +20,7 @@ NO_LIVE_DATA = "Live data is unavailable."
 OLD_TIMETABLE = "The timetable may be out of date."
 STOP_NAMES = [
     "Rondo Mogilskie",
-    "Salwator",
+    "Wawel",
     "Dworzec Główny Tunel",
     "Dworzec Główny Zachód",
     "Łagiewniki",
@@ -43,9 +43,9 @@ class World:
             stops=[(str(number), name) for number, name in enumerate(STOP_NAMES)],
             routes=[("6", "6"), ("14", "14")],
             trips=[
-                ("late", "6", "daily", "Salwator"),
+                ("late", "6", "daily", "Wawel"),
                 ("soon", "14", "daily", "Bronowice"),
-                ("other", "6", "daily", "Salwator"),
+                ("other", "6", "daily", "Wawel"),
             ],
             stop_times=[
                 ("late", "10:09:00", "10:09:00", "0", 1),
@@ -83,13 +83,13 @@ def test_one_line_per_departure(world: World, capsys: pytest.CaptureFixture[str]
     code, lines, errors = run(capsys, "rondo mogilskie")
 
     assert code == EXIT_OK
-    assert lines == [" 14  Bronowice  2 min  scheduled", "  6  Salwator  4 min  live"]
+    assert lines == [" 14  Bronowice  2 min  scheduled", "  6  Wawel  4 min  live"]
     assert errors == ""
 
 
 @pytest.mark.parametrize(
     ("line", "expected"),
-    [("6", ["  6  Salwator  4 min  live"]), ("50", [NO_DEPARTURE])],
+    [("6", ["  6  Wawel  4 min  live"]), ("50", [NO_DEPARTURE])],
 )
 def test_a_line_can_be_picked(
     world: World, capsys: pytest.CaptureFixture[str], line: str, expected: list[str]
@@ -109,7 +109,7 @@ def test_a_name_without_diacritics_selects_the_stop(
     code, lines, _ = run(capsys, asked)
 
     assert code == EXIT_OK
-    assert lines == ["  6  Salwator  7 min  scheduled"]  # the tram of `Łagiewniki`
+    assert lines == ["  6  Wawel  7 min  scheduled"]  # the tram of `Łagiewniki`
 
 
 # TRAM-AC5, AC 4

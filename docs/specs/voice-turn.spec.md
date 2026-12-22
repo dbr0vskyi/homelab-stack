@@ -125,10 +125,11 @@ WHEN an answer arrives for a turn that has ended THE gateway SHALL speak none of
 
 ### TURN-B16 Listed place names are hints
 
-WHEN `homespeaker` turns a recording into a transcript with a speech-to-text that takes hints THE program SHALL give it every name of the repository's place-name list as a hint.
+WHEN `homespeaker` turns a recording into a transcript with a speech-to-text that takes hints THE program SHALL give it every name of the repository's place-name list and every name in `SPEAKER_PLACE_NAMES` as a hint.
 
 - GIVEN a name in the list WHEN the gateway or `voice-check` transcribes a recording THEN that name is among the hints that speech-to-text receives
 - GIVEN a name added to the list WHEN the gateway is started and a recording is transcribed THEN the added name is among the hints
+- GIVEN `SPEAKER_PLACE_NAMES` holding two names separated by a comma WHEN a recording is transcribed THEN both are among the hints, each without the spaces around it
 
 ### TURN-B17 Speech is handled in the language the settings name
 
@@ -220,7 +221,7 @@ WHEN the files of the repository are read THE repository SHALL hold no source co
 - TURN-AC13 (TURN-B13): After each of the failures of TURN-AC12, the next question is answered
 - TURN-AC14 (TURN-B14): A wake word during an answer stops its audio and the question that follows is answered
 - TURN-AC15 (TURN-B15): An answer that arrives for an ended turn is not sent to the device
-- TURN-AC16 (TURN-B16): The hints that speech-to-text receives hold every name of the repository's place-name list
+- TURN-AC16 (TURN-B16): The hints that speech-to-text receives hold every name of the repository's place-name list and of `SPEAKER_PLACE_NAMES`
 - TURN-AC17 (TURN-B17): With `SPEAKER_LANGUAGE=en`, speech-to-text is set to English and an English voice speaks the answer
 - TURN-AC18 (TURN-B18): A turn and a `voice-check` run at `DEBUG` level write no audio of the recording to a file or a log line
 - TURN-AC19 (TURN-B19): A traced turn holds no audio, and the program sends no audio of a recording over the network

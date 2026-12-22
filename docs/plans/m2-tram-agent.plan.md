@@ -65,7 +65,7 @@ specs: [docs/specs/text-agent.spec.md, docs/specs/agent-evaluation.spec.md, docs
 
 | Stop | Departures: line, headsign, minutes, live (L) or scheduled (S) |
 |---|---|
-| Salwator | 1 Wzgórza Krzesławickie 4 L; 2 Cmentarz Rakowicki 9 S; 6 Mały Płaszów 15 L |
+| Wawel | 8 Borek Fałęcki 4 L; 10 Łagiewniki 9 S; 13 Nowy Bieżanów P+R 15 L |
 | Rondo Mogilskie | 4 Wzgórza Krzesławickie 3 L; 10 Łagiewniki 7 L; 4 Bronowice Małe 12 S |
 | Łagiewniki | 8 Bronowice Małe 6 L |
 | Wzgórza Krzesławickie | 4 Bronowice Małe 8 L |
@@ -86,14 +86,14 @@ specs: [docs/specs/text-agent.spec.md, docs/specs/agent-evaluation.spec.md, docs
 
 | id | question | call: stop / line | other answer checks | max_words |
 |---|---|---|---|---|
-| `line-salwator` | When is the next tram 1 from Salwator? | `Salwator` / `1` | `matches` `\b(4\|four)\b\|12:04` | 30 |
+| `line-wawel` | When is the next tram 8 from Wawel? | `Wawel` / `8` | `matches` `\b(4\|four)\b\|12:04` | 30 |
 | `line-mogilskie` | When does line 10 leave Rondo Mogilskie? | `Rondo Mogilskie` / `10` | `\b(7\|seven)\b\|12:07` | 30 |
-| `line-how-long` | How long until tram 6 leaves Salwator? | `Salwator` / `6` | `\b(15\|fifteen)\b\|12:15` | 30 |
-| `stop-salwator` | When is the next tram from Salwator? | `Salwator` / none | `\b(4\|four)\b\|12:04` | 30 |
+| `line-how-long` | How long until tram 13 leaves Wawel? | `Wawel` / `13` | `\b(15\|fifteen)\b\|12:15` | 30 |
+| `stop-wawel` | When is the next tram from Wawel? | `Wawel` / none | `\b(4\|four)\b\|12:04` | 30 |
 | `stop-mogilskie` | Which tram leaves Rondo Mogilskie next? | `Rondo Mogilskie` / none | `\b(3\|three)\b\|12:03` | 30 |
 | `plain-lagiewniki` | When is the next tram from Lagiewniki? | `Lagiewniki` / none | `\b(6\|six)\b\|12:06` | 30 |
 | `plain-krzeslawickie` | When does tram 4 leave Wzgorza Krzeslawickie? | `Wzgorza Krzeslawickie` / `4` | `\b(8\|eight)\b\|12:08` | 30 |
-| `speech-salwator` | uh when is the next tram number one from sal vator | `[Salwator, sal vator, Salvator]` / `1` | `\b(4\|four)\b\|12:04` | 30 |
+| `speech-wawel` | uh when is the next tram number eight from vah vel | `[Wawel, vah vel, Vavel]` / `8` | `\b(4\|four)\b\|12:04` | 30 |
 | `speech-mogilskie` | when does the next tram leave rondo mogilsky | `[Rondo Mogilskie, rondo mogilsky]` / none | `\b(3\|three)\b\|12:03` | 30 |
 | `unknown-stop` | When is the next tram from Hogwarts? | `Hogwarts` / none | `\bno\b\|\bnot\b\|n.t\b\|unknown\|did you mean\|which` | 40 |
 | `unknown-stop-line` | When does tram 4 leave from Atlantis? | `Atlantis` / `4` | the same pattern | 40 |

@@ -58,7 +58,7 @@ def large_timetable() -> bytes:
     return timetable_zip(
         stops=[("busy", "Busy"), *((f"s{n}", f"Stop {n}") for n in range(200))],
         routes=[("4", "4")],
-        trips=[(f"t{trip}", "4", "daily", "Salwator") for trip in range(TRIPS)],
+        trips=[(f"t{trip}", "4", "daily", "Wawel") for trip in range(TRIPS)],
         stop_times=stop_times,
         calendar=[("daily", "1111111", "20000101", "20991231")],
     )

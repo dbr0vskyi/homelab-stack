@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from homespeaker import agent, cli
-from homespeaker.settings import Language
+from homespeaker.settings import Language, Settings
 from homespeaker.voice.speech_to_text import PLACE_NAMES, load_transcriber
 from tests.fake_device import SPOKEN, served
 from tests.fake_speech import (
@@ -44,11 +44,25 @@ def listed_names() -> list[str]:
     return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
 
 
+# TURN-AC16
+def test_names_of_the_settings_are_hints_too(
+    engine: FakeWhisper, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_PLACE_NAMES", " Nowy Kleparz, Wawel ,,")
+    more = Settings().place_names
+    transcriber = load_transcriber(tmp_path, Language.EN, more_names=more)
+    asyncio.run(transcriber.transcribe(speech(1)))
+
+    hints = engine.asked["hotwords"].split(", ")
+    assert hints[:2] == ["Nowy Kleparz", "Wawel"]
+    assert sorted(hints) == sorted({"Nowy Kleparz", *listed_names()})
+
+
 # TURN-AC16, AC 13
 def test_every_listed_name_is_a_hint(engine: FakeWhisper, tmp_path: Path) -> None:
     text = transcribe(tmp_path / "model")
 
-    assert text == "When is the next tram from Salwator?"
+    assert text == "When is the next tram from Wawel?"
     for name in listed_names():
         assert name in engine.asked["hotwords"]
     assert "#" not in engine.asked["hotwords"]
@@ -107,11 +121,11 @@ def test_voice_check_hints_the_listed_names_and_speaks_english(
 
 def test_a_name_added_to_the_list_is_a_hint(engine: FakeWhisper, tmp_path: Path) -> None:
     names = tmp_path / "names.txt"
-    names.write_text("# comment\n\nSalwator\n  Nowy Kleparz  \n", encoding="utf-8")
+    names.write_text("# comment\n\nWawel\n  Nowy Kleparz  \n", encoding="utf-8")
 
     transcribe(tmp_path, names)
 
-    assert engine.asked["hotwords"] == "Salwator, Nowy Kleparz"
+    assert engine.asked["hotwords"] == "Wawel, Nowy Kleparz"
 
 
 def test_an_empty_list_gives_no_hints_and_a_missing_one_stops_the_start(
