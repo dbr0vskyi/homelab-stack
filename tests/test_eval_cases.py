@@ -122,7 +122,17 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
             "written twice",
         ),
         (case_file("{tool_call: w, args: {when: 2026-01-02}}"), "case 'a'", "when"),
-        (case_file("{tool_call: w, args: {when: 2026-13-45}}"), "", "month"),
+        # values that YAML itself cannot make: an impossible date, and tags that
+        # do not fit their text, as a value or as a key
+        (case_file("{tool_call: w, args: {when: 2026-13-45}}"), "case 'a'", "month"),
+        (case_file("contains: !!bool foo"), "case 'a'", "foo"),
+        (case_file("contains: !!timestamp soon"), "case 'a'", "soon"),
+        (case_file('max_words: !!int ""'), "case 'a'", "max_words"),
+        (case_file("{contains: a, !!bool foo: 1}"), "case 'a'", "foo"),
+        ("cases:\n  - {question: !!bool foo}\n", "case number 1", "foo"),
+        ("cases: []\ncases:\n  - {id: b, question: !!bool foo}\n", "case number 1", "foo"),
+        ('cases: "\\UFFFFFFFF"\n', "", "YAML"),
+        (case_file("matches: 'a{4294967296}'"), "case 'a'", "regular expression"),
         (case_file("no_tool_call: false"), "case 'a'", "no_tool_call"),
         (case_file("max_words: 0"), "case 'a'", "max_words"),
         (case_file("contains: a", extra="    runs: 0\n"), "case 'a'", "runs"),
