@@ -65,11 +65,11 @@ WHEN the connection to the gateway is lost during a voice turn THE speaker SHALL
 
 ### SPK-B8 A silent gateway does not hold the speaker
 
-WHEN the gateway stays connected but, for 30 seconds from the start of a voice turn, does not end the recording or, for 30 seconds from the end of the recording, sends no speech THE speaker SHALL end that voice turn with no sound.
+WHEN the gateway stays connected but, for 30 seconds from the start of a voice turn, does not end the recording or, for 30 seconds from the end of the recording or from the last speech that played, sends no speech THE speaker SHALL end that voice turn with no sound.
 
 - GIVEN a listening speaker and a gateway that sends nothing WHEN 30 seconds pass THEN the microphones' sound is no longer sent and the ring shows ready
 - GIVEN a speaker that shows thinking and a gateway that sends nothing WHEN 30 seconds pass THEN the ring shows ready
-- GIVEN an answer that takes a minute to play WHEN it plays THEN it is heard to its end
+- GIVEN an answer that takes a minute WHEN the gateway sends it all THEN it is heard to its end, and WHEN the gateway stops halfway THEN the ring shows ready 30 seconds later
 
 ### SPK-B9 The wake word silences what is playing
 
@@ -201,7 +201,7 @@ WHEN the speaker restarts THE speaker SHALL play at the volume it had before.
 - SPK-AC5 (SPK-B5): Speech that the gateway sends during a voice turn with no interruption is heard from the speaker to its end
 - SPK-AC6 (SPK-B6): After the gateway ends a voice turn that has no answer the speaker plays nothing and takes the next wake word
 - SPK-AC7 (SPK-B7): Dropping the connection during a voice turn leaves the speaker silent and showing no gateway
-- SPK-AC8 (SPK-B8): With a connected gateway that sends nothing, the speaker is ready again 30 seconds after the wake word, or after the end of the recording, and a playing answer is not cut short
+- SPK-AC8 (SPK-B8): With a connected gateway that sends nothing, the speaker is ready again 30 seconds after the wake word, after the end of the recording, or after the last speech of an answer that broke off, and a playing answer is not cut short
 - SPK-AC9 (SPK-B9): "Okay Nabu" said during an answer stops the sound, and does not while the speaker is muted
 - SPK-AC10 (SPK-B10): The gateway receives the event `barge_in` with type `wake_word` when the wake word stops a playback
 - SPK-AC11 (SPK-B11): After an interruption one new voice turn starts, when the gateway ends the old one and otherwise 2 seconds after the wake word

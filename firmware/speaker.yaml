@@ -58,6 +58,8 @@ psram:
 logger:
   # The board's USB port. Improv Serial needs the logger on it.
   hardware_uart: USB_SERIAL_JTAG
+  logs:
+    script: INFO # `turn_limit` restarts ten times a second during an answer
 
 i2c:
   sda: 11
@@ -359,7 +361,11 @@ micro_wake_word:
 
 voice_assistant:
   id: assistant
-  microphone: mic
+  microphone:
+    microphone: mic
+    # Eight times louder (18 dB), for the gateway only. Without it, speech that the
+    # wake word still hears is too quiet for the gateway to notice.
+    gain_factor: 8
   speaker: loudspeaker
   # The gateway says when the speech has ended.
   on_stt_vad_end:
@@ -405,7 +411,7 @@ script:
 
   # A gateway that hangs while connected would leave the speaker recording or
   # thinking for ever. The gateway's own limits are 20 s for each. The end of the
-  # recording starts the time again, and an answer stops it once it plays.
+  # recording starts the time again, and so does every bit of an answer that plays.
   - id: turn_limit
     mode: restart
     then:
@@ -645,7 +651,7 @@ interval:
             - globals.set:
                 id: speech_playing
                 value: "true"
-            - script.stop: turn_limit
+            - script.execute: turn_limit # from the last sound on
       # The turn is over: forget it and give the microphone back.
       - if:
           condition:
