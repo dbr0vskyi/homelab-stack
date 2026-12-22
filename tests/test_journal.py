@@ -137,7 +137,7 @@ class Broken(FakeTranscriber):
         raise RuntimeError(QUESTION)
 
 
-# TGB-AC11, TGB-AC15, JRN-AC1, AC 9
+# TGB-AC15, JRN-AC1, AC 9
 @pytest.mark.parametrize("failing", [None, "agent", "speech-to-text"])
 def test_a_spoken_turn_adds_one_entry_without_its_words(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, failing: str | None

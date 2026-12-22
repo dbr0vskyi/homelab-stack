@@ -14,7 +14,7 @@ from homespeaker.settings import Settings
 pytestmark = pytest.mark.usefixtures("clean_env")
 
 
-# TGB-AC16
+# OUT-B9
 def test_messages_wait_in_the_order_they_were_left() -> None:
     settings = Settings()
     assert list(outbox.waiting(settings)) == []
