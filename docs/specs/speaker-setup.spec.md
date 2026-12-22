@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Speaker setup covers how the speaker's firmware is built and installed and how the speaker is reached: the repository pins ESPHome and takes the secrets from a file that git does not see, the speaker joins Wi-Fi and takes another network over USB, it accepts only clients and updates that hold its keys, and a guide says how to save, flash, update, read and restore it.
+Speaker setup covers how the speaker's firmware is built and installed and how the speaker is reached: the repository pins ESPHome and takes the secrets from a file that git does not see, the speaker joins Wi-Fi and takes another network over USB, it accepts a client only with its API encryption key and an update only with its update password, and a guide says how to save, flash, update, read and restore it.
 
 ## Depends on
 
@@ -33,7 +33,7 @@ WHEN the firmware is compiled with the pinned ESPHome and a secrets file that ho
 
 ### SPS-B3 The secrets come from one file
 
-WHEN the firmware is built THE build SHALL take the Wi-Fi name and password, the API key and the update password from the firmware's secrets file.
+WHEN the firmware is built THE build SHALL take the Wi-Fi name and password, the API encryption key and the update password from the firmware's secrets file.
 
 - GIVEN a secrets file without the update password WHEN the configuration is validated THEN it is rejected and the missing value is named
 
@@ -45,14 +45,14 @@ WHEN git looks for files to commit THE repository SHALL leave out the firmware's
 
 ### SPS-B5 The example holds placeholders only
 
-WHEN the example secrets file is read THE repository SHALL hold in it, for each value that the build takes from the secrets file, a placeholder: a name or password that starts with `your_` or `change_me`, or a key whose 32 bytes are all the same.
+WHEN the example secrets file is read THE repository SHALL hold in it, for each value that the build takes from the secrets file, a placeholder: a name or password that starts with `your_` or `change_me`, or an API encryption key whose 32 bytes all hold one value other than zero.
 
 - GIVEN the example as the secrets file WHEN the configuration is validated THEN it is accepted
 - GIVEN the example WHEN the secret scan runs THEN it reports nothing
 
 ### SPS-B6 The speaker joins the configured network
 
-WHEN the speaker starts with no network given over USB THE speaker SHALL join the Wi-Fi network of the secrets file it was built with.
+WHEN the speaker starts while it keeps no network given over USB (SPS-B8) THE speaker SHALL join the Wi-Fi network of the secrets file it was built with.
 
 - GIVEN a speaker built with the name of a network in reach WHEN it starts THEN it joins that network
 
@@ -77,7 +77,7 @@ WHEN the speaker is running THE speaker SHALL open no Wi-Fi network that can be 
 
 ### SPS-B10 The API needs the key
 
-WHEN a client connects to the speaker's native API without the speaker's encryption key THE speaker SHALL refuse the connection.
+WHEN a client connects to the speaker's native API without the speaker's API encryption key THE speaker SHALL refuse the connection.
 
 - GIVEN a client that connects without encryption WHEN it connects THEN it is refused
 - GIVEN a client with another key WHEN it connects THEN it is refused
@@ -96,7 +96,7 @@ WHEN a web browser opens the speaker's address THE speaker SHALL serve no page.
 
 ### SPS-B13 A speaker that no client reaches restarts
 
-WHEN no client holding the encryption key has been connected to the speaker for 15 minutes THE speaker SHALL restart.
+WHEN no client holding the API encryption key has been connected to the speaker for 15 minutes THE speaker SHALL restart.
 
 - GIVEN a speaker with no Wi-Fi WHEN 15 minutes pass THEN it restarts
 - GIVEN a gateway that stays connected WHEN an hour passes THEN the speaker does not restart
@@ -138,14 +138,14 @@ WHEN the speaker's guide is read THE repository SHALL give in it the steps to re
 - SPS-AC3 (SPS-B3): The configuration names each of the four secrets and holds no value for any, and validation fails when one is missing
 - SPS-AC4 (SPS-B4): `git status` shows neither the secrets file nor any file of a build
 - SPS-AC5 (SPS-B5): Every value of the example secrets file is a placeholder of the stated form, and the example validates and passes the secret scan
-- SPS-AC6 (SPS-B6): A speaker that was given no network over USB joins the network of its secrets file
+- SPS-AC6 (SPS-B6): A speaker that keeps no network given over USB joins the network of its secrets file
 - SPS-AC7 (SPS-B7): A network sent over USB with Improv Serial is joined when the configured one cannot be
 - SPS-AC8 (SPS-B8): After a restart the speaker joins the network given over USB, and a firmware with a changed configuration makes it join the configured one
 - SPS-AC9 (SPS-B9): No Wi-Fi network without a password is opened by the speaker, whether or not it joins its own
 - SPS-AC10 (SPS-B10): A connection to the API without encryption, or with another key, is refused
 - SPS-AC11 (SPS-B11): An update over the air with no password or a wrong one is refused
 - SPS-AC12 (SPS-B12): A browser gets no page from the speaker
-- SPS-AC13 (SPS-B13): The speaker restarts after 15 minutes without a client holding the key, and not while one is connected
+- SPS-AC13 (SPS-B13): The speaker restarts after 15 minutes without a client holding the API encryption key, and not while one is connected
 - SPS-AC14 (SPS-B14): The guide gives the steps to save a full copy of the flash before any step that writes to the board
 - SPS-AC15 (SPS-B15): The guide gives the steps to write the saved copy back
 - SPS-AC16 (SPS-B16): The guide gives the steps to build and flash over USB
