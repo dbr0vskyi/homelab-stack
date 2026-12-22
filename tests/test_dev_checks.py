@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import socket
 import subprocess
+import sys
 import tomllib
 import urllib.request
 from dataclasses import dataclass
@@ -22,6 +24,56 @@ from tests.conftest import REPO_ROOT
 def pyproject() -> dict[str, Any]:
     with (REPO_ROOT / "pyproject.toml").open("rb") as handle:
         return tomllib.load(handle)
+
+
+# Packages that run a speech model or talk to a sound device (DEV-B8). They may
+# only be optional extras, which `make check` and CI do not install.
+SPEECH_OR_SOUND_PACKAGES = {
+    "faster-whisper",
+    "openai-whisper",
+    "piper-tts",
+    "pyaudio",
+    "sounddevice",
+}
+
+
+def package_name(requirement: str) -> str:
+    """The package of a requirement such as `pipecat-ai[silero]>=1.0`."""
+    match = re.match(r"[A-Za-z0-9._-]+", requirement)
+    assert match is not None
+    return match.group().lower().replace("_", "-")
+
+
+# DEV-AC8 (DEV-B8)
+def test_the_checks_install_no_speech_engine_and_no_sound_device_package() -> None:
+    project = pyproject()
+    installed = project["project"]["dependencies"] + project["dependency-groups"]["dev"]
+    assert not SPEECH_OR_SOUND_PACKAGES & {package_name(item) for item in installed}
+
+
+# DEV-AC9 (DEV-B9)
+def test_tests_with_real_models_run_only_when_asked_for() -> None:
+    def collected(*options: str) -> str:
+        """What pytest, run as `make check` runs it, would run of the marked tests."""
+        command = [sys.executable, "-m", "pytest", "--collect-only", "-q", *options]
+        return subprocess.run(
+            [*command, "tests/test_real_models.py"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        ).stdout
+
+    assert "::test_each_place_name_is_heard" not in collected()
+    assert "::test_each_place_name_is_heard" in collected("-m", "real_models")
+
+
+def test_tests_may_open_unix_sockets_and_no_network_connection() -> None:
+    # Unix sockets are local to the machine; the network stays blocked (DEV-B7).
+    addopts = pyproject()["tool"]["pytest"]["ini_options"]["addopts"]
+    assert "--disable-socket" in addopts
+    assert "--allow-unix-socket" in addopts
 
 
 # DEV-AC2
@@ -141,7 +193,7 @@ def run_firmware_check(tmp_path: Path, uv_exit_code: int = 0) -> FirmwareCheck:
     )
 
 
-# DEV-AC8, AC 10
+# DEV-AC10, AC 10
 @pytest.mark.parametrize("uv_exit_code", [0, 2])
 def test_firmware_check_validates_with_the_example_secrets(
     tmp_path: Path, uv_exit_code: int
@@ -169,7 +221,7 @@ def test_firmware_check_validates_with_the_example_secrets(
     assert own == 'wifi_ssid: "developers_own"\n'
 
 
-# DEV-AC8, AC 10
+# DEV-AC10, AC 10
 def test_make_firmware_check_is_apart_from_make_check() -> None:
     def commands(target: str) -> str:
         """What `make <target>` would run; `-n` runs nothing."""

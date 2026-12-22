@@ -1,0 +1,180 @@
+"""The gateway's Compose service and image (voice-gateway.spec.md).
+
+AC 11: the service has its own profile, a memory limit, no published port, a
+health check, a user that is not root and its models in a named volume. All but
+the health check are read from the files; the check's command is run.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+import sys
+import threading
+from fnmatch import fnmatch
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from homespeaker.gateway import control
+from homespeaker.settings import Settings
+from tests.conftest import REPO_ROOT
+from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
+
+__all__ = ["fakes", "gateway_env"]  # fixtures
+
+
+def compose() -> dict[str, Any]:
+    text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    data: dict[str, Any] = yaml.safe_load(text)
+    return data
+
+
+def gateway() -> dict[str, Any]:
+    service: dict[str, Any] = compose()["services"]["gateway"]
+    return service
+
+
+def environment() -> dict[str, str]:
+    return dict(str(item).split("=", 1) for item in gateway()["environment"])
+
+
+def instructions(dockerfile: str) -> list[list[str]]:
+    """The words of each line of a Dockerfile, comments left out."""
+    text = (REPO_ROOT / dockerfile).read_text(encoding="utf-8")
+    return [line.split() for line in text.splitlines() if line.strip() and line[0] != "#"]
+
+
+# GATE-AC14, GATE-AC15, GATE-AC16, GATE-AC17, GATE-AC19, AC 11
+def test_the_gateway_service_is_bounded_closed_and_keeps_its_models() -> None:
+    services: dict[str, dict[str, Any]] = compose()["services"]
+    others = [service for name, service in services.items() if name != "gateway"]
+
+    own = set(gateway()["profiles"])
+    assert own
+    assert not any(own & set(other.get("profiles", [])) for other in others)
+    assert gateway()["deploy"]["resources"]["limits"]["memory"]
+    assert "ports" not in gateway()
+    assert gateway()["healthcheck"]["test"]
+
+    dockerfile = gateway()["build"]["dockerfile"]
+    users = [words[1] for words in instructions(dockerfile) if words[0] == "USER"]
+    assert users
+    assert users[-1].split(":")[0] not in {"root", "0"}
+    assert str(gateway().get("user", "1000")).split(":")[0] not in {"root", "0"}
+
+    data_dir = environment()["SPEAKER_DATA_DIR"]
+    mounts = {item.split(":")[1]: item.split(":")[0] for item in gateway()["volumes"]}
+    volume = compose()["volumes"][mounts[data_dir]]
+    assert volume["external"] is True
+    assert volume["name"] == "homelab_gateway_data"
+
+
+# GATE-AC18, AC 11
+def test_the_services_health_check_follows_the_models_and_the_process(fakes: Fakes) -> None:
+    command = gateway()["healthcheck"]["test"]
+    assert command[:2] == ["CMD", "python"]
+    loaded = threading.Event()
+    fakes.load_gate = lambda: loaded.wait(20)
+    fakes.device.on = False
+
+    def check() -> int:
+        """Run what Docker runs, with this environment's Python."""
+        return subprocess.run([sys.executable, *command[2:]], check=False, timeout=30).returncode
+
+    async def run() -> None:
+        async with running_gateway(fakes, connected=False):
+            try:
+                assert await asyncio.to_thread(check) != 0  # the models are loading
+            finally:
+                loaded.set()
+            async with asyncio.timeout(20):
+                # Loaded, and no device.
+                while await asyncio.to_thread(check) != 0:
+                    await asyncio.sleep(0.05)
+
+        # A process that hangs: its socket is open and it never answers.
+        release = asyncio.Event()
+
+        async def hang(message: dict[str, object]) -> str:
+            await release.wait()
+            return "ready"
+
+        server = await control.serve(hang)
+        try:
+            assert await asyncio.to_thread(check) != 0
+        finally:
+            release.set()
+            await server.close()
+
+    asyncio.run(run())
+
+
+# Only the gateway's own settings reach its container, never all of `.env`.
+def test_the_gateway_gets_its_settings_one_by_one() -> None:
+    assert "env_file" not in gateway()
+    assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
+
+
+# GATE-AC20
+def test_the_gateways_keys_are_secrets_and_not_in_its_environment() -> None:
+    keys = {
+        field.alias
+        for field in Settings.model_fields.values()
+        if "SecretStr" in str(field.annotation)
+    }
+    assert "ANTHROPIC_API_KEY" in keys
+    assert not keys & set(environment())
+    assert set(gateway()["secrets"]) == keys
+    # Each comes from the variable of its name, and `.env.example` has a line for it.
+    assert compose()["secrets"] == {key: {"environment": key} for key in keys}
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    assert keys <= {line.split("=")[0] for line in example}
+    others = [service for name, service in compose()["services"].items() if name != "gateway"]
+    assert not any("secrets" in service for service in others)
+
+
+# The setup guide sets `ENABLE_GATEWAY` in `.env`, then runs these commands.
+@pytest.mark.parametrize("enabled", ["true", "false"])
+def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
+    tmp_path: Path, enabled: str
+) -> None:
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+    env_file = example.replace("ENABLE_GATEWAY=false", f"ENABLE_GATEWAY={enabled}")
+    # An older `.env`, without a secret's name and without a last line end.
+    env_file = env_file.replace("LANGFUSE_SECRET_KEY=\n", "").rstrip("\n")
+    (tmp_path / ".env").write_text(env_file, encoding="utf-8")
+    docker = tmp_path / "bin" / "docker"  # records what it is asked to do
+    docker.parent.mkdir()
+    docker.write_text('#!/bin/sh\necho "$@" >> "$HOME/docker.log"\n', encoding="utf-8")
+    docker.chmod(0o755)
+
+    for command in ("volumes", "services"):
+        subprocess.run(
+            ["bash", str(REPO_ROOT / "scripts" / "setup.sh"), command],
+            cwd=tmp_path,
+            env={"HOME": str(tmp_path), "PATH": f"{docker.parent}{os.pathsep}{os.defpath}"},
+            check=True,
+            timeout=30,
+        )
+
+    calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
+    wanted = enabled == "true"
+    assert ("volume create homelab_gateway_data" in calls) is wanted
+    assert ("compose up -d --force-recreate gateway" in calls) is wanted
+    assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir() is wanted
+    after = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert after == (f"{env_file}\nLANGFUSE_SECRET_KEY=\n" if wanted else env_file)
+
+
+# The image is built from the repository root, where `.env` lies.
+def test_no_env_file_can_enter_the_image() -> None:
+    assert gateway()["build"]["context"] == "."
+    lines = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    patterns = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+    assert patterns[0] == "*"
+    kept = [pattern[1:] for pattern in patterns if pattern.startswith("!")]
+    assert not any(fnmatch(".env", pattern.rstrip("/")) for pattern in kept)

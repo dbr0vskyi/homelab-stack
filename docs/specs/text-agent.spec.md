@@ -259,6 +259,20 @@ WHEN the calling program has the agent trace a turn as part of an evaluation THE
 - GIVEN both keys set WHEN a turn is traced as part of an evaluation THEN the trace sent to `LANGFUSE_HOST` carries that mark
 - GIVEN both keys set WHEN `homespeaker ask "What day is it?"` runs THEN its trace carries no such mark
 
+### AGT-B37 A trace holds the times of the caller's stages
+
+WHEN the calling program has the agent trace a turn and gives the time that a stage of its own took THE agent SHALL put that stage's name and time in the trace.
+
+- GIVEN both keys set and a calling program that gives the times of two stages WHEN it has the turn traced THEN the trace holds both, each with its stage's name
+- GIVEN both keys set WHEN `homespeaker ask "What day is it?"` runs THEN its trace holds no stage time
+
+### AGT-B38 The ask command refuses a blank question
+
+WHEN `homespeaker ask` is given a question that is empty or holds only blank characters THE command SHALL exit with code 2 without making a model call.
+
+- GIVEN `ANTHROPIC_API_KEY` set WHEN `homespeaker ask "   "` runs THEN it prints on standard error that the question is empty and exits 2
+- GIVEN the same key WHEN `homespeaker ask "?"` runs THEN the question is asked
+
 ## Acceptance criteria
 
 - AGT-AC1 (AGT-B1): With a model that answers in words, `homespeaker ask` prints that answer and exits 0
@@ -296,3 +310,5 @@ WHEN the calling program has the agent trace a turn as part of an evaluation THE
 - AGT-AC33 (AGT-B34): The instructions say to use a tool when the question needs information the model does not have
 - AGT-AC34 (AGT-B35): A refused, cut-off or wordless reply gives an answer that says the agent could not finish, and no tool of that reply runs
 - AGT-AC35 (AGT-B36): A turn traced as part of an evaluation sends a trace with the evaluation mark, and a turn of `homespeaker ask` sends one without it
+- AGT-AC36 (AGT-B37): With both Langfuse keys set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
+- AGT-AC37 (AGT-B38): `homespeaker ask` with an empty or blank question exits 2 and calls no model

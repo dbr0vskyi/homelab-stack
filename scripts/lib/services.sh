@@ -21,6 +21,10 @@ init_volumes() {
         create_volume "homelab_grafana_data" "grafana"
     fi
 
+    if gateway_enabled; then
+        init_gateway_storage
+    fi
+
     log_success "Docker volumes initialized"
 }
 
@@ -32,6 +36,33 @@ create_volume() {
     if ! docker volume create "$volume_name" 2>/dev/null; then
         log_info "${service_name^} volume already exists or created"
     fi
+}
+
+# ENABLE_GATEWAY is read from the environment, or else from .env.
+gateway_enabled() {
+    [[ "${ENABLE_GATEWAY:-$(get_env_value ENABLE_GATEWAY)}" == "true" ]]
+}
+
+init_gateway_storage() {
+    create_volume "homelab_gateway_data" "gateway"
+    # The folder of the gateway's control socket. Created here, so that it
+    # belongs to this user: Docker would create a missing one as root.
+    mkdir -p "$HOME/.local/share/homespeaker/run"
+    add_missing_secret_names
+}
+
+# Compose does not start the gateway while one of its secrets has no line in
+# .env. An empty value means not set.
+add_missing_secret_names() {
+    [[ -f "$ENV_FILE" ]] || return 0
+    local name
+    for name in ANTHROPIC_API_KEY SPEAKER_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY; do
+        if ! grep -q "^${name}=" "$ENV_FILE"; then
+            # On a line of its own, also after a last line without a line end.
+            [[ -z "$(tail -c 1 "$ENV_FILE")" ]] || echo >> "$ENV_FILE"
+            echo "${name}=" >> "$ENV_FILE"
+        fi
+    done
 }
 
 start_services() {
@@ -77,6 +108,11 @@ start_optional_services() {
 
     if [[ "${ENABLE_WATCHTOWER:-false}" == "true" ]]; then
         start_service "watchtower" "Watchtower" "$force_recreate"
+    fi
+
+    if gateway_enabled; then
+        init_gateway_storage
+        start_service "gateway" "Voice gateway" "$force_recreate"
     fi
 
     # Start monitoring services if enabled

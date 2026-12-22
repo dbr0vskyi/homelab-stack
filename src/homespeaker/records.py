@@ -43,6 +43,15 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class StageTime:
+    """How long a stage of the calling program's own took (AGT-B37)."""
+
+    name: str
+    started_ns: int
+    ended_ns: int
+
+
+@dataclass(frozen=True)
 class TurnResult:
     """The answer to one question, and how it was reached."""
 

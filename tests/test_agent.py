@@ -390,6 +390,8 @@ def test_failed_model_call_raises_one_line_cause(
 ) -> None:
     # AGT-AC3
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    # All of standard error is compared below, so no request lines (CFG-B8).
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "WARNING")
     with pytest.raises(agent.ModelCallError) as raised:
         run(FakeClaude(reply))
     line = str(raised.value)
