@@ -97,7 +97,7 @@ WHEN a tool the model asked for returns a value THE agent SHALL send that value 
 
 ### AGT-B12 A failed tool call does not end the turn
 
-WHEN a tool call in one of a turn's first 5 rounds of tool calls has arguments that do not fit the tool's argument types, or its tool raises an error, THE agent SHALL continue the turn with one line of error text as the result of that call.
+WHEN a tool call of a model reply that is neither refused nor cut off, in one of a turn's first 5 rounds of tool calls, has arguments that do not fit the tool's argument types, or its tool raises an error, THE agent SHALL continue the turn with one line of error text as the result of that call.
 
 - GIVEN a tool with an `int` argument WHEN a call gives it `"soon"` THEN the model receives one line saying what was wrong and can ask again
 - GIVEN a tool that raises an error WHEN the model calls it THEN the model receives one line saying what went wrong and the turn ends with an answer
@@ -272,7 +272,7 @@ WHEN the calling program has the agent trace a turn as part of an evaluation THE
 - AGT-AC9 (AGT-B9): Every model call of a turn offers all the registered tools
 - AGT-AC10 (AGT-B10): A tool the model asks for, in a reply that is neither refused nor cut off, runs with the arguments the model gave
 - AGT-AC11 (AGT-B11): What a tool returns is in the next model call as that call's result and nowhere else
-- AGT-AC12 (AGT-B12): For a call with unfit arguments and for a tool that raises an error, the model receives one line of error text as the result and the turn ends with an answer
+- AGT-AC12 (AGT-B12): For a call with unfit arguments and for a tool that raises an error, in a reply that is neither refused nor cut off, the model receives one line of error text as the result and the turn ends with an answer
 - AGT-AC13 (AGT-B13): With a model that asks for a tool in every reply, five rounds of tools run and the answer says the agent could not finish
 - AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name and arguments of each tool call, the tokens used and the time taken
 - AGT-AC15 (AGT-B15): With both Langfuse keys set, one turn sends one trace that holds the question and the answer
