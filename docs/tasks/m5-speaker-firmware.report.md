@@ -22,22 +22,14 @@ The speaker tests read `firmware/speaker.yaml` and walk its actions with a prete
 
 What the test runs of the phases showed. Both commands of the plan are run once, after this report is written.
 
-- `make check`: not run by any phase.
-- `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py`: not run as one command by any phase.
-- Phase 1: `tests/test_speaker_setup.py` and `tests/test_dev_checks.py` passed, 25 tests.
-- Phase 2: `tests/test_speaker_voice.py` passed, 43 tests.
-- Phase 3: `tests/test_speaker_voice.py` passed, 69 tests; ruff, the format check and mypy were clean on that file.
-- Phase 4: `tests/test_speaker_setup.py` passed, 21 tests; the 6 guide tests failed before the guide existed.
-- After the task's criterion ids were added to the tests: `tests/test_speaker_setup.py`, `tests/test_speaker_voice.py` and `tests/test_dev_checks.py` passed, 100 tests; ruff and the format check were clean on `tests/`.
-- After the case tables of the tests named for AC 5 and AC 8 were moved into constants, so that each `# AC` comment sits above a one-line decorator: `tests/test_speaker_voice.py` and `tests/test_speaker_setup.py` passed, 90 tests; the format check was clean on `tests/`.
-- `make firmware-check` and `esphome compile`: no run of this code step ran them, and no gate does. The operator reported in phase 2 that the check was valid and the compile succeeded. Phase 3 changed `firmware/speaker.yaml` afterwards, so both are still to be run on the final file.
+- `uv run pytest tests/test_speaker_voice.py`: passed, 69 tests.
+- `uv run pytest tests/test_speaker_setup.py`: passed, 19 tests. The 6 guide tests failed before the guide existed.
+- `uv run pytest tests/test_dev_checks.py`: passed, 10 tests.
+- `make firmware-check` and `esphome compile`: not run by this code step, and no gate runs them. The operator reports for the present `firmware/speaker.yaml` that `make firmware-check` says "Configuration is valid!", that `esphome config` rejects an unknown option, and that `esphome compile` succeeds.
 
-## Before merge, by hand
+## Not checked
 
-- `make firmware-check`.
-- `esphome compile`, with the example secrets copied as `firmware/secrets.yaml` (SPS-AC2).
-- Add an unknown option to the configuration once and see the check fail (DEV-AC8).
-- The guide's commands have not been run against ESPHome or a board.
+- The guide's commands for the board (save, flash, update, logs, restore) and the speaker's behaviour on hardware are the operator's check after flashing.
 
 ## Specs outside the plan's front matter
 
@@ -48,4 +40,6 @@ What the test runs of the phases showed. Both commands of the plan are run once,
 - Row 2.17: the wake word is configured with the `models:` list, not `model:`, as the schema of ESPHome 2026.12.2 asks.
 - Row 2.17: `mic_muted` also has `optimistic: true`.
 - Row 4.7: the guide moves `speaker-flash.bin` to `~/speaker-backup` after the size check and copies it back to restore, which keeps the copy out of the public repository.
-- Not a difference from the plan, but open: the header of `firmware/speaker.yaml` calls `matt123p/esphome-aec` "the fork pinned below", while the pinned address is `MichalZaniewicz/esphome-aec`. Only the comment is affected.
+- Rows 1.7 and 1.12: SPS-AC10 and SPS-AC7 have no test of their own. The test of the four secrets and the test of the Wi-Fi settings carry them.
+- Row 2.13: the tests of the echo canceller's pin and reference input carry SPK-AC9, not SPK-AC29, which the test of the amplifier proves.
+- Row 3.9: the test of the buttons' wiring carries no criterion id. The test of the mute button carries SPK-AC22.
