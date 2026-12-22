@@ -45,7 +45,7 @@ specs: [docs/specs/tram-departures.spec.md, docs/specs/settings.spec.md, docs/sp
 
 - `LIVE_URL`, `LIVE_SECONDS = 3`, `MAX_AGE = timedelta(minutes=5)`. `fetch_live(now) -> LiveFeed | None`, fetched on every query. `None` (unavailable) on `FetchError`, `DecodeError`, `ValueError`, `OverflowError`, `OSError`, no header timestamp, or `now - timestamp > MAX_AGE`; a timestamp in the future is accepted, and a wrong system clock is not detected.
 - `LiveFeed` holds plain frozen dataclasses grouped by `trip_id`: start date if given, cancelled (`CANCELED` or `DELETED`), and per stop update `stop_id`, `stop_sequence` if given, skipped, no data, and arrival and departure events (time, delay).
-- Run date: `start_date` when given; else, among the dates (yesterday, today, tomorrow) the trip is active, the one whose first-to-last-call span is nearest to the update's first absolute time, or to the feed's timestamp when it has none. More than 12 hours off matches no run.
+- Run date: `start_date` when given; else, among the dates (yesterday, today, tomorrow) the trip is active, the one whose first-to-last-call span is nearest to the update's first absolute time, or to the feed's timestamp when it has none, however far off that is; the earlier date on a tie.
 - Stop updates match calls in order: by `stop_sequence` when given, else by `stop_id` after the last matched call, taking the visit nearest in time when there are several and the update has a time.
 - Walk the calls with a current delay (none at first). `NO_DATA` clears it. `SKIPPED` marks that call skipped and keeps it. Otherwise the departure event, else the arrival event, sets it: event time minus the timetable time of the same kind, else the event's delay (time wins). A call with no update takes the current delay. A call with a delay is live; without, scheduled.
 
@@ -58,7 +58,7 @@ specs: [docs/specs/tram-departures.spec.md, docs/specs/settings.spec.md, docs/sp
 
 **Command (`cli.py`; R1, R2, R4, R14, R15)**
 
-- `trams next <stop> [--line LINE]` as nested subparsers; `stop` is one argument (help says to quote a name with spaces). Settings are loaded first through a helper shared with `config`, which prints the invalid variables and exits 2 (`EXIT_BAD_SETTINGS`).
+- `trams next <stop> [--line LINE]` as nested subparsers; `stop` is one argument (help says to quote a name with spaces). Settings are loaded first through a helper shared with `config`, which prints the invalid variables, with no traceback and no input value, and exits 2 (`EXIT_BAD_SETTINGS`).
 - stdout, one line per departure: `f"{line:>3}  {headsign}  {minutes_from_now} min  {live or scheduled}"`; with none, `No departure in the next 60 minutes.`; then as they apply `Live data is unavailable.` and `The timetable may be out of date.` Exit 0.
 - stderr: `Unknown stop: <asked>. Stop names that match or are closest:` and one indented name per line, exit 2 (`EXIT_UNKNOWN_STOP`; argparse also uses 2 for usage errors); `The timetable is not available.`, exit 1 (`EXIT_NO_TIMETABLE`).
 
@@ -69,14 +69,14 @@ specs: [docs/specs/tram-departures.spec.md, docs/specs/settings.spec.md, docs/sp
 
 **Left-to-plan lines of the hand-off and `Detail` rows**
 
-- U8: R1. U9, `Ł`, and which names when more than 5: R4, `stops.py`. U10: R1, R9, the names and wording above. U11, damaged cache, older downloads, download time, two queries at once, unwritable or changed folder, older program's cache: R8, R14, `timetable.py`. U12: R6, R8 (dependency, `web.py`). U13: R6, run date. U14: R1, command.
+- U8: R1. U9, `Ł`, and which names when more than 5: R4, `stops.py`. U10: R1, R9, the names and wording above. U11, damaged cache, older downloads, download time, two queries at once, unwritable or changed folder, older program's cache: R8, R14, `timetable.py`. U12: R6, R8 (dependency, `web.py`). U13: R6, run date. U14: the Command paragraph above; no requirement, as no TRAM behaviour states it.
 - Spaces, punctuation, empty name, names differing in case, unserved stops: R3, R4. `--line` comparison and ties: R2, R1. Departure time of a call and `pickup_type`: R5. Arrival-only update, skipped platform, repeated platform: R6. Stop passed twice: R12. Missing or future feed timestamp, wrong clock, live reuse: R7. HTTP error, redirect, cut short: R14. Day without service: R15. Unknown stop and staleness: R4. `~`, relative path, `config` output, `.env.example`: R8. Test isolation and in-process commands: R11. README sentence and licence: R16. Typed, described function: R9.
 
 ## 1. Requirements
 
 | Req | Criteria | Statement | Spec ids |
 |---|---|---|---|
-| R1 | AC 1 | `homespeaker trams next <stop>` prints one line per departure of the next 60 minutes, soonest first, from every platform of the stop, with line, headsign, minutes from now and live or scheduled; an invalid setting is reported as `config` reports it, with no traceback and no input value | TRAM-B1, TRAM-B5, TRAM-B6, TRAM-B19, TRAM-AC1, TRAM-AC7, TRAM-AC8, TRAM-AC9, TRAM-AC25, CFG-B5 |
+| R1 | AC 1 | `homespeaker trams next <stop>` prints one line per departure of the next 60 minutes, soonest first, from every platform of the stop, with line, headsign, minutes from now and live or scheduled | TRAM-B1, TRAM-B5, TRAM-B6, TRAM-B19, TRAM-AC1, TRAM-AC7, TRAM-AC8, TRAM-AC9, TRAM-AC25 |
 | R2 | AC 2 | With `--line`, only that line's departures are listed | TRAM-B7, TRAM-AC10 |
 | R3 | AC 3 | A stop name matches without regard to case or Polish diacritics; a whole name wins, else the only name holding the text | TRAM-B2, TRAM-B3, TRAM-AC2, TRAM-AC3, TRAM-AC4 |
 | R4 | AC 4 | A name that selects no stop exits 2 and prints up to 5 stop names | TRAM-B4, TRAM-AC5, TRAM-AC6 |
