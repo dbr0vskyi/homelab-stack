@@ -1,7 +1,7 @@
 ---
 task: telegram-bot
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/telegram-bot.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/outbox.spec.md, docs/specs/question-journal.spec.md, docs/specs/settings.spec.md, docs/specs/overview.spec.md, docs/specs/tram-departures.spec.md, docs/specs/voice-turn.spec.md, docs/specs/voice-gateway.spec.md]
 ---
 

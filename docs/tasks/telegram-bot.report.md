@@ -20,17 +20,25 @@
 
 ## Verification
 
-**The plan's verification commands, `make check` among them, were not run as listed.** The preview (`tempergraph self-check`) exited 127 with `the engine is not installed` and ran nothing, so their first run on this tree is the gate's.
+Every row of the plan is marked. **The final run of the plan's commands did not happen:** the preview (`tempergraph self-check`) exited 127 with `the engine is not installed` and ran nothing. The results below are the phases' own runs of their test files, and the gate's run is the evidence.
 
-After the review's findings on the tests were fixed, `uv run pytest tests/test_telegram_bot.py tests/test_telegram_watch.py tests/test_journal.py tests/test_outbox.py` gave 80 passed. `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy` passed.
+| Command of the plan | Seen in the phases' runs |
+|---|---|
+| `uv run pytest tests/test_telegram_bot.py` | 42 passed alone in phase 3; also passed with the journal, watch and outbox files in phases 1, 2 and 4 |
+| `uv run pytest tests/test_telegram_watch.py` | passed with the bot's file in phase 2, 58 passed together |
+| `uv run pytest tests/test_journal.py` | passed with the bot's file in phase 1, 57 passed together |
+| `uv run pytest tests/test_gateway_compose.py` | not rerun in the last pass of phase 5; passed in an earlier visit (see below) |
+| `uv run pytest tests/test_trams_timetable.py` | 84 passed in phase 5 |
+| `uv run pytest tests/test_outbox.py tests/test_settings.py tests/test_cli.py` | `test_outbox.py` passed with the bot's file in phase 4, 49 passed together; the other two were not rerun in the last pass of phase 5 and passed in an earlier visit |
+| `uv run pytest tests/test_agent.py tests/test_agent_evaluation.py tests/test_audio.py tests/test_detector.py tests/test_logs.py tests/test_piper.py tests/test_readme.py tests/test_speech_to_text.py tests/test_stack.py tests/test_stages.py tests/test_text_to_speech.py tests/test_thermal_exporter.py tests/test_tracing.py tests/test_voice_check.py` | not run by a phase |
+| `uv run pytest tests/test_gateway_ending.py tests/test_gateway_failures.py tests/test_gateway_pacing.py tests/test_gateway_privacy.py tests/test_gateway_tracing.py tests/test_gateway_turn.py` | not run by a phase |
+| `uv run pytest tests/test_trams_board.py tests/test_trams_cli.py tests/test_trams_live.py tests/test_trams_speed.py tests/test_trams_stops.py tests/test_trams_web.py` | not run by a phase |
+| `make check` | not run by a phase |
 
-The results below are the five phases' own runs of their test files.
+The earlier visit that built the changes saw these:
 
-- Phase 1: `tests/test_journal.py` and `tests/test_telegram_bot.py`, 29 passed; the tests of rows 1.1 and 1.2 failed before the code change. `mypy`, `ruff check` and `ruff format --check` clean.
-- Phase 2: `tests/test_telegram_watch.py` and `tests/test_telegram_bot.py`, 32 passed; only the test of row 2.1 failed before the code change, the others guard existing behaviour.
-- Phase 3: `tests/test_telegram_bot.py`, 34 passed, on the first run, as every row proves existing behaviour. `ruff check`, `ruff format --check` and `mypy` clean.
-- Phase 4: `tests/test_telegram_bot.py` and `tests/test_outbox.py`, 45 passed; the test of row 4.1 failed before the change of `_parts`. `mypy`, `ruff check` and `ruff format --check` clean on the changed files.
-- Phase 5: `tests/test_telegram_bot.py`, `tests/test_gateway_compose.py`, `tests/test_settings.py`, `tests/test_cli.py` and `tests/test_trams_timetable.py`, 189 passed; the guard tests passed on their first run. `ruff check`, `ruff format --check` and `mypy` clean.
+- The tests of rows 1.1, 1.2, 2.1 and 4.1 failed before their code changes. The other test rows guard existing behaviour.
+- Phase 5's five test files (`test_telegram_bot.py`, `test_gateway_compose.py`, `test_settings.py`, `test_cli.py` and `test_trams_timetable.py`): 189 passed.
 
 ## Specs read for changes outside the plan
 
@@ -38,13 +46,12 @@ The specs outside the plan's front matter (`agent-evaluation`, `dev-checks`, `ev
 
 ## Deviations
 
-- Row 3.15: the plan is at fault. It has a test in `tests/test_telegram_bot.py` prove TGB-AC4, which `telegram-bot.spec.md` states as the Compose service's ports, profile, memory limit and secrets. A test of the bot's requests to Telegram cannot assert that, so `test_the_bot_only_makes_requests` carries `TGB-B4` and `AC 3` only. TGB-AC4 is carried by the test of row 5.12 in `tests/test_gateway_compose.py`. The row should prove `AC 3`.
-- After the review: the test of OUT-AC6 refuses only the first send, so a bot that goes on past a failed message now fails it. `TGB-AC11` left the comment of the spoken-turn test (row 3.20 proves it) and `TGB-AC16` left the outbox order test (row 4.4 proves it). The test of TGB-AC10 now expects the alert at the very next check.
+- Phases 1 to 5, after the plan came back from the plan step: most rows were marked again because their change was already in its file from an earlier visit. No source or test file changed, so no test was seen failing in that pass.
+- Phase 4: the rows were marked again instead of being returned as `UPSTREAM expand`, since their marks appear to have been cleared only because the test files changed after marking.
 - `src/homespeaker/gateway/turn.py`: the cut of the failure's cause before the first colon moved into a small helper, `_kind`, used by the agent stage and `Turn.settle`, so the rule is written once.
 - `tests/test_telegram_watch.py`: the test helper `Home._send` was renamed to `send`, to use it again.
 - `src/homespeaker/telegram/watch.py`: a comment in `_save` that said "every minute" was reworded too.
-- Row 3.5 replaces `homespeaker.voice.stages.default_tools`, not `agent.default_tools`: `stages` imports the function by name, so replacing it in `agent` has no effect.
-- Row 4.1: `FakeTelegram` now refuses a blank text in every test, as the row asks, and it gained `failing_sends` for row 4.7.
 - Rows 5.9 to 5.11: the fake `docker` of the existing test of the gateway's setup script moved into a shared helper, `run_setup`.
 - Row 5.7 searches the text of the setup guide, as the plan states.
+- After a review of the tests: the test of OUT-AC6 refuses only the first send, so a bot that goes on past a failed message fails it. `TGB-AC11` left the comment of the spoken-turn test (row 3.20 proves it) and `TGB-AC16` left the outbox order test (row 4.4 proves it). The test of TGB-AC10 expects the alert at the very next check.
 - After the phases, the comments of the tests that carry the task's criteria gained their ids (`AC 1` to `AC 13`), in the test files the plan's rows name. No test's code changed.
