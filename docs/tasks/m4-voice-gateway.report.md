@@ -36,12 +36,13 @@ The phases' own test runs, each of that phase's files only, showed:
 - After the phases: `tests/test_speech_to_text.py`, 11 passed.
 - After the review: the changed test files and every test that uses the fake device, 99 passed; `ruff check`, format check and mypy clean. Before the two source fixes, 6 of these tests failed: five on the client library's connection lines, one on the late speech.
 - After the second review: the 23 test files that carry this change's criterion ids, 204 passed; `ruff check`, format check and mypy clean. Before the detector fix, the new test of 20 s of speech through the Silero detector failed with 15.5 s recorded.
+- After the review verdict: `tests/test_say.py` and `tests/test_gateway_compose.py`, 22 passed; `ruff check`, format check and mypy clean. Before the two fixes, both new tests failed: `say` exited 0 after the connection dropped, and `setup.sh` made no gateway volume with `ENABLE_GATEWAY=true` in `.env`.
 
 Not verified:
 
 - `uv run pytest -m real_models` (row 7.3) was run once and failed with `ModelError`: the voice model is not in the data folder, the tests block its download, and the `speech` extra is not installed. Whether the listed names are heard through Piper is not shown.
 - `docker compose --profile gateway build` (row 7.6) was not run, as the command is not allowed in the run. The image, the `uv:0.13` tag and the assumption that the wheels need no system library are unverified.
-- `scripts/lib/services.sh` was not run.
+- `scripts/lib/services.sh` was run only through `scripts/setup.sh volumes` and `services` with a stand-in `docker` command, not against Docker.
 - With the `speech` extra not installed, these are unverified: the format of Piper's `Wrote <file>` line, the module name `piper_tts`, its `--model` and `--output-dir` options, the faster-whisper signatures and the voice's `v1.0.0` address. Run row 7.3 with the extra.
 
 ## Deviations
@@ -116,11 +117,18 @@ After the second review:
 - The test of DEV-AC9 collects the marked test with and without `-m real_models`, though row 1.1 says it asserts from `pyproject.toml`.
 - `tests/fake_device.py` gained `served()`, and `tests/fake_speech.py` a fake engine and the fetched models' folders, for those tests.
 
+After the review verdict:
+
+- `scripts/lib/services.sh` reads `ENABLE_GATEWAY` from the environment, or else from `.env`, as the setup guide and `.env.example` say. The other `ENABLE_` variables are still read from the environment only; that is unchanged.
+- A send that fails now makes `say` report a lost connection and exit 1, in `gateway/say.py`, both alone and through a gateway. A connection that dies without the client library noticing cannot be seen this way, as the device acknowledges no audio.
+- The test of the script is in `tests/test_gateway_compose.py` (row 7.2's file), though that row says the test reads the files.
+
 ## Specs read outside the plan
 
 `docs/specs/agent-evaluation.spec.md`, `docs/specs/tram-departures.spec.md` and `docs/specs/evaluation.spec.md`, searched for the commands, settings, traces and output that the changed source files give. No behaviour found there is made false.
 
 ## Left open
 
+- The review's two findings that do not block are not addressed: `CHANGELOG.md` has no entry for the gateway, and `pyproject.toml` declares neither `pipecat_resampler` nor `numpy`, which the code imports.
 - The client library still writes two `INFO` lines of its own that `log_errors` does not govern: when the device itself asks to disconnect and gives a reason, and when a write to it fails. At the default level either can stand beside the gateway's line about a loss (GATE-B5). Filtering them would break CFG-B8, which writes every library line at the level or higher.
 - The line numbers in `docs/tasks/m4-voice-gateway.handoff.md` were not checked again, and the build has changed many of the files they point to.

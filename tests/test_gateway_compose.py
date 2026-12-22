@@ -8,12 +8,15 @@ the health check are read from the files; the check's command is run.
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 import sys
 import threading
 from fnmatch import fnmatch
+from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 from homespeaker.gateway import control
@@ -115,6 +118,35 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert {"ANTHROPIC_API_KEY", "SPEAKER_HOST", "SPEAKER_API_KEY", "SPEAKER_LANGUAGE"} <= set(
         environment()
     )
+
+
+# The setup guide sets `ENABLE_GATEWAY` in `.env`, then runs these commands.
+@pytest.mark.parametrize("enabled", ["true", "false"])
+def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
+    tmp_path: Path, enabled: str
+) -> None:
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+    env_file = example.replace("ENABLE_GATEWAY=false", f"ENABLE_GATEWAY={enabled}")
+    (tmp_path / ".env").write_text(env_file, encoding="utf-8")
+    docker = tmp_path / "bin" / "docker"  # records what it is asked to do
+    docker.parent.mkdir()
+    docker.write_text('#!/bin/sh\necho "$@" >> "$HOME/docker.log"\n', encoding="utf-8")
+    docker.chmod(0o755)
+
+    for command in ("volumes", "services"):
+        subprocess.run(
+            ["bash", str(REPO_ROOT / "scripts" / "setup.sh"), command],
+            cwd=tmp_path,
+            env={"HOME": str(tmp_path), "PATH": f"{docker.parent}{os.pathsep}{os.defpath}"},
+            check=True,
+            timeout=30,
+        )
+
+    calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
+    wanted = enabled == "true"
+    assert ("volume create homelab_gateway_data" in calls) is wanted
+    assert ("compose up -d --force-recreate gateway" in calls) is wanted
+    assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir() is wanted
 
 
 # The image is built from the repository root, where `.env` lies.
