@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import io
 import sqlite3
+import threading
 import urllib.error
 import zipfile
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -17,6 +19,7 @@ from homespeaker.cli import EXIT_NO_TIMETABLE, EXIT_OK, main
 from homespeaker.trams import next_departures
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import (
+    FILE_NAME,
     TIMETABLE_URL,
     WARSAW,
     Timetable,
@@ -618,3 +621,47 @@ def test_instant_on_a_clock_change_date(day: date, utc_hour: int) -> None:
 
     assert departs == datetime(day.year, day.month, day.day, utc_hour, tzinfo=UTC)
     assert departs.astimezone(WARSAW).hour == 5
+
+
+# TRAM-AC55, TRAM-B42, AC 13
+def test_two_refreshes_at_once_never_show_a_half_written_file(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The gateway and the Telegram bot share the data folder."""
+    data_dir = clean_env / "data"
+    both_downloaded = threading.Barrier(2, timeout=10)
+
+    def fetch_together(*_args: object) -> bytes:
+        both_downloaded.wait()  # from here on both build and replace the file
+        return archive()
+
+    monkeypatch.setattr("homespeaker.trams.timetable.fetch", lambda *_: archive())
+    load(data_dir, YESTERDAY)
+    monkeypatch.setattr("homespeaker.trams.timetable.fetch", fetch_together)
+
+    done = threading.Event()
+
+    def read_all_the_time() -> int:
+        reads = 0
+        while not done.is_set():
+            copy = Timetable(data_dir / FILE_NAME, may_be_out_of_date=False)
+            calls = copy.trip_calls(["t1", "t2"])
+            assert [(c.trip_id, c.stop_sequence) for c in calls] == [
+                ("t1", 1),
+                ("t1", 2),
+                ("t2", 1),
+                ("t2", 2),
+            ]
+            reads += 1
+        return reads
+
+    with ThreadPoolExecutor(3) as pool:
+        reader = pool.submit(read_all_the_time)
+        refreshed = [pool.submit(load, data_dir, TODAY) for _ in range(2)]
+        try:
+            results = [future.result(timeout=20) for future in refreshed]
+        finally:
+            done.set()
+        assert reader.result(timeout=20) > 0
+    assert not any(result.may_be_out_of_date for result in results)
+    assert [path.name for path in data_dir.iterdir()] == [FILE_NAME]

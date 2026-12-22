@@ -4,7 +4,7 @@
 # Check it from the repository root with: make firmware-check
 #
 # Credits:
-# - Wake word model okay_nabu: Apache-2.0, Open Home Foundation, by Kevin Ahrendt
+# - Wake word model hey_jarvis: Apache-2.0, Open Home Foundation, by Kevin Ahrendt
 #   (https://github.com/esphome/micro-wake-word-models)
 # - Echo canceller aec_speexdsp: MIT, copyright (c) 2026 matt123p, with parts of
 #   SpeexDSP and Kiss FFT under a BSD licence
@@ -335,7 +335,7 @@ speaker:
 micro_wake_word:
   microphone: mic
   models:
-    - model: okay_nabu
+    - model: hey_jarvis
   stop_after_detection: false # keeps listening, so it can stop an answer
   on_wake_word_detected:
     then:
@@ -401,7 +401,7 @@ script:
           value: "true"
       - script.execute: forget_old_stream
       - voice_assistant.start:
-          wake_word: "Okay Nabu"
+          wake_word: "Hey Jarvis"
       - script.execute: turn_limit
 
   # So that the end of an earlier answer does not cut the next one: see the header.
