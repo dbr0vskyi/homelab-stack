@@ -72,7 +72,7 @@ def test_the_models_are_in_a_named_volume() -> None:
     assert volume["name"] == "homelab_gateway_data"
 
 
-# AC 11: only the gateway's own settings reach its container, never all of `.env`.
+# Only the gateway's own settings reach its container, never all of `.env`.
 def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert "env_file" not in gateway()
     assert {"ANTHROPIC_API_KEY", "SPEAKER_HOST", "SPEAKER_API_KEY", "SPEAKER_LANGUAGE"} <= set(
@@ -80,7 +80,7 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     )
 
 
-# AC 11: the image is built from the repository root, where `.env` lies.
+# The image is built from the repository root, where `.env` lies.
 def test_no_env_file_can_enter_the_image() -> None:
     assert gateway()["build"]["context"] == "."
     lines = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()

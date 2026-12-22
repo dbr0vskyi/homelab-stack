@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from homespeaker.gateway import connection
+from homespeaker.gateway import device as device_module
 from homespeaker.gateway.service import GatewayService
 from homespeaker.settings import Settings
 from tests.fake_device import KEY, QUESTION, SPOKEN, FakeDevice, LabelledVoice, wait_until
@@ -96,18 +97,29 @@ async def keeping(
 
 
 def lines(caplog: pytest.LogCaptureFixture) -> list[str]:
-    """The gateway's own lines about the connection."""
-    return [
-        record.getMessage()
-        for record in caplog.records
-        if record.name == connection.__name__ and record.levelno >= logging.WARNING
-    ]
+    """Every warning and error, whoever wrote it: the client library's count too."""
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
 
 
-def test_it_connects_once_with_the_key_and_takes_the_turns() -> None:
-    # GATE-AC2
+def test_it_connects_once_with_the_key_and_takes_the_turns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # GATE-AC2: the device is made from the settings, with the library's client
+    # replaced by one that accepts only the key.
+    monkeypatch.setenv("SPEAKER_HOST", "speaker.invalid")
+    monkeypatch.setenv("SPEAKER_API_KEY", KEY)
+    made: list[tuple[str, Device]] = []
+
+    def client(host: str, port: int, password: str | None, *, noise_psk: str) -> Device:
+        made.append((f"{host}:{port}", Device(noise_psk=noise_psk)))
+        return made[-1][1]
+
+    monkeypatch.setattr(device_module, "APIClient", client)
+
     async def run() -> None:
-        device, waits = Device(), Waits()
+        device_module.make_device(Settings())
+        [(address, device)], waits = made, Waits()
+        assert address == "speaker.invalid:6053"
         async with keeping(device, waits):
             await wait_until(lambda: device.connected)
             await device.wake()
@@ -238,7 +250,7 @@ def test_a_missing_control_is_a_warning(caplog: pytest.LogCaptureFixture, missin
 
 
 def test_the_barge_in_event_reaches_the_turn() -> None:
-    # GATE-AC2: the wake word during an answer arrives on the same connection.
+    # The wake word during an answer arrives on the same connection.
     async def run() -> None:
         device, waits = Device(), Waits()
         voice = LabelledVoice(seconds=3.0)

@@ -33,7 +33,8 @@ The phases' own test runs, each of that phase's files only, showed:
 - Phase 5: 31 passed; mypy and ruff check clean.
 - Phase 6: 38 passed; ruff, format check and mypy clean.
 - Phase 7: `tests/test_stack.py` and `tests/test_gateway_compose.py`, 12 passed; mypy clean.
-- This visit: `tests/test_speech_to_text.py`, 11 passed.
+- After the phases: `tests/test_speech_to_text.py`, 11 passed.
+- After the review: the changed test files and every test that uses the fake device, 99 passed; `ruff check`, format check and mypy clean. Before the two source fixes, 6 of these tests failed: five on the client library's connection lines, one on the late speech.
 
 Not verified:
 
@@ -93,9 +94,17 @@ Phase 7:
 - The memory limit, above.
 - The Dockerfile installs no system library.
 
-This visit:
+After the phases:
 
-- One test added to `tests/test_speech_to_text.py` (row 3.5's file). No test reached the place-name list through a command, as the command tests replace the loading of the speech models. No source file changed.
+- One test added to `tests/test_speech_to_text.py` (row 3.5's file). No test reached the place-name list through a command, as the command tests replace the loading of the speech models.
+
+After the review:
+
+- The gateway connects with `log_errors=False`. The plan says the client library's per-try lines are written and are not the gateway's line, but they made more than the one line of GATE-B5 and GATE-B6. `tests/fake_device.py` now logs as the library does, and the connection tests count the warnings and errors of every logger.
+- The test of GATE-AC2 makes the device with `make_device`, so it fails if the key of the settings is not passed.
+- The wait for the first speech is 5 s plus the detector's start delay, not the plan's flat 5 s, which dropped speech that began just before 5 s (TURN-B4).
+- The deadline test of `tests/test_gateway_failures.py` moves the event loop's clock instead of putting 1.5 s in place of 20 s.
+- Criterion ids were removed from five tests that do not prove them: two of `voice-check` refusals, two of the Compose files and one of the `barge_in` event.
 
 ## Specs read outside the plan
 
@@ -103,4 +112,5 @@ This visit:
 
 ## Left open
 
+- The client library still writes two `INFO` lines of its own that `log_errors` does not govern: when the device itself asks to disconnect and gives a reason, and when a write to it fails. At the default level either can stand beside the gateway's line about a loss (GATE-B5). Filtering them would break CFG-B8, which writes every library line at the level or higher.
 - The line numbers in `docs/tasks/m4-voice-gateway.handoff.md` were not checked again, and the build has changed many of the files they point to.

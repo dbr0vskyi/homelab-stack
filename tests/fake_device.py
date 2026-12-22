@@ -88,6 +88,7 @@ class FakeDevice:
         self._streaming = False
         self._buffered = 0.0
         self._buffered_at = clock()
+        self._log_errors = True
         self._on_stop: Callable[[bool], Coroutine[Any, Any, None]] | None = None
         self._on_state: Callable[[EntityState], None] | None = None
         self._start: StartHandler | None = None
@@ -103,10 +104,11 @@ class FakeDevice:
         login: bool = False,
         log_errors: bool = True,
     ) -> None:
+        self._log_errors = log_errors
         if not self.on:
-            raise APIConnectionError("the device cannot be reached")
+            raise self._reported(APIConnectionError("the device cannot be reached"))
         if self.noise_psk != self.key:
-            raise InvalidEncryptionKeyAPIError("Invalid encryption key")
+            raise self._reported(InvalidEncryptionKeyAPIError("Invalid encryption key"))
         self.connected = True
         self._on_stop = on_stop
 
@@ -225,6 +227,8 @@ class FakeDevice:
 
     def drop(self) -> None:
         """Lose the connection."""
+        if self.connected:
+            self._reported(APIConnectionError("the connection was lost"))
         on_stop = self._on_stop
         self._forget()
         if on_stop is not None:
@@ -242,6 +246,12 @@ class FakeDevice:
 
     async def turns_ended(self, count: int = 1) -> None:
         await wait_until(lambda: self.events.count("RUN_END") >= count)
+
+    def _reported(self, error: APIConnectionError) -> APIConnectionError:
+        """Log a connection's error as the library does, unless it was told not to."""
+        if self._log_errors:
+            _library_log.warning("speaker: Connection error occurred: %s", error)
+        return error
 
     def _check(self) -> None:
         if not self.connected:

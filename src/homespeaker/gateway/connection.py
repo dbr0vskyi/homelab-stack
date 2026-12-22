@@ -60,7 +60,9 @@ async def _connect(device: DeviceClient, service: GatewayService, lost: asyncio.
     async def stopped(expected: bool) -> None:
         lost.set()
 
-    await device.connect(on_stop=stopped)
+    # The library would log each failed try and each loss itself; the gateway
+    # writes the one line about them (GATE-B5, GATE-B6).
+    await device.connect(on_stop=stopped, log_errors=False)
     barge_in, speak = await find_controls(device)
     if barge_in is None:
         logger.warning("The speaker has no `%s` event: an answer cannot be interrupted", _BARGE_IN)
@@ -104,7 +106,7 @@ async def keep_connected(
                 delay = _DELAYS[min(failures, len(_DELAYS) - 1)]
                 failures += 1
                 if not loss_logged:
-                    # The type only: the library's own lines carry its message.
+                    # The type only, as for the other warnings of the gateway.
                     logger.warning(
                         "Cannot connect to the speaker (%s); trying again", type(error).__name__
                     )
