@@ -187,7 +187,7 @@ class FakeDevice:
 
     # ------------------------------------------------- what happens to it
 
-    async def wake(self, phrase: str = "okay nabu") -> None:
+    async def wake(self, phrase: str = "okay nabu", *, conversation_id: str = "") -> None:
         """Start a turn, on a wake word or for `say`."""
         assert self._start is not None, "nothing has subscribed to the voice assistant"
         self.busy = self.listening = True
@@ -195,7 +195,7 @@ class FakeDevice:
         self.log.append(("start", phrase))
         # As the library does: the handler runs at once, the answer to the device after it.
         task = asyncio.Task(
-            self._start("", 0, VoiceAssistantAudioSettings(), phrase),
+            self._start(conversation_id, 0, VoiceAssistantAudioSettings(), phrase),
             loop=asyncio.get_running_loop(),
             eager_start=True,
         )
@@ -335,6 +335,7 @@ async def served(
     synthesizer: Synthesizer,
     detector: SpeechDetector | None = None,
     answer_seconds: float = 20.0,
+    clock: Callable[[], float] = time.monotonic,
 ) -> AsyncIterator[tuple[FakeDevice, GatewayService]]:
     """A gateway with the given speech stages, real or fake, serving a fake device."""
     device = FakeDevice()
@@ -346,6 +347,7 @@ async def served(
         detector=detector or FakeDetector(),
         client=claude.client,
         answer_seconds=answer_seconds,
+        clock=clock,
     )
     await service.start()
     await serve(device, service)
@@ -362,11 +364,16 @@ async def gateway(
     transcriber: FakeTranscriber | None = None,
     voice: LabelledVoice | None = None,
     answer_seconds: float = 20.0,
+    clock: Callable[[], float] = time.monotonic,
 ) -> AsyncIterator[Gateway]:
     """A gateway with fake speech stages."""
     transcriber = transcriber or FakeTranscriber(QUESTION)
     voice = voice or LabelledVoice()
     async with served(
-        claude, transcriber=transcriber, synthesizer=voice, answer_seconds=answer_seconds
+        claude,
+        transcriber=transcriber,
+        synthesizer=voice,
+        answer_seconds=answer_seconds,
+        clock=clock,
     ) as (device, service):
         yield Gateway(device, service, claude, transcriber, voice)
