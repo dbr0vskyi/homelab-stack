@@ -3,6 +3,8 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from homespeaker.conversation import Exchange
+
 
 @dataclass(frozen=True)
 class ToolCall:
@@ -20,5 +22,6 @@ class AgentResult:
     output_tokens: int | None = None
 
 
-# Takes the question of a case and returns what the run did.
-type AnswerFunction = Callable[[str], AgentResult]
+# Takes the question of a case and its earlier exchanges, the oldest first, and
+# returns what the run did.
+type AnswerFunction = Callable[[str, Sequence[Exchange]], AgentResult]
