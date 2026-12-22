@@ -92,6 +92,17 @@ def test_a_line_can_be_picked(
     assert lines == expected
 
 
+# TRAM-AC2, TRAM-AC4, AC 3: typed without capitals or Polish letters, whole or in part.
+@pytest.mark.parametrize("asked", ["lagiewniki", "lagiew"])
+def test_a_name_without_diacritics_selects_the_stop(
+    world: World, capsys: pytest.CaptureFixture[str], asked: str
+) -> None:
+    code, lines, _ = run(capsys, asked)
+
+    assert code == EXIT_OK
+    assert lines == [NO_DEPARTURE]  # no tram of the fake timetable calls there
+
+
 # TRAM-AC5, AC 4
 def test_a_part_of_two_names_is_refused_with_both(
     world: World, capsys: pytest.CaptureFixture[str]
