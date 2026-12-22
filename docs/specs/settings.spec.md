@@ -2,17 +2,19 @@
 
 ## Purpose
 
-The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the language, the tracing account and how it logs. They are read once at start from environment variables and the `.env` file, checked, and never shown with their secret values.
+The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the language, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values.
 
 ## Behaviours
 
-### CFG-B1 Settings come from the environment, then from `.env`
+### CFG-B1 Settings come from the environment, then from `.env`, then from secret files
 
-WHEN `homespeaker` reads its settings THE settings SHALL take each value from the environment variable of that name, else from the `.env` file in the working directory, else from its default.
+WHEN `homespeaker` reads its settings THE settings SHALL take each value from the environment variable of that name, else from the `.env` file in the working directory, else from the file of that name in `/run/secrets`, else from its default. An empty value counts as not given.
 
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` in the environment and `SPEAKER_LOG_LEVEL=WARNING` in `.env` WHEN the settings are read THEN the log level is `DEBUG`
 - GIVEN `SPEAKER_LOG_LEVEL=WARNING` in `.env` only WHEN the settings are read THEN the log level is `WARNING`
 - GIVEN neither WHEN the settings are read THEN the log level is `INFO`
+- GIVEN a key in `/run/secrets/ANTHROPIC_API_KEY` only WHEN the settings are read THEN that key is set
+- GIVEN an empty file `/run/secrets/LANGFUSE_SECRET_KEY` WHEN the settings are read THEN `LANGFUSE_SECRET_KEY` is not set
 
 ### CFG-B2 The settings and their defaults
 
@@ -75,3 +77,4 @@ WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exact
 - CFG-AC6 (CFG-B6): `homespeaker config` exits 0 and prints `**********` for a set secret and `not set` for a missing one
 - CFG-AC7 (CFG-B7): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_LANGUAGE` when it holds anything but `en`
 - CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not
+- CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set

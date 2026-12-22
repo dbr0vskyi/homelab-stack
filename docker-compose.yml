@@ -249,20 +249,24 @@ services:
     network_mode: host
     profiles:
       - gateway
-    # Listed one by one: the container never gets the whole `.env`.
+    # Listed one by one: the container never gets the whole `.env`. Keys are
+    # `secrets`, which `docker inspect` and the container's environment do not show.
     environment:
       - TZ=${TIMEZONE:-Europe/Warsaw}
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - SPEAKER_HOST=${SPEAKER_HOST:-}
-      - SPEAKER_API_KEY=${SPEAKER_API_KEY:-}
       - SPEAKER_LANGUAGE=${SPEAKER_LANGUAGE:-}
       - SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_DATA_DIR=/data
-      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
-      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
       - LANGFUSE_HOST=${LANGFUSE_HOST:-}
+    secrets:
+      - ANTHROPIC_API_KEY
+      - SPEAKER_API_KEY
+      - LANGFUSE_PUBLIC_KEY
+      - LANGFUSE_SECRET_KEY
+    # Time to finish a question's answer and trace.
+    stop_grace_period: 45s
     volumes:
       # The speech models and the tram timetable.
       - gateway_data:/data
@@ -283,6 +287,19 @@ services:
       retries: 3
       # The first start downloads the models.
       start_period: 15m
+
+# Read from `.env` and given as files in /run/secrets, only to the services that
+# list them. Compose starts no such service while a name is missing from `.env`;
+# it may be empty. The setup script adds missing names.
+secrets:
+  ANTHROPIC_API_KEY:
+    environment: ANTHROPIC_API_KEY
+  SPEAKER_API_KEY:
+    environment: SPEAKER_API_KEY
+  LANGFUSE_PUBLIC_KEY:
+    environment: LANGFUSE_PUBLIC_KEY
+  LANGFUSE_SECRET_KEY:
+    environment: LANGFUSE_SECRET_KEY
 
 volumes:
   postgres_data:

@@ -19,6 +19,8 @@ dependencies = [
     "pipecat-ai[silero]>=1.19.0",
     "aioesphomeapi==46.34.0",
     "loguru>=0.7.3",
+    "numpy>=2.5.5",
+    "pipecat-resampler>=0.4.0",
 ]
 
 # The speech models' engines: `uv sync --extra speech`. The checks and CI do not

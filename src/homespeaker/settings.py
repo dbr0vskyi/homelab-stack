@@ -1,4 +1,4 @@
-"""Settings read from the environment and the `.env` file (settings.spec.md).
+"""Settings read from the environment, `.env` and secret files (settings.spec.md).
 
 pydantic-settings does the work: each field below is one setting, its type
 is checked when the settings are read, and `SecretStr` fields never show
@@ -13,7 +13,15 @@ from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SecretsSettingsSource,
+    SettingsConfigDict,
+)
+
+# Where Docker Compose puts a container's secrets, one file per secret.
+SECRETS_DIR = Path("/run/secrets")
 
 
 class LogLevel(StrEnum):
@@ -72,7 +80,8 @@ class Settings(BaseSettings):
     """Every setting of homespeaker, with its environment variable and default (CFG-B2)."""
 
     model_config = SettingsConfigDict(
-        # CFG-B1: environment first, then .env in the working directory, then defaults.
+        # CFG-B1: environment first, then .env in the working directory,
+        # then the secret files, then defaults.
         env_file=".env",
         env_file_encoding="utf-8",
         # CFG-B3: the shared .env also holds the Compose stack's variables.
@@ -82,6 +91,21 @@ class Settings(BaseSettings):
         # Settings do not change while the program runs.
         frozen=True,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Read the secret files too, where there are any: only in a container."""
+        sources = (init_settings, env_settings, dotenv_settings)
+        if not SECRETS_DIR.is_dir():  # pydantic-settings would warn about it
+            return sources
+        return (*sources, SecretsSettingsSource(settings_cls, secrets_dir=SECRETS_DIR))
 
     anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
     langfuse_public_key: SecretStr | None = Field(default=None, alias="LANGFUSE_PUBLIC_KEY")

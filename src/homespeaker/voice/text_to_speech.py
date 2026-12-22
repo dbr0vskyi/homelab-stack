@@ -23,7 +23,7 @@ from typing import Protocol
 from homespeaker.voice.audio import read_wav
 
 SENTENCE_SECONDS = 20.0
-_PIPER = (sys.executable, "-m", "piper_tts")
+PIPER = (sys.executable, "-m", "piper_tts")
 _SENTENCE_END = re.compile(r"(?<=[.!?]) ")
 _LEVEL = re.compile(r"(DEBUG|INFO|WARNING|ERROR|CRITICAL):")
 # The line that says a sentence's file is whole, as `INFO:<logger>:Wrote <file>`.
@@ -80,7 +80,7 @@ class PiperSynthesizer:
         self,
         model: Path,
         *,
-        command: Sequence[str] = _PIPER,
+        command: Sequence[str] = PIPER,
         sentence_seconds: float = SENTENCE_SECONDS,
     ) -> None:
         self._command = [*command, "--model", str(model)]

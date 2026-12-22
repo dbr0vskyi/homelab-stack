@@ -19,9 +19,11 @@ from homespeaker.voice.audio import BYTES_PER_SECOND, RATE
 END_PAUSE_SECONDS = 1.0
 NO_SPEECH_SECONDS = 5.0
 MAX_SPEECH_SECONDS = 15.0
-# The wall-clock guards: for the first speech, and for the whole recording.
-SPEECH_GUARD_SECONDS = 5.0
-TOTAL_GUARD_SECONDS = 20.0
+# The wall-clock guards, for a device that stops sending: for the first speech, and
+# for the whole recording. Longer than the limits above, which count the audio, as
+# the audio starts to arrive a little after the wait does.
+SPEECH_GUARD_SECONDS = 6.0
+TOTAL_GUARD_SECONDS = 22.0
 # How much audio from before the speech the recording keeps.
 LEAD_SECONDS = 1.0
 # The detector is asked about this much audio at a time: 32 ms.
