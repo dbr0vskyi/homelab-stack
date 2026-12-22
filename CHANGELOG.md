@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The Grafana thermal dashboard loads again: its file held the dashboard one level too deep
+- The thermal exporter no longer reports 0 for a reading it cannot get; CPU frequency and throttling come from the kernel, and the dashboard drops the core voltage and memory split panels
 
 ### Changed
 
