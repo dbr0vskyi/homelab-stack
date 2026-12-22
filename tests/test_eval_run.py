@@ -38,7 +38,10 @@ def test_case_runs_as_often_as_it_says() -> None:
         asked.append(question)
         return answered("noon")
 
-    run_cases([case("a", runs=3), case("b")], answer)
+    # Built without `runs`, unlike the helper's cases, to prove the default.
+    without_runs = Case(id="b", question="question b", expect=[Contains(contains="noon")])
+
+    run_cases([case("a", runs=3), without_runs], answer)
 
     assert asked == ["question a"] * 3 + ["question b"]
 
