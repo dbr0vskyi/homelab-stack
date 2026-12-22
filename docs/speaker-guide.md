@@ -2,7 +2,7 @@
 
 How to set up, flash, update, read and restore the home speaker, a Waveshare ESP32-S3-AUDIO-Board running the firmware in `firmware/`.
 
-You need [uv](https://docs.astral.sh/uv/) and a USB cable that carries data. Run every command from the root of the repository. `uv run --project firmware --locked` runs the ESPHome and esptool versions that the repository pins, not ones installed on your machine.
+You need [uv](https://docs.astral.sh/uv/), a USB cable that carries data, and Linux or a Mac with Apple silicon: ESPHome's pinned packages do not install on an Intel Mac. Run every command from the root of the repository. `uv run --project firmware --locked` runs the ESPHome and esptool versions that the repository pins, not ones installed on your machine.
 
 In the commands, `<port>` is the board's serial port. Plug the board in and look for it:
 
@@ -102,7 +102,7 @@ The speaker never opens a Wi-Fi network of its own.
 
 ## 5. Using the speaker
 
-Say **"Okay Nabu"**, then speak. Saying it again during an answer stops the answer and starts a new turn.
+Say **"Okay Nabu"**, then speak. Saying it again during an answer stops the answer and starts a new turn. If the gateway hangs, the speaker gives up after 30 seconds and is ready again.
 
 | Button | What it does |
 | --- | --- |

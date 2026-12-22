@@ -97,6 +97,7 @@ api:
               - script.execute: apply_mute
               - voice_assistant.start:
                   wake_word: "say"
+              - script.execute: turn_limit
 
 ota:
   - platform: esphome
@@ -358,7 +359,9 @@ voice_assistant:
         id: turn_recording
         value: "false"
     - script.execute: apply_mute
+    - script.execute: turn_limit
   on_tts_stream_start:
+    - script.stop: turn_limit
     - globals.set:
         id: stream_open
         value: "true"
@@ -384,6 +387,26 @@ script:
           value: "true"
       - voice_assistant.start:
           wake_word: "Okay Nabu"
+      - script.execute: turn_limit
+
+  # A gateway that hangs while connected would leave the speaker recording or
+  # thinking for ever. The gateway's own limits are 20 s for each. The end of the
+  # recording starts the time again, and the start of an answer stops it.
+  - id: turn_limit
+    mode: restart
+    then:
+      - delay: 30s
+      - if:
+          condition:
+            voice_assistant.is_running:
+          then:
+            - voice_assistant.stop: # stops the microphone and tells the gateway
+            # While the speaker waits for an answer, only the gateway's event ends
+            # the turn: give it in its place. See `interrupt` on `on_event`.
+            - lambda: |-
+                esphome::api::VoiceAssistantEventResponse msg;
+                msg.event_type = esphome::api::enums::VOICE_ASSISTANT_RUN_END;
+                id(assistant).on_event(msg);
 
   - id: apply_mute
     then:
@@ -411,12 +434,13 @@ script:
       - event.trigger:
           id: barge_in
           event_type: wake_word
+      - speaker.stop: loudspeaker # drops what it has not played yet
       # The gateway ends the old turn when it sees the event.
       - wait_until:
           condition:
             not:
               voice_assistant.is_running:
-          timeout: 1200ms
+          timeout: 1800ms
       - if:
           condition:
             voice_assistant.is_running:
@@ -428,14 +452,22 @@ script:
                 esphome::api::VoiceAssistantEventResponse msg;
                 msg.event_type = esphome::api::enums::VOICE_ASSISTANT_TTS_STREAM_END;
                 id(assistant).on_event(msg);
-      - wait_until:
+                msg.event_type = esphome::api::enums::VOICE_ASSISTANT_RUN_END;
+                id(assistant).on_event(msg);
+      # The turn is over once the loudspeaker holds nothing, and a gateway that
+      # missed the event still sends audio: drop it until then.
+      - while:
           condition:
-            not:
-              voice_assistant.is_running:
+            voice_assistant.is_running:
+          then:
+            - speaker.stop: loudspeaker
+            - delay: 10ms
       - switch.turn_on: amplifier
       - if:
           condition:
-            voice_assistant.connected:
+            and:
+              - voice_assistant.connected:
+              - switch.is_off: mic_muted # mute may have been pressed meanwhile
           then:
             - script.execute: start_wake_turn
 

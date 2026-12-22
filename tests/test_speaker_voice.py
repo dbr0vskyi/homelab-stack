@@ -60,6 +60,7 @@ class Device:
         self.gateway_ends_turn = gateway_ends_turn
         self.flags = {name: name in flags for name in FLAGS}
         self.mic_muted = False
+        self.limit = False  # the script `turn_limit` is counting
         self.log: list[Step] = []
 
     # The triggers
@@ -78,6 +79,12 @@ class Device:
     def script(self, name: str) -> None:
         (script,) = [s for s in self.config["script"] if s["id"] == name]
         self.run(script["then"])
+
+    def time_passes(self) -> None:
+        """So long that `turn_limit`, if it is counting, runs out."""
+        if self.limit:
+            self.limit = False
+            self.script("turn_limit")
 
     def boot(self) -> None:
         self.run(self.config["esphome"]["on_boot"]["then"])
@@ -108,6 +115,8 @@ class Device:
             case "globals.set":
                 self.flags[value["id"]] = value["value"] == "true"
                 self.log.append((value["id"], self.flags[value["id"]]))
+            case "script.execute" | "script.stop" if value == "turn_limit":
+                self.limit = kind == "script.execute"
             case "script.execute":
                 if value not in RING_SCRIPTS:
                     self.log.append((kind, value))
@@ -139,11 +148,27 @@ class Device:
             case "wait_until":
                 assert value["condition"] == {"not": {"voice_assistant.is_running": None}}
                 timeout = value.get("timeout")
+                assert timeout is not None, "a wait with no limit may never end"
                 self.log.append(("wait", timeout))
-                # A wait with no limit lasts until the turn is over.
-                if timeout is None or self.gateway_ends_turn:
+                if self.gateway_ends_turn:
                     self.turn = False
-            case "switch.turn_off" | "switch.turn_on" | "speaker.stop" | "event.trigger" | "lambda":
+            case "while":
+                assert value["condition"] == {"voice_assistant.is_running": None}
+                if self.turn:
+                    # ESPHome ends the turn once its stream is over and it holds no audio.
+                    assert "TTS_STREAM_END" in str(self.log[-1])
+                    self.run(value["then"])
+                    assert ("speaker.stop", "loudspeaker") in self.log[-2:]
+                    self.turn = False
+                self.log.append(("turn over", None))
+            case "delay" | "voice_assistant.stop":
+                self.log.append((kind, value))
+            case "lambda":
+                self.log.append((kind, value))
+                # An answer that streams ends as `while` says, a wait for one at once.
+                if "RUN_END" in value and not self.flags["stream_open"] and not self.interrupted:
+                    self.turn = False
+            case "switch.turn_off" | "switch.turn_on" | "speaker.stop" | "event.trigger":
                 self.log.append((kind, value))
             case _:
                 raise AssertionError(f"unknown action {kind}")
@@ -215,6 +240,10 @@ class Device:
         return float(found[1]) + float(found[2]) * self.step
 
     # What was done
+
+    @property
+    def interrupted(self) -> bool:
+        return "event.trigger" in [kind for kind, _ in self.log]
 
     def starts(self) -> list[object]:
         return [value for kind, value in self.log if kind == "start"]
@@ -303,6 +332,8 @@ def test_the_end_of_the_recording_is_the_gateways() -> None:
     device.run(config["voice_assistant"]["on_stt_vad_end"])
     assert not device.flags["turn_recording"]
     assert ("script.execute", "apply_mute") in device.log
+    # Only the limit for a gateway that hangs ends one in its place.
+    config["script"] = [s for s in config["script"] if s["id"] != "turn_limit"]
     assert "voice_assistant.stop" not in keys(config)
 
 
@@ -387,13 +418,40 @@ def test_a_lost_gateway_stops_the_loudspeaker_and_plays_nothing() -> None:
     assert look(device.looks[-1]) == LOOKS["no_gateway"]
 
 
+def turn_ends(device: Device) -> bool:
+    """Let the time pass, and tell whether the speaker ended the turn by itself."""
+    device.time_passes()
+    return not device.turn and "voice_assistant.stop" in [kind for kind, _ in device.log]
+
+
 # SPK-AC8
-def test_no_time_limit_ends_a_turn() -> None:
-    config = speaker()
-    assert not [key for key in config["voice_assistant"] if "timeout" in key]
-    config["script"] = [s for s in config["script"] if s["id"] != "interrupt"]
-    for limit in ("delay", "timeout", "voice_assistant.stop"):
-        assert limit not in keys(config)
+def test_a_silent_gateway_does_not_hold_the_speaker_for_ever() -> None:
+    recording = Device()
+    recording.wake_word()
+    assert turn_ends(recording)
+
+    thinking = Device()
+    thinking.wake_word()
+    thinking.limit = False
+    thinking.run(thinking.config["voice_assistant"]["on_stt_vad_end"])
+    assert turn_ends(thinking)
+
+    said = Device()
+    said.speak()
+    assert turn_ends(said)
+
+    (limit,) = [s for s in speaker()["script"] if s["id"] == "turn_limit"]
+    assert limit["mode"] == "restart"
+    assert limit["then"][0] == {"delay": "30s"}
+
+
+# SPK-AC8
+def test_an_answer_is_not_cut_by_the_time_limit() -> None:
+    device = Device()
+    device.wake_word()
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    assert not turn_ends(device)
 
 
 # SPK-AC25
@@ -443,7 +501,7 @@ def test_one_new_turn_starts_when_the_gateway_ends_the_old_one() -> None:
     assert ("switch.turn_off", "amplifier") in device.log  # the playback stops
     (script,) = [s for s in device.config["script"] if s["id"] == "interrupt"]
     assert script["mode"] == "single"
-    assert [value for kind, value in device.log if kind == "wait"] == ["1200ms", None]
+    assert [value for kind, value in device.log if kind == "wait"] == ["1800ms"]
     assert "lambda" not in [kind for kind, _ in device.log]
     assert device.starts() == ["Okay Nabu"]
 
@@ -453,10 +511,14 @@ def test_a_silent_gateway_is_not_waited_for() -> None:
     device = interrupted(gateway_ends_turn=False)
     kinds = [kind for kind, _ in device.log]
     first_wait = kinds.index("wait")
-    assert device.log[first_wait] == ("wait", "1200ms")
-    assert kinds[first_wait + 1 : first_wait + 3] == ["lambda", "wait"]
+    # The rest of the 2 seconds is for what follows.
+    assert device.log[first_wait] == ("wait", "1800ms")
+    assert kinds[first_wait + 1] == "lambda"
+    # Audio that still arrives is dropped, or the old turn would not end.
+    assert kinds[first_wait + 2 : first_wait + 4] == ["speaker.stop", "delay"]
     code = str(device.log[first_wait + 1][1])
     assert "VOICE_ASSISTANT_TTS_STREAM_END" in code
+    assert "VOICE_ASSISTANT_RUN_END" in code
     assert "on_event" in code
     assert device.starts() == ["Okay Nabu"]
 
@@ -468,14 +530,21 @@ def test_an_interruption_without_a_gateway_starts_nothing() -> None:
     assert device.starts() == []
 
 
+# SPK-AC23
+def test_mute_pressed_during_an_interruption_starts_no_turn() -> None:
+    device = Device(turn=True, muted=True, flags=("stream_open", "speech_playing"))
+    device.script("interrupt")
+    assert device.starts() == []
+
+
 # SPK-AC29
 @pytest.mark.parametrize("gateway_ends_turn", [True, False])
 def test_the_amplifier_stays_off_until_the_old_turn_is_over(gateway_ends_turn: bool) -> None:
     log = interrupted(gateway_ends_turn=gateway_ends_turn).log
     amplifier_on = log.index(("switch.turn_on", "amplifier"))
     # Off before the first wait, or the old turn's speech is heard while waiting.
-    assert log.index(("switch.turn_off", "amplifier")) < log.index(("wait", "1200ms"))
-    assert amplifier_on > log.index(("wait", None))
+    assert log.index(("switch.turn_off", "amplifier")) < log.index(("wait", "1800ms"))
+    assert amplifier_on > log.index(("turn over", None))
     assert amplifier_on < log.index(("script.execute", "start_wake_turn"))
 
 

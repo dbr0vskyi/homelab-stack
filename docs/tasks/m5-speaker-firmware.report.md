@@ -50,3 +50,13 @@ What the test runs of the phases showed. Both commands of the plan are run once,
 - Rows 1.7 and 1.12: SPS-AC10 and SPS-AC7 have no test of their own. The test of the four secrets and the test of the Wi-Fi settings carry them.
 - Row 2.13: the test of the echo canceller's pin carries no criterion id, and the test of its reference input carries SPK-AC9. The test of the amplifier proves SPK-AC29.
 - Row 3.9: the test of the buttons' wiring carries no criterion id. The test of the mute button carries SPK-AC22.
+
+## By hand after the second review
+
+The operator changed the firmware, its tests, the spec and the guide. The plan's rows 2.8, 2.12 and 2.18 describe the earlier state.
+
+- Review 2, finding 1: once the gateway has had its time, `interrupt` empties the loudspeaker until the old turn is over, so a gateway that keeps sending cannot hold up the new turn. It also gives `RUN_END`, which ends a turn that still waits for an answer.
+- Review 2, finding 2: the gateway gets 1800 ms instead of 1200 ms to end the old turn.
+- Review 2, finding 3: mute pressed during an interruption starts no new turn.
+- SPK-B8 is new in substance: the speaker gives up on a silent gateway after 30 seconds of recording or of waiting. Before, a hung gateway would have received the microphones' sound without end.
+- Review 1, findings 4 and 6: SPK-B20 names the time after an interruption, and the guide says that an Intel Mac cannot build the firmware.
