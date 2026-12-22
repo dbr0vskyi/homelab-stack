@@ -7,6 +7,8 @@ tests load it from its file.
 from __future__ import annotations
 
 import importlib.util
+import struct
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol, cast
 
@@ -26,16 +28,28 @@ class Exporter(Protocol):
     def collect_and_update_metrics(self) -> None: ...
 
 
+def firmware_that_answers(bitmask: int, status: int = 0x80000000) -> Callable[..., int]:
+    """A stand-in for `fcntl.ioctl` that fills in the message as the Pi does."""
+
+    def ioctl(_device: object, _request: int, message: bytearray) -> int:
+        size, _, tag, value_size, _, value, _, _ = struct.unpack("=8I", message)
+        assert (size, tag, value_size, value) == (32, 0x00030046, 4, 0)
+        message[:] = struct.pack("=8I", 32, status, tag, 4, 0x80000004, bitmask, 0, 0)
+        return 0
+
+    return ioctl
+
+
 @pytest.fixture
 def exporter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Exporter:
-    """An exporter with no vcgencmd, whose kernel files are in `tmp_path`."""
+    """An exporter with no vcgencmd, whose kernel file and firmware device are in `tmp_path`."""
     spec = importlib.util.spec_from_file_location("thermal_exporter", SCRIPT)
     assert spec is not None
     assert spec.loader is not None
     module: Any = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "CPU_FREQ_FILE", str(tmp_path / "freq"))
-    monkeypatch.setattr(module, "THROTTLED_GLOB", str(tmp_path / "throttled*"))
+    monkeypatch.setattr(module, "MAILBOX_DEVICE", str(tmp_path / "vcio"))
     platform = {"model": "test", "vcgencmd_available": False, "thermal_zones": []}
     monkeypatch.setattr(
         module.RaspberryPiThermalExporter, "detect_platform", lambda _self: platform
@@ -58,9 +72,13 @@ def test_a_missing_reading_is_not_exported(exporter: Exporter) -> None:
 
 
 # SYS-AC7
-def test_frequency_and_throttling_come_from_the_kernel(exporter: Exporter, tmp_path: Path) -> None:
+def test_frequency_and_throttling_need_no_vcgencmd(
+    exporter: Exporter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     (tmp_path / "freq").write_text("2400000\n")
-    (tmp_path / "throttled").write_text("c\n")  # bits 2 and 3: throttled, temperature limit
+    (tmp_path / "vcio").touch()
+    # Bits 2 and 3: throttled now, temperature limit now.
+    monkeypatch.setattr("fcntl.ioctl", firmware_that_answers(0b1100))
 
     exporter.collect_and_update_metrics()
 
@@ -86,3 +104,17 @@ def test_a_lost_reading_disappears(exporter: Exporter, tmp_path: Path) -> None:
     exporter.collect_and_update_metrics()
 
     assert exporter.registry.get_sample_value("rpi_arm_frequency_hz") is None
+
+
+# SYS-AC7
+def test_a_refused_question_is_not_a_reading(
+    exporter: Exporter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "vcio").touch()
+    monkeypatch.setattr("fcntl.ioctl", firmware_that_answers(0, status=0x80000001))
+
+    exporter.collect_and_update_metrics()
+
+    value = exporter.registry.get_sample_value
+    assert value("rpi_throttling_status") is None
+    assert value("rpi_throttling_active", {"reason": "throttling"}) is None
