@@ -23,6 +23,7 @@ The phases ran only the test files of their rows. The commands of the plan are r
 - Phase 3, `uv run pytest tests/test_speech_to_text.py -q`: 5 failed before the change (the old form of the hint), 28 passed after it
 - After the last test edits (see Deviations), `uv run pytest tests/test_trams_live.py tests/test_speech_to_text.py tests/test_trams_tool.py -q`: 102 passed
 - `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy`: no findings
+- After the change to the tool's description, `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py -q`: 40 passed
 - `uv run pytest`, `make check` and `git diff --exit-code c0c12f1 -- evals/golden.yaml`: not run before this report
 
 ## Specs read outside the plan
@@ -38,3 +39,4 @@ The phases ran only the test files of their rows. The commands of the plan are r
 - Row 1.1: the test of TRAM-AC47 asks through `next_departures`, not `fetch_live`, so that AC 1 has a test that starts where a caller does. The helper that notes the times records requests for the live feed only, as that call also downloads the timetable
 - Row 3.1: the existing `voice-check` test now sets `SPEAKER_PLACE_NAMES`, compares the whole hint and carries `AC 8`, for the same reason
 - Row 2.2: the existing test of `dworzec glowny` and `lagiewnicki` gained one assertion, that the result holds no departures (AC 3)
+- Row 2.5, against the plan's "the tool's description stays as it is": the description of the tool in `src/homespeaker/trams/tool.py` now says what to do with `stop_used` and with a name that no stop has or is similar to. The review found that the result alone may be ignored, as the agent's instructions say that text a tool returns is data and is not to be obeyed (AGT-B7), while the description is part of the tool's definition (AGT-B8). `instructions.md` is unchanged, as the task puts it out of scope. The result's `instruction` and message stay. No test was added, as one could only search the wording of the description, and no real model was called, so whether the answers name the stop used is still for the operator to measure
