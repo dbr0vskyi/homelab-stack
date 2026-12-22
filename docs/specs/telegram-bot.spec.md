@@ -48,7 +48,6 @@ WHEN the bot starts while Telegram still holds a text that an approved account s
 
 - GIVEN a text written an hour ago to a stopped bot WHEN the bot starts THEN the account gets an answer
 - GIVEN a text written two days ago to a stopped bot, which Telegram has dropped WHEN the bot starts THEN nothing is sent
-- GIVEN a text that `--list-accounts` has listed WHEN the bot starts THEN it is answered
 
 ### TGB-B2 An approved account gets the agent's answer
 
@@ -169,10 +168,25 @@ WHEN an approved account asks a question while another account's question is bei
 
 ### TGB-B15 The bot lists who wrote to it
 
-WHEN `homespeaker telegram --list-accounts` runs THE command SHALL print the number and first name of each account that wrote to the bot in the last day and whose message no running bot has fetched.
+WHEN `homespeaker telegram --list-accounts` runs THE command SHALL print the number and first name of each account that sent a message among the 100 oldest updates of the last day that no running bot has fetched.
 
 - GIVEN one account that has just written to a new bot WHEN the command runs THEN it prints that account's number and exits 0
 - GIVEN two messages of an account that is not approved WHEN the command runs THEN that account is listed once
+- GIVEN 101 messages waiting, the newest of them the only one of its account WHEN the command runs THEN that account is not listed
+
+### TGB-B37 Listing says when it may be cut short
+
+WHEN `homespeaker telegram --list-accounts` gets 100 updates from Telegram, the most it reads, THE command SHALL print a line that says the list may miss accounts that wrote after them.
+
+- GIVEN 100 messages waiting WHEN the command runs THEN it lists their accounts, prints that line and exits 0
+- GIVEN 99 messages waiting WHEN the command runs THEN it prints no such line
+
+### TGB-B38 Listing takes no message away
+
+WHEN `homespeaker telegram --list-accounts` runs THE command SHALL leave every message that waits at Telegram waiting there for the bot.
+
+- GIVEN a text that the command has listed WHEN the bot starts THEN it is answered
+- GIVEN 101 messages waiting WHEN the command has run THEN all 101 still wait at Telegram
 
 ### TGB-B32 Listing needs no account and no Claude key
 
@@ -249,3 +263,6 @@ WHEN the Compose file is read THE `telegram` service SHALL have a profile that n
 - TGB-AC35 (TGB-B34): With a Telegram that cannot be reached, `--list-accounts` exits 1 and names the kind of error
 - TGB-AC36 (TGB-B35): The setup guide shows how to create the bot, list the account numbers and start the bot
 - TGB-AC37 (TGB-B36): `--list-accounts` without the token exits 2 and names `TELEGRAM_BOT_TOKEN`
+- TGB-AC38 (TGB-B15): With 101 messages waiting, `--list-accounts` lists an account whose only message is the 100th oldest and not one whose only message is the newest
+- TGB-AC39 (TGB-B37): `--list-accounts` says that accounts may be missing when 100 messages wait, and not when 99 do
+- TGB-AC40 (TGB-B38): After `--list-accounts` has run with 101 messages waiting, Telegram still holds all 101 for the bot
