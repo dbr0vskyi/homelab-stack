@@ -110,14 +110,15 @@ WHEN a turn ends with an answer THE agent SHALL give the calling program the ans
 
 ### AGT-B15 Each turn is one trace
 
-WHEN a turn ends with an answer while `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are both set THE agent SHALL send one trace that holds the question and the answer to the Langfuse at `LANGFUSE_HOST`.
+WHEN the calling program has the agent trace an ended turn while `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are both set THE agent SHALL send to the Langfuse at `LANGFUSE_HOST` one trace that holds the question and, for a turn that ended with an answer, the answer.
 
 - GIVEN both keys set WHEN `homespeaker ask "What day is it?"` runs THEN one trace holding that question and the answer is sent to `LANGFUSE_HOST`
-- GIVEN both keys set WHEN two turns run one after another THEN two traces are sent
+- GIVEN both keys set and a turn that ended in a failed model call WHEN it is traced THEN one trace holding the question and no answer is sent
+- GIVEN both keys set WHEN two turns are traced one after another THEN two traces are sent
 
 ### AGT-B16 A trace shows each model call
 
-WHEN the agent traces a turn THE agent SHALL put in the trace one entry for each model call of the turn, with the model's name and the tokens of that call.
+WHEN the agent traces a turn THE agent SHALL put in the trace one entry for each model call that got a reply, with the model's name and the tokens of that call.
 
 - GIVEN a turn that called the model twice WHEN its trace is read THEN it holds two model call entries, each with the model's name and its tokens
 
@@ -129,16 +130,17 @@ WHEN the agent traces a turn THE agent SHALL put in the trace one entry for each
 
 ### AGT-B18 Without both Langfuse keys nothing is traced
 
-WHEN a turn runs while `LANGFUSE_PUBLIC_KEY` or `LANGFUSE_SECRET_KEY` is not set THE agent SHALL send nothing to Langfuse.
+WHEN the calling program has the agent trace a turn while `LANGFUSE_PUBLIC_KEY` or `LANGFUSE_SECRET_KEY` is not set THE agent SHALL send nothing to Langfuse.
 
 - GIVEN neither key set WHEN `homespeaker ask "What day is it?"` runs THEN the answer is printed and nothing is sent to `LANGFUSE_HOST`
-- GIVEN only `LANGFUSE_PUBLIC_KEY` set WHEN a turn runs THEN it ends with an answer and nothing is sent
+- GIVEN only `LANGFUSE_PUBLIC_KEY` set WHEN a turn runs and is traced THEN it ends with an answer and nothing is sent
 
 ### AGT-B19 An undelivered trace does not fail the turn
 
-WHEN the trace of a turn cannot be delivered to Langfuse THE agent SHALL give the calling program the turn's answer.
+WHEN the trace of a turn cannot be delivered to Langfuse THE agent SHALL raise no error to the calling program.
 
 - GIVEN both keys set and nothing answering at `LANGFUSE_HOST` WHEN `homespeaker ask "What day is it?"` runs THEN it prints the answer and exits 0
+- GIVEN the same Langfuse and a model call that fails WHEN `homespeaker ask "What day is it?"` runs THEN it prints the line that names the cause and exits 1
 
 ### AGT-B20 The agent can tell the date and time
 
@@ -146,6 +148,53 @@ WHEN the agent makes a model call THE agent SHALL offer the model a tool that re
 
 - GIVEN `SPEAKER_TIMEZONE=Europe/Warsaw` at 23:30 UTC on 1 June WHEN the tool runs THEN it returns 01:30 on 2 June
 - GIVEN `SPEAKER_TIMEZONE=UTC` at the same moment WHEN the tool runs THEN it returns 23:30 on 1 June
+
+### AGT-B21 A try of a model call has a time limit
+
+WHEN the Claude API sends nothing for 15 seconds during a try of a model call THE agent SHALL end that try as failed.
+
+- GIVEN a Claude API that accepts the connection and then sends nothing WHEN 15 seconds have passed THEN the try has failed
+- GIVEN a Claude API that sends its whole reply after 14 seconds WHEN the reply arrives THEN the turn goes on with it
+
+### AGT-B22 A model call is tried at most twice
+
+WHEN a try of a model call fails THE agent SHALL try that call at most once more.
+
+- GIVEN a Claude API that sends nothing WHEN `homespeaker ask "What day is it?"` runs THEN two tries of 15 seconds each are made and it exits 1 (AGT-B3)
+- GIVEN a Claude API that sends nothing to the first try and answers the second WHEN a turn runs THEN it ends with an answer
+
+### AGT-B23 Tracing a turn is a step of the calling program
+
+WHEN a turn ends THE agent SHALL give it to the calling program without sending anything to Langfuse, so that the calling program has the agent trace the turn when it chooses.
+
+- GIVEN both Langfuse keys set WHEN a turn has ended and the calling program has not had it traced THEN nothing has been sent to `LANGFUSE_HOST`
+
+### AGT-B24 The ask command prints before it traces
+
+WHEN `homespeaker ask` has written and flushed the answer of a turn, or the line that names the cause of a failed model call, THE command SHALL have the agent trace that turn.
+
+- GIVEN both keys set and a Langfuse that takes 3 seconds to accept a trace WHEN `homespeaker ask "What day is it?"` gets an answer THEN the answer can be read before those 3 seconds begin
+- GIVEN both keys set and a model call that fails WHEN `homespeaker ask "What day is it?"` runs THEN the line that names the cause can be read before anything is sent
+
+### AGT-B25 Waiting for Langfuse has a limit
+
+WHEN the agent sends a trace THE agent SHALL keep the calling program waiting for at most 5 seconds.
+
+- GIVEN a Langfuse that accepts the connection and then sends nothing WHEN `homespeaker ask "What day is it?"` has printed the answer THEN it exits 0 at most 5 seconds after sending began
+
+### AGT-B26 A failed turn returns what happened before the failure
+
+WHEN a model call of a turn fails THE agent SHALL give the calling program the cause of the failure, the model calls that got a reply and the tool calls of that turn.
+
+- GIVEN a turn that ran one tool WHEN its second model call fails THEN the program receives the cause, the first model call and that tool call
+- GIVEN a turn WHEN its first model call fails THEN the program receives the cause, no model call that got a reply and no tool call
+
+### AGT-B27 A trace shows the failed model call
+
+WHEN the agent traces a turn that ended in a failed model call THE agent SHALL put in the trace one entry for that call, marked as an error, with the model's name and the cause (CFG-B5).
+
+- GIVEN a turn whose first model call failed WHEN its trace is read THEN its only entry is that call, marked as an error with the cause
+- GIVEN a turn that ran one tool before a model call failed WHEN its trace is read THEN it holds the first model call, the tool call and the failed call, and only the failed call is marked as an error
 
 ## Acceptance criteria
 
@@ -164,8 +213,14 @@ WHEN the agent makes a model call THE agent SHALL offer the model a tool that re
 - AGT-AC13 (AGT-B13): With a model that asks for a tool in every reply, five rounds of tools run and the answer says the agent could not finish
 - AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name and arguments of each tool call, the tokens used and the time taken
 - AGT-AC15 (AGT-B15): With both Langfuse keys set, one turn sends one trace that holds the question and the answer
-- AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call, with the model's name and its tokens
+- AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call that got a reply, with the model's name and its tokens
 - AGT-AC17 (AGT-B17): The trace of a turn holds one entry for each tool call
 - AGT-AC18 (AGT-B18): With one Langfuse key or none, a turn ends with an answer and nothing is sent to Langfuse
 - AGT-AC19 (AGT-B19): With a Langfuse that cannot be reached, `homespeaker ask` prints the answer and exits 0
 - AGT-AC20 (AGT-B9, AGT-B20): A turn offers a date and time tool that returns the current time of the `SPEAKER_TIMEZONE` zone
+- AGT-AC21 (AGT-B3, AGT-B21, AGT-B22): With a Claude API that sends nothing, `homespeaker ask` makes two tries with a limit of 15 seconds each, then prints one line that names the cause and exits 1
+- AGT-AC22 (AGT-B23): With both Langfuse keys set, nothing has been sent to Langfuse when a turn returns to the calling program
+- AGT-AC23 (AGT-B24): When sending to Langfuse starts, `homespeaker ask` has already written and flushed the answer, or the line that names the cause of a failed model call
+- AGT-AC24 (AGT-B25): With a Langfuse that never answers, `homespeaker ask` waits for at most 5 seconds after printing the answer and exits 0
+- AGT-AC25 (AGT-B26): What a turn that ended in a failed model call gives its caller holds the cause, the model calls that got a reply and the tool calls
+- AGT-AC26 (AGT-B15, AGT-B27): With both Langfuse keys set, a turn whose first or later model call fails is one trace that holds the question, the calls made before the failure and one entry marked as an error with the model's name and the cause, and no key
