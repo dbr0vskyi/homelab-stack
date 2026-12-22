@@ -67,7 +67,7 @@ def test_a_new_month_removes_the_oldest_file() -> None:
     assert [file.stem for file in files()] == ["2026-10", "2026-11", "2026-12"]
 
 
-# TGB-AC13
+# TGB-AC13, AC 9
 @pytest.mark.usefixtures("clean_env")
 def test_old_months_are_removed_also_when_months_lie_between() -> None:
     for month in (1, 5, 12):
@@ -75,7 +75,7 @@ def test_old_months_are_removed_also_when_months_lie_between() -> None:
     assert [file.stem for file in files()] == ["2026-12"]
 
 
-# JRN-AC6
+# JRN-AC6, AC 9
 @pytest.mark.usefixtures("clean_env")
 def test_a_month_over_its_size_takes_no_entry(caplog: pytest.LogCaptureFixture) -> None:
     folder = Settings().data_dir / FOLDER
@@ -100,7 +100,7 @@ def _write_many(number: int) -> None:
         journal().record(f"process {number}", [CALL])
 
 
-# JRN-AC5
+# JRN-AC5, AC 9
 @pytest.mark.usefixtures("clean_env")
 def test_two_processes_can_write_at_once() -> None:
     with ProcessPoolExecutor(2) as pool:
@@ -110,7 +110,7 @@ def test_two_processes_can_write_at_once() -> None:
     assert len(journal().read(TODAY, TODAY)) == 400
 
 
-# TGB-AC12
+# TGB-AC12, AC 9
 def test_a_journal_that_cannot_be_written_warns_once(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -137,7 +137,7 @@ class Broken(FakeTranscriber):
         raise RuntimeError(QUESTION)
 
 
-# TGB-AC11, TGB-AC15, JRN-AC1
+# TGB-AC11, TGB-AC15, JRN-AC1, AC 9
 @pytest.mark.parametrize("failing", [None, "agent", "speech-to-text"])
 def test_a_spoken_turn_adds_one_entry_without_its_words(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, failing: str | None
@@ -230,7 +230,7 @@ def test_ask_adds_no_entry(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert not (Settings().data_dir / FOLDER).exists()
 
 
-# GATE-AC22
+# GATE-AC22, AC 6
 def test_the_gateway_tells_whether_the_speaker_is_connected(fakes: Fakes) -> None:
     async def status() -> str:
         return await control.request({"command": "status"})
