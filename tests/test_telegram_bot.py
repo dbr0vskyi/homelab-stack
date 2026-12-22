@@ -8,22 +8,32 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import signal
+import threading
+import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from telegram.error import NetworkError
 from telegram.ext import ApplicationBuilder
 from telegram.request import BaseRequest, RequestData
 
 from homespeaker import agent, cli, outbox
-from homespeaker.journal import FOLDER
+from homespeaker.journal import FOLDER, Journal
+from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot
-from homespeaker.telegram.brain import APOLOGY, Brain, Incoming, Reply
+from homespeaker.telegram.brain import APOLOGY, Brain, Failure, Incoming, Reply
+from homespeaker.voice import stages
 from tests.test_agent import API_KEY, FakeClaude, words
-from tests.test_tracing import refused
+from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes, refused, send_to
 
 TOKEN = "123456:fake-token-for-tests"  # gitleaks:allow (fake value for tests)
 OWNER, STRANGER = 1001, 2002
@@ -56,6 +66,9 @@ class FakeTelegram(BaseRequest):
         self.updates = list(updates)
         self.token_works = token_works
         self.send_failures = 0
+        self.network_failures = 0  # the first requests that do not reach Telegram
+        self.typing_works = True
+        self.on_send: Callable[[int], None] = lambda chat: None
         self.idle = 0  # requests for updates when there was none left
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
@@ -85,6 +98,9 @@ class FakeTelegram(BaseRequest):
     ) -> tuple[int, bytes]:
         name = url.rsplit("/", 1)[1]
         data = {} if request_data is None else request_data.json_parameters
+        if self.network_failures:
+            self.network_failures -= 1
+            raise NetworkError("Telegram cannot be reached")
         self.calls.append((name, dict(data)))
         if not self.token_works:
             return 401, b'{"ok": false, "error_code": 401, "description": "Unauthorized"}'
@@ -105,6 +121,9 @@ class FakeTelegram(BaseRequest):
                 self.calls.pop()
                 return 500, b'{"ok": false, "error_code": 500, "description": "no"}'
             result = {"message_id": 9, "date": 0, "chat": {"id": 1, "type": "private"}, "text": "x"}
+            self.on_send(int(data["chat_id"]))
+        elif name == "sendChatAction" and not self.typing_works:
+            return 500, b'{"ok": false, "error_code": 500, "description": "no"}'
         return 200, json.dumps({"ok": True, "result": result}).encode()
 
 
@@ -130,15 +149,18 @@ def run(
 
 # TGB-AC1
 @pytest.mark.parametrize(
-    "missing", ["TELEGRAM_BOT_TOKEN", "TELEGRAM_ACCOUNTS", "ANTHROPIC_API_KEY"]
+    "missing",
+    [[name] for name in SETTINGS] + [SETTINGS],
+    ids=[*SETTINGS, "all three"],
 )
 def test_a_missing_setting_is_named(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: str
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: list[str]
 ) -> None:
-    monkeypatch.delenv(missing)
+    for name in missing:
+        monkeypatch.delenv(name)
     telegram = FakeTelegram()
     assert run(monkeypatch, telegram, FakeClaude()) == cli.EXIT_BAD_SETTINGS
-    assert capsys.readouterr().err == f"Missing setting: {missing}\n"
+    assert capsys.readouterr().err == "".join(f"Missing setting: {name}\n" for name in missing)
     assert telegram.calls == []
 
 
@@ -180,6 +202,7 @@ def test_an_approved_account_gets_the_whole_answer(monkeypatch: pytest.MonkeyPat
     assert telegram.sent[0] == (OWNER, "It is noon.")
     assert {chat for chat, _ in telegram.sent[1:]} == {OWNER}
     assert "".join(part for _, part in telegram.sent[1:]) == long
+    assert all(len(part) <= 4096 and part.strip() for _, part in telegram.sent[1:])
     asked = next(data for name, data in telegram.calls if name == "getUpdates" and data)
     assert json.loads(asked["allowed_updates"]) == ["message"]
 
@@ -195,17 +218,34 @@ def test_strangers_and_groups_get_nothing(monkeypatch: pytest.MonkeyPatch) -> No
     )
     assert run(monkeypatch, telegram, claude) == 0
     assert claude.requests == []
+    # No answer and no typing sign either.
     assert {name for name, _ in telegram.calls} <= {"getMe", "getUpdates", "deleteWebhook"}
+    assert not (Settings().data_dir / FOLDER).exists()
 
 
 # TGB-AC6
 def test_a_command_and_a_photo_get_their_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
     claude = FakeClaude()
     photo = [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]
-    telegram = FakeTelegram(update(1, **START), update(2, photo=photo, caption="What is this?"))
+    sticker = {
+        "file_id": "c",
+        "file_unique_id": "d",
+        "width": 1,
+        "height": 1,
+        "is_animated": False,
+        "is_video": False,
+        "type": "regular",
+    }
+    telegram = FakeTelegram(
+        update(1, **START),
+        update(2, photo=photo, caption="What is this?"),
+        update(3, sticker=sticker),
+    )
     assert run(monkeypatch, telegram, claude) == 0
-    assert telegram.sent == [(OWNER, bot.GREETING), (OWNER, bot.TEXT_ONLY)]
+    assert telegram.sent == [(OWNER, bot.GREETING), (OWNER, bot.TEXT_ONLY), (OWNER, bot.TEXT_ONLY)]
     assert claude.requests == []
+    assert "sendChatAction" not in [name for name, _ in telegram.calls]
+    assert not (Settings().data_dir / FOLDER).exists()
 
 
 # TGB-AC5, TGB-AC11, JRN-AC1
@@ -254,14 +294,19 @@ def test_each_question_of_the_bot_adds_one_entry(
     assert len(answered["usage"]) == 1
 
 
+# TGB-AC19
+@pytest.mark.parametrize("arguments", [(), ("--list-accounts",)], ids=["run", "list"])
 def test_a_rejected_token_ends_the_program_without_showing_it(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    arguments: tuple[str, ...],
 ) -> None:
     telegram = FakeTelegram(token_works=False)
-    assert run(monkeypatch, telegram, FakeClaude()) == 1
+    assert run(monkeypatch, telegram, FakeClaude(), *arguments) == 1
     shown = "".join(capsys.readouterr())
     assert bot.REJECTED in shown
-    assert TOKEN not in shown
+    assert TOKEN not in shown + caplog.text
 
 
 # TGB-AC14
@@ -302,21 +347,305 @@ def test_a_message_that_was_not_sent_is_sent_later(monkeypatch: pytest.MonkeyPat
     assert telegram.sent == [(OWNER, "Hello.")]
 
 
+def answering(monkeypatch: pytest.MonkeyPatch, brain: Brain) -> None:
+    """Make `brain` answer the bot's questions in place of the agent."""
+    monkeypatch.setattr(bot, "voice_agent", lambda settings: brain)
+
+
 # TGB-AC18
 def test_a_long_answer_holds_up_only_its_own_chat(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[Incoming] = []
+    other_answered = asyncio.Event()
 
-    def slow_for_the_first(_: Settings) -> Brain:
-        async def answer(message: Incoming) -> Reply:
-            seen.append(message)
-            await asyncio.sleep(0.1 if message.text == "one" else 0)
-            return Reply(message.text)
+    async def brain(message: Incoming) -> Reply:
+        if message.text == "one":
+            # Ends only once the other chat has its answer.
+            await asyncio.wait_for(other_answered.wait(), 5)
+        return Reply(message.text)
 
-        return answer
+    def on_send(chat: int) -> None:
+        if chat == 1002:
+            other_answered.set()
 
-    monkeypatch.setattr(bot, "voice_agent", slow_for_the_first)
+    answering(monkeypatch, brain)
     telegram = FakeTelegram(update(1, text="one"), update(2, text="two"), update(3, 1002, text="x"))
+    telegram.on_send = on_send
     assert run(monkeypatch, telegram, FakeClaude()) == 0
     assert telegram.sent == [(1002, "x"), (OWNER, "one"), (OWNER, "two")]
-    conversations = {message.text: message.conversation for message in seen}
-    assert conversations["one"] == conversations["two"] != conversations["x"]
+
+
+# TGB-AC23
+def test_the_agent_is_given_the_text_and_its_conversation(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Incoming] = []
+
+    async def brain(message: Incoming) -> Reply:
+        seen.append(message)
+        return Reply("Yes.")
+
+    answering(monkeypatch, brain)
+    telegram = FakeTelegram(
+        update(1, text="one"), update(2, text="two"), update(3, 1002, text="three")
+    )
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert sorted((m.text, m.source, m.conversation) for m in seen) == [
+        ("one", "telegram", "telegram-1001"),
+        ("three", "telegram", "telegram-1002"),
+        ("two", "telegram", "telegram-1001"),
+    ]
+
+
+# TGB-AC24
+def test_only_the_words_of_a_reply_reach_the_chat(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def brain(_: Incoming) -> Reply:
+        call = ModelCall("claude-test-model", 10, 5, 1, 2)
+        return Reply("Only this.", Failure("agent", "SomeKind"), (call,))
+
+    answering(monkeypatch, brain)
+    telegram = FakeTelegram(update(1, text="Hello?"))
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert telegram.sent == [(OWNER, "Only this.")]
+
+
+# TGB-AC25
+def test_the_model_is_given_no_earlier_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    claude = FakeClaude(words("The stop is near."), words("In five minutes."))
+    telegram = FakeTelegram(
+        update(1, text="When is the tram at Quagga?"), update(2, text="And the next one?")
+    )
+    assert run(monkeypatch, telegram, claude) == 0
+    assert claude.requests[1]["messages"] == [{"role": "user", "content": "And the next one?"}]
+
+
+# TGB-AC5
+def test_any_failure_is_apologised_for(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(settings: Settings) -> object:
+        raise RuntimeError("Quagga")
+
+    # `stages` imports the function by name, so it is replaced there.
+    monkeypatch.setattr(stages, "default_tools", broken)
+    claude = FakeClaude()
+    telegram = FakeTelegram(update(1, text="Hello?"))
+    assert run(monkeypatch, telegram, claude) == 0
+    assert claude.requests == []  # it failed before the model was asked
+    assert telegram.sent == [(OWNER, APOLOGY)]
+    assert "Quagga" not in "".join(capsys.readouterr())
+
+
+# TGB-AC26
+@pytest.mark.parametrize("sign_works", [True, False], ids=["sign shown", "sign refused"])
+def test_the_typing_sign_is_shown_while_an_answer_is_made(
+    monkeypatch: pytest.MonkeyPatch, sign_works: bool
+) -> None:
+    async def brain(_: Incoming) -> Reply:
+        await asyncio.sleep(0.2)
+        return Reply("Done.")
+
+    monkeypatch.setattr(bot, "_TYPING_SECONDS", 0.01)
+    answering(monkeypatch, brain)
+    photo = [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]
+    telegram = FakeTelegram(
+        update(1, text="Hello?"), update(2, 1002, **START), update(3, 1002, photo=photo)
+    )
+    telegram.typing_works = sign_works
+
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+
+    assert (OWNER, "Done.") in telegram.sent
+    signs = [int(data["chat_id"]) for name, data in telegram.calls if name == "sendChatAction"]
+    assert set(signs) == {OWNER}
+    assert len(signs) >= 3
+    names = [(name, data.get("text")) for name, data in telegram.calls]
+    answered = names.index(("sendMessage", "Done."))
+    assert "sendChatAction" not in [name for name, _ in names[answered:]]
+
+
+# TGB-AC27
+def test_each_question_is_traced_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    exporter = InMemorySpanExporter()
+    send_to(monkeypatch, exporter)
+    claude = FakeClaude(words("Noon."), refused("no"))
+    telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"), update(3, **START))
+
+    assert run(monkeypatch, telegram, claude) == 0
+
+    roots = [attributes(span) for span in exporter.get_finished_spans() if span.parent is None]
+    assert sorted(
+        (root["langfuse.trace.input"], root.get("langfuse.trace.output")) for root in roots
+    ) == [("One?", "Noon."), ("Two?", None)]
+
+
+class HeldExporter(SpanExporter):
+    """A Langfuse that takes a trace only once it is released, or after 5 seconds."""
+
+    def __init__(self) -> None:
+        self.release = threading.Event()
+        self.released: list[bool] = []
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        self.released.append(self.release.wait(5))
+        return SpanExportResult.SUCCESS
+
+
+# TGB-AC28
+def test_the_answer_does_not_wait_for_langfuse(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    exporter = HeldExporter()
+    send_to(monkeypatch, exporter)
+    telegram = FakeTelegram(update(1, text="Hello?"))
+    telegram.on_send = lambda chat: exporter.release.set()
+
+    assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0
+
+    assert telegram.sent == [(OWNER, "Hi.")]
+    # Released by the answer, not by the end of the 5 seconds.
+    assert exporter.released == [True]
+
+
+# TGB-AC21
+def test_a_text_that_waited_for_the_bot_is_answered(monkeypatch: pytest.MonkeyPatch) -> None:
+    waiting = {
+        "update_id": 1,
+        "message": {
+            "message_id": 1,
+            "date": int(time.time()) - 3600,
+            "chat": {"id": OWNER, "type": "private"},
+            "from": {"id": OWNER, "is_bot": False, "first_name": NAME},
+            "text": "Are you there?",
+        },
+    }
+    telegram = FakeTelegram(waiting)
+    assert run(monkeypatch, telegram, FakeClaude(words("Yes."))) == 0
+    assert telegram.sent == [(OWNER, "Yes.")]
+    assert all(data.get("drop_pending_updates") != "true" for _, data in telegram.calls)
+
+
+# TGB-AC29
+def test_a_lost_answer_is_not_sent_later(monkeypatch: pytest.MonkeyPatch) -> None:
+    claude = FakeClaude(words("First."), words("Second."))
+    telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"))
+    telegram.send_failures = 1
+    assert run(monkeypatch, telegram, claude) == 0
+    assert telegram.sent == [(OWNER, "Second.")]
+
+
+# TGB-AC30
+def test_an_edited_message_is_not_answered(monkeypatch: pytest.MonkeyPatch) -> None:
+    edited = {
+        "update_id": 1,
+        "edited_message": {
+            "message_id": 1,
+            "date": 1_797_000_000,
+            "edit_date": 1_797_000_060,
+            "chat": {"id": OWNER, "type": "private"},
+            "from": {"id": OWNER, "is_bot": False, "first_name": NAME},
+            "text": "Hello again?",
+        },
+    }
+    claude = FakeClaude()
+    telegram = FakeTelegram(edited)
+    assert run(monkeypatch, telegram, claude) == 0
+    assert telegram.sent == []
+    assert claude.requests == []
+    asked = next(data for name, data in telegram.calls if name == "getUpdates" and data)
+    assert json.loads(asked["allowed_updates"]) == ["message"]
+
+
+# TGB-AC4, TGB-B4
+def test_the_bot_only_makes_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    telegram = FakeTelegram(update(1, text="Hello?"))
+    assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0
+    names = [name for name, _ in telegram.calls]
+    assert "setWebhook" not in names
+    assert "getUpdates" in names
+    assert telegram.sent == [(OWNER, "Hi.")]
+
+
+# TGB-AC20
+def test_a_start_waits_for_telegram(monkeypatch: pytest.MonkeyPatch) -> None:
+    telegram = FakeTelegram(update(1, text="Hello?"))
+    telegram.network_failures = 2
+    assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0
+    assert telegram.network_failures == 0
+    assert telegram.sent == [(OWNER, "Hi.")]
+
+
+# JRN-AC7, TGB-AC18
+def test_a_slow_journal_write_holds_up_no_other_chat(monkeypatch: pytest.MonkeyPatch) -> None:
+    writing, release = threading.Event(), threading.Event()
+    released: list[bool] = []
+
+    def held_record(*args: object, **kwargs: object) -> None:
+        writing.set()
+        released.append(release.wait(10))
+
+    async def brain(message: Incoming) -> Reply:
+        if message.conversation == "telegram-1002":
+            # Asked for only once the first chat's write is held.
+            await asyncio.to_thread(writing.wait, 5)
+        return Reply(message.text)
+
+    def on_send(chat: int) -> None:
+        if chat == 1002:
+            release.set()
+
+    monkeypatch.setattr(Journal, "record", held_record)
+    answering(monkeypatch, brain)
+    telegram = FakeTelegram(update(1, text="one"), update(2, 1002, text="x"))
+    telegram.on_send = on_send
+
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+
+    assert telegram.sent == [(OWNER, "one"), (1002, "x")]
+    assert released == [True, True]
+
+
+def logged_at_info(caplog: pytest.LogCaptureFixture) -> str:
+    """Every line at INFO or higher as a handler writes it, a traceback included."""
+    lines = logging.Formatter()
+    return "\n".join(
+        lines.format(record) for record in caplog.records if record.levelno >= logging.INFO
+    )
+
+
+# TGB-AC11, TGB-B12
+def test_a_question_leaves_no_words_in_the_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "INFO")
+    caplog.set_level(logging.INFO)
+    claude = FakeClaude(words("Zanzibar."), refused("cannot read Quagga"))
+    telegram = FakeTelegram(update(1, text="Quagga?"), update(2, text="Quagga again?"))
+
+    assert run(monkeypatch, telegram, claude) == 0
+
+    assert telegram.sent == [(OWNER, "Zanzibar."), (OWNER, APOLOGY)]
+    logged = logged_at_info(caplog)
+    assert logged  # the libraries did write lines
+    for private in ("Quagga", "Zanzibar", str(OWNER), TOKEN):
+        assert private not in logged
+
+
+# TGB-AC31
+def test_dropped_and_unsent_messages_are_not_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "INFO")
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(bot, "_RETRY_SECONDS", 0.01)
+    outbox.send(Settings(), "Narwhal", conversation=f"telegram-{STRANGER}")
+    outbox.send(Settings(), "Okapi")
+    telegram = FakeTelegram(update(1, STRANGER, text="Quagga?"))
+    telegram.send_failures = 2
+
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+
+    assert telegram.send_failures == 0
+    assert telegram.sent == [(OWNER, "Okapi")]
+    logged = logged_at_info(caplog)
+    assert logged
+    for private in ("Quagga", "Narwhal", "Okapi", str(OWNER), str(STRANGER)):
+        assert private not in logged
