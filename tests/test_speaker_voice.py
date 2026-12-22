@@ -586,6 +586,7 @@ def test_speak_does_nothing_on_a_speaker_that_cannot_take_it(state: dict[str, An
     device = Device(**state)
     device.speak()
     assert device.log == []
+    assert not device.limit  # `turn_limit` is not in the log, and must not start either
 
 
 # The ring
