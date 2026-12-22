@@ -1,7 +1,7 @@
 ---
 task: m2-tram-departures
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/tram-departures.spec.md, docs/specs/settings.spec.md, docs/specs/dev-checks.spec.md]
 ---
 
