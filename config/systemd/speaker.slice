@@ -1,0 +1,14 @@
+# The voice gateway's share of the processor on the Pi. Docker puts the gateway's
+# container in this slice (`cgroup_parent` in docker-compose.yml).
+#
+# Install it once, on the Pi:
+#   sudo cp config/systemd/speaker.slice /etc/systemd/system/
+#   sudo systemctl daemon-reload
+[Unit]
+Description=Home speaker voice gateway
+
+[Slice]
+# When the cores are busy, ten times the share of each other top-level slice
+# (default 100): logins and their programs, and the system's services. An idle
+# gateway takes nothing from them.
+CPUWeight=1000

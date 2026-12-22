@@ -150,6 +150,13 @@ WHEN the `gateway` service starts THE service SHALL give the gateway its keys as
 - GIVEN a running service WHEN its environment and `docker inspect` are read THEN neither holds a key
 - GIVEN `.env` with an empty `LANGFUSE_SECRET_KEY` WHEN the service starts THEN the gateway counts it as not set
 
+### GATE-B21 The gateway comes first on busy cores
+
+WHEN the gateway service starts on a host whose Docker uses systemd's control groups THE stack SHALL run it in the top-level slice `speaker.slice`, whose processor weight in the repository is ten times that of the other slices.
+
+- GIVEN programs of a logged-in user that keep every core busy WHEN the gateway turns speech into text THEN it gets more processor time than they do
+- GIVEN an idle gateway WHEN other programs run THEN they get the processor as if it were not there
+
 ## Acceptance criteria
 
 - GATE-AC1 (GATE-B1): `homespeaker gateway` without `SPEAKER_HOST`, `SPEAKER_API_KEY` or `ANTHROPIC_API_KEY` exits 2, names what is missing and connects to nothing
@@ -172,3 +179,4 @@ WHEN the `gateway` service starts THE service SHALL give the gateway its keys as
 - GATE-AC18 (GATE-B18): The health check of the gateway service passes with loaded models and no device, and fails while models load and when the process hangs
 - GATE-AC19 (GATE-B19): The gateway's models are in a named volume, and a recreated service starts with no access to the model hosts
 - GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names every key as a secret and none in its environment, and no other service names one
+- GATE-AC21 (GATE-B21): The gateway service of `docker-compose.yml` runs in `speaker.slice`, no other service does, and `config/systemd/speaker.slice` sets a `CPUWeight` of 1000
