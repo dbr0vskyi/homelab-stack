@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import urllib.error
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
+from homespeaker.trams import next_departures
 from homespeaker.trams.live import (
     LIVE_URL,
     LiveCall,
@@ -16,8 +18,8 @@ from homespeaker.trams.live import (
     fetch_live,
     run_date,
 )
-from homespeaker.trams.timetable import WARSAW, Call
-from tests.fake_feeds import FakeWeb, LiveStop, LiveTrip, Reply, live_feed
+from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW, Call
+from tests.fake_feeds import FakeWeb, LiveStop, LiveTrip, Reply, live_feed, timetable_zip
 
 TODAY = date(2026, 12, 22)
 YESTERDAY = date(2026, 12, 21)
@@ -79,7 +81,6 @@ def test_a_slow_feed_is_unavailable(web: FakeWeb) -> None:
     assert fetch_live(NOW) is None
 
 
-# TRAM-AC24, AC 7, AC 14
 @pytest.mark.parametrize(
     "answer",
     [
@@ -94,12 +95,13 @@ def test_a_slow_feed_is_unavailable(web: FakeWeb) -> None:
     ids=["error", "unreadable", "no timestamp", "6 minutes old", "bad start date"],
 )
 def test_an_unusable_feed_is_unavailable(web: FakeWeb, answer: bytes | Reply) -> None:
+    # TRAM-AC24, AC 7, AC 14
     web.answers[LIVE_URL] = answer
 
     assert fetch_live(NOW) is None
 
 
-# TRAM-AC24, AC 14: the other side of the 5 minutes, and a clock ahead of ours.
+# TRAM-B18, AC 14: the other side of the 5 minutes, and a clock ahead of ours.
 @pytest.mark.parametrize("age", [timedelta(minutes=4), timedelta(minutes=-2)])
 def test_a_recent_feed_is_used(web: FakeWeb, age: timedelta) -> None:
     web.answers[LIVE_URL] = live_feed([LiveTrip("t1")], timestamp=NOW - age)
@@ -110,7 +112,7 @@ def test_a_recent_feed_is_used(web: FakeWeb, age: timedelta) -> None:
     assert list(feed.trips) == ["t1"]
 
 
-# TRAM-AC22, AC 14: the mark that keeps a trip off the departure board.
+# TRAM-B17, AC 14: the mark that keeps a trip off the departure board.
 @pytest.mark.parametrize(
     ("relationship", "cancelled"), [("CANCELED", True), ("DELETED", True), (None, False)]
 )
@@ -120,6 +122,40 @@ def test_cancelled_and_deleted_trips_are_marked(
     feed = fetched(web, LiveTrip("t1", relationship=relationship))
 
     assert feed.trips["t1"][0].cancelled is cancelled
+
+
+# TRAM-AC22, AC 14: among several trips, with the run's date named.
+def test_cancelled_and_deleted_trips_leave_the_others_listed(
+    web: FakeWeb, clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
+    monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: NOW)
+    trips = [("gone", "5"), ("dropped", "10"), ("runs", "15")]  # trip_id, minute past 10:00
+    web.answers[TIMETABLE_URL] = timetable_zip(
+        stops=[("a", "Rondo Mogilskie"), ("b", "Bronowice")],
+        routes=[("4", "4")],
+        trips=[(trip_id, "4", "daily", "Bronowice") for trip_id, _ in trips],
+        stop_times=[
+            (trip_id, time, time, stop_id, sequence)
+            for trip_id, minute in trips
+            for sequence, stop_id, time in [
+                (1, "a", f"10:{minute}:00"),
+                (2, "b", "11:00:00"),
+            ]
+        ],
+        calendar=[("daily", "1111111", "20260101", "20271231")],
+    )
+    web.answers[LIVE_URL] = live_feed(
+        [
+            LiveTrip("gone", start_date="20261222", relationship="CANCELED"),
+            LiveTrip("dropped", start_date="20261222", relationship="DELETED"),
+        ],
+        timestamp=NOW,
+    )
+
+    board = next_departures("Rondo Mogilskie")
+
+    assert [departure.minutes_from_now for departure in board.departures] == [15]
 
 
 # AC 6: the run the update names.
