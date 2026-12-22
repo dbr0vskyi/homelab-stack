@@ -6,6 +6,7 @@ rest of the program never handles protobuf messages.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -67,18 +68,34 @@ class LiveCall:
     skipped: bool
 
 
-def fetch_live(now: datetime) -> LiveFeed | None:
-    """The live feed, or `None` when it is unavailable.
+def fetch_live(now: datetime) -> tuple[LiveFeed | None, str]:
+    """The live feed and a report on it, which holds nothing of the question.
 
-    Unavailable means not fetched within 3 seconds, unreadable, without a
-    timestamp of its own, or older than 5 minutes by that timestamp.
+    There is no feed when it could not be used: it did not arrive within the time
+    allowed, cannot be read, has no timestamp of its own, or is older than
+    5 minutes by that timestamp.
     """
+    started = time.monotonic()
     try:
         # ZTP writes the feed over the old one, so a request can meet half a file.
-        feed = fetch_usable(LIVE_URL, LIVE_SECONDS, _read)
-    except FetchError:
-        return None
-    return None if now - feed.timestamp > MAX_AGE else feed
+        feed, parsing = fetch_usable(LIVE_URL, LIVE_SECONDS, _read_timed)
+    except FetchError as error:
+        return None, f"not used after {time.monotonic() - started:.2f} s: {error}"
+    downloading = time.monotonic() - started - parsing
+    age = now - feed.timestamp
+    facts = (
+        f"download {downloading:.2f} s, parsing {parsing:.2f} s, age {age.total_seconds():.0f} s"
+    )
+    if age > MAX_AGE:
+        return None, f"not used, it is too old: {facts}"
+    return feed, f"used: {facts}"
+
+
+def _read_timed(body: bytes) -> tuple[LiveFeed, float]:
+    """The feed in `body` and the seconds it took to read it."""
+    started = time.monotonic()
+    feed = _read(body)
+    return feed, time.monotonic() - started
 
 
 def _read(body: bytes) -> LiveFeed:
