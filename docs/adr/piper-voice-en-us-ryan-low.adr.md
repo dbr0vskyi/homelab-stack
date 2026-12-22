@@ -41,7 +41,7 @@ C1 and C2 are met. F1 and F2 are met. F3 is given up, since the speaker is for o
 
 ## Consequences
 
-The voice is fetched with the other models and is not committed to the repository, so the repository redistributes no recording. The task's time measurements include this voice on the run's machine.
+The voice is fetched with the other models and is not committed to the repository, so the repository redistributes no recording. The voice is timed on the Mac that the task is run on, idle and under CPU load, and the times are written into this record. Times on the Pi are still to be measured there. Piper's command line has no setting for the number of threads (`docs/research/voice-speech-libraries-and-models.rsrch.md`, F7).
 
 ## Risks
 

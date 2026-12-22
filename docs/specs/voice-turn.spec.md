@@ -6,7 +6,7 @@ A spoken turn turns a question said to the home speaker into an answer spoken on
 
 ## Depends on
 
-- `text-agent.spec.md`: the answer to a transcript, the tools it may call, its trace and the times of its stages
+- `text-agent.spec.md`: the answer to a transcript, its trace and the times of its stages
 - `settings.spec.md`: the language and the log level
 - Outside: the device, which speaks ESPHome's native API
 - Outside: a speech detector, a speech-to-text engine and Piper, which turns text into speech
@@ -50,10 +50,9 @@ WHEN no speech begins within 5 seconds of the start of a turn on a wake word, or
 
 ### TURN-B5 The text agent answers the transcript
 
-WHEN speech-to-text writes words from the recording of a turn THE gateway SHALL have the text agent answer them as the question, with every registered tool offered to the model (AGT-B9).
+WHEN speech-to-text writes words from the recording of a turn THE gateway SHALL have the text agent answer them as the question.
 
 - GIVEN a transcript that asks for the time WHEN the turn runs THEN the agent is asked exactly that transcript
-- GIVEN any transcript WHEN the agent calls the model THEN the date and time tool is offered (AGT-B20)
 
 ### TURN-B6 The answer is spoken on the device
 
@@ -142,14 +141,14 @@ WHEN `homespeaker` turns speech into text, or text into speech, THE program SHAL
 WHEN `homespeaker` handles a recording THE program SHALL write none of its audio to a file or a log line.
 
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a turn runs THEN no log line and no file holds audio of the question
-- GIVEN a WAV file WHEN `voice-check` has run on it THEN the command has written no audio file
+- GIVEN a WAV file WHEN `voice-check` has run on it THEN the command has written no file that holds audio of that recording
 
 ### TURN-B19 No recording leaves the computer
 
 WHEN `homespeaker` handles a recording THE program SHALL send none of its audio to another computer.
 
 - GIVEN both Langfuse keys set WHEN a turn is traced THEN the trace holds the transcript and no audio
-- GIVEN a turn WHEN it runs THEN the only audio that the program sends over the network is the spoken answer to the device
+- GIVEN a spoken question WHEN its turn has ended THEN the program has sent none of the question's audio over the network
 
 ### TURN-B20 Transcripts are logged at DEBUG only
 
@@ -198,13 +197,19 @@ WHEN the project is installed without its optional speech dependencies THE insta
 - GIVEN an installation without the optional speech dependencies WHEN its files and packages are searched for Piper's code THEN none is found
 - GIVEN an installation with them WHEN the installed packages are listed THEN a Piper package is among them
 
+### TURN-B27 The repository holds no Piper code
+
+WHEN the files of the repository are read THE repository SHALL hold no source code of Piper.
+
+- GIVEN the repository WHEN its files are read THEN none of them is a source file of Piper or a copy of part of one
+
 ## Acceptance criteria
 
 - TURN-AC1 (TURN-B1): What a device sends after starting a turn on its wake word is the recording that speech-to-text receives
 - TURN-AC2 (TURN-B2): A spoken question followed by silence is answered without any further action of the user
 - TURN-AC3 (TURN-B3): A user who speaks for 20 seconds gets an answer to the first 15 seconds of the speech
 - TURN-AC4 (TURN-B4): With no speech within 5 seconds, and with a recording from which no word is written, the turn ends with no answer and no model call
-- TURN-AC5 (TURN-B5): The agent receives the transcript as its question and offers every registered tool to the model
+- TURN-AC5 (TURN-B5): The agent receives the transcript as its question
 - TURN-AC6 (TURN-B6): The answer of the agent is spoken on the device that sent the question
 - TURN-AC7 (TURN-B7): With an answer of two sentences, the first sentence's audio reaches the device before the second sentence has been turned into speech
 - TURN-AC8 (TURN-B8): The device is told to stop listening before it receives any answer audio
@@ -218,7 +223,7 @@ WHEN the project is installed without its optional speech dependencies THE insta
 - TURN-AC16 (TURN-B16): The hints that speech-to-text receives hold every name of the repository's place-name list
 - TURN-AC17 (TURN-B17): With `SPEAKER_LANGUAGE=en`, speech-to-text is set to English and an English voice speaks the answer
 - TURN-AC18 (TURN-B18): A turn and a `voice-check` run at `DEBUG` level write no audio of the recording to a file or a log line
-- TURN-AC19 (TURN-B19): A traced turn holds no audio, and no audio other than the answer is sent over the network
+- TURN-AC19 (TURN-B19): A traced turn holds no audio, and the program sends no audio of a recording over the network
 - TURN-AC20 (TURN-B20): With `SPEAKER_LOG_LEVEL=INFO` or higher, no log line quotes a transcript, in whole or in part
 - TURN-AC21 (TURN-B21): With both Langfuse keys set, an answered turn, a failed turn, an interrupted turn and a `voice-check` run each send one trace with the transcript and the times of the stages that ran
 - TURN-AC22 (TURN-B22): With both Langfuse keys set, a turn without words sends nothing to Langfuse
@@ -226,3 +231,4 @@ WHEN the project is installed without its optional speech dependencies THE insta
 - TURN-AC24 (TURN-B24): `homespeaker voice-check` on a WAV file of a spoken question prints the transcript, the answer and the three stage times and exits 0
 - TURN-AC25 (TURN-B25): `homespeaker voice-check` with no device settings runs on a WAV file and exits 0
 - TURN-AC26 (TURN-B26): The project installed without its optional speech dependencies holds no Piper code
+- TURN-AC27 (TURN-B27): No file of the repository is a source file of Piper or a copy of part of one

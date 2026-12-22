@@ -37,7 +37,7 @@ C1: the analyser accepts 16 kHz. F1 is met by a model trained for the task, whic
 
 ## Consequences
 
-No separate download is needed for the detector. Pipecat's default stop of 0.2 seconds counts any longer pause as the end of speech, so the gateway sets its own end pause.
+No separate download is needed for the detector. Pipecat's default stop of 0.2 seconds counts any longer pause as the end of speech, so the gateway sets its own end pause. The detector is timed on the Mac that the task is run on, and the time is written into this record. Its time on the Pi is still to be measured there.
 
 ## Risks
 
