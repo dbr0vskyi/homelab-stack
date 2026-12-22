@@ -389,7 +389,7 @@ def test_the_command_is_held_back_by_a_failure_in_the_function(
     ],
     ids=["clock-set-back", "not-a-time", "not-text", "no-time-zone"],
 )
-# TRAM-AC44, AC 5: these hold nothing back.
+# TRAM-B36: these hold nothing back.
 def test_a_record_that_cannot_be_trusted_holds_nothing_back(
     web: FakeWeb, folder: Path, record: bytes | None, minutes: int
 ) -> None:
@@ -403,7 +403,7 @@ def test_a_record_that_cannot_be_trusted_holds_nothing_back(
     assert not load(folder, TODAY, clock=after(minutes)).may_be_out_of_date
 
 
-# TRAM-AC44, AC 5: the answer does not depend on the record.
+# TRAM-B36: the answer does not depend on the record.
 def test_a_record_that_cannot_be_written_or_removed_changes_no_answer(
     web: FakeWeb, folder: Path
 ) -> None:
@@ -416,7 +416,7 @@ def test_a_record_that_cannot_be_written_or_removed_changes_no_answer(
     assert not load(folder, TODAY).may_be_out_of_date
 
 
-# TRAM-AC44, AC 5: a download whose failure could not be recorded is not made.
+# TRAM-B36: a download whose failure could not be recorded is not made.
 def test_a_folder_that_takes_no_new_file_gets_no_request(web: FakeWeb, folder: Path) -> None:
     load(folder, YESTERDAY)
     folder.chmod(0o500)
