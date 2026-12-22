@@ -192,8 +192,15 @@ def test_a_failed_download_without_and_with_a_cached_timetable(
     assert lines == []
     assert errors == "The timetable is not available.\n"
 
-    # Once a timetable is cached, a failed download of a later date is only noted.
+    # TRAM-AC45, AC 5: for 10 minutes the download is not tried again.
     world.web.answers[TIMETABLE_URL] = good
+    world.now = NOW + timedelta(minutes=9)
+    assert run(capsys, "Rondo Mogilskie")[0] == EXIT_NO_TIMETABLE
+    assert world.web.requests.count(TIMETABLE_URL) == 1
+
+    # Once a timetable is cached, a failed download of a later date is only noted.
+    world.now = NOW + timedelta(minutes=10)
+    world.live()
     run(capsys, "Rondo Mogilskie")
     world.now = NOW + timedelta(days=1)
     world.live()

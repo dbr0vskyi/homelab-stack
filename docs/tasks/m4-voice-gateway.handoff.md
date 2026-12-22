@@ -16,9 +16,9 @@ The text agent answers typed questions, and the task adds the voice around it: `
 - G8: `docs/specs/overview.spec.md` (SYS-B1, SYS-AC1, Purpose)
 - G9: `docs/specs/settings.spec.md` (CFG-B2, CFG-B7)
 - G10: `docs/specs/settings.spec.md` (CFG-B8)
-- G11: `docs/specs/text-agent.spec.md` (AGT-B28) and `docs/specs/voice-turn.spec.md` (TURN-B21, TURN-B22)
-- G12: `docs/specs/text-agent.spec.md` (AGT-B29, AGT-B10)
-- G13: `docs/specs/text-agent.spec.md` (AGT-B30)
+- G11: `docs/specs/text-agent.spec.md` (AGT-B37) and `docs/specs/voice-turn.spec.md` (TURN-B21, TURN-B22)
+- G12: `docs/specs/text-agent.spec.md` (AGT-B35, AGT-B10)
+- G13: `docs/specs/text-agent.spec.md` (AGT-B38)
 - G14: `docs/specs/dev-checks.spec.md` (DEV-B8, DEV-B9)
 - G15: `docs/research/esphome-voice-connection.rsrch.md` and `docs/adr/voice-connection-between-gateway-and-speaker.adr.md`, both on the branch before this step and unchanged
 - G16: `docs/research/voice-speech-libraries-and-models.rsrch.md`, with one record each for speech-to-text, the voice and the speech detector; no time is measured yet (see Left to the plan)
@@ -42,7 +42,7 @@ The owner answers below are the person's ruling given for this run.
 - `docs/specs/voice-turn.spec.md`: new
 - `docs/specs/voice-gateway.spec.md`: new
 - `docs/specs/settings.spec.md`: CFG-B2, new CFG-B7 and CFG-B8, their criteria, Purpose
-- `docs/specs/text-agent.spec.md`: AGT-B10, new AGT-B28 to AGT-B30 and their criteria
+- `docs/specs/text-agent.spec.md`: AGT-B10, new AGT-B37 and AGT-B38 and their criteria
 - `docs/specs/dev-checks.spec.md`: new DEV-B8 and DEV-B9 and their criteria
 - `docs/specs/overview.spec.md`: SYS-B1, SYS-AC1, Purpose
 - `docs/research/voice-speech-libraries-and-models.rsrch.md`: new
@@ -76,8 +76,8 @@ The owner answers below are the person's ruling given for this run.
 - GATE-B9: the operator's ruling that the program bounds its own memory
 - GATE-B11, GATE-B12, GATE-B13: contract points 4 and 5 (`docs/adr/voice-connection-between-gateway-and-speaker.adr.md`, lines 43-44)
 - CFG-B8: read, the log level is declared (`src/homespeaker/settings.py`, line 86) and nothing in `src/` applies it; criterion 12 needs it
-- AGT-B29 and the change to AGT-B10: tested (`tests/test_agent.py`, lines 313-337) and read (`src/homespeaker/agent.py`, lines 91-100)
-- AGT-B30: tested (`tests/test_cli.py`, lines 95-105) and read (`src/homespeaker/cli.py`, lines 58-61)
+- AGT-B35 and the change to AGT-B10: tested (`tests/test_agent.py`, lines 313-337) and read (`src/homespeaker/agent.py`, lines 91-100)
+- AGT-B38: tested (`tests/test_cli.py`, lines 95-105) and read (`src/homespeaker/cli.py`, lines 58-61)
 - DEV-B8, DEV-B9: the task's description, tests use no sound device or real model and the real-model test is off by default
 
 ## Open questions
@@ -118,7 +118,7 @@ Detail rows of the triage note:
 
 Cases no criterion asks for:
 
-- `say`: blank text (`ask` refuses one, AGT-B30); exit code and message when the device is busy, unreachable, refuses the key, has no `speak` action, starts no turn, or a setting is missing
+- `say`: blank text (`ask` refuses one, AGT-B38); exit code and message when the device is busy, unreachable, refuses the key, has no `speak` action, starts no turn, or a setting is missing
 - `voice-check`: a missing or unreadable file, no words, a failed model call or speech stage, no Claude key; exit codes and output form; its second set of models beside a running gateway
 - Gateway: a model that fails to load; a key of the wrong form; whether a restored connection is logged; per-try log lines of the client library (GATE-B5); a `.local` address inside a container
 - Turns: a wake word while models load; audio still arriving after listening ended; failure and time limit together giving one apology; sentence splitting; the apology's wording; a tool that runs on after the turn is given up; whether answers and `say` texts are logged
@@ -144,7 +144,7 @@ Cases no criterion asks for:
 
 - `docs/specs/voice-turn.spec.md` (TURN-B1 to TURN-B26, TURN-AC1 to TURN-AC26): the turn, speech, privacy, tracing, Piper and `voice-check`
 - `docs/specs/voice-gateway.spec.md` (GATE-B1 to GATE-B19, GATE-AC1 to GATE-AC19): connection, `say` and the Compose service
-- `docs/specs/text-agent.spec.md` (AGT-B15 to AGT-B19, AGT-B23, AGT-B28 to AGT-B30): the trace and its stage times, and the extracted rules
+- `docs/specs/text-agent.spec.md` (AGT-B15 to AGT-B19, AGT-B23, AGT-B37 and AGT-B38): the trace and its stage times, and the extracted rules
 - `docs/specs/settings.spec.md` (CFG-B2, CFG-B4, CFG-B5, CFG-B7, CFG-B8): the three settings and what the log level does
 - `docs/specs/dev-checks.spec.md` (DEV-B7 to DEV-B9): no network, no device, real models off by default
 - `docs/specs/overview.spec.md` (SYS-B1): the nine service names
@@ -179,5 +179,5 @@ Cases no criterion asks for:
 - `tests/conftest.py` (lines 16-45): the web guard and the clean environment
 - `tests/test_settings.py` (lines 52-64, 240-248): defaults and the printed settings
 - `tests/test_dev_checks.py` (lines 81-90): the network block tests
-- `tests/test_agent.py` (lines 313-337): tests to tag with AGT-B29
-- `tests/test_cli.py` (lines 95-105): the test to tag with AGT-B30
+- `tests/test_agent.py` (lines 313-337): tests to tag with AGT-B35
+- `tests/test_cli.py` (lines 95-105): the test to tag with AGT-B38

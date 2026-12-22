@@ -3,6 +3,7 @@
 The models are pydantic models, and their field names are the names in the JSON file.
 """
 
+import hashlib
 import math
 import statistics
 from collections.abc import Sequence
@@ -42,6 +43,9 @@ class Report(_Model):
     median_seconds: float | None
     p95_seconds: float | None
     cases: list[CaseResult]
+    # The defaults let a report written without these two be read and compared.
+    model: str | None = None
+    instructions_fingerprint: str | None = None  # SHA-256 of the instructions, in hex
 
 
 def _case_result(case_id: str, runs: Sequence[RunResult]) -> CaseResult:
@@ -60,8 +64,20 @@ def _nearest_rank_95(times: Sequence[float]) -> float:
     return sorted(times)[rank - 1]
 
 
-def build_report(results: Sequence[tuple[str, Sequence[RunResult]]]) -> Report:
-    """Sum up the runs of each case, given as pairs of a case id and its runs."""
+def build_report(
+    results: Sequence[tuple[str, Sequence[RunResult]]],
+    *,
+    model: str | None = None,
+    instructions: str | None = None,
+) -> Report:
+    """Sum up the runs of each case, given as pairs of a case id and its runs.
+
+    `model` and `instructions` say what was measured. The report holds a
+    fingerprint of the instructions, not their text.
+    """
+    fingerprint = None
+    if instructions is not None:
+        fingerprint = hashlib.sha256(instructions.encode()).hexdigest()
     cases = [_case_result(case_id, runs) for case_id, runs in results]
     times = [run.seconds for case in cases for run in case.runs if run.seconds is not None]
     return Report(
@@ -69,6 +85,8 @@ def build_report(results: Sequence[tuple[str, Sequence[RunResult]]]) -> Report:
         median_seconds=statistics.median(times) if times else None,
         p95_seconds=_nearest_rank_95(times) if times else None,
         cases=cases,
+        model=model,
+        instructions_fingerprint=fingerprint,
     )
 
 

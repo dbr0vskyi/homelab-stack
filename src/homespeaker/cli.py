@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -15,6 +16,7 @@ from homespeaker.trams import TimetableUnavailableError, UnknownStopError, next_
 
 EXIT_OK = 0
 EXIT_MODEL_FAILED = 1
+EXIT_EVALUATION_FAILED = 1
 EXIT_NO_TIMETABLE = 1
 EXIT_BAD_SETTINGS = 2  # also wrong arguments, as argparse uses 2 for those
 EXIT_UNKNOWN_STOP = 2
@@ -82,6 +84,76 @@ def _ask(args: argparse.Namespace) -> int:
     return exit_code
 
 
+def _eval(args: argparse.Namespace) -> int:
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent import INSTRUCTIONS_PATH, make_client
+    from homespeaker.agent_evaluation import (
+        CASES_PATH,
+        REPORT_PATH,
+        answer_function,
+        comparison_to_text,
+    )
+    from homespeaker.evaluation.cases import CaseFileError, load_cases
+    from homespeaker.evaluation.report import compare, passes, read_report, to_text, write_report
+    from homespeaker.evaluation.runner import run_cases
+
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    if settings.anthropic_api_key is None:
+        print("Missing setting: ANTHROPIC_API_KEY", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+
+    # Read before anything is run or written: the path may name the report file
+    # that this evaluation writes over.
+    earlier_path: Path | None = args.compare
+    earlier = None
+    if earlier_path is not None:
+        try:
+            earlier = read_report(earlier_path)
+        except ValidationError as error:
+            # Without the input: the path may name a file that holds a key.
+            cause = error.errors(include_input=False, include_url=False)[0]["msg"]
+            print(f"Cannot read the report {earlier_path}: {cause}", file=sys.stderr)
+            return EXIT_BAD_SETTINGS
+        except (OSError, UnicodeDecodeError) as error:
+            print(f"Cannot read the report {earlier_path}: {error}", file=sys.stderr)
+            return EXIT_BAD_SETTINGS
+    try:
+        cases = load_cases(CASES_PATH)
+    except (OSError, CaseFileError) as error:
+        print(f"Cannot load the case file {CASES_PATH}: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    try:
+        REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        print(f"Cannot make the reports folder {REPORT_PATH.parent}: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+
+    with redacted_logs(settings):
+        report = run_cases(
+            cases,
+            answer_function(settings, make_client(settings)),
+            model=settings.llm_model,
+            instructions=instructions,
+        )
+    print(to_text(report), end="")
+    comparison = None
+    if earlier is not None and earlier_path is not None:
+        comparison = compare(earlier, report)
+        print(comparison_to_text(comparison, earlier_path), end="")
+    # So that the report is out before a message about the file (stderr).
+    sys.stdout.flush()
+    try:
+        write_report(report, REPORT_PATH)
+    except OSError as error:
+        print(f"Cannot write the report {REPORT_PATH}: {error}", file=sys.stderr)
+    # AEV-B10: every case has to pass.
+    passed = passes(report, threshold=1, comparison=comparison)
+    return EXIT_OK if passed else EXIT_EVALUATION_FAILED
+
+
 def _trams_next(args: argparse.Namespace) -> int:
     # Report a bad setting here, before the function reads the settings itself.
     if _load_settings() is None:
@@ -122,6 +194,11 @@ def build_parser() -> argparse.ArgumentParser:
     ask = commands.add_parser("ask", help="answer a question with the text agent")
     ask.add_argument("question", help="the question, in quotes")
     ask.set_defaults(handler=_ask)
+    evaluate = commands.add_parser("eval", help="measure the text agent on the golden cases")
+    evaluate.add_argument(
+        "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
+    )
+    evaluate.set_defaults(handler=_eval)
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)

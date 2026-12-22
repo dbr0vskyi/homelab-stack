@@ -1,0 +1,57 @@
+"""What `homespeaker eval` puts between the agent and the evaluation harness.
+
+The harness (`homespeaker.evaluation`) knows nothing about the agent: it calls a
+function with a question and checks what the function returns. That function is
+made here (agent-evaluation.spec.md).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import anthropic
+
+from homespeaker.agent import ModelCallError, default_tools, run_turn
+from homespeaker.evaluation.interface import AgentResult, AnswerFunction, ToolCall
+from homespeaker.evaluation.report import Comparison
+from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
+from homespeaker.settings import Settings
+from homespeaker.tracing import send_trace
+
+# Both from the working directory, as `.env` is: run `eval` in the repository.
+CASES_PATH = Path("evals/golden.yaml")
+REPORT_PATH = Path("evals/reports/latest.json")
+
+
+def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFunction:
+    """The agent as the function under test, with a fixed clock and fixed departures."""
+    tools = default_tools(settings, now=lambda: FIXED_NOW, departures=fixed_departures)
+
+    def answer(question: str) -> AgentResult:
+        try:
+            turn = run_turn(question, settings=settings, client=client, tools=tools)
+        except ModelCallError as error:
+            send_trace(question, error.turn, settings, evaluation=True)
+            raise
+        send_trace(question, turn, settings, evaluation=True)
+        return AgentResult(
+            answer=turn.answer,
+            tool_calls=[ToolCall(call.name, call.arguments) for call in turn.tool_calls],
+            # The time of the turn only, without the time it took to send the trace.
+            seconds=turn.seconds,
+        )
+
+    return answer
+
+
+def comparison_to_text(comparison: Comparison, earlier_path: Path) -> str:
+    """The comparison with an earlier report, for a person to read."""
+    change = comparison.median_change_seconds
+    lines = [
+        "",
+        f"Compared with {earlier_path}:",
+        f"Newly failing: {', '.join(comparison.newly_failing) or 'none'}",
+        f"Newly passing: {', '.join(comparison.newly_passing) or 'none'}",
+        f"Change in median time: {'no data' if change is None else f'{change:+.3f} s'}",
+    ]
+    return "\n".join(lines) + "\n"

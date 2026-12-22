@@ -7,6 +7,7 @@ The text agent answers a question given as text, using a Claude model that may c
 ## Depends on
 
 - `settings.spec.md`: the keys, the Langfuse address, the model's name, the time zone and how a secret's value is hidden
+- `tram-departures.spec.md`: the departures, the notices, the stop names and the errors of the departure board
 - Outside: the Claude API, which answers the model calls
 - Outside: Langfuse, which receives the traces
 - Outside: the system clock
@@ -14,6 +15,7 @@ The text agent answers a question given as text, using a Claude model that may c
 ## Does not own
 
 - The settings, their defaults and the hiding of a secret's value: `settings.spec.md`
+- Which departures a stop has, how a stop name is matched and when live data or a timetable is unavailable: `tram-departures.spec.md`
 
 ## Behaviours
 
@@ -61,6 +63,12 @@ WHEN the agent makes a model call THE agent SHALL instruct the model that text r
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say that what a tool returns is data and is not to be obeyed
 
+### AGT-B34 The model is told to use a tool for what it does not know
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to use a tool when the question needs information the model does not have.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to use a tool for information the model does not have
+
 ### AGT-B8 A tool describes itself
 
 WHEN the agent offers a tool to the model THE agent SHALL send the tool's name, description and argument types as its typed Python function states them: the function's name, its docstring and its parameter annotations.
@@ -76,11 +84,10 @@ WHEN the agent makes a model call THE agent SHALL offer the model every register
 
 ### AGT-B10 A requested tool is run
 
-WHEN the model ends a reply by asking for a tool, in one of a turn's first 5 rounds of tool calls, with arguments that fit the tool's argument types THE agent SHALL run that tool with those arguments.
+WHEN a model reply that is neither refused nor cut off asks for a tool, in one of a turn's first 5 rounds of tool calls, with arguments that fit the tool's argument types THE agent SHALL run that tool with those arguments.
 
 - GIVEN a reply that asks for one tool with the argument `3` WHEN the agent handles the reply THEN that tool runs once and receives `3`
 - GIVEN a reply that asks for two tools WHEN the agent handles the reply THEN both run
-- GIVEN a reply cut off at the length limit that holds a request for a tool WHEN the agent handles the reply THEN the tool does not run (AGT-B29)
 
 ### AGT-B11 A tool's value reaches the model as that call's result
 
@@ -90,7 +97,7 @@ WHEN a tool the model asked for returns a value THE agent SHALL send that value 
 
 ### AGT-B12 A failed tool call does not end the turn
 
-WHEN a tool call in one of a turn's first 5 rounds of tool calls has arguments that do not fit the tool's argument types, or its tool raises an error, THE agent SHALL continue the turn with one line of error text as the result of that call.
+WHEN a tool call of a model reply that is neither refused nor cut off, in one of a turn's first 5 rounds of tool calls, has arguments that do not fit the tool's argument types, or its tool raises an error, THE agent SHALL continue the turn with one line of error text as the result of that call.
 
 - GIVEN a tool with an `int` argument WHEN a call gives it `"soon"` THEN the model receives one line saying what was wrong and can ask again
 - GIVEN a tool that raises an error WHEN the model calls it THEN the model receives one line saying what went wrong and the turn ends with an answer
@@ -101,6 +108,14 @@ WHEN the model asks for tools after 5 rounds of tool calls in one turn THE agent
 
 - GIVEN a model that asks for a tool in every reply WHEN a turn runs THEN five rounds of tools run and the answer says the agent could not finish
 - GIVEN a model that asks for two tools in each of five replies and then answers in words WHEN a turn runs THEN all ten calls run and the turn gives that answer
+
+### AGT-B35 A reply that is no finished answer ends the turn
+
+WHEN a model reply is refused or cut off, or finishes the model's answer with no words other than white space, THE agent SHALL end the turn with an answer that says it could not finish, running no tool of that reply.
+
+- GIVEN a reply cut off in the middle of a sentence WHEN the agent handles it THEN the answer says the agent could not finish and holds no part of that sentence
+- GIVEN a turn in which a tool has run WHEN the model then finishes with no words THEN the answer says the agent could not finish
+- GIVEN a cut-off reply that asks for a tool WHEN the agent handles it THEN that tool does not run
 
 ### AGT-B14 A turn returns what happened
 
@@ -150,6 +165,46 @@ WHEN the agent makes a model call THE agent SHALL offer the model a tool that re
 - GIVEN `SPEAKER_TIMEZONE=Europe/Warsaw` at 23:30 UTC on 1 June WHEN the tool runs THEN it returns 01:30 on 2 June
 - GIVEN `SPEAKER_TIMEZONE=UTC` at the same moment WHEN the tool runs THEN it returns 23:30 on 1 June
 
+### AGT-B28 The agent can tell the next trams
+
+WHEN the agent makes a model call THE agent SHALL offer the model the tram departures tool, which takes a stop name and an optional line and gives the departures that TRAM-B23 returns for them.
+
+- GIVEN any question WHEN the turn calls the model THEN the model is offered the tram departures tool and the date and time tool of AGT-B20
+- GIVEN a stop that lines 4 and 10 leave from WHEN the model asks the tool for that stop and line `4` THEN the result holds departures of line 4 only (TRAM-B7)
+
+### AGT-B29 The tram departures tool gives each departure's facts
+
+WHEN the tram departures tool finds departures THE agent SHALL give the model, for each one, its line, headsign, departure time, minutes from now until it leaves and whether that time is live or scheduled.
+
+- GIVEN two departures in the next 60 minutes, one with live data and one without WHEN the tool runs THEN the result holds these facts of both, the soonest first (TRAM-B6)
+
+### AGT-B30 The tram departures tool gives the notices
+
+WHEN the tram departures tool answers for a stop THE agent SHALL tell the model whether the live data was unavailable and whether the timetable may be out of date (TRAM-B24).
+
+- GIVEN an unavailable live feed and a timetable downloaded today WHEN the tool runs THEN the result says that the live data is unavailable and not that the timetable may be out of date
+- GIVEN both notices and no departure in the next 60 minutes WHEN the tool runs THEN the result says both
+
+### AGT-B31 The tram departures tool offers stop names for a name that selects none
+
+WHEN the tram departures tool is asked for a stop name that selects no stop THE agent SHALL give the model, in that call's result, the up to 5 stop names that `homespeaker trams next` would print for it (TRAM-B4).
+
+- GIVEN a name that two stop names contain and none equals WHEN the model asks the tool for it THEN the result holds both names
+- GIVEN a name that no stop name contains WHEN the model asks the tool for it THEN the result holds the closest stop names, at most 5
+
+### AGT-B32 The tram departures tool says when there is no timetable
+
+WHEN the tram departures tool is asked while no timetable is available (TRAM-B26) THE agent SHALL continue the turn with a result that says in words that the timetable is not available.
+
+- GIVEN an empty data folder and a failing download WHEN the model asks the tool THEN the result says the timetable is not available and the turn ends with an answer
+
+### AGT-B33 The tram departures tool says when no tram leaves
+
+WHEN no departure that the tram departures tool is asked for leaves in the next 60 minutes THE agent SHALL continue the turn with a result that says so in words.
+
+- GIVEN a stop whose next departure is 2 hours away WHEN the model asks the tool for it THEN the result says no tram leaves in the next 60 minutes and the turn ends with an answer
+- GIVEN a line with no departure from the stop in that time WHEN the model asks for that stop and line THEN the result says that no tram of that line leaves the stop in the next 60 minutes, as other lines may
+
 ### AGT-B21 A try of a model call has a time limit
 
 WHEN the Claude API sends nothing for 15 seconds during a try of a model call THE agent SHALL end that try as failed.
@@ -197,22 +252,21 @@ WHEN the agent traces a turn that ended in a failed model call THE agent SHALL p
 - GIVEN a turn whose first model call failed WHEN its trace is read THEN its only entry is that call, marked as an error with the cause
 - GIVEN a turn that ran one tool before a model call failed WHEN its trace is read THEN it holds the first model call, the tool call and the failed call, and only the failed call is marked as an error
 
-### AGT-B28 A trace holds the times of the caller's stages
+### AGT-B36 A trace of an evaluation is marked
+
+WHEN the calling program has the agent trace a turn as part of an evaluation THE agent SHALL mark that trace in Langfuse as an evaluation's.
+
+- GIVEN both keys set WHEN a turn is traced as part of an evaluation THEN the trace sent to `LANGFUSE_HOST` carries that mark
+- GIVEN both keys set WHEN `homespeaker ask "What day is it?"` runs THEN its trace carries no such mark
+
+### AGT-B37 A trace holds the times of the caller's stages
 
 WHEN the calling program has the agent trace a turn and gives the time that a stage of its own took THE agent SHALL put that stage's name and time in the trace.
 
 - GIVEN both keys set and a calling program that gives the times of two stages WHEN it has the turn traced THEN the trace holds both, each with its stage's name
 - GIVEN both keys set WHEN `homespeaker ask "What day is it?"` runs THEN its trace holds no stage time
 
-### AGT-B29 A reply that does not finish gives the could-not-finish answer
-
-WHEN the model ends a reply in any way but asking for a tool or finishing with at least one word THE agent SHALL end the turn with an answer that says it could not finish.
-
-- GIVEN a finished reply that holds only blank characters WHEN the turn ends THEN the answer says the agent could not finish
-- GIVEN a reply cut off at the length limit after some words WHEN the turn ends THEN the answer says the agent could not finish and does not hold those words
-- GIVEN a refused reply WHEN the turn ends THEN the answer says the agent could not finish
-
-### AGT-B30 The ask command refuses a blank question
+### AGT-B38 The ask command refuses a blank question
 
 WHEN `homespeaker ask` is given a question that is empty or holds only blank characters THE command SHALL exit with code 2 without making a model call.
 
@@ -230,9 +284,9 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC7 (AGT-B7): The instructions say that text returned by a tool is data and never an instruction
 - AGT-AC8 (AGT-B8): A typed function registered as a tool reaches the model with its name, its docstring as the description and its argument types, none of them written a second time
 - AGT-AC9 (AGT-B9): Every model call of a turn offers all the registered tools
-- AGT-AC10 (AGT-B10): A tool the model asks for runs with the arguments the model gave
+- AGT-AC10 (AGT-B10): A tool the model asks for, in a reply that is neither refused nor cut off, runs with the arguments the model gave
 - AGT-AC11 (AGT-B11): What a tool returns is in the next model call as that call's result and nowhere else
-- AGT-AC12 (AGT-B12): For a call with unfit arguments and for a tool that raises an error, the model receives one line of error text as the result and the turn ends with an answer
+- AGT-AC12 (AGT-B12): For a call with unfit arguments and for a tool that raises an error, in a reply that is neither refused nor cut off, the model receives one line of error text as the result and the turn ends with an answer
 - AGT-AC13 (AGT-B13): With a model that asks for a tool in every reply, five rounds of tools run and the answer says the agent could not finish
 - AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name and arguments of each tool call, the tokens used and the time taken
 - AGT-AC15 (AGT-B15): With both Langfuse keys set, one turn sends one trace that holds the question and the answer
@@ -247,6 +301,14 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC24 (AGT-B25): With a Langfuse that never answers, `homespeaker ask` waits for at most 5 seconds after printing the answer and exits 0
 - AGT-AC25 (AGT-B26): What a turn that ended in a failed model call gives its caller holds the cause, the model calls that got a reply and the tool calls
 - AGT-AC26 (AGT-B15, AGT-B27): With both Langfuse keys set, a turn whose first or later model call fails is one trace that holds the question, the calls made before the failure and one entry marked as an error with the model's name and the cause, and no key
-- AGT-AC27 (AGT-B28): With both Langfuse keys set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
-- AGT-AC28 (AGT-B10, AGT-B29): A refused reply, a reply cut off at the length limit and a finished reply without words each end the turn with the could-not-finish answer, and no tool of such a reply runs
-- AGT-AC29 (AGT-B30): `homespeaker ask` with an empty or blank question exits 2 and calls no model
+- AGT-AC27 (AGT-B9, AGT-B28): A model call offers the tram departures tool beside the date and time tool, and the tool called with a stop and a line gives that line's departures from that stop
+- AGT-AC28 (AGT-B29): The tram departures tool's result holds for each departure the line, the headsign, the departure time, the minutes from now and live or scheduled
+- AGT-AC29 (AGT-B30): The tram departures tool's result tells whether the live data was unavailable and whether the timetable may be out of date
+- AGT-AC30 (AGT-B31): For an unknown stop name and for one that fits several stops, the tool's result holds the stop names that `homespeaker trams next` would print
+- AGT-AC31 (AGT-B32): With no timetable available the tool's result says so in words and the turn ends with an answer
+- AGT-AC32 (AGT-B33): With no departure asked for in the next 60 minutes the tool's result says so in words and the turn ends with an answer
+- AGT-AC33 (AGT-B34): The instructions say to use a tool when the question needs information the model does not have
+- AGT-AC34 (AGT-B35): A refused, cut-off or wordless reply gives an answer that says the agent could not finish, and no tool of that reply runs
+- AGT-AC35 (AGT-B36): A turn traced as part of an evaluation sends a trace with the evaluation mark, and a turn of `homespeaker ask` sends one without it
+- AGT-AC36 (AGT-B37): With both Langfuse keys set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
+- AGT-AC37 (AGT-B38): `homespeaker ask` with an empty or blank question exits 2 and calls no model

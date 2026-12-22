@@ -160,7 +160,7 @@ WHEN a log line of `homespeaker` or of a library it uses would quote a transcrip
 
 ### TURN-B21 A turn that asked the agent is traced
 
-WHEN a turn or a `voice-check` run has asked the agent, however it ends, THE program SHALL have the agent trace that question and its outcome once (AGT-B15), with the time of each of speech-to-text, the agent and text-to-speech that ran (AGT-B28).
+WHEN a turn or a `voice-check` run has asked the agent, however it ends, THE program SHALL have the agent trace that question and its outcome once (AGT-B15), with the time of each of speech-to-text, the agent and text-to-speech that ran (AGT-B37).
 
 - GIVEN both Langfuse keys set WHEN an answered turn has ended THEN its trace holds the transcript, the answer and the three times
 - GIVEN both keys set WHEN a later wake word ends a turn that is waiting for the agent THEN the question is traced once the agent has finished with it
