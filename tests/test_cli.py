@@ -75,7 +75,7 @@ def test_config_prints_masked_settings(clean_env: Path, capsys: pytest.CaptureFi
     assert FAKE_SECRET not in "\n".join(out)
 
 
-# AGT-AC1
+# AGT-AC1, AC 1
 @pytest.mark.usefixtures("api_key")
 def test_ask_prints_the_answer(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -100,7 +100,7 @@ def test_ask_refuses_an_empty_question(
     assert claude.requests == []
 
 
-# AGT-AC2
+# AGT-AC2, AC 13
 def test_ask_without_the_api_key_exits_2_and_names_it(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -136,7 +136,7 @@ def test_ask_exits_1_with_one_line_when_the_model_call_fails(
     assert capsys.readouterr() == ("", f"Model call failed: {cause}\n")
 
 
-# CFG-AC5
+# CFG-AC5, AC 14
 @pytest.mark.usefixtures("api_key")
 def test_ask_shows_no_key_in_its_output_or_logs(
     monkeypatch: pytest.MonkeyPatch,
@@ -160,7 +160,7 @@ def test_ask_shows_no_key_in_its_output_or_logs(
     assert API_KEY not in captured.out + captured.err + caplog.text
 
 
-# AGT-AC19
+# AGT-AC19, AC 12
 @pytest.mark.usefixtures("api_key")
 def test_ask_prints_the_answer_when_langfuse_cannot_be_reached(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
