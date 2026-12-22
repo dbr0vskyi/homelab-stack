@@ -1,0 +1,145 @@
+"""The report of a set of runs, its comparison and verdict (EVAL-B16, EVAL-B19 to EVAL-B27).
+
+The models are pydantic models, and their field names are the names in the JSON file.
+"""
+
+import math
+import statistics
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Failure(_Model):
+    """An expectation that did not hold, in words."""
+
+    expected: str
+    seen: str
+
+
+class RunResult(_Model):
+    passed: bool
+    seconds: float | None  # None when the function raised
+    error: str | None
+    failures: list[Failure]
+
+
+class CaseResult(_Model):
+    id: str
+    passed: bool
+    share_passed: float
+    runs: list[RunResult]
+
+
+class Report(_Model):
+    share_passed: float
+    median_seconds: float | None
+    p95_seconds: float | None
+    cases: list[CaseResult]
+
+
+def _case_result(case_id: str, runs: Sequence[RunResult]) -> CaseResult:
+    passed = sum(run.passed for run in runs)
+    return CaseResult(
+        id=case_id,
+        passed=passed == len(runs),
+        share_passed=passed / len(runs),
+        runs=list(runs),
+    )
+
+
+def _nearest_rank_95(times: Sequence[float]) -> float:
+    """The smallest time that at least 95 in 100 of the times do not exceed."""
+    rank = math.ceil(95 * len(times) / 100)  # counted from 1
+    return sorted(times)[rank - 1]
+
+
+def build_report(results: Sequence[tuple[str, Sequence[RunResult]]]) -> Report:
+    """Sum up the runs of each case, given as pairs of a case id and its runs."""
+    cases = [_case_result(case_id, runs) for case_id, runs in results]
+    times = [run.seconds for case in cases for run in case.runs if run.seconds is not None]
+    return Report(
+        share_passed=sum(case.passed for case in cases) / len(cases),
+        median_seconds=statistics.median(times) if times else None,
+        p95_seconds=_nearest_rank_95(times) if times else None,
+        cases=cases,
+    )
+
+
+def _seconds(value: float | None) -> str:
+    return "no data" if value is None else f"{value:.3f} s"
+
+
+def _share(share: float, passed: list[bool]) -> str:
+    """The share with the counts behind it: rounded alone, 199 of 200 can read as all."""
+    return f"{share:.2f}, {sum(passed)} of {len(passed)}"
+
+
+def to_text(report: Report) -> str:
+    """The report for a person to read."""
+    lines = [
+        f"Share of cases passed: {_share(report.share_passed, [c.passed for c in report.cases])}",
+        f"Median time: {_seconds(report.median_seconds)}",
+        f"95th percentile: {_seconds(report.p95_seconds)}",
+        "",
+    ]
+    for case in report.cases:
+        verdict = "PASS" if case.passed else "FAIL"
+        share = _share(case.share_passed, [run.passed for run in case.runs])
+        lines.append(f"{verdict} {case.id} (share of runs passed: {share})")
+        for number, run in enumerate(case.runs, start=1):
+            if run.error is not None:
+                lines.append(f"  run {number}: error: {run.error}")
+            for failure in run.failures:
+                lines.append(f"  run {number}: expected: {failure.expected}")
+                lines.append(f"    seen: {failure.seen}")
+    return "\n".join(lines) + "\n"
+
+
+def write_report(report: Report, path: Path) -> None:
+    """Write the report as a JSON file, over any file that is already there."""
+    path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+
+
+def read_report(path: Path) -> Report:
+    """Read a JSON report back. A file that is not a report raises ValidationError."""
+    return Report.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """What changed from an earlier report to a later one."""
+
+    newly_failing: list[str]
+    newly_passing: list[str]
+    median_change_seconds: float | None  # None when either report has no median
+
+
+def compare(earlier: Report, later: Report) -> Comparison:
+    """Compare two reports, matching cases by id, in the order of the later report."""
+    before = {case.id: case.passed for case in earlier.cases}
+    change = None
+    if earlier.median_seconds is not None and later.median_seconds is not None:
+        change = later.median_seconds - earlier.median_seconds
+    return Comparison(
+        # `is True` and `is False`: a case the earlier report lacks gives None.
+        newly_failing=[c.id for c in later.cases if before.get(c.id) is True and not c.passed],
+        newly_passing=[c.id for c in later.cases if before.get(c.id) is False and c.passed],
+        median_change_seconds=change,
+    )
+
+
+def passes(report: Report, *, threshold: float, comparison: Comparison | None = None) -> bool:
+    """The verdict: enough cases passed, and no case newly fails."""
+    if not 0 <= threshold <= 1:
+        msg = f"threshold must be from 0 to 1, not {threshold}"
+        raise ValueError(msg)
+    if comparison is not None and comparison.newly_failing:
+        return False
+    return report.share_passed >= threshold

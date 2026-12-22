@@ -1,0 +1,27 @@
+# Sample golden cases with invented data. How to add one: README.md in this folder.
+# Quote every text: YAML reads yes, no, on and off as booleans, and dates as dates.
+cases:
+  - id: "weather-today"
+    question: "What is the weather in Łódź today?"
+    expect:
+      - tool_call: "weather"
+        args:
+          city: "Lodz"              # also matches "Łódź"
+          day: ["today", "dzisiaj"] # a list: any one of these is accepted
+      - contains: "degrees"
+      - matches: '\d+ degrees'
+      - max_words: 20
+
+  - id: "greeting"
+    question: "Good morning!"
+    expect:
+      - no_tool_call: true
+      - contains: "morning"
+      - not_contains: "sorry"
+
+  - id: "short-time"
+    question: "What time is it?"
+    runs: 3
+    expect:
+      - tool_call: "clock"
+      - max_words: 6

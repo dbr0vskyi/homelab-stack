@@ -37,6 +37,8 @@ See the [Setup Guide](docs/setup-guide.md).
 
 ```
 src/homespeaker/     Python package (voice gateway and agents)
+src/homespeaker/evaluation/  evaluation harness: golden cases, checks, reports
+evals/               golden case files (start at evals/README.md)
 tests/               pytest suite; network is blocked in tests
 docs/specs/          behaviour specs: what the system does (start at overview.spec.md)
 docs/adr/            decision records: why it is built this way
@@ -69,6 +71,7 @@ This repository is public. It holds code, templates and fake example data only. 
 - [Monitoring](docs/monitoring.md)
 - [Tailscale](docs/tailscale-setup.md)
 - [Wi-Fi Monitoring](docs/wifi-monitoring.md)
+- [Evaluation: golden cases](evals/README.md)
 
 ## License
 

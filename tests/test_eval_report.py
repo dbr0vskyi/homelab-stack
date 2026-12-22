@@ -1,0 +1,250 @@
+"""The report, the comparison and the verdict (evaluation.spec.md). All data is invented."""
+
+import json
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from homespeaker.evaluation.cases import Case, Contains
+from homespeaker.evaluation.interface import AgentResult
+from homespeaker.evaluation.report import (
+    Failure,
+    Report,
+    RunResult,
+    build_report,
+    compare,
+    passes,
+    read_report,
+    to_text,
+    write_report,
+)
+from homespeaker.evaluation.runner import run_cases
+
+
+def passed(seconds: float = 1.0) -> RunResult:
+    return RunResult(passed=True, seconds=seconds, error=None, failures=[])
+
+
+def failed(*failures: Failure, seconds: float = 1.0) -> RunResult:
+    # A run that returned and failed always says which expectation did not hold.
+    reasons = list(failures) or [Failure(expected="contains: noon", seen="answer 'night'")]
+    return RunResult(passed=False, seconds=seconds, error=None, failures=reasons)
+
+
+def raised(error: str = "RuntimeError: no model") -> RunResult:
+    return RunResult(passed=False, seconds=None, error=error, failures=[])
+
+
+def report_of(seconds: float | None = 1.0, **cases: bool) -> Report:
+    """The report of running the named cases, each passing (True) or failing.
+
+    Each run takes `seconds`. With `seconds=None` every run raises an error, so
+    the report has no median.
+    """
+    golden = [Case(id=name, question=name, expect=[Contains(contains="noon")]) for name in cases]
+
+    def answer(question: str) -> AgentResult:
+        if seconds is None:
+            msg = "no model"
+            raise RuntimeError(msg)
+        return AgentResult("noon" if cases[question] else "night", [], seconds)
+
+    return run_cases(golden, answer)
+
+
+# EVAL-AC19, AC 7
+def test_case_reports_the_share_of_its_runs_that_passed() -> None:
+    report = build_report([("a", [passed(), passed(), passed(), failed()])])
+
+    [case] = report.cases
+    assert (case.id, case.passed, case.share_passed) == ("a", False, 0.75)
+
+
+# EVAL-AC20, AC 8
+def test_failed_run_says_why() -> None:
+    words = Failure(expected="at most 2 words", seen="3 words: It is noon.")
+    tool = Failure(expected="a call of clock", seen="no tool call")
+
+    report = build_report([("a", [failed(words, tool), raised()])])
+
+    [case] = report.cases
+    assert case.runs[0].failures == [words, tool]
+    assert case.runs[1].error == "RuntimeError: no model"
+    text = to_text(report)
+    for reason in (words.expected, words.seen, tool.expected, tool.seen, "RuntimeError: no model"):
+        assert reason in text
+
+
+# EVAL-AC21, AC 8
+def test_report_gives_the_share_of_cases_passed() -> None:
+    report = report_of(a=True, b=True, c=True, d=False)
+
+    assert report.share_passed == 0.75
+    assert "0.75" in to_text(report)
+
+
+@pytest.mark.parametrize(
+    ("runs", "median", "p95"),
+    [
+        ([passed(9.0), passed(1.0), passed(2.0)], 2.0, 9.0),
+        ([passed(1.0), failed(seconds=3.0), raised()], 2.0, 3.0),
+        # nearest rank: the 19th of 20 values, with no value in between two of them
+        ([passed(float(second)) for second in range(20, 0, -1)], 10.5, 19.0),
+        ([raised()], None, None),
+    ],
+)
+# EVAL-AC22, AC 8
+def test_times_come_from_the_runs_that_returned(
+    runs: list[RunResult], median: float | None, p95: float | None
+) -> None:
+    report = build_report([("a", runs)])
+
+    assert (report.median_seconds, report.p95_seconds) == (median, p95)
+
+
+# EVAL-B23, AC 8: rounded, 199 of 200 reads like all of them, and 2 ms like nothing
+def test_text_does_not_hide_a_failed_case_or_a_short_time() -> None:
+    results = [(str(number), [passed(0.002)]) for number in range(199)]
+    text = to_text(build_report([*results, ("last", [failed(seconds=0.002)])]))
+
+    assert "199 of 200" in text
+    assert "0 of 1" in text
+    assert "0.002 s" in text
+
+
+# EVAL-B22, AC 8
+def test_text_says_when_there_is_no_time() -> None:
+    assert "no data" in to_text(build_report([("a", [raised()])]))
+
+
+# EVAL-AC23, AC 8
+def test_text_and_json_file_hold_the_same(tmp_path: Path) -> None:
+    cases = [
+        Case(id="first", question="When?", expect=[Contains(contains="noon")]),
+        Case(id="second", question="Where?", runs=2, expect=[Contains(contains="Łódź")]),
+    ]
+    # Two runs return a result and the third raises.
+    results = iter([AgentResult("It is noon.", [], 1.234), AgentResult("It is noon.", [], 2.345)])
+
+    def answer(question: str) -> AgentResult:
+        result = next(results, None)
+        if result is None:
+            msg = "no model"
+            raise RuntimeError(msg)
+        return result
+
+    report = run_cases(cases, answer)
+    path = tmp_path / "report.json"
+    path.write_text("an older report", encoding="utf-8")
+
+    write_report(report, path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    text = to_text(report)
+
+    first, second = data["cases"]
+    assert (first["id"], first["passed"], second["id"], second["passed"]) == (
+        "first",
+        True,
+        "second",
+        False,
+    )
+    lines = text.splitlines()
+    assert any("PASS" in line and "first" in line for line in lines)
+    assert any("FAIL" in line and "second" in line for line in lines)
+    [seen_failure] = second["runs"][0]["failures"]
+    for reason in (seen_failure["expected"], seen_failure["seen"], second["runs"][1]["error"]):
+        assert reason in text
+    assert data["share_passed"] == 0.5
+    assert data["median_seconds"] == pytest.approx((1.234 + 2.345) / 2)
+    assert data["p95_seconds"] == 2.345
+    assert f"{data['share_passed']:.2f}" in text
+    assert f"{data['median_seconds']:.3f}" in text
+    assert f"{data['p95_seconds']:.3f}" in text
+
+
+# EVAL-B23, AC 8
+def test_written_report_is_read_back(tmp_path: Path) -> None:
+    report = build_report([("a", [passed(1.234), raised()])])
+    path = tmp_path / "report.json"
+
+    write_report(report, path)
+
+    assert read_report(path) == report
+
+
+# EVAL-B23, AC 8
+def test_file_that_is_not_a_report_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "report.json"
+    path.write_text('{"cases": []}', encoding="utf-8")
+
+    with pytest.raises(ValidationError):
+        read_report(path)
+
+
+# EVAL-AC24, AC 9
+def test_newly_failing_holds_only_what_passed_and_now_fails(tmp_path: Path) -> None:
+    earlier = report_of(broke=True, stayed_bad=False, fixed=False, stayed_good=True, gone=True)
+    later = report_of(broke=False, stayed_bad=False, fixed=True, stayed_good=True, new=False)
+    write_report(earlier, tmp_path / "earlier.json")
+    write_report(later, tmp_path / "later.json")
+
+    comparison = compare(
+        read_report(tmp_path / "earlier.json"), read_report(tmp_path / "later.json")
+    )
+
+    assert comparison.newly_failing == ["broke"]
+
+
+# EVAL-AC25, AC 9
+def test_newly_passing_holds_only_what_failed_and_now_passes() -> None:
+    earlier = report_of(broke=True, stayed_bad=False, fixed=False, stayed_good=True, gone=False)
+    later = report_of(broke=False, stayed_bad=False, fixed=True, stayed_good=True, new=True)
+
+    assert compare(earlier, later).newly_passing == ["fixed"]
+
+
+@pytest.mark.parametrize(
+    ("earlier", "later", "change"),
+    [(2.0, 3.0, 1.0), (None, 3.0, None), (2.0, None, None)],
+)
+# EVAL-AC26, AC 9
+def test_change_in_median_time(
+    earlier: float | None, later: float | None, change: float | None
+) -> None:
+    comparison = compare(report_of(earlier, a=False), report_of(later, a=False))
+
+    assert comparison.median_change_seconds == change
+
+
+# EVAL-B24, EVAL-B25, AC 9
+def test_reports_with_no_shared_case_list_nothing() -> None:
+    comparison = compare(report_of(a=True, b=False), report_of(c=False, d=True))
+
+    assert (comparison.newly_failing, comparison.newly_passing) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("threshold", "a_passed_earlier", "verdict"),
+    [
+        (0.75, None, True),  # no comparison
+        (0.75, False, True),  # a comparison that lists nothing as newly failing
+        (0.8, None, False),
+        (0.5, True, False),  # case `a` newly fails
+    ],
+)
+# EVAL-AC27, AC 10
+def test_verdict(threshold: float, a_passed_earlier: bool | None, verdict: bool) -> None:
+    report = report_of(a=False, b=True, c=True, d=True)
+    comparison = None
+    if a_passed_earlier is not None:
+        comparison = compare(report_of(a=a_passed_earlier, b=True, c=True, d=True), report)
+
+    assert passes(report, threshold=threshold, comparison=comparison) is verdict
+
+
+@pytest.mark.parametrize("threshold", [-0.1, 1.1, 75])
+# EVAL-B27, AC 10
+def test_threshold_outside_0_to_1_is_refused(threshold: float) -> None:
+    with pytest.raises(ValueError, match="threshold"):
+        passes(report_of(a=True), threshold=threshold)

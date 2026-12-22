@@ -1,0 +1,287 @@
+"""The case file: its format and how it is loaded (EVAL-B1 to EVAL-B3).
+
+pydantic checks the shape of the YAML data: each model below is one part of
+the file, and a file that does not fit is refused as a whole.
+"""
+
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Annotated
+
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    JsonValue,
+    Tag,
+    ValidationError,
+    field_validator,
+)
+
+from homespeaker.evaluation.folding import strip_polish_marks_in_pattern
+
+_KINDS = ("tool_call", "no_tool_call", "contains", "not_contains", "matches", "max_words")
+
+
+class CaseFileError(ValueError):
+    """The case file breaks its format; the message has one line per problem."""
+
+
+class _Model(BaseModel):
+    # forbid: an unknown field is an error. strict: no conversion, so `1` is not a text.
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+
+class ToolCallExpected(_Model):
+    tool_call: str
+    args: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class NoToolCall(_Model):
+    no_tool_call: bool
+
+    @field_validator("no_tool_call")
+    @classmethod
+    def _only_true(cls, value: bool) -> bool:
+        if not value:
+            msg = "the only value is true"
+            raise ValueError(msg)
+        return value
+
+
+class Contains(_Model):
+    contains: str
+
+
+class NotContains(_Model):
+    not_contains: str
+
+
+class Matches(_Model):
+    matches: str
+
+    @field_validator("matches")
+    @classmethod
+    def _compiles(cls, pattern: str) -> str:
+        # The check uses the stripped form, so both forms must be regular expressions.
+        try:
+            re.compile(pattern)
+            re.compile(strip_polish_marks_in_pattern(pattern))
+        except (re.error, OverflowError, RecursionError) as error:  # as in `a{4294967296}`
+            msg = f"not a regular expression: {error}"
+            raise ValueError(msg) from error
+        return pattern
+
+
+class MaxWords(_Model):
+    max_words: int = Field(ge=1)
+
+
+def _kind(item: object) -> str | None:
+    """The one kind key an expectation has, or None when it has none or several."""
+    if isinstance(item, BaseModel):
+        item = dict(item)
+    if not isinstance(item, Mapping):
+        return None
+    found = [kind for kind in _KINDS if kind in item]
+    return found[0] if len(found) == 1 else None
+
+
+# A "tagged union": _kind picks the model, so errors are about that model only.
+type Expectation = Annotated[
+    Annotated[ToolCallExpected, Tag("tool_call")]
+    | Annotated[NoToolCall, Tag("no_tool_call")]
+    | Annotated[Contains, Tag("contains")]
+    | Annotated[NotContains, Tag("not_contains")]
+    | Annotated[Matches, Tag("matches")]
+    | Annotated[MaxWords, Tag("max_words")],
+    Discriminator(
+        _kind,
+        custom_error_type="expectation_kind",
+        custom_error_message=f"an expectation has exactly one of: {', '.join(_KINDS)}",
+    ),
+]
+
+
+class Case(_Model):
+    id: str
+    question: str
+    runs: int = Field(default=1, ge=1)
+    expect: list[Expectation] = Field(min_length=1)
+
+
+class CaseFile(_Model):
+    cases: list[Case] = Field(min_length=1)
+
+
+type _Location = tuple[int | str, ...]
+
+
+def _repeated_keys(root: yaml.Node | None) -> list[tuple[_Location, str]]:
+    """Find keys written twice in one mapping: `safe_load` silently keeps the last."""
+    problems: list[tuple[_Location, str]] = []
+    visited: set[int] = set()  # an alias can point back to a node that holds it
+
+    def walk(node: yaml.Node, location: _Location) -> None:
+        if id(node) in visited:
+            return
+        visited.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            seen: set[tuple[str, str]] = set()
+            for key, value in node.value:
+                if (key.tag, key.value) in seen:
+                    problems.append(((*location, key.value), "key written twice"))
+                seen.add((key.tag, key.value))
+                walk(value, (*location, key.value))
+        elif isinstance(node, yaml.SequenceNode):
+            for index, item in enumerate(node.value):
+                walk(item, (*location, index))
+
+    if root is not None:
+        walk(root, ())
+    return problems
+
+
+def _unreadable(root: yaml.Node | None) -> list[tuple[_Location, str]]:
+    """Find the values PyYAML cannot make, as `!!bool foo` or the date `2026-13-45`."""
+    problems: list[tuple[_Location, str]] = []
+    visited: set[int] = set()
+
+    def walk(node: yaml.Node, location: _Location) -> None:
+        if id(node) in visited:
+            return
+        visited.add(id(node))
+        found_before = len(problems)
+        if isinstance(node, yaml.MappingNode):
+            for key, value in node.value:
+                # The merge key `<<` has meaning only inside its mapping, which is tried below.
+                if key.tag != "tag:yaml.org,2002:merge":
+                    walk(key, location)
+                walk(value, (*location, str(key.value)))
+        elif isinstance(node, yaml.SequenceNode):
+            for index, item in enumerate(node.value):
+                walk(item, (*location, index))
+        if len(problems) > found_before:
+            return  # the fault is deeper down and already noted
+        try:
+            yaml.SafeLoader("").construct_document(node)
+        except Exception as error:
+            written = repr(node.value) if isinstance(node, yaml.ScalarNode) else "a value"
+            tag = node.tag.replace("tag:yaml.org,2002:", "!!")
+            reason = " ".join(str(error).split())
+            problems.append((location, f"{written} cannot be read as {tag}: {reason}"))
+
+    if root is not None:
+        walk(root, ())
+    return problems
+
+
+def _ids_from_nodes(root: yaml.Node | None) -> object:
+    """What `_line` needs to name a case when the file cannot be loaded as data."""
+    if not isinstance(root, yaml.MappingNode):
+        return None
+    lists = [value for key, value in root.value if key.value == "cases"]
+    # With `cases` written twice there is no telling which list a case number is in.
+    if len(lists) != 1 or not isinstance(lists[0], yaml.SequenceNode):
+        return None
+    ids: list[dict[str, str]] = []
+    for case in lists[0].value:
+        found: dict[str, str] = {}
+        if isinstance(case, yaml.MappingNode):
+            for key, value in case.value:
+                if key.value == "id" and value.tag == "tag:yaml.org,2002:str":
+                    found["id"] = value.value
+        ids.append(found)
+    return {"cases": ids}
+
+
+def _line(data: object, location: _Location, problem: str) -> str:
+    """One line of the message: the case, the field path and the problem."""
+    parts: list[str] = []
+    match location:
+        case ("cases", int(index), *rest):
+            label = f"case number {index + 1}"
+            match data:
+                case {"cases": list(items)}:
+                    match items[index]:
+                        case {"id": str(case_id)}:
+                            label = f"case {case_id!r}"
+            parts.append(label)
+        case _:
+            rest = list(location)
+    if rest:
+        parts.append(".".join(str(part) for part in rest))
+    return ": ".join([*parts, problem])
+
+
+def _without_tag(location: _Location) -> _Location:
+    """pydantic puts the union tag after `expect.<n>`; the file has no such level."""
+    match location:
+        case ("cases", number, "expect", item, _, *rest):
+            return ("cases", number, "expect", item, *rest)
+    return location
+
+
+def _repeated_ids(data: object) -> list[tuple[_Location, str]]:
+    """Find ids used twice, in the plain data: a break elsewhere must not hide them."""
+    match data:
+        case {"cases": list(items)}:
+            pass
+        case _:
+            return []
+    problems: list[tuple[_Location, str]] = []
+    ids: set[str] = set()
+    for index, item in enumerate(items):
+        match item:
+            case {"id": str(case_id)}:
+                if case_id in ids:
+                    problems.append((("cases", index, "id"), "used by more than one case"))
+                ids.add(case_id)
+    return problems
+
+
+def load_cases(path: Path) -> list[Case]:
+    """Read a case file; raise CaseFileError before any case can be run."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        msg = f"the file is not UTF-8 text: {error}"
+        raise CaseFileError(msg) from error
+
+    # PyYAML lets plain Python errors out as well as its own (KeyError for `!!bool foo`),
+    # so both steps below refuse the file on any error.
+    try:
+        # First only the tree of nodes: what is written, not yet turned into values.
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except Exception as error:
+        msg = f"the file is not valid YAML: {' '.join(str(error).split())}"
+        raise CaseFileError(msg) from error
+    try:
+        data: object = yaml.safe_load(text)
+    except Exception as error:
+        labels = _ids_from_nodes(root)
+        lines = [_line(labels, location, problem) for location, problem in _unreadable(root)]
+        raise CaseFileError("\n".join(lines)) from error
+
+    repeated = _repeated_keys(root)
+    # With `cases` written twice, `data` holds only the last list, so it cannot
+    # say which id a repeated key belongs to: those cases are named by position.
+    cases_twice = any(location == ("cases",) for location, _ in repeated)
+    named = None if cases_twice else data
+    problems = [_line(named, location, problem) for location, problem in repeated]
+    cases: list[Case] = []
+    try:
+        cases = CaseFile.model_validate(data).cases
+    except ValidationError as error:
+        problems += [
+            _line(data, _without_tag(detail["loc"]), detail["msg"]) for detail in error.errors()
+        ]
+
+    problems += [_line(data, location, problem) for location, problem in _repeated_ids(data)]
+
+    if problems:
+        raise CaseFileError("\n".join(problems))
+    return cases
