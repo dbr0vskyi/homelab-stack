@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The homelab stack is the infrastructure of a Raspberry Pi home server and the Python project of a home voice assistant that runs on it. The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, and its settings are described in `settings.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
+The homelab stack is the infrastructure of a Raspberry Pi home server and the Python project of a home voice assistant that runs on it. The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, its settings are described in `settings.spec.md` and its text agent in `text-agent.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
 
 ## Depends on
 
