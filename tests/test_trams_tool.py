@@ -359,8 +359,23 @@ def test_the_clearly_closest_stop_is_taken(asked: str, names: list[str], taken: 
         ("Vis", ["Wis"], ["Wis"]),
         ("Vis 4", ["Wis 4"], ["Wis 4"]),  # 3 letters
         ("olszyn", ["Olszyna", "Olszynianka"], ["Olszyna", "Olszynianka"]),
+        # The name of a place, like two stop names at 0.824 and 0.8.
+        ("Olszanka", ["Olszanica", "Olszyna"], ["Olszanica", "Olszyna"]),
+        (
+            "Rondo Molynskie",
+            ["Rondo Mogilskie", "Rondo Młyńskie"],
+            ["Rondo Młyńskie", "Rondo Mogilskie"],  # 0.966 and 0.867
+        ),
     ],
-    ids=["between two", "not close enough", "3 letters", "and a digit", "in several names"],
+    ids=[
+        "between two",
+        "not close enough",
+        "3 letters",
+        "and a digit",
+        "in several names",
+        "a place that is no stop",
+        "less than 0.1 ahead",
+    ],
 )
 def test_without_a_clearly_closest_stop_the_names_are_given(
     asked: str, names: list[str], offered: list[str]
