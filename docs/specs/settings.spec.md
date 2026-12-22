@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The settings are the values `homespeaker` needs from its environment: provider keys, the tracing account and how it logs. They are read once at start from environment variables and the `.env` file, checked, and never shown with their secret values.
+The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the language, the tracing account and how it logs. They are read once at start from environment variables and the `.env` file, checked, and never shown with their secret values.
 
 ## Behaviours
 
@@ -16,10 +16,11 @@ WHEN `homespeaker` reads its settings THE settings SHALL take each value from th
 
 ### CFG-B2 The settings and their defaults
 
-WHEN a setting is not given THE settings SHALL use its default: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` not set, `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
+WHEN a setting is not given THE settings SHALL use its default: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `SPEAKER_HOST` and `SPEAKER_API_KEY` not set, `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
 
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com` and `ANTHROPIC_API_KEY` is not set
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_DATA_DIR` is the folder `.local/share/homespeaker` in the user's home folder
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_LANGUAGE` is `en`, and `SPEAKER_HOST` and `SPEAKER_API_KEY` are not set
 
 ### CFG-B3 Unknown variables are ignored
 
@@ -49,6 +50,21 @@ WHEN `homespeaker config` runs with valid settings THE command SHALL print one l
 
 - GIVEN `ANTHROPIC_API_KEY` set and `LANGFUSE_SECRET_KEY` not set WHEN `homespeaker config` runs THEN the lines read `ANTHROPIC_API_KEY=**********` and `LANGFUSE_SECRET_KEY=not set`
 
+### CFG-B7 English is the only language
+
+WHEN `SPEAKER_LANGUAGE` holds a value other than `en` THE settings SHALL count the value as not valid (CFG-B4).
+
+- GIVEN `SPEAKER_LANGUAGE=pl` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_LANGUAGE`
+- GIVEN `SPEAKER_LANGUAGE=en` WHEN `homespeaker config` runs THEN it exits 0
+
+### CFG-B8 The log level picks the log lines
+
+WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher.
+
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a library logs a debug line THEN the line is written
+- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line THEN the line is not written
+- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs a warning THEN the line is written
+
 ## Acceptance criteria
 
 - CFG-AC1 (CFG-B1): A value in the environment wins over the same variable in `.env`, and a value in `.env` wins over the default
@@ -57,3 +73,5 @@ WHEN `homespeaker config` runs with valid settings THE command SHALL print one l
 - CFG-AC4 (CFG-B4): Every `homespeaker` command that reads the settings exits 2 and names the variable for an invalid log level and for an unknown time zone
 - CFG-AC5 (CFG-B5): With keys set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds a key's value, also when a provider's error message holds one
 - CFG-AC6 (CFG-B6): `homespeaker config` exits 0 and prints `**********` for a set secret and `not set` for a missing one
+- CFG-AC7 (CFG-B7): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_LANGUAGE` when it holds anything but `en`
+- CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not

@@ -76,10 +76,11 @@ WHEN the agent makes a model call THE agent SHALL offer the model every register
 
 ### AGT-B10 A requested tool is run
 
-WHEN the model asks for a tool, in one of a turn's first 5 rounds of tool calls, with arguments that fit the tool's argument types THE agent SHALL run that tool with those arguments.
+WHEN the model ends a reply by asking for a tool, in one of a turn's first 5 rounds of tool calls, with arguments that fit the tool's argument types THE agent SHALL run that tool with those arguments.
 
 - GIVEN a reply that asks for one tool with the argument `3` WHEN the agent handles the reply THEN that tool runs once and receives `3`
 - GIVEN a reply that asks for two tools WHEN the agent handles the reply THEN both run
+- GIVEN a reply cut off at the length limit that holds a request for a tool WHEN the agent handles the reply THEN the tool does not run (AGT-B29)
 
 ### AGT-B11 A tool's value reaches the model as that call's result
 
@@ -196,6 +197,28 @@ WHEN the agent traces a turn that ended in a failed model call THE agent SHALL p
 - GIVEN a turn whose first model call failed WHEN its trace is read THEN its only entry is that call, marked as an error with the cause
 - GIVEN a turn that ran one tool before a model call failed WHEN its trace is read THEN it holds the first model call, the tool call and the failed call, and only the failed call is marked as an error
 
+### AGT-B28 A trace holds the times of the caller's stages
+
+WHEN the calling program has the agent trace a turn and gives the time that a stage of its own took THE agent SHALL put that stage's name and time in the trace.
+
+- GIVEN both keys set and a calling program that gives the times of two stages WHEN it has the turn traced THEN the trace holds both, each with its stage's name
+- GIVEN both keys set WHEN `homespeaker ask "What day is it?"` runs THEN its trace holds no stage time
+
+### AGT-B29 A reply that does not finish gives the could-not-finish answer
+
+WHEN the model ends a reply in any way but asking for a tool or finishing with at least one word THE agent SHALL end the turn with an answer that says it could not finish.
+
+- GIVEN a finished reply that holds only blank characters WHEN the turn ends THEN the answer says the agent could not finish
+- GIVEN a reply cut off at the length limit after some words WHEN the turn ends THEN the answer says the agent could not finish and does not hold those words
+- GIVEN a refused reply WHEN the turn ends THEN the answer says the agent could not finish
+
+### AGT-B30 The ask command refuses a blank question
+
+WHEN `homespeaker ask` is given a question that is empty or holds only blank characters THE command SHALL exit with code 2 without making a model call.
+
+- GIVEN `ANTHROPIC_API_KEY` set WHEN `homespeaker ask "   "` runs THEN it prints on standard error that the question is empty and exits 2
+- GIVEN the same key WHEN `homespeaker ask "?"` runs THEN the question is asked
+
 ## Acceptance criteria
 
 - AGT-AC1 (AGT-B1): With a model that answers in words, `homespeaker ask` prints that answer and exits 0
@@ -224,3 +247,6 @@ WHEN the agent traces a turn that ended in a failed model call THE agent SHALL p
 - AGT-AC24 (AGT-B25): With a Langfuse that never answers, `homespeaker ask` waits for at most 5 seconds after printing the answer and exits 0
 - AGT-AC25 (AGT-B26): What a turn that ended in a failed model call gives its caller holds the cause, the model calls that got a reply and the tool calls
 - AGT-AC26 (AGT-B15, AGT-B27): With both Langfuse keys set, a turn whose first or later model call fails is one trace that holds the question, the calls made before the failure and one entry marked as an error with the model's name and the cause, and no key
+- AGT-AC27 (AGT-B28): With both Langfuse keys set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
+- AGT-AC28 (AGT-B10, AGT-B29): A refused reply, a reply cut off at the length limit and a finished reply without words each end the turn with the could-not-finish answer, and no tool of such a reply runs
+- AGT-AC29 (AGT-B30): `homespeaker ask` with an empty or blank question exits 2 and calls no model
