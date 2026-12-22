@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The agent answers questions about the weather, at home or in a named place, with a weather tool (data: Open-Meteo, place names: GeoNames, both CC BY 4.0)
+- `SPEAKER_HOME_POSITION` setting: the secret position whose weather is given when no place is named
 - The speaker understands follow-up questions, such as "and the one after that?": it remembers the last 4 questions and answers, in memory only, until 5 minutes pass without a new one
 - A case of the evaluation may list `earlier` questions and answers
 - The speaker listens for "Hey Jarvis" instead of "Okay Nabu"
@@ -33,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `next_departures`, a typed Python function that returns the same departures
 - `SPEAKER_DATA_DIR` setting: the folder that caches the timetable
 - `homespeaker ask` answers tram questions with a tram departures tool
-- `homespeaker eval` command: runs the golden cases against the agent with a fixed time and fixed tram data, writes a report and compares it with an earlier one (`--compare`)
+- `homespeaker eval` command: runs the golden cases against the agent with a fixed time, fixed tram data and fixed weather, writes a report and compares it with an earlier one (`--compare`)
 - 20 golden cases for the agent (`evals/golden.yaml`)
 - Timetable download limits: with a cached copy a download that receives nothing for 5 seconds is given up, and after a failed download none is tried for 10 minutes
 - Firmware of the home speaker (ESPHome, `firmware/`): wake word on the device, voice turns with the gateway, LED ring, mute and volume buttons
