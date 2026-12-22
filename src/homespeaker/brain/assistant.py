@@ -262,7 +262,7 @@ class Assistant:
             limits.check_current_message(
                 SystemMessage(_read("instructions.md")),
                 asked,
-                self._text_tools(incoming.conversation, terminal=terminal),
+                self._text_tools(incoming.conversation, recorder, terminal=terminal),
             )
             graph = self._text_graph(incoming.conversation, run_limits, terminal=terminal)
             config["configurable"] = {
@@ -286,16 +286,19 @@ class Assistant:
         return await self._memory_graph().aget_state(_thread(thread))
 
     async def remember_unfinished(
-        self, thread: str, before: StateSnapshot, incoming: Incoming
+        self, thread: str, before: StateSnapshot, incoming: Incoming, changes: Sequence[str]
     ) -> None:
-        """Keep of a run only its message, with a note that it was not finished (BRAIN-B15)."""
+        """Keep of a run only its message, with a note that it was not finished (BRAIN-B15).
+
+        The note names the reminders the run set or cancelled: they stay so (BRAIN-B24).
+        """
         if before.created_at is None:  # the conversation was new: there is nothing to keep
             await self.memory.adelete_thread(thread)
             config = _thread(thread)
         else:
             # Writing to an earlier checkpoint leaves out everything that came after it.
             config = before.config
-        messages = [self._asked(incoming), AIMessage(UNFINISHED)]
+        messages = [self._asked(incoming), AIMessage("\n".join([UNFINISHED, *changes]))]
         await self._memory_graph().aupdate_state(config, {"messages": messages}, as_node="model")
 
     def _memory_graph(self) -> Graph:
@@ -341,7 +344,7 @@ class Assistant:
         }
         return create_deep_agent(
             model=self.model,
-            tools=self._text_tools(conversation, terminal=terminal),
+            tools=self._text_tools(conversation, run_limits.recorder, terminal=terminal),
             system_prompt=_read("instructions.md"),
             subagents=[researcher],
             backend=backend,
@@ -372,11 +375,17 @@ class Assistant:
             ],
         )
 
-    def _text_tools(self, conversation: str, *, terminal: bool) -> list[BaseTool]:
+    def _text_tools(
+        self, conversation: str, recorder: RunRecorder, *, terminal: bool
+    ) -> list[BaseTool]:
         tools = list(self._shared_tools())
         if not terminal:  # the terminal has no chat to send a reminder to (REM-B10)
             reminders = reminder_tools(
-                self.reminders, conversation, self.settings.timezone, self.now
+                self.reminders,
+                conversation,
+                self.settings.timezone,
+                self.now,
+                changed=recorder.reminder_changes.append,
             )
             tools += langchain_tools(ToolRegistry(reminders), self.settings)
         return tools

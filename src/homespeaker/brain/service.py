@@ -96,6 +96,11 @@ class _Run:
         return self.given_up and not self.began
 
 
+def _with_changes(sentence: str, run: _Run) -> str:
+    """A sentence about an unfinished run, then each reminder it changed on its own line."""
+    return "\n".join([sentence, *run.recorder.reminder_changes])
+
+
 def _carry_on() -> None:
     """Undo the cancellation just caught, so that the run still ends as every run does."""
     task = asyncio.current_task()
@@ -206,7 +211,9 @@ class BrainService:
             # Under the conversation's lock: the next message must find the note.
             if answer is None and before is not None:
                 try:
-                    await self._assistant.remember_unfinished(thread, before, incoming)
+                    await self._assistant.remember_unfinished(
+                        thread, before, incoming, run.recorder.reminder_changes
+                    )
                 except Exception as error:
                     logger.warning("The memory cannot be written: %s", type(error).__name__)
         return await self._finish(run, answer, kind)
@@ -262,14 +269,15 @@ class BrainService:
             )
         if pending:
             cut_short = run.stopped and answer is None and not kind
-            await self._send_late(run, NOT_FINISHED if cut_short else reply.text)
+            notice = _with_changes(NOT_FINISHED, run) if cut_short else reply.text
+            await self._send_late(run, notice)
         return reply
 
     def _reply(self, run: _Run, answer: str | None, kind: str) -> Reply:
         calls = tuple(run.recorder.model_calls)
         if answer is None:
             could_not_finish = kind in ("limit", "TimeoutError", "")
-            text = COULD_NOT_FINISH if could_not_finish else COULD_NOT_ANSWER
+            text = _with_changes(COULD_NOT_FINISH if could_not_finish else COULD_NOT_ANSWER, run)
             failure = Failure(STAGE, kind or "CancelledError")
             return Reply(text=text, spoken=text, failure=failure, model_calls=calls)
         # The code says that a limit was reached, not the model: it is added to

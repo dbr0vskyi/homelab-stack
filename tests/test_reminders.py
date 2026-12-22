@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import threading
 from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -132,6 +133,32 @@ def test_a_past_time_is_refused_and_a_time_without_a_zone_is_the_homes(
         await running.send_due_reminders(datetime(2099, 6, 1, 5, 59, tzinfo=UTC))
         assert left() == []
         await running.send_due_reminders(datetime(2099, 6, 1, 6, 0, tzinfo=UTC))
+
+    with_service(tmp_path, steps)
+
+    assert left() == [(f"Reminder: {SOON}", "chat-1")]
+
+
+# REM-AC8
+def test_a_time_from_now_is_counted_to_the_second_and_takes_the_place_of_a_time(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    moment = datetime(2099, 6, 1, 12, 0, 59, tzinfo=UTC)
+
+    async def steps(home: Brain, running: BrainService) -> None:
+        fixed = BrainService(replace(home.assistant, now=lambda: moment))
+        both = {"at": "2099-07-01T08:00:00", "in_minutes": 2}
+        for times in (both, {}):
+            claude.script = calls("set_reminder", text="Never.", **times)
+            await say(fixed, "Remind me.")
+            assert "`at` or `in_minutes`" in last_result(claude)
+            assert home.assistant.reminders.of("chat-1") == []
+        claude.script = calls("set_reminder", text=SOON, in_minutes=2)
+        await say(fixed, "Remind me in 2 minutes.")
+        await fixed.send_due_reminders(moment + timedelta(seconds=119))
+        assert left() == []
+        await fixed.send_due_reminders(moment + timedelta(seconds=120))
+        await fixed.close()
 
     with_service(tmp_path, steps)
 

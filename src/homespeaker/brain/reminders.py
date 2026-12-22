@@ -10,7 +10,7 @@ import threading
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,6 +25,11 @@ class Reminder:
     conversation: str
     text: str
     due: datetime
+
+
+def _reminder(number: int, conversation: str, text: str, due: float) -> Reminder:
+    """A row of the table, in which the time is stored as seconds since 1970."""
+    return Reminder(number, conversation, text, datetime.fromtimestamp(due, UTC))
 
 
 class ReminderStore:
@@ -97,19 +102,18 @@ class ReminderStore:
         query = f"SELECT number, conversation, text, due FROM reminders {where} ORDER BY due"  # noqa: S608
         with closing(self._connect()) as db:
             rows = db.execute(query, (value,)).fetchall()
-        return [
-            Reminder(number, conversation, text, datetime.fromtimestamp(due, UTC))
-            for number, conversation, text, due in rows
-        ]
+        return [_reminder(*row) for row in rows]
 
-    def remove(self, conversation: str, number: int) -> bool:
-        """Cancel a reminder of this conversation. Say whether there was one to come."""
+    def remove(self, conversation: str, number: int) -> Reminder | None:
+        """Cancel a reminder of this conversation. Return it, or `None` if none was to come."""
         with self._sending, closing(self._connect()) as db, db:
-            cursor = db.execute(
-                "DELETE FROM reminders WHERE number = ? AND conversation = ? AND sent = 0",
+            # `RETURNING` gives back the deleted row, so it needs no second query.
+            rows = db.execute(
+                "DELETE FROM reminders WHERE number = ? AND conversation = ? AND sent = 0"
+                " RETURNING number, conversation, text, due",
                 (number, conversation),
-            )
-        return cursor.rowcount > 0
+            ).fetchall()
+        return _reminder(*rows[0]) if rows else None
 
 
 def reminder_tools(
@@ -117,21 +121,35 @@ def reminder_tools(
     conversation: str,
     timezone: str,
     now: Callable[[], datetime] = utc_now,
+    *,
+    changed: Callable[[str], None],
 ) -> list[Callable[..., object]]:
-    """The tools for the reminders of one conversation. The model cannot name another."""
+    """The tools for the reminders of one conversation. The model cannot name another.
+
+    `changed` is told of each reminder set or cancelled, in a sentence for the person.
+    """
     zone = ZoneInfo(timezone)
 
-    def set_reminder(text: str, at: datetime) -> str:
+    def set_reminder(text: str, at: datetime | None = None, in_minutes: int | None = None) -> str:
         """Set a reminder that is sent to this chat at a given time.
 
-        Write the text as the message the person will get. Give the time as local
-        time in ISO format, such as 2027-01-31T08:30:00.
+        Write the text as the message the person will get. Give exactly one of the
+        two: `in_minutes` for a time counted from now, or `at` for a date or a
+        clock time, as local time in ISO format, such as 2027-01-31T08:30:00.
         """
-        due = at if at.tzinfo else at.replace(tzinfo=zone)
-        if due <= now():
+        moment = now()
+        if at is None and in_minutes is not None:
+            due = moment + timedelta(minutes=in_minutes)
+        elif at is not None and in_minutes is None:
+            due = at if at.tzinfo else at.replace(tzinfo=zone)
+        else:
+            raise ValueError("give `at` or `in_minutes`, exactly one of the two")
+        if due <= moment:
             raise ValueError("that time has passed")
         number = store.add(conversation, text, due)
-        return f"Reminder {number} is set for {due.astimezone(zone).strftime(_TIME_SHOWN)}."
+        when = due.astimezone(zone).strftime(_TIME_SHOWN)
+        changed(f"Reminder {number} is set for {when}: {text}")
+        return f"Reminder {number} is set for {when}."
 
     def list_reminders() -> list[dict[str, object]]:
         """List the reminders of this chat that are still to come."""
@@ -146,8 +164,10 @@ def reminder_tools(
 
     def cancel_reminder(number: int) -> str:
         """Cancel a reminder of this chat by its number."""
-        if not store.remove(conversation, number):
+        removed = store.remove(conversation, number)
+        if removed is None:
             raise ValueError("this chat has no reminder with that number")
+        changed(f"Reminder {number} is cancelled: {removed.text}")
         return f"Reminder {number} is cancelled."
 
     return [set_reminder, list_reminders, cancel_reminder]
