@@ -46,6 +46,7 @@ The plan's commands are `make check` and `uv run pytest`. Their result is the ga
 - `tests/test_agent.py` and `tests/test_cli.py`: the plan names `httpx.MockTransport`, but `anthropic` 2.24.0 is built on `httpx2`, so the tests import `httpx2 as httpx`. `httpx2` comes in through `anthropic` and is not declared in `pyproject.toml`.
 - `tests/test_agent.py`: AGT-AC6 and AGT-AC7 share one test, since one case proves both.
 - `tests/test_cli.py`: the existing CFG-AC4 test of `config` also covers `ask`. The module docstring that row 5.1 names is the test file's.
+- After the run, by hand: the plan's design has the SDK's own time limits, sends the trace inside the turn and traces only a turn with an answer. Instead, a model call has 15 seconds per try and one retry, the calling program sends the trace after it has shown the answer, and a turn that ends in a failed model call is traced too (AGT-B21 to AGT-B27).
 
 ## Specs checked
 
