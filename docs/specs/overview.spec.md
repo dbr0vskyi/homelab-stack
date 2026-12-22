@@ -54,8 +54,8 @@ WHEN the repository's `README.md` is read THE repository SHALL explain in one se
 
 WHEN the thermal exporter collects its metrics THE stack SHALL export a temperature, throttling, voltage or frequency metric only while it has a reading for it.
 
-- GIVEN no `vcgencmd` and no kernel file for a reading WHEN the metrics are collected THEN that metric is absent from the export
-- GIVEN no `vcgencmd` WHEN the kernel publishes the CPU frequency and the throttling bitmask THEN both are exported from there
+- GIVEN no `vcgencmd` and no other source for a reading WHEN the metrics are collected THEN that metric is absent from the export
+- GIVEN no `vcgencmd` WHEN the kernel publishes the CPU frequency and the firmware's mailbox answers with the throttling bitmask THEN both are exported from there
 - GIVEN a reading that was exported WHEN it can no longer be read THEN the metric disappears from the export
 
 ## Acceptance criteria
@@ -66,4 +66,4 @@ WHEN the thermal exporter collects its metrics THE stack SHALL export a temperat
 - SYS-AC4 (SYS-B4): Every password, key, secret or token line of `.env.example` has an empty value or one that starts with `your_` or `change_me`
 - SYS-AC5 (SYS-B5): Every JSON file in `config/grafana/dashboards/` holds a non-empty `title` and at least one panel at its top level
 - SYS-AC6 (SYS-B6): One section of `README.md` shows how to ask `homespeaker ask` about trams, how to run `homespeaker eval` and how to compare with `--compare`
-- SYS-AC7 (SYS-B7): Without `vcgencmd` the exporter exports the CPU frequency and every active throttling reason from the kernel's files, and exports no value for a reading it cannot get
+- SYS-AC7 (SYS-B7): Without `vcgencmd` the exporter exports the CPU frequency from the kernel's file and every active throttling reason from the firmware's mailbox, and exports no value for a reading it cannot get
