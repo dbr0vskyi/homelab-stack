@@ -232,7 +232,7 @@ def test_setup_creates_the_storage_of_an_enabled_bot(tmp_path: Path) -> None:
 
 
 # SYS-AC9
-@pytest.mark.parametrize("enabled", ["true", "false"])
+@pytest.mark.parametrize("enabled", ["true", "false", "yes"])
 def test_setup_starts_the_bot_only_when_it_is_enabled(tmp_path: Path, enabled: str) -> None:
     calls = run_setup(tmp_path, env_with_telegram(enabled), "services")
 

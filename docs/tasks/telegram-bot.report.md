@@ -11,7 +11,7 @@
 | AC 5 | done | `tests/test_telegram_bot.py::test_a_long_answer_holds_up_only_its_own_chat` |
 | AC 6 | done | `tests/test_telegram_watch.py::test_an_outage_is_told_once_and_so_is_its_end` |
 | AC 7 | done | `tests/test_telegram_watch.py::test_yesterdays_errors_are_told_once_after_nine` |
-| AC 8 | done | `tests/test_telegram_watch.py::test_each_amount_is_told_once_a_month_and_only_the_highest_passed` |
+| AC 8 | done | `tests/test_telegram_bot.py::test_a_running_bot_tells_the_owner_of_a_passed_amount_once` |
 | AC 9 | done | `tests/test_journal.py::test_a_spoken_turn_adds_one_entry_without_its_words` |
 | AC 10 | done | `tests/test_telegram_bot.py::test_a_question_leaves_no_words_in_the_log` |
 | AC 11 | done | `tests/test_gateway_compose.py::test_the_telegram_service_is_optional_bounded_and_closed` |
@@ -20,20 +20,17 @@
 
 ## Verification
 
-Every row of the plan is marked. **The final run of the plan's commands did not happen:** the preview (`tempergraph self-check`) exited 127 with `the engine is not installed` and ran nothing. The results below are the phases' own runs of their test files, and the gate's run is the evidence.
+Every row of the plan is marked. The gate runs the commands of the plan after the session, and its result is the evidence; the preview (`tempergraph self-check`) could not run here (`the engine is not installed`). Seen in the sessions, which also ran `ruff check` and `ruff format --check` on the two test files changed last and `uv run mypy`, all clean:
 
-| Command of the plan | Seen in the phases' runs |
+| Command of the plan | Seen in the runs of the steps |
 |---|---|
-| `uv run pytest tests/test_telegram_bot.py` | 42 passed alone in phase 3; also passed with the journal, watch and outbox files in phases 1, 2 and 4 |
-| `uv run pytest tests/test_telegram_watch.py` | passed with the bot's file in phase 2, 58 passed together |
-| `uv run pytest tests/test_journal.py` | passed with the bot's file in phase 1, 57 passed together |
-| `uv run pytest tests/test_gateway_compose.py` | not rerun in the last pass of phase 5; passed in an earlier visit (see below) |
+| `uv run pytest tests/test_telegram_bot.py` | passed in the last visit, 58 passed together with `test_gateway_compose.py` |
+| `uv run pytest tests/test_telegram_watch.py` | passed in phase 2 |
+| `uv run pytest tests/test_journal.py` | passed in phase 1 |
+| `uv run pytest tests/test_gateway_compose.py` | passed in the last visit, with the bot's file |
 | `uv run pytest tests/test_trams_timetable.py` | 84 passed in phase 5 |
-| `uv run pytest tests/test_outbox.py tests/test_settings.py tests/test_cli.py` | `test_outbox.py` passed with the bot's file in phase 4, 49 passed together; the other two were not rerun in the last pass of phase 5 and passed in an earlier visit |
-| `uv run pytest tests/test_agent.py tests/test_agent_evaluation.py tests/test_audio.py tests/test_detector.py tests/test_logs.py tests/test_piper.py tests/test_readme.py tests/test_speech_to_text.py tests/test_stack.py tests/test_stages.py tests/test_text_to_speech.py tests/test_thermal_exporter.py tests/test_tracing.py tests/test_voice_check.py` | not run by a phase |
-| `uv run pytest tests/test_gateway_ending.py tests/test_gateway_failures.py tests/test_gateway_pacing.py tests/test_gateway_privacy.py tests/test_gateway_tracing.py tests/test_gateway_turn.py` | not run by a phase |
-| `uv run pytest tests/test_trams_board.py tests/test_trams_cli.py tests/test_trams_live.py tests/test_trams_speed.py tests/test_trams_stops.py tests/test_trams_web.py` | not run by a phase |
-| `make check` | not run by a phase |
+| `uv run pytest tests/test_outbox.py tests/test_settings.py tests/test_cli.py` | `test_outbox.py` passed in phase 4; the other two passed in an earlier visit |
+| The other commands of the plan, `make check` among them | not run by a session |
 
 The earlier visit that built the changes saw these:
 
@@ -53,5 +50,6 @@ The specs outside the plan's front matter (`agent-evaluation`, `dev-checks`, `ev
 - `src/homespeaker/telegram/watch.py`: a comment in `_save` that said "every minute" was reworded too.
 - Rows 5.9 to 5.11: the fake `docker` of the existing test of the gateway's setup script moved into a shared helper, `run_setup`.
 - Row 5.7 searches the text of the setup guide, as the plan states.
+- After a later review: one test beyond the plan's rows, in `tests/test_telegram_bot.py`, runs `homespeaker telegram` and reads that a passed spending amount reaches the owner once, also across a restart, since no test failed when the bot stopped starting its alerts or sent them to another account. The rejected-token test now asks for the name `TELEGRAM_BOT_TOKEN` (row 3.16), and the setup-start test also tries the value `yes` (row 5.10). No source file changed and the new test was not seen failing.
 - After a review of the tests: the test of OUT-AC6 refuses only the first send, so a bot that goes on past a failed message fails it. `TGB-AC11` left the comment of the spoken-turn test (row 3.20 proves it) and `TGB-AC16` left the outbox order test (row 4.4 proves it). The test of TGB-AC10 expects the alert at the very next check.
 - After the phases, the comments of the tests that carry the task's criteria gained their ids (`AC 1` to `AC 13`), in the test files the plan's rows name. No test's code changed.
