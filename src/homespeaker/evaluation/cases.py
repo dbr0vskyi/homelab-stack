@@ -70,7 +70,7 @@ class Matches(_Model):
         try:
             re.compile(pattern)
             re.compile(strip_polish_marks(pattern))
-        except re.error as error:
+        except (re.error, OverflowError, RecursionError) as error:  # as in `a{4294967296}`
             msg = f"not a regular expression: {error}"
             raise ValueError(msg) from error
         return pattern
@@ -145,6 +145,57 @@ def _repeated_keys(root: yaml.Node | None) -> list[tuple[_Location, str]]:
     return problems
 
 
+def _unreadable(root: yaml.Node | None) -> list[tuple[_Location, str]]:
+    """Find the values PyYAML cannot make, as `!!bool foo` or the date `2026-13-45`."""
+    problems: list[tuple[_Location, str]] = []
+    visited: set[int] = set()
+
+    def walk(node: yaml.Node, location: _Location) -> None:
+        if id(node) in visited:
+            return
+        visited.add(id(node))
+        found_before = len(problems)
+        if isinstance(node, yaml.MappingNode):
+            for key, value in node.value:
+                walk(key, location)
+                walk(value, (*location, str(key.value)))
+        elif isinstance(node, yaml.SequenceNode):
+            for index, item in enumerate(node.value):
+                walk(item, (*location, index))
+        if len(problems) > found_before:
+            return  # the fault is deeper down and already noted
+        try:
+            yaml.SafeLoader("").construct_document(node)
+        except Exception as error:
+            written = repr(node.value) if isinstance(node, yaml.ScalarNode) else "a value"
+            tag = node.tag.replace("tag:yaml.org,2002:", "!!")
+            reason = " ".join(str(error).split())
+            problems.append((location, f"{written} cannot be read as {tag}: {reason}"))
+
+    if root is not None:
+        walk(root, ())
+    return problems
+
+
+def _ids_from_nodes(root: yaml.Node | None) -> object:
+    """What `_line` needs to name a case when the file cannot be loaded as data."""
+    if not isinstance(root, yaml.MappingNode):
+        return None
+    lists = [value for key, value in root.value if key.value == "cases"]
+    # With `cases` written twice there is no telling which list a case number is in.
+    if len(lists) != 1 or not isinstance(lists[0], yaml.SequenceNode):
+        return None
+    ids: list[dict[str, str]] = []
+    for case in lists[0].value:
+        found: dict[str, str] = {}
+        if isinstance(case, yaml.MappingNode):
+            for key, value in case.value:
+                if key.value == "id" and value.tag == "tag:yaml.org,2002:str":
+                    found["id"] = value.value
+        ids.append(found)
+    return {"cases": ids}
+
+
 def _line(data: object, location: _Location, problem: str) -> str:
     """One line of the message: the case, the field path and the problem."""
     parts: list[str] = []
@@ -176,14 +227,24 @@ def load_cases(path: Path) -> list[Case]:
     """Read a case file; raise CaseFileError before any case can be run."""
     try:
         text = path.read_text(encoding="utf-8")
-        data: object = yaml.safe_load(text)
-        root = yaml.compose(text, Loader=yaml.SafeLoader)
     except UnicodeDecodeError as error:
         msg = f"the file is not UTF-8 text: {error}"
         raise CaseFileError(msg) from error
-    except (yaml.YAMLError, ValueError) as error:  # ValueError: an impossible date
+
+    # PyYAML lets plain Python errors out as well as its own (KeyError for `!!bool foo`),
+    # so both steps below refuse the file on any error.
+    try:
+        # First only the tree of nodes: what is written, not yet turned into values.
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except Exception as error:
         msg = f"the file is not valid YAML: {' '.join(str(error).split())}"
         raise CaseFileError(msg) from error
+    try:
+        data: object = yaml.safe_load(text)
+    except Exception as error:
+        labels = _ids_from_nodes(root)
+        lines = [_line(labels, location, problem) for location, problem in _unreadable(root)]
+        raise CaseFileError("\n".join(lines)) from error
 
     repeated = _repeated_keys(root)
     # With `cases` written twice, `data` holds only the last list, so it cannot
