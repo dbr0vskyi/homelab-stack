@@ -1,5 +1,7 @@
 # Extend ESPHome's voice events with one entity and one action
 
+Beside: `docs/adr/esphome-in-its-own-uv-project.adr.md`
+
 ## Context
 
 The voice gateway and the speaker's firmware are built in parallel and share only their connection. Both need the same answer to two questions that ESPHome leaves open: how a wake word stops an answer that plays, and how `homespeaker say` speaks without a wake word.

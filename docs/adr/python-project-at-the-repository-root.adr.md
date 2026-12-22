@@ -1,5 +1,7 @@
 # The Python project lives at the repository root in a src layout
 
+Beside: `docs/adr/esphome-in-its-own-uv-project.adr.md`
+
 ## Context
 
 The voice gateway, its agents, tools and evals are one Python project. It needs a place in a repository that also holds Docker and shell infrastructure.

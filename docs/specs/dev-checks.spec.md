@@ -2,18 +2,20 @@
 
 ## Purpose
 
-The development checks decide whether a change may be merged. One command runs them on a developer's machine, the same checks run in CI on every pull request, and a secret scan stops a password, key or token from reaching the public repository.
+The development checks decide whether a change may be merged. `make check` runs the checks of the Python and shell code on a developer's machine, `make firmware-check` checks the speaker's firmware configuration, CI runs both on every pull request, and a secret scan stops a password, key or token from reaching the public repository.
 
 ## Depends on
 
-- Outside: uv, which installs the Python tools at the versions in `uv.lock`
+- `speaker-setup.spec.md`: the pinned ESPHome version and the example secrets file
+- Outside: uv, which installs the Python tools and ESPHome at the versions in their lock files
+- Outside: ESPHome, which validates the firmware configuration
 - Outside: gitleaks, the secret scanner
 - Outside: pre-commit, which runs hooks before each commit
 - Outside: GitHub Actions
 
 ## Behaviours
 
-### DEV-B1 One command runs every check
+### DEV-B1 One command runs the code checks
 
 WHEN a developer runs `make check` THE checks SHALL run the linter, the format check, the type check, the shell syntax check and the tests, and exit with a non-zero code when any of them fails.
 
@@ -41,9 +43,10 @@ WHEN a developer commits staged changes that contain a secret and the pre-commit
 
 ### DEV-B5 CI runs the same checks
 
-WHEN a pull request is opened or updated, or a commit is pushed to `main`, THE CI SHALL run every check of `make check` and fail the run when any of them fails.
+WHEN a pull request is opened or updated, or a commit is pushed to `main`, THE CI SHALL run every check of `make check` and of `make firmware-check`, and fail the run when any of them fails.
 
 - GIVEN a pull request whose tests fail WHEN CI runs THEN the run fails
+- GIVEN a pull request whose firmware configuration is rejected WHEN CI runs THEN the run fails
 
 ### DEV-B6 CI scans the whole history for secrets
 
@@ -57,12 +60,21 @@ WHEN the tests run THE checks SHALL fail any test that opens a network connectio
 
 - GIVEN a test that opens a socket to a remote host WHEN the tests run THEN that test fails
 
+### DEV-B8 The firmware check validates the speaker's configuration
+
+WHEN a developer runs `make firmware-check` THE checks SHALL validate the speaker's firmware configuration with the pinned ESPHome (SPS-B1) and the example secrets (SPS-B5), compiling nothing, and exit with a non-zero code when it is rejected.
+
+- GIVEN a configuration with an option that ESPHome does not know WHEN `make firmware-check` runs THEN it exits non-zero
+- GIVEN a clone with no secrets file of its own WHEN `make firmware-check` runs THEN it exits 0
+- GIVEN a configuration that ESPHome accepts and cannot compile WHEN `make firmware-check` runs THEN it exits 0
+
 ## Acceptance criteria
 
 - DEV-AC1 (DEV-B1): `make check` exits 0 on the branch, and exits non-zero after an unused import is added to a file in `src/`
 - DEV-AC2 (DEV-B2): The type checker's configuration requires annotations on every function in `src/` and `tests/`
 - DEV-AC3 (DEV-B3): The shell syntax check reports and fails on a `.sh` file with a syntax error
 - DEV-AC4 (DEV-B4): The pre-commit configuration runs gitleaks on staged changes with redacted output
-- DEV-AC5 (DEV-B5): The CI workflow runs on pull requests and on pushes to `main`, and runs `make check`
+- DEV-AC5 (DEV-B5): The CI workflow runs on pull requests and on pushes to `main`, and runs `make check` and `make firmware-check`
 - DEV-AC6 (DEV-B6): The CI workflow checks out the full history and runs gitleaks over it
 - DEV-AC7 (DEV-B7): A test that opens a socket fails with a blocked-network error
+- DEV-AC8 (DEV-B8): `make firmware-check` exits 0 in a clone without a secrets file of its own, compiles nothing, and exits non-zero after an unknown option is added to the configuration
