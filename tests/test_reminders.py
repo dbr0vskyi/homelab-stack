@@ -247,8 +247,8 @@ def test_a_reminder_that_cannot_be_left_in_the_outbox_is_kept(
     assert left() == [(f"Reminder: {SOON}", "chat-1")]
 
 
-# REM-AC6
 @pytest.mark.parametrize("killed", [False, True], ids=["running", "killed before remembering"])
+# REM-AC6
 def test_a_sent_reminder_is_in_memory_before_the_next_message(
     claude: FakeClaude, tmp_path: Path, killed: bool
 ) -> None:
