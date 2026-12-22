@@ -15,10 +15,12 @@ from typing import Any
 import pytest
 
 from tests.conftest import REPO_ROOT
-from tests.esphome_yaml import load_esphome_yaml
+from tests.esphome_yaml import Tagged, load_esphome_yaml
 
 CONFIG = REPO_ROOT / "firmware" / "speaker.yaml"
 FLAGS = ("turn_recording", "turn_is_say", "stream_open", "speech_playing")
+RING = ("ring_state", "shown_state")  # what the ring should show, and what it shows
+RING_SCRIPTS = ("update_ring", "show_state")
 
 Step = tuple[str, object]
 Node = Any  # a piece of the parsed YAML: a mapping, a list or a value
@@ -39,8 +41,15 @@ class Device:
         playing: bool = False,
         gateway_ends_turn: bool = True,
         flags: tuple[str, ...] = (),
+        wifi: bool = True,
+        step: int = 6,  # the volume step
     ) -> None:
         self.config = speaker()
+        self.wifi = wifi
+        self.step = step
+        self.volume: float | None = None  # of the loudspeaker
+        self.ring = dict.fromkeys(RING, "")
+        self.looks: list[Node] = []  # every `light.turn_on` of the ring
         self.connected = connected
         self.turn = turn
         self.muted = muted  # the mute switch
@@ -68,6 +77,14 @@ class Device:
         (script,) = [s for s in self.config["script"] if s["id"] == name]
         self.run(script["then"])
 
+    def boot(self) -> None:
+        self.run(self.config["esphome"]["on_boot"]["then"])
+
+    def press(self, pin: int) -> None:
+        """Press the button on this pin of the IO expander."""
+        (button,) = [b for b in self.config["binary_sensor"] if b["pin"]["number"] == pin]
+        self.run(button["on_press"])
+
     # The walk
 
     def run(self, actions: Node) -> None:
@@ -84,12 +101,33 @@ class Device:
                 branch = "then" if self.holds(value["condition"]) else "else"
                 if branch in value:
                     self.run(value[branch])
+            case "globals.set" if value["id"] in RING:
+                self.ring[value["id"]] = self._text(value["value"])
             case "globals.set":
                 self.flags[value["id"]] = value["value"] == "true"
                 self.log.append((value["id"], self.flags[value["id"]]))
             case "script.execute":
-                self.log.append((kind, value))
+                if value not in RING_SCRIPTS:
+                    self.log.append((kind, value))
                 self.script(value)
+            case "light.turn_on":
+                self.looks.append(value)
+            case "switch.toggle":
+                assert value == "mic_muted"
+                self.muted = not self.muted
+                (switch,) = [s for s in self.config["switch"] if s.get("id") == value]
+                self.run(switch["on_turn_on" if self.muted else "on_turn_off"])
+            case "number.increment" | "number.decrement":
+                assert value["id"] == "volume_step"
+                assert value["cycle"] is False
+                (number,) = self.config["number"]
+                step = self.step + (1 if kind == "number.increment" else -1)
+                self.step = min(max(step, number["min_value"]), number["max_value"])
+                self.run(number["on_value"])
+            case "speaker.volume_set":
+                self.volume = self._volume(value["volume"])
+            case "micro_wake_word.start":
+                self.log.append((kind, value))
             case "voice_assistant.start":
                 self.turn = True
                 self.log.append(("start", value["wake_word"]))
@@ -120,7 +158,11 @@ class Device:
             case "not":
                 return not self.holds(value)
             case "lambda":
+                if "_state" in value:
+                    return self._ring_lambda(value)
                 return self._flag_lambda(value)
+            case "wifi.connected":
+                return self.wifi
             case "voice_assistant.connected":
                 return self.connected
             case "voice_assistant.is_running":
@@ -146,6 +188,27 @@ class Device:
 
         expression = code.strip().removeprefix("return ").removesuffix(";")
         return any(all(term(t) for t in part.split("&&")) for part in expression.split("||"))
+
+    def _ring_lambda(self, code: str) -> bool:
+        """`return id(ring_state) == "x";` or `return id(ring_state) != id(shown_state);`."""
+        if found := re.fullmatch(r'return id\(ring_state\) == "(\w+)";', code.strip()):
+            return self.ring["ring_state"] == found[1]
+        assert code.strip() == "return id(ring_state) != id(shown_state);", code
+        return self.ring["ring_state"] != self.ring["shown_state"]
+
+    def _text(self, value: Node) -> str:
+        """The new value of a text global: `"x"` or `!lambda return id(ring_state);`."""
+        if isinstance(value, Tagged):
+            assert value.value.strip() == "return id(ring_state);", value.value
+            return self.ring["ring_state"]
+        return str(value).strip('"')
+
+    def _volume(self, value: Tagged) -> float:
+        """`return a + b * step;`, where the step is `x` or the number's state."""
+        pattern = r"return ([\d.]+)f \+ ([\d.]+)f \* (x|id\(volume_step\)\.state);"
+        found = re.fullmatch(pattern, value.value.strip())
+        assert found, f"unknown lambda {value.value}"
+        return float(found[1]) + float(found[2]) * self.step
 
     # What was done
 
@@ -435,3 +498,175 @@ def test_speak_does_nothing_on_a_speaker_that_cannot_take_it(state: dict[str, An
     device = Device(**state)
     device.speak()
     assert device.log == []
+
+
+# The ring
+
+STATES = ("speaking", "no_wifi", "no_gateway", "muted", "listening", "thinking", "ready")
+# The colour (red, green, blue) and the effect of each state.
+LOOKS = {
+    "speaking": (("0%", "100%", "0%"), "none"),
+    "no_wifi": (("100%", "0%", "0%"), "Slow pulse"),
+    "no_gateway": (("100%", "40%", "0%"), "Slow pulse"),
+    "muted": (("100%", "0%", "0%"), "none"),
+    "listening": (("0%", "0%", "100%"), "none"),
+    "thinking": (("60%", "0%", "100%"), "Fast pulse"),
+    "ready": (("100%", "100%", "100%"), "none"),
+}
+
+
+def look(turn_on: Node) -> tuple[tuple[str, str, str], str]:
+    return (turn_on["red"], turn_on["green"], turn_on["blue"]), turn_on["effect"]
+
+
+# SPK-AC14
+def test_the_seven_states_each_have_a_look_of_their_own() -> None:
+    assert len(set(LOOKS.values())) == len(STATES)
+    for state in STATES:
+        device = Device()
+        device.ring["ring_state"] = state
+        device.script("show_state")
+        assert [look(turn_on) for turn_on in device.looks] == [LOOKS[state]]
+    (show,) = [s for s in speaker()["script"] if s["id"] == "show_state"]
+    assert keys(show).count("light.turn_on") == len(STATES)
+
+
+ANSWER = ("stream_open", "speech_playing")
+RECORDING = ("turn_recording",)
+
+
+# SPK-AC15, SPK-AC16, SPK-AC17, SPK-AC18, SPK-AC19, SPK-AC20, SPK-AC21
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        # SPK-AC15: speaking comes first
+        ({"turn": True, "flags": ANSWER}, "speaking"),
+        ({"turn": True, "flags": ANSWER, "muted": True, "wifi": False}, "speaking"),
+        # SPK-AC16
+        ({"wifi": False, "connected": False, "muted": True}, "no_wifi"),
+        # SPK-AC17: a log reader is not a gateway, so `connected` stays false
+        ({"connected": False, "muted": True}, "no_gateway"),
+        # SPK-AC18
+        ({"muted": True}, "muted"),
+        ({"muted": True, "turn": True, "flags": RECORDING}, "muted"),
+        # SPK-AC19
+        ({"turn": True, "flags": RECORDING}, "listening"),
+        # SPK-AC20: recording over, a `say` turn, or after an interruption
+        ({"turn": True}, "thinking"),
+        ({"turn": True, "flags": ("turn_recording", "turn_is_say")}, "thinking"),
+        ({"turn": True, "flags": RECORDING, "interrupting": True}, "thinking"),
+        # SPK-AC21
+        ({}, "ready"),
+    ],
+)
+def test_the_ring_shows_the_first_state_that_holds(state: dict[str, Any], expected: str) -> None:
+    device = Device(**state)
+    device.tick()
+    assert [look(turn_on) for turn_on in device.looks] == [LOOKS[expected]]
+
+
+# SPK-AC21
+def test_the_ring_is_updated_only_on_a_change_of_state() -> None:
+    device = Device()
+    device.tick()
+    device.tick()
+    device.wifi = False
+    device.tick()
+    assert [look(turn_on) for turn_on in device.looks] == [LOOKS["ready"], LOOKS["no_wifi"]]
+    assert float(device.looks[0]["brightness"].removesuffix("%")) < 50  # dim
+    (ring,) = device.config["light"]
+    assert (ring["platform"], ring["pin"], ring["num_leds"]) == (
+        "esp32_rmt_led_strip",
+        "GPIO38",
+        7,
+    )
+
+
+# The buttons
+
+
+def button(pin: int) -> dict[str, Any]:
+    (found,) = [b for b in speaker()["binary_sensor"] if b["pin"]["number"] == pin]
+    return dict(found)
+
+
+@pytest.mark.parametrize("pin", [9, 10, 11])
+def test_the_buttons_are_read_from_the_io_expander(pin: int) -> None:
+    # SPK-AC22, SPK-AC27
+    found = button(pin)
+    assert found["pin"]["tca9555"] == "expander"
+    assert found["pin"]["inverted"] is True
+    assert found["filters"] == [{"delayed_on": "20ms"}]
+
+
+# SPK-AC22, SPK-AC23, SPK-AC24
+def test_the_mute_button_switches_between_muted_and_unmuted() -> None:
+    device = Device()
+    device.press(9)
+    assert (device.muted, device.mic_muted) == (True, True)
+    device.wake_word()
+    assert device.starts() == []
+    device.press(9)
+    assert (device.muted, device.mic_muted) == (False, False)
+
+
+# SPK-AC24
+def test_only_apply_mute_unmutes_the_microphone() -> None:
+    device = Device(turn=True, flags=RECORDING)
+    device.press(9)
+    assert device.mic_muted
+    config = speaker()
+    config["script"] = [s for s in config["script"] if s["id"] != "apply_mute"]
+    assert "microphone.unmute" not in keys(config)
+
+
+# SPK-AC26
+def test_a_muted_speaker_is_muted_again_after_a_restart() -> None:
+    config = speaker()
+    (mute_switch,) = [s for s in config["switch"] if s.get("id") == "mic_muted"]
+    assert mute_switch["restore_mode"] == "RESTORE_DEFAULT_OFF"
+    assert config["preferences"]["flash_write_interval"] == "0s"
+    assert config["esphome"]["on_boot"]["priority"] == -100
+    device = Device(muted=True)
+    device.boot()
+    kinds = [kind for kind, _ in device.log]
+    assert device.mic_muted
+    assert kinds.index("microphone.mute") < kinds.index("micro_wake_word.start")
+
+
+# SPK-AC26
+def test_a_muted_speaker_stays_muted_after_a_say_turn() -> None:
+    device = Device(muted=True)
+    device.speak()
+    device.turn = False
+    device.tick()
+    assert device.mic_muted
+
+
+# The volume
+
+
+# SPK-AC27
+@pytest.mark.parametrize(
+    ("step", "pin", "expected"),
+    [(6, 11, 7), (6, 10, 5), (10, 11, 10), (1, 10, 1)],
+)
+def test_a_volume_button_moves_the_volume_one_step(step: int, pin: int, expected: int) -> None:
+    (number,) = speaker()["number"]
+    assert (number["min_value"], number["max_value"], number["step"]) == (1, 10, 1)
+    assert number["initial_value"] == 6
+    device = Device(step=step)
+    device.press(pin)
+    assert device.step == expected
+    assert device.volume == pytest.approx(0.50 + 0.03 * expected)
+
+
+# SPK-AC28
+def test_the_volume_is_kept_over_a_restart() -> None:
+    config = speaker()
+    (number,) = config["number"]
+    assert number["restore_value"] is True
+    assert config["preferences"]["flash_write_interval"] == "0s"
+    device = Device(step=3)
+    device.boot()
+    assert device.volume == pytest.approx(0.59)

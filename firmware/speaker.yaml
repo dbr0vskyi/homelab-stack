@@ -20,7 +20,16 @@ esphome:
   on_boot:
     priority: -100 # after every component is set up
     then:
+      # Mute and volume as they were, before the speaker starts to listen.
+      - script.execute: apply_mute
+      - speaker.volume_set:
+          id: loudspeaker
+          volume: !lambda return 0.50f + 0.03f * id(volume_step).state;
       - micro_wake_word.start:
+
+# Write a kept setting at once, so a power cut just after a press loses nothing.
+preferences:
+  flash_write_interval: 0s
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -116,6 +125,96 @@ switch:
     internal: true
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - script.execute: apply_mute
+    on_turn_off:
+      - script.execute: apply_mute
+
+# The three keys beside the ring, on the IO expander. A press pulls a pin low.
+binary_sensor:
+  - platform: gpio
+    name: key1_mute
+    internal: true
+    pin:
+      tca9555: expander
+      number: 9
+      mode:
+        input: true
+      inverted: true
+    filters:
+      - delayed_on: 20ms # ignores contact bounce
+    on_press:
+      - switch.toggle: mic_muted
+  - platform: gpio
+    name: key2_volume_down
+    internal: true
+    pin:
+      tca9555: expander
+      number: 10
+      mode:
+        input: true
+      inverted: true
+    filters:
+      - delayed_on: 20ms
+    on_press:
+      - number.decrement:
+          id: volume_step
+          cycle: false # stays at the lowest step
+  - platform: gpio
+    name: key3_volume_up
+    internal: true
+    pin:
+      tca9555: expander
+      number: 11
+      mode:
+        input: true
+      inverted: true
+    filters:
+      - delayed_on: 20ms
+    on_press:
+      - number.increment:
+          id: volume_step
+          cycle: false
+
+# The codec is at 0 dB at 0.75 and clips above about 0.8, so the ten steps run
+# from 0.53 to 0.80. The lowest one is not silent.
+number:
+  - platform: template
+    id: volume_step
+    name: volume_step
+    internal: true
+    optimistic: true
+    min_value: 1
+    max_value: 10
+    step: 1
+    initial_value: 6
+    restore_value: true
+    on_value:
+      - speaker.volume_set:
+          id: loudspeaker
+          volume: !lambda return 0.50f + 0.03f * x;
+
+# The ring of 7 LEDs. `show_state` gives each state its look.
+light:
+  - platform: esp32_rmt_led_strip
+    id: led_ring
+    name: led_ring
+    internal: true
+    pin: GPIO38
+    num_leds: 7
+    chipset: WS2812
+    rgb_order: GRB
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 0s
+    effects:
+      - pulse:
+          name: Slow pulse
+          transition_length: 1s
+          update_interval: 1500ms
+      - pulse:
+          name: Fast pulse
+          transition_length: 250ms
+          update_interval: 350ms
 
 # What the current turn is doing. Nothing of it is kept over a restart.
 globals:
@@ -135,6 +234,14 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  - id: ring_state # the state the ring should show
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: shown_state # the state it shows
+    type: std::string
+    restore_value: false
+    initial_value: '""'
 
 # The two codecs share one I2S bus, which the echo canceller owns: every 16 kHz
 # frame carries the four inputs of the ES7210 in and the speech for the ES8311
@@ -332,6 +439,143 @@ script:
           then:
             - script.execute: start_wake_turn
 
+  # Which state is it? The first one that holds wins.
+  - id: update_ring
+    then:
+      - if:
+          condition:
+            lambda: return id(speech_playing);
+          then:
+            - globals.set: { id: ring_state, value: '"speaking"' }
+          else:
+            - if:
+                condition:
+                  not:
+                    wifi.connected:
+                then:
+                  - globals.set: { id: ring_state, value: '"no_wifi"' }
+                else:
+                  - if:
+                      condition:
+                        not:
+                          voice_assistant.connected:
+                      then:
+                        - globals.set: { id: ring_state, value: '"no_gateway"' }
+                      else:
+                        - if:
+                            condition:
+                              switch.is_on: mic_muted
+                            then:
+                              - globals.set: { id: ring_state, value: '"muted"' }
+                            else:
+                              - if:
+                                  condition:
+                                    and:
+                                      - voice_assistant.is_running:
+                                      - lambda: return id(turn_recording) && !id(turn_is_say);
+                                      # After an interruption, nothing said is sent.
+                                      - not:
+                                          script.is_running: interrupt
+                                  then:
+                                    - globals.set: { id: ring_state, value: '"listening"' }
+                                  else:
+                                    - if:
+                                        condition:
+                                          voice_assistant.is_running:
+                                        then:
+                                          - globals.set: { id: ring_state, value: '"thinking"' }
+                                        else:
+                                          - globals.set: { id: ring_state, value: '"ready"' }
+      # Only on a change: a new `light.turn_on` would restart a pulse.
+      - if:
+          condition:
+            lambda: return id(ring_state) != id(shown_state);
+          then:
+            - globals.set:
+                id: shown_state
+                value: !lambda return id(ring_state);
+            - script.execute: show_state
+
+  - id: show_state
+    then:
+      - if:
+          condition:
+            lambda: return id(ring_state) == "speaking";
+          then: # solid green
+            - light.turn_on:
+                id: led_ring
+                red: 0%
+                green: 100%
+                blue: 0%
+                brightness: 60%
+                effect: none
+      - if:
+          condition:
+            lambda: return id(ring_state) == "no_wifi";
+          then: # red, slow pulse
+            - light.turn_on:
+                id: led_ring
+                red: 100%
+                green: 0%
+                blue: 0%
+                brightness: 60%
+                effect: Slow pulse
+      - if:
+          condition:
+            lambda: return id(ring_state) == "no_gateway";
+          then: # orange, slow pulse
+            - light.turn_on:
+                id: led_ring
+                red: 100%
+                green: 40%
+                blue: 0%
+                brightness: 60%
+                effect: Slow pulse
+      - if:
+          condition:
+            lambda: return id(ring_state) == "muted";
+          then: # solid red
+            - light.turn_on:
+                id: led_ring
+                red: 100%
+                green: 0%
+                blue: 0%
+                brightness: 60%
+                effect: none
+      - if:
+          condition:
+            lambda: return id(ring_state) == "listening";
+          then: # solid blue
+            - light.turn_on:
+                id: led_ring
+                red: 0%
+                green: 0%
+                blue: 100%
+                brightness: 60%
+                effect: none
+      - if:
+          condition:
+            lambda: return id(ring_state) == "thinking";
+          then: # purple, fast pulse
+            - light.turn_on:
+                id: led_ring
+                red: 60%
+                green: 0%
+                blue: 100%
+                brightness: 60%
+                effect: Fast pulse
+      - if:
+          condition:
+            lambda: return id(ring_state) == "ready";
+          then: # dim white
+            - light.turn_on:
+                id: led_ring
+                red: 100%
+                green: 100%
+                blue: 100%
+                brightness: 15%
+                effect: none
+
 interval:
   - interval: 100ms
     then:
@@ -367,3 +611,4 @@ interval:
                 id: speech_playing
                 value: "false"
             - script.execute: apply_mute
+      - script.execute: update_ring
