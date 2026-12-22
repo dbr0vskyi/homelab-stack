@@ -54,6 +54,12 @@ def tram_departures_tool(
         now until it leaves and whether that time is live or scheduled. At a busy
         stop only the soonest are in full: later_departures holds the minutes
         from now of all the others by line, and last_departure the last of all.
+
+        A result with stop_used is for another stop, because no stop has the name
+        asked for: name the stop_used stop in the answer, or, when the name asked
+        for is clearly another place, say instead that no tram stop has it. When
+        a result says that no tram stop has the name or a similar one, do not call
+        this tool with another name.
         """
         taken: dict[str, object] = {}  # what to say when another stop is answered for
         try:
