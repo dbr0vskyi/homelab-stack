@@ -119,7 +119,7 @@ Weight: light
 | 2.10 | test | R11 | `tests/test_telegram_watch.py` | ALR-AC1 | New test with the comment `# ALR-AC1`: with an amount told for January, a call recorded at 23:30 UTC on 31 January counts for February and is told for February when it passes the amount (`SPEAKER_TIMEZONE` Warsaw, the default) | | The month is the home's |
 | 2.11 | test | R11 | `tests/test_telegram_watch.py` | ALR-AC2 | New test with the comment `# ALR-AC2`: `cost` of entries with a model that has no price and with a priced one equals the cost of the priced ones alone | | An unpriced model costs 0 |
 | 2.12 | test | R11 | `tests/test_telegram_bot.py` | ALR-AC3 | New test with the comment `# ALR-AC3`: with `SPEAKER_LLM_MODEL=claude-test-model`, `homespeaker telegram` logs exactly one warning that names it; with the default model none that names a model | | One warning for an unpriced model |
-| 2.13 | code | R11 | `src/homespeaker/telegram/bot.py` | | In `run`, the warning says that the price of the named model is not known and that its calls count as costing nothing, with no claim that there are no spending alerts. No test pins the words | ✓ 2026-12-22 | |
+| 2.13 | code | R11 | `src/homespeaker/telegram/bot.py` | | In `run`, the warning says that the price of the named model is not known and that its calls count as costing nothing, with no claim that there are no spending alerts. No test pins the words | | |
 
 ### Phase 3: The chat
 
