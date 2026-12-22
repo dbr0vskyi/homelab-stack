@@ -12,7 +12,13 @@ import pytest
 
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.client import Incoming, Reply, Source, ask
-from homespeaker.brain.limits import LimitReached, most_cost
+from homespeaker.brain.limits import (
+    BOUNDS,
+    LimitReached,
+    answering_closing_after,
+    closing_after_cost,
+    most_cost,
+)
 from homespeaker.brain.messages import Request
 from homespeaker.brain.service import BrainService
 from homespeaker.costs import calls_cost
@@ -356,6 +362,23 @@ def test_the_most_cost_is_that_of_the_decision_record() -> None:
     assert voice == pytest.approx(0.1925)
     assert most_cost(price, 113_000, 4_000) == pytest.approx(0.3225)
     assert most_cost(price, 47_000, 2_000) == pytest.approx(0.1375)
+
+
+# BLIM-AC9
+def test_the_cost_kept_for_the_closing_requests_is_that_of_the_decision_record() -> None:
+    price = PRICES["claude-sonnet-5-6"]
+    research = closing_after_cost(
+        price, 50_000, BOUNDS["research"], searches=4, pages=3, has_tools=False
+    )
+    voice = closing_after_cost(price, 16_000, BOUNDS["voice"], searches=2, pages=2, has_tools=True)
+    # After a research request the answering model's closing is kept too: its
+    # last input and output, 2,000 for tool results and 8,000 for the report to come.
+    answering = answering_closing_after(
+        price, last_input=10_000, last_output=1_000, report_tokens=0, tasks_due=1
+    )
+    assert research == pytest.approx(0.3225)
+    assert voice == pytest.approx(0.1375)
+    assert answering == pytest.approx(0.0925)
 
 
 def greedy(body: Body) -> Body:

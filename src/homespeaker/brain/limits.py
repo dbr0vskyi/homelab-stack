@@ -158,6 +158,33 @@ def most_cost(
     return per_million / 1_000_000 + searches * DOLLARS_PER_SEARCH + read_again
 
 
+def closing_after_cost(
+    price: Price,
+    input_tokens: int,
+    bounds: Bounds,
+    *,
+    searches: int,
+    pages: int,
+    has_tools: bool,
+) -> float:
+    """The most the closing request after a request can cost.
+
+    It sends the request's input again, and all the request may have added: what
+    it searched and read, its output and the results of our own tools.
+    """
+    added = searches * SEARCH_TOKENS + pages * bounds.page_tokens + bounds.output_tokens
+    added += TOOL_RESULT_TOKENS if has_tools else 0
+    return most_cost(price, input_tokens + added, bounds.closing_tokens)
+
+
+def answering_closing_after(
+    price: Price, *, last_input: int, last_output: int, report_tokens: int, tasks_due: int
+) -> float:
+    """The most the answering model's closing request can cost, after a research task."""
+    added = last_output + TOOL_RESULT_TOKENS + report_tokens + REPORT_TOKENS * tasks_due
+    return most_cost(price, last_input + added, TEXT_CLOSING_TOKENS)
+
+
 def count_input(
     system: SystemMessage | None,
     messages: Sequence[BaseMessage],
@@ -265,9 +292,13 @@ class RunLimits:
 
     def answering_closing_cost(self) -> float:
         """The most the answering model's closing request can cost, after a research task."""
-        added = self.last_output + TOOL_RESULT_TOKENS + self.report_tokens
-        added += REPORT_TOKENS * self.tasks_due
-        return most_cost(self.price, self.last_input + added, TEXT_CLOSING_TOKENS)
+        return answering_closing_after(
+            self.price,
+            last_input=self.last_input,
+            last_output=self.last_output,
+            report_tokens=self.report_tokens,
+            tasks_due=self.tasks_due,
+        )
 
     def summary_fits(self) -> bool:
         """Whether a summary leaves a request, its time and its money for after it."""
@@ -339,10 +370,14 @@ class LimitMiddleware(AgentMiddleware):
                 page_tokens=bounds.page_tokens,
                 read_again=bounds.read_again,
             )
-            # Its closing request sends all of this again, and all it may have added.
-            added = all_searches * SEARCH_TOKENS + all_pages * bounds.page_tokens
-            added += bounds.output_tokens + (TOOL_RESULT_TOKENS if tools else 0)
-            after = most_cost(limits.price, count + added, bounds.closing_tokens)
+            after = closing_after_cost(
+                limits.price,
+                count,
+                bounds,
+                searches=all_searches,
+                pages=all_pages,
+                has_tools=bool(tools),
+            )
             if task:
                 after += limits.answering_closing_cost()
             closing = limits.spent() + this + after > limits.dollars
