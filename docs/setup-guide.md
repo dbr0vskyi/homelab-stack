@@ -53,7 +53,7 @@ uv run homespeaker ask "<question>"
 
 `ask` needs `ANTHROPIC_API_KEY` in `.env`. Two more things are optional:
 
-- `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`: with both set, each answered question is traced in Langfuse.
+- `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`: with both set, each question is traced in Langfuse after the answer is printed, also when the model call failed.
 - `SPEAKER_LLM_MODEL`: the Claude model the agent uses.
 
 ## Monitoring

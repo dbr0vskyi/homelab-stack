@@ -14,13 +14,15 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+# The SDK is built on `httpx2`, the successor of `httpx`.
+import httpx2 as httpx
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import agent, cli, tracing
-from homespeaker.records import TurnResult
+from homespeaker.records import FailedTurn, TurnResult
 from homespeaker.settings import MASK, Settings
 from homespeaker.tools import ToolRegistry
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
@@ -50,9 +52,23 @@ def exported(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
 def run(
     claude: FakeClaude, *functions: Callable[..., object], question: str = "What time is it?"
 ) -> TurnResult:
-    return agent.run_turn(
-        question, settings=Settings(), client=claude.client, tools=ToolRegistry(functions)
+    """Run a turn and trace it, as a calling program does (AGT-B23)."""
+    settings = Settings()
+    result = agent.run_turn(
+        question, settings=settings, client=claude.client, tools=ToolRegistry(functions)
     )
+    tracing.send_trace(question, result, settings)
+    return result
+
+
+def run_failing(
+    claude: FakeClaude, *functions: Callable[..., object], question: str = "What time is it?"
+) -> FailedTurn:
+    """Run a turn whose model call fails and trace it."""
+    with pytest.raises(agent.ModelCallError) as raised:
+        run(claude, *functions, question=question)
+    tracing.send_trace(question, raised.value.turn, Settings())
+    return raised.value.turn
 
 
 def attributes(span: ReadableSpan) -> dict[str, Any]:
@@ -92,6 +108,66 @@ def test_each_turn_is_one_trace_with_question_and_answer(
     run(FakeClaude(words()))
     spans = exported.get_finished_spans()
     assert len({span.context.trace_id for span in spans if span.context}) == 2
+
+
+@pytest.mark.usefixtures("langfuse_keys")
+def test_a_turn_returns_before_anything_is_sent(exported: InMemorySpanExporter) -> None:
+    # AGT-AC22
+    settings = Settings()
+    claude = FakeClaude(words("It is noon."))
+    result = agent.run_turn(
+        "What time is it?", settings=settings, client=claude.client, tools=ToolRegistry([])
+    )
+    assert result.answer == "It is noon."
+    assert exported.get_finished_spans() == ()
+
+    tracing.send_trace("What time is it?", result, settings)
+    assert len(named(exported, "turn")) == 1
+
+
+def refused(text: str) -> httpx.Response:
+    return httpx.Response(500, json={"type": "error", "error": {"message": text}})
+
+
+@pytest.mark.parametrize("tool_first", [False, True], ids=["first call", "later call"])
+@pytest.mark.usefixtures("langfuse_keys")
+def test_a_failed_model_call_leaves_a_trace_with_the_calls_before_it(
+    monkeypatch: pytest.MonkeyPatch, exported: InMemorySpanExporter, tool_first: bool
+) -> None:
+    # AGT-AC26, CFG-AC5, AC 10, AC 14
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    before = [asks(use("set_timer", {"minutes": 3}), tokens=(20, 7))] if tool_first else []
+    failure = refused(f"no {API_KEY} {PUBLIC_KEY} {SECRET_KEY}")
+    turn = run_failing(FakeClaude(*before, failure), set_timer)
+
+    spans = exported.get_finished_spans()
+    assert len({span.context.trace_id for span in spans if span.context}) == 1
+    [root] = [span for span in spans if span.parent is None]
+    assert attributes(root) == {
+        "langfuse.trace.name": "homespeaker.turn",
+        "langfuse.trace.input": "What time is it?",
+        "langfuse.observation.input": "What time is it?",
+    }
+
+    *succeeded, failed = named(exported, "model-call")
+    assert failed == {
+        "langfuse.observation.type": "generation",
+        "langfuse.observation.model.name": "claude-haiku-5-5",
+        "langfuse.observation.level": "ERROR",
+        "langfuse.observation.status_message": turn.failed_call.cause,
+    }
+    assert f"no {MASK} {MASK} {MASK}" in turn.failed_call.cause
+    usage = [json.loads(call["langfuse.observation.usage_details"]) for call in succeeded]
+    assert usage == ([{"input": 20, "output": 7}] if tool_first else [])
+    tool_calls = named(exported, "set_timer")
+    assert len(tool_calls) == len(before)
+    assert not [c for c in [*succeeded, *tool_calls] if "langfuse.observation.level" in c]
+
+    # The turn spans all its calls, the failed one included.
+    assert root.start_time == min(span.start_time or 0 for span in spans)
+    assert root.end_time == max(span.end_time or 0 for span in spans)
+    for key in (API_KEY, PUBLIC_KEY, SECRET_KEY):
+        assert not [span for span in spans if key in span.to_json()]
 
 
 def test_exporter_sends_to_the_langfuse_host_with_the_keys(
@@ -198,9 +274,11 @@ class FailingExporter(SpanExporter):
 class BlockingExporter(SpanExporter):
     def __init__(self) -> None:
         self.release = threading.Event()
+        self.finished = threading.Event()
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         self.release.wait(10)
+        self.finished.set()
         return SpanExportResult.SUCCESS
 
 
@@ -231,6 +309,28 @@ def test_a_trace_that_cannot_be_delivered_does_not_fail_the_turn(
     assert result.answer == "It is noon."
     assert waited < 5
     assert printed_by_the_turn == ("", "")
+    assert exit_code == cli.EXIT_OK
+    assert capsys.readouterr() == ("It is noon.\n", "")
+
+
+@pytest.mark.usefixtures("langfuse_keys")
+def test_ask_waits_at_most_5_seconds_for_langfuse(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # AGT-AC24
+    assert tracing.SEND_TIMEOUT_SECONDS == 5.0
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 0.05)  # so that the test is quick
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    claude = FakeClaude(words("It is noon."))
+    monkeypatch.setattr(cli, "make_client", lambda settings: claude.client)
+    exporter = BlockingExporter()
+    send_to(monkeypatch, exporter)
+    try:
+        exit_code = cli.main(["ask", "What time is it?"])
+        # Nobody released the exporter, so `ask` came back while it was still blocked.
+        assert not exporter.finished.is_set()
+    finally:
+        exporter.release.set()
     assert exit_code == cli.EXIT_OK
     assert capsys.readouterr() == ("It is noon.\n", "")
 

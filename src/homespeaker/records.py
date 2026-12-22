@@ -1,4 +1,4 @@
-"""What a turn of the agent did (AGT-B14).
+"""What a turn of the agent did (AGT-B14, AGT-B26).
 
 Each turn builds its own records, so two turns share no state. The `*_ns`
 fields are clock times in nanoseconds, as `time.time_ns()` returns them.
@@ -16,6 +16,16 @@ class ModelCall:
     model: str
     input_tokens: int
     output_tokens: int
+    started_ns: int
+    ended_ns: int
+
+
+@dataclass(frozen=True)
+class FailedModelCall:
+    """One request to the model that got no reply. The cause is one line that holds no key."""
+
+    model: str
+    cause: str
     started_ns: int
     ended_ns: int
 
@@ -55,3 +65,15 @@ class TurnResult:
     def total_tokens(self) -> int:
         """Input and output tokens together."""
         return self.input_tokens + self.output_tokens
+
+
+@dataclass(frozen=True)
+class FailedTurn:
+    """A turn that ended in a failed model call, with the calls made before it.
+
+    A type of its own, so that no caller can mistake it for a turn with an answer.
+    """
+
+    failed_call: FailedModelCall
+    tool_calls: tuple[ToolCall, ...]
+    model_calls: tuple[ModelCall, ...]

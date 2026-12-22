@@ -9,8 +9,10 @@ from collections.abc import Sequence
 from pydantic import ValidationError
 
 from homespeaker.agent import ModelCallError, default_tools, make_client, run_turn
+from homespeaker.records import FailedTurn, TurnResult
 from homespeaker.redaction import redacted_logs
 from homespeaker.settings import Settings, describe
+from homespeaker.tracing import send_trace
 
 EXIT_OK = 0
 EXIT_MODEL_FAILED = 1
@@ -53,18 +55,25 @@ def _ask(args: argparse.Namespace) -> int:
         return EXIT_BAD_SETTINGS
     # CFG-B5: a library or a tool may log a line that holds a key.
     with redacted_logs(settings):
+        turn: TurnResult | FailedTurn
         try:
-            result = run_turn(
+            turn = run_turn(
                 question,
                 settings=settings,
                 client=make_client(settings),
                 tools=default_tools(settings),
             )
         except ModelCallError as error:
-            print(f"Model call failed: {error}", file=sys.stderr)
-            return EXIT_MODEL_FAILED
-    print(result.answer)
-    return EXIT_OK
+            turn = error.turn
+            print(f"Model call failed: {error}", file=sys.stderr, flush=True)
+            exit_code = EXIT_MODEL_FAILED
+        else:
+            # Without `flush`, text for a pipe stays in a buffer until the program ends.
+            print(turn.answer, flush=True)
+            exit_code = EXIT_OK
+        # AGT-B24: last, because sending may take seconds and nobody should wait for it.
+        send_trace(question, turn, settings)
+    return exit_code
 
 
 def build_parser() -> argparse.ArgumentParser:
