@@ -16,7 +16,7 @@ def test_the_readme_names_the_source_of_the_tram_data() -> None:
     assert "CC BY 4.0" in credit
 
 
-# SYS-AC5, AC 13
+# SYS-AC6, AC 13
 def test_one_section_of_the_readme_shows_tram_questions_and_evaluations() -> None:
     sections = (REPO_ROOT / "README.md").read_text(encoding="utf-8").split("\n## ")
 

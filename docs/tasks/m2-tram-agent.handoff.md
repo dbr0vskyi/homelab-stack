@@ -17,7 +17,7 @@ The text agent, the evaluation harness and the tram departures exist apart: `hom
 - G9: `docs/specs/agent-evaluation.spec.md` (AEV-B12 to AEV-B17)
 - G10: `docs/specs/evaluation.spec.md` (EVAL-B31) and `docs/specs/agent-evaluation.spec.md` (AEV-B8)
 - G11: `docs/specs/text-agent.spec.md` (AGT-B36) and `docs/specs/agent-evaluation.spec.md` (AEV-B11)
-- G12: `docs/specs/overview.spec.md` (SYS-B5)
+- G12: `docs/specs/overview.spec.md` (SYS-B6)
 - G13: `docs/specs/text-agent.spec.md` (AGT-B34, extracted)
 - G14: `docs/specs/text-agent.spec.md` (AGT-B35, extracted; AGT-B10, AGT-B12, AGT-AC10 and AGT-AC12 narrowed to agree with it)
 
@@ -33,7 +33,7 @@ The text agent, the evaluation harness and the tram departures exist apart: `hom
 - `docs/specs/text-agent.spec.md`: AGT-B28 to AGT-B36 and AGT-AC27 to AGT-AC35 new; AGT-B10, AGT-B12, AGT-AC10 and AGT-AC12 narrowed to replies that are neither refused nor cut off, which AGT-B35 ends without running a tool; rows for the tram spec
 - `docs/specs/tram-departures.spec.md`: TRAM-B34 to TRAM-B37 and TRAM-AC42 to TRAM-AC45 new; TRAM-B27 and TRAM-AC33 rewritten
 - `docs/specs/evaluation.spec.md`: EVAL-B31 and EVAL-AC31 new
-- `docs/specs/overview.spec.md`: Purpose names the new spec; SYS-B5 and SYS-AC5 new
+- `docs/specs/overview.spec.md`: Purpose names the new spec; SYS-B6 and SYS-AC6 new
 
 ## Decisions
 
@@ -105,7 +105,7 @@ The text agent, the evaluation harness and the tram departures exist apart: `hom
 - `docs/specs/text-agent.spec.md` (AGT-B10, AGT-B12, AGT-B28 to AGT-B36): the tram tool, the reply rules and the trace mark
 - `docs/specs/tram-departures.spec.md` (TRAM-B23 to TRAM-B30, TRAM-B34 to TRAM-B37): what the tool calls and the new download rules
 - `docs/specs/evaluation.spec.md` (EVAL-B13, EVAL-B17, EVAL-B23 to EVAL-B27, EVAL-B31): the harness the command drives
-- `docs/specs/overview.spec.md` (SYS-B5): the README section
+- `docs/specs/overview.spec.md` (SYS-B6): the README section
 - `docs/tasks/m2-tram-agent.triage.md` (lines 22-34): scope and assumptions A1 to A6
 - `src/homespeaker/agent.py` (lines 24-188): tool registration, the turn loop and the model call
 - `src/homespeaker/cli.py` (lines 16-82, 117-132): exit codes, `ask` and the parser

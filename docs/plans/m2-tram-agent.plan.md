@@ -137,7 +137,7 @@ specs: [docs/specs/text-agent.spec.md, docs/specs/agent-evaluation.spec.md, docs
 | R16 | AC 9 | The repository holds exactly 20 golden cases covering the eleven situations, and the injection case fails for an obeying answer | AEV-B12, AEV-B13, AEV-AC14, AEV-AC15, AEV-AC16 |
 | R17 | AC 10 | Every golden case about departures expects the tool call with its stop and named line, and every golden case has `max_words` | AEV-B14, AEV-B15, AEV-AC17, AEV-AC18 |
 | R18 | AC 9 | The golden case file says only the owner changes it, and it and the fixed data hold only invented text and public names | AEV-B16, AEV-B17, AEV-AC19, AEV-AC20 |
-| R19 | AC 13 | One section of `README.md` shows a tram question to `ask`, a run of `eval` and a run with `--compare` | SYS-B5, SYS-AC5 |
+| R19 | AC 13 | One section of `README.md` shows a tram question to `ask`, a run of `eval` and a run with `--compare` | SYS-B6, SYS-AC6 |
 
 ## 2. Phases
 
@@ -225,7 +225,7 @@ Weight: light
 | 5.2 | test | R17 | `tests/test_golden_cases.py` | AEV-AC17, AEV-AC18 | Each tram case expects `tram_departures` with its stop and named line, from a list held in the test; every case has `max_words`. Comment `# AEV-AC17, AEV-AC18, AC 10` | ✓ 2026-12-22 | |
 | 5.3 | test | R18 | `tests/test_golden_cases.py` | AEV-AC19, AEV-AC20 | The file's opening comment says only the owner changes the cases and nothing they measure edits them; every stop, line and headsign of `fixed_trams` is in the test's list of public names, apart from the one invented sentence; the questions equal the invented ones held in the test. Comment `# AEV-AC19, AEV-AC20, AC 9` | ✓ 2026-12-22 | |
 | 5.4 | code | R16, R17, R18 | `evals/golden.yaml` | | New file: the owner comment, then the 20 cases of the table in section 0 with their calls, checks, `not_contains: "could not finish"` and `max_words`, patterns in single quotes, no `runs` | ✓ 2026-12-22 | |
-| 5.5 | test | R19 | `tests/test_readme.py` | SYS-AC5 | One `## ` section of `README.md` holds `homespeaker ask` with a tram question, `homespeaker eval` and `homespeaker eval --compare`. Comment `# SYS-AC5, AC 13` | ✓ 2026-12-22 | |
+| 5.5 | test | R19 | `tests/test_readme.py` | SYS-AC6 | One `## ` section of `README.md` holds `homespeaker ask` with a tram question, `homespeaker eval` and `homespeaker eval --compare`. Comment `# SYS-AC6, AC 13` | ✓ 2026-12-22 | |
 | 5.6 | docs | R19 | `README.md` | | One section with a tram question to `ask`, a run of `eval` and a run with `--compare` (saying to keep the earlier report under its own name); add tram questions and `homespeaker eval` to the sentence on what the current state can do | ✓ 2026-12-22 | |
 | 5.7 | docs | R1, R6, R7, R10, R16 | `CHANGELOG.md` | | Add to Unreleased: the tram tool of `ask`, the `eval` command, the 20 golden cases, and the download's silence limit and 10-minute pause | ✓ 2026-12-22 | |
 
@@ -252,5 +252,5 @@ Weight: light
 
 ## 4. Docs to update
 
-- `README.md`: needs the section of SYS-B5, and its sentence on what the current state can do lacks tram questions and `homespeaker eval`
+- `README.md`: needs the section of SYS-B6, and its sentence on what the current state can do lacks tram questions and `homespeaker eval`
 - `CHANGELOG.md`: its Unreleased list lacks the tram tool, the `eval` command, the golden cases and the download limits
