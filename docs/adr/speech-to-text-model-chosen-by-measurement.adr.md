@@ -20,9 +20,31 @@ Without the hints `base.en` writes 0 of 12. The times and the memory on the Pi a
 
 Moonshine's hint strength (`keyterm_boost`) can be raised. At 6, Small wrote 12 of 12 and Tiny 10 of 12; at 3 and at 10 both wrote fewer. In 30 recordings without a listed name, in 5 voices, Small at strength 6 wrote a listed name in 2, both in a Polish voice, and `base.en` in none. The strength was found on the same recordings that judge it, and an invented name gives a wrong answer, so it does not count as writing every name.
 
+### Measured again with harder speech
+
+Measured on the same Mac on 2026-12-22, after the first use on the board, where ordinary words such as "tram" were misheard too. 360 recordings: 10 questions, 7 of them about trams, in 6 English macOS voices, 7 speakers of a Piper voice and 5 macOS voices of Slavic languages reading English, each once clean and once quiet with an echo and noise 8 dB below the speech. Processor time is per recording, with 2 threads for `base.en` and 4 for `small.en`; it depends on the threads.
+
+| Model and settings | Hint | Processor time | Wrong words | Questions without a mistake | Names right | "tram" right |
+|---|---|---|---|---|---|---|
+| `base.en`, 30 s input (before) | names | 1.17 s | 25 % | 151 | 180 of 216 | 136 of 252 |
+| `base.en`, short input | names | 0.54 s | 24 % | 158 | 178 | 138 |
+| `base.en`, short input | "tram" and names | 0.57 s | 21 % | 186 | 190 | 211 |
+| `base.en`, short input | "tram" and names, beam size 1 | 0.63 s | 23 % | 180 | 177 | 207 |
+| **`base.en`, short input, one attempt** | **example questions** | **0.52 to 0.74 s** | **17 %** | **227** | **196** | **234** |
+| The same with 10 names in the hint | example questions | 0.81 s | 19 % | 216 | 182 | 235 |
+| `small.en`, 30 s input | "tram" and names | 5.99 s | 16 % | 244 | 209 | 236 |
+| `small.en`, short input | "tram" and names | 3.20 s | 16 % | 240 | 206 | 234 |
+| Parakeet TDT 0.6b v2, int8, 1 thread | none | 0.27 s | 26 % | 96 | 0 | 181 |
+
+- Whisper always reads 30 seconds, and that is most of its work. The short input ends 6 seconds after the recording. With 3 seconds the wrong words rose to 23 %, because the model repeated itself.
+- One attempt means temperature 0 only. Whisper's further attempts changed nothing in the number of right questions, and one recording of noise took 9.3 s of processor time with them and at most 1.1 s without.
+- The threads cost processor time: 0.39 s with 1, 0.60 with 2, 0.83 with 3 and 1.01 with 4, for 0.40, 0.29, 0.27 and 0.25 s of waiting on the idle Mac.
+- In 360 recordings of questions about other things, the example questions put "tram" or a listed name into 10, and the names alone into 15. In 40 recordings of silence, hum, hiss and clicks they made the model write words in 14 and the names alone in none. Whisper's own estimate that nobody spoke was over 0.6 for all of those and under 0.1 for 99 in 100 recordings of speech, so text above 0.5 is dropped; after that none of the 40 gave a word.
+- The Slavic voices speak English by the rules of another language and are far harder than a person with an accent: 38 % of their words are still wrong when clean, and 55 % were before.
+
 ## Forces
 
-- C1 (constraint): the engine is Whisper `base.en` or Moonshine and runs on the Pi. Source: `docs/tasks/m4-voice-gateway.task.md`
+- C1 (constraint): the engine is Whisper `base.en` or Moonshine and runs on the Pi. The operator later asked for other models to be measured too. Source: `docs/tasks/m4-voice-gateway.task.md`
 - C2 (constraint): the number of threads is set explicitly. Source: the operator, ruling for this task
 - F1: the listed place names are written right
 - F2: the time a question takes while the Pi's four cores are busy with other work
@@ -53,6 +75,8 @@ We will measure the three candidates and take the smallest one that writes every
 ## Decision rationale
 
 C1: every candidate is one of the two engines. C2: each runs with a set thread count. F1 is met by the rule itself. F2 and F3 are met by timing each candidate and by taking the smallest that passes. F4 is given up, because a choice without numbers would more likely be rebuilt.
+
+`small.en` writes a few names more, for 4 to 8 times the processor time, and speech-to-text is already the longest part of a turn on the Pi (F2); it also holds about 1.6 GB (F3). Parakeet is quick, but takes no hints here and wrote none of the names (F1). So the model stays `base.en`, with the short input, one attempt and example questions as the hint.
 
 ## Consequences
 
