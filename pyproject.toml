@@ -22,6 +22,10 @@ dependencies = [
     "numpy>=2.5.5",
     "pipecat-resampler>=0.4.0",
     "python-telegram-bot>=22.8",
+    "deepagents>=0.7.55,<0.8",
+    "langgraph-checkpoint-sqlite>=3.2.0",
+    "langchain-anthropic>=1.9.3",
+    "langchain>=1.7.1",
 ]
 
 # The speech models' engines: `uv sync --extra speech`. The checks and CI do not
