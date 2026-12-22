@@ -103,7 +103,7 @@ def test_times_come_from_the_runs_that_returned(
     assert (report.median_seconds, report.p95_seconds) == (median, p95)
 
 
-# EVAL-AC22, AC 8
+# EVAL-B22, AC 8
 def test_text_says_when_there_is_no_time() -> None:
     assert "no data" in to_text(build_report([("a", [raised()])]))
 
@@ -153,7 +153,7 @@ def test_text_and_json_file_hold_the_same(tmp_path: Path) -> None:
     assert f"{data['p95_seconds']:.2f}" in text
 
 
-# EVAL-AC23, AC 8
+# EVAL-B23, AC 8
 def test_written_report_is_read_back(tmp_path: Path) -> None:
     report = build_report([("a", [passed(1.234), raised()])])
     path = tmp_path / "report.json"
@@ -207,7 +207,7 @@ def test_change_in_median_time(
     assert comparison.median_change_seconds == change
 
 
-# EVAL-AC24, EVAL-AC25, AC 9
+# EVAL-B24, EVAL-B25, AC 9
 def test_reports_with_no_shared_case_list_nothing() -> None:
     comparison = compare(report_of(a=True, b=False), report_of(c=False, d=True))
 
