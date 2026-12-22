@@ -1,0 +1,106 @@
+# Code report: m4-voice-gateway
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_gateway_turn.py::test_the_question_is_heard_and_its_answer_is_played` |
+| AC 2 | done | `tests/test_gateway_tracing.py::test_a_turn_that_asked_the_agent_is_traced_once` |
+| AC 3 | done | `tests/test_gateway_turn.py::test_the_first_sentence_plays_before_the_last_is_made` |
+| AC 4 | done | `tests/test_gateway_turn.py::test_a_turn_without_words_ends_in_silence` |
+| AC 5 | done | `tests/test_gateway_turn.py::test_speech_that_does_not_stop_is_answered_after_15_seconds` |
+| AC 6 | done | `tests/test_gateway_failures.py::test_a_failure_is_apologised_for_and_the_next_question_answered` |
+| AC 7 | done | `tests/test_gateway_ending.py::test_a_wake_word_during_an_answer_stops_it_and_records_the_next` |
+| AC 8 | done | `tests/test_gateway_connection.py::test_each_loss_is_logged_once_and_a_return_once` |
+| AC 9 | done | `tests/test_gateway_command.py::test_a_missing_setting_is_named_and_nothing_is_connected` |
+| AC 10 | done | `tests/test_say.py::test_say_goes_through_a_running_gateway` |
+| AC 11 | done | `tests/test_gateway_compose.py::test_the_gateway_has_a_memory_limit_and_publishes_no_port` |
+| AC 12 | done | `tests/test_gateway_privacy.py::test_no_line_above_debug_quotes_the_transcript` |
+| AC 13 | done | `tests/test_speech_to_text.py::test_voice_check_gives_speech_to_text_the_listed_names` |
+
+AC 10 also covers `voice-check`, proved by `tests/test_voice_check.py`.
+
+## Verification
+
+The plan's commands are `make check` and `uv run pytest tests`. Their one final run is made after this report, and the gate's own run is the evidence.
+
+The phases' own test runs, each of that phase's files only, showed:
+
+- Phase 1: 104 passed; mypy and ruff clean.
+- Phase 2: `tests/test_place_names.py`, 1 passed.
+- Phase 3: 45 passed; ruff, format check and mypy clean.
+- Phase 4: 32 passed; ruff, format check and mypy clean.
+- Phase 5: 31 passed; mypy and ruff check clean.
+- Phase 6: 38 passed; ruff, format check and mypy clean.
+- Phase 7: `tests/test_stack.py` and `tests/test_gateway_compose.py`, 12 passed; mypy clean.
+- This visit: `tests/test_speech_to_text.py`, 11 passed.
+
+Not verified:
+
+- `uv run pytest -m real_models` (row 7.3) was run once and failed with `ModelError`: the voice model is not in the data folder, the tests block its download, and the `speech` extra is not installed. Whether the listed names are heard through Piper is not shown.
+- `docker compose --profile gateway build` (row 7.6) was not run, as the command is not allowed in the run. The image, the `uv:0.13` tag and the assumption that the wheels need no system library are unverified.
+- `scripts/lib/services.sh` was not run.
+- With the `speech` extra not installed, these are unverified: the format of Piper's `Wrote <file>` line, the module name `piper_tts`, its `--model` and `--output-dir` options, the faster-whisper signatures and the voice's `v1.0.0` address. Run row 7.3 with the extra.
+
+## Deviations
+
+To confirm:
+
+- Memory limit: the service declares 1600M, not the plan's 1G, as twice the recorded peaks of speech-to-text (560 MB) and Piper (241 MB) together. The phase 2 note gives 1800M. No record holds a combined peak or that figure.
+
+Phase 1:
+
+- `pyproject.toml` gains `tool.uv.environments` (Linux and arm64 macOS): the lock has no solution for Intel macOS, as `aioesphomeapi` 46.34.0 needs `cryptography>=50.0.2`.
+- `uv.lock` was relocked by `uv run`, as `uv lock` was not an allowed command.
+- The new dependencies got lower version bounds.
+- `logs.py` also shortens long hex dumps and `b'...'` text, with a test in `tests/test_logs.py`. Audio already formatted into a loguru message is covered only in those two forms.
+
+Phase 2:
+
+- Rows 2.3 to 2.7 were done by the operator (commit 6a1dbee) and marked by the phase, which did not check the measured numbers again. The phase finished row 2.6 by removing `moonshine_voice` from the mypy override.
+
+Phase 3:
+
+- The detector reports quiet, speech or pause and has an async `hear()`. `Recorder.record` reads a queue of chunks, where `None` means the audio ended. `transcribe()` is async.
+- The Whisper model folder's version is the project's own `1`.
+- Piper's standard error is logged under the logger `piper` at each line's level, and lines without a level at `DEBUG`.
+- Rows 3.11 and 3.12 use what phase 2 measured: `int8`, one worker, no conditioning on earlier text, no timestamps, and Piper's `Wrote` line as the end of a sentence, so no filler line. The speech-to-text record does not state the compute type or the decoding options.
+- `voice/audio.py` imports `pipecat_resampler`, which `pyproject.toml` does not declare: it is a dependency of Pipecat.
+
+Phase 4:
+
+- `stages.speak` is an async generator that appends its `StageTime` to a list of the caller, and counts synthesis only.
+- `stages.answer` returns an `asyncio.Task` of the turn and its time.
+- `voice-check` prints a failed stage as `<stage> failed: <cause>` on standard error. A failure to load the models prints one line and exits 1. Its text-to-speech time includes Piper loading the voice.
+
+Phase 5:
+
+- `PipelineWorker` replaces the deprecated `PipelineTask`. No `EndFrame` is queued, as Pipecat held the cancel behind it; a marker frame says the stages are done.
+- `gateway/turn.py` calls `forward_loguru()` before it imports Pipecat.
+- `tests/fake_device.py` also holds the shared test harness.
+- The `aioesphomeapi` client and errors are imported from submodules for mypy.
+- `turn.py` casts `stages.speak` to `AsyncGenerator` to close it on cancel.
+- A warning keeps only the part of an agent failure's cause before the colon.
+
+Phase 6:
+
+- The `say` turn (`SayTurn`) is in `gateway/say.py`, shared with `service.py`, so `turn.py` did not change.
+- `say` without a gateway connects with `log_errors=False`, so that a failure prints one line.
+- `tests/test_say.py` has one extra test, for a wake word that comes before the `say` turn.
+
+Phase 7:
+
+- The memory limit, above.
+- The Dockerfile installs no system library.
+
+This visit:
+
+- One test added to `tests/test_speech_to_text.py` (row 3.5's file). No test reached the place-name list through a command, as the command tests replace the loading of the speech models. No source file changed.
+
+## Specs read outside the plan
+
+`docs/specs/agent-evaluation.spec.md`, `docs/specs/tram-departures.spec.md` and `docs/specs/evaluation.spec.md`, searched for the commands, settings, traces and output that the changed source files give. No behaviour found there is made false.
+
+## Left open
+
+- The line numbers in `docs/tasks/m4-voice-gateway.handoff.md` were not checked again, and the build has changed many of the files they point to.
