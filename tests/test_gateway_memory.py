@@ -65,7 +65,12 @@ def test_a_question_comes_with_the_turns_of_the_last_5_minutes() -> None:
             rig.device.drop()
             await asyncio.sleep(0.05)
             await serve(rig.device, rig.service)
-            await turn(rig, "And now?", conversation_id="another")
+            # Asked within the 5 minutes, although they are over when it has been spoken.
+            rig.transcriber.text = "And now?"
+            await rig.device.wake(conversation_id="another")
+            clock.advance(10)
+            await rig.device.send_speech(SPOKEN)
+            await rig.device.turns_ended(2)
             assert earlier(claude) == FIRST
 
             clock.advance(301)
@@ -129,7 +134,8 @@ def test_an_answer_that_a_wake_word_cuts_short_is_remembered_whole(way: str) -> 
     async def run() -> None:
         clock = SteppingClock()
         voice = LabelledVoice()
-        claude = FakeClaude(words("It is noon."), words(SENTENCES), words("Short."))
+        # The third reply has no words, so the turn that gets it is not remembered.
+        claude = FakeClaude(words("It is noon."), words(SENTENCES), words(""), words("Short."))
         async with gateway(claude, voice=voice, clock=clock.monotonic) as rig:
             await turn(rig, "What time is it?")
             clock.advance(240)
@@ -138,9 +144,12 @@ def test_an_answer_that_a_wake_word_cuts_short_is_remembered_whole(way: str) -> 
             assert len(rig.device.sent_audio) < 2 * len(tone("", 3.0))
 
             await wake_word(rig, way)
+            await finish(rig, rig.device.events.count("RUN_END"))
+            assert earlier(claude) == [*FIRST, "What is new?", SENTENCES]
+
             # The cut-short exchange restarted the 5 minutes: the first is now 8 minutes old.
             clock.advance(240)
-            await finish(rig, rig.device.events.count("RUN_END"))
+            await turn(rig, "And now?")
 
         assert earlier(claude) == [*FIRST, "What is new?", SENTENCES]
 
