@@ -6,11 +6,18 @@ can read. Each result is a normal one, so the turn goes on.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import logging
+from collections.abc import Callable, Sequence
 
 from homespeaker.trams.board import Departure, DepartureBoard, next_departures
 from homespeaker.trams.stops import UnknownStopError
 from homespeaker.trams.timetable import TimetableUnavailableError
+
+# A busy stop has a hundred departures in an hour. The model reads all it is given
+# before it answers, so only the soonest are given in full.
+IN_FULL = 5
+
+logger = logging.getLogger(__name__)
 
 
 def tram_departures_tool(
@@ -24,7 +31,9 @@ def tram_departures_tool(
 
         Give the stop as the person said it, and a line only when one was named.
         Each departure holds its line, headsign, departure time, minutes from
-        now until it leaves and whether that time is live or scheduled.
+        now until it leaves and whether that time is live or scheduled. At a busy
+        stop only the soonest are in full: later_departures holds the minutes
+        from now of all the others by line, and last_departure the last of all.
         """
         try:
             board = departures(stop, line)
@@ -39,8 +48,12 @@ def tram_departures_tool(
         except TimetableUnavailableError:
             return {"message": "The timetable is not available."}
 
+        if board.live_feed_report:
+            logger.info("Live tram feed %s", board.live_feed_report)
+
         result: dict[str, object] = {
-            "departures": [_facts(departure) for departure in board.departures],
+            "departures": [_facts(departure) for departure in board.departures[:IN_FULL]],
+            **_later(board.departures[IN_FULL:]),
             "live_data_unavailable": board.live_data_unavailable,
             "timetable_may_be_out_of_date": board.timetable_may_be_out_of_date,
         }
@@ -54,6 +67,24 @@ def tram_departures_tool(
         return result
 
     return tram_departures
+
+
+def _later(departures: Sequence[Departure]) -> dict[str, object]:
+    """The departures after the soonest ones, in few words; empty when there are none."""
+    if not departures:
+        return {}
+    minutes: dict[tuple[str, str], list[int]] = {}
+    for departure in departures:
+        minutes.setdefault((departure.line, departure.headsign), []).append(
+            departure.minutes_from_now
+        )
+    return {
+        "later_departures": [
+            {"line": line, "headsign": headsign, "minutes_from_now": times}
+            for (line, headsign), times in minutes.items()
+        ],
+        "last_departure": _facts(departures[-1]),
+    }
 
 
 def _facts(departure: Departure) -> dict[str, object]:

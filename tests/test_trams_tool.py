@@ -7,6 +7,8 @@ would be given.
 from __future__ import annotations
 
 import json
+import logging
+import re
 import urllib.error
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -16,8 +18,10 @@ import pytest
 
 from homespeaker import agent, cli
 from homespeaker.settings import Settings
+from homespeaker.trams.board import Departure, DepartureBoard
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
+from homespeaker.trams.tool import tram_departures_tool
 from tests.fake_feeds import FakeWeb, LiveStop, LiveTrip, Reply, live_feed, timetable_zip
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 
@@ -136,6 +140,71 @@ def test_each_departure_has_its_facts_soonest_first(world: World) -> None:
             "time_is": "live",
         },
     ]
+
+
+@pytest.mark.parametrize(
+    ("age", "said"),
+    [
+        (timedelta(seconds=30), r"used: download \d\.\d\d s, parsing \d\.\d\d s, age 30 s"),
+        (timedelta(minutes=6), r"not used, it is too old: .* age 360 s"),
+        (None, r"not used after \d\.\d\d s: .*could not be fetched: .*down.*"),
+    ],
+    ids=["used", "old", "down"],
+)
+def test_one_log_line_says_whether_the_live_feed_was_used(
+    world: World, caplog: pytest.LogCaptureFixture, age: timedelta | None, said: str
+) -> None:
+    # AGT-AC38
+    caplog.set_level(logging.INFO)
+    world.web.answers[LIVE_URL] = (
+        Reply(error=urllib.error.URLError("down"))
+        if age is None
+        else live_feed([], timestamp=NOW - age)
+    )
+
+    ask_tool(stop="Rondo Mogilskie", line="6")
+
+    [line] = [r.getMessage() for r in caplog.records if r.name == "homespeaker.trams.tool"]
+    assert re.fullmatch(f"Live tram feed {said}", line)
+    assert "Mogilskie" not in line
+
+
+def test_a_busy_stops_later_departures_are_grouped_by_line() -> None:
+    # AGT-AC28
+    def departure(minute: int) -> Departure:
+        line, headsign = [("4", "Bronowice"), ("10", "Łagiewniki")][minute % 2]
+        return Departure(
+            line=line,
+            headsign=headsign,
+            stop_name="Rondo Mogilskie",
+            departure_time=NOW + timedelta(minutes=minute),
+            minutes_from_now=minute,
+            live=minute < 3,
+        )
+
+    departures = tuple(departure(minute) for minute in range(9))
+    tool = tram_departures_tool(lambda stop, line: DepartureBoard(departures, False, False))
+
+    result = tool("Rondo Mogilskie")
+
+    in_full = result["departures"]
+    assert isinstance(in_full, list)
+    assert [each["minutes_from_now"] for each in in_full] == [0, 1, 2, 3, 4]
+    assert result["later_departures"] == [
+        {"line": "10", "headsign": "Łagiewniki", "minutes_from_now": [5, 7]},
+        {"line": "4", "headsign": "Bronowice", "minutes_from_now": [6, 8]},
+    ]
+    assert result["last_departure"] == {
+        "line": "4",
+        "headsign": "Bronowice",
+        "departure_time": "10:08",
+        "minutes_from_now": 8,
+        "time_is": "scheduled",
+    }
+
+    # Up to 5 departures are all in full.
+    few = tram_departures_tool(lambda stop, line: DepartureBoard(departures[:5], False, False))
+    assert not {"later_departures", "last_departure"} & set(few("Rondo Mogilskie"))
 
 
 @pytest.mark.parametrize(

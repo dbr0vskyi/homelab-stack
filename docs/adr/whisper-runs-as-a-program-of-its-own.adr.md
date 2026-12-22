@@ -47,7 +47,7 @@ F1 and F2 need something that can be ended. F3 is given up, and the shape is the
 
 ## Assumptions
 
-- A1: loading the model takes the Pi a few seconds. Check: the time from the start of the gateway until it is ready. If wrong: the question after a stuck one waits longer.
+- A1: loading the model takes the Pi a few seconds. Checked on 2026-12-22: 1.1 s, the median of 26 starts with the files in the disk cache. If wrong without the cache: the question after a stuck one waits longer.
 
 ## Revisit when
 

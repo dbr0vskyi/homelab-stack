@@ -62,7 +62,7 @@ LINE = calls(("a", 0), ("b", 5), ("c", 10), ("d", 15))
 
 def fetched(web: FakeWeb, *trips: LiveTrip) -> LiveFeed:
     web.answers[LIVE_URL] = live_feed(trips, timestamp=NOW)
-    feed = fetch_live(NOW)
+    feed = fetch_live(NOW)[0]
     assert feed is not None
     return feed
 
@@ -80,7 +80,7 @@ def delays(live: list[LiveCall]) -> list[int | None]:
 def test_a_slow_feed_is_unavailable(web: FakeWeb) -> None:
     web.answers[LIVE_URL] = Reply(body=live_feed(timestamp=NOW), delay=3.5)
 
-    assert fetch_live(NOW) is None
+    assert fetch_live(NOW)[0] is None
 
 
 @pytest.mark.parametrize(
@@ -100,7 +100,7 @@ def test_an_unusable_feed_is_unavailable(web: FakeWeb, answer: bytes | Reply) ->
     # TRAM-B18
     web.answers[LIVE_URL] = answer
 
-    assert fetch_live(NOW) is None
+    assert fetch_live(NOW)[0] is None
 
 
 # TRAM-AC41: a new request does not end the ones before it.
@@ -110,7 +110,7 @@ def test_a_slow_first_answer_is_still_used(web: FakeWeb) -> None:
         Reply(body=b"late", delay=5),
     ]
 
-    assert fetch_live(NOW) is not None
+    assert fetch_live(NOW)[0] is not None
 
 
 # TRAM-B33: no more than 3 requests, and no waiting once all have failed.
@@ -118,7 +118,7 @@ def test_a_feed_that_cannot_be_reached_is_given_up_early(web: FakeWeb) -> None:
     web.answers[LIVE_URL] = Reply(error=urllib.error.URLError("down"))
     started = time.monotonic()
 
-    assert fetch_live(NOW) is None
+    assert fetch_live(NOW)[0] is None
 
     assert web.requests == [LIVE_URL] * 3
     assert time.monotonic() - started < 2
@@ -129,7 +129,7 @@ def test_a_feed_that_cannot_be_reached_is_given_up_early(web: FakeWeb) -> None:
 def test_a_recent_feed_is_used(web: FakeWeb, age: timedelta) -> None:
     web.answers[LIVE_URL] = live_feed([LiveTrip("t1")], timestamp=NOW - age)
 
-    feed = fetch_live(NOW)
+    feed = fetch_live(NOW)[0]
 
     assert feed is not None
     assert list(feed.trips) == ["t1"]
