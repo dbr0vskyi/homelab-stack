@@ -18,11 +18,23 @@ The outbox is a folder in the data folder where programs of the home leave messa
 
 ### TGB-B18 A program of the home can write first
 
-WHEN a program that shares the data folder leaves a message in the outbox THE bot SHALL send it to the chat whose conversation the message names, or to the owner when it names none.
+WHEN a program that shares the data folder leaves a message in the outbox THE bot SHALL send it to the approved chat whose conversation the message names, or to the owner when it names none.
 
-- GIVEN a running bot WHEN a program leaves a message THEN it arrives without anybody having asked
-- GIVEN a bot that is stopped WHEN it starts later THEN the messages left meanwhile arrive in the order they were left
-- GIVEN a message for an account that is not approved WHEN the bot finds it THEN it is dropped and nothing is sent
+- GIVEN a running bot WHEN a program leaves a message that names no conversation THEN it arrives at the owner without anybody having asked
+- GIVEN the conversation of the second approved account WHEN a program leaves a message that names it THEN it arrives in that account's chat
+- GIVEN a bot that is stopped WHEN it starts later THEN a message left meanwhile arrives
+
+### OUT-B8 A message for a chat that is not approved is dropped
+
+WHEN a message of the outbox names a conversation that is not that of an approved account THE bot SHALL delete it with a warning, without sending it.
+
+- GIVEN a message for an account that is not approved WHEN the bot finds it THEN nothing is sent and the message is gone from the outbox
+
+### OUT-B9 Messages are sent in the order they were left
+
+WHEN several messages wait in the outbox THE bot SHALL send them in the order in which they were left.
+
+- GIVEN two messages left while the bot is stopped WHEN it starts THEN the one left first arrives first
 
 ### OUT-B1 Leaving a message needs no running bot
 
@@ -49,9 +61,9 @@ WHEN a program leaves a message in the outbox THE function SHALL make the file t
 
 - GIVEN a message left in the outbox WHEN the permissions of its file are read THEN only its owner may read or write it
 
-### OUT-B5 An unreadable message is dropped
+### OUT-B5 A damaged message is dropped
 
-WHEN a file in the outbox cannot be read as a message THE bot SHALL delete it with a warning, so that it holds back no message.
+WHEN the bot reads a file of the outbox whose content is not a message THE bot SHALL delete that file with a warning.
 
 - GIVEN a damaged file left before a waiting message WHEN the bot looks into the outbox THEN the file is gone, one warning is logged and the message arrives
 
@@ -70,7 +82,9 @@ WHEN only the first parts of a long message of the outbox (TGB-B23) could be sen
 
 ## Acceptance criteria
 
-- TGB-AC16 (TGB-B18): A message left in the outbox arrives once, at the owner or in the approved chat it names, in the order left, and one for another account is not sent
+- TGB-AC16 (TGB-B18, OUT-B8, OUT-B9): A message left in the outbox arrives once, at the owner or in the approved chat it names, in the order left, and one for another account is not sent
+- OUT-AC8 (OUT-B8): A message for the conversation of no approved account is deleted with a warning and sent to nobody
+- OUT-AC9 (OUT-B9): Of two waiting messages the one left first arrives first
 - OUT-AC1 (OUT-B1): A message left while no bot runs waits in the outbox, and a conversation passed by position is refused
 - OUT-AC2 (OUT-B2): An empty text and one of white space only are refused and keep nothing
 - OUT-AC3 (OUT-B3): With a data folder that takes no file, leaving a message raises an operating system error

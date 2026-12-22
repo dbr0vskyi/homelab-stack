@@ -2,12 +2,12 @@
 
 ## Problem
 
-The branch holds a hand-written draft of the Telegram bot to be checked against 13 criteria, and its single spec left most of the bot's rules unstated. The rules are now in four specs (bot, owner alerts, outbox, question journal) and in additions to three others. As far as it was read, the code follows them except for the journal's age bound (TGB-B14) and, by a few seconds, the retry time of an alert (TGB-B11); see Left to the plan.
+The branch holds a hand-written draft of the Telegram bot to be checked against 13 criteria, and its single spec left most of the bot's rules unstated. The rules are now in four specs (bot, owner alerts, outbox, question journal) and in changes to four others. As far as it was read, the code follows them except for the journal's age bound (TGB-B14) and, by a few seconds, the retry time of an alert (TGB-B11); see Left to the plan.
 
 ## Gaps closed
 
 - G1: `docs/specs/telegram-bot.spec.md` (TGB-B24, TGB-B25, TGB-B2, TGB-B5)
-- G2: `docs/specs/outbox.spec.md` (TGB-B18, OUT-B1 to OUT-B5) and `docs/specs/telegram-bot.spec.md` (TGB-B23)
+- G2: `docs/specs/outbox.spec.md` (TGB-B18, OUT-B1 to OUT-B9) and `docs/specs/telegram-bot.spec.md` (TGB-B23)
 - G3: `docs/specs/question-journal.spec.md` (JRN-B5, JRN-B6, JRN-B7, TGB-B13, TGB-B14)
 - G4: `docs/specs/question-journal.spec.md` (JRN-B2, JRN-B3, JRN-B4)
 - G5: `docs/specs/telegram-bot.spec.md` (TGB-B12)
@@ -16,10 +16,10 @@ The branch holds a hand-written draft of the Telegram bot to be checked against 
 - G8: `docs/specs/owner-alerts.spec.md` (TGB-B10, ALR-B1, ALR-B2)
 - G9: `docs/specs/tram-departures.spec.md` (TRAM-B38)
 - G10: `docs/specs/overview.spec.md` (SYS-B8, SYS-B9, SYS-B10)
-- G11: `docs/specs/settings.spec.md` (CFG-B9, CFG-B10)
+- G11: `docs/specs/settings.spec.md` (CFG-B9, CFG-B10), with the comma rule taken out of TURN-B16's scenario in `docs/specs/voice-turn.spec.md`
 - G12: `docs/specs/telegram-bot.spec.md` (TGB-B28, TGB-B29)
 - G13: `docs/specs/telegram-bot.spec.md` (TGB-B20)
-- G14: `docs/specs/telegram-bot.spec.md` (TGB-B1, TGB-B15, TGB-B32, TGB-B33, TGB-B34)
+- G14: `docs/specs/telegram-bot.spec.md` (TGB-B1, TGB-B15, TGB-B32, TGB-B33, TGB-B34, TGB-B36)
 - G15: `docs/specs/telegram-bot.spec.md` (TGB-B27)
 - G16: `docs/specs/telegram-bot.spec.md` (TGB-B21), resting on the research note
 - G17: `docs/specs/telegram-bot.spec.md` (TGB-B26)
@@ -30,18 +30,19 @@ The branch holds a hand-written draft of the Telegram bot to be checked against 
 
 - U1: Assumed: default a). `--list-accounts` lists only accounts whose message no running bot has fetched, and the owner runs it while the bot is stopped (TGB-B15, TGB-B35). If wrong: the owner stops the bot and has the account write again, and criterion 12 holds only for messages no bot has fetched
 - U2: Assumed: default a). A refused outbox message is kept, tried again and holds back the later ones (OUT-B6). If wrong: one blocked chat stops every later message of the home until the owner removes the file
-- U3: Assumed: default a). An answer that did not arrive is not sent later (TGB-B30). If wrong: an answer is silently lost when the network drops or the bot restarts while answering
+- U3: Assumed: default a). An answer that did not arrive is not sent later (TGB-B30); only a bot that dies between fetching a question and its next request to Telegram gets the question once more (research note, conclusion 3). If wrong: an answer is silently lost when the network drops or the bot restarts while answering
 - U4: Assumed: default a). A partly sent outbox message is sent whole again (OUT-B7). If wrong: the reader sees parts of a long message twice
 - U5: Assumed: default a). The 3 minutes are counted from what the running bot has seen, so a restart starts them over (TGB-B7). If wrong: the alert comes later than 3 minutes after the outage began, and never while the bot restarts more often than that
 
 ## Changed documents
 
-- `docs/specs/telegram-bot.spec.md`: TGB-B1, TGB-B2, TGB-B5, TGB-B12 and TGB-B15 rewritten or given new scenarios; TGB-B20 to TGB-B35 new; TGB-AC19 to TGB-AC36 new. Split for its size limit: TGB-B7 to TGB-B10 (TGB-AC7 to TGB-AC9), TGB-B13, TGB-B14 (TGB-AC12, TGB-AC13, TGB-AC15) and TGB-B18 (TGB-AC16) moved out with their ids
-- `docs/specs/owner-alerts.spec.md`: new, prefix ALR; TGB-B7 (rewritten), TGB-B8, TGB-B9, TGB-B10 (rewritten), ALR-B1 to ALR-B4
-- `docs/specs/outbox.spec.md`: new, prefix OUT; TGB-B18, OUT-B1 to OUT-B7
+- `docs/specs/telegram-bot.spec.md`: TGB-B1, TGB-B2, TGB-B5, TGB-B11, TGB-B12 and TGB-B15 rewritten or given new scenarios; TGB-B20 to TGB-B36 new; TGB-AC19 to TGB-AC37 new. Split for its size limit: TGB-B7 to TGB-B10 (TGB-AC7 to TGB-AC9), TGB-B13, TGB-B14 (TGB-AC12, TGB-AC13, TGB-AC15) and TGB-B18 (TGB-AC16) moved out with their ids
+- `docs/specs/owner-alerts.spec.md`: new, prefix ALR; TGB-B7, TGB-B9 and TGB-B10 (rewritten), TGB-B8, ALR-B1 to ALR-B4
+- `docs/specs/outbox.spec.md`: new, prefix OUT; TGB-B18 (rewritten), OUT-B1 to OUT-B9
 - `docs/specs/question-journal.spec.md`: new, prefix JRN; TGB-B13, TGB-B14 (rewritten), JRN-B1 to JRN-B7
 - `docs/specs/overview.spec.md`: SYS-B8 to SYS-B10, SYS-AC8 to SYS-AC10 and the three new specs in the Purpose
 - `docs/specs/settings.spec.md`: CFG-B9, CFG-B10, CFG-AC10, CFG-AC11
+- `docs/specs/voice-turn.spec.md`: a scenario of TURN-B16 links CFG-B9 instead of restating it, and the `settings.spec.md` row under Depends on says so
 - `docs/specs/tram-departures.spec.md`: TRAM-B38, TRAM-AC47
 - `docs/research/telegram-polling-across-restarts.rsrch.md`: new
 
@@ -56,6 +57,7 @@ The branch holds a hand-written draft of the Telegram bot to be checked against 
 ## Inferred behaviours
 
 - TGB-B5 (widened from a failed model call to any failure of the turn): read `src/homespeaker/voice/stages.py` (52-71), `src/homespeaker/telegram/brain.py` (65-68)
+- TGB-B11 (an alert that stops being due is not sent): read `src/homespeaker/telegram/watch.py` (92-136)
 - TGB-B20: tested `tests/test_telegram_bot.py` (208-215); the `--list-accounts` path read in `src/homespeaker/telegram/bot.py` (223-225)
 - TGB-B21: read `src/homespeaker/telegram/bot.py` (200-203); research note F2
 - TGB-B22: read `src/homespeaker/telegram/bot.py` (201-203, 216-219); research note F1
@@ -70,6 +72,7 @@ The branch holds a hand-written draft of the Telegram bot to be checked against 
 - TGB-B31: read `src/homespeaker/telegram/bot.py` (37-38, 201-203); research note F4
 - TGB-B32: tested `tests/test_telegram_bot.py` (218-227); read `src/homespeaker/cli.py` (215-229)
 - TGB-B33, TGB-B34: read `src/homespeaker/telegram/bot.py` (221-234)
+- TGB-B36: read `src/homespeaker/cli.py` (187-224)
 - OUT-B1: read `src/homespeaker/outbox.py` (35-49); passed by name is triage A1
 - OUT-B2: tested `tests/test_outbox.py` (30-32)
 - OUT-B3, OUT-B4: read `src/homespeaker/outbox.py` (36-49)
@@ -98,12 +101,10 @@ The branch holds a hand-written draft of the Telegram bot to be checked against 
 - The comment in `src/homespeaker/journal.py` (7) cites TGB-B12; the journal's content rule is JRN-B1
 - U6: criterion 13 and the failed-download record: it is written in place, and an unreadable one holds nothing back (`src/homespeaker/trams/timetable.py`, 204-205, 222-230)
 - One departures answer makes several reads and may mix the old and the new timetable (`src/homespeaker/trams/board.py`, 76-91); two processes can both download it
-- An alert that stops being due while Telegram is away is never sent: an outage that ended, a summary whose day passed
 - Alerts are not split, so one longer than a Telegram message would be refused at every check (`src/homespeaker/telegram/bot.py`, 175-177)
 - A long message is cut every 4096 characters, also inside a word (`src/homespeaker/telegram/bot.py`, 108-111)
 - An outbox message or alert is sent twice if the bot stops after sending and before it removes the file or saves its state; a missing or damaged state file repeats alerts
 - A file in the outbox that the bot may not open, such as another user's (triage A2), is not dropped and holds back all later ones
-- A conversation that is not approved is accepted by the function and dropped only at delivery
 - Messages left while the bot is switched off pile up without limit; `ENABLE_TELEGRAM=false` does not stop a running container
 - Two bots on one data folder would both send the outbox and the alerts
 - An agent that raises instead of replying leaves the chat with nothing and the journal with no entry (`src/homespeaker/telegram/bot.py`, 77-96)
@@ -126,9 +127,9 @@ The branch holds a hand-written draft of the Telegram bot to be checked against 
 
 ## Reading list
 
-- `docs/specs/telegram-bot.spec.md` (TGB-B1 to TGB-B35): the bot's behaviours and criteria
+- `docs/specs/telegram-bot.spec.md` (TGB-B1 to TGB-B36): the bot's behaviours and criteria
 - `docs/specs/owner-alerts.spec.md` (TGB-B7 to TGB-B10, ALR-B1 to ALR-B4): the alerts
-- `docs/specs/outbox.spec.md` (TGB-B18, OUT-B1 to OUT-B7): the outbox contract
+- `docs/specs/outbox.spec.md` (TGB-B18, OUT-B1 to OUT-B9): the outbox contract
 - `docs/specs/question-journal.spec.md` (JRN-B1 to JRN-B7, TGB-B13, TGB-B14): the journal
 - `docs/specs/overview.spec.md` (SYS-B8 to SYS-B10): setup of an enabled bot
 - `docs/specs/settings.spec.md` (CFG-B9, CFG-B10): the list settings
