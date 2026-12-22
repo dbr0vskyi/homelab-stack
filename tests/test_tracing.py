@@ -1,0 +1,270 @@
+"""Tests for the tracing of a turn, as text-agent.spec.md states it.
+
+The model is replaced at HTTP level and Langfuse by replacing
+`tracing.make_exporter`, so a test reads every span that would be sent.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import threading
+import time
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from homespeaker import agent, tracing
+from homespeaker.records import TurnResult
+from homespeaker.settings import MASK, Settings
+from homespeaker.tools import ToolRegistry
+from tests.test_agent import API_KEY, FakeClaude, asks, use, words
+
+PUBLIC_KEY = "pk-lf-fake-0123456789"  # gitleaks:allow
+SECRET_KEY = "sk-lf-fake-9876543210"  # gitleaks:allow
+
+
+@pytest.fixture
+def langfuse_keys(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+
+
+def send_to(monkeypatch: pytest.MonkeyPatch, exporter: SpanExporter) -> None:
+    """Make the next turns send their traces to `exporter` instead of Langfuse."""
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+
+
+@pytest.fixture
+def exported(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
+    exporter = InMemorySpanExporter()
+    send_to(monkeypatch, exporter)
+    return exporter
+
+
+def run(
+    claude: FakeClaude, *functions: Callable[..., object], question: str = "What time is it?"
+) -> TurnResult:
+    return agent.run_turn(
+        question, settings=Settings(), client=claude.client, tools=ToolRegistry(functions)
+    )
+
+
+def attributes(span: ReadableSpan) -> dict[str, Any]:
+    return dict(span.attributes or {})
+
+
+def named(exporter: InMemorySpanExporter, name: str) -> list[dict[str, Any]]:
+    """The attributes of every exported span of that name, in the order they started."""
+    spans = sorted(exporter.get_finished_spans(), key=lambda span: span.start_time or 0)
+    return [attributes(span) for span in spans if span.name == name]
+
+
+def set_timer(minutes: int) -> str:
+    """Start a timer."""
+    return f"A timer of {minutes} minutes is running."
+
+
+@pytest.mark.usefixtures("langfuse_keys")
+def test_each_turn_is_one_trace_with_question_and_answer(
+    exported: InMemorySpanExporter,
+) -> None:
+    # AGT-AC15
+    run(FakeClaude(words("It is noon.")))
+
+    spans = exported.get_finished_spans()
+    assert len({span.context.trace_id for span in spans if span.context}) == 1
+    [root] = [span for span in spans if span.parent is None]
+    assert root.name == "turn"
+    assert attributes(root) == {
+        "langfuse.trace.name": "homespeaker.turn",
+        "langfuse.trace.input": "What time is it?",
+        "langfuse.observation.input": "What time is it?",
+        "langfuse.trace.output": "It is noon.",
+        "langfuse.observation.output": "It is noon.",
+    }
+
+    run(FakeClaude(words()))
+    spans = exported.get_finished_spans()
+    assert len({span.context.trace_id for span in spans if span.context}) == 2
+
+
+def test_exporter_sends_to_the_langfuse_host_with_the_keys(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, langfuse_keys: None
+) -> None:
+    # AGT-AC15
+    monkeypatch.setenv("LANGFUSE_HOST", "https://langfuse.example.test/base/")
+    given: dict[str, Any] = {}
+
+    def record(**arguments: Any) -> InMemorySpanExporter:  # noqa: ANN401
+        given.update(arguments)
+        return InMemorySpanExporter()
+
+    monkeypatch.setattr(tracing, "OTLPSpanExporter", record)
+    tracing.make_exporter(Settings())
+
+    basic = base64.b64encode(f"{PUBLIC_KEY}:{SECRET_KEY}".encode()).decode()
+    assert given == {
+        "endpoint": "https://langfuse.example.test/base/api/public/otel/v1/traces",
+        "headers": {"Authorization": f"Basic {basic}"},
+        "timeout": 5.0,
+    }
+
+
+@pytest.mark.usefixtures("langfuse_keys")
+def test_each_model_call_is_a_generation_with_its_tokens(
+    exported: InMemorySpanExporter,
+) -> None:
+    # AGT-AC16
+    claude = FakeClaude(
+        asks(use("set_timer", {"minutes": 3}), tokens=(10, 5)), words(tokens=(20, 7))
+    )
+    run(claude, set_timer)
+
+    calls = named(exported, "model-call")
+    assert [call["langfuse.observation.type"] for call in calls] == ["generation"] * 2
+    assert [call["langfuse.observation.model.name"] for call in calls] == ["claude-haiku-5-5"] * 2
+    assert [json.loads(call["langfuse.observation.usage_details"]) for call in calls] == [
+        {"input": 10, "output": 5},
+        {"input": 20, "output": 7},
+    ]
+    [root] = [span for span in exported.get_finished_spans() if span.parent is None]
+    children = [span for span in exported.get_finished_spans() if span.name == "model-call"]
+    assert root.context is not None
+    assert all(c.parent and c.parent.span_id == root.context.span_id for c in children)
+
+
+@pytest.mark.usefixtures("langfuse_keys")
+def test_each_tool_call_is_an_entry_and_a_failed_one_is_an_error(
+    exported: InMemorySpanExporter,
+) -> None:
+    # AGT-AC17
+    calls = asks(use("set_timer", {"minutes": "soon"}, "a"), use("set_timer", {"minutes": 3}, "b"))
+    run(FakeClaude(calls, words()), set_timer)
+
+    failed, succeeded = named(exported, "set_timer")
+    assert failed["langfuse.observation.type"] == "tool"
+    assert json.loads(failed["langfuse.observation.input"]) == {"minutes": "soon"}
+    assert failed["langfuse.observation.output"].startswith("Error: ")
+    assert failed["langfuse.observation.level"] == "ERROR"
+    assert succeeded["langfuse.observation.type"] == "tool"
+    assert json.loads(succeeded["langfuse.observation.input"]) == {"minutes": 3}
+    assert succeeded["langfuse.observation.output"] == "A timer of 3 minutes is running."
+    assert "langfuse.observation.level" not in succeeded
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [{}, {"LANGFUSE_PUBLIC_KEY": PUBLIC_KEY}, {"LANGFUSE_SECRET_KEY": SECRET_KEY}],
+    ids=["no key", "public only", "secret only"],
+)
+def test_nothing_is_sent_without_both_keys(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    keys: dict[str, str],
+) -> None:
+    # AGT-AC18
+    for name, value in keys.items():
+        monkeypatch.setenv(name, value)
+    made: list[InMemorySpanExporter] = []
+
+    def make(settings: Settings) -> InMemorySpanExporter:
+        made.append(InMemorySpanExporter())
+        return made[-1]
+
+    monkeypatch.setattr(tracing, "make_exporter", make)
+
+    assert run(FakeClaude(words("It is noon."))).answer == "It is noon."
+    assert made == []
+    assert capsys.readouterr() == ("", "")
+
+
+class RaisingExporter(SpanExporter):
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        raise ConnectionError("no route to Langfuse")
+
+
+class FailingExporter(SpanExporter):
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        return SpanExportResult.FAILURE
+
+
+class BlockingExporter(SpanExporter):
+    def __init__(self) -> None:
+        self.release = threading.Event()
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        self.release.wait(10)
+        return SpanExportResult.SUCCESS
+
+
+@pytest.mark.usefixtures("langfuse_keys")
+@pytest.mark.parametrize("exporter", [RaisingExporter(), FailingExporter(), BlockingExporter()])
+def test_a_trace_that_cannot_be_delivered_does_not_fail_the_turn(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    exporter: SpanExporter,
+) -> None:
+    # AGT-AC19
+    send_to(monkeypatch, exporter)
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 0.05)
+
+    started = time.monotonic()
+    try:
+        result = run(FakeClaude(words("It is noon.")))
+        waited = time.monotonic() - started
+    finally:
+        if isinstance(exporter, BlockingExporter):
+            exporter.release.set()
+
+    assert result.answer == "It is noon."
+    assert waited < 5
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.usefixtures("langfuse_keys")
+def test_no_key_leaves_in_a_trace(
+    monkeypatch: pytest.MonkeyPatch, exported: InMemorySpanExporter
+) -> None:
+    # CFG-AC5
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+
+    def look_up(term: str) -> str:
+        """Look something up."""
+        return f"found {SECRET_KEY}"
+
+    def fail() -> str:
+        """Fail."""
+        raise RuntimeError(f"refused {PUBLIC_KEY}")
+
+    claude = FakeClaude(
+        asks(use("look_up", {"term": API_KEY}, "a"), use("fail", {}, "b")),
+        words(f"The key is {API_KEY}."),
+    )
+    run(claude, look_up, fail, question=f"Is {SECRET_KEY} my key?")
+
+    spans = exported.get_finished_spans()
+    sent: list[object] = []
+    for span in spans:
+        sent += attributes(span).values()
+        sent += span.resource.attributes.values()
+        scope = span.instrumentation_scope
+        assert scope is not None
+        sent += [scope.name, scope.version, *(scope.attributes or {}).values()]
+    for key in (API_KEY, PUBLIC_KEY, SECRET_KEY):
+        assert not [value for value in sent if key in str(value)]
+
+    [root] = named(exported, "turn")
+    [looked_up] = named(exported, "look_up")
+    [failed] = named(exported, "fail")
+    assert root["langfuse.trace.input"] == f"Is {MASK} my key?"
+    assert root["langfuse.trace.output"] == f"The key is {MASK}."
+    assert json.loads(looked_up["langfuse.observation.input"]) == {"term": MASK}
+    assert looked_up["langfuse.observation.output"] == f"found {MASK}"
+    assert failed["langfuse.observation.output"] == f"Error: RuntimeError: refused {MASK}"
