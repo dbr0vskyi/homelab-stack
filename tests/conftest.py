@@ -11,6 +11,7 @@ from typing import NoReturn
 import pytest
 
 from homespeaker.settings import Settings
+from homespeaker.weather.forecast import KeptAnswers
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -30,6 +31,12 @@ def no_web(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
     monkeypatch.setattr("homespeaker.trams.web.look_up", refuse)
+
+
+@pytest.fixture(autouse=True)
+def nothing_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give each test an empty weather memory, so no answer passes between tests."""
+    monkeypatch.setattr("homespeaker.weather.forecast.KEPT", KeptAnswers())
 
 
 @pytest.fixture(autouse=True)
