@@ -6,7 +6,7 @@ The voice gateway turns speech into text on the Pi and gives speech-to-text a li
 
 ## Current state
 
-The optional extra `speech` holds faster-whisper (`pyproject.toml`); the model is `base.en` with 4 threads. Measured on a MacBook Pro (Mac15,6, Apple M3 Pro, 12 cores, macOS 27.2) on 2026-12-22, idle and beside 12 busy processes. Each candidate transcribed "When is the next tram from <name>?" for the 3 listed names in 4 English macOS voices, with the names as hints; times are the median for a question of 2 to 3 seconds.
+The optional extra `speech` holds faster-whisper (`pyproject.toml`); the model is `base.en` with 2 threads. Measured on a MacBook Pro (Mac15,6, Apple M3 Pro, 12 cores, macOS 27.2) on 2026-12-22, idle and beside 12 busy processes. Each candidate transcribed "When is the next tram from <name>?" for the 3 listed names in 4 English macOS voices, with the names as hints; times are the median for a question of 2 to 3 seconds.
 
 | Model | Size | Threads | Names right | Idle | Under load | Peak memory |
 |---|---|---|---|---|---|---|
@@ -16,7 +16,7 @@ The optional extra `speech` holds faster-whisper (`pyproject.toml`); the model i
 | Whisper `base.en` | 141 MB | 2 | 12 of 12 | 0.55 s | 0.99 s | 541 MB |
 | Whisper `base.en` | 141 MB | 4 | 12 of 12 | 0.34 s | 0.83 s | 560 MB |
 
-Without the hints `base.en` writes 0 of 12. The times and the memory on the Pi are still to be measured.
+Without the hints `base.en` writes 0 of 12. The times on the Pi are below.
 
 Moonshine's hint strength (`keyterm_boost`) can be raised. At 6, Small wrote 12 of 12 and Tiny 10 of 12; at 3 and at 10 both wrote fewer. In 30 recordings without a listed name, in 5 voices, Small at strength 6 wrote a listed name in 2, both in a Polish voice, and `base.en` in none. The strength was found on the same recordings that judge it, and an invented name gives a wrong answer, so it does not count as writing every name.
 
@@ -41,6 +41,19 @@ Measured on the same Mac on 2026-12-22, after the first use on the board, where 
 - The threads cost processor time: 0.39 s with 1, 0.60 with 2, 0.83 with 3 and 1.01 with 4, for 0.40, 0.29, 0.27 and 0.25 s of waiting on the idle Mac.
 - In 360 recordings of questions about other things, the example questions put "tram" or a listed name into 10, and the names alone into 15. In 40 recordings of silence, hum, hiss and clicks they made the model write words in 14 and the names alone in none. Whisper's own estimate that nobody spoke was over 0.6 for all of those and under 0.1 for 99 in 100 recordings of speech, so text above 0.5 is dropped; after that none of the 40 gave a word.
 - The Slavic voices speak English by the rules of another language and are far harder than a person with an accent: 38 % of their words are still wrong when clean, and 55 % were before.
+
+### Threads on the Pi
+
+Measured on the Pi 5 on 2026-12-22 with the settings chosen above, a load average of 10 to 13 and the gateway in its own slice (`docs/adr/gateway-has-a-cpu-slice-of-its-own.adr.md`): 3 recordings of a Piper voice, 12 runs for each number of threads, median.
+
+| Threads | Wait | Processor time |
+|---|---|---|
+| 1 | 1.09 s | 1.23 s |
+| **2** | **0.87 s** | **1.78 s** |
+| 3 | 0.92 s | 2.25 s |
+| 4 | 1.09 s | 3.09 s |
+
+An earlier round of 15 runs gave 1.49 s and 3.81 s with 4 threads, and 0.86 s and 1.77 s with 2. The number of threads changed nothing in the transcripts' accuracy. An idle Pi was not measured. The gateway, Whisper and Piper use about 510 MB together.
 
 ## Forces
 
@@ -76,11 +89,11 @@ We will measure the three candidates and take the smallest one that writes every
 
 C1: every candidate is one of the two engines. C2: each runs with a set thread count. F1 is met by the rule itself. F2 and F3 are met by timing each candidate and by taking the smallest that passes. F4 is given up, because a choice without numbers would more likely be rebuilt.
 
-`small.en` writes a few names more, for 4 to 8 times the processor time, and speech-to-text is already the longest part of a turn on the Pi (F2); it also holds about 1.6 GB (F3). Parakeet is quick, but takes no hints here and wrote none of the names (F1). So the model stays `base.en`, with the short input, one attempt and example questions as the hint.
+`small.en` writes a few names more, for 4 to 8 times the processor time, and speech-to-text is already the longest part of a turn on the Pi (F2); it also holds about 1.6 GB (F3). Parakeet is quick, but takes no hints here and wrote none of the names (F1). So the model stays `base.en`, with the short input, one attempt and example questions as the hint. It uses 2 threads, the quickest on the busy Pi (C2, F2).
 
 ## Consequences
 
-The measurement comes before the speech-to-text step is built, and it needs the place-name list and recordings of the names. The times of each candidate, idle and under load, and the name of the Mac are written into this record. Times on the Pi are still to be measured there.
+The measurement comes before the speech-to-text step is built, and it needs the place-name list and recordings of the names. The times of each candidate, idle and under load, and the name of the Mac are written into this record, and so are the chosen model's times on the Pi.
 
 ## Risks
 

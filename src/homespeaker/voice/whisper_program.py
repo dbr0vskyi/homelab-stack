@@ -20,8 +20,8 @@ from numpy.typing import NDArray
 
 LENGTH = struct.Struct(">I")
 # The model was timed with these weights, threads and one worker: its speed and
-# memory depend on them.
-THREADS = 4
+# memory depend on them. On the busy Pi more threads wait for each other.
+THREADS = 2
 _COMPUTE_TYPE = "int8"
 _RATE = 16_000
 _FRAMES_A_SECOND = 100

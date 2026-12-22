@@ -174,16 +174,25 @@ WHEN the agent makes a model call THE agent SHALL offer the model the tram depar
 
 ### AGT-B29 The tram departures tool gives each departure's facts
 
-WHEN the tram departures tool finds departures THE agent SHALL give the model, for each one, its line, headsign, departure time, minutes from now until it leaves and whether that time is live or scheduled.
+WHEN the tram departures tool finds departures THE agent SHALL give the model, for each of the 5 soonest and for the last one, its line, headsign, departure time, minutes from now until it leaves and whether that time is live or scheduled, and for each of the others its line, headsign and minutes from now.
 
 - GIVEN two departures in the next 60 minutes, one with live data and one without WHEN the tool runs THEN the result holds these facts of both, the soonest first (TRAM-B6)
+- GIVEN 100 departures of 9 lines WHEN the tool runs THEN the result holds the 5 soonest and the last one in full and the others as minutes from now, grouped by line and headsign
 
 ### AGT-B30 The tram departures tool gives the notices
 
 WHEN the tram departures tool answers for a stop THE agent SHALL tell the model whether the live data was unavailable and whether the timetable may be out of date (TRAM-B24).
 
 - GIVEN an unavailable live feed and a timetable downloaded today WHEN the tool runs THEN the result says that the live data is unavailable and not that the timetable may be out of date
+- GIVEN a live feed that was used and holds nothing yet about the trams that leave next WHEN the agent answers THEN the answer does not say that live times are missing
 - GIVEN both notices and no departure in the next 60 minutes WHEN the tool runs THEN the result says both
+
+### AGT-B39 The log says whether the live feed was used
+
+WHEN the tram departures tool answers for a stop THE agent SHALL log one line at INFO level that says whether the live feed was used, why when it was not, and how long that took, and nothing of the stop, the line or the question.
+
+- GIVEN a live feed that is 30 seconds old WHEN the tool runs THEN one line says that the feed was used, with the seconds of its download and its parsing and its age
+- GIVEN a live feed that cannot be fetched WHEN the tool runs THEN one line says that it was not used and why
 
 ### AGT-B31 The tram departures tool offers stop names for a name that selects none
 
@@ -303,7 +312,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC25 (AGT-B26): What a turn that ended in a failed model call gives its caller holds the cause, the model calls that got a reply and the tool calls
 - AGT-AC26 (AGT-B15, AGT-B27): With both Langfuse keys set, a turn whose first or later model call fails is one trace that holds the question, the calls made before the failure and one entry marked as an error with the model's name and the cause, and no key
 - AGT-AC27 (AGT-B9, AGT-B28): A model call offers the tram departures tool beside the date and time tool, and the tool called with a stop and a line gives that line's departures from that stop
-- AGT-AC28 (AGT-B29): The tram departures tool's result holds for each departure the line, the headsign, the departure time, the minutes from now and live or scheduled
+- AGT-AC28 (AGT-B29): The tram departures tool's result holds for each of the 5 soonest departures and for the last one the line, the headsign, the departure time, the minutes from now and live or scheduled, and for every other one its minutes from now under its line and headsign
 - AGT-AC29 (AGT-B30): The tram departures tool's result tells whether the live data was unavailable and whether the timetable may be out of date
 - AGT-AC30 (AGT-B31): For an unknown stop name and for one that fits several stops, the tool's result holds the stop names that `homespeaker trams next` would print, and says that there is none when it would print none
 - AGT-AC31 (AGT-B32): With no timetable available the tool's result says so in words and the turn ends with an answer
@@ -313,3 +322,4 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC35 (AGT-B36): A turn traced as part of an evaluation sends a trace with the evaluation mark, and a turn of `homespeaker ask` sends one without it
 - AGT-AC36 (AGT-B37): With both Langfuse keys set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
 - AGT-AC37 (AGT-B38): `homespeaker ask` with an empty or blank question exits 2 and calls no model
+- AGT-AC38 (AGT-B39): The tram departures tool logs one INFO line that says whether the live feed was used, and why when it was not, and that names neither the stop nor the line
