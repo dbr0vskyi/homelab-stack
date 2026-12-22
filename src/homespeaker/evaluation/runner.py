@@ -23,6 +23,9 @@ def _run(case: Case, answer: AnswerFunction) -> RunResult:
 
 def run_cases(cases: Sequence[Case], answer: AnswerFunction) -> Report:
     """Run the cases one after another, each as often as it says."""
+    if not cases:
+        msg = "there is no case to run"
+        raise ValueError(msg)
     return build_report(
         [(case.id, [_run(case, answer) for _ in range(case.runs)]) for case in cases]
     )

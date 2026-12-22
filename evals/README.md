@@ -41,7 +41,7 @@ The kinds of expectation:
 
 | Item | It holds when |
 | --- | --- |
-| `tool_call: "name"`, optionally with `args:` | a call of that name has every listed argument; other arguments and other calls are allowed |
+| `tool_call: "name"`, optionally with `args:` | a call of that name has every listed argument with an accepted value; other arguments and other calls are allowed |
 | `no_tool_call: true` | no tool was called |
 | `contains: "text"` | the answer holds the text, also inside a longer word |
 | `not_contains: "text"` | the answer does not hold the text anywhere |

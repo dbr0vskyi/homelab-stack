@@ -101,6 +101,12 @@ def test_error_fails_its_run_and_the_other_runs_are_made() -> None:
     assert (first.passed, second.passed) == (False, True)
 
 
+# EVAL-AC30
+def test_no_cases_to_run_is_refused() -> None:
+    with pytest.raises(ValueError, match="no case to run"):
+        run_cases([], lambda question: answered("noon"))
+
+
 # EVAL-B18, AC 6: an interrupt is not a failed run
 def test_keyboard_interrupt_stops_the_whole_run() -> None:
     def answer(question: str) -> AgentResult:
