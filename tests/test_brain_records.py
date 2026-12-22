@@ -35,6 +35,7 @@ from tests.fake_claude_brain import (
     Body,
     FakeClaude,
     brain,
+    closing,
     found,
     reply,
     role,
@@ -43,6 +44,7 @@ from tests.fake_claude_brain import (
     serving,
     task,
     tool_results,
+    use,
 )
 
 
@@ -352,6 +354,59 @@ def test_each_run_is_one_trace_with_every_call(
     assert [span.name for span in failed] != []
     # The request under way when its run was cancelled is in the trace too.
     assert sorted(span.name for span in cancelled) == ["model-call", "turn"]
+
+
+# BREC-AC5
+def test_a_tool_call_that_the_brain_refuses_is_in_the_trace_as_failed(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in KEYS.items():
+        monkeypatch.setenv(name, value)
+
+    def refusals(body: Body) -> Body:
+        """Four research tasks, a file tool that no agent has and a tool that does not exist."""
+        if role(body) == "research":
+            return reply("A report.")
+        if tool_results(body):
+            return reply("Done.")
+        return reply(
+            *(task(f"Task {number}", call=str(number)) for number in range(4)),
+            use("read_file", {"file_path": "/notes"}, call="file"),
+            use("no_such_tool", call="unknown"),
+        )
+
+    dear = {"input_tokens": 100, "output_tokens": 96_000}  # leaves no room for a task
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            claude.script = refusals
+            await ask(Incoming("Research four things.", CHAT, Source.TELEGRAM))
+            claude.script = lambda body: (
+                reply("From what I have.") if closing(body) else reply(task(), usage=dear)
+            )
+            await ask(Incoming("Research one more.", CHAT, Source.TELEGRAM))
+            await until(lambda: len(traces(exported)) == 2)
+
+    asyncio.run(scenario())
+
+    refused, no_room = traces(exported)
+    assert [span.name for span in refused].count("task") == 4
+    assert sorted(span.name for span in failed_spans(refused)) == [
+        "no_such_tool",
+        "read_file",
+        "task",
+    ]
+    # Each comes after the model request that asked for it.
+    asked_at = min(span.end_time or 0 for span in refused if span.name == "model-call")
+    assert all((span.start_time or 0) >= asked_at for span in failed_spans(refused))
+    assert [span.name for span in failed_spans(no_room)] == ["task"]
+
+
+def failed_spans(spans: list[ReadableSpan]) -> list[ReadableSpan]:
+    return [s for s in spans if (s.attributes or {}).get("langfuse.observation.level") == "ERROR"]
 
 
 # BREC-AC4
