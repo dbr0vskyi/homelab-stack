@@ -14,7 +14,7 @@ The brain, the home's larger agent, keeps a conversation's memory, shortens it, 
 | Server tools | docs | https://platform.claude.com/docs/en/agents-and-tools/tool-use/server-tools |
 | deepagents 0.7.55: `graph.py`, `middleware/summarization.py`, `middleware/filesystem.py`, `profiles/harness/harness_profiles.py` | code | https://github.com/langchain-ai/deepagents/tree/deepagents==0.7.55/libs/deepagents/deepagents |
 | langchain-anthropic 1.9.3, pause turn middleware | code | https://github.com/langchain-ai/langchain/blob/langchain-anthropic==1.9.3/libs/partners/anthropic/langchain_anthropic/middleware/pause_turn.py |
-| langsmith 0.18.2, tracing switch (`utils.py`) | code | https://github.com/langchain-ai/langsmith-sdk/blob/main/python/langsmith/utils.py |
+| langsmith 0.18.2, tracing switch (`utils.py`) | code | `langsmith/utils.py` of the installed package, at the version `uv.lock` pins |
 | langchain 1.7.1, model and tool call limits | code | https://github.com/langchain-ai/langchain/tree/langchain==1.7.1/libs/langchain_v1/langchain/agents/middleware |
 | aiosqlite 0.22.1 | code | https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py |
 | LangGraph SQLite checkpointer 3.2.0 | code | https://github.com/langchain-ai/langgraph/blob/checkpointsqlite==3.2.0/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/aio.py |

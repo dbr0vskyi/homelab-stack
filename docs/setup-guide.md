@@ -166,8 +166,11 @@ uv run pytest -m real_models
 3. Ask it, as user 1000, the account that owns the socket:
 
    ```bash
-   uv run homespeaker think "What did I just ask you?"
+   uv run homespeaker think "Name three uses for a lemon."
+   uv run homespeaker think "Say more about the second one."
    ```
+
+   The second question works because the conversation is remembered.
 
 `think` needs no key, keeps a conversation of its own and cannot set reminders. Reminders and late answers reach Telegram through the bot, so they are sent only while the bot runs.
 

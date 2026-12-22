@@ -1,0 +1,95 @@
+# Code report: smart-agent
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_brain_service.py::test_memory_and_reminders_survive_a_new_service_in_a_private_folder` |
+| AC 2 | done | `tests/test_brain_agent.py::test_research_stands_alone_and_only_its_report_is_kept` |
+| AC 3 | done | `tests/test_reminders.py::test_a_reminder_is_listed_and_cancelled_in_its_own_conversation_only` |
+| AC 4 | done | `tests/test_brain_service.py::test_a_slow_run_is_pending_and_its_text_goes_to_the_outbox` |
+| AC 5 | done | `tests/test_brain_service.py::test_without_an_owner_a_slow_voice_question_ends_in_time` |
+| AC 6 | done | `tests/test_brain_service.py::test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message` |
+| AC 7 | done | `tests/test_brain_service.py::test_a_voice_question_and_the_memory_stay_apart` |
+| AC 8 | done | `tests/test_brain_service.py::test_a_run_that_could_not_finish_leaves_the_message_and_the_note_only` |
+| AC 9 | done | `tests/test_brain_client.py::test_no_service_and_a_cancelled_handler_are_a_reply_and_no_error` |
+| AC 10 | done | `tests/test_costs.py::test_both_default_models_have_every_price` |
+| AC 11 | done | `tests/test_brain_records.py::test_each_run_is_one_trace_with_every_call` |
+| AC 12 | done | `tests/test_brain_compose.py::test_the_scripts_start_the_brain_only_when_it_is_enabled` |
+| AC 13 | done | `tests/test_brain_client.py::test_no_other_program_loads_the_agents_libraries` |
+| AC 14 | done | `tests/test_brain_client.py::test_think_prints_the_answer_of_a_terminal_request` |
+| AC 15 | open | The spending alerts do not yet count cache prices or web searches, because `telegram/watch.py` is out of scope and does not call `homespeaker.costs.entries_cost`, so no test through the bot can show that clause. |
+
+## Not done
+
+The clause of criterion 15 about the spending alerts, and with it TGB-AC24, which has no test.
+
+- The shared function is in module `homespeaker.costs`: `entries_cost(entries: Iterable[Entry], prices: Mapping[str, Price] = PRICES) -> float`.
+- The change left: in `src/homespeaker/telegram/watch.py`, `_check_spending` calls `entries_cost` where it calls `cost` (line 128). It is for the bot's own work, after both branches are merged.
+- Until then the alerts price every input token of a brain run at the input rate, cached ones included, and count no web search.
+- The rest of criterion 15 is built. The counts in a record are shown by `tests/test_brain_records.py::test_a_reply_is_recorded_with_every_billed_number`, the sum by `tests/test_costs.py::test_each_billed_number_is_counted_once_at_its_own_price`, and the largest cost is in the decision record.
+
+## Verification
+
+The plan's commands are `make check` and `uv run pytest`. Their run is the preview made after this report was written, and the gate runs them itself.
+
+The phases' own test runs showed:
+
+- Phase 1: `tests/test_settings.py`, `tests/test_journal.py`, `tests/test_costs.py`, `tests/test_telegram_bot.py`: 58 passed. `tests/test_telegram_watch.py` and `tests/test_eval_report.py`: 35 passed.
+- Phase 2: `tests/test_brain_client.py`: 8 passed. Ruff and mypy clean on the changed files.
+- Phase 3: `tests/test_brain_agent.py`, `tests/test_brain_limits.py`, `tests/test_brain_records.py`: 45 passed. Mypy and `ruff check` clean.
+- Phase 4: `tests/test_brain_service.py`, `tests/test_reminders.py`, `tests/test_brain_records.py`, `tests/test_tracing.py`: 63 passed. Ruff and mypy clean.
+- Phase 5: `tests/test_stack.py`, `tests/test_gateway_compose.py`, `tests/test_brain_compose.py`, `tests/test_brain_memory.py`: 22 passed. Ruff and mypy clean.
+
+## Deviations
+
+Phase 1:
+
+- Beyond the fields of row 1.6, the Usage docstring and the size comment in `journal.py` were updated (25,000 to 20,000 questions, an estimate, since each line is now longer).
+
+Phase 2:
+
+- None from the plan. `ask_from_terminal` is not in `client.__all__`, which lists only the five names of row 2.4. One unwrapped line in `brain/client.py` was formatted.
+
+Phase 3:
+
+- The answering model's closing cost also counts the reports already finished for that reply, not only 8,000 for each missing one; else the bound could be passed.
+- `cache_control` comes from the library's caching middleware on agent requests and is set by the summary call itself. `LimitMiddleware` adds none.
+- The check of a current text message that is too long is `limits.check_current_message`, called by `assistant.py` before the graph. It cannot count the `task` tool that the graph makes, which `LimitMiddleware` counts before the first request. The voice check of 16,000 is in `LimitMiddleware`.
+- `RunLimits` takes `voice` and `model`, not the source.
+- The summary subclass calls two private helpers of the library.
+- A test was added for a task that no closing request fits.
+
+Phase 4:
+
+- `RunRecorder.failed_call` is replaced by `failed_calls`, `all_model_calls` and `all_tool_calls`, so cancelled requests and unanswered web calls reach the trace.
+- A voice question without an owner that is still queued when its wait ends is answered at once, not after its run ends, as it has no calls.
+- A stop closes a still-waiting caller's connection without a reply, so the run the brain journals is not recorded twice.
+- A second instance remembers sent reminders before it finds the socket taken, as the design puts that before the socket opens.
+- The test files of phases 2 and 3 were not run in phase 4, although `assistant.py` changed (the hashed thread id).
+
+Phase 5:
+
+- The memory limit, 576M, comes from a peak of 268 MiB on an arm64 Mac, not the Pi. The check on the Pi is in the plan's list for a person.
+- In `claude-sonnet-5-6-prices.rsrch.md` (row 5.14), conclusion 5 was also reworded and `costs.py` added to its sources row; else both stayed false.
+- F9 of that note and `docs/setup-guide.md` say that the spending alerts still count input and output tokens only.
+- The LangSmith source of the other research note named 0.18.2 in its label and kept its URL.
+
+This visit, after the notes of the previous review:
+
+- `docs/setup-guide.md` (row 5.10): the `think` example is now two questions, the second building on the first.
+- `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md` (row 5.13): the LangSmith source now names the installed package at the version `uv.lock` pins, in place of a URL of `main`.
+
+## For a person, after the merge
+
+Each needs a key or the Pi; the plan's hand-off section lists them: one real request that searched twice (its bill and its count before sending), a conversation past 30,000 tokens, one real closing request while a web tool call is open, and the memory of the `brain` service on the Pi.
+
+## Specs read for step 7
+
+Outside the plan's front matter, no behaviour read was found false:
+
+- `agent-evaluation.spec.md` (AEV-B18, AEV-AC21), `evaluation.spec.md` (EVAL-B32): a price was added and `Price` gained fields.
+- `text-agent.spec.md`: `cli.py` gained commands and `tracing.py` a second sender.
+- `voice-gateway.spec.md` (GATE-B14 to GATE-B21): `docker-compose.yml` and `scripts/lib/services.sh` changed.
+- `voice-turn.spec.md` (TURN-B20, TURN-B21): logging and tracing.
+- `dev-checks.spec.md` (DEV-B3): a shell script changed.
