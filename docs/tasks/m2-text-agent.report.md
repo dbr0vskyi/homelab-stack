@@ -29,10 +29,12 @@ The plan's commands are `make check` and `uv run pytest`. Their result is the ga
 - Phase 4, `tests/test_tracing.py`: 11 passed
 - Phase 5, `tests/test_cli.py`: 14 passed
 - This step, `uv run ruff format --check` after the format fix below: 62 files already formatted
+- This step, after the comment changes below, `uv run pytest` on `tests/test_cli.py`, `tests/test_tools.py`, `tests/test_tracing.py` and `tests/test_agent.py`: 65 passed
 
 ## Deviations
 
 - `tests/test_agent.py`, `tests/test_cli.py`, `tests/test_tools.py` and `tests/test_tracing.py`: the test comments carried only spec ids, so this step added the task's `AC <n>` ids to them. No test code changed.
+- The same four test files: a test of a boundary case that does not by itself prove a criterion (empty question, unusable function, duplicate tool name, unknown tool name, value with no JSON form, exporter settings, five rounds of two calls) cites the behaviour id and no acceptance id. No test code changed.
 - `tests/test_settings.py`: the format check rejected one function signature written in phase 1. This step joined it onto one line; nothing else changed.
 - `src/homespeaker/redaction.py`: beyond the plan, a log record whose arguments do not fit its message keeps both, redacted, and does not raise. No test covers this case.
 - `pyproject.toml`: `uv add` was not an allowed command, so `anthropic`, `opentelemetry-sdk` and `opentelemetry-exporter-otlp-proto-http` were added by hand, and `uv run` wrote `uv.lock`. The OpenTelemetry floors are the resolved 1.46.2. No mypy override was needed.

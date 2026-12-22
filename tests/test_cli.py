@@ -87,7 +87,7 @@ def test_ask_prints_the_answer(
     assert claude.requests[0]["messages"] == [{"role": "user", "content": "What day is it?"}]
 
 
-# AGT-AC1
+# AGT-B1
 @pytest.mark.parametrize("question", ["", "   "], ids=["empty", "only spaces"])
 @pytest.mark.usefixtures("api_key")
 def test_ask_refuses_an_empty_question(
