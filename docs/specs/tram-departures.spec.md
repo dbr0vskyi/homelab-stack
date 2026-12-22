@@ -51,9 +51,9 @@ WHEN an asked name is no stop's whole name and is contained in no stop name or i
 
 WHEN no stop name contains an asked name THE departure board SHALL take as a stop name's likeness to it the highest match share of the asked name with the whole stop name or with a run of as many of its words as the asked name has, compared with and without spaces, reading `w` as `v` and ignoring case and Polish diacritics (TRAM-B2).
 
-- GIVEN a stop `Wawel` WHEN `vavel` is asked for THEN its likeness is 1
-- GIVEN a stop `Teatr Bagatela` WHEN `bagatella` is asked for THEN its likeness is that of the word `Bagatela`, 16/17
-- GIVEN a stop `Wawel` WHEN `vah vel` is asked for THEN its likeness is that of the two without spaces, 10/11
+- GIVEN a stop `Wierzbowa` WHEN `vierzbova` is asked for THEN its likeness is 1
+- GIVEN a stop `Stara Olszyna` WHEN `olszina` is asked for THEN its likeness is that of the word `Olszyna`, 6/7
+- GIVEN a stop `Brzezina` WHEN `bre zina` is asked for THEN its likeness is that of the two without spaces, 14/15
 
 ### TRAM-B41 A similar name has a likeness of 0.7 or more
 
@@ -359,6 +359,6 @@ WHEN a request for the live feed ends without a usable feed while no other reque
 - TRAM-AC49 (TRAM-B33): With requests that all stall or fail, the live feed is requested 3 times and no more
 - TRAM-AC50 (TRAM-B39): After a request fails with no other unanswered, the next is sent 0.3 seconds later, or 0.4 seconds after the latest request when that is sooner
 - TRAM-AC51 (TRAM-B39): A request that fails while an earlier one is unanswered leaves the next one due 0.4 seconds after the latest request
-- TRAM-AC52 (TRAM-B40): With no stop name that contains it, `vah vel` makes the command offer `Wawel`
-- TRAM-AC53 (TRAM-B40): With no stop name that contains it, `bagatella` makes the command offer `Teatr Bagatela`
-- TRAM-AC54 (TRAM-B41): A stop name at a likeness of 0.7 or more to an asked name that no stop name contains is offered, and one below 0.7 is not
+- TRAM-AC52 (TRAM-B40): A name that no stop name contains, and that reads as a stop's name once spaces are left out and `w` is read as `v`, makes the command offer that stop
+- TRAM-AC53 (TRAM-B40): A one-word name that no stop name contains, with a match share of 0.7 or more with one word of a stop name and less than 0.7 with the whole name, makes the command offer that stop
+- TRAM-AC54 (TRAM-B41, TRAM-B4): With no stop name that contains the asked name, a stop name at a likeness below 0.7 to it is never offered, and one at 0.7 or more is offered when no more than 5 reach 0.7

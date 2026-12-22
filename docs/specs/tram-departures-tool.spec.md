@@ -57,14 +57,14 @@ WHEN the tram departures tool is asked for a name for which `homespeaker trams n
 
 WHEN the tram departures tool is asked for a name that no stop name contains and that has at least 4 letters, not counting digits, spaces and signs, and one stop's likeness to it (TRAM-B40) is at least 0.8 and at least 0.1 above every other stop's, THE agent SHALL give the model that stop's departures, for the line asked for, as it would for the stop's own name.
 
-- GIVEN a stop `Wawel` that lines 8 and 10 leave, and no other stop like `Vavel` WHEN the model asks for `Vavel` and line `8` THEN the result holds the departures of line 8 from `Wawel`
+- GIVEN a stop `Wierzbowa` that lines 4 and 10 leave, and no other stop similar to `vierzbova` WHEN the model asks for `vierzbova` and line `4` THEN the result holds the departures of line 4 from `Wierzbowa`
 - GIVEN one stop at a likeness of 0.8 to a name and every other at 0.7 or less WHEN the model asks the tool for that name THEN the result holds that stop's departures
 
 ### TTOOL-B2 An answer for the closest stop says which stop it is for
 
 WHEN the tram departures tool answers for a stop taken in place of the name asked for (TTOOL-B1) THE agent SHALL put in that result, and in no other, the name asked for, the name of the stop used and the instruction to name that stop in the answer or, when the model takes the name asked for to be another place, to say instead that no tram stop has it.
 
-- GIVEN `Wawel` taken in place of `Vavel` WHEN the model asks for `Vavel` THEN the result holds `Vavel` as the name asked for, `Wawel` as the stop used and the instruction
+- GIVEN `Wierzbowa` taken in place of `vierzbova` WHEN the model asks for `vierzbova` THEN the result holds `vierzbova` as the name asked for, `Wierzbowa` as the stop used and the instruction
 - GIVEN a stop asked for by its own name WHEN the tool answers THEN the result holds no name asked for, no stop used and no instruction
 - GIVEN a stop taken in place of the name asked for, and no tram from it in the next 60 minutes WHEN the tool answers THEN the result says so (AGT-B33) beside the name asked for and the stop used
 
@@ -72,7 +72,7 @@ WHEN the tram departures tool answers for a stop taken in place of the name aske
 
 WHEN the tram departures tool is asked for a name that no stop name contains or is similar to (TRAM-B4) THE agent SHALL give the model, in that call's result, words saying that no tram stop in the current timetable has this name or a similar one, that the timetable holds only stops that trams serve now and that no other name is to be tried.
 
-- GIVEN no stop name that contains or is similar to `Bronowice` WHEN the model asks the tool for it THEN the result says all three and holds no stop name and no departure
+- GIVEN no stop name that contains or is similar to `Kalinowa` WHEN the model asks the tool for it THEN the result says all three and holds no stop name and no departure
 - GIVEN one stop name similar to the asked name WHEN the model asks the tool for it THEN the result does not say that no stop has this name or a similar one
 
 ### AGT-B32 The tram departures tool says when there is no timetable
