@@ -28,6 +28,7 @@ from aioesphomeapi.core import APIConnectionError
 from homespeaker import tracing
 from homespeaker.gateway.device import DeviceClient
 from homespeaker.gateway.pacing import Pacer
+from homespeaker.journal import Journal
 from homespeaker.logs import forward_loguru
 from homespeaker.records import FailedTurn, StageTime
 from homespeaker.settings import Settings
@@ -60,6 +61,8 @@ ANSWER_SECONDS = 20.0
 # empty. Nothing fetches the address.
 _TTS_TEXT = "answer"
 _TTS_URL = "http://homespeaker.invalid/answer"
+# What the journal calls a spoken question.
+_SOURCE = "speaker"
 # How many chunks of microphone audio wait for the recorder at most: about 30 s.
 _INPUT_CHUNKS = 1024
 
@@ -76,6 +79,7 @@ class TurnParts:
     transcriber: Transcriber
     synthesizer: Synthesizer
     detector: SpeechDetector
+    journal: Journal
     apology: bytes  # its audio, made at start, so that a broken voice can say it
     answer_seconds: float = ANSWER_SECONDS
 
@@ -110,6 +114,9 @@ class Turn:
         self.heard: StageTime | None = None
         self.agent: asyncio.Task[stages.Answered] | None = None
         self.speech_times: list[StageTime] = []
+
+        # The stage that failed and why, for the journal.
+        self.failure: tuple[str, str] | None = None
 
         self.over = False  # nothing more is sent to the device
         self._listening = True
@@ -148,12 +155,22 @@ class Turn:
             self.task.cancel()
 
     async def settle(self) -> None:
-        """Wait for what the turn started, then trace it if it asked the agent (TURN-B21)."""
+        """Wait for what the turn started, note it, and trace what the agent did (TURN-B21)."""
         if self._pipeline is not None:
             await asyncio.wait([self._pipeline])
-        if self.agent is None:
+        answered = None if self.agent is None else await self.agent
+        if answered is not None or self.failure is not None:
+            stage, cause = self.failure or (None, None)
+            # In a thread: a slow disk must not hold up the next turn's audio.
+            await asyncio.to_thread(
+                self.parts.journal.record,
+                _SOURCE,
+                () if answered is None else answered.turn.model_calls,
+                failed_stage=stage,
+                cause=cause,
+            )
+        if answered is None:
             return
-        answered = await self.agent
         times = [self.heard, answered.time, *self.speech_times]
         # In a thread: sending waits for Langfuse for some seconds at worst.
         await asyncio.to_thread(
@@ -194,6 +211,7 @@ class Turn:
             return
         self._answer_closed = True
         logger.warning("The turn failed at %s: %s", stage, cause)
+        self.failure = (stage, cause)
         self._failed.set()
 
     # ---------------------------------------------------------------- inside

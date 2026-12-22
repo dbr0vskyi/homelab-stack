@@ -133,22 +133,44 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
 
 
-# GATE-AC20
-def test_the_gateways_keys_are_secrets_and_not_in_its_environment() -> None:
+# GATE-AC20, TGB-AC4
+def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment() -> None:
     keys = {
         field.alias
         for field in Settings.model_fields.values()
         if "SecretStr" in str(field.annotation)
     }
-    assert "ANTHROPIC_API_KEY" in keys
-    assert not keys & set(environment())
-    assert set(gateway()["secrets"]) == keys
+    shared = {"ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"}
+    expected = {
+        "gateway": shared | {"SPEAKER_API_KEY"},
+        "telegram": shared | {"TELEGRAM_BOT_TOKEN"},
+    }
+    services: dict[str, dict[str, Any]] = compose()["services"]
+    given = {name: set(spec["secrets"]) for name, spec in services.items() if "secrets" in spec}
+    assert given == expected
+    assert expected["gateway"] | expected["telegram"] == keys
+    for name in expected:
+        assert not keys & {str(item).split("=")[0] for item in services[name]["environment"]}
     # Each comes from the variable of its name, and `.env.example` has a line for it.
     assert compose()["secrets"] == {key: {"environment": key} for key in keys}
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
     assert keys <= {line.split("=")[0] for line in example}
-    others = [service for name, service in compose()["services"].items() if name != "gateway"]
-    assert not any("secrets" in service for service in others)
+
+
+# TGB-AC4
+def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
+    services: dict[str, dict[str, Any]] = compose()["services"]
+    telegram = services["telegram"]
+    others = [service for name, service in services.items() if name != "telegram"]
+    own = set(telegram["profiles"])
+    assert own
+    assert not any(own & set(other.get("profiles", [])) for other in others)
+    assert telegram["deploy"]["resources"]["limits"]["memory"]
+    assert "ports" not in telegram
+    assert "env_file" not in telegram
+    # The journal and the control socket are where the gateway has them.
+    mounts = {item.split(":")[1]: item.split(":")[0] for item in telegram["volumes"]}
+    assert mounts == {item.split(":")[1]: item.split(":")[0] for item in gateway()["volumes"]}
 
 
 # The setup guide sets `ENABLE_GATEWAY` in `.env`, then runs these commands.
@@ -182,6 +204,7 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
     assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir() is wanted
     after = (tmp_path / ".env").read_text(encoding="utf-8")
     assert after == (f"{env_file}\nLANGFUSE_SECRET_KEY=\n" if wanted else env_file)
+    assert "compose up -d --force-recreate telegram" not in calls
 
 
 # The image is built from the repository root, where `.env` lies.

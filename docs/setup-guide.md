@@ -119,6 +119,28 @@ uv run python -m homespeaker.voice.models        # fetch the models
 uv run pytest -m real_models
 ```
 
+## The Telegram bot
+
+`homespeaker telegram` answers text messages with the same agent as the speaker, and tells the owner when the speaker is down, what failed yesterday and when the month's Claude cost passes a set amount. It asks Telegram for messages, so it needs no open port.
+
+1. In Telegram, send `/newbot` to [@BotFather](https://t.me/BotFather) and pick a name. Put the token in `.env` as `TELEGRAM_BOT_TOKEN`, and nowhere else: whoever has it controls the bot.
+2. Send your new bot any message, then print your account's number. Do this while the bot is not running.
+
+   ```bash
+   uv run homespeaker telegram --list-accounts
+   ```
+
+3. Put the number in `.env` as `TELEGRAM_ACCOUNTS`. More accounts follow after commas; each has to write to the bot first. The first account gets the alerts. Everybody else gets no answer.
+4. Set `ENABLE_TELEGRAM=true` in `.env` and start it:
+
+   ```bash
+   ./scripts/setup.sh volumes
+   docker compose --profile telegram build telegram    # again after each update of the code
+   docker compose --profile telegram up -d telegram
+   ```
+
+`SPEAKER_SPEND_ALERTS` holds the amounts in US dollars, `5,10,20` by default. The cost is worked out from the tokens that the speaker and the bot used; `homespeaker ask` and `eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
+
 ## Monitoring
 
 Prometheus, Grafana and the exporters run in the `monitoring` profile, enabled by `setup.sh`.
