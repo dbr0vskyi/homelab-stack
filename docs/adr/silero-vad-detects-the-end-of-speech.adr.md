@@ -6,7 +6,7 @@ The gateway has to tell speech from silence, to end a question and to give up wh
 
 ## Current state
 
-The project declares no speech detector (`pyproject.toml`). Pipecat loads a Silero model from its own package and runs it on one thread (`docs/research/voice-speech-libraries-and-models.rsrch.md`, F6). The device stops listening when the client tells it that the speech has ended, so the gateway decides when that is (`docs/research/esphome-voice-connection.rsrch.md`, F2).
+The project depends on Pipecat with its Silero detector (`pyproject.toml`). Pipecat loads a Silero model from its own package and runs it on one thread (`docs/research/voice-speech-libraries-and-models.rsrch.md`, F6). Measured on a MacBook Pro (Mac15,6, Apple M3 Pro, 12 cores, macOS 27.2) on 2026-12-22, idle and beside 12 busy processes: a chunk of 32 ms takes 0.1 ms, idle and under load (medians; 0.1 ms and 0.5 ms at the 99th percentile). The end pause is 1.0 second. The times on the Pi are still to be measured. The device stops listening when the client tells it that the speech has ended, so the gateway decides when that is (`docs/research/esphome-voice-connection.rsrch.md`, F2).
 
 ## Forces
 
