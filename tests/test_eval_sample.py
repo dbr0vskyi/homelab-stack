@@ -24,7 +24,7 @@ def _section(page: str, heading: str) -> str:
 
 
 def _blocks(text: str, language: str) -> list[str]:
-    """The fenced code blocks of one language, without their indentation in a list."""
+    """The fenced code blocks of one language that are not inside a list."""
     return re.findall(rf"^```{language}\n(.*?)^```$", text, re.MULTILINE | re.DOTALL)
 
 
