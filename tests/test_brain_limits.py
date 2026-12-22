@@ -253,7 +253,6 @@ def test_a_paused_closing_reply_is_not_continued(claude: FakeClaude, tmp_path: P
     assert "No report" in str(tool_results(claude.bodies[-1])[0]["content"])
 
 
-# BLIM-AC7, AC 8
 @pytest.mark.parametrize(("source", "requests"), [(Source.TELEGRAM, 12), (Source.VOICE, 5)])
 @pytest.mark.parametrize(
     "last",
@@ -265,6 +264,7 @@ def test_a_paused_closing_reply_is_not_continued(claude: FakeClaude, tmp_path: P
     ],
     ids=["wordless", "cut off", "refused", "paused"],
 )
+# BLIM-AC7, AC 8
 def test_a_closing_request_without_an_answer_could_not_finish(
     claude: FakeClaude, socket_home: None, last: Body, source: Source, requests: int
 ) -> None:

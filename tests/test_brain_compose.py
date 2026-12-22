@@ -107,12 +107,12 @@ def test_the_health_check_follows_the_answers_on_the_socket(home: Path) -> None:
     asyncio.run(run())
 
 
-# BSVC-AC5, AC 12
 @pytest.mark.parametrize(
     ("in_env_file", "in_environment", "wanted"),
     [("true", None, True), (None, "true", True), (None, None, False), ("false", None, False)],
     ids=["in .env", "in the environment", "not set", "false"],
 )
+# BSVC-AC5, AC 12
 def test_the_scripts_start_the_brain_only_when_it_is_enabled(
     tmp_path: Path, in_env_file: str | None, in_environment: str | None, wanted: bool
 ) -> None:

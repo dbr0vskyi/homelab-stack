@@ -46,7 +46,6 @@ from tests.fake_claude_brain import (
 )
 
 
-# BREC-AC2
 @pytest.mark.parametrize(
     ("details", "writes_5m", "writes_1h"),
     [
@@ -63,6 +62,7 @@ from tests.fake_claude_brain import (
         ({"cache_creation": 500}, 500, 0),
     ],
 )
+# BREC-AC2
 def test_a_reply_is_recorded_with_every_billed_number(
     clean_env: object, details: dict[str, Any], writes_5m: int, writes_1h: int
 ) -> None:

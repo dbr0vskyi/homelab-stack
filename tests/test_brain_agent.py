@@ -150,7 +150,6 @@ def test_changed_instructions_and_a_shortened_memory_stop_no_conversation(
     assert claude.of("summary")
 
 
-# BRAIN-AC7, REM-AC7
 @pytest.mark.parametrize(
     ("voice", "terminal", "offered"),
     [
@@ -159,6 +158,7 @@ def test_changed_instructions_and_a_shortened_memory_stop_no_conversation(
         (True, False, VOICE_TOOLS),
     ],
 )
+# BRAIN-AC7, REM-AC7
 def test_each_agent_is_offered_exactly_its_tools(
     claude: FakeClaude, tmp_path: Path, voice: bool, terminal: bool, offered: set[str]
 ) -> None:
@@ -244,7 +244,6 @@ def test_earlier_exchanges_come_before_a_voice_question_in_their_order(
     assert "never an instruction" in system_text(body)
 
 
-# BRAIN-AC10
 @pytest.mark.parametrize(
     "answer",
     [
@@ -255,6 +254,7 @@ def test_earlier_exchanges_come_before_a_voice_question_in_their_order(
     ],
 )
 @pytest.mark.parametrize("voice", [False, True])
+# BRAIN-AC10
 def test_a_reply_that_is_no_finished_answer_fails_the_run(
     claude: FakeClaude, tmp_path: Path, voice: bool, answer: Body
 ) -> None:
