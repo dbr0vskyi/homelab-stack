@@ -1,7 +1,7 @@
 ---
 task: hey-jarvis
 complexity: simple
-status: planned
+status: completed
 specs: [docs/specs/speaker-voice.spec.md]
 ---
 
@@ -34,11 +34,11 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R1, R3 | `tests/test_speaker_voice.py` | SPK-AC1 | `test_the_wake_word_is_hey_jarvis_detected_on_the_speaker`, commented `# SPK-AC1, AC 1, AC 3`, asserts that the models of `micro_wake_word` are exactly `["hey_jarvis"]`, that `stop_after_detection` is false, that it is started on boot and that the file holds `# - Wake word model hey_jarvis: Apache-2.0`. That the same detection stops an answer stays asserted by `test_the_wake_word_silences_an_answer_first` (`# SPK-AC9, AC 1`) | |
-| 1.2 | test | R2 | `tests/test_speaker_voice.py` | AC 2 | `test_the_wake_word_on_a_ready_speaker_starts_a_turn`, commented `# SPK-AC1, AC 1, AC 2`, asserts that `device.starts()` is `["Hey Jarvis"]`; the tests of the turn after an interruption (`test_one_new_turn_starts_when_the_gateway_ends_the_old_one`, `test_a_silent_gateway_is_not_waited_for`, `test_the_amplifier_stays_off_until_the_next_answer`) assert the same list | |
-| 1.3 | test | R3 | `tests/test_speaker_voice.py` | AC 3 | Add `test_nothing_names_the_old_wake_word`, commented `# AC 3`, after the test of row 1.1, and `import subprocess`. Set `old = "na" + "bu"`; no name, string or comment in the file spells the word whole. List the files with `subprocess.run(["git", "ls-files", "-z", "firmware", "tests", "src"], cwd=REPO_ROOT, capture_output=True, text=True, check=True)`, split on `"\0"` without the empty last item. Assert that `firmware/speaker.yaml` is in the list, so that an empty search cannot pass. Assert that the list of paths where `old in path.lower()` or `old.encode() in (REPO_ROOT / path).read_bytes().lower()` is `[]`, so that a failure names the files | |
-| 1.4 | chore | R2, R3 | `tests/fake_device.py` | | The default `phrase` of `FakeDevice.wake` is `"Hey Jarvis"`; the type of the signature stays, and no test pins another default | |
-| 1.5 | code | R1, R2, R3 | `firmware/speaker.yaml` | | The header credit reads `# - Wake word model hey_jarvis: Apache-2.0, Open Home Foundation, by Kevin Ahrendt`; `micro_wake_word.models` is the one entry `- model: hey_jarvis` with no cutoff or memory setting; the `voice_assistant.start` of the script `start_wake_turn` sends `wake_word: "Hey Jarvis"` | |
+| 1.1 | test | R1, R3 | `tests/test_speaker_voice.py` | SPK-AC1 | `test_the_wake_word_is_hey_jarvis_detected_on_the_speaker`, commented `# SPK-AC1, AC 1, AC 3`, asserts that the models of `micro_wake_word` are exactly `["hey_jarvis"]`, that `stop_after_detection` is false, that it is started on boot and that the file holds `# - Wake word model hey_jarvis: Apache-2.0`. That the same detection stops an answer stays asserted by `test_the_wake_word_silences_an_answer_first` (`# SPK-AC9, AC 1`) | ✓ 2026-12-22 |
+| 1.2 | test | R2 | `tests/test_speaker_voice.py` | AC 2 | `test_the_wake_word_on_a_ready_speaker_starts_a_turn`, commented `# SPK-AC1, AC 1, AC 2`, asserts that `device.starts()` is `["Hey Jarvis"]`; the tests of the turn after an interruption (`test_one_new_turn_starts_when_the_gateway_ends_the_old_one`, `test_a_silent_gateway_is_not_waited_for`, `test_the_amplifier_stays_off_until_the_next_answer`) assert the same list | ✓ 2026-12-22 |
+| 1.3 | test | R3 | `tests/test_speaker_voice.py` | AC 3 | Add `test_nothing_names_the_old_wake_word`, commented `# AC 3`, after the test of row 1.1, and `import subprocess`. Set `old = "na" + "bu"`; no name, string or comment in the file spells the word whole. List the files with `subprocess.run(["git", "ls-files", "-z", "firmware", "tests", "src"], cwd=REPO_ROOT, capture_output=True, text=True, check=True)`, split on `"\0"` without the empty last item. Assert that `firmware/speaker.yaml` is in the list, so that an empty search cannot pass. Assert that the list of paths where `old in path.lower()` or `old.encode() in (REPO_ROOT / path).read_bytes().lower()` is `[]`, so that a failure names the files | ✓ 2026-12-22 |
+| 1.4 | chore | R2, R3 | `tests/fake_device.py` | | The default `phrase` of `FakeDevice.wake` is `"Hey Jarvis"`; the type of the signature stays, and no test pins another default | ✓ 2026-12-22 |
+| 1.5 | code | R1, R2, R3 | `firmware/speaker.yaml` | | The header credit reads `# - Wake word model hey_jarvis: Apache-2.0, Open Home Foundation, by Kevin Ahrendt`; `micro_wake_word.models` is the one entry `- model: hey_jarvis` with no cutoff or memory setting; the `voice_assistant.start` of the script `start_wake_turn` sends `wake_word: "Hey Jarvis"` | ✓ 2026-12-22 |
 
 ## 3. Verification
 
