@@ -39,6 +39,7 @@ class Device:
         muted: bool = False,
         interrupting: bool = False,
         playing: bool = False,
+        audio: bool = False,
         gateway_ends_turn: bool = True,
         flags: tuple[str, ...] = (),
         wifi: bool = True,
@@ -55,6 +56,7 @@ class Device:
         self.muted = muted  # the mute switch
         self.interrupting = interrupting  # the script `interrupt` is running
         self.playing = playing  # the loudspeaker is running
+        self.audio = audio  # it holds audio that it has not played yet
         self.gateway_ends_turn = gateway_ends_turn
         self.flags = {name: name in flags for name in FLAGS}
         self.mic_muted = False
@@ -158,6 +160,8 @@ class Device:
             case "not":
                 return not self.holds(value)
             case "lambda":
+                if value == "return id(loudspeaker).has_buffered_data();":
+                    return self.audio
                 if "_state" in value:
                     return self._ring_lambda(value)
                 return self._flag_lambda(value)
@@ -357,13 +361,21 @@ def test_the_flags_stay_while_there_is_nothing_to_clear(state: dict[str, Any]) -
     assert device.log == []
 
 
-# SPK-AC9: only speech that the loudspeaker plays can be interrupted.
-@pytest.mark.parametrize(("playing", "expected"), [(True, True), (False, False)])
-def test_speech_counts_as_playing_once_the_stream_plays(playing: bool, expected: bool) -> None:
-    device = Device(turn=True, playing=playing)
+# SPK-AC9, SPK-AC20: ESPHome starts the loudspeaker before the answer's audio
+# arrives, so a loudspeaker that runs is not yet one that plays speech.
+@pytest.mark.parametrize(
+    ("audio", "state", "interrupts"),
+    [(False, "thinking", False), (True, "speaking", True)],
+)
+def test_speech_plays_only_once_its_audio_is_there(
+    audio: bool, state: str, interrupts: bool
+) -> None:
+    device = Device(turn=True, playing=True, audio=audio)
     device.run(device.config["voice_assistant"]["on_tts_stream_start"])
     device.tick()
-    assert device.flags["speech_playing"] is expected
+    assert look(device.looks[-1]) == LOOKS[state]
+    device.wake_word()
+    assert (("script.execute", "interrupt") in device.log) is interrupts
 
 
 # SPK-AC7

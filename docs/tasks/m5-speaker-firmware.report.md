@@ -25,9 +25,11 @@ What the test runs of the phases showed. Both commands of the plan are run once,
 - `uv run pytest tests/test_speaker_voice.py`: passed, 69 tests.
 - `uv run pytest tests/test_speaker_setup.py`: passed, 19 tests. The 6 guide tests failed before the guide existed.
 - `uv run pytest tests/test_dev_checks.py`: passed, 10 tests.
-- `make firmware-check` and `esphome compile`: not run by this code step, and no gate runs them. The operator reports for the present `firmware/speaker.yaml` that `make firmware-check` says "Configuration is valid!", that `esphome config` rejects an unknown option, and that `esphome compile` succeeds.
+- `make firmware-check` and `esphome compile`: not run by this code step, and no gate runs them. The operator reported that `make firmware-check` says "Configuration is valid!", that `esphome config` rejects an unknown option, and that `esphome compile` succeeds. That report is older than the `has_buffered_data()` condition of the 100 ms interval, so run `make firmware-check` and `esphome compile` again before merge.
 
 ## Not checked
+
+- `has_buffered_data()` is part of ESPHome's `speaker` interface (`speaker.h`), but the source of `aec_speexdsp`, which implements it, was not read. On the board, check that the ring shows thinking until the answer is heard, then speaking.
 
 - The guide's commands for the board (save, flash, update, logs, restore) and the speaker's behaviour on hardware are the operator's check after flashing.
 
@@ -39,6 +41,7 @@ What the test runs of the phases showed. Both commands of the plan are run once,
 
 - Row 2.17: the wake word is configured with the `models:` list, not `model:`, as the schema of ESPHome 2026.12.2 asks.
 - Row 2.17: `mic_muted` also has `optimistic: true`.
+- Row 2.17: the 100 ms interval sets `speech_playing` when `stream_open` and the loudspeaker holds audio (`has_buffered_data()`), not when the speaker is running as under Audio and turns. ESPHome starts the speaker on `TTS_START` and `speaker.is_playing` also holds with nothing to play, so the plan's condition showed speaking, and let the wake word interrupt, before any speech (SPK-B9, SPK-B20).
 - Row 4.7: the guide moves `speaker-flash.bin` to `~/speaker-backup` after the size check and copies it back to restore, which keeps the copy out of the public repository.
 - Rows 1.7 and 1.12: SPS-AC10 and SPS-AC7 have no test of their own. The test of the four secrets and the test of the Wi-Fi settings carry them.
 - Row 2.13: the tests of the echo canceller's pin and reference input carry SPK-AC9, not SPK-AC29, which the test of the amplifier proves.

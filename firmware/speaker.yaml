@@ -579,11 +579,13 @@ script:
 interval:
   - interval: 100ms
     then:
+      # ESPHome starts the loudspeaker before the answer's audio arrives, so
+      # `speaker.is_playing` holds too early: ask whether it holds audio.
       - if:
           condition:
             and:
               - lambda: return id(stream_open);
-              - speaker.is_playing: loudspeaker
+              - lambda: return id(loudspeaker).has_buffered_data();
           then:
             - globals.set:
                 id: speech_playing
