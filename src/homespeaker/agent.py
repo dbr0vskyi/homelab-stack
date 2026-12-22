@@ -18,6 +18,7 @@ from homespeaker.records import ModelCall, ToolCall, TurnResult
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
+from homespeaker.tracing import send_trace
 
 INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
 MAX_TOKENS = 1024
@@ -96,12 +97,14 @@ def run_turn(
         messages.append({"role": "assistant", "content": reply.content})
         messages.append({"role": "user", "content": results})
 
-    return TurnResult(
+    result = TurnResult(
         answer=redact(answer, settings),
         tool_calls=tuple(tool_calls),
         model_calls=tuple(model_calls),
         seconds=time.monotonic() - started,
     )
+    send_trace(question, result, settings)  # AGT-B15; never raises
+    return result
 
 
 def _call_model(
