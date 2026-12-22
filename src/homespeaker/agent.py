@@ -9,17 +9,21 @@ turn returned, once the user has the answer (AGT-B23).
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import cast
 
 import anthropic
 from anthropic.types import Message, MessageParam, ToolParam, ToolResultBlockParam
 
-from homespeaker.clock import current_date_and_time_tool
+from homespeaker.clock import current_date_and_time_tool, utc_now
 from homespeaker.records import FailedModelCall, FailedTurn, ModelCall, ToolCall, TurnResult
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
+from homespeaker.trams.board import DepartureBoard, next_departures
+from homespeaker.trams.tool import tram_departures_tool
 
 INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
 MAX_TOKENS = 1024
@@ -56,9 +60,16 @@ def make_client(settings: Settings) -> anthropic.Anthropic:
     )
 
 
-def default_tools(settings: Settings) -> ToolRegistry:
-    """The tools the agent is given."""
-    return ToolRegistry([current_date_and_time_tool(settings.timezone)])
+def default_tools(
+    settings: Settings,
+    *,
+    now: Callable[[], datetime] = utc_now,
+    departures: Callable[[str, str | None], DepartureBoard] = next_departures,
+) -> ToolRegistry:
+    """The tools the agent is given. An evaluation passes its own clock and departures."""
+    return ToolRegistry(
+        [current_date_and_time_tool(settings.timezone, now), tram_departures_tool(departures)]
+    )
 
 
 def run_turn(

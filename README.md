@@ -3,7 +3,7 @@
 Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
 - **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
-- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings and the text agent: `homespeaker ask` answers a typed question with Claude, which may use tools, and `homespeaker trams next` prints tram departures. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
+- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings and the text agent: `homespeaker ask` answers a typed question, also one about trams, with Claude, which may use tools, `homespeaker trams next` prints tram departures, and `homespeaker eval` measures the agent on golden cases. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
 
 ## Quick start
 
@@ -33,6 +33,18 @@ uv run homespeaker trams next "rondo mogilskie" --line 4  # one line
 ```
 
 The timetable and the live feed come from [ZTP Kraków](https://gtfs.ztp.krakow.pl/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The timetable is downloaded once a day into `SPEAKER_DATA_DIR` (default `~/.local/share/homespeaker`).
+
+You can also ask the agent, and measure how well it answers. Both need `ANTHROPIC_API_KEY`:
+
+```bash
+uv run homespeaker ask "When is the next tram 1 from Salwator?"
+uv run homespeaker eval                                  # run the 20 golden cases
+cp evals/reports/latest.json evals/reports/baseline.json # keep this report
+# change the instructions, the model or a tool, then:
+uv run homespeaker eval --compare evals/reports/baseline.json
+```
+
+`eval` runs [`evals/golden.yaml`](evals/golden.yaml) against the real model, with a fixed time and fixed tram data, so run it from the repository root. It exits 0 only when every case passed and, with `--compare`, none newly fails. Each run overwrites `latest.json`, so keep the report you compare against under its own name.
 
 ## Stack
 

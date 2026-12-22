@@ -71,7 +71,7 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
             downloaded.
     """
     data_dir = Settings().data_dir
-    timetable = load(data_dir, utc_now().astimezone(WARSAW).date())
+    timetable = load(data_dir, utc_now().astimezone(WARSAW).date(), clock=utc_now)
     names = dict(timetable.stops())
     platforms = set(find_stop(stop, names.items()))
     # Read the clock again: the first query of a day spends a while in load(),

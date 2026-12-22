@@ -23,9 +23,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `homespeaker trams next` command: the next trams from a Kraków stop, with live times (data: ZTP Kraków, CC BY 4.0)
 - `next_departures`, a typed Python function that returns the same departures
 - `SPEAKER_DATA_DIR` setting: the folder that caches the timetable
+- `homespeaker ask` answers tram questions with a tram departures tool
+- `homespeaker eval` command: runs the golden cases against the agent with a fixed time and fixed tram data, writes a report and compares it with an earlier one (`--compare`)
+- 20 golden cases for the agent (`evals/golden.yaml`)
+- Timetable download limits: with a cached copy a download that receives nothing for 5 seconds is given up, and after a failed download none is tried for 10 minutes
 - Firmware of the home speaker (ESPHome, `firmware/`): wake word on the device, voice turns with the gateway, LED ring, mute and volume buttons
 - `make firmware-check`, which CI runs beside `make check`
 - Speaker guide: flash backup, flashing over USB and over the air, logs and restore (`docs/speaker-guide.md`)
+
+### Fixed
+
+- The Grafana thermal dashboard loads again: its file held the dashboard one level too deep
+- The thermal exporter no longer reports 0 for a reading it cannot get; CPU frequency comes from the kernel and throttling from the Pi's firmware, the container is no longer privileged, and the dashboard drops the core voltage and memory split panels
 
 ### Changed
 
