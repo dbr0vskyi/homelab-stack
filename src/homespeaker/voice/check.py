@@ -19,7 +19,7 @@ from homespeaker.settings import Settings
 from homespeaker.voice import stages
 from homespeaker.voice.audio import read_wav
 from homespeaker.voice.models import WHISPER, ModelError, ensure_model, voice_file, voice_for
-from homespeaker.voice.speech_to_text import Transcriber, load_transcriber
+from homespeaker.voice.speech_to_text import Transcriber, make_transcriber
 from homespeaker.voice.text_to_speech import PiperSynthesizer, Synthesizer
 
 
@@ -31,18 +31,26 @@ class Outcome(Enum):
     FAILED = auto()
 
 
+class OwnTranscriber(Transcriber, Protocol):
+    """A transcriber that the caller has to start and to close."""
+
+    async def start(self) -> None: ...
+
+    async def close(self) -> None: ...
+
+
 class _OwnSynthesizer(Synthesizer, Protocol):
     """A synthesizer that this command started and has to close."""
 
     async def close(self) -> None: ...
 
 
-def load_speech_models(settings: Settings) -> tuple[Transcriber, _OwnSynthesizer]:
-    """Fetch what is missing and load both models. Tests replace it."""
+def load_speech_models(settings: Settings) -> tuple[OwnTranscriber, _OwnSynthesizer]:
+    """Fetch what is missing and make both stages. Tests replace it."""
     whisper = ensure_model(settings.data_dir, WHISPER)
     voice = ensure_model(settings.data_dir, voice_for(settings.language))
     return (
-        load_transcriber(whisper, settings.language, more_names=settings.place_names),
+        make_transcriber(whisper, settings.language, more_names=settings.place_names),
         PiperSynthesizer(voice_file(voice, settings.language)),
     )
 
@@ -63,10 +71,12 @@ def check_recording(path: Path, settings: Settings) -> Outcome:
 
 
 async def _check(
-    pcm: bytes, settings: Settings, transcriber: Transcriber, synthesizer: _OwnSynthesizer
+    pcm: bytes, settings: Settings, transcriber: OwnTranscriber, synthesizer: _OwnSynthesizer
 ) -> Outcome:
     try:
         try:
+            # First, so that the time to load the model is not in the stage's time.
+            await transcriber.start()
             transcript, heard = await stages.transcribe(transcriber, pcm)
         except Exception as error:
             _report_failure(stages.SPEECH_TO_TEXT, type(error).__name__)
@@ -92,6 +102,7 @@ async def _check(
         tracing.send_trace(transcript, answered.turn, settings, stages=times)
         return outcome
     finally:
+        await transcriber.close()
         await synthesizer.close()
 
 
