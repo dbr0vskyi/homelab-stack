@@ -30,6 +30,7 @@ The plan's commands are `make check` and `uv run pytest`. Their result is the ga
 - Phase 5, `tests/test_cli.py`: 14 passed
 - This step, `uv run ruff format --check` after the format fix below: 62 files already formatted
 - This step, after the comment changes below, `uv run pytest` on `tests/test_cli.py`, `tests/test_tools.py`, `tests/test_tracing.py` and `tests/test_agent.py`: 65 passed
+- A later visit, `uv run pytest tests/test_agent.py` after the clock change in `test_turn_returns_what_happened`: 17 passed. The test replaces the `time` module that `homespeaker.agent` reads with a stepping clock and asserts the exact `seconds` of the turn (AGT-AC14); no source code changed
 
 ## Deviations
 

@@ -35,6 +35,7 @@ class FakeClaude:
     def __init__(self, *replies: Reply) -> None:
         self.replies = list(replies)
         self.requests: list[dict[str, Any]] = []
+        self.on_call: Callable[[], None] = lambda: None
         self.client = anthropic.Anthropic(
             api_key=API_KEY,
             max_retries=0,
@@ -43,6 +44,7 @@ class FakeClaude:
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(json.loads(request.content))
+        self.on_call()
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
@@ -104,6 +106,22 @@ def run(
 def set_timer(minutes: int) -> str:
     """Start a timer."""
     return f"A timer of {minutes} minutes is running."
+
+
+class SteppingClock:
+    """Stand in for the `time` module: the clock moves only when a test moves it."""
+
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def time_ns(self) -> int:
+        return int(self.now * 1_000_000_000)
 
 
 def say_hello() -> str:
@@ -292,17 +310,27 @@ def test_five_rounds_of_two_calls_still_give_the_answer(clean_env: Path) -> None
     assert len(result.tool_calls) == 10
 
 
-def test_turn_returns_what_happened(clean_env: Path) -> None:
+def test_turn_returns_what_happened(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # AGT-AC14, AC 6
+    clock = SteppingClock()
+    # Replaces the name `time` inside `agent` only; other libraries keep the real clock.
+    monkeypatch.setattr(agent, "time", clock)
+
+    def set_timer(minutes: int) -> str:
+        """Start a timer."""
+        clock.advance(2.0)
+        return f"A timer of {minutes} minutes is running."
+
     claude = FakeClaude(
         asks(use("set_timer", {"minutes": 3}), tokens=(10, 5)),
         message([text("  The timer "), text("is set.\n")], "end_turn", (20, 7)),
     )
+    claude.on_call = lambda: clock.advance(0.5)
     result = run(claude, set_timer)
     assert result.answer == "The timer is set."
     assert [(c.name, c.arguments) for c in result.tool_calls] == [("set_timer", {"minutes": 3})]
     assert (result.input_tokens, result.output_tokens, result.total_tokens) == (30, 12, 42)
-    assert result.seconds >= 0
+    assert result.seconds == 3.0  # two model calls of 0.5 and one tool call of 2.0
 
     assert run(FakeClaude(words()), set_timer).tool_calls == ()
 
