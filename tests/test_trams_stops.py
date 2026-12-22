@@ -157,6 +157,27 @@ def test_a_misheard_name_gets_its_stop_first(asked: str, stop: str) -> None:
     assert refused(asked, CITY)[0] == stop
 
 
+# TRAM-AC52 (TRAM-B40), AC 3: without its space and with `w` read as `v` it is the name.
+def test_a_split_name_written_with_v_is_offered_its_stop() -> None:
+    stops = [("1", "Wierzbowa"), ("2", "Brzezina")]
+
+    assert refused("vierz bova", stops) == ("Wierzbowa",)
+
+
+# TRAM-AC53 (TRAM-B40), AC 3: like the second word, not like the whole name.
+def test_a_name_like_one_word_of_a_stop_name_is_offered_it() -> None:
+    stops = [("1", "Stara Olszyna"), ("2", "Brzezina")]
+
+    assert refused("olszina", stops) == ("Stara Olszyna",)
+
+
+# TRAM-AC54 (TRAM-B41), AC 3: likenesses of 0.7 and 0.6.
+def test_a_name_is_offered_from_a_likeness_of_0_7() -> None:
+    stops = [("1", "Abcdefgklm"), ("2", "Abcdefklmn")]
+
+    assert refused("abcdefgxyz", stops) == ("Abcdefgklm",)
+
+
 # TRAM-AC6: at most 5, the closest first.
 def test_five_of_the_similar_names_are_given() -> None:
     names = ["Łagiewniki", *(f"Łagiewniki {letter}" for letter in "ABCDEF")]
