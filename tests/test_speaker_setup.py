@@ -82,9 +82,8 @@ def test_the_firmware_check_runs_the_locked_esphome(tmp_path: Path) -> None:
     assert run.arguments[:5] == ["run", "--project", str(run.firmware), "--locked", "esphome"]
 
 
-# SPS-AC2, AC 1
 # This reads what a compile takes from the repository and does not compile: a compile
-# downloads ESPHome's toolchain, so it is run by hand before merge.
+# downloads ESPHome's toolchain, so it is run by hand before merge (SPS-B2).
 def test_the_configuration_is_for_the_board() -> None:
     config = speaker()
     esp32 = config["esp32"]

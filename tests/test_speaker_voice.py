@@ -166,7 +166,8 @@ class Device:
             case "lambda":
                 self.log.append((kind, value))
                 # An answer that streams ends as `while` says, a wait for one at once.
-                if "RUN_END" in value and not self.flags["stream_open"] and not self.interrupted:
+                stream_over = not self.flags["stream_open"] or "TTS_STREAM_END" in value
+                if "RUN_END" in value and stream_over and not self.interrupted:
                     self.turn = False
             case "switch.turn_off" | "switch.turn_on" | "speaker.stop" | "event.trigger":
                 self.log.append((kind, value))
@@ -375,16 +376,18 @@ def test_the_answer_plays_through_the_echo_canceller_uncut() -> None:
 
 
 # SPK-AC6
-@pytest.mark.parametrize("flag", FLAGS)
-def test_the_end_of_a_turn_clears_the_flags(flag: str) -> None:
-    device = Device(flags=(flag,))
+@pytest.mark.parametrize(
+    "flags",
+    [("turn_recording",), ("turn_is_say",), ("stream_open",), ("stream_open", "speech_playing")],
+)
+def test_the_end_of_a_turn_clears_the_flags(flags: tuple[str, ...]) -> None:
+    device = Device(flags=flags)
     device.tick()
     assert not any(device.flags.values())
     assert ("script.execute", "apply_mute") in device.log
     assert "speaker.play" not in keys(speaker())  # no sounds of its own
 
 
-# SPK-AC6
 @pytest.mark.parametrize("state", [{"flags": ()}, {"turn": True, "flags": ("turn_recording",)}])
 def test_the_flags_stay_while_there_is_nothing_to_clear(state: dict[str, Any]) -> None:
     device = Device(**state)
@@ -436,6 +439,13 @@ def test_a_silent_gateway_does_not_hold_the_speaker_for_ever() -> None:
     thinking.run(thinking.config["voice_assistant"]["on_stt_vad_end"])
     assert turn_ends(thinking)
 
+    # It opened the stream of its answer, and hung before any audio.
+    thinking.run(thinking.config["voice_assistant"]["on_stt_vad_end"])
+    thinking.turn = True
+    thinking.run(thinking.config["voice_assistant"]["on_tts_stream_start"])
+    thinking.tick()
+    assert turn_ends(thinking)
+
     said = Device()
     said.speak()
     assert turn_ends(said)
@@ -451,6 +461,8 @@ def test_an_answer_is_not_cut_by_the_time_limit() -> None:
     device.wake_word()
     device.run(device.config["voice_assistant"]["on_stt_vad_end"])
     device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.audio = True
+    device.tick()
     assert not turn_ends(device)
 
 

@@ -361,7 +361,6 @@ voice_assistant:
     - script.execute: apply_mute
     - script.execute: turn_limit
   on_tts_stream_start:
-    - script.stop: turn_limit
     - globals.set:
         id: stream_open
         value: "true"
@@ -391,7 +390,7 @@ script:
 
   # A gateway that hangs while connected would leave the speaker recording or
   # thinking for ever. The gateway's own limits are 20 s for each. The end of the
-  # recording starts the time again, and the start of an answer stops it.
+  # recording starts the time again, and an answer stops it once it plays.
   - id: turn_limit
     mode: restart
     then:
@@ -401,10 +400,14 @@ script:
             voice_assistant.is_running:
           then:
             - voice_assistant.stop: # stops the microphone and tells the gateway
-            # While the speaker waits for an answer, only the gateway's event ends
-            # the turn: give it in its place. See `interrupt` on `on_event`.
+            # While the speaker waits for an answer, only the gateway's events end
+            # the turn: give them in its place. See `interrupt` on `on_event`.
             - lambda: |-
                 esphome::api::VoiceAssistantEventResponse msg;
+                if (id(stream_open)) {
+                  msg.event_type = esphome::api::enums::VOICE_ASSISTANT_TTS_STREAM_END;
+                  id(assistant).on_event(msg);
+                }
                 msg.event_type = esphome::api::enums::VOICE_ASSISTANT_RUN_END;
                 id(assistant).on_event(msg);
 
@@ -622,6 +625,7 @@ interval:
             - globals.set:
                 id: speech_playing
                 value: "true"
+            - script.stop: turn_limit
       # The turn is over: forget it and give the microphone back.
       - if:
           condition:
