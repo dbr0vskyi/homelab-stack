@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The homelab stack is the infrastructure of a Raspberry Pi home server and the Python project of a home voice assistant that runs on it. The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, its settings are described in `settings.spec.md` and its text agent in `text-agent.spec.md`. The tram departures it reports are described in `tram-departures.spec.md`. It also holds the harness that measures how its agents answer golden cases, described in `evaluation.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
+The homelab stack is the infrastructure of a Raspberry Pi home server and the Python project of a home voice assistant that runs on it. The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, its settings are described in `settings.spec.md` and its text agent in `text-agent.spec.md`. A question asked of the home speaker is handled as described in `voice-turn.spec.md`, and the gateway that connects to the speaker and runs as a service of the stack is described in `voice-gateway.spec.md`. The tram departures it reports are described in `tram-departures.spec.md`. It also holds the harness that measures how its agents answer golden cases, described in `evaluation.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
 
 ## Depends on
 
@@ -12,11 +12,11 @@ The homelab stack is the infrastructure of a Raspberry Pi home server and the Py
 
 ## Behaviours
 
-### SYS-B1 The stack defines only infrastructure services
+### SYS-B1 The stack defines a fixed set of services
 
-WHEN the Compose file is read with every profile enabled THE stack SHALL define exactly the services `postgres`, `tailscale`, `redis`, `prometheus`, `grafana`, `node-exporter`, `thermal-exporter` and `watchtower`.
+WHEN the Compose file is read with every profile enabled THE stack SHALL define exactly the services `postgres`, `tailscale`, `redis`, `prometheus`, `grafana`, `node-exporter`, `thermal-exporter`, `watchtower` and `gateway`.
 
-- GIVEN the Compose file WHEN its services are listed with all profiles THEN the list holds those eight names and no other
+- GIVEN the Compose file WHEN its services are listed with all profiles THEN the list holds those nine names and no other
 - GIVEN the Compose file WHEN its services are listed with no profile THEN the list holds `postgres` only
 
 ### SYS-B2 The tailnet node publishes nothing to the internet
@@ -40,7 +40,7 @@ WHEN `.env.example` is read THE repository SHALL hold in it only placeholder val
 
 ## Acceptance criteria
 
-- SYS-AC1 (SYS-B1): The services of `docker-compose.yml` with every profile enabled are exactly the eight infrastructure services, and with no profile only `postgres`
+- SYS-AC1 (SYS-B1): The services of `docker-compose.yml` with every profile enabled are exactly the nine of SYS-B1, and with no profile only `postgres`
 - SYS-AC2 (SYS-B2): The `tailscale` service of `docker-compose.yml` sets no `TS_SERVE_CONFIG`
 - SYS-AC3 (SYS-B3): No file in the repository reads `N8N_WEBHOOK_URL`, and the thermal exporter and the Wi-Fi monitor read `ALERT_WEBHOOK_URL`
 - SYS-AC4 (SYS-B4): Every password, key, secret or token line of `.env.example` has an empty value or one that starts with `your_` or `change_me`
