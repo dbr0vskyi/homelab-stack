@@ -5,6 +5,7 @@ from __future__ import annotations
 import socket
 import subprocess
 import tomllib
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -81,3 +82,9 @@ def test_ci_scans_full_history_with_gitleaks() -> None:
 def test_network_is_blocked_in_tests() -> None:
     with pytest.raises(SocketBlockedError):
         socket.create_connection(("example.com", 80), timeout=1)
+
+
+# DEV-AC7, AC 11: a fetch for which a test gave no fake feed fails
+def test_urlopen_without_a_fake_feed_fails() -> None:
+    with pytest.raises(AssertionError):
+        urllib.request.urlopen("https://example.com/feed.zip")

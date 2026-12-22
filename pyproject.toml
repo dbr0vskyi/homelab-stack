@@ -5,6 +5,8 @@ description = "Home voice assistant: voice gateway and agents for a Raspberry Pi
 license = "MIT"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    # Google's official reader of the GTFS-Realtime (protobuf) live feed.
+    "gtfs-realtime-bindings>=2.0.0",
     "pydantic-settings>=2.16.4",
 ]
 
@@ -53,6 +55,12 @@ strict = true
 files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
+
+# gtfs-realtime-bindings and protobuf ship without type hints: what comes from
+# them is `Any`, so convert values with int() or str() where they are read.
+[[tool.mypy.overrides]]
+module = ["google.*"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

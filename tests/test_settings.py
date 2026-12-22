@@ -53,6 +53,28 @@ def test_empty_value_is_not_set(clean_env: Path) -> None:
     assert Settings().anthropic_api_key is None
 
 
+# CFG-AC2, AC 8
+@pytest.mark.parametrize("env_file", ["", "SPEAKER_DATA_DIR=\n"], ids=["not set", "empty"])
+def test_data_dir_defaults_to_a_folder_in_the_home_folder(clean_env: Path, env_file: str) -> None:
+    write_env(clean_env, env_file)
+    assert Path.home().is_relative_to(clean_env)  # the test's HOME, not the developer's
+    assert Settings().data_dir == Path.home() / ".local" / "share" / "homespeaker"
+
+
+# CFG-AC2, AC 8
+def test_data_dir_expands_the_home_folder(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", "~/x")
+    settings = Settings()
+    assert settings.data_dir == Path.home() / "x"
+    assert f"SPEAKER_DATA_DIR={Path.home() / 'x'}" in describe(settings)
+
+
+# CFG-AC2, AC 8
+def test_relative_data_dir_stays_relative(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", "cache/trams")
+    assert Settings().data_dir == Path("cache/trams")
+
+
 # CFG-AC3
 def test_compose_variables_are_ignored(clean_env: Path) -> None:
     write_env(clean_env, "POSTGRES_PASSWORD=not-a-setting\nTIMEZONE=Europe/Warsaw\n")

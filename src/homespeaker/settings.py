@@ -8,6 +8,7 @@ their value when printed or logged (CFG-B5).
 from __future__ import annotations
 
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -45,6 +46,9 @@ def _upper(value: object) -> object:
 
 LogLevelName = Annotated[LogLevel, BeforeValidator(_upper)]
 
+# A folder path in which a leading `~` means the user's home folder, as in a shell.
+UserPath = Annotated[Path, AfterValidator(Path.expanduser)]
+
 
 class Settings(BaseSettings):
     """Every setting of homespeaker, with its environment variable and default (CFG-B2)."""
@@ -69,6 +73,13 @@ class Settings(BaseSettings):
     )
     log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
+    # Where downloaded data is kept. pydantic skips validators for defaults
+    # unless asked, and the default's `~` needs expanding too.
+    data_dir: UserPath = Field(
+        default=Path("~/.local/share/homespeaker"),
+        alias="SPEAKER_DATA_DIR",
+        validate_default=True,
+    )
 
 
 MASK = "**********"
