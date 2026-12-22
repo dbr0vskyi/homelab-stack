@@ -6,6 +6,7 @@ The evaluation harness measures how a function that answers questions behaves on
 
 ## Depends on
 
+- `conversation-memory.spec.md`: what an earlier exchange holds
 - Outside: YAML, the format of a case file
 - Outside: Python's regular expression syntax, in which a pattern is written
 - Outside: JSON, the format of a report file
@@ -33,6 +34,14 @@ WHEN a case file has an unknown field, a repeated id, a case without an expectat
 - GIVEN a file whose second case has a field that the format does not have WHEN it is loaded THEN no case runs and the message names that case and the field
 - GIVEN a file in which two cases have the same id and a third has an unknown field WHEN it is loaded THEN it is refused and the message names the id and the field
 - GIVEN a case whose `expect` list is empty WHEN its file is loaded THEN it is refused and the message names that case
+
+### EVAL-B33 A case may list earlier exchanges
+
+WHEN a case of a case file has the field `earlier` THE harness SHALL take each item of its list, with a `question` and an `answer`, both text, as one exchange (CONV-B1) that came before the case's question, the oldest first.
+
+- GIVEN a case whose `earlier` lists two items WHEN the file is loaded THEN the case holds those two exchanges in the order written
+- GIVEN a case without `earlier` WHEN the file is loaded THEN the case holds no earlier exchange
+- GIVEN an item of `earlier` that has no `answer`, or a field other than `question` and `answer`, WHEN the file is loaded THEN it is refused and the message names that case (EVAL-B3)
 
 ### EVAL-B4 Text is compared without regard to letter case or Polish diacritics
 
@@ -104,10 +113,11 @@ WHEN a case expects `max_words` with a whole number of at least 1 THE harness SH
 
 ### EVAL-B13 Each run comes from the function under test
 
-WHEN a run is made THE harness SHALL take its answer text, its tool calls, each with a name and arguments, and its time taken in seconds from what the function under test, given by the caller, returns for the case's question.
+WHEN a run is made THE harness SHALL take its answer text, its tool calls, each with a name and arguments, and its time taken in seconds from what the function under test, given by the caller, returns for the case's question and its earlier exchanges (EVAL-B33).
 
 - GIVEN a function that returns a fixed answer and calls no model WHEN a case runs THEN the run is checked against that answer
 - GIVEN a function that returns at once and reports 2 seconds WHEN a case runs THEN the run's time is 2 seconds
+- GIVEN a case with two earlier exchanges WHEN it runs THEN the function under test is given those two, in the order written, with the question
 
 ### EVAL-B14 A case runs as often as it says
 
@@ -237,9 +247,10 @@ WHEN the sample case file is read THE repository SHALL hold in it at least three
 
 ### EVAL-B29 The repository explains how to add a case
 
-WHEN the page on adding a case is read THE repository SHALL give in it, for a person learning Python, the steps to add a case to a case file and the reason tool calls are checked by code and not by a model.
+WHEN the page on adding a case is read THE repository SHALL give in it, for a person learning Python, the steps to add a case to a case file, an example of a case with earlier exchanges and the reason tool calls are checked by code and not by a model.
 
 - GIVEN the repository WHEN the page on adding a case is read THEN it shows the steps to add a case and says why code, not a model, checks a tool call
+- GIVEN the same page WHEN it is read THEN it explains the field `earlier` of a case and shows an example of it
 
 ## Acceptance criteria
 
@@ -271,7 +282,9 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 - EVAL-AC26 (EVAL-B26): For medians of 2 seconds and then 3 seconds the change in median time is +1 second
 - EVAL-AC27 (EVAL-B27): The verdict is a failure below the threshold or with a newly failing case, and a pass at the threshold with none
 - EVAL-AC28 (EVAL-B28): The sample case file loads without error, holds at least three cases and uses every kind of expectation
-- EVAL-AC29 (EVAL-B29): The page on adding a case gives the steps to add one and says why code checks tool calls
+- EVAL-AC29 (EVAL-B29): The page on adding a case gives the steps to add one, explains the field `earlier` with an example and says why code checks tool calls
 - EVAL-AC30 (EVAL-B30): Running an empty list of cases raises an error that says there is no case to run
 - EVAL-AC31 (EVAL-B31): The JSON report made with a stated model and instructions holds that model's name and a fingerprint that is the same for the same instructions and different for instructions that differ
 - EVAL-AC32 (EVAL-B32): The text report and the JSON file give the sums of the runs' input and output tokens and, with a price, their cost, and a report without them can still be read
+- EVAL-AC33 (EVAL-B33): A case that lists `earlier` exchanges loads them in the order written, and a file with an item that lacks a `question` or an `answer` or has another field is refused before any case runs, with a message that names the case
+- EVAL-AC34 (EVAL-B13): The function under test is given a case's earlier exchanges in the order written, and none for a case without them

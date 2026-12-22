@@ -76,6 +76,40 @@ def test_each_case_takes_its_runs_in_turns_with_the_set_model(
     assert {request["model"] for request in claude.requests} == {MODEL}
 
 
+# AEV-AC1, AC 9
+def test_a_case_gives_its_earlier_exchanges_to_the_turn(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (folder / "evals" / "golden.yaml").write_text(
+        """\
+cases:
+  - id: follow
+    question: And after that?
+    earlier:
+      - question: Say hello.
+        answer: hello
+    expect:
+      - contains: bye
+  - id: part
+    question: Say goodbye.
+    expect:
+      - contains: bye
+""",
+        encoding="utf-8",
+    )
+    claude = answer_with(monkeypatch, words("bye"), words("bye"))
+
+    assert main(["eval"]) == EXIT_OK
+
+    follow, part = (request["messages"] for request in claude.requests)
+    assert follow == [
+        {"role": "user", "content": "Say hello."},
+        {"role": "assistant", "content": "hello"},
+        {"role": "user", "content": "And after that?"},
+    ]
+    assert part == [{"role": "user", "content": "Say goodbye."}]
+
+
 @pytest.mark.parametrize(
     ("last", "code", "verdict"),
     [("bye", EXIT_OK, "PASS part"), ("no", EXIT_FAILED, "FAIL part")],

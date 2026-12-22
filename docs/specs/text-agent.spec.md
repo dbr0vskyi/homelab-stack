@@ -8,6 +8,7 @@ The text agent answers a question given as text, using a Claude model that may c
 
 - `settings.spec.md`: the keys, the Langfuse address, the model's name, the time zone and how a secret's value is hidden
 - `tram-departures.spec.md`: the departures, the notices, the stop names and the errors of the departure board
+- `conversation-memory.spec.md`: what an earlier exchange holds
 - Outside: the Claude API, which answers the model calls
 - Outside: Langfuse, which receives the traces
 - Outside: the system clock
@@ -16,6 +17,7 @@ The text agent answers a question given as text, using a Claude model that may c
 
 - The settings, their defaults and the hiding of a secret's value: `settings.spec.md`
 - Which departures a stop has, how a stop name is matched and when live data or a timetable is unavailable: `tram-departures.spec.md`
+- Which exchanges a conversation keeps and for how long: `conversation-memory.spec.md`
 
 ## Behaviours
 
@@ -69,6 +71,20 @@ WHEN the agent makes a model call THE agent SHALL instruct the model to use a to
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to use a tool for information the model does not have
 
+### AGT-B41 The model is told what earlier exchanges are for
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to use earlier questions and answers only to understand a question that refers to them.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say that earlier questions and answers serve only to understand a question that refers to them
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say that a question that names its own stop or line, or is about something else, stands on its own
+
+### AGT-B42 The model is told to call the tram tool for every tram question
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to call the tram departures tool for every question about trams, without repeating a time from an earlier answer.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to call the tram departures tool for every question about trams, also when an earlier answer named the times asked for
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say never to repeat a time from an earlier answer
+
 ### AGT-B8 A tool describes itself
 
 WHEN the agent offers a tool to the model THE agent SHALL send the tool's name, description and argument types as its typed Python function states them: the function's name, its docstring and its parameter annotations.
@@ -94,6 +110,14 @@ WHEN a model reply that is neither refused nor cut off asks for a tool, in one o
 WHEN a tool the model asked for returns a value THE agent SHALL send that value to the model only as the result of that tool call, before the model's next reply.
 
 - GIVEN a tool that returns a sentence WHEN it has run THEN the next model call holds that sentence as the result of that tool call, and neither the instructions nor the question holds it
+
+### AGT-B40 Earlier exchanges come before the question
+
+WHEN a turn that is given earlier exchanges (CONV-B1) makes a model call THE agent SHALL send them before the question, oldest first, each as a message of the user with its question and then a message of the model with its answer.
+
+- GIVEN two earlier exchanges WHEN the turn calls the model THEN the call holds, in this order, the older question, its answer, the newer question, its answer and the turn's own question
+- GIVEN no earlier exchange WHEN a turn calls the model THEN the question is the first message of the call
+- GIVEN one earlier exchange and a turn in which a tool has run WHEN it calls the model again THEN the exchange comes before the question, and the tool call and its result after it
 
 ### AGT-B12 A failed tool call does not end the turn
 
@@ -323,3 +347,6 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC36 (AGT-B37): With both Langfuse keys set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
 - AGT-AC37 (AGT-B38): `homespeaker ask` with an empty or blank question exits 2 and calls no model
 - AGT-AC38 (AGT-B39): The tram departures tool logs one INFO line that says whether the live feed was used, and why when it was not, and that names neither the stop nor the line
+- AGT-AC39 (AGT-B40): The model calls of a turn given earlier exchanges hold, before the question, each exchange's question and then its answer, oldest first, and a turn given none sends nothing before the question
+- AGT-AC40 (AGT-B41): The instructions say that earlier questions and answers serve only to understand a question that refers to them, and that a question with its own stop or line, or about something else, stands on its own
+- AGT-AC41 (AGT-B42): The instructions say to call the tram departures tool for every question about trams and never to repeat a time from an earlier answer
