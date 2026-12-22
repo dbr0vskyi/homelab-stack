@@ -95,6 +95,10 @@ By default the file middleware writes a tool result above 20,000 tokens, or a hu
 
 The summarization middleware writes the messages it summarizes to `/conversation_history/<generated id>.md`, not named after the thread, and the summary message tells the model that the history was saved there (`middleware/summarization.py`).
 
+### F19 A request can forbid tools without losing the thinking before it `supported`
+
+The tool use with prompt caching page (https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching): changing `tool_choice` "leaves thinking blocks valid, even when it invalidates the cache", and it invalidates the messages cache. In langchain-anthropic 1.9.3, `ChatAnthropic.bind_tools` takes the string `none` for the name of a tool and, with thinking on, drops the setting with a warning, so tools stay allowed; the dictionary `{"type": "none"}` is passed on as it is. Not tried against the API: whether a web tool call that a reply left open, beside a call to a tool of ours, is still run by a request that forbids tools.
+
 ## Conclusions
 
 1. Without `drop_block`, or without removing earlier thinking, an edited instructions file or a changed tool list fails every later message of a conversation (F1, F2). The library's own summary already leaves the kept thinking out (F3).

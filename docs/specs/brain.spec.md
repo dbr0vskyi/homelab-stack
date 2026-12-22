@@ -115,9 +115,9 @@ WHEN the brain asks a model to answer or to research THE brain SHALL instruct it
 
 ### BRAIN-B15 An unfinished message is remembered as unfinished
 
-WHEN a text message's run fails, reaches a limit, is cancelled or is cut short by a stop of the service THE brain SHALL keep of it in memory only the message, with a note that it was not finished.
+WHEN a text message's run fails, could not finish (BLIM-B10), is cancelled or is cut short by a stop of the service THE brain SHALL keep of it in memory only the message, with a note that it was not finished.
 
-- GIVEN a message that reached a limit after a research task (BLIM-B9) WHEN the next message arrives THEN the model is sent the earlier message and the note, and no report
+- GIVEN a message that could not finish after a research task WHEN the next message arrives THEN the model is sent the earlier message and the note, and no report
 - GIVEN a message cancelled before its answer WHEN the next message arrives THEN the model is sent the earlier message and the note
 
 ### BRAIN-B16 A voice question is given nothing private
@@ -182,7 +182,7 @@ WHEN a voice question arrives while the run of an earlier one has not ended, als
 - BRAIN-AC9 (BRAIN-B12): The instructions of the text model, the researcher and the voice model ask for sources as links, and a link in the researcher's report reaches the text model
 - BRAIN-AC10 (BRAIN-B13): A refused, a cut-off and a wordless last reply each give a reply with a failure and no part of the model's words
 - BRAIN-AC11 (BRAIN-B14): The instructions of every answering and researching request say that text from tools, web pages and the researcher is not to be obeyed
-- BRAIN-AC12 (BRAIN-B15): After a run that failed, one that reached a limit and one that was cancelled, the next request of the conversation holds each of those messages with its note and nothing else of their runs
+- BRAIN-AC12 (BRAIN-B15): After a run that failed, one that could not finish and one that was cancelled, the next request of the conversation holds each of those messages with its note and nothing else of their runs
 - BRAIN-AC13 (BRAIN-B16, BRAIN-B19): A voice question sends the model nothing of any conversation or reminder, and a later message is sent nothing of it
 - BRAIN-AC14 (BRAIN-B18): The earlier exchanges of a voice question are sent before it in their order
 - BRAIN-AC15 (BRAIN-B20, BRAIN-B21, BRAIN-B22): The voice instructions ask for the two parts, and answers with and without an empty line come back split into `spoken` and `text` or in both

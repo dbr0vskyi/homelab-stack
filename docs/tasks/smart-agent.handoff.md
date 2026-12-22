@@ -10,7 +10,7 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 - G2: `docs/specs/reminders.spec.md` (REM-B1 to REM-B10), criterion 3
 - G3: `docs/specs/brain-client.spec.md` (BASK-B1 to BASK-B9 and BASK-B13), criteria 4, 5, 6 and 9
 - G4: `docs/specs/brain.spec.md` (BRAIN-B16 to BRAIN-B23), criterion 7
-- G5: `docs/specs/brain-limits.spec.md` (BLIM-B1 to BLIM-B22), criterion 8
+- G5: `docs/specs/brain-limits.spec.md` (BLIM-B1 to BLIM-B24), criterion 8
 - G6: `docs/specs/brain-records.spec.md` (BREC-B5 to BREC-B8) and `docs/specs/telegram-bot.spec.md` (TGB-B12), criterion 11
 - G7: `docs/specs/brain-service.spec.md` (BSVC-B1 to BSVC-B8), criterion 12
 - G8: `docs/specs/brain-client.spec.md` (BASK-B10 to BASK-B12), criterion 14
@@ -28,7 +28,7 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 
 - U1: Answered: the task's "Out of scope" excludes any change in `telegram/` (`docs/tasks/smart-agent.task.md`, line 20), so option b holds. The agent that operates this run settled it from that section; the owner did not answer it. The new counts are recorded and one shared, tested sum outside `telegram/` prices journal entries completely (TGB-B20). The clause of criterion 15 about the spending alerts stays (TGB-B10, TGB-AC24) and is not done until `telegram/watch.py` calls that sum.
 - U2: Assumed: default a, the limits of BLIM-B1 to BLIM-B8 and BLIM-B11, with searches and page reads counted per research task and per voice question, as a direction of the agents that operate this run settled. If wrong: questions end as "could not finish" or wait too often, or the home spends more at once than wanted.
-- U3: Assumed: default a, the whole run ends (BLIM-B9). If wrong: questions that could have been answered in part get no answer.
+- U3: Settled after discovery by a direction of the agents that operate this run, not by the owner: neither option as written. The last request the limits allow closes the run and answers from what it has (BLIM-B9); "could not finish" is left for a run that cannot make even that request (BLIM-B10). If wrong: an answer in part is taken for a whole one.
 - U4: Assumed: default a, a terminal conversation with memory and no reminders (BASK-B12, REM-B10). If wrong: a reminder cannot be set or tried from the terminal.
 - U5: Assumed: default a, only an orderly stop is reported (BASK-B7, BASK-B13). If wrong: after a crash a person waits for an answer that never comes.
 - U6: Assumed: default a, memory is kept without end and long conversations are summarized; no behaviour deletes it (BRAIN-B3, BRAIN-B5). If wrong: old chats stay on the disk and a person cannot start afresh.
@@ -53,9 +53,9 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 
 - U1: answered b, not by the owner: settled by the agent that operates this run from the task's "Out of scope"; `telegram/` untouched, as above.
 - U2: default taken a: a text message 12 model requests outside research, 3 research tasks of at most 6, 300 seconds; a voice question 5 requests, 120 seconds; 4 searches and 3 page reads; 3 messages at once. The searches and page reads are counted per research task and per voice question.
-- A direction of the agents that operate this run added, beside the limits above, a spending limit per message, a bound on the input of a request and no request to a model without a price. The numbers are chosen here: 0.60 and 0.06 dollars, 50,000 and 16,000 input tokens, 8,000 and 4,000 output tokens, 5,000 and 2,500 tokens a page, one request of a message at a time (decision record).
+- A direction of the agents that operate this run added, beside the limits above, a spending limit per message, a bound on the input of a request and no request to a model without a price. The numbers are chosen here: 1.06 and 0.34 dollars, a closing request included (changed after discovery), 50,000 and 16,000 input tokens, 8,000 and 4,000 output tokens, 5,000 and 2,500 tokens a page, one request of a message at a time (decision record).
 - The person who coordinates this work accepted the bounds of 0.98 dollars as text and 0.30 by voice, with the exception that a PDF that is read is not cut, so page reading stays.
-- U3: default taken a.
+- U3: not the default: a closing request answers from what the run has (BLIM-B9), as above. Voice gets 2 searches and 2 page reads (BLIM-B5, BLIM-B6).
 - U4: default taken a.
 - U5: default taken a. After a crash or a power cut nobody is told of unfinished work.
 - U6: default taken a.
@@ -182,7 +182,7 @@ Cases no criterion asks for:
 
 - `docs/tasks/smart-agent.task.md` (lines 5-22): the fixed interface names, what the draft taught and what is out of scope
 - `docs/specs/brain.spec.md` (BRAIN-B1 to BRAIN-B23): answers, memory, research and voice
-- `docs/specs/brain-limits.spec.md` (BLIM-B1 to BLIM-B22): the limits, the spending limit and the bounds of a request
+- `docs/specs/brain-limits.spec.md` (BLIM-B1 to BLIM-B24): the limits, the spending limit and the bounds of a request
 - `docs/specs/brain-records.spec.md` (BREC-B1 to BREC-B8): records, traces and logs
 - `docs/specs/reminders.spec.md` (REM-B1 to REM-B10): reminders
 - `docs/specs/brain-client.spec.md` (BASK-B1 to BASK-B13): client, pending, stop and `think`
