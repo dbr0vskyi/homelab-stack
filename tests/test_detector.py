@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import random
 from array import array
+from collections.abc import Callable
 
 import pytest
 
@@ -33,8 +34,9 @@ def record(audio: bytes, recorder: Recorder | None = None, *, ended: bool = Fals
 
 
 # TURN-AC2, AC 4
-def test_the_recording_ends_after_the_end_pause() -> None:
-    recording = record(speech(2) + silence(3) + speech(2))
+@pytest.mark.parametrize("after", [silence, noise])
+def test_the_recording_ends_after_the_end_pause(after: Callable[[float], bytes]) -> None:
+    recording = record(speech(2) + after(3) + speech(2))
 
     # The speech and the 1 s pause that ended it; what comes later is not part.
     assert seconds_of(recording.audio) == pytest.approx(3, abs=0.05)

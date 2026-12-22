@@ -52,9 +52,8 @@ def lengths_spoken(audio: list[bytes]) -> list[int]:
 
 
 def lines(tmp_path: Path) -> list[str]:
-    """What the process was given, without the filler lines."""
-    text = (tmp_path / "lines.txt").read_text(encoding="utf-8")
-    return [line for line in text.splitlines() if line != "Okay."]
+    """What the process was given."""
+    return (tmp_path / "lines.txt").read_text(encoding="utf-8").splitlines()
 
 
 def starts(tmp_path: Path) -> list[str]:

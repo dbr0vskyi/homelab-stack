@@ -5,9 +5,8 @@ process keeps the voice loaded, reads one sentence per input line and writes one
 WAV file per line into a temporary folder. Those files hold the answer only,
 never a recording, and are deleted once read.
 
-The process does not say when a file is finished. After each sentence it is
-therefore given a short filler line: once the filler's file is there, the
-sentence's file is whole.
+After each file the process writes a "Wrote <file>" line to standard error. That
+line ends the sentence: the file it names is whole.
 """
 
 from __future__ import annotations
@@ -25,11 +24,10 @@ from homespeaker.voice.audio import read_wav
 
 SENTENCE_SECONDS = 20.0
 _PIPER = (sys.executable, "-m", "piper_tts")
-# It must be a word: Piper cannot write a file for a line it has nothing to say for.
-_FILLER = "Okay."
-_POLL_SECONDS = 0.01
 _SENTENCE_END = re.compile(r"(?<=[.!?]) ")
 _LEVEL = re.compile(r"(DEBUG|INFO|WARNING|ERROR|CRITICAL):")
+# The line that says a sentence's file is whole, as `INFO:<logger>:Wrote <file>`.
+_WROTE = re.compile(r"INFO:[^:]+:Wrote (.+\.wav)$")
 
 # The process's own lines, which Piper writes to standard error (CFG-B8).
 _piper_log = logging.getLogger("piper")
@@ -53,16 +51,22 @@ def split_sentences(text: str) -> list[str]:
     return [sentence for sentence in sentences if any(c.isalnum() for c in sentence)]
 
 
-async def _forward_lines(stream: asyncio.StreamReader) -> None:
-    """Log what the process writes to standard error, at the level each line names."""
+async def _forward_lines(stream: asyncio.StreamReader, written: asyncio.Queue[Path | None]) -> None:
+    """Log what the process writes to standard error, at the level each line names.
+
+    Every file it reports as written is put on `written`, and `None` once it has ended.
+    """
     while True:
         try:
             line = await stream.readline()
         except ValueError:  # a line too long for the reader is dropped
             continue
         if not line:
+            written.put_nowait(None)
             return
         text = line.decode(errors="replace").rstrip()
+        if wrote := _WROTE.match(text):
+            written.put_nowait(Path(wrote[1]))
         # A line with no level, as in a traceback, may quote the text being spoken.
         found = _LEVEL.match(text)
         level = logging.getLevelNamesMapping()[found[1]] if found else logging.DEBUG
@@ -84,6 +88,8 @@ class PiperSynthesizer:
         self._process: asyncio.subprocess.Process | None = None
         self._folder: tempfile.TemporaryDirectory[str] | None = None
         self._log_task: asyncio.Task[None] | None = None
+        # The files the running process has reported as written.
+        self._written: asyncio.Queue[Path | None] = asyncio.Queue()
         self._lock = asyncio.Lock()
         self._sentences: set[asyncio.Task[bytes]] = set()
 
@@ -115,7 +121,7 @@ class PiperSynthesizer:
         if not task.cancelled():
             task.exception()
 
-    async def _running_process(self) -> tuple[asyncio.subprocess.Process, Path]:
+    async def _running_process(self) -> asyncio.subprocess.Process:
         if self._process is None or self._process.returncode is not None:
             await self._stop()
             self._folder = tempfile.TemporaryDirectory(prefix="homespeaker-speech-")
@@ -129,9 +135,11 @@ class PiperSynthesizer:
                 stderr=asyncio.subprocess.PIPE,
             )
             assert self._process.stderr is not None  # noqa: S101 (asked for above)
-            self._log_task = asyncio.create_task(_forward_lines(self._process.stderr))
-        assert self._folder is not None  # noqa: S101 (set with the process)
-        return self._process, Path(self._folder.name)
+            self._written = asyncio.Queue()
+            self._log_task = asyncio.create_task(
+                _forward_lines(self._process.stderr, self._written)
+            )
+        return self._process
 
     async def _stop(self) -> None:
         if self._process is not None:
@@ -163,25 +171,15 @@ class PiperSynthesizer:
                 raise
 
     async def _ask(self, sentence: str) -> bytes:
-        process, folder = await self._running_process()
+        process = await self._running_process()
         assert process.stdin is not None  # noqa: S101 (asked for above)
-        process.stdin.write(f"{sentence}\n{_FILLER}\n".encode())
+        process.stdin.write(f"{sentence}\n".encode())
         await process.stdin.drain()
 
-        while True:
-            # Oldest first: the sentence's file, then the filler's.
-            files = sorted(
-                folder.glob("*.wav"),
-                key=lambda file: (file.stat().st_mtime_ns, len(file.name), file.name),
-            )
-            if len(files) >= 2:
-                break
-            if process.returncode is not None:
-                msg = f"Piper ended with code {process.returncode}"
-                raise PiperError(msg)
-            await asyncio.sleep(_POLL_SECONDS)
-
-        audio = read_wav(files[0])
-        for file in files:
-            file.unlink()
+        file = await self._written.get()
+        if file is None:
+            msg = f"Piper ended with code {await process.wait()}"
+            raise PiperError(msg)
+        audio = read_wav(file)
+        file.unlink()
         return audio
