@@ -70,3 +70,7 @@ The operator changed the firmware, its tests, the spec and the guide.
 ## On the board
 
 - The first start after flashing over USB crashed in a loop: the chip's download mode leaves interrupts of the USB port on (`INT_ENA` read 0x304), the restart keeps them, and ESP-IDF 6.1.1's driver never clears the ones it does not expect. `firmware/usb_after_flashing.h` switches them off before the driver starts. After that, three flashes in a row started cleanly.
+- The start-up log lists the chips at 0x18, 0x20, 0x40 and 0x51, 8 MB of PSRAM and no crash. The speaker joined the 2.4 GHz network, a client connected with the key, and an update over the air worked.
+- Wake word, spoken by ten voices of a Mac at 45% volume: 20 of 20. During an answer: 7 of 10 at 45%, 10 of 10 at 60%. An interrupted answer gave way to a new turn after 0.12 to 0.15 s, and after 1.9 s with a gateway that did not react. Three answers of 16 s played to their end and none woke the speaker.
+- The microphones' sound was too quiet for the gateway's speech detector: at 25% volume it missed 2 of 3 questions that the wake word had started. `gain_factor: 8` for the voice assistant makes it 18 dB louder; after that it noticed 6 of 6 at 45% and 25%.
+- An answer that broke off halfway held the speaker for ever, as SPK-B8 did not cover it. The limit of 30 seconds now runs from the last speech that played; measured: 30.5 s.

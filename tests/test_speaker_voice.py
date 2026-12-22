@@ -326,7 +326,7 @@ def test_only_the_wake_word_and_speak_start_a_turn() -> None:
 def test_both_voice_parts_hear_through_the_echo_canceller() -> None:
     config = speaker()
     microphone = only_platform(config, "microphone")
-    assert config["voice_assistant"]["microphone"] == microphone["id"]
+    assert config["voice_assistant"]["microphone"]["microphone"] == microphone["id"]
     assert config["micro_wake_word"]["microphone"] == microphone["id"]
     assert sound_format(microphone) == (16000, 16, 1)
 
@@ -467,8 +467,16 @@ def test_an_answer_is_not_cut_by_the_time_limit() -> None:
     device.run(device.config["voice_assistant"]["on_stt_vad_end"])
     device.run(device.config["voice_assistant"]["on_tts_stream_start"])
     device.audio = True
+    device.limit = False
     device.tick()
-    assert not turn_ends(device)
+    assert device.limit  # counted anew from here, so it cannot run out while audio plays
+    assert device.turn
+
+    # The gateway hangs in the middle of its answer.
+    device.audio = False
+    device.limit = False
+    device.tick()
+    assert not device.limit
 
 
 # SPK-AC25
