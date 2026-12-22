@@ -142,6 +142,29 @@ def test_a_missing_setting_is_named(
     assert telegram.calls == []
 
 
+# ALR-AC3
+@pytest.mark.parametrize(
+    ("model", "warnings"), [("claude-test-model", 1), (None, 0)], ids=["unpriced", "default"]
+)
+def test_an_unpriced_model_is_warned_about_at_start(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    model: str | None,
+    warnings: int,
+) -> None:
+    if model:
+        monkeypatch.setenv("SPEAKER_LLM_MODEL", model)
+
+    assert run(monkeypatch, FakeTelegram(), FakeClaude()) == 0
+
+    named = [
+        record
+        for record in caplog.records
+        if record.levelname == "WARNING" and Settings().llm_model in record.getMessage()
+    ]
+    assert len(named) == warnings
+
+
 # TGB-AC2
 def test_an_approved_account_gets_the_whole_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     long = "tram " * 1000 + "end"
