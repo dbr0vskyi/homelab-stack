@@ -1,7 +1,7 @@
 ---
 task: smart-agent
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/brain.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain-records.spec.md, docs/specs/reminders.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-service.spec.md, docs/specs/settings.spec.md, docs/specs/overview.spec.md, docs/specs/telegram-bot.spec.md]
 ---
 
