@@ -216,8 +216,9 @@ Weight: light
 ## 3. Verification
 
 - `make check`
+- `uv run pytest tests`
 
-`make check` runs the linter, the format check, the type check, the shell syntax check and every test but those marked `real_models`. `tests/test_real_models.py` is not run here because it needs the fetched models and the `speech` extra, which the checks do not install; row 7.3 has it run once by hand.
+`make check` runs the linter, the format check, the type check, the shell syntax check and every test but those marked `real_models`. `uv run pytest tests` runs every test file of the folder by its path, among them those that carry the ids of the specs this plan names. `tests/conftest.py` and `tests/fake_feeds.py` hold fixtures and fakes with no test of their own, so neither is run by itself: the tests of that folder load them. `tests/test_real_models.py` is not run here because it needs the fetched models and the `speech` extra, which the checks do not install; row 7.3 has it run once by hand.
 
 | Criterion | Test | Command |
 |---|---|---|
