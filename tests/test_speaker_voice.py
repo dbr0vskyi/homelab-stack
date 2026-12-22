@@ -369,6 +369,8 @@ def test_a_lost_gateway_stops_the_loudspeaker_and_plays_nothing() -> None:
     device = Device(turn=True, connected=False)
     device.run(device.config["voice_assistant"]["on_client_disconnected"])
     assert [kind for kind, _ in device.log] == ["speaker.stop"]
+    device.tick()
+    assert look(device.looks[-1]) == LOOKS["no_gateway"]
 
 
 # SPK-AC8
@@ -461,14 +463,14 @@ def test_the_amplifier_stays_off_until_the_old_turn_is_over(gateway_ends_turn: b
     assert amplifier_on < log.index(("script.execute", "start_wake_turn"))
 
 
-# SPK-AC29: without the echo canceller the wake word is not heard over an answer.
+# SPK-AC9: without the echo canceller the wake word is not heard over an answer.
 def test_the_echo_canceller_is_pinned_to_a_commit() -> None:
     (source,) = speaker()["external_components"]
     assert "aec_speexdsp" in source["components"]
     assert re.fullmatch(r"[0-9a-f]{40}", source["source"]["ref"])
 
 
-# SPK-AC29: the ES7210 sends its inputs in the order 1, 3, 2, 4.
+# SPK-AC9: the ES7210 sends its inputs in the order 1, 3, 2, 4.
 def test_the_echo_canceller_compares_with_the_loudspeakers_signal() -> None:
     config = speaker()
     canceller = config["aec_speexdsp"]
@@ -522,14 +524,14 @@ def look(turn_on: Node) -> tuple[tuple[str, str, str], str]:
 
 # SPK-AC14, AC 5
 def test_the_seven_states_each_have_a_look_of_their_own() -> None:
-    assert len(set(LOOKS.values())) == len(STATES)
+    shown = set()
     for state in STATES:
         device = Device()
         device.ring["ring_state"] = state
         device.script("show_state")
         assert [look(turn_on) for turn_on in device.looks] == [LOOKS[state]]
-    (show,) = [s for s in speaker()["script"] if s["id"] == "show_state"]
-    assert keys(show).count("light.turn_on") == len(STATES)
+        shown.add(look(device.looks[0]))
+    assert len(shown) == len(STATES)
 
 
 ANSWER = ("stream_open", "speech_playing")
@@ -597,7 +599,6 @@ def button(pin: int) -> dict[str, Any]:
 
 @pytest.mark.parametrize("pin", [9, 10, 11])
 def test_the_buttons_are_read_from_the_io_expander(pin: int) -> None:
-    # SPK-AC22, SPK-AC27
     found = button(pin)
     assert found["pin"]["tca9555"] == "expander"
     assert found["pin"]["inverted"] is True
