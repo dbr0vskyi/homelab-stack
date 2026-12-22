@@ -204,6 +204,19 @@ WHEN the files of the repository are read THE repository SHALL hold no source co
 
 - GIVEN the repository WHEN its files are read THEN none of them is a source file of Piper or a copy of part of one
 
+### TURN-B28 Speech-to-text has a time limit
+
+WHEN speech-to-text has not written the transcript of a recording 12 seconds after it was given that recording, or its process ends, THE program SHALL end that attempt with a failure (TURN-B12) and have a new speech-to-text process ready for later recordings.
+
+- GIVEN a speech-to-text process that hangs on a recording WHEN 12 seconds have passed THEN the attempt has failed and a new process is loading the model
+- GIVEN a speech-to-text process that has ended WHEN the next recording is transcribed THEN its transcript is written
+
+### TURN-B29 Words made up from noise are dropped
+
+WHEN speech-to-text itself estimates that a stretch of a recording holds no speech THE program SHALL leave the words it wrote for that stretch out of the transcript.
+
+- GIVEN a recording of a hum for which speech-to-text writes "Tram 8 leaves." and estimates that nobody spoke WHEN it is transcribed THEN the transcript holds no word and the turn ends in silence (TURN-B4)
+
 ## Acceptance criteria
 
 - TURN-AC1 (TURN-B1): What a device sends after starting a turn on its wake word is the recording that speech-to-text receives
@@ -233,3 +246,5 @@ WHEN the files of the repository are read THE repository SHALL hold no source co
 - TURN-AC25 (TURN-B25): `homespeaker voice-check` with no device settings runs on a WAV file and exits 0
 - TURN-AC26 (TURN-B26): The project installed without its optional speech dependencies holds no Piper code
 - TURN-AC27 (TURN-B27): No file of the repository is a source file of Piper or a copy of part of one
+- TURN-AC28 (TURN-B28): After a recording on which speech-to-text hangs, and after one on which its process ends, the attempt fails within the time limit and the next recording is transcribed by a new process
+- TURN-AC29 (TURN-B29): Words for a stretch that speech-to-text estimates to hold no speech are not in the transcript

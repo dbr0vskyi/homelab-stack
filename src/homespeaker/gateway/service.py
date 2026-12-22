@@ -34,7 +34,7 @@ from homespeaker.gateway.connection import keep_connected
 from homespeaker.gateway.device import DeviceClient, make_device
 from homespeaker.gateway.turn import ANSWER_SECONDS, APOLOGY, Turn, TurnParts
 from homespeaker.settings import Settings
-from homespeaker.voice.check import load_speech_models
+from homespeaker.voice.check import OwnTranscriber, load_speech_models
 from homespeaker.voice.detector import SileroDetector, SpeechDetector
 from homespeaker.voice.models import ModelError
 from homespeaker.voice.speech_to_text import Transcriber
@@ -219,7 +219,7 @@ class _LoadedSynthesizer(Synthesizer, Protocol):
 class Models:
     """The speech models, one copy of each for all turns (GATE-B9)."""
 
-    transcriber: Transcriber
+    transcriber: OwnTranscriber
     synthesizer: _LoadedSynthesizer
     detector: SpeechDetector
 
@@ -241,7 +241,8 @@ async def _load(settings: Settings, device: DeviceClient) -> tuple[GatewayServic
         detector=models.detector,
         client=agent.make_client(settings),
     )
-    # This is also where Piper first loads its voice.
+    # This is where Whisper loads its model and Piper its voice.
+    await models.transcriber.start()
     await service.start()
     return service, models
 
@@ -310,6 +311,7 @@ async def run(settings: Settings) -> int:
         if service is not None:
             await service.close()
         if models is not None:
+            await models.transcriber.close()
             await models.synthesizer.close()
         for number in _STOP_SIGNALS:
             loop.remove_signal_handler(number)

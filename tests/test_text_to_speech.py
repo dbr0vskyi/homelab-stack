@@ -114,6 +114,7 @@ def test_a_turn_speaks_english_from_a_piper_process_sentence_by_sentence(
                 assert len(device.received) == 2 * 3_200
                 assert device.dropped == b""
         finally:
+            await loaded.transcriber.close()
             await loaded.synthesizer.close()
 
     asyncio.run(run())

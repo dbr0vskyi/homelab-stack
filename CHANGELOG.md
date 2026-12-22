@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Speech-to-text takes about half the processor time, gets the place names inside example questions, which makes it write "tram" and the names right more often, and drops words it made up from noise
+- Speech-to-text runs as a process of its own that is replaced when a recording takes it over 12 seconds, so that a stuck one no longer holds up later questions
 - For a stop name that is like no stop in the timetable, the tram command and the agent's tool say so instead of naming unrelated stops
 - The voice gateway comes first on a busy processor, through a systemd slice of its own (`config/systemd/speaker.slice`)
 - Examples and test questions use one set of well-known places
