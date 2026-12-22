@@ -8,8 +8,10 @@ from pathlib import Path
 
 import httpx2
 import pytest
+from langchain_core.exceptions import ModelRefusalError
 
 from homespeaker.brain import assistant as assistant_module
+from homespeaker.brain.assistant import NoAnswerError
 from homespeaker.conversation import Exchange
 from tests.fake_claude_brain import (
     Body,
@@ -94,12 +96,14 @@ def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
 
     asyncio.run(scenario())
 
-    assert claude.of("summary")
-    last = claude.of("text")[-1]
-    assert "SUMMARY OF EARLIER" in sent(last)
-    assert "note-13" in sent(last)
-    assert "note-12 " + "word " * 3_000 in sent(last)
-    assert "note-0 " not in sent(last)
+    # The request that follows the first summary: the summary, then what was kept.
+    first_summary = next(i for i, body in enumerate(claude.bodies) if role(body) == "summary")
+    after = claude.bodies[first_summary + 1]
+    summary, *kept = after["messages"]
+    assert "SUMMARY OF EARLIER" in str(summary["content"])
+    assert len(kept) == 10
+    assert "word " * 1_000 in str(kept[-1]["content"])  # the current message, whole
+    assert "note-0 " not in sent(after)
     assert claude.of("research")
     assert {body["model"] for body in claude.bodies} == {"claude-haiku-5-5"}
 
@@ -236,5 +240,5 @@ def test_a_reply_that_is_no_finished_answer_fails_the_run(
         async with brain(tmp_path) as home:
             await (home.voice("Tell me.") if voice else home.text("Tell me."))
 
-    with pytest.raises(Exception):  # noqa: B017, PT011 (any failure fails the run)
+    with pytest.raises((NoAnswerError, ModelRefusalError)):
         asyncio.run(scenario())

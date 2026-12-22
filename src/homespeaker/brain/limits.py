@@ -168,6 +168,17 @@ def count_input(
     return count_tokens_approximately([*head, *messages], tools=list(tools))
 
 
+def check_current_message(
+    system: SystemMessage, asked: HumanMessage, tools: Sequence[BaseTool]
+) -> None:
+    """Refuse a text message that alone is too long, before any request (BLIM-B14).
+
+    It is checked before the graph runs, so that not even a summary is asked for.
+    """
+    if count_input(system, [asked], tools) > TEXT_INPUT_TOKENS:
+        raise LimitReached
+
+
 def shortened(message: AnyMessage) -> AnyMessage:
     """The start of a message and a line that says the rest was left out."""
     text = message.text or str(message.content)
@@ -338,8 +349,6 @@ class LimitMiddleware(AgentMiddleware):
 
         settings: dict[str, Any] = {**request.model_settings}
         settings["max_tokens"] = bounds.closing_tokens if closing else bounds.output_tokens
-        if limits.voice:
-            settings["effort"] = "low"
         changes: dict[str, Any] = {}
         if closing:
             messages = [*messages, HumanMessage(_CLOSE_REPORT if task else _CLOSE)]
