@@ -1,7 +1,7 @@
 ---
 task: m2-text-agent
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/text-agent.spec.md, docs/specs/settings.spec.md, docs/specs/overview.spec.md, docs/specs/dev-checks.spec.md]
 ---
 
@@ -146,13 +146,13 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R14 | `tests/test_settings.py` | CFG-AC2 | In `test_defaults`, also assert `settings.llm_model == "claude-haiku-5-5"` | |
-| 1.2 | test | R14 | `tests/test_settings.py` | CFG-AC2 | Add a test that `describe(Settings())` holds `SPEAKER_LLM_MODEL=claude-haiku-5-5` when the variable is not set, and holds the other name when `SPEAKER_LLM_MODEL` is set | |
-| 1.3 | test | R13 | `tests/test_settings.py` | CFG-AC5 | Add a test of `redact`: with all three keys set to fake values (marked `# gitleaks:allow`), a text holding each key, one of them twice, comes back with `MASK` in every such place and no key; with no key set the text comes back unchanged | |
-| 1.4 | test | R13 | `tests/test_settings.py` | CFG-AC5 | Add a test of `redacted_logs`: inside it, a log record whose message args, exception traceback and stack info hold a key is printed by a handler of the test's own with `MASK` and without the key; after the block, also when it was left by an exception, the log record factory is the one from before | |
-| 1.5 | code | R14 | `src/homespeaker/settings.py` | | Add the field `llm_model: str` with default `claude-haiku-5-5` and alias `SPEAKER_LLM_MODEL` to `Settings`. No test constructs `Settings` by position or lists its fields | |
-| 1.6 | chore | R14 | `.env.example` | | In the homespeaker block, add `SPEAKER_LLM_MODEL=claude-haiku-5-5` under a comment saying it is the Claude model the agent uses | |
-| 1.7 | code | R13 | `src/homespeaker/redaction.py` | | New file: `redact(text, settings) -> str` replaces the value of every non-empty `SecretStr` field of `Settings`, found by looping over `Settings.model_fields`, with `MASK`; context manager `redacted_logs(settings)` wraps the factory with `logging.setLogRecordFactory` so that each record's formatted message (`record.msg`, `record.args` emptied), traceback (`record.exc_text`, filled from `exc_info`) and `record.stack_info` are redacted, and restores the old factory on exit; levels and handlers stay as they are | |
+| 1.1 | test | R14 | `tests/test_settings.py` | CFG-AC2 | In `test_defaults`, also assert `settings.llm_model == "claude-haiku-5-5"` | ✓ 2026-12-22 |
+| 1.2 | test | R14 | `tests/test_settings.py` | CFG-AC2 | Add a test that `describe(Settings())` holds `SPEAKER_LLM_MODEL=claude-haiku-5-5` when the variable is not set, and holds the other name when `SPEAKER_LLM_MODEL` is set | ✓ 2026-12-22 |
+| 1.3 | test | R13 | `tests/test_settings.py` | CFG-AC5 | Add a test of `redact`: with all three keys set to fake values (marked `# gitleaks:allow`), a text holding each key, one of them twice, comes back with `MASK` in every such place and no key; with no key set the text comes back unchanged | ✓ 2026-12-22 |
+| 1.4 | test | R13 | `tests/test_settings.py` | CFG-AC5 | Add a test of `redacted_logs`: inside it, a log record whose message args, exception traceback and stack info hold a key is printed by a handler of the test's own with `MASK` and without the key; after the block, also when it was left by an exception, the log record factory is the one from before | ✓ 2026-12-22 |
+| 1.5 | code | R14 | `src/homespeaker/settings.py` | | Add the field `llm_model: str` with default `claude-haiku-5-5` and alias `SPEAKER_LLM_MODEL` to `Settings`. No test constructs `Settings` by position or lists its fields | ✓ 2026-12-22 |
+| 1.6 | chore | R14 | `.env.example` | | In the homespeaker block, add `SPEAKER_LLM_MODEL=claude-haiku-5-5` under a comment saying it is the Claude model the agent uses | ✓ 2026-12-22 |
+| 1.7 | code | R13 | `src/homespeaker/redaction.py` | | New file: `redact(text, settings) -> str` replaces the value of every non-empty `SecretStr` field of `Settings`, found by looping over `Settings.model_fields`, with `MASK`; context manager `redacted_logs(settings)` wraps the factory with `logging.setLogRecordFactory` so that each record's formatted message (`record.msg`, `record.args` emptied), traceback (`record.exc_text`, filled from `exc_info`) and `record.stack_info` are redacted, and restores the old factory on exit; levels and handlers stay as they are | ✓ 2026-12-22 |
 
 ### Phase 2: Tools
 
