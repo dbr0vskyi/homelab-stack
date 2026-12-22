@@ -71,14 +71,16 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
             downloaded.
     """
     data_dir = Settings().data_dir
-    now = utc_now()
-    today = now.astimezone(WARSAW).date()
-    timetable = load(data_dir, today)
+    timetable = load(data_dir, utc_now().astimezone(WARSAW).date())
     names = dict(timetable.stops())
     platforms = set(find_stop(stop, names.items()))
+    # Read the clock again: the first query of a day spends a while in load(),
+    # downloading, and the departures count from the time after that.
+    now = utc_now()
     feed = fetch_live(now)
 
     # Yesterday's trips run past 24:00, and the 60 minutes may reach tomorrow.
+    today = now.astimezone(WARSAW).date()
     days = [today + timedelta(days=offset) for offset in (-1, 0, 1)]
     active = {day: timetable.active_services(day) for day in days}
     calls = _calls_to_list(timetable, platforms, set().union(*active.values()), line)
