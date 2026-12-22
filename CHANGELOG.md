@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `homespeaker trams next` command: the next trams from a Kraków stop, with live times (data: ZTP Kraków, CC BY 4.0)
 - `next_departures`, a typed Python function that returns the same departures
 - `SPEAKER_DATA_DIR` setting: the folder that caches the timetable
+- Firmware of the home speaker (ESPHome, `firmware/`): wake word on the device, voice turns with the gateway, LED ring, mute and volume buttons
+- `make firmware-check`, which CI runs beside `make check`
+- Speaker guide: flash backup, flashing over USB and over the air, logs and restore (`docs/speaker-guide.md`)
 
 ### Changed
 

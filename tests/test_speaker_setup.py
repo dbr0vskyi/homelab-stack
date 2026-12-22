@@ -45,6 +45,23 @@ def toml(path: Path) -> dict[str, Any]:
         return tomllib.load(handle)
 
 
+def guide_commands() -> list[str]:
+    """The command lines of the guide's code blocks, from the top, continuations joined."""
+    text = (REPO_ROOT / "docs" / "speaker-guide.md").read_text(encoding="utf-8")
+    # Every second piece between the fences is inside a code block.
+    blocks = text.replace("\\\n", " ").split("```")[1::2]
+    lines = [line.strip() for block in blocks for line in block.splitlines()[1:]]
+    return [" ".join(line.split()) for line in lines if line and not line.startswith("#")]
+
+
+def first_command(part: str) -> int:
+    """Where the guide first gives a command that holds `part`."""
+    for position, command in enumerate(guide_commands()):
+        if part in command:
+            return position
+    pytest.fail(f"the guide gives no command with {part!r}")
+
+
 # SPS-AC1
 def test_the_firmware_project_pins_one_esphome_and_python() -> None:
     project = toml(FIRMWARE / "pyproject.toml")["project"]
@@ -157,3 +174,41 @@ def test_the_speaker_opens_no_network_of_its_own() -> None:
     assert "ap" not in config["wifi"]
     assert "captive_portal" not in config
     assert "esp32_improv" not in config
+
+
+# SPS-AC14: the whole 16 MB is read, and its size checked, before anything is written.
+def test_the_guide_saves_the_flash_before_it_writes_to_the_board() -> None:
+    read = first_command("read-flash 0 0x1000000 speaker-flash.bin")
+    size = first_command("wc -c speaker-flash.bin")
+    assert read < size < first_command("esphome upload")
+    assert size < first_command("write-flash")
+    assert "16777216" in (REPO_ROOT / "docs" / "speaker-guide.md").read_text(encoding="utf-8")
+
+
+# SPS-AC15
+def test_the_guide_writes_the_saved_copy_back() -> None:
+    first_command("write-flash 0 speaker-flash.bin")
+
+
+# SPS-AC16
+def test_the_guide_builds_and_flashes_over_usb() -> None:
+    first_command("esphome compile firmware/speaker.yaml")
+    first_command("esphome upload firmware/speaker.yaml --device <port>")
+
+
+# SPS-AC17
+def test_the_guide_updates_over_the_air() -> None:
+    first_command("esphome upload firmware/speaker.yaml --device homespeaker.local")
+
+
+# SPS-AC18
+def test_the_guide_reads_the_logs() -> None:
+    first_command("esphome logs firmware/speaker.yaml")
+
+
+# SPS-AC1
+def test_the_guide_runs_only_the_locked_tools() -> None:
+    commands = [c for c in guide_commands() if "esphome " in c or "esptool " in c]
+    assert commands
+    for command in commands:
+        assert command.startswith("uv run --project firmware --locked "), command
