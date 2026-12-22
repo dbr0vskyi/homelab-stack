@@ -28,7 +28,7 @@ cases:
       - contains: "rain"
 ```
 
-6. For a follow-up question, which needs what was said before, list the earlier questions and their answers under `earlier`:
+A follow-up question needs what was said before. List the earlier questions and their answers under `earlier`:
 
 ```yaml
 cases:

@@ -155,6 +155,11 @@ class Turn:
         if self.task is not None:
             self.task.cancel()
 
+    def answer_is(self, answer: str) -> None:
+        """Note the answer, unless it only says that the agent could not finish."""
+        if answer != agent.COULD_NOT_FINISH:
+            self._answer = answer
+
     def remember(self) -> None:
         """Add the question and its whole answer to the conversation, at most once.
 
@@ -394,8 +399,7 @@ class _AgentStage(_Stage):
             turn.fail(self.stage, answered.turn.failed_call.cause.split(":", 1)[0])
             return
         logger.debug("Answer: %s", answered.turn.answer)
-        if answered.turn.answer != agent.COULD_NOT_FINISH:
-            turn._answer = answered.turn.answer
+        turn.answer_is(answered.turn.answer)
         await self.push_frame(TextFrame(text=answered.turn.answer))
 
 
