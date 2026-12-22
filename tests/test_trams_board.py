@@ -237,11 +237,11 @@ def test_times_are_warsaw_times_in_another_zone(world: World) -> None:
     assert board.departures[0].departure_time.utcoffset() == timedelta(hours=1)
 
 
-# TRAM-AC15, TRAM-AC21, AC 12: the last platform, or the one before when that is skipped.
 @pytest.mark.parametrize(
     ("skipped", "expected"), [(None, ["10:04"]), ("a2", ["10:02"]), ("a1", ["10:04"])]
 )
 def test_a_trip_is_listed_once(world: World, skipped: str | None, expected: list[str]) -> None:
+    # TRAM-AC15, TRAM-AC21, AC 12: the last platform, or the one before when that is skipped.
     world.timetable(Run("t1", [("a1", "10:02:00"), ("a2", "10:04:00"), ("c", "10:20:00")]))
     if skipped:
         world.live(LiveTrip("t1", [LiveStop(skipped, relationship="SKIPPED")]))
@@ -249,7 +249,6 @@ def test_a_trip_is_listed_once(world: World, skipped: str | None, expected: list
     assert clock(next_departures("Rondo Mogilskie")) == expected
 
 
-# TRAM-AC16, AC 13
 @pytest.mark.parametrize(
     "calls",
     [
@@ -262,6 +261,7 @@ def test_a_trip_is_listed_once(world: World, skipped: str | None, expected: list
 def test_a_trip_that_ends_at_the_stop_is_not_listed(
     world: World, calls: list[tuple[str, str]]
 ) -> None:
+    # TRAM-AC16, AC 13
     world.timetable(Run("t1", calls))
 
     assert next_departures("Rondo Mogilskie").departures == ()
@@ -275,7 +275,6 @@ def test_a_trip_only_in_the_live_feed_is_not_listed(world: World) -> None:
     assert clock(next_departures("Rondo Mogilskie")) == ["10:10"]
 
 
-# TRAM-AC18, AC 6: the window is counted to the updated time.
 @pytest.mark.parametrize(
     ("timetabled", "updated", "expected"),
     [
@@ -287,6 +286,7 @@ def test_a_trip_only_in_the_live_feed_is_not_listed(world: World) -> None:
 def test_a_live_update_sets_the_time(
     world: World, timetabled: str, updated: datetime, expected: list[tuple[int, bool]]
 ) -> None:
+    # TRAM-AC18, AC 6: the window is counted to the updated time.
     world.timetable(to_Wawel("t1", timetabled))
     world.live(LiveTrip("t1", [LiveStop("a1", departure=updated)]))
 
@@ -336,7 +336,6 @@ def test_an_update_applies_to_one_run(world: World) -> None:
     assert [(d.minutes_from_now, d.live) for d in board.departures] == [(10, False), (31, True)]
 
 
-# TRAM-AC22, TRAM-AC24, TRAM-AC30, AC 7, AC 14: a stale feed cancels nothing.
 @pytest.mark.parametrize(
     ("relationship", "age", "expected", "unavailable"),
     [
@@ -348,6 +347,7 @@ def test_an_update_applies_to_one_run(world: World) -> None:
 def test_cancelled_trips(
     world: World, relationship: str, age: int, expected: list[str], unavailable: bool
 ) -> None:
+    # TRAM-AC22, TRAM-AC24, TRAM-AC30, AC 7, AC 14: a stale feed cancels nothing.
     world.timetable(to_Wawel("t1", "10:05:00"))
     world.live(LiveTrip("t1", relationship=relationship), age=timedelta(minutes=age))
 
@@ -357,13 +357,13 @@ def test_cancelled_trips(
     assert board.live_data_unavailable is unavailable
 
 
-# TRAM-AC23, TRAM-AC24, TRAM-AC30, AC 7
 @pytest.mark.parametrize(
     "answer",
     [Reply(body=b"", delay=3.5), Reply(body=b"\xff\xff\xff not a feed")],
     ids=["slow", "unreadable"],
 )
 def test_without_live_data_departures_are_scheduled(world: World, answer: Reply) -> None:
+    # TRAM-AC23, TRAM-AC24, TRAM-AC30, AC 7
     world.timetable(to_Wawel("t1", "10:05:00"))
     world.web.answers[LIVE_URL] = answer
 

@@ -78,7 +78,6 @@ def test_one_line_per_departure(world: World, capsys: pytest.CaptureFixture[str]
     assert errors == ""
 
 
-# TRAM-AC10, AC 2
 @pytest.mark.parametrize(
     ("line", "expected"),
     [("6", ["  6  Wawel  4 min  live"]), ("50", [NO_DEPARTURE])],
@@ -86,6 +85,7 @@ def test_one_line_per_departure(world: World, capsys: pytest.CaptureFixture[str]
 def test_a_line_can_be_picked(
     world: World, capsys: pytest.CaptureFixture[str], line: str, expected: list[str]
 ) -> None:
+    # TRAM-AC10, AC 2
     code, lines, _ = run(capsys, "Rondo Mogilskie", "--line", line)
 
     assert code == EXIT_OK
@@ -130,7 +130,6 @@ def test_a_misspelled_name_gets_up_to_5_names(
     assert "  Łagiewniki" in suggested
 
 
-# TRAM-AC26, TRAM-AC27, TRAM-AC28, TRAM-AC35, AC 15, AC 16
 @pytest.mark.parametrize("later", [False, True], ids=["departures", "no departure"])
 @pytest.mark.parametrize(
     ("live_down", "download_down"),
@@ -144,6 +143,7 @@ def test_the_notices_that_apply_are_printed(
     live_down: bool,
     download_down: bool,
 ) -> None:
+    # TRAM-AC26, TRAM-AC27, TRAM-AC28, TRAM-AC35, AC 15, AC 16
     run(capsys, "Rondo Mogilskie")  # caches today's timetable
     # The next date: the timetable is requested again.
     world.now = NOW + timedelta(days=1, hours=2 if later else 0)
