@@ -82,7 +82,9 @@ def test_the_firmware_check_runs_the_locked_esphome(tmp_path: Path) -> None:
     assert run.arguments[:5] == ["run", "--project", str(run.firmware), "--locked", "esphome"]
 
 
-# What the compile needs to know of the board. The compile itself is run by hand.
+# SPS-AC2, AC 1
+# This reads what a compile takes from the repository and does not compile: a compile
+# downloads ESPHome's toolchain, so it is run by hand before merge.
 def test_the_configuration_is_for_the_board() -> None:
     config = speaker()
     esp32 = config["esp32"]
@@ -93,6 +95,19 @@ def test_the_configuration_is_for_the_board() -> None:
     assert config["psram"] == {"mode": "octal", "speed": "80MHz"}
     assert config["logger"]["hardware_uart"] == "USB_SERIAL_JTAG"
     assert (config["i2c"]["sda"], config["i2c"]["scl"]) == (11, 10)
+
+    # The example, copied as secrets.yaml, fills every name in a form ESPHome takes.
+    secrets = example_secrets()
+    assert secret_names(config) == {
+        "wifi_ssid",
+        "wifi_password",
+        "ota_password",
+        "api_encryption_key",
+    }
+    assert 1 <= len(secrets["wifi_ssid"]) <= 32
+    assert 8 <= len(secrets["wifi_password"]) <= 64
+    assert secrets["ota_password"]
+    assert len(base64.b64decode(secrets["api_encryption_key"], validate=True)) == 32
 
 
 # SPS-AC3, SPS-AC10, AC 8
