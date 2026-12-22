@@ -63,3 +63,4 @@ The operator changed the firmware, its tests, the spec and the guide.
 - Review 2, finding 3: mute pressed during an interruption starts no new turn.
 - SPK-B8 is new in substance: the speaker gives up on a silent gateway after 30 seconds of recording or of waiting. Before, a hung gateway would have received the microphones' sound without end.
 - Review 1, findings 4 and 6: SPK-B20 names the time after an interruption, and the guide says that an Intel Mac cannot build the firmware.
+- After the last code check: the 30 seconds run on until the answer is heard, not only until its stream opens, so a gateway that hangs between the two is given up on too. The operator then ended the run at its code step, with every check passing on the final files, and landed it by hand.
