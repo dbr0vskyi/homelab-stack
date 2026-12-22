@@ -20,6 +20,7 @@ EXIT_MODEL_FAILED = 1
 EXIT_EVALUATION_FAILED = 1
 EXIT_NO_TIMETABLE = 1
 EXIT_SAY_FAILED = 1
+EXIT_THINK_FAILED = 1
 EXIT_BAD_SETTINGS = 2  # also wrong arguments, as argparse uses 2 for those
 EXIT_UNKNOWN_STOP = 2
 
@@ -184,6 +185,27 @@ def _voice_check(args: argparse.Namespace) -> int:
     return EXIT_OK if outcome is Outcome.ANSWERED else EXIT_MODEL_FAILED
 
 
+def _think(args: argparse.Namespace) -> int:
+    # No key is needed: the running service has it.
+    if _load_settings() is None:
+        return EXIT_BAD_SETTINGS
+    question: str = args.question
+    if not question.strip():
+        print("The question is empty.", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    import asyncio
+
+    from homespeaker.brain.client import ask_from_terminal
+
+    reply = asyncio.run(ask_from_terminal(question))
+    if reply.failure is not None:
+        print(reply.text, file=sys.stderr)
+        return EXIT_THINK_FAILED
+    print(reply.text)
+    return EXIT_OK
+
+
 def _missing(**settings: object) -> bool:
     """Name each of these settings that is not set, and say whether any is."""
     names = [name for name, value in settings.items() if value is None]
@@ -305,6 +327,9 @@ def build_parser() -> argparse.ArgumentParser:
     ask = commands.add_parser("ask", help="answer a question with the text agent")
     ask.add_argument("question", help="the question, in quotes")
     ask.set_defaults(handler=_ask)
+    think = commands.add_parser("think", help="ask the running smart agent")
+    think.add_argument("question", help="the question, in quotes")
+    think.set_defaults(handler=_think)
     evaluate = commands.add_parser("eval", help="measure the text agent on the golden cases")
     evaluate.add_argument(
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
