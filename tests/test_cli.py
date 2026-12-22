@@ -1,28 +1,54 @@
-"""Tests for the `homespeaker config` command (settings.spec.md)."""
+"""Tests for the `homespeaker` commands: `config` (settings.spec.md) and `ask` (text-agent.spec.md).
+
+For `ask`, the model is replaced by replacing `cli.make_client`, so no test
+needs a real key or the network.
+"""
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
+# The SDK is built on `httpx2`, the successor of `httpx`.
+import httpx2 as httpx
 import pytest
 
-from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
-from homespeaker.settings import MASK, NOT_SET
+from homespeaker import cli, tracing
+from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_MODEL_FAILED, EXIT_OK, main
+from homespeaker.settings import MASK, NOT_SET, Settings
+from homespeaker.tools import ToolRegistry
+from tests.test_agent import API_KEY, FakeClaude, asks, use, words
+from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, RaisingExporter
 
 FAKE_SECRET = "sk-lf-test-1111111111111111"  # gitleaks:allow (fake value for tests)
 
 
+@pytest.fixture
+def api_key(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+
+
+def answer_with(monkeypatch: pytest.MonkeyPatch, claude: FakeClaude) -> None:
+    """Make the next `ask` talk to `claude` instead of the Claude API."""
+    monkeypatch.setattr(cli, "make_client", lambda settings: claude.client)
+
+
 # CFG-AC4
+@pytest.mark.parametrize("command", [["config"], ["ask", "What day is it?"]], ids=["config", "ask"])
 @pytest.mark.parametrize(
     ("variable", "value"),
     [("SPEAKER_LOG_LEVEL", "LOUD"), ("SPEAKER_TIMEZONE", "Mars/Olympus")],
 )
 @pytest.mark.usefixtures("clean_env")
-def test_config_exits_2_and_names_invalid_variable(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], variable: str, value: str
+def test_command_exits_2_and_names_invalid_variable(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+    variable: str,
+    value: str,
 ) -> None:
     monkeypatch.setenv(variable, value)
-    assert main(["config"]) == EXIT_BAD_SETTINGS
+    assert main(command) == EXIT_BAD_SETTINGS
     assert variable in capsys.readouterr().err
 
 
@@ -47,3 +73,101 @@ def test_config_prints_masked_settings(clean_env: Path, capsys: pytest.CaptureFi
     assert f"LANGFUSE_PUBLIC_KEY={MASK}" in out
     assert f"LANGFUSE_SECRET_KEY={NOT_SET}" in out
     assert FAKE_SECRET not in "\n".join(out)
+
+
+# AGT-AC1
+@pytest.mark.usefixtures("api_key")
+def test_ask_prints_the_answer(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    claude = FakeClaude(words("It is Tuesday."))
+    answer_with(monkeypatch, claude)
+    assert main(["ask", "What day is it?"]) == EXIT_OK
+    assert capsys.readouterr() == ("It is Tuesday.\n", "")
+    assert claude.requests[0]["messages"] == [{"role": "user", "content": "What day is it?"}]
+
+
+# AGT-AC1
+@pytest.mark.parametrize("question", ["", "   "], ids=["empty", "only spaces"])
+@pytest.mark.usefixtures("api_key")
+def test_ask_refuses_an_empty_question(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], question: str
+) -> None:
+    claude = FakeClaude()
+    answer_with(monkeypatch, claude)
+    assert main(["ask", question]) == EXIT_BAD_SETTINGS
+    assert capsys.readouterr() == ("", "The question is empty.\n")
+    assert claude.requests == []
+
+
+# AGT-AC2
+def test_ask_without_the_api_key_exits_2_and_names_it(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (clean_env / ".env").write_text("ANTHROPIC_API_KEY=\n", encoding="utf-8")
+    made: list[Settings] = []
+    monkeypatch.setattr(cli, "make_client", made.append)
+    assert main(["ask", "What day is it?"]) == EXIT_BAD_SETTINGS
+    assert "Missing setting: ANTHROPIC_API_KEY" in capsys.readouterr().err
+    assert made == []
+
+
+# AGT-AC3
+@pytest.mark.parametrize(
+    ("reply", "cause"),
+    [
+        (
+            httpx.Response(401, json={"type": "error", "error": {"message": API_KEY}}),
+            "the Claude API rejected the key",
+        ),
+        (httpx.ConnectError("no route"), "the Claude API cannot be reached"),
+    ],
+    ids=["rejected key", "unreachable"],
+)
+@pytest.mark.usefixtures("api_key")
+def test_ask_exits_1_with_one_line_when_the_model_call_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    reply: httpx.Response | Exception,
+    cause: str,
+) -> None:
+    answer_with(monkeypatch, FakeClaude(reply))
+    assert main(["ask", "What day is it?"]) == EXIT_MODEL_FAILED
+    assert capsys.readouterr() == ("", f"Model call failed: {cause}\n")
+
+
+# CFG-AC5
+@pytest.mark.usefixtures("api_key")
+def test_ask_shows_no_key_in_its_output_or_logs(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def look_up() -> str:
+        """Look something up."""
+        logging.getLogger("a.tool").warning("calling with %s", API_KEY)
+        return "found"
+
+    refused = httpx.Response(500, json={"type": "error", "error": {"message": f"bad {API_KEY}"}})
+    answer_with(monkeypatch, FakeClaude(asks(use("look_up", {})), refused))
+    monkeypatch.setattr(cli, "default_tools", lambda settings: ToolRegistry([look_up]))
+
+    assert main(["ask", "Look it up."]) == EXIT_MODEL_FAILED
+
+    captured = capsys.readouterr()
+    assert MASK in captured.err
+    assert f"calling with {MASK}" in caplog.messages
+    assert API_KEY not in captured.out + captured.err + caplog.text
+
+
+# AGT-AC19
+@pytest.mark.usefixtures("api_key")
+def test_ask_prints_the_answer_when_langfuse_cannot_be_reached(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: RaisingExporter())
+    answer_with(monkeypatch, FakeClaude(words("It is Tuesday.")))
+    assert main(["ask", "What day is it?"]) == EXIT_OK
+    assert capsys.readouterr().out == "It is Tuesday.\n"
