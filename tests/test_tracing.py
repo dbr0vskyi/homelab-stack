@@ -335,6 +335,42 @@ def test_ask_waits_at_most_5_seconds_for_langfuse(
     assert capsys.readouterr() == ("It is noon.\n", "")
 
 
+@pytest.mark.parametrize("fails", [False, True], ids=["ended turn", "failed turn"])
+@pytest.mark.usefixtures("langfuse_keys")
+def test_only_the_trace_of_an_evaluation_is_marked(
+    monkeypatch: pytest.MonkeyPatch, exported: InMemorySpanExporter, fails: bool
+) -> None:
+    # AGT-AC35, AC 12
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    reply = refused("overloaded") if fails else words("It is noon.")
+    claude = FakeClaude(reply)
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+
+    cli.main(["ask", "What time is it?"])
+    asked = exported.get_finished_spans()
+    assert asked
+    assert not [span for span in asked if "langfuse.environment" in span.resource.attributes]
+    exported.clear()
+
+    settings = Settings()
+    turn: TurnResult | FailedTurn
+    try:
+        turn = agent.run_turn(
+            "What time is it?",
+            settings=settings,
+            client=FakeClaude(reply).client,
+            tools=ToolRegistry([]),
+        )
+    except agent.ModelCallError as error:
+        turn = error.turn
+    assert isinstance(turn, FailedTurn) is fails
+    tracing.send_trace("What time is it?", turn, settings, evaluation=True)
+
+    marked = exported.get_finished_spans()
+    assert {span.name for span in marked} == {"turn", "model-call"}
+    assert all(span.resource.attributes["langfuse.environment"] == "evaluation" for span in marked)
+
+
 @pytest.mark.usefixtures("langfuse_keys")
 def test_no_key_leaves_in_a_trace(
     monkeypatch: pytest.MonkeyPatch, exported: InMemorySpanExporter

@@ -136,13 +136,14 @@ class StoppedClock(datetime):
 def test_a_turn_tells_the_time_of_the_set_zone(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, timezone: str, expected: str
 ) -> None:
-    # AGT-AC20
+    # AGT-AC20, AGT-B28
     monkeypatch.setenv("SPEAKER_TIMEZONE", timezone)
     monkeypatch.setattr(clock, "datetime", StoppedClock)
 
     claude, _ = turn(agent.default_tools(Settings()), use("current_date_and_time", {}))
 
-    assert [tool["name"] for tool in claude.requests[0]["tools"]] == ["current_date_and_time"]
+    names = [tool["name"] for tool in claude.requests[0]["tools"]]
+    assert names == ["current_date_and_time", "tram_departures"]
     assert claude.results(1)[0]["content"] == expected
 
 

@@ -169,9 +169,11 @@ def test_instructions_are_the_repository_file_read_each_turn(
 
 def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env: Path) -> None:
     # AGT-AC6, AGT-AC7, AC 8, AC 9
+    # AGT-AC33
     claude = FakeClaude(words())
     run(claude)
     system = claude.requests[0]["system"]
+    assert "Use a tool when the question needs information you do not have" in system
     for wanted in ("English", "at most two short sentences", "lists", "headings", "markdown"):
         assert wanted in system
     assert "emoji" in system
@@ -194,7 +196,7 @@ def test_every_model_call_offers_every_tool(clean_env: Path) -> None:
 def test_default_tools_tell_the_time_of_the_set_zone(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # AGT-AC20
+    # AGT-AC20, AGT-B28
     monkeypatch.setenv("SPEAKER_TIMEZONE", "Pacific/Kiritimati")
 
     def now_there() -> str:
@@ -206,7 +208,8 @@ def test_default_tools_tell_the_time_of_the_set_zone(
     run(claude, tools=agent.default_tools(Settings()))
     after = now_there()
     for request in claude.requests:
-        assert [tool["name"] for tool in request["tools"]] == ["current_date_and_time"]
+        names = [tool["name"] for tool in request["tools"]]
+        assert names == ["current_date_and_time", "tram_departures"]
     # The minute may change while the turn runs.
     assert claude.results(1)[0]["content"] in {before, after}
 
@@ -325,12 +328,14 @@ def test_reply_that_is_no_finished_answer_says_it_could_not_finish(
     clean_env: Path, replies: list[dict[str, Any]]
 ) -> None:
     # AGT-B14
+    # AGT-AC34
     result = run(FakeClaude(*replies), say_hello)
     assert result.answer == "Sorry, I could not finish that."
 
 
 def test_tool_request_in_a_cut_off_reply_is_not_run(clean_env: Path) -> None:
     # AGT-B14
+    # AGT-AC34
     reply = message([text("Let me look."), use("say_hello", {})], "max_tokens")
     result = run(FakeClaude(reply), say_hello)
     assert result.answer == "Sorry, I could not finish that."
