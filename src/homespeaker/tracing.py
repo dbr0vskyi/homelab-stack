@@ -13,6 +13,7 @@ import base64
 import json
 import logging
 import threading
+from collections.abc import Sequence
 
 from opentelemetry import trace
 from opentelemetry.context import Context
@@ -22,7 +23,7 @@ from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker.records import FailedModelCall, FailedTurn, ModelCall, TurnResult
+from homespeaker.records import FailedModelCall, FailedTurn, ModelCall, StageTime, TurnResult
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 
@@ -53,16 +54,18 @@ def send_trace(
     settings: Settings,
     *,
     evaluation: bool = False,
+    stages: Sequence[StageTime] = (),
 ) -> None:
     """Send the trace of one ended turn, if both Langfuse keys are set.
 
     With `evaluation`, the trace is marked as an evaluation's (AGT-B36).
+    `stages` are the times of the caller's own stages (AGT-B37).
     Waits for at most `SEND_TIMEOUT_SECONDS` and never raises.
     """
     if settings.langfuse_public_key is None or settings.langfuse_secret_key is None:
         return
     try:
-        spans = _build_spans(question, turn, settings, evaluation=evaluation)
+        spans = _build_spans(question, turn, settings, evaluation=evaluation, stages=stages)
         exporter = make_exporter(settings)
         # A thread, so that waiting for an unreachable Langfuse has a limit.
         # `daemon` lets the program exit while the thread is still waiting.
@@ -87,7 +90,12 @@ def _log_failure(error: Exception, settings: Settings) -> None:
 
 
 def _build_spans(
-    question: str, turn: TurnResult | FailedTurn, settings: Settings, *, evaluation: bool
+    question: str,
+    turn: TurnResult | FailedTurn,
+    settings: Settings,
+    *,
+    evaluation: bool,
+    stages: Sequence[StageTime],
 ) -> tuple[ReadableSpan, ...]:
     """Turn the record of a turn into finished spans, with no key in them."""
     finished = InMemorySpanExporter()
@@ -119,10 +127,18 @@ def _build_spans(
     root = tracer.start_span(
         "turn",
         context=Context(),
-        start_time=model_calls[0].started_ns,
+        start_time=min([model_calls[0].started_ns, *(stage.started_ns for stage in stages)]),
         attributes=root_attributes,
     )
     below_root = trace.set_span_in_context(root, Context())
+
+    for stage in stages:
+        tracer.start_span(
+            stage.name,
+            context=below_root,
+            start_time=stage.started_ns,
+            attributes={"langfuse.observation.type": "span"},
+        ).end(end_time=stage.ended_ns)
 
     for model_call in model_calls:
         call_attributes = {
@@ -162,5 +178,5 @@ def _build_spans(
             attributes=attributes,
         ).end(end_time=tool_call.ended_ns)
 
-    root.end(end_time=model_calls[-1].ended_ns)
+    root.end(end_time=max([model_calls[-1].ended_ns, *(stage.ended_ns for stage in stages)]))
     return finished.get_finished_spans()
