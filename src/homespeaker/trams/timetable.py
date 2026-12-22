@@ -277,9 +277,10 @@ def _build(archive: bytes, path: Path, today: date) -> None:
             "SELECT count(*) FROM stops",
             "SELECT count(*) FROM trips",
             "SELECT count(*) FROM stop_times",
+            "SELECT (SELECT count(*) FROM calendar) + (SELECT count(*) FROM calendar_dates)",
         ):
             if database.execute(count).fetchone()[0] == 0:
-                msg = "the timetable has no stop, trip or stop time"
+                msg = "the timetable has no stop, trip, stop time or service"
                 raise ValueError(msg)
 
 
