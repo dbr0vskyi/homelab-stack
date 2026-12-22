@@ -19,7 +19,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import agent, tracing
+from homespeaker import agent, cli, tracing
 from homespeaker.records import TurnResult
 from homespeaker.settings import MASK, Settings
 from homespeaker.tools import ToolRegistry
@@ -214,18 +214,25 @@ def test_a_trace_that_cannot_be_delivered_does_not_fail_the_turn(
     # AGT-AC19
     send_to(monkeypatch, exporter)
     monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    claude = FakeClaude(words("It is noon."))
+    monkeypatch.setattr(cli, "make_client", lambda settings: claude.client)
 
     started = time.monotonic()
     try:
         result = run(FakeClaude(words("It is noon.")))
         waited = time.monotonic() - started
+        printed_by_the_turn = capsys.readouterr()
+        exit_code = cli.main(["ask", "What time is it?"])
     finally:
         if isinstance(exporter, BlockingExporter):
             exporter.release.set()
 
     assert result.answer == "It is noon."
     assert waited < 5
-    assert capsys.readouterr() == ("", "")
+    assert printed_by_the_turn == ("", "")
+    assert exit_code == cli.EXIT_OK
+    assert capsys.readouterr() == ("It is noon.\n", "")
 
 
 @pytest.mark.usefixtures("langfuse_keys")

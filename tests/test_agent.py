@@ -19,7 +19,7 @@ import anthropic
 import httpx2 as httpx
 import pytest
 
-from homespeaker import agent
+from homespeaker import agent, cli
 from homespeaker.records import TurnResult
 from homespeaker.settings import MASK, Settings
 from homespeaker.tools import ToolRegistry
@@ -180,7 +180,7 @@ def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env
 
 
 def test_every_model_call_offers_every_tool(clean_env: Path) -> None:
-    # AGT-AC9, AC 2, AC 3
+    # AGT-AC8, AGT-AC9, AC 2, AC 3
     claude = FakeClaude(asks(use("say_hello", {})), words())
     run(claude, set_timer, say_hello)
     for request in claude.requests:
@@ -377,7 +377,11 @@ def test_turn_returns_what_happened(clean_env: Path, monkeypatch: pytest.MonkeyP
     ],
 )
 def test_failed_model_call_raises_one_line_cause(
-    clean_env: Path, monkeypatch: pytest.MonkeyPatch, reply: Reply, cause: str
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    reply: Reply,
+    cause: str,
 ) -> None:
     # AGT-AC3
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
@@ -388,11 +392,17 @@ def test_failed_model_call_raises_one_line_cause(
     assert "\n" not in line
     assert API_KEY not in line
 
+    # The same failure through the command: that line alone, and exit code 1.
+    claude = FakeClaude(reply)
+    monkeypatch.setattr(cli, "make_client", lambda settings: claude.client)
+    assert cli.main(["ask", "What time is it?"]) == cli.EXIT_MODEL_FAILED
+    assert capsys.readouterr() == ("", f"Model call failed: {line}\n")
+
 
 def test_unexpected_exception_of_a_model_call_is_named(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # AGT-AC3
+    # AGT-B3
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
     claude = FakeClaude()
 
