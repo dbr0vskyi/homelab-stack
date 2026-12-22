@@ -31,6 +31,9 @@ FAKE_SECRET = "sk-lf-test-1111111111111111"  # gitleaks:allow (fake value for te
 @pytest.fixture
 def api_key(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    # At INFO the HTTP client's request lines go to standard error (CFG-B8), and
+    # these tests compare all of it.
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "WARNING")
 
 
 def answer_with(monkeypatch: pytest.MonkeyPatch, claude: FakeClaude) -> None:
@@ -94,7 +97,7 @@ def test_ask_prints_the_answer(
     assert claude.requests[0]["messages"] == [{"role": "user", "content": "What day is it?"}]
 
 
-# AGT-B1
+# AGT-B1, AGT-AC37
 @pytest.mark.parametrize("question", ["", "   "], ids=["empty", "only spaces"])
 @pytest.mark.usefixtures("api_key")
 def test_ask_refuses_an_empty_question(

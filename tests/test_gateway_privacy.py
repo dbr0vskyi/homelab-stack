@@ -1,0 +1,90 @@
+"""Audio and transcripts stay private, as voice-turn.spec.md states it."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+from loguru import logger
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from homespeaker import tracing
+from homespeaker.logs import configure_logging, forward_loguru
+from tests.fake_device import QUESTION, SPOKEN, gateway, wait_until
+from tests.fake_speech import FakeTranscriber, speech
+from tests.test_agent import API_KEY, FakeClaude, words
+from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, refused
+
+# 64 bytes of the question's audio, to look for wherever it must not be.
+PIECE = speech(0.002)
+
+
+@pytest.fixture(autouse=True)
+def settings(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+
+
+def test_no_audio_of_the_question_leaves_the_memory(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # TURN-AC18, TURN-AC19, AC 12
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    exporter = InMemorySpanExporter()
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    configure_logging("DEBUG")
+    forward_loguru()
+
+    async def run() -> bytes:
+        async with gateway(FakeClaude(words("It is noon."))) as rig:
+            await rig.ask(SPOKEN)
+            await rig.device.turns_ended()
+            logger.debug("a library's line about {}", PIECE)
+            await wait_until(exporter.get_finished_spans)
+            return rig.device.sent_audio
+
+    sent = asyncio.run(run())
+
+    assert PIECE not in sent
+    written = [path for path in clean_env.rglob("*") if path.is_file()]
+    assert not [path for path in written if PIECE in path.read_bytes()]
+    logged = capsys.readouterr().err
+    # The library's lines are there, without what they carried.
+    assert "aioesphomeapi" in logged
+    assert "a library's line" in logged
+    assert PIECE.hex() not in logged
+    assert repr(PIECE)[2:-1] not in logged
+    assert "\\x00" not in logged
+    spans = exporter.get_finished_spans()
+    assert not [s for s in spans if PIECE.hex() in s.to_json() or "\\u00" in s.to_json()]
+
+
+class Quoting(FakeTranscriber):
+    async def transcribe(self, pcm: bytes) -> str:
+        raise RuntimeError(QUESTION)
+
+
+@pytest.mark.parametrize("failing", ["nothing", "speech-to-text", "model call", "text-to-speech"])
+def test_no_line_above_debug_quotes_the_transcript(
+    failing: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # TURN-AC20, AC 12
+    configure_logging("INFO")
+    forward_loguru()
+    reply = refused(f"cannot read {QUESTION}") if failing == "model call" else words("Zanzibar.")
+
+    async def run() -> None:
+        transcriber = Quoting(QUESTION) if failing == "speech-to-text" else None
+        async with gateway(FakeClaude(reply), transcriber=transcriber) as rig:
+            if failing == "text-to-speech":
+                rig.voice.fail_on = "Zanzibar"
+            await rig.ask()
+            await rig.device.turns_ended()
+
+    asyncio.run(run())
+
+    logged = capsys.readouterr().err
+    assert "Zanzibar" not in logged
+    assert "next tram" not in logged
+    assert ("WARNING" in logged) == (failing != "nothing")

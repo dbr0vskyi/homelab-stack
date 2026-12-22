@@ -1,0 +1,174 @@
+# Voice gateway
+
+## Purpose
+
+The voice gateway, `homespeaker gateway`, is the long-running program that holds the connection to the home speaker, so that spoken turns reach it, and speaks the texts given to `homespeaker say`. It runs as a service of the stack. The device is the home speaker, and a spoken turn and the speech models are those of `voice-turn.spec.md`. The messages that the gateway and the device exchange follow the contract in `docs/adr/voice-connection-between-gateway-and-speaker.adr.md`.
+
+## Depends on
+
+- `voice-turn.spec.md`: what happens during a spoken turn
+- `settings.spec.md`: the device's address and key, the Claude key and the hiding of a secret's value
+- Outside: the device, which speaks ESPHome's native API
+- Outside: Docker with Compose v2
+- Outside: the hosts that serve the speech models
+
+## Does not own
+
+- Listening, answering, speaking and what is kept of a turn: `voice-turn.spec.md`
+- The list of the services the stack defines: `overview.spec.md`
+- The settings, their defaults and the hiding of a secret's value: `settings.spec.md`
+
+## Behaviours
+
+### GATE-B1 Starting needs the device's address and key and the Claude key
+
+WHEN `homespeaker gateway` starts with `SPEAKER_HOST`, `SPEAKER_API_KEY` or `ANTHROPIC_API_KEY` not set (CFG-B2) THE command SHALL exit with code 2 and print the name of each of them that is not set.
+
+- GIVEN no `SPEAKER_API_KEY` WHEN `homespeaker gateway` runs THEN it exits 2, names `SPEAKER_API_KEY` and makes no connection
+- GIVEN all three set WHEN `homespeaker gateway` runs THEN it keeps running
+
+### GATE-B2 The gateway connects out to the device
+
+WHEN `homespeaker gateway` runs THE gateway SHALL connect to the device at `SPEAKER_HOST` over ESPHome's native API, encrypted with `SPEAKER_API_KEY`.
+
+- GIVEN a device that accepts the key WHEN the gateway starts THEN the device has one encrypted connection from the gateway, on which its turns reach the gateway
+
+### GATE-B3 The gateway accepts no connection
+
+WHEN `homespeaker gateway` runs THE gateway SHALL accept no connection from the network.
+
+- GIVEN a running gateway WHEN the TCP ports that it listens on are listed THEN there is none
+
+### GATE-B4 The gateway keeps trying to connect
+
+WHEN the connection to the device is lost, or a try to connect fails, THE gateway SHALL start the next try at most 30 seconds later.
+
+- GIVEN a device that is switched off for 5 minutes WHEN it is switched on THEN the gateway is connected by a try that starts at most 30 seconds after the one before
+- GIVEN a device that is off when the gateway starts WHEN it is switched on later THEN the gateway connects without being restarted
+
+### GATE-B5 Each loss is logged once
+
+WHEN the gateway loses its connection to the device, or its first try to connect fails, THE gateway SHALL write one log line about it, however many tries fail before it is connected.
+
+- GIVEN the default log level and a device that stays off through ten tries WHEN the tries fail THEN one line in all tells of the loss
+- GIVEN a connection that is lost, restored and lost a second time WHEN the log is read THEN it holds one line for each loss
+
+### GATE-B6 A rejected key is logged once
+
+WHEN the device rejects `SPEAKER_API_KEY` at a try to connect THE gateway SHALL write one log line that says the key was rejected, in place of the line of GATE-B5 when that try is the first, however many further tries the device rejects before the gateway is connected.
+
+- GIVEN a wrong key WHEN the gateway starts and makes five tries THEN one line in all tells of the failed tries: it says the key was rejected and does not hold the key (CFG-B5)
+- GIVEN a lost connection that the gateway has logged WHEN the device then rejects the key at several tries THEN one further line says the key was rejected
+
+### GATE-B7 After a rejected key the gateway waits 30 seconds
+
+WHEN the device has rejected `SPEAKER_API_KEY` THE gateway SHALL wait 30 seconds before its next try.
+
+- GIVEN a wrong key WHEN the gateway keeps trying THEN its tries start 30 seconds apart
+
+### GATE-B8 A lost connection ends the turn under way
+
+WHEN the connection to the device is lost during a spoken turn THE gateway SHALL end that turn and not resume it after it has connected.
+
+- GIVEN an answer that is playing WHEN the connection drops and comes back THEN the rest of that answer is not sent (TURN-B15)
+- GIVEN a turn that is waiting for the agent WHEN the connection drops THEN its answer is never spoken
+
+### GATE-B9 Each speech model is loaded once
+
+WHEN `homespeaker gateway` runs THE gateway SHALL hold one copy of each speech model, however many turns it serves.
+
+- GIVEN a gateway that has served 20 turns WHEN its loads of each model are counted THEN each model was loaded once
+
+### GATE-B10 say speaks a text on the device
+
+WHEN `homespeaker say` is run with a text while no spoken turn is under way THE command SHALL have the device speak that text.
+
+- GIVEN a connected device WHEN `homespeaker say "Dinner is ready"` runs THEN the device speaks it and no model is called
+- GIVEN no gateway running and `SPEAKER_HOST` and `SPEAKER_API_KEY` set WHEN `say` runs THEN the command connects to the device itself and the device speaks the text
+
+### GATE-B11 say goes through a running gateway
+
+WHEN `homespeaker say` is run while a gateway runs on the same computer THE command SHALL give the text to that gateway, through a Unix socket, and open no connection to the device.
+
+- GIVEN a running gateway WHEN `say` runs THEN the device sees no second connection and speaks the text
+
+### GATE-B12 say does not interrupt a turn
+
+WHEN `homespeaker say` is run while a spoken turn is under way THE gateway SHALL leave that turn running, so that the text is not spoken.
+
+- GIVEN an answer that is playing WHEN `say` runs THEN the answer plays to its end and the text is not spoken
+
+### GATE-B13 A say turn that no command asked for ends unanswered
+
+WHEN the device starts a turn with the phrase `say` that no `say` command asked for THE gateway SHALL end it without an answer and without a model call.
+
+- GIVEN a running gateway WHEN the device starts a turn with the phrase `say` on its own THEN the turn ends, nothing is transcribed and nothing is spoken
+
+### GATE-B14 The gateway service has a profile of its own
+
+WHEN Compose starts the stack without the gateway's own profile, whatever other profiles are enabled, THE stack SHALL not start the `gateway` service.
+
+- GIVEN only the `monitoring` profile enabled WHEN the stack starts THEN no gateway runs
+- GIVEN the gateway's profile enabled WHEN the stack starts THEN the gateway runs
+
+### GATE-B15 The gateway service declares a memory limit
+
+WHEN the Compose file is read THE `gateway` service SHALL declare a memory limit.
+
+- GIVEN the Compose file WHEN the `gateway` service is read THEN it sets a memory limit
+
+### GATE-B16 The gateway service publishes no port
+
+WHEN the Compose file is read THE `gateway` service SHALL publish no port.
+
+- GIVEN the Compose file WHEN the `gateway` service is read THEN it has no published port
+
+### GATE-B17 The gateway service does not run as root
+
+WHEN the `gateway` service runs THE service SHALL run the gateway as a user other than root.
+
+- GIVEN the running service WHEN the user of its process is read THEN it is not user 0
+
+### GATE-B18 The health check follows the process and its models
+
+WHEN Docker checks the health of the `gateway` service THE service SHALL report healthy only while the gateway process answers the check with its speech models loaded.
+
+- GIVEN loaded models and a device that cannot be reached WHEN the health is checked THEN the service is healthy
+- GIVEN a gateway that is still loading its models WHEN the health is checked THEN the service is not healthy
+- GIVEN a gateway process that hangs WHEN the health is checked THEN the service is unhealthy
+
+### GATE-B19 Models are kept in a named volume
+
+WHEN the `gateway` service is restarted or recreated after it has fetched its speech models THE service SHALL read them from a named volume and download none.
+
+- GIVEN a service that has fetched its models WHEN it is recreated with no way to reach the model hosts THEN it starts and reports healthy
+
+### GATE-B20 The gateway service gets its keys as secret files
+
+WHEN the `gateway` service starts THE service SHALL give the gateway its keys as Compose secrets, which only this service gets, and none of them as an environment variable.
+
+- GIVEN a running service WHEN its environment and `docker inspect` are read THEN neither holds a key
+- GIVEN `.env` with an empty `LANGFUSE_SECRET_KEY` WHEN the service starts THEN the gateway counts it as not set
+
+## Acceptance criteria
+
+- GATE-AC1 (GATE-B1): `homespeaker gateway` without `SPEAKER_HOST`, `SPEAKER_API_KEY` or `ANTHROPIC_API_KEY` exits 2, names what is missing and connects to nothing
+- GATE-AC2 (GATE-B2): A device that accepts only the key receives one encrypted connection from the gateway
+- GATE-AC3 (GATE-B3): A running gateway listens on no TCP port
+- GATE-AC4 (GATE-B4): After a loss and after a failed try, the next try starts at most 30 seconds later, and a device that comes back is connected
+- GATE-AC5 (GATE-B5): A device that stays away through many tries leaves one log line about the loss
+- GATE-AC6 (GATE-B6): With a key that is wrong from the start, one log line in all tells of the failed tries, it says that the key was rejected, and no line holds the key
+- GATE-AC7 (GATE-B7): With a wrong key, the tries are 30 seconds apart
+- GATE-AC8 (GATE-B8): A turn that is under way when the connection drops is not resumed after the gateway has connected
+- GATE-AC9 (GATE-B9): After several turns, each speech model has been loaded once
+- GATE-AC10 (GATE-B10): `homespeaker say` with a text, with and without a running gateway, makes the device speak that text and calls no model
+- GATE-AC11 (GATE-B11): With a gateway running, `homespeaker say` opens no connection to the device
+- GATE-AC12 (GATE-B12): `say` during a turn leaves the turn's answer playing and its own text unspoken
+- GATE-AC13 (GATE-B13): A `say` turn that no command asked for is ended with no transcription and no model call
+- GATE-AC14 (GATE-B14): The gateway service of `docker-compose.yml` belongs to a profile that no other service has
+- GATE-AC15 (GATE-B15): The gateway service of `docker-compose.yml` sets a memory limit
+- GATE-AC16 (GATE-B16): The gateway service of `docker-compose.yml` publishes no port
+- GATE-AC17 (GATE-B17): The gateway image runs as a user other than root
+- GATE-AC18 (GATE-B18): The health check of the gateway service passes with loaded models and no device, and fails while models load and when the process hangs
+- GATE-AC19 (GATE-B19): The gateway's models are in a named volume, and a recreated service starts with no access to the model hosts
+- GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names every key as a secret and none in its environment, and no other service names one

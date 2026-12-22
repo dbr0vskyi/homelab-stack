@@ -12,7 +12,7 @@ The repository has no firmware for the speaker (Waveshare ESP32-S3-AUDIO-Board) 
 - G4: `docs/specs/speaker-voice.spec.md` (SPK-B22 to SPK-B27)
 - G5: `docs/specs/speaker-setup.spec.md` (SPS-B6 to SPS-B13)
 - G6: `docs/specs/speaker-setup.spec.md` (SPS-B3 to SPS-B5)
-- G7: `docs/specs/dev-checks.spec.md` (DEV-B1, DEV-B5, DEV-B8) and `docs/specs/speaker-setup.spec.md` (SPS-B1, SPS-B2)
+- G7: `docs/specs/dev-checks.spec.md` (DEV-B1, DEV-B5, DEV-B10) and `docs/specs/speaker-setup.spec.md` (SPS-B1, SPS-B2)
 - G8: covered by DEV-B6 and DEV-AC6 in `docs/specs/dev-checks.spec.md`; nothing changed for it
 - G9: `docs/specs/speaker-setup.spec.md` (SPS-B14 to SPS-B18)
 - G10: `docs/research/waveshare-audio-board-facts.rsrch.md` (F1 to F12; F11 and F12 cover the two community troubles)
@@ -32,14 +32,14 @@ The repository has no firmware for the speaker (Waveshare ESP32-S3-AUDIO-Board) 
 - U9: Assumed: default a: recording stops at once, answers and other speech still play (SPK-B5, SPK-B24). If wrong: audio is sent after the owner muted, or a wanted answer is cut off.
 - U10: Assumed: default a: mute is kept over a restart and a power cut (SPK-B25). If wrong: the owner finds the speaker deaf after a power cut.
 - U11: Assumed: default a: speaking first, then no Wi-Fi or no gateway, then muted (SPK-B15 to SPK-B18). If wrong: the owner cannot tell at a glance that the speaker is muted.
-- U12: Assumed: default a: CI validates only; the compile is run by hand before merge (DEV-B8). If wrong: a change that no longer builds reaches `main`.
+- U12: Assumed: default a: CI validates only; the compile is run by hand before merge (DEV-B10). If wrong: a change that no longer builds reaches `main`.
 - U13: Assumed: default a: `make firmware-check` is apart from `make check`, and CI runs both (DEV-B1, DEV-B5). If wrong: a green `make check` can still fail in CI.
 
 ## Changed documents
 
 - `docs/specs/speaker-voice.spec.md`: new
 - `docs/specs/speaker-setup.spec.md`: new
-- `docs/specs/dev-checks.spec.md`: DEV-B1 retitled, DEV-B5 and DEV-AC5 cover the firmware check, DEV-B8 and DEV-AC8 new, Purpose and Depends on
+- `docs/specs/dev-checks.spec.md`: DEV-B1 retitled, DEV-B5 and DEV-AC5 cover the firmware check, DEV-B10 and DEV-AC10 new, Purpose and Depends on
 - `docs/specs/overview.spec.md`: Purpose names the speaker and its two specs
 - `docs/adr/esphome-in-its-own-uv-project.adr.md`: new
 - `docs/adr/python-project-at-the-repository-root.adr.md`: pointer line only
@@ -71,7 +71,7 @@ The repository has no firmware for the speaker (Waveshare ESP32-S3-AUDIO-Board) 
 - SPS-B6: criterion 8 read as what the secrets file is for
 - SPS-B8: `docs/research/waveshare-audio-board-facts.rsrch.md`, F10 (`wifi_component.cpp`)
 - SPS-B13: ESPHome's default restart, U6
-- DEV-B8 ("compiling nothing"): default of U12
+- DEV-B10 ("compiling nothing"): default of U12
 
 ## Open questions
 
@@ -99,7 +99,7 @@ The repository has no firmware for the speaker (Waveshare ESP32-S3-AUDIO-Board) 
 - ESPHome writes saved values to flash every minute by default (`preferences`, `flash_write_interval`), so a power cut just after a press can lose a mute (SPK-B25) or a volume
 - First start: a speaker never muted and never set in volume
 - A build with the example's values gives a speaker whose key is public: the guide warns, or the build refuses
-- The firmware check must not need, change or remove a developer's own secrets file (DEV-B8)
+- The firmware check must not need, change or remove a developer's own secrets file (DEV-B10)
 - The wake word's manifest and external components come over the network, so a test cannot run the check (DEV-B7)
 - The model is fetched from the models repository's `main` branch; a URL at a commit would pin it
 - OTA: ESPHome now prefers encryption to a password and does not combine them; criterion 7 asks for the password (SPS-B11)
@@ -126,7 +126,7 @@ The repository has no firmware for the speaker (Waveshare ESP32-S3-AUDIO-Board) 
 
 - `docs/specs/speaker-voice.spec.md` (SPK-B1 to SPK-B27): what the speaker does in voice turns, on the ring and with its buttons
 - `docs/specs/speaker-setup.spec.md` (SPS-B1 to SPS-B18): the pin, secrets, network, access and guide
-- `docs/specs/dev-checks.spec.md` (DEV-B1, DEV-B5, DEV-B8, DEV-AC5, DEV-AC8): the firmware check and CI
+- `docs/specs/dev-checks.spec.md` (DEV-B1, DEV-B5, DEV-B10, DEV-AC5, DEV-AC10): the firmware check and CI
 - `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` (lines 38-47): the contract the configuration implements
 - `docs/adr/esphome-in-its-own-uv-project.adr.md` (Decision, A1): where ESPHome and its lock go
 - `docs/research/esphome-voice-connection.rsrch.md` (F1 to F11): the voice assistant's limits

@@ -1,5 +1,5 @@
 # One command for the code checks (dev-checks.spec.md, DEV-B1) and one for the
-# firmware (DEV-B8). CI runs `make check` and `make firmware-check`.
+# firmware (DEV-B10). CI runs `make check` and `make firmware-check`.
 
 .PHONY: check lint format-check typecheck shell test firmware-check format fix
 

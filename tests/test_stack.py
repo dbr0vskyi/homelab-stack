@@ -21,6 +21,7 @@ INFRA_SERVICES = {
     "node-exporter",
     "thermal-exporter",
     "watchtower",
+    "gateway",
 }
 
 

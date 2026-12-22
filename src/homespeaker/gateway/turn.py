@@ -1,0 +1,405 @@
+"""One spoken turn, from the wake word to the end of its answer (voice-turn.spec.md).
+
+Each turn is one Pipecat pipeline of its own:
+
+    recorder -> speech-to-text -> agent -> text-to-speech -> device
+
+Cancelling the pipeline is what ends a turn early. The events the device gets are
+those of the contract with the firmware
+(docs/adr/voice-connection-between-gateway-and-speaker.adr.md, point 2).
+
+Words that were said or are to be said are logged at DEBUG only, and a warning
+names the stage and the kind of failure, never an error's message (TURN-B20).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import AsyncGenerator, Callable
+from contextlib import aclosing
+from dataclasses import dataclass
+from typing import ClassVar, cast
+
+import anthropic
+from aioesphomeapi import VoiceAssistantEventType
+from aioesphomeapi.core import APIConnectionError
+
+from homespeaker import tracing
+from homespeaker.gateway.device import DeviceClient
+from homespeaker.gateway.pacing import Pacer
+from homespeaker.logs import forward_loguru
+from homespeaker.records import FailedTurn, StageTime
+from homespeaker.settings import Settings
+from homespeaker.voice import stages
+from homespeaker.voice.audio import RATE
+from homespeaker.voice.detector import Recorder, SpeechDetector
+from homespeaker.voice.speech_to_text import Transcriber
+from homespeaker.voice.text_to_speech import Synthesizer
+
+# Pipecat logs with loguru, already while it is imported.
+forward_loguru()
+
+from pipecat.frames.frames import (  # noqa: E402
+    DataFrame,
+    Frame,
+    OutputAudioRawFrame,
+    TextFrame,
+    TranscriptionFrame,
+)
+from pipecat.pipeline.pipeline import Pipeline  # noqa: E402
+from pipecat.pipeline.worker import PipelineWorker  # noqa: E402
+from pipecat.processors.frame_processor import FrameDirection, FrameProcessor  # noqa: E402
+from pipecat.workers.runner import WorkerRunner  # noqa: E402
+
+APOLOGY = "Sorry, I cannot answer that at the moment."
+# From the end of the speech to the first audio of the answer (TURN-B12).
+ANSWER_SECONDS = 20.0
+
+# The contract asks for a text that is not the answer and an address that is not
+# empty. Nothing fetches the address.
+_TTS_TEXT = "answer"
+_TTS_URL = "http://homespeaker.invalid/answer"
+# How many chunks of microphone audio wait for the recorder at most: about 30 s.
+_INPUT_CHUNKS = 1024
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class TurnParts:
+    """What every turn uses, loaded once for all of them."""
+
+    device: DeviceClient
+    settings: Settings
+    client: anthropic.Anthropic
+    transcriber: Transcriber
+    synthesizer: Synthesizer
+    detector: SpeechDetector
+    apology: bytes  # its audio, made at start, so that a broken voice can say it
+    answer_seconds: float = ANSWER_SECONDS
+
+
+@dataclass(repr=False)
+class _ListenFrame(DataFrame):
+    """Start recording."""
+
+
+# `repr=False`: a frame must not show its audio where it is printed.
+@dataclass(repr=False)
+class _RecordingFrame(DataFrame):
+    audio: bytes
+
+
+@dataclass(repr=False)
+class _DoneFrame(DataFrame):
+    """Follows the order to listen: a stage gets it when it has done its work."""
+
+
+class Turn:
+    """One turn under way. `end` may be called at any moment."""
+
+    def __init__(self, parts: TurnParts, on_finished: Callable[[Turn], None]) -> None:
+        self.parts = parts
+        self._on_finished = on_finished
+        self.recorder = Recorder(parts.detector)
+        self.chunks: asyncio.Queue[bytes | None] = asyncio.Queue(_INPUT_CHUNKS)
+        self.pacer = Pacer(self._send_audio)
+        # What the trace holds.
+        self.question = ""
+        self.heard: StageTime | None = None
+        self.agent: asyncio.Task[stages.Answered] | None = None
+        self.speech_times: list[StageTime] = []
+
+        self.over = False  # nothing more is sent to the device
+        self._listening = True
+        self._stream_open = False
+        self._answer_closed = False  # no more of the answer, but maybe the apology
+        self._failed = asyncio.Event()
+        self.stages_done = asyncio.Event()  # every stage has done its work
+        self._deadline: asyncio.Timeout | None = None
+        self._pipeline: asyncio.Task[None] | None = None
+        self.task: asyncio.Task[None] | None = None
+
+    # ------------------------------------------------- what the service calls
+
+    def start(self) -> asyncio.Task[None]:
+        self.task = asyncio.create_task(self._run())
+        return self.task
+
+    def audio(self, chunk: bytes) -> None:
+        """Take a chunk of microphone audio. Ignored once listening has ended."""
+        if self._listening and not self.chunks.full():
+            self.chunks.put_nowait(chunk)
+
+    def end_audio(self) -> None:
+        """The device has no more audio for this turn."""
+        if self._listening and not self.chunks.full():
+            self.chunks.put_nowait(None)
+
+    def end(self, *, close: bool) -> None:
+        """End the turn now. With `close`, send the events that close it on the device."""
+        if self.over:
+            return
+        if close:
+            self._close()
+        self.over = True
+        if self.task is not None:
+            self.task.cancel()
+
+    async def settle(self) -> None:
+        """Wait for what the turn started, then trace it if it asked the agent (TURN-B21)."""
+        if self._pipeline is not None:
+            await asyncio.wait([self._pipeline])
+        if self.agent is None:
+            return
+        answered = await self.agent
+        times = [self.heard, answered.time, *self.speech_times]
+        # In a thread: sending waits for Langfuse for some seconds at worst.
+        await asyncio.to_thread(
+            tracing.send_trace,
+            self.question,
+            answered.turn,
+            self.parts.settings,
+            stages=[time for time in times if time is not None],
+        )
+
+    # ------------------------------------------------------ what stages call
+
+    @property
+    def answer_closed(self) -> bool:
+        return self.over or self._answer_closed
+
+    def recording_ended(self, trailing_silence: float | None) -> None:
+        """Tell the device to stop listening and, for a question, start the deadline."""
+        self._end_listening()
+        if trailing_silence is None or self._deadline is None or self._deadline.expired():
+            return
+        left = self.parts.answer_seconds - trailing_silence
+        self._deadline.reschedule(asyncio.get_running_loop().time() + left)
+
+    async def play(self, audio: bytes) -> None:
+        """Send a piece of the answer, at the pace the device plays it."""
+        if self.answer_closed or (self._deadline is not None and self._deadline.expired()):
+            return
+        # Answer audio is on its way: the deadline is met.
+        if self._deadline is not None:
+            self._deadline.reschedule(None)
+        self._open_stream()
+        await self.pacer.send(audio, allowed=lambda: not self.answer_closed)
+
+    def fail(self, stage: str, cause: str) -> None:
+        """Give up on the answer: the apology follows."""
+        if self.over or self._failed.is_set():
+            return
+        self._answer_closed = True
+        logger.warning("The turn failed at %s: %s", stage, cause)
+        self._failed.set()
+
+    # ---------------------------------------------------------------- inside
+
+    async def _run(self) -> None:
+        try:
+            # The library first tells the device that the turn is accepted.
+            await asyncio.sleep(0)
+            self._event(VoiceAssistantEventType.VOICE_ASSISTANT_RUN_START)
+            await self._run_stages()
+            if self._failed.is_set():
+                await self._apologise()
+            if not self.over:
+                self._close()
+        finally:
+            self.over = True
+            self._on_finished(self)
+
+    async def _run_stages(self) -> None:
+        """Run the pipeline until it is done, a stage fails or the answer is too late."""
+        pipeline = self._pipeline = asyncio.create_task(self._run_pipeline())
+        done = asyncio.create_task(self.stages_done.wait())
+        failed = asyncio.create_task(self._failed.wait())
+        try:
+            # No limit yet: it is set when the recording has ended.
+            async with asyncio.timeout(None) as self._deadline:
+                await asyncio.wait([pipeline, done, failed], return_when=asyncio.FIRST_COMPLETED)
+            # A pipeline ends only when it is cancelled, so this one broke down.
+            if pipeline.done():
+                error = pipeline.exception()
+                self.fail("the pipeline", type(error).__name__ if error else "it stopped")
+        except TimeoutError:
+            self.fail("the deadline", "no answer audio in time")
+        finally:
+            done.cancel()
+            failed.cancel()
+            # Not waited for: the apology need not wait for the stages to stop.
+            self._answer_closed = True
+            pipeline.cancel()
+
+    async def _run_pipeline(self) -> None:
+        pipeline = Pipeline(
+            [
+                _RecorderStage(self),
+                _SpeechToTextStage(self),
+                _AgentStage(self),
+                _TextToSpeechStage(self),
+                _DeviceStage(self),
+            ]
+        )
+        worker = PipelineWorker(
+            pipeline,
+            # A turn has its own limits, and no client that speaks Pipecat's protocol.
+            idle_timeout_secs=None,
+            enable_rtvi=False,
+            enable_turn_tracking=False,
+            check_dangling_tasks=False,
+        )
+        # No `EndFrame`: Pipecat would hold a later cancel back until it had passed.
+        await worker.queue_frames([_ListenFrame(), _DoneFrame()])
+        runner = WorkerRunner(handle_sigint=False, check_dangling_tasks=False)
+        await runner.add_workers(worker)
+        await runner.run()
+
+    async def _apologise(self) -> None:
+        self._end_listening()
+        self._open_stream()
+        await self.pacer.send(self.parts.apology, allowed=lambda: not self.over)
+
+    def _close(self) -> None:
+        self._end_listening()
+        if self._stream_open:
+            self._stream_open = False
+            self._event(VoiceAssistantEventType.VOICE_ASSISTANT_TTS_STREAM_END)
+        self._event(VoiceAssistantEventType.VOICE_ASSISTANT_RUN_END)
+
+    def _end_listening(self) -> None:
+        if self._listening:
+            self._listening = False
+            self._event(VoiceAssistantEventType.VOICE_ASSISTANT_STT_VAD_END)
+
+    def _open_stream(self) -> None:
+        if self._stream_open:
+            return
+        self._stream_open = True
+        self._event(VoiceAssistantEventType.VOICE_ASSISTANT_TTS_START, {"text": _TTS_TEXT})
+        self._event(VoiceAssistantEventType.VOICE_ASSISTANT_TTS_STREAM_START)
+        self._event(VoiceAssistantEventType.VOICE_ASSISTANT_TTS_END, {"url": _TTS_URL})
+
+    def _event(self, event: VoiceAssistantEventType, data: dict[str, str] | None = None) -> None:
+        try:
+            self.parts.device.send_voice_assistant_event(event, data)
+        except APIConnectionError:  # the connection logs its own loss
+            logger.debug("Not connected: %s was not sent", event.name)
+
+    def _send_audio(self, chunk: bytes) -> None:
+        try:
+            self.parts.device.send_voice_assistant_audio(chunk)
+        except APIConnectionError:
+            logger.debug("Not connected: audio was not sent")
+
+
+class _Stage(FrameProcessor):
+    """A step of the pipeline: it takes one kind of frame and passes the others on.
+
+    It catches its own errors, so that Pipecat never logs one, with its message.
+    """
+
+    stage: ClassVar[str]
+    takes: ClassVar[type[Frame]]
+
+    def __init__(self, turn: Turn) -> None:
+        super().__init__()
+        self._turn = turn
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
+        await super().process_frame(frame, direction)
+        if not isinstance(frame, self.takes):
+            await self.push_frame(frame, direction)
+            return
+        try:
+            await self.handle(frame)
+        except Exception as error:
+            self._turn.fail(self.stage, type(error).__name__)
+
+    async def handle(self, frame: Frame) -> None:
+        raise NotImplementedError
+
+
+class _RecorderStage(_Stage):
+    stage = "recording"
+    takes = _ListenFrame
+
+    async def handle(self, frame: Frame) -> None:
+        recording = await self._turn.recorder.record(self._turn.chunks)
+        self._turn.recording_ended(recording.trailing_silence if recording.audio else None)
+        if recording.audio:
+            await self.push_frame(_RecordingFrame(audio=recording.audio))
+
+
+class _SpeechToTextStage(_Stage):
+    stage = stages.SPEECH_TO_TEXT
+    takes = _RecordingFrame
+
+    async def handle(self, frame: Frame) -> None:
+        assert isinstance(frame, _RecordingFrame)  # noqa: S101 (see `takes`)
+        transcriber = self._turn.parts.transcriber
+        transcript, self._turn.heard = await stages.transcribe(transcriber, frame.audio)
+        if transcript:
+            logger.debug("Transcript: %s", transcript)
+            await self.push_frame(TranscriptionFrame(text=transcript, user_id="", timestamp=""))
+
+
+class _AgentStage(_Stage):
+    stage = stages.AGENT
+    takes = TranscriptionFrame
+
+    async def handle(self, frame: Frame) -> None:
+        assert isinstance(frame, TranscriptionFrame)  # noqa: S101 (see `takes`)
+        turn = self._turn
+        if turn.over:
+            return
+        turn.question = frame.text
+        turn.agent = stages.answer(
+            frame.text, settings=turn.parts.settings, client=turn.parts.client
+        )
+        # Shielded: the agent goes on when the turn ends, and is traced.
+        answered = await asyncio.shield(turn.agent)
+        if turn.answer_closed:  # too late: nothing of it is spoken (TURN-B15)
+            return
+        if isinstance(answered.turn, FailedTurn):
+            # Only what comes before the colon: after it may be a provider's message.
+            turn.fail(self.stage, answered.turn.failed_call.cause.split(":", 1)[0])
+            return
+        logger.debug("Answer: %s", answered.turn.answer)
+        await self.push_frame(TextFrame(text=answered.turn.answer))
+
+
+class _TextToSpeechStage(_Stage):
+    stage = stages.TEXT_TO_SPEECH
+    takes = TextFrame
+
+    async def handle(self, frame: Frame) -> None:
+        assert isinstance(frame, TextFrame)  # noqa: S101 (see `takes`)
+        speaking = cast(
+            "AsyncGenerator[bytes]",  # what `speak` is, though it promises only an iterator
+            stages.speak(self._turn.parts.synthesizer, frame.text, times=self._turn.speech_times),
+        )
+        # `aclosing`: the stage's time is noted also when the turn is cancelled.
+        async with aclosing(speaking) as pieces:
+            async for audio in pieces:
+                await self.push_frame(
+                    OutputAudioRawFrame(audio=audio, sample_rate=RATE, num_channels=1)
+                )
+
+
+class _DeviceStage(_Stage):
+    stage = "sending the answer"
+    takes = OutputAudioRawFrame
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
+        await super().process_frame(frame, direction)
+        # The last stage: what follows the work of all the others has arrived.
+        if isinstance(frame, _DoneFrame):
+            self._turn.stages_done.set()
+
+    async def handle(self, frame: Frame) -> None:
+        assert isinstance(frame, OutputAudioRawFrame)  # noqa: S101 (see `takes`)
+        await self._turn.play(frame.audio)

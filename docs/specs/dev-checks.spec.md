@@ -60,7 +60,20 @@ WHEN the tests run THE checks SHALL fail any test that opens a network connectio
 
 - GIVEN a test that opens a socket to a remote host WHEN the tests run THEN that test fails
 
-### DEV-B8 The firmware check validates the speaker's configuration
+### DEV-B8 The checks need no sound device and no speech model
+
+WHEN `make check` runs on a computer with no sound device and no downloaded speech model THE checks SHALL exit 0 for a clean tree.
+
+- GIVEN a computer with no sound device and no model file WHEN `make check` runs on a clean tree THEN it exits 0
+
+### DEV-B9 Tests with real speech models are left out unless asked for
+
+WHEN the tests run without being asked for the tests marked as using real speech models THE checks SHALL leave those tests out.
+
+- GIVEN a test marked as using real speech models WHEN `make check` runs THEN that test does not run
+- GIVEN the same test WHEN a developer asks for the marked tests THEN it runs
+
+### DEV-B10 The firmware check validates the speaker's configuration
 
 WHEN a developer runs `make firmware-check` THE checks SHALL validate the speaker's firmware configuration with the pinned ESPHome (SPS-B1) and the example secrets (SPS-B5), compiling nothing, and exit with a non-zero code when it is rejected.
 
@@ -77,4 +90,6 @@ WHEN a developer runs `make firmware-check` THE checks SHALL validate the speake
 - DEV-AC5 (DEV-B5): The CI workflow runs on pull requests and on pushes to `main`, and runs `make check` and `make firmware-check`
 - DEV-AC6 (DEV-B6): The CI workflow checks out the full history and runs gitleaks over it
 - DEV-AC7 (DEV-B7): A test that opens a socket fails with a blocked-network error
-- DEV-AC8 (DEV-B8): `make firmware-check` exits 0 in a clone without a secrets file of its own, compiles nothing, and exits non-zero after an unknown option is added to the configuration
+- DEV-AC8 (DEV-B8): The tests of `make check` pass with no sound device and no speech model file
+- DEV-AC9 (DEV-B9): A test marked as using real speech models does not run with `make check` and runs when the marked tests are asked for
+- DEV-AC10 (DEV-B10): `make firmware-check` exits 0 in a clone without a secrets file of its own, compiles nothing, and exits non-zero after an unknown option is added to the configuration

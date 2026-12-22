@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from homespeaker.logs import configure_logging
 from homespeaker.records import FailedTurn, TurnResult
 from homespeaker.redaction import redacted_logs
 from homespeaker.settings import Settings, describe
@@ -18,6 +19,7 @@ EXIT_OK = 0
 EXIT_MODEL_FAILED = 1
 EXIT_EVALUATION_FAILED = 1
 EXIT_NO_TIMETABLE = 1
+EXIT_SAY_FAILED = 1
 EXIT_BAD_SETTINGS = 2  # also wrong arguments, as argparse uses 2 for those
 EXIT_UNKNOWN_STOP = 2
 
@@ -25,7 +27,7 @@ EXIT_UNKNOWN_STOP = 2
 def _load_settings() -> Settings | None:
     """Read the settings, or name the variables that are not valid and return `None`."""
     try:
-        return Settings()
+        settings = Settings()
     except ValidationError as error:
         # CFG-B4 and CFG-B5: name each bad variable, never echo its value.
         # `error.errors()` holds the input value, so only `loc` and `msg` are used.
@@ -34,6 +36,8 @@ def _load_settings() -> Settings | None:
             variable = ".".join(str(part) for part in problem["loc"])
             print(f"  {variable}: {problem['msg']}", file=sys.stderr)
         return None
+    configure_logging(settings.log_level)
+    return settings
 
 
 def _config(_: argparse.Namespace) -> int:
@@ -154,6 +158,91 @@ def _eval(args: argparse.Namespace) -> int:
     return EXIT_OK if passed else EXIT_EVALUATION_FAILED
 
 
+def _voice_check(args: argparse.Namespace) -> int:
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    if settings.anthropic_api_key is None:
+        print("Missing setting: ANTHROPIC_API_KEY", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31). Pipecat logs with
+    # loguru as soon as it is imported, so loguru is redirected first.
+    from homespeaker.logs import forward_loguru
+
+    forward_loguru()
+    from homespeaker.voice.audio import AudioFileError
+    from homespeaker.voice.check import Outcome, check_recording
+
+    with redacted_logs(settings):
+        try:
+            outcome = check_recording(args.file, settings)
+        except AudioFileError as error:
+            print(f"{error}", file=sys.stderr)
+            return EXIT_BAD_SETTINGS
+    return EXIT_OK if outcome is Outcome.ANSWERED else EXIT_MODEL_FAILED
+
+
+def _missing(**settings: object) -> bool:
+    """Name each of these settings that is not set, and say whether any is."""
+    names = [name for name, value in settings.items() if value is None]
+    for name in names:
+        print(f"Missing setting: {name}", file=sys.stderr)
+    return bool(names)
+
+
+def _gateway(_: argparse.Namespace) -> int:
+    settings = _load_settings()
+    if settings is None or _missing(
+        SPEAKER_HOST=settings.speaker_host,
+        SPEAKER_API_KEY=settings.speaker_api_key,
+        ANTHROPIC_API_KEY=settings.anthropic_api_key,
+    ):
+        return EXIT_BAD_SETTINGS
+    # As in `_voice_check`: loguru is redirected before Pipecat is imported.
+    import asyncio
+
+    from homespeaker.logs import forward_loguru
+
+    forward_loguru()
+    from homespeaker.gateway.service import run
+
+    with redacted_logs(settings):
+        return asyncio.run(run(settings))
+
+
+def _say(args: argparse.Namespace) -> int:
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    text: str = args.text
+    if not text.strip():
+        print("The text is empty.", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    import asyncio
+
+    from homespeaker.logs import forward_loguru
+
+    forward_loguru()
+    from homespeaker.gateway.control import NoGatewayError
+    from homespeaker.gateway.say import ask_gateway, say_directly
+
+    with redacted_logs(settings):
+        try:
+            failure = asyncio.run(ask_gateway(text))
+        except NoGatewayError:
+            # Only now are the device's settings needed.
+            if _missing(
+                SPEAKER_HOST=settings.speaker_host, SPEAKER_API_KEY=settings.speaker_api_key
+            ):
+                return EXIT_BAD_SETTINGS
+            failure = asyncio.run(say_directly(settings, text))
+    if failure is None:
+        return EXIT_OK
+    print(failure, file=sys.stderr)
+    return EXIT_SAY_FAILED
+
+
 def _trams_next(args: argparse.Namespace) -> int:
     # Report a bad setting here, before the function reads the settings itself.
     if _load_settings() is None:
@@ -199,6 +288,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )
     evaluate.set_defaults(handler=_eval)
+    voice_check = commands.add_parser(
+        "voice-check", help="run a recording through speech-to-text, the agent and speech"
+    )
+    voice_check.add_argument("file", type=Path, help="a 16-bit PCM WAV file of a question")
+    voice_check.set_defaults(handler=_voice_check)
+
+    gateway = commands.add_parser("gateway", help="serve the home speaker until stopped")
+    gateway.set_defaults(handler=_gateway)
+    say = commands.add_parser("say", help="speak a text on the home speaker")
+    say.add_argument("text", help="the text, in quotes")
+    say.set_defaults(handler=_say)
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)

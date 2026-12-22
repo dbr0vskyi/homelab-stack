@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import urllib.request
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NoReturn
 
@@ -28,6 +30,22 @@ def no_web(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
     monkeypatch.setattr("homespeaker.trams.web.look_up", refuse)
+
+
+@pytest.fixture(autouse=True)
+def restore_logging() -> Iterator[None]:
+    """Put logging back after each test.
+
+    A command configures logging for the whole process: the root logger's level
+    and handlers and the log record factory. Without this, one test's log level
+    would still be in force in the next.
+    """
+    root = logging.getLogger()
+    level, handlers, factory = root.level, list(root.handlers), logging.getLogRecordFactory()
+    yield
+    root.setLevel(level)
+    root.handlers[:] = handlers
+    logging.setLogRecordFactory(factory)
 
 
 @pytest.fixture

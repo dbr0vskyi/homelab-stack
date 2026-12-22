@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `homespeaker gateway`: hears questions from the speaker, asks the agent and speaks the answer, with Whisper `base.en`, Silero VAD and Piper on the machine itself
+- `homespeaker say` speaks a text on the speaker, and `homespeaker voice-check` runs a WAV recording through the gateway's stages without a speaker
+- Compose service `gateway` in a profile of its own; `ENABLE_GATEWAY=true` makes the scripts start it. Its keys reach it as Compose secrets
+- Settings `SPEAKER_HOST`, `SPEAKER_API_KEY` and `SPEAKER_LANGUAGE`, and keys read from files in `/run/secrets`
 - `homespeaker` Python project: uv, Python 3.14, ruff, mypy strict, pytest with network blocked
 - `homespeaker config` command and settings with masked secrets
 - `make check`, pre-commit hooks with gitleaks, and CI with a full-history secret scan

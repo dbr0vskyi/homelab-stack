@@ -29,7 +29,7 @@ jobs:
       - run: uv sync --locked
       - run: make check
 
-  # DEV-B8: `uv run --locked` in the script installs ESPHome from firmware/uv.lock.
+  # DEV-B10: `uv run --locked` in the script installs ESPHome from firmware/uv.lock.
   firmware:
     name: make firmware-check
     runs-on: ubuntu-latest

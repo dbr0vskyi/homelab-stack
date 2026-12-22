@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Validate the speaker's firmware configuration with the example secrets
-# (DEV-B8). It compiles nothing. Run it with: make firmware-check
+# (DEV-B10). It compiles nothing. Run it with: make firmware-check
 set -euo pipefail
 
 firmware="$(cd "$(dirname "${BASH_SOURCE[0]}")/../firmware" && pwd)"

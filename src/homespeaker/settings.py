@@ -1,4 +1,4 @@
-"""Settings read from the environment and the `.env` file (settings.spec.md).
+"""Settings read from the environment, `.env` and secret files (settings.spec.md).
 
 pydantic-settings does the work: each field below is one setting, its type
 is checked when the settings are read, and `SecretStr` fields never show
@@ -9,11 +9,19 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SecretsSettingsSource,
+    SettingsConfigDict,
+)
+
+# Where Docker Compose puts a container's secrets, one file per secret.
+SECRETS_DIR = Path("/run/secrets")
 
 
 class LogLevel(StrEnum):
@@ -24,6 +32,12 @@ class LogLevel(StrEnum):
     WARNING = "WARNING"
     ERROR = "ERROR"
     CRITICAL = "CRITICAL"
+
+
+class Language(StrEnum):
+    """The languages the assistant hears and speaks (CFG-B7)."""
+
+    EN = "en"
 
 
 def _known_time_zone(name: str) -> str:
@@ -62,11 +76,23 @@ def _expand_user(path: Path) -> Path:
 UserPath = Annotated[Path, AfterValidator(_expand_user)]
 
 
+class _SecretFiles(SecretsSettingsSource):
+    """Secret files, of which an empty one counts as not set.
+
+    `env_ignore_empty` does not cover files, and Compose makes an empty file
+    for an empty variable.
+    """
+
+    def __call__(self) -> dict[str, Any]:
+        return {name: value for name, value in super().__call__().items() if value != ""}
+
+
 class Settings(BaseSettings):
     """Every setting of homespeaker, with its environment variable and default (CFG-B2)."""
 
     model_config = SettingsConfigDict(
-        # CFG-B1: environment first, then .env in the working directory, then defaults.
+        # CFG-B1: environment first, then .env in the working directory,
+        # then the secret files, then defaults.
         env_file=".env",
         env_file_encoding="utf-8",
         # CFG-B3: the shared .env also holds the Compose stack's variables.
@@ -76,6 +102,21 @@ class Settings(BaseSettings):
         # Settings do not change while the program runs.
         frozen=True,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Read the secret files too, where there are any: only in a container."""
+        sources = (init_settings, env_settings, dotenv_settings)
+        if not SECRETS_DIR.is_dir():  # pydantic-settings would warn about it
+            return sources
+        return (*sources, _SecretFiles(settings_cls, secrets_dir=SECRETS_DIR))
 
     anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
     langfuse_public_key: SecretStr | None = Field(default=None, alias="LANGFUSE_PUBLIC_KEY")
@@ -93,6 +134,10 @@ class Settings(BaseSettings):
         alias="SPEAKER_DATA_DIR",
         validate_default=True,
     )
+    # The home speaker: its address, and the firmware's `api_encryption_key`.
+    speaker_host: str | None = Field(default=None, alias="SPEAKER_HOST")
+    speaker_api_key: SecretStr | None = Field(default=None, alias="SPEAKER_API_KEY")
+    language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
 
 
 MASK = "**********"

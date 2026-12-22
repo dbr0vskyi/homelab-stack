@@ -1,0 +1,15 @@
+# The images are built from the repository root: send only what they copy, so
+# that `.env` and everything else stays out.
+*
+
+# The voice gateway (config/gateway/Dockerfile)
+!pyproject.toml
+!uv.lock
+!src/
+
+# The thermal exporter (config/thermal-exporter/Dockerfile)
+!config/thermal-exporter/requirements.txt
+!config/thermal-exporter/thermal_exporter.py
+!config/thermal-exporter/entrypoint.sh
+
+**/__pycache__
