@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import sys
 import types
+import wave
 from collections.abc import Iterator, Sized
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,7 +13,9 @@ from typing import Any
 
 import pytest
 
+from homespeaker import cli
 from homespeaker.settings import Language
+from homespeaker.voice.models import WHISPER, voice_for
 from homespeaker.voice.speech_to_text import PLACE_NAMES, load_transcriber
 from tests.fake_speech import speech
 
@@ -77,6 +80,31 @@ def test_every_listed_name_is_a_hint_and_the_language_is_english(
     assert engine.built["num_workers"] == 1
     assert engine.asked["condition_on_previous_text"] is False
     assert engine.asked["without_timestamps"] is True
+
+
+# TURN-AC16, AC 13
+def test_voice_check_gives_speech_to_text_the_listed_names(
+    engine: Engine, clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = clean_env / "data"
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(data))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
+    # A model folder that is there counts as fetched, so nothing is downloaded.
+    for model in (WHISPER, voice_for(Language.EN)):
+        (data / "models" / f"{model.name}-{model.version}").mkdir(parents=True)
+    with wave.open(str(clean_env / "question.wav"), "wb") as recording:
+        recording.setnchannels(1)
+        recording.setsampwidth(2)
+        recording.setframerate(16_000)
+        recording.writeframes(speech(1))
+    # No words, so the run ends before the agent and the voice.
+    engine.text = ""
+
+    assert cli.main(["voice-check", "question.wav"]) == cli.EXIT_MODEL_FAILED
+
+    assert engine.samples == 16_000
+    for name in ("Salwator", "Rondo Mogilskie", "Bronowice"):
+        assert name in engine.asked["hotwords"]
 
 
 # TURN-AC16
