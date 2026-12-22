@@ -80,7 +80,7 @@ WHEN the agent makes a model call THE agent SHALL instruct the model to use earl
 
 ### AGT-B42 The model is told to call the tram tool for every tram question
 
-WHEN the agent makes a model call THE agent SHALL instruct the model to call the tram departures tool for every question about trams, whatever an earlier answer said.
+WHEN the agent makes a model call THE agent SHALL instruct the model to call the tram departures tool for every question about trams, without repeating a time from an earlier answer.
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to call the tram departures tool for every question about trams, also when an earlier answer named the times asked for
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say never to repeat a time from an earlier answer

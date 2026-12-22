@@ -21,13 +21,15 @@ The model apologised for earlier answers that it "did not check", also when it w
 
 ### F2 With two sentences about earlier answers, 80 of 80 answers were right `supported`
 
-The sentences: "Use the earlier questions and answers only to understand a question that refers to them, such as "and the one after that?" or "what about line 4?". A question that names its own stop or line, or is about something else, stands on its own." and "Trams have left since an earlier answer, so call the tool again for every question about trams, and never repeat a time from an earlier answer." `src/homespeaker/instructions.md` holds neither.
+The sentences: "Use the earlier questions and answers only to understand a question that refers to them, such as "and the one after that?" or "what about line 4?". A question that names its own stop or line, or is about something else, stands on its own." and "Trams have left since an earlier answer, so call the tool again for every question about trams, and never repeat a time from an earlier answer." `src/homespeaker/instructions.md` held neither when this note was written.
 
 ### F3 Unrelated exchanges before the one referred to cost no right answer with 1 or 3, and some with 5 or 9 `supported`
 
 With 1 or 3 unrelated exchanges before the one that the question refers to, 80 of 80 answers were right; with 5 it was 77, and with 9 it was 78.
 
 ### F4 The answers took no longer, and an exchange costs about 50 input tokens `supported`
+
+The report of the try says: "The time did not change, and an exchange costs about 50 input tokens." (`docs/tasks/short-term-memory.task.md`, line 13).
 
 ## Conclusions
 

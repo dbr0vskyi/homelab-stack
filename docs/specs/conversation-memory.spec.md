@@ -26,8 +26,8 @@ WHEN a program makes an exchange from a question and an answer THE conversation 
 WHEN a program reads a conversation THE conversation memory SHALL give the 4 latest exchanges that it holds, or every one when it holds 4 or fewer, the oldest of them first.
 
 - GIVEN a new conversation WHEN it is read THEN it gives no exchange
-- GIVEN 4 exchanges added WHEN the conversation is read THEN it gives all four in the order they were added
-- GIVEN 5 exchanges added WHEN the conversation is read THEN it gives the second to the fifth, the oldest first
+- GIVEN 4 exchanges added just now WHEN the conversation is read THEN it gives all four in the order they were added
+- GIVEN 5 exchanges added just now WHEN the conversation is read THEN it gives the second to the fifth, the oldest first
 
 ### CONV-B3 A quiet time empties a conversation
 

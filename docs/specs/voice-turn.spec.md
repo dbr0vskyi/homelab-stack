@@ -221,22 +221,22 @@ WHEN speech-to-text itself estimates that a stretch of a recording holds no spee
 
 ### TURN-B30 A question comes with the device's conversation
 
-WHEN a question is asked on the device THE gateway SHALL give the text agent, as earlier exchanges (AGT-B40), what the one conversation that it keeps for the device holds, that conversation having a quiet time of 5 minutes (CONV-B2, CONV-B3).
+WHEN a question is asked on the device THE gateway SHALL give the text agent, as earlier exchanges (AGT-B40), the exchanges that the one conversation it keeps for the device gives (CONV-B2), that conversation having a quiet time of 5 minutes (CONV-B3).
 
 - GIVEN a remembered turn that ended 4 minutes ago, and a lost and remade connection since, WHEN a question is asked THEN the agent is given that turn's transcript and answer
 - GIVEN a remembered turn that ended 6 minutes ago and none since WHEN a question is asked THEN the agent is given no earlier exchange
-- GIVEN five remembered turns a minute apart WHEN another question is asked THEN the agent is given the second to the fifth, the oldest first
+- GIVEN a remembered turn that ended a minute ago WHEN a question is asked in a turn that the device starts with another conversation id THEN the agent is given the remembered transcript and answer
 
 ### TURN-B31 A finished answer sent to its end is remembered
 
 WHEN a turn that has not failed sends the device the whole of a finished answer, one that does not say the agent could not finish (AGT-B13, AGT-B35), THE gateway SHALL add the turn's transcript and that answer to the device's conversation.
 
-- GIVEN a turn whose answer was spoken to its end WHEN the next question is asked THEN the agent is given that transcript and that answer
+- GIVEN a turn whose answer was spoken to its end WHEN the next question is asked a minute later THEN the agent is given that transcript and that answer
 - GIVEN a turn whose spoken answer says the agent could not finish WHEN the next question is asked THEN the agent is given nothing of that turn
 
 ### TURN-B32 A finished answer that a wake word cuts short is remembered whole
 
-WHEN a wake word ends a turn that has not failed after part of its finished answer has been sent to the device THE gateway SHALL add the turn's transcript and the whole answer to the device's conversation.
+WHEN a wake word, whether the device reports it or starts a turn on it, ends a turn that has not failed, after part of its finished answer has been sent to the device, THE gateway SHALL add the turn's transcript and the whole answer to the device's conversation.
 
 - GIVEN an answer of two sentences of which the first is playing WHEN the wake word is reported THEN the next question is given that turn's transcript and both sentences
 - GIVEN a turn remembered 8 minutes ago and one cut short in this way 4 minutes ago WHEN a question is asked THEN the agent is given both
@@ -246,9 +246,9 @@ WHEN a wake word ends a turn that has not failed after part of its finished answ
 
 WHEN a turn fails, ends with no part of a finished answer sent to the device, or has the sending of its answer cut short by anything but a wake word THE gateway SHALL add nothing of it to the device's conversation.
 
-- GIVEN a remembered turn and then a turn whose model call fails WHEN the next question is asked THEN the agent is given the remembered turn only
+- GIVEN a turn remembered a minute ago and since then a turn whose model call failed WHEN a question is asked THEN the agent is given the remembered turn only
 - GIVEN an answer that is playing WHEN the connection drops, comes back and a question is asked THEN the agent is given nothing of that turn
-- GIVEN a turn remembered 4 minutes ago and a `say` turn since WHEN a question is asked 2 minutes after the `say` THEN the agent is given no earlier exchange
+- GIVEN a turn remembered at minute 0 and a `say` turn at minute 4 WHEN a question is asked at minute 6 THEN the agent is given no earlier exchange
 
 ## Acceptance criteria
 
@@ -282,7 +282,7 @@ WHEN a turn fails, ends with no part of a finished answer sent to the device, or
 - TURN-AC28 (TURN-B28): After a recording on which speech-to-text hangs, and after one on which its process ends, the attempt fails within the time limit and the next recording is transcribed by a new process
 - TURN-AC29 (TURN-B29): Words for a stretch that speech-to-text estimates to hold no speech are not in the transcript
 - TURN-AC30 (TURN-B30): A question asked within 5 minutes of the end of a remembered turn reaches the agent with that turn's transcript and answer, whatever conversation id the device sends and also after a lost connection, and one asked after more than 5 minutes without a remembered turn reaches it with none
-- TURN-AC31 (TURN-B30): With more than 4 remembered turns, the agent is given the 4 latest, the oldest first
+- TURN-AC31 (TURN-B30): With more remembered turns than the device's conversation gives (CONV-B2), the agent is given exactly the exchanges that the conversation gives, in its order
 - TURN-AC32 (TURN-B31): A turn whose answer was spoken to its end is given with the next question, and one whose answer says the agent could not finish is not
-- TURN-AC33 (TURN-B32): A turn that a wake word cuts short after part of its answer was sent is given with the next question, with the whole answer, and restarts the 5 minutes, and one cut short before any of its answer was sent is not given
+- TURN-AC33 (TURN-B32): A turn that a wake word cuts short after part of its answer was sent, whether the device reports the wake word or starts a turn on it, is given with the next question, with the whole answer, and restarts the 5 minutes, and one cut short before any of its answer was sent is not given
 - TURN-AC34 (TURN-B33): A failed turn, a turn with no speech or no words, a turn whose answer a lost connection or a stop request cut short and a `say` turn are not given with a later question and do not restart the 5 minutes
