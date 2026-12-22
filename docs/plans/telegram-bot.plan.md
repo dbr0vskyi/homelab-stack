@@ -192,25 +192,34 @@ Weight: light
 
 ## 3. Verification
 
+- `uv run pytest tests/test_telegram_bot.py`
+- `uv run pytest tests/test_telegram_watch.py`
+- `uv run pytest tests/test_journal.py`
+- `uv run pytest tests/test_gateway_compose.py`
+- `uv run pytest tests/test_trams_timetable.py`
+- `uv run pytest tests/test_outbox.py tests/test_settings.py tests/test_cli.py`
+- `uv run pytest tests/test_agent.py tests/test_agent_evaluation.py tests/test_audio.py tests/test_detector.py tests/test_logs.py tests/test_piper.py tests/test_readme.py tests/test_speech_to_text.py tests/test_stack.py tests/test_stages.py tests/test_text_to_speech.py tests/test_thermal_exporter.py tests/test_tracing.py tests/test_voice_check.py`
+- `uv run pytest tests/test_gateway_ending.py tests/test_gateway_failures.py tests/test_gateway_pacing.py tests/test_gateway_privacy.py tests/test_gateway_tracing.py tests/test_gateway_turn.py`
+- `uv run pytest tests/test_trams_board.py tests/test_trams_cli.py tests/test_trams_live.py tests/test_trams_speed.py tests/test_trams_stops.py tests/test_trams_web.py`
 - `make check`
 
-It runs lint, format, types, shell syntax and every test file. It leaves out only the tests marked `real_models` (`tests/test_real_models.py`), which carry no id of a spec of this run and name no file the plan changes.
+The `uv run pytest` commands run the test files that pin the specs of this run or name a file the plan changes. `make check` adds lint, format, types, shell syntax and the rest of the tests. The tests marked `real_models` (`tests/test_real_models.py`) are not run: they need fetched speech models, carry no id of a spec of this run and name no file the plan changes.
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_telegram_bot.py` | `make check` |
-| AC 2 | `tests/test_telegram_bot.py` | `make check` |
-| AC 3 | `tests/test_telegram_bot.py` | `make check` |
-| AC 4 | `tests/test_telegram_bot.py` | `make check` |
-| AC 5 | `tests/test_telegram_bot.py` | `make check` |
-| AC 6 | `tests/test_telegram_watch.py` | `make check` |
-| AC 7 | `tests/test_telegram_watch.py` | `make check` |
-| AC 8 | `tests/test_telegram_watch.py` | `make check` |
-| AC 9 | `tests/test_journal.py` | `make check` |
-| AC 10 | `tests/test_telegram_bot.py` | `make check` |
-| AC 11 | `tests/test_gateway_compose.py` | `make check` |
-| AC 12 | `tests/test_telegram_bot.py` | `make check` |
-| AC 13 | `tests/test_trams_timetable.py` | `make check` |
+| AC 1 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py` |
+| AC 2 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py` |
+| AC 3 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py` |
+| AC 4 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py` |
+| AC 5 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py` |
+| AC 6 | `tests/test_telegram_watch.py` | `uv run pytest tests/test_telegram_watch.py` |
+| AC 7 | `tests/test_telegram_watch.py` | `uv run pytest tests/test_telegram_watch.py` |
+| AC 8 | `tests/test_telegram_watch.py` | `uv run pytest tests/test_telegram_watch.py` |
+| AC 9 | `tests/test_journal.py` | `uv run pytest tests/test_journal.py` |
+| AC 10 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py` |
+| AC 11 | `tests/test_gateway_compose.py` | `uv run pytest tests/test_gateway_compose.py` |
+| AC 12 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py` |
+| AC 13 | `tests/test_trams_timetable.py` | `uv run pytest tests/test_trams_timetable.py` |
 
 ## 4. Docs to update
 
