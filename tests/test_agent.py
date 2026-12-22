@@ -199,7 +199,8 @@ def test_instructions_say_what_earlier_exchanges_are_for(clean_env: Path) -> Non
     system = claude.requests[0]["system"]
     for wanted in (
         "Use the earlier questions and answers only to understand a question that refers to them",
-        "A question that names its own stop or line, or is about something else, stands on its own.",
+        "A question that names its own stop or line, or is about something else,"
+        " stands on its own.",
         "Trams have left since an earlier answer, so call the tool again for every question"
         " about trams, and never repeat a time from an earlier answer.",
     ):

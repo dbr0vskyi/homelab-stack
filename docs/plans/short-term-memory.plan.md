@@ -1,7 +1,7 @@
 ---
 task: short-term-memory
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/conversation-memory.spec.md, docs/specs/text-agent.spec.md, docs/specs/voice-turn.spec.md, docs/specs/evaluation.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 
