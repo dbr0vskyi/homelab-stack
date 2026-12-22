@@ -1,0 +1,511 @@
+"""What is recorded of a run of the brain (brain-records.spec.md)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import shutil
+import tempfile
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import httpx2
+import pytest
+import requests
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, LLMResult
+from langsmith import utils as langsmith_utils
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from homespeaker import tracing
+from homespeaker.brain.client import ask
+from homespeaker.brain.messages import Incoming, Reply, Request, Source
+from homespeaker.brain.recorder import RunRecorder
+from homespeaker.brain.service import BrainService, run
+from homespeaker.journal import Entry, Journal
+from homespeaker.settings import Settings
+from tests.fake_claude_brain import (
+    Block,
+    Body,
+    FakeClaude,
+    brain,
+    closing,
+    found,
+    reply,
+    role,
+    search,
+    service_on_socket,
+    serving,
+    task,
+    tool_results,
+    use,
+)
+
+
+@pytest.mark.parametrize(
+    ("details", "writes_5m", "writes_1h"),
+    [
+        # With the lifetimes named, and with the one number for all writes.
+        (
+            {
+                "cache_creation": 0,
+                "ephemeral_5m_input_tokens": 200,
+                "ephemeral_1h_input_tokens": 300,
+            },
+            200,
+            300,
+        ),
+        ({"cache_creation": 500}, 500, 0),
+    ],
+)
+# BREC-AC2
+def test_a_reply_is_recorded_with_every_billed_number(
+    clean_env: object, details: dict[str, Any], writes_5m: int, writes_1h: int
+) -> None:
+    recorder = RunRecorder(Settings())
+    run_id = uuid4()
+    message = AIMessage(
+        "An answer.",
+        usage_metadata={
+            "input_tokens": 1_500,
+            "output_tokens": 40,
+            "total_tokens": 1_540,
+            "input_token_details": {"cache_read": 900, **details},
+        },
+    )
+    recorder.on_chat_model_start({}, [[]], run_id=run_id)
+    recorder.on_llm_end(
+        LLMResult(
+            generations=[[ChatGeneration(message=message)]],
+            llm_output={"usage": {"server_tool_use": {"web_search_requests": 2}}},
+        ),
+        run_id=run_id,
+    )
+
+    (call,) = recorder.model_calls
+    assert call.input_tokens == 1_500
+    assert call.cache_read_tokens == 900
+    assert call.cache_write_5m_tokens == writes_5m
+    assert call.cache_write_1h_tokens == writes_1h
+    assert call.web_searches == 2
+
+
+CHAT = "zebra-conversation-4711"
+ACCOUNT = "987654321"
+KEYS = {"LANGFUSE_PUBLIC_KEY": "pk-lf-fake", "LANGFUSE_SECRET_KEY": "sk-lf-fake"}
+
+
+@pytest.fixture
+def home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """A home folder whose path is short enough for a Unix socket."""
+    folder = Path(tempfile.mkdtemp(prefix="hs-", dir="/tmp"))
+    monkeypatch.setenv("HOME", str(folder))
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", ACCOUNT)
+    yield folder
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.fixture
+def claude(monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
+    return FakeClaude(monkeypatch)
+
+
+@pytest.fixture
+def exported(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
+    exporter = InMemorySpanExporter()
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    return exporter
+
+
+def fetch(call: str = "2") -> list[Block]:
+    return [
+        {
+            "type": "server_tool_use",
+            "id": f"srvtoolu_{call}",
+            "name": "web_fetch",
+            "input": {"url": "https://example.org/fetched"},
+        },
+        {
+            "type": "web_fetch_tool_result",
+            "tool_use_id": f"srvtoolu_{call}",
+            "content": {
+                "type": "web_fetch_result",
+                "url": "https://example.org/fetched",
+                "content": {
+                    "type": "document",
+                    "source": {"type": "text", "media_type": "text/plain", "data": "a page"},
+                },
+                "retrieved_at": None,
+            },
+        },
+    ]
+
+
+def researched(body: Body) -> Body:
+    """One research task with a search and a page read, then an answer."""
+    if role(body) == "research":
+        return reply(search(), found(), *fetch(), "REPORTWORD", stop="end_turn")
+    return reply("ANSWERWORD") if tool_results(body) else reply(task())
+
+
+def asked(
+    text: str,
+    *,
+    wait: float | None = None,
+    voice: bool = False,
+    terminal: bool = False,
+) -> Request:
+    source = Source.VOICE if voice else Source.TELEGRAM
+    return Request(Incoming(text, CHAT, source), wait, terminal)
+
+
+@asynccontextmanager
+async def service(folder: Path) -> AsyncIterator[BrainService]:
+    async with brain(folder) as home_:
+        running = BrainService(home_.assistant)
+        try:
+            yield running
+        finally:
+            await running.close(grace=0.5)
+
+
+def journal() -> list[Entry]:
+    today = date.today()
+    return Journal(Settings()).read(today - timedelta(days=1), today + timedelta(days=1))
+
+
+class Slow:
+    """Holds the requests of the answering model until it is opened."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.hold = False
+        self.arrived = 0
+        self._open = asyncio.Event()
+        answer = httpx2.AsyncHTTPTransport.handle_async_request
+
+        async def held(transport: object, request: httpx2.Request) -> httpx2.Response:
+            self.arrived += 1
+            if self.hold:
+                await self._open.wait()
+            return await answer(transport, request)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", held)
+
+    def open(self) -> None:
+        self.hold = False
+        self._open.set()
+
+    def close(self) -> None:
+        self.hold = True
+        self.arrived = 0
+        self._open = asyncio.Event()
+
+
+async def until(condition: Any) -> None:  # noqa: ANN401
+    async with asyncio.timeout(10):
+        while not condition():
+            await asyncio.sleep(0.01)
+
+
+def billed(body: Body) -> Body:
+    """`researched`, with cache reads and writes on every request and the researcher's searches."""
+    usage: Body = {
+        "input_tokens": 10,
+        "output_tokens": 20,
+        "cache_read_input_tokens": 100,
+        "cache_creation_input_tokens": 200,
+        "cache_creation": {"ephemeral_5m_input_tokens": 200, "ephemeral_1h_input_tokens": 0},
+    }
+    if role(body) == "research":
+        usage["server_tool_use"] = {"web_search_requests": 2}
+    return {**researched(body), "usage": usage}
+
+
+# BREC-AC1, BREC-AC3, AC 15
+def test_a_waited_reply_holds_every_call_and_is_not_journalled(
+    home: Path, claude: FakeClaude
+) -> None:
+    claude.script = billed
+
+    async def scenario() -> Reply:
+        async with service_on_socket():
+            return await ask(Incoming("Research this.", CHAT, Source.TELEGRAM))
+
+    result = asyncio.run(scenario())
+
+    assert [role(body) for body in claude.bodies] == ["text", "research", "text"]
+    # Input tokens include the cached ones; the second request is the sub-agent's.
+    assert [
+        (
+            call.input_tokens,
+            call.output_tokens,
+            call.cache_read_tokens,
+            call.cache_write_5m_tokens,
+            call.web_searches,
+        )
+        for call in result.model_calls
+    ] == [(310, 20, 100, 200, 0), (310, 20, 100, 200, 2), (310, 20, 100, 200, 0)]
+    assert journal() == []
+
+
+# BREC-AC1, BREC-AC3
+def test_work_that_no_caller_records_is_journalled_once(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = lambda body: reply("Done.")
+    slow = Slow(monkeypatch)
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("terminal question", terminal=True))
+            slow.hold = True
+            pending = await running.handle(asked("spoken", voice=True, wait=0.05))
+            assert pending.pending
+            assert pending.model_calls == ()
+            slow.open()
+            await until(lambda: len(journal()) == 2)
+
+            slow.close()
+            cancelled = asyncio.create_task(running.handle(asked("cancelled")))
+            await until(lambda: slow.arrived == 1)
+            cancelled.cancel()
+            await asyncio.gather(cancelled, return_exceptions=True)
+            await until(lambda: len(journal()) == 3)
+
+            assert (await running.handle(asked("stopped", wait=0.05))).pending
+
+    asyncio.run(scenario())
+
+    terminal, spoken, cancelled, stopped = journal()
+    assert [e.source for e in journal()] == ["terminal", "speaker", "Telegram", "Telegram"]
+    assert len(terminal.usage) == len(spoken.usage) == 1
+    assert cancelled.usage == stopped.usage == ()
+    assert [e.failed_stage for e in journal()] == [None] * 4
+
+
+# BREC-AC3
+def test_a_failed_run_of_think_is_journalled_with_its_failure(
+    home: Path, claude: FakeClaude, tmp_path: Path
+) -> None:
+    claude.script = lambda body: reply("half", stop="max_tokens")
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("terminal question", terminal=True))
+
+    asyncio.run(scenario())
+
+    [entry] = journal()
+    assert (entry.failed_stage, entry.cause) == ("brain", "NoAnswerError")
+    assert len(entry.usage) == 1
+
+
+def traces(exporter: InMemorySpanExporter) -> list[list[ReadableSpan]]:
+    spans: dict[int, list[ReadableSpan]] = {}
+    for span in exporter.get_finished_spans():
+        assert span.context is not None
+        spans.setdefault(span.context.trace_id, []).append(span)
+    return list(spans.values())
+
+
+# BREC-AC4, BREC-AC5, AC 11
+def test_each_run_is_one_trace_with_every_call(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in KEYS.items():
+        monkeypatch.setenv(name, value)
+    claude.script = researched
+    slow = Slow(monkeypatch)
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            await ask(Incoming("Research this.", CHAT, Source.TELEGRAM))
+            claude.script = lambda body: reply("cut", stop="max_tokens")
+            await ask(Incoming("A failing one.", CHAT, Source.TELEGRAM))
+            slow.hold = True
+            incoming = Incoming("A cancelled one.", CHAT, Source.TELEGRAM)
+            cancelled = asyncio.create_task(ask(incoming))
+            await until(lambda: slow.arrived == 5)
+            cancelled.cancel()
+            await asyncio.gather(cancelled, return_exceptions=True)
+            await until(lambda: len(traces(exported)) == 3)
+
+    asyncio.run(scenario())
+
+    attributes = [dict(span.attributes or {}) for span in exported.get_finished_spans()]
+    assert CHAT not in json.dumps(attributes)
+
+    first, failed, cancelled = traces(exported)
+    names = sorted(span.name for span in first)
+    assert names == sorted(
+        ["turn", "model-call", "model-call", "model-call", "task", "web_search", "web_fetch"]
+    )
+    assert [span.name for span in failed] != []
+    # The request under way when its run was cancelled is in the trace too.
+    assert sorted(span.name for span in cancelled) == ["model-call", "turn"]
+
+
+# BREC-AC5
+def test_a_tool_call_that_the_brain_refuses_is_in_the_trace_as_failed(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in KEYS.items():
+        monkeypatch.setenv(name, value)
+
+    def refusals(body: Body) -> Body:
+        """Four research tasks, a file tool that no agent has and a tool that does not exist."""
+        if role(body) == "research":
+            return reply("A report.")
+        if tool_results(body):
+            return reply("Done.")
+        return reply(
+            *(task(f"Task {number}", call=str(number)) for number in range(4)),
+            use("read_file", {"file_path": "/notes"}, call="file"),
+            use("no_such_tool", call="unknown"),
+        )
+
+    dear = {"input_tokens": 100, "output_tokens": 96_000}  # leaves no room for a task
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            claude.script = refusals
+            await ask(Incoming("Research four things.", CHAT, Source.TELEGRAM))
+            claude.script = lambda body: (
+                reply("From what I have.") if closing(body) else reply(task(), usage=dear)
+            )
+            await ask(Incoming("Research one more.", CHAT, Source.TELEGRAM))
+            await until(lambda: len(traces(exported)) == 2)
+
+    asyncio.run(scenario())
+
+    refused, no_room = traces(exported)
+    assert [span.name for span in refused].count("task") == 4
+    assert sorted(span.name for span in failed_spans(refused)) == [
+        "no_such_tool",
+        "read_file",
+        "task",
+    ]
+    # Each comes after the model request that asked for it.
+    asked_at = min(span.end_time or 0 for span in refused if span.name == "model-call")
+    assert all((span.start_time or 0) >= asked_at for span in failed_spans(refused))
+    assert [span.name for span in failed_spans(no_room)] == ["task"]
+
+
+def failed_spans(spans: list[ReadableSpan]) -> list[ReadableSpan]:
+    return [s for s in spans if (s.attributes or {}).get("langfuse.observation.level") == "ERROR"]
+
+
+# BREC-AC4
+@pytest.mark.parametrize("name", sorted(KEYS))
+def test_no_trace_with_a_key_missing(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+) -> None:
+    monkeypatch.setenv(name, KEYS[name])
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("Hello."))
+
+    asyncio.run(scenario())
+
+    assert exported.get_finished_spans() == ()
+
+
+# BREC-AC6, AC 11
+def test_nothing_is_sent_to_langsmith(
+    home: Path, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    switches = ("LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING_V2")
+    for name in (*switches, "LANGSMITH_TRACING", "LANGCHAIN_TRACING"):
+        monkeypatch.setenv(name, "true")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "lsv2-fake")
+    # LangSmith remembers what it read of the environment.
+    forget = langsmith_utils.get_env_var.cache_clear  # type: ignore[attr-defined]
+    forget()
+    sent_to: list[object] = []
+
+    def record(*arguments: object, **keywords: object) -> None:
+        sent_to.append(arguments)
+        raise requests.ConnectionError
+
+    monkeypatch.setattr(requests.Session, "request", record)
+
+    async def scenario() -> None:
+        running = asyncio.create_task(run(Settings()))
+        await serving()
+        reply_ = await ask(Incoming("Hello.", CHAT, Source.TELEGRAM))
+        assert reply_.failure is None
+        await asyncio.sleep(0.5)
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        forget()
+
+    assert sent_to == []
+
+
+# BREC-AC7, TGB-AC11, AC 11
+def test_no_name_in_any_line_or_trace_and_no_words_above_debug(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    for name, value in KEYS.items():
+        monkeypatch.setenv(name, value)
+    caplog.set_level(logging.DEBUG)
+
+    async def scenario() -> None:
+        running = asyncio.create_task(run(Settings()))
+        await serving()
+        chat = f"chat-{ACCOUNT}-{CHAT}"
+        claude.script = lambda body: reply("ANSWERWORD")
+        await ask(Incoming("QUESTIONWORD one", chat, Source.TELEGRAM))
+        async with brain(Settings().data_dir / "brain") as home_:
+            home_.assistant.reminders.add(chat, "QUESTIONWORD two", datetime.now(UTC))
+        claude.script = lambda body: reply("ANSWERWORD", stop="max_tokens")
+        failed = await ask(Incoming("QUESTIONWORD three", chat, Source.TELEGRAM), wait_seconds=30)
+        assert failed.failure is not None
+        claude.script = lambda body: reply("ANSWERWORD")
+        await ask(Incoming("QUESTIONWORD four", chat, Source.TELEGRAM), wait_seconds=0)
+        await asyncio.sleep(6)  # the reminder is sent and remembered
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+    lines = [record.getMessage() for record in caplog.records]
+    spans = json.dumps([dict(span.attributes or {}) for span in exported.get_finished_spans()])
+    assert exported.get_finished_spans()
+    assert [line for line in lines if CHAT in line or ACCOUNT in line] == []
+    assert CHAT not in spans
+    assert ACCOUNT not in spans
+    above = [r.getMessage() for r in caplog.records if r.levelno >= logging.INFO]
+    written = "".join(e.model_dump_json() for e in journal())
+    assert journal()
+    for word in ("QUESTIONWORD", "ANSWERWORD", ACCOUNT, CHAT):
+        assert word not in written
+        assert not [line for line in above if word in line]

@@ -141,6 +141,41 @@ uv run pytest -m real_models
 
 `SPEAKER_SPEND_ALERTS` holds the amounts in US dollars, `5,10,20` by default. The cost is worked out from the tokens that the speaker and the bot used; `homespeaker ask` and `eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
 
+## The smart agent
+
+`homespeaker brain` is a larger agent, a service of its own. It remembers a conversation, sets reminders and researches on the web. Programs on the same machine ask it over a socket, so it opens no port. The Telegram bot and the voice gateway do not ask it yet: for now you ask it with `homespeaker think`.
+
+1. Set these in `.env`:
+
+   | Variable | Value |
+   | --- | --- |
+   | `ENABLE_BRAIN` | `true`, so that the scripts create its volume and socket folder and start it |
+   | `SPEAKER_BRAIN_MODEL` | the Claude model it uses, `claude-sonnet-5-6` by default. A model without a price in the code is not asked |
+   | `TELEGRAM_ACCOUNTS` | your account's number first, as for the bot: the owner |
+   | `ANTHROPIC_API_KEY` | as for `ask` |
+   | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | optional: with both set, each run is traced |
+
+2. Build and start it:
+
+   ```bash
+   ./scripts/setup.sh volumes                  # the volume and the socket folder
+   docker compose --profile brain build brain  # again after each update of the code
+   docker compose --profile brain up -d brain
+   ```
+
+3. Ask it, as user 1000, the account that owns the socket:
+
+   ```bash
+   uv run homespeaker think "Name three uses for a lemon."
+   uv run homespeaker think "Say more about the second one."
+   ```
+
+   The second question works because the conversation is remembered.
+
+`think` needs no key, keeps a conversation of its own and cannot set reminders. Reminders and late answers reach Telegram through the bot, so they are sent only while the bot runs.
+
+The spending alerts price the input and output tokens of the runs the service records in the journal; they do not count web searches or the prompt cache's own prices yet, so the Claude Console has the exact figure.
+
 ## Monitoring
 
 Prometheus, Grafana and the exporters run in the `monitoring` profile, enabled by `setup.sh`.

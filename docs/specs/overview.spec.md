@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The homelab stack is the infrastructure of a Raspberry Pi home server, the Python project of a home voice assistant that runs on it and the firmware of the assistant's speaker. The speaker is described in `speaker-voice.spec.md` (what it hears, plays and shows) and `speaker-setup.spec.md` (how it is built, secured, connected and installed). The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, its settings are described in `settings.spec.md` and its text agent in `text-agent.spec.md`. A question asked of the home speaker is handled as described in `voice-turn.spec.md`, and the gateway that connects to the speaker and runs as a service of the stack is described in `voice-gateway.spec.md`. The short memory of a conversation's latest questions and answers, which lets a follow-up question be understood, is described in `conversation-memory.spec.md`. The Telegram bot, which lets approved accounts ask the same agent in text and sends alerts, is described in `telegram-bot.spec.md`. The tram departures it reports are described in `tram-departures.spec.md`, and the tool through which the text agent asks for them in `tram-departures-tool.spec.md`. It also holds the harness that measures how its agents answer golden cases, described in `evaluation.spec.md`. The `homespeaker eval` command, which measures the text agent on the repository's golden cases, is described in `agent-evaluation.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
+The homelab stack is the infrastructure of a Raspberry Pi home server, the Python project of a home voice assistant that runs on it and the firmware of the assistant's speaker. The speaker is described in `speaker-voice.spec.md` (what it hears, plays and shows) and `speaker-setup.spec.md` (how it is built, secured, connected and installed). The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, its settings are described in `settings.spec.md` and its text agent in `text-agent.spec.md`. A question asked of the home speaker is handled as described in `voice-turn.spec.md`, and the gateway that connects to the speaker and runs as a service of the stack is described in `voice-gateway.spec.md`. The short memory of a conversation's latest questions and answers, which lets a follow-up question be understood, is described in `conversation-memory.spec.md`. The Telegram bot, which lets approved accounts ask the same agent in text and sends alerts, is described in `telegram-bot.spec.md`. The brain, the larger agent that holds a conversation, researches on the web and takes over questions too hard for the text agent, is described in `brain.spec.md`, with its limits in `brain-limits.spec.md`, its records, traces and logs in `brain-records.spec.md`, the way other programs ask it in `brain-client.spec.md`, the service it runs as in `brain-service.spec.md` and its reminders in `reminders.spec.md`. The tram departures it reports are described in `tram-departures.spec.md`, and the tool through which the text agent asks for them in `tram-departures-tool.spec.md`. It also holds the harness that measures how its agents answer golden cases, described in `evaluation.spec.md`. The `homespeaker eval` command, which measures the text agent on the repository's golden cases, is described in `agent-evaluation.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
 
 ## Depends on
 
@@ -14,9 +14,9 @@ The homelab stack is the infrastructure of a Raspberry Pi home server, the Pytho
 
 ### SYS-B1 The stack defines a fixed set of services
 
-WHEN the Compose file is read with every profile enabled THE stack SHALL define exactly the services `postgres`, `tailscale`, `redis`, `prometheus`, `grafana`, `node-exporter`, `thermal-exporter`, `watchtower`, `gateway` and `telegram`.
+WHEN the Compose file is read with every profile enabled THE stack SHALL define exactly the services `postgres`, `tailscale`, `redis`, `prometheus`, `grafana`, `node-exporter`, `thermal-exporter`, `watchtower`, `gateway`, `telegram` and `brain`.
 
-- GIVEN the Compose file WHEN its services are listed with all profiles THEN the list holds those ten names and no other
+- GIVEN the Compose file WHEN its services are listed with all profiles THEN the list holds those eleven names and no other
 - GIVEN the Compose file WHEN its services are listed with no profile THEN the list holds `postgres` only
 
 ### SYS-B2 The tailnet node publishes nothing to the internet
@@ -60,7 +60,7 @@ WHEN the thermal exporter collects its metrics THE stack SHALL export a temperat
 
 ## Acceptance criteria
 
-- SYS-AC1 (SYS-B1): The services of `docker-compose.yml` with every profile enabled are exactly the ten of SYS-B1, and with no profile only `postgres`
+- SYS-AC1 (SYS-B1): The services of `docker-compose.yml` with every profile enabled are exactly the eleven of SYS-B1, and with no profile only `postgres`
 - SYS-AC2 (SYS-B2): The `tailscale` service of `docker-compose.yml` sets no `TS_SERVE_CONFIG`
 - SYS-AC3 (SYS-B3): No file in the repository reads `N8N_WEBHOOK_URL`, and the thermal exporter and the Wi-Fi monitor read `ALERT_WEBHOOK_URL`
 - SYS-AC4 (SYS-B4): Every password, key, secret or token line of `.env.example` has an empty value or one that starts with `your_` or `change_me`

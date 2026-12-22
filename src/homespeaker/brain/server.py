@@ -60,7 +60,8 @@ async def _answer(
     gone = asyncio.create_task(reader.read(1))
     try:
         await asyncio.wait([work, gone], return_when=asyncio.FIRST_COMPLETED)
-        if work.done():
+        # A cancelled run has no reply. The closed connection tells the client.
+        if work.done() and not work.cancelled():
             writer.write(reply_to_line(work.result()))
             await writer.drain()
     finally:

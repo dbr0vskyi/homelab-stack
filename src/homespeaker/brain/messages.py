@@ -11,6 +11,7 @@ from enum import StrEnum
 import pydantic
 from pydantic.dataclasses import dataclass
 
+from homespeaker.conversation import Exchange
 from homespeaker.records import ModelCall
 
 NOT_REACHED = "Sorry, I can't be reached at the moment. Please try again in a minute."
@@ -21,14 +22,6 @@ class Source(StrEnum):
 
     VOICE = "voice"
     TELEGRAM = "telegram"
-
-
-@dataclass(frozen=True)
-class Exchange:
-    """A question and its answer from earlier in a conversation."""
-
-    question: str
-    answer: str
 
 
 @dataclass(frozen=True)
@@ -71,6 +64,8 @@ class Request:
     # `None` asks only whether the agent is ready.
     incoming: Incoming | None = None
     wait_seconds: float | None = None
+    # From `homespeaker think`, whose conversation has no reminders.
+    terminal: bool = False
 
 
 _REQUEST = pydantic.TypeAdapter(Request)
