@@ -317,10 +317,19 @@ def test_config_accepts_a_position(
         "52.5163,13.3777,7.7495",
         "nan,13.3777",
         "inf,13.3777",
-        "5263e3,13.3777",
+        "5263e-2,13.3777",  # 52.63, in range: refused for how it is written
         "52.5163;13.3777",
     ],
-    ids=["latitude", "longitude", "one number", "three numbers", "nan", "inf", "1e3", "no comma"],
+    ids=[
+        "latitude",
+        "longitude",
+        "one number",
+        "three numbers",
+        "nan",
+        "inf",
+        "exponent",
+        "no comma",
+    ],
 )
 def test_a_value_that_is_no_position_is_refused_and_not_shown(
     clean_env: Path,
