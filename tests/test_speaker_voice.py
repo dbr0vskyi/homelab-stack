@@ -549,6 +549,7 @@ RECORDING = ("turn_recording",)
         # SPK-AC18
         ({"muted": True}, "muted"),
         ({"muted": True, "turn": True, "flags": RECORDING}, "muted"),
+        ({"muted": True, "turn": True}, "muted"),  # ahead of thinking too
         # SPK-AC19
         ({"turn": True, "flags": RECORDING}, "listening"),
         # SPK-AC20: recording over, a `say` turn, or after an interruption
@@ -574,6 +575,8 @@ def test_the_ring_is_updated_only_on_a_change_of_state() -> None:
     device.tick()
     assert [look(turn_on) for turn_on in device.looks] == [LOOKS["ready"], LOOKS["no_wifi"]]
     assert float(device.looks[0]["brightness"].removesuffix("%")) < 50  # dim
+    (interval,) = device.config["interval"]
+    assert interval["interval"] == "100ms"
     (ring,) = device.config["light"]
     assert (ring["platform"], ring["pin"], ring["num_leds"]) == (
         "esp32_rmt_led_strip",
