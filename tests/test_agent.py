@@ -310,6 +310,33 @@ def test_five_rounds_of_two_calls_still_give_the_answer(clean_env: Path) -> None
     assert len(result.tool_calls) == 10
 
 
+@pytest.mark.parametrize(
+    "replies",
+    [
+        # No words at all, also after a tool has run.
+        [message([], "end_turn")],
+        [asks(use("say_hello", {})), message([text(" \n")], "end_turn")],
+        # Refused, or cut off: the words that are there are not the whole answer.
+        [message([], "refusal")],
+        [message([text("The timer is")], "max_tokens")],
+    ],
+)
+def test_reply_that_is_no_finished_answer_says_it_could_not_finish(
+    clean_env: Path, replies: list[dict[str, Any]]
+) -> None:
+    # AGT-B14
+    result = run(FakeClaude(*replies), say_hello)
+    assert result.answer == "Sorry, I could not finish that."
+
+
+def test_tool_request_in_a_cut_off_reply_is_not_run(clean_env: Path) -> None:
+    # AGT-B14
+    reply = message([text("Let me look."), use("say_hello", {})], "max_tokens")
+    result = run(FakeClaude(reply), say_hello)
+    assert result.answer == "Sorry, I could not finish that."
+    assert result.tool_calls == ()
+
+
 def test_turn_returns_what_happened(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # AGT-AC14, AC 6
     clock = SteppingClock()

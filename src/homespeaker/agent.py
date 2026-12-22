@@ -57,10 +57,14 @@ def run_turn(
     while True:
         reply, model_call = _call_model(client, settings, instructions, messages, tools)
         model_calls.append(model_call)
-        if reply.stop_reason != "tool_use":
-            answer = "".join(block.text for block in reply.content if block.type == "text").strip()
+        if reply.stop_reason == "end_turn":
+            said = "".join(block.text for block in reply.content if block.type == "text")
+            # A reply without words is no answer: never read out a blank line.
+            answer = said.strip() or COULD_NOT_FINISH
             break
-        if rounds == MAX_TOOL_ROUNDS:
+        # Any other reason but a tool request means the reply was refused or cut
+        # off, so neither its words nor its tool requests are complete.
+        if reply.stop_reason != "tool_use" or rounds == MAX_TOOL_ROUNDS:
             answer = COULD_NOT_FINISH
             break
         rounds += 1

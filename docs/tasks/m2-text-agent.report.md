@@ -31,9 +31,11 @@ The plan's commands are `make check` and `uv run pytest`. Their result is the ga
 - This step, `uv run ruff format --check` after the format fix below: 62 files already formatted
 - This step, after the comment changes below, `uv run pytest` on `tests/test_cli.py`, `tests/test_tools.py`, `tests/test_tracing.py` and `tests/test_agent.py`: 65 passed
 - A later visit, `uv run pytest tests/test_agent.py` after the clock change in `test_turn_returns_what_happened`: 17 passed. The test replaces the `time` module that `homespeaker.agent` reads with a stepping clock and asserts the exact `seconds` of the turn (AGT-AC14); no source code changed
+- The visit after the review, `uv run pytest tests/test_agent.py`: the five new cases for review finding 1 failed first (a blank answer, a cut-off sentence, the words before a tool request); after the change in `src/homespeaker/agent.py`, 22 passed
 
 ## Deviations
 
+- `src/homespeaker/agent.py` (review finding 1): the plan's Design, Turn, says any stop reason other than `tool_use` ends the turn with the reply's text, also when cut off or refused. Instead, only an `end_turn` reply with words is the answer. An empty, refused or cut-off reply, and any other stop reason, gives `Sorry, I could not finish that.`, and tool requests in such a reply are not run. The turn still ends with an answer, so `ask` exits 0 and the turn is traced. No behaviour states what these replies give: AGT-B13 states that answer for the round limit only, and the new tests cite AGT-B14.
 - `tests/test_agent.py`, `tests/test_cli.py`, `tests/test_tools.py` and `tests/test_tracing.py`: the test comments carried only spec ids, so this step added the task's `AC <n>` ids to them. No test code changed.
 - The same four test files: a test of a boundary case that does not by itself prove a criterion (empty question, unusable function, duplicate tool name, unknown tool name, value with no JSON form, exporter settings, five rounds of two calls) cites the behaviour id and no acceptance id. No test code changed.
 - `tests/test_settings.py`: the format check rejected one function signature written in phase 1. This step joined it onto one line; nothing else changed.
