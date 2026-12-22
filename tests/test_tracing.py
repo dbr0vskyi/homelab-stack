@@ -74,7 +74,7 @@ def set_timer(minutes: int) -> str:
 def test_each_turn_is_one_trace_with_question_and_answer(
     exported: InMemorySpanExporter,
 ) -> None:
-    # AGT-AC15
+    # AGT-AC15, AC 10
     run(FakeClaude(words("It is noon.")))
 
     spans = exported.get_finished_spans()
@@ -120,7 +120,7 @@ def test_exporter_sends_to_the_langfuse_host_with_the_keys(
 def test_each_model_call_is_a_generation_with_its_tokens(
     exported: InMemorySpanExporter,
 ) -> None:
-    # AGT-AC16
+    # AGT-AC16, AC 10
     claude = FakeClaude(
         asks(use("set_timer", {"minutes": 3}), tokens=(10, 5)), words(tokens=(20, 7))
     )
@@ -143,7 +143,7 @@ def test_each_model_call_is_a_generation_with_its_tokens(
 def test_each_tool_call_is_an_entry_and_a_failed_one_is_an_error(
     exported: InMemorySpanExporter,
 ) -> None:
-    # AGT-AC17
+    # AGT-AC17, AC 10
     calls = asks(use("set_timer", {"minutes": "soon"}, "a"), use("set_timer", {"minutes": 3}, "b"))
     run(FakeClaude(calls, words()), set_timer)
 
@@ -169,7 +169,7 @@ def test_nothing_is_sent_without_both_keys(
     capsys: pytest.CaptureFixture[str],
     keys: dict[str, str],
 ) -> None:
-    # AGT-AC18
+    # AGT-AC18, AC 11
     for name, value in keys.items():
         monkeypatch.setenv(name, value)
     made: list[InMemorySpanExporter] = []
@@ -232,7 +232,7 @@ def test_a_trace_that_cannot_be_delivered_does_not_fail_the_turn(
 def test_no_key_leaves_in_a_trace(
     monkeypatch: pytest.MonkeyPatch, exported: InMemorySpanExporter
 ) -> None:
-    # CFG-AC5
+    # CFG-AC5, AC 14
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
 
     def look_up(term: str) -> str:

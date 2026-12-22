@@ -120,7 +120,7 @@ def broken() -> str:
 def test_every_model_call_names_the_set_model(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, model: str | None
 ) -> None:
-    # AGT-AC4
+    # AGT-AC4, AC 7
     if model:
         monkeypatch.setenv("SPEAKER_LLM_MODEL", model)
     claude = FakeClaude(asks(use("say_hello", {})), words())
@@ -132,7 +132,7 @@ def test_every_model_call_names_the_set_model(
 def test_instructions_are_the_repository_file_read_each_turn(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # AGT-AC5
+    # AGT-AC5, AC 8
     path = agent.INSTRUCTIONS_PATH
     assert path == Path(agent.__file__).with_name("instructions.md")
     claude = FakeClaude(asks(use("say_hello", {})), words())
@@ -150,7 +150,7 @@ def test_instructions_are_the_repository_file_read_each_turn(
 
 
 def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env: Path) -> None:
-    # AGT-AC6, AGT-AC7
+    # AGT-AC6, AGT-AC7, AC 8, AC 9
     claude = FakeClaude(words())
     run(claude)
     system = claude.requests[0]["system"]
@@ -162,7 +162,7 @@ def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env
 
 
 def test_every_model_call_offers_every_tool(clean_env: Path) -> None:
-    # AGT-AC9
+    # AGT-AC9, AC 2, AC 3
     claude = FakeClaude(asks(use("say_hello", {})), words())
     run(claude, set_timer, say_hello)
     for request in claude.requests:
@@ -194,7 +194,7 @@ def test_default_tools_tell_the_time_of_the_set_zone(
 
 
 def test_requested_tools_run_with_the_given_arguments_in_order(clean_env: Path) -> None:
-    # AGT-AC10
+    # AGT-AC10, AC 2
     ran: list[tuple[str, int]] = []
 
     def first(number: int) -> str:
@@ -217,7 +217,7 @@ def test_requested_tools_run_with_the_given_arguments_in_order(clean_env: Path) 
 
 
 def test_tool_value_goes_back_only_as_the_result_of_its_call(clean_env: Path) -> None:
-    # AGT-AC11
+    # AGT-AC11, AC 2, AC 9
     calls = [use("set_timer", {"minutes": 3}, "a"), use("say_hello", {}, "b")]
     claude = FakeClaude(asks(*calls), words())
     run(claude, set_timer, say_hello, question="Set a timer.")
@@ -244,7 +244,7 @@ def test_tool_value_goes_back_only_as_the_result_of_its_call(clean_env: Path) ->
 def test_failed_tool_calls_send_one_short_error_line_and_the_turn_goes_on(
     clean_env: Path,
 ) -> None:
-    # AGT-AC12
+    # AGT-AC12, AC 4
     claude = FakeClaude(
         asks(use("set_timer", {"minutes": "soon"}, "a"), use("broken", {}, "b")),
         words("I could not do that."),
@@ -267,7 +267,7 @@ def test_failed_tool_calls_send_one_short_error_line_and_the_turn_goes_on(
 
 
 def test_sixth_request_for_tools_ends_the_turn(clean_env: Path) -> None:
-    # AGT-AC13
+    # AGT-AC13, AC 5
     ran: list[int] = []
 
     def count(number: int) -> str:
@@ -293,7 +293,7 @@ def test_five_rounds_of_two_calls_still_give_the_answer(clean_env: Path) -> None
 
 
 def test_turn_returns_what_happened(clean_env: Path) -> None:
-    # AGT-AC14
+    # AGT-AC14, AC 6
     claude = FakeClaude(
         asks(use("set_timer", {"minutes": 3}), tokens=(10, 5)),
         message([text("  The timer "), text("is set.\n")], "end_turn", (20, 7)),

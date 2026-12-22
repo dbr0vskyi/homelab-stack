@@ -52,7 +52,7 @@ def by_position(minutes: int, /) -> str:
     return str(minutes)
 
 
-# AGT-AC8
+# AGT-AC8, AC 3
 def test_a_typed_function_describes_itself() -> None:
     [definition] = ToolRegistry([set_timer]).definitions()
     assert definition["name"] == "set_timer"

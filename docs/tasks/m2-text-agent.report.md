@@ -32,6 +32,7 @@ The plan's commands are `make check` and `uv run pytest`. Their result is the ga
 
 ## Deviations
 
+- `tests/test_agent.py`, `tests/test_cli.py`, `tests/test_tools.py` and `tests/test_tracing.py`: the test comments carried only spec ids, so this step added the task's `AC <n>` ids to them. No test code changed.
 - `tests/test_settings.py`: the format check rejected one function signature written in phase 1. This step joined it onto one line; nothing else changed.
 - `src/homespeaker/redaction.py`: beyond the plan, a log record whose arguments do not fit its message keeps both, redacted, and does not raise. No test covers this case.
 - `pyproject.toml`: `uv add` was not an allowed command, so `anthropic`, `opentelemetry-sdk` and `opentelemetry-exporter-otlp-proto-http` were added by hand, and `uv run` wrote `uv.lock`. The OpenTelemetry floors are the resolved 1.46.2. No mypy override was needed.
