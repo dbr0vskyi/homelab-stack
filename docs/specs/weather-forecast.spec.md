@@ -1,0 +1,126 @@
+# Weather forecast
+
+## Purpose
+
+The weather forecast gets the weather of the home or of a named place from Open-Meteo, hour by hour, and finds a named place through Open-Meteo's place search, whose names come from GeoNames. The home is the position that `SPEAKER_HOME_POSITION` holds, and a place is the home or what the search finds for a name. A question is about the same place as an earlier one when both are about the home, or both give the same name, letter case aside. Rain is any precipitation that Open-Meteo counts, snow and showers included. An hour runs from one full clock hour to the next.
+
+## Depends on
+
+- `settings.spec.md`: the home's position and the time zone
+- Outside: Open-Meteo's forecast API, `https://api.open-meteo.com/v1/forecast`
+- Outside: Open-Meteo's place search, `https://geocoding-api.open-meteo.com/v1/search`
+- Outside: the system clock
+
+## Does not own
+
+- The `SPEAKER_HOME_POSITION` setting, what counts as a position and how its value is hidden: `settings.spec.md`
+- What the weather tool takes and gives back, and the words it uses when it cannot answer: `weather-forecast-tool.spec.md`
+- That the gateway service gets the home's position as a secret file: `voice-gateway.spec.md`
+- The fixed weather of an evaluation: `agent-evaluation.spec.md`
+
+## Behaviours
+
+### FCST-B1 A position is sent with one decimal
+
+WHEN the forecast asks Open-Meteo for the weather of a place THE forecast SHALL send that place's latitude and longitude rounded to one decimal place.
+
+- GIVEN `SPEAKER_HOME_POSITION=52.5163,13.3777` WHEN the weather of the home is asked for THEN the request holds `52.5` and `13.4` and no more exact number
+- GIVEN a named place that the search finds at `54.3521,18.6466` WHEN its weather is asked for THEN the request holds `54.4` and `18.6`
+
+### FCST-B2 Nothing written says where the home is
+
+WHEN `homespeaker` logs, reports an error, traces a turn, answers a tool call or writes a file THE program SHALL put in it neither the home's position, exact or rounded to one decimal, nor any coordinate or elevation that a service returns for the home.
+
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` and a forecast API that refuses the request with a reason that repeats the position WHEN the weather of the home is asked for THEN no log line, error, tool result or trace holds the position, exact or rounded
+- GIVEN a forecast API that cannot be reached, and an error that names the address of the request, WHEN the weather of the home is asked for THEN no log line, error, tool result or trace holds that address or the position
+
+### FCST-B3 Times and dates are those of the set time zone
+
+WHEN the forecast gives an hour or a date THE forecast SHALL give it as the clock of the `SPEAKER_TIMEZONE` zone (CFG-B2) shows it at that moment, for a place in any zone and on both sides of a clock change.
+
+- GIVEN `SPEAKER_TIMEZONE=Europe/Warsaw` and a week in which the clocks go back WHEN the week is given THEN the weather of 12:00 UTC stands at 14:00 on a date before the change and at 13:00 on a date after it
+- GIVEN the same week WHEN the date of the change is given THEN it holds the weather of all its 25 hours
+- GIVEN a named place in another time zone WHEN its weather is given THEN its hours and dates are those of `SPEAKER_TIMEZONE`
+
+### FCST-B4 Rain counts for the hour in which it falls
+
+WHEN Open-Meteo gives, as an hourly value with a time, a chance of rain, an amount of rain or a condition other than clear sky, cloud or fog THE forecast SHALL count it for the hour that ends at that time.
+
+- GIVEN a chance of rain of 90 percent and the condition moderate rain given with 15:00, and a dry sky with 14:00 and 16:00, WHEN the weather is given THEN that rain is reported from 14:00 to 15:00
+- GIVEN a temperature and a wind speed given with 15:00 WHEN the weather is given THEN they are those of 15:00
+
+### FCST-B5 The first place found is taken
+
+WHEN the place search finds several places for a name THE forecast SHALL take the first of them.
+
+- GIVEN a search that finds two places named `Paris`, the capital of France first, WHEN the weather of `Paris` is asked for THEN it is the weather of the capital
+
+### FCST-B6 A question ends within 3 seconds
+
+WHEN the forecast is asked for the weather of a place THE forecast SHALL end within 3 seconds, the search for the place included, with the weather, with no place found or with the weather not available.
+
+- GIVEN a place search that answers after 2 seconds and a forecast API that sends nothing WHEN 3 seconds have passed since the question THEN the weather is not available
+- GIVEN a place search and a forecast API that together answer in 2 seconds WHEN the weather of a named place is asked for THEN it is given
+
+### FCST-B7 A service that fails leaves the weather not available
+
+WHEN the place search or the forecast API does not answer in time (FCST-B6), answers with an error or sends what cannot be read THE forecast SHALL report that the weather is not available.
+
+- GIVEN a place search that answers with an error WHEN a named place is asked for THEN the weather is not available, and it is not said that no place was found
+- GIVEN a forecast API that answers with a body that is no forecast WHEN the home's weather is asked for THEN the weather is not available
+
+### FCST-B8 A usable answer is kept for 10 minutes
+
+WHEN the weather of a place is asked for less than 10 minutes after the forecast got that place's weather, or learnt that no place has the name, THE forecast SHALL answer from that and send no request.
+
+- GIVEN a named place asked for 9 minutes ago WHEN it is asked for again, written in other capitals, THEN no request is made, to the search or to the forecast API
+- GIVEN the home's weather received 10 minutes ago WHEN it is asked for THEN it is requested
+- GIVEN a name for which no place was found a minute ago WHEN it is asked for THEN no request is made and no place is found
+
+### FCST-B9 A failure is not kept
+
+WHEN a request about a place has failed (FCST-B7) THE forecast SHALL send that request at the next question about the same place, however soon it comes.
+
+- GIVEN a forecast API that failed a minute ago and answers now WHEN the same place is asked for THEN its weather is requested and given
+
+### FCST-B10 What is kept stays in memory
+
+WHEN the forecast keeps an answer THE forecast SHALL keep it in the memory of the running program only and write it to no file.
+
+- GIVEN a weather question answered by `homespeaker ask` WHEN a second run of `homespeaker ask` asks about the same place a minute later THEN the weather is requested
+- GIVEN a gateway that has answered a weather question WHEN the data folder is read THEN no file in it holds the answer
+
+### FCST-B11 The README names the sources
+
+WHEN the repository's `README.md` is read THE repository SHALL name Open-Meteo in it, with a link, as the source of the weather and GeoNames as the source of the place names, each with its licence, CC BY 4.0.
+
+- GIVEN `README.md` WHEN it is read THEN it names and links Open-Meteo and names GeoNames, each with CC BY 4.0
+
+### FCST-B12 The example environment file leaves the position empty
+
+WHEN `.env.example` is read THE repository SHALL hold in it a line for `SPEAKER_HOME_POSITION` with an empty value.
+
+- GIVEN `.env.example` WHEN it is read THEN it has a line `SPEAKER_HOME_POSITION=` with nothing after the `=`
+
+### FCST-B13 The setup guide and the README cover the home's position
+
+WHEN `docs/setup-guide.md` and `README.md` are read THE repository SHALL say in each what `SPEAKER_HOME_POSITION` is for.
+
+- GIVEN the setup guide WHEN its settings are read THEN it says that this is the position whose weather is given when no place is named, written as latitude and longitude with a comma between them
+
+## Acceptance criteria
+
+- FCST-AC1 (FCST-B1): A request for the weather holds the position rounded to one decimal, for the home and for a named place
+- FCST-AC2 (FCST-B2): After a refused request, an unreachable service and an unreadable answer, at DEBUG level, no log line, error text, trace or tool result holds the home's position, exact or rounded
+- FCST-AC3 (FCST-B2): After a successful answer, no log line, trace or tool result holds the home's position, exact or rounded, or a coordinate or elevation that a service returned for it
+- FCST-AC4 (FCST-B3): Hours and dates are those of `SPEAKER_TIMEZONE`, also in a week in which the clocks change and for a place in another zone
+- FCST-AC5 (FCST-B4): A chance of rain, an amount and a condition of rain given with a time are reported for the hour that ends at that time
+- FCST-AC6 (FCST-B5): For a name that the search matches with several places, the first is taken
+- FCST-AC7 (FCST-B6): A question whose search or forecast does not answer ends within 3 seconds in all
+- FCST-AC8 (FCST-B7): A search or forecast that does not answer, answers with an error or sends something unreadable gives the weather as not available, not as no place found
+- FCST-AC9 (FCST-B8): A second question about the same place within 10 minutes makes no request, and one after 10 minutes does
+- FCST-AC10 (FCST-B9): After a failed request, the next question about the same place makes a request
+- FCST-AC11 (FCST-B10): A new run of `homespeaker` requests the weather again, and no file holds an answer
+- FCST-AC12 (FCST-B11): `README.md` names Open-Meteo, with a link, and GeoNames as sources, each with CC BY 4.0
+- FCST-AC13 (FCST-B12): `.env.example` holds `SPEAKER_HOME_POSITION` with an empty value
+- FCST-AC14 (FCST-B13): The setup guide and the README each say what `SPEAKER_HOME_POSITION` is for

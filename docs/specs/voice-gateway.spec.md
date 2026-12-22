@@ -7,7 +7,7 @@ The voice gateway, `homespeaker gateway`, is the long-running program that holds
 ## Depends on
 
 - `voice-turn.spec.md`: what happens during a spoken turn
-- `settings.spec.md`: the device's address and key, the Claude key and the hiding of a secret's value
+- `settings.spec.md`: the device's address and key, the Claude key, the secret settings and the hiding of a secret's value
 - Outside: the device, which speaks ESPHome's native API
 - Outside: Docker with Compose v2
 - Outside: the hosts that serve the speech models
@@ -143,12 +143,13 @@ WHEN the `gateway` service is restarted or recreated after it has fetched its sp
 
 - GIVEN a service that has fetched its models WHEN it is recreated with no way to reach the model hosts THEN it starts and reports healthy
 
-### GATE-B20 The gateway service gets its keys as secret files
+### GATE-B20 The gateway service gets its secret settings as secret files
 
-WHEN the `gateway` service starts THE service SHALL give the gateway its keys as Compose secrets, which only this service gets, and none of them as an environment variable.
+WHEN the `gateway` service starts THE service SHALL give the gateway its secret settings (CFG-B5) as Compose secrets, which only this service gets, and none of them as an environment variable.
 
-- GIVEN a running service WHEN its environment and `docker inspect` are read THEN neither holds a key
+- GIVEN a running service with its keys and `SPEAKER_HOME_POSITION` set WHEN its environment and `docker inspect` are read THEN neither holds a key or the position
 - GIVEN `.env` with an empty `LANGFUSE_SECRET_KEY` WHEN the service starts THEN the gateway counts it as not set
+- GIVEN `.env` with a `SPEAKER_HOME_POSITION` WHEN the service starts THEN the gateway counts it as set
 
 ### GATE-B21 The gateway comes first on busy cores
 
@@ -156,6 +157,14 @@ WHEN the gateway service starts on a host whose Docker uses systemd's control gr
 
 - GIVEN programs of a logged-in user that keep every core busy WHEN the gateway turns speech into text THEN it gets more processor time than they do
 - GIVEN an idle gateway WHEN other programs run THEN they get the processor as if it were not there
+
+### GATE-B22 The setup script names every secret of the gateway in .env
+
+WHEN `./scripts/setup.sh`, on its own or with `volumes` or `services`, runs with `ENABLE_GATEWAY` `true` and a `.env` that has no line for a secret of the `gateway` service THE script SHALL add that line to `.env`, with no value, and change no other line.
+
+- GIVEN `ENABLE_GATEWAY=true` in `.env`, no line for `LANGFUSE_SECRET_KEY` and a last line with no line end WHEN `./scripts/setup.sh volumes` runs THEN `LANGFUSE_SECRET_KEY=` is added on a line of its own
+- GIVEN `ENABLE_GATEWAY=false` in the same `.env` WHEN `./scripts/setup.sh volumes` runs THEN `.env` is as it was
+- GIVEN `ENABLE_GATEWAY=true` and the line `SPEAKER_HOME_POSITION=52.52,13.41` WHEN `./scripts/setup.sh services` runs THEN that line is as it was
 
 ## Acceptance criteria
 
@@ -178,5 +187,6 @@ WHEN the gateway service starts on a host whose Docker uses systemd's control gr
 - GATE-AC17 (GATE-B17): The gateway image runs as a user other than root
 - GATE-AC18 (GATE-B18): The health check of the gateway service passes with loaded models and no device, and fails while models load and when the process hangs
 - GATE-AC19 (GATE-B19): The gateway's models are in a named volume, and a recreated service starts with no access to the model hosts
-- GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names every key as a secret and none in its environment, and no other service names one
+- GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names every secret setting as a secret and none in its environment, and no other service names one
 - GATE-AC21 (GATE-B21): The gateway service of `docker-compose.yml` runs in `speaker.slice`, no other service does, and `config/systemd/speaker.slice` sets a `CPUWeight` of 1000
+- GATE-AC22 (GATE-B22): With the gateway enabled, `setup.sh volumes` and `setup.sh services` add to `.env` an empty line for each secret of the gateway service that it does not name and change no other line, and with the gateway not enabled they leave `.env` as it is
