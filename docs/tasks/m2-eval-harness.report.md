@@ -32,6 +32,7 @@ The plain runs before it showed:
 - Code step, after moving the criterion comments and extending the EVAL-AC14 test: `tests/test_eval_report.py`, `tests/test_eval_checks.py`, `tests/test_eval_run.py` and `tests/test_eval_cases.py`, 109 passed.
 - Code step, after relabelling two tests: `tests/test_eval_report.py`, 24 passed.
 - Code step, after refusing every YAML construction error: `tests/test_eval_cases.py`, 33 passed (the new inputs failed first); `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` reported no issue.
+- Code step, after the fix for Polish letters written as escapes in a pattern (review finding 1): `tests/test_eval_checks.py` and `tests/test_eval_cases.py`, 96 passed (six new inputs failed first); `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` reported no issue.
 
 The Python example and the load one-liner in `evals/README.md` were not executed. The names the example imports were compared with the code by reading it.
 
@@ -56,3 +57,5 @@ Specs read outside the plan's edits: `docs/specs/overview.spec.md` (it already n
 - Row 1.6: the plan reads the file with `safe_load` first and then `compose`. The order is now `compose` first, because PyYAML also raises plain Python errors (`KeyError` for `!!bool foo`, an impossible date, a too large `\U` escape). Every such error is now a `CaseFileError`, and a value that cannot be read inside a case names the case, found from the node tree.
 - Row 1.6: a `matches` pattern with a too large repeat count, such as `a{4294967296}`, raised Python's `OverflowError`. It is now refused like any other bad pattern.
 - Row 1.1: the refusal test has more inputs for the two points above, and its impossible-date input now expects the case to be named.
+- Rows 1.5, 1.6 and 2.5: the plan strips Polish marks from the pattern as text, so a letter written as a regex escape (`\u0142`, `\xf3`, `\363`, `\N{...}`) never matched, against EVAL-B11. The new `strip_polish_marks_in_pattern` in `folding.py` reads those escapes, and a backslash before a Polish letter (`\ś` had turned into the whitespace class `\s`). The load check and the run check both use it.
+- Rows 1.1 and 2.1: the pattern test has more inputs and now also carries AC 3, and the refusal test has one more, a range such as `[z-\u0105]` that is out of order once its mark is stripped.

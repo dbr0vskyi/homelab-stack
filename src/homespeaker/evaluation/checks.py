@@ -12,7 +12,11 @@ from homespeaker.evaluation.cases import (
     NoToolCall,
     ToolCallExpected,
 )
-from homespeaker.evaluation.folding import fold, strip_polish_marks
+from homespeaker.evaluation.folding import (
+    fold,
+    strip_polish_marks,
+    strip_polish_marks_in_pattern,
+)
 from homespeaker.evaluation.interface import AgentResult, ToolCall
 from homespeaker.evaluation.report import Failure
 
@@ -84,7 +88,7 @@ def check(expectation: Expectation, result: AgentResult) -> Failure | None:
         case Matches(matches=pattern):
             # IGNORECASE rather than lower case: `\S` lower-cased would be `\s`.
             found = re.search(
-                strip_polish_marks(pattern), strip_polish_marks(answer), re.IGNORECASE
+                strip_polish_marks_in_pattern(pattern), strip_polish_marks(answer), re.IGNORECASE
             )
             holds = found is not None
             expected = f"matches: {pattern}"
