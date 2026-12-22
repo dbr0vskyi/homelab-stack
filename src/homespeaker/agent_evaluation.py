@@ -1,17 +1,19 @@
 """What `homespeaker eval` puts between the agent and the evaluation harness.
 
 The harness (`homespeaker.evaluation`) knows nothing about the agent: it calls a
-function with a question and checks what the function returns. That function is
-made here (agent-evaluation.spec.md).
+function with a question and its earlier exchanges and checks what the function
+returns. That function is made here (agent-evaluation.spec.md).
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import anthropic
 
 from homespeaker.agent import ModelCallError, default_tools, run_turn
+from homespeaker.conversation import Exchange
 from homespeaker.evaluation.interface import AgentResult, AnswerFunction, ToolCall
 from homespeaker.evaluation.report import Comparison, Price
 from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
@@ -32,9 +34,11 @@ def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFu
     """The agent as the function under test, with a fixed clock and fixed departures."""
     tools = default_tools(settings, now=lambda: FIXED_NOW, departures=fixed_departures)
 
-    def answer(question: str) -> AgentResult:
+    def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         try:
-            turn = run_turn(question, settings=settings, client=client, tools=tools)
+            turn = run_turn(
+                question, settings=settings, client=client, tools=tools, earlier=earlier
+            )
         except ModelCallError as error:
             send_trace(question, error.turn, settings, evaluation=True)
             raise
