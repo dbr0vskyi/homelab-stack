@@ -15,6 +15,9 @@ class AgentResult:
     answer: str
     tool_calls: Sequence[ToolCall]
     seconds: float
+    # What the run's model calls took, when the function knows it.
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 # Takes the question of a case and returns what the run did.
