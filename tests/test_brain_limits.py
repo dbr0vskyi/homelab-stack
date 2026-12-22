@@ -12,7 +12,10 @@ import pytest
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.brain.limits import LimitReached, most_cost
+from homespeaker.brain.messages import Request
+from homespeaker.brain.service import BrainService
 from homespeaker.costs import calls_cost
+from homespeaker.records import ToolCall
 from tests.fake_claude_brain import (
     Body,
     Brain,
@@ -98,21 +101,31 @@ def test_the_twelfth_text_request_closes_and_leaves_nothing_in_memory(
 
 # BLIM-AC1
 def test_a_summary_counts_among_the_twelve_requests(claude: FakeClaude, tmp_path: Path) -> None:
+    summary = {"input_tokens": 777, "output_tokens": 20}  # a number no other request is billed
+    replies: list[Reply] = []
+
     async def steps(home: Brain) -> None:
         claude.script = lambda body: reply("Fine.")
         for number in range(6):
             await home.text(f"note-{number} " + "word " * 3_800)
         claude.bodies.clear()
         claude.script = lambda body: (
-            reply("SUMMARY") if role(body) == "summary" else keeps_asking(body)
+            reply("SUMMARY", usage=summary) if role(body) == "summary" else keeps_asking(body)
         )
-        await home.text("Go on.")
+        service = BrainService(home.assistant)
+        incoming = Incoming("Go on.", "chat-1", Source.TELEGRAM)
+        replies.append(await service.handle(Request(incoming)))
+        await service.close()
 
     run(tmp_path, steps)
 
     assert claude.of("summary")
     assert len(claude.bodies) == 12
     assert closing(claude.bodies[-1])
+    # The reply holds every request, the summary's included (BREC-B1).
+    billed = [call.input_tokens for call in replies[0].model_calls]
+    assert len(billed) == 12
+    assert billed.count(777) == 1
 
 
 # BLIM-AC4, BLIM-AC5, BLIM-AC11, BLIM-AC12, BLIM-AC16
@@ -126,6 +139,7 @@ def test_the_fifth_voice_request_closes(claude: FakeClaude, tmp_path: Path) -> N
     run(tmp_path, steps)
 
     assert [closing(body) for body in claude.bodies] == [False] * 4 + [True]
+    assert tool_names(claude.bodies[-1]) == tool_names(claude.bodies[0])
     assert answers == ["Closing words of voice."]
     assert_closing(claude.bodies[-1], 2_000)
     assert all(body["max_tokens"] <= 4_000 for body in claude.bodies)
@@ -184,9 +198,11 @@ def test_a_fourth_research_task_does_not_run(claude: FakeClaude, tmp_path: Path)
         return reply(task(f"Task {number}", call=str(number)))
 
     claude.script = script
+    recorded: list[ToolCall] = []
 
     async def steps(home: Brain) -> None:
         assert await home.text("Research.") == "Answer from three reports."
+        recorded.extend(home.recorder.all_tool_calls())
 
     run(tmp_path, steps)
 
@@ -195,6 +211,11 @@ def test_a_fourth_research_task_does_not_run(claude: FakeClaude, tmp_path: Path)
     assert closing(last)
     assert len(tool_results(last)) == 4
     assert "not run" in str(tool_results(last)[-1]["content"])
+    # The refused call is part of the run's record, as a failed one.
+    assert [(call.name, call.failed) for call in recorded] == [("task", False)] * 3 + [
+        ("task", True)
+    ]
+    assert "Task 3" in str(recorded[-1].arguments)
 
 
 # BLIM-AC2, BLIM-AC9
@@ -206,21 +227,34 @@ def test_a_task_that_not_even_a_closing_request_fits_is_refused(
         reply("From what I have.") if closing(body) else reply(task(), usage=dear)
     )
 
+    recorded: list[ToolCall] = []
+
     async def steps(home: Brain) -> None:
         assert await home.text("Research.") == "From what I have."
+        recorded.extend(home.recorder.all_tool_calls())
 
     run(tmp_path, steps)
 
     assert not claude.of("research")
     assert "not run" in str(tool_results(claude.bodies[-1])[0]["content"])
+    assert [(call.name, call.failed) for call in recorded] == [("task", True)]
 
 
+@pytest.mark.parametrize(
+    ("voice", "left", "closes", "output"),
+    [
+        # On each side of the 60 seconds of a text message and the 30 of a voice question.
+        (False, 59.0, True, 4_000),
+        (False, 62.0, False, 8_000),
+        (True, 29.0, True, 2_000),
+        (True, 32.0, False, 4_000),
+    ],
+)
 # BLIM-AC16
-@pytest.mark.parametrize(("voice", "left", "output"), [(False, 59.0, 4_000), (True, 29.0, 2_000)])
 def test_a_request_due_in_the_last_seconds_is_a_closing_one(
-    claude: FakeClaude, tmp_path: Path, voice: bool, left: float, output: int
+    claude: FakeClaude, tmp_path: Path, voice: bool, left: float, closes: bool, output: int
 ) -> None:
-    claude.script = keeps_asking
+    claude.script = lambda body: reply("Words.")
 
     async def steps(home: Brain) -> None:
         deadline = asyncio.get_running_loop().time() + left
@@ -229,8 +263,10 @@ def test_a_request_due_in_the_last_seconds_is_a_closing_one(
     run(tmp_path, steps)
 
     (only,) = claude.bodies
-    assert closing(only)
-    assert_closing(only, output)
+    assert closing(only) is closes
+    assert only["max_tokens"] == output
+    if closes:
+        assert_closing(only, output)
 
 
 # BLIM-AC3, BLIM-AC16
@@ -438,7 +474,7 @@ def test_a_web_call_left_open_counts_as_one_more_use(claude: FakeClaude, tmp_pat
     assert closes_after(reply(search(), stop="pause_turn", usage=usage))
 
 
-# BLIM-AC9, BLIM-AC16
+# BLIM-AC9
 def test_every_request_carries_a_short_cache_marker(claude: FakeClaude, tmp_path: Path) -> None:
     def script(body: Body) -> Body:
         if role(body) == "summary":

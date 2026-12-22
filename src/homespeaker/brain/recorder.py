@@ -56,6 +56,12 @@ class RunRecorder(BaseCallbackHandler):
         ]
         return sorted([*self.tool_calls, *unfinished], key=lambda call: call.started_ns)
 
+    def refused_call(self, name: str, arguments: dict[str, object]) -> None:
+        """Record a call that was answered without running a tool: no callback reports one."""
+        now = time.time_ns()
+        call = self._tool_call(name, {"input": str(arguments)}, "not run", now, now, failed=True)
+        self.tool_calls.append(call)
+
     def on_chat_model_start(
         self,
         serialized: dict[str, Any],

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
 import stat
 import subprocess
@@ -12,6 +13,7 @@ import tempfile
 import threading
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx2
@@ -23,6 +25,7 @@ from homespeaker.brain.client import ask, socket_path
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.service import BrainService, run
 from homespeaker.conversation import Exchange
+from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
 from tests.fake_claude_brain import (
     Body,
@@ -126,6 +129,11 @@ def asked(
     return Request(Incoming(text, conversation, source, earlier), wait, terminal)
 
 
+def journal() -> list[Entry]:
+    today = date.today()
+    return Journal(Settings()).read(today - timedelta(days=1), today + timedelta(days=1))
+
+
 def left() -> list[tuple[str, str | None]]:
     """What the outbox holds: each text with its conversation."""
     return [(message.text, message.conversation) for _, message in outbox.waiting(Settings())]
@@ -216,6 +224,9 @@ def test_a_voice_answer_is_split_at_the_first_empty_line(
     result = asyncio.run(scenario())
 
     assert (result.spoken, result.text) == (spoken, text)
+    # The model is asked for those two parts, in that order.
+    asked_for = r"two parts.*empty line.*spoken answer.*full answer"
+    assert re.search(asked_for, system_text(claude.bodies[0]), re.DOTALL)
 
 
 # BRAIN-AC16
@@ -239,6 +250,80 @@ def test_a_second_voice_question_is_turned_away_while_the_first_still_runs(
             assert (await running.handle(asked("third", voice=True))).failure is None
 
     asyncio.run(scenario())
+
+
+# Nobody is set as the owner, so a voice question is given up on when its wait ends (BRAIN-B23).
+def test_a_voice_question_given_up_while_it_waits_for_a_place_no_longer_counts(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            gate.hold = holding("question")
+            texts = [
+                asyncio.create_task(running.handle(asked(f"question {n}", f"chat-{n}")))
+                for n in range(3)
+            ]
+            await gate.requests(3)
+            late = await running.handle(asked("too late", voice=True, wait=0.05))
+            assert "in time" in late.spoken
+            gone = asyncio.create_task(running.handle(asked("gone", voice=True)))
+            await asyncio.sleep(0.2)
+            assert not gone.done()  # not turned away: it waits for a place
+            gone.cancel()
+            await asyncio.gather(gone, return_exceptions=True)
+            # It stops waiting at once: its end is journalled while all places are taken.
+            async with asyncio.timeout(10):
+                while not journal():
+                    await asyncio.sleep(0.01)
+            last = asyncio.create_task(running.handle(asked("still wanted", voice=True)))
+            await asyncio.sleep(0.2)
+            assert not last.done()
+            gate.open()
+            assert (await last).failure is None
+            await asyncio.gather(*texts)
+
+    asyncio.run(scenario())
+
+    assert [entry.source for entry in journal()] == ["speaker"]
+    assert len(gate.asked) == 4  # nothing was asked about the two that were given up
+
+
+@pytest.mark.parametrize(
+    ("source", "seconds", "answered"),
+    [
+        (Source.TELEGRAM, 298, True),
+        (Source.TELEGRAM, 302, False),
+        (Source.VOICE, 118, True),
+        (Source.VOICE, 122, False),
+    ],
+)
+# BLIM-AC6
+def test_a_text_message_has_300_seconds_and_a_voice_question_120(
+    claude: FakeClaude,
+    gate: Gate,
+    monkeypatch: pytest.MonkeyPatch,
+    source: Source,
+    seconds: int,
+    answered: bool,
+) -> None:
+    async def scenario() -> Reply:
+        # The event loop's clock is moved forward, so that nothing has to be waited for.
+        loop = asyncio.get_running_loop()
+        real_time, passed = loop.time, [0]
+        monkeypatch.setattr(loop, "time", lambda: real_time() + passed[0])
+        async with service_on_socket():
+            gate.hold = holding("long")
+            asking = asyncio.create_task(ask(Incoming("long work", "chat-1", source)))
+            await gate.requests(1)
+            passed[0] = seconds
+            await asyncio.sleep(0.1)  # a run whose time is up ends now
+            gate.open()
+            return await asking
+
+    result = asyncio.run(scenario())
+
+    assert (result.failure is None) is answered
+    assert ("could not finish" in result.text) is not answered
 
 
 # BLIM-AC6, BLIM-AC7, AC 8

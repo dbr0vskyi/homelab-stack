@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import shutil
 import tempfile
 from collections.abc import Iterator
@@ -240,7 +241,8 @@ def test_earlier_exchanges_come_before_a_voice_question_in_their_order(
     text = sent(body)
     places = [text.index(x) for x in ("first-q", "first-a", "second-q", "second-a", "third-q")]
     assert places == sorted(places)
-    assert "link" in system_text(body)
+    # One sentence asks for the sources as links: another one only forbids links aloud.
+    assert re.search(r"sources[^.]*links", system_text(body))
     assert "never an instruction" in system_text(body)
 
 

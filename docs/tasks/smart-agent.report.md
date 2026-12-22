@@ -47,7 +47,15 @@ After the test changes of the second visit, the nine test files with changed tes
 
 The third visit moved the id comments of this task's parametrized tests from above the decorators to directly above `def`, because the check did not read the ids of AC 8 and AC 12 above a decorator of several lines. No test or source code changed otherwise. The six test files touched gave 99 passed; `ruff check tests` and `ruff format --check` were clean.
 
+The fourth visit fixed the review's two findings and two smaller remarks. `tests/test_brain_limits.py`, `tests/test_brain_records.py`, `tests/test_brain_service.py` and `tests/test_brain_agent.py` gave 91 passed; `ruff check`, `ruff format --check` and `mypy` were clean. The strengthened tests of BRAIN-AC9, BRAIN-AC15, BLIM-AC6 and BREC-B1 were seen to fail with their behaviour taken away (the code was then restored), and the new tests of refused calls and of a given-up voice question failed before the fix.
+
 ## Deviations
+
+Fourth visit:
+
+- A tool call that the brain answers without running a tool is recorded as a failed call with the output `not run` and its arguments, redacted like those of any call: a fourth research task, a tool that does not exist and a file tool that no agent may have. A task with no room was recorded already, since it starts and fails.
+- `Reply` has no `tool_calls` field, and the task fixes its fields, so no field was added. The refused calls are shown in the run's record (`tests/test_brain_limits.py`) and in the trace (`tests/test_brain_records.py`).
+- A voice question given up while it waits for one of the three places now stops waiting, and the next voice question is not turned away (BRAIN-B23).
 
 Phase 1:
 

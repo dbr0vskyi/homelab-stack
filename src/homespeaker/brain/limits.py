@@ -413,9 +413,18 @@ class LimitMiddleware(AgentMiddleware):
         request: ToolCallRequest,
         handler: Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[Any]]],
     ) -> ToolMessage | Command[Any]:
-        """Count research tasks, and refuse one that the limits have no room for."""
+        """Count research tasks, and refuse one that the limits have no room for.
+
+        A call that is answered without running a tool is recorded from here,
+        so that the trace holds it as well.
+        """
         limits = self._limits
-        if request.tool_call["name"] != "task":
+        name, arguments = request.tool_call["name"], request.tool_call["args"]
+        if name != "task":
+            # The library answers these two kinds itself: a tool that does not
+            # exist, and one of the tools that no agent of ours may have.
+            if request.tool is None or name in HIDDEN_TOOLS:
+                limits.recorder.refused_call(name, arguments)
             return await handler(request)
         if limits.tasks < RESEARCH_TASKS:
             limits.tasks += 1
@@ -430,6 +439,9 @@ class LimitMiddleware(AgentMiddleware):
                 return result
             finally:
                 _TASK.reset(token)
+        else:
+            # A task with no room above did start and fail, so it is recorded already.
+            limits.recorder.refused_call(name, arguments)
         limits.must_close = True
         limits.tasks_due -= 1
         return ToolMessage(

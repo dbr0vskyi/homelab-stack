@@ -68,6 +68,7 @@ class _Run:
     started_ns: int = field(default_factory=time.time_ns)
     task: asyncio.Task[Reply] | None = None
     working: bool = False  # it has its turn and the agent may be at work
+    began: bool = False  # it has had its turn
     given_up: bool = False  # nobody wants its answer: no model is to be asked
     lost: bool = False  # its caller cancelled it or went away
     stopped: bool = False  # a stop of the service cut it short
@@ -75,12 +76,29 @@ class _Run:
     settled: bool = False  # it has decided what to do about its end
 
     def give_up(self) -> None:
-        """Stop the work. A run still waiting keeps its place and writes its note in turn."""
+        """Stop the work.
+
+        A text message still waiting keeps its place, to write its note in turn.
+        A voice question has no note, so it stops waiting at once.
+        """
         if self.given_up:
             return
         self.given_up = True
-        if self.working and self.task is not None:
+        voice = self.incoming.source is Source.VOICE
+        if self.task is not None and (self.working or (voice and not self.began)):
             self.task.cancel()
+
+    @property
+    def dropped(self) -> bool:
+        """Given up before it began: there is no work of it to wait for."""
+        return self.given_up and not self.began
+
+
+def _carry_on() -> None:
+    """Undo the cancellation just caught, so that the run still ends as every run does."""
+    task = asyncio.current_task()
+    assert task is not None  # noqa: S101 (this code runs in a task)
+    task.uncancel()
 
 
 class BrainService:
@@ -97,7 +115,7 @@ class BrainService:
         # One message at a time in a conversation: its memory is one thread of messages.
         self._turns: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._slots = asyncio.Semaphore(MAX_RUNS)
-        self._voice_running = False
+        self._voice: _Run | None = None  # the voice question whose run has not ended
         self._stopping = False
         self._journal = Journal(self._settings)
         self._runs: set[_Run] = set()
@@ -111,13 +129,13 @@ class BrainService:
         if self._stopping:
             raise asyncio.CancelledError
         voice = incoming.source is Source.VOICE
-        if voice and self._voice_running:
+        if voice and self._voice is not None and not self._voice.dropped:
             return failed(VOICE_BUSY, STAGE, "busy")
         run = _Run(incoming, request.terminal, RunRecorder(self._settings))
         task = run.task = asyncio.create_task(self._carry(run))
         self._runs.add(run)
         if voice:
-            self._voice_running = True
+            self._voice = run
         task.add_done_callback(lambda _: self._ended(run))
         try:
             await asyncio.wait([task], timeout=request.wait_seconds)
@@ -152,8 +170,8 @@ class BrainService:
 
     def _ended(self, run: _Run) -> None:
         self._runs.discard(run)
-        if run.incoming.source is Source.VOICE:
-            self._voice_running = False
+        if run is self._voice:
+            self._voice = None
         assert run.task is not None  # noqa: S101 (it is this task that ended)
         if not run.task.cancelled() and (error := run.task.exception()) is not None:
             logger.warning("A run ended badly: %s", type(error).__name__)
@@ -162,9 +180,16 @@ class BrainService:
         """Run one message from its turn to its end. It raises for nothing that a run does."""
         incoming = run.incoming
         if incoming.source is Source.VOICE:
-            async with self._slots:
+            try:
+                await self._slots.acquire()
+            except asyncio.CancelledError:  # given up while it waited for a place
+                _carry_on()
+                return await self._finish(run, None, "")
+            try:
                 answer, kind = await self._work(run)
                 return await self._finish(run, answer, kind)
+            finally:
+                self._slots.release()
         thread = thread_id(incoming.conversation, terminal=run.terminal)
         # The conversation first: a message that waits for it holds no slot of the three.
         async with self._turns[thread], self._slots:
@@ -189,7 +214,7 @@ class BrainService:
         if run.given_up:
             return None, ""
         source = run.incoming.source
-        run.working = True
+        run.began = run.working = True
         try:
             if self._settings.brain_model not in PRICES:
                 raise NoPrice
@@ -199,10 +224,7 @@ class BrainService:
                     run.incoming, run.recorder, deadline=deadline, terminal=run.terminal
                 )
         except asyncio.CancelledError:
-            # Handled here, so that the run still ends as every run does.
-            task = asyncio.current_task()
-            assert task is not None  # noqa: S101 (this code runs in a task)
-            task.uncancel()
+            _carry_on()
             run.given_up = True
             return None, ""
         except limits.LimitReached:
