@@ -16,6 +16,7 @@ from homespeaker.evaluation.cases import Case, MaxWords, ToolCallExpected, load_
 from homespeaker.evaluation.checks import check
 from homespeaker.evaluation.interface import AgentResult, ToolCall
 from homespeaker.trams.stops import UnknownStopError, find_stop
+from homespeaker.trams.tool import tram_departures_tool
 from tests.conftest import REPO_ROOT
 
 GOLDEN_PATH = REPO_ROOT / "evals" / "golden.yaml"
@@ -170,6 +171,32 @@ def test_the_fixed_data_is_what_each_case_relies_on(cases: dict[str, Case]) -> N
     assert refused == nameless
     assert without_departure == {"none-kopiec", "none-line"}
     assert without_live_data == {"live-down"}
+
+
+# AEV-B4, AC 9: as `ask` would, the tool also answers for a clearly closest stop.
+def test_the_tool_answers_every_accepted_stop_of_the_cases(cases: dict[str, Case]) -> None:
+    tool = tram_departures_tool(fixed_trams.fixed_departures)
+    results: dict[str, list[dict[str, object]]] = {}
+    for case_id, case in cases.items():
+        for item in case.expect:
+            if isinstance(item, ToolCallExpected) and item.tool_call == "tram_departures":
+                accepted = item.args["stop"]
+                stops = accepted if isinstance(accepted, list) else [accepted]
+                results[case_id] = [tool(stop, item.args.get("line")) for stop in stops]
+
+    def first(result: dict[str, object]) -> dict[str, object]:
+        departures = result["departures"]
+        assert isinstance(departures, list)
+        return dict(departures[0])
+
+    assert len(results["speech-wawel"]) == 3
+    for result in results["speech-wawel"]:
+        assert (first(result)["line"], first(result)["minutes_from_now"]) == ("8", 4)
+    for result in results["speech-mogilskie"]:
+        assert first(result)["minutes_from_now"] == 3
+    for case_id in ("unknown-stop", "unknown-stop-line", "several-dworzec", "several-teatr"):
+        for result in results[case_id]:
+            assert not {"departures", "stop_used"} & set(result), case_id
 
 
 # AEV-AC16, AC 9

@@ -57,13 +57,13 @@ def example_questions(names: Sequence[str]) -> str | None:
     """The hint: Whisper goes on in the style and with the words of a text before.
 
     A list of the names alone made it write them, but not the words around them:
-    "tram" became "trim" or "train".
+    "tram" became "trim" or "train". The question names no place, because in noise
+    an unclear name was written as the name in it
+    (docs/adr/speech-to-text-hint-lists-place-names-after-the-question.adr.md).
     """
     if not names:
         return None
-    first, *others = names
-    hint = f"When is the next tram from {first}?"
-    return f"{hint} Tram 8 leaves {', '.join(others)}." if others else hint
+    return f"When is the next tram? Tram 8 leaves {', '.join(names)}."
 
 
 class WhisperTranscriber:
