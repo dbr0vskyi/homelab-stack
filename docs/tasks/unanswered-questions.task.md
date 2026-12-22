@@ -11,7 +11,7 @@ How a case is found, as a proposal:
 - A turn with a failure, or with the fixed sentence for an unfinished answer, is a case by rule, without a model.
 - Every other question is checked after its answer was given: one call to the light model (`SPEAKER_LLM_MODEL`) with the question, the answer, the exchange before it, and the name and result of each tool that was used. It returns a structured verdict: answered or not, the cause, the ability that was missing, and one sentence of explanation.
 - The tool results matter: in the first day's use, a misheard question got the sure answer that a line does not run from a stop. The words alone looked like an answer. Seven of the 34 questions whose words were kept got no useful answer, all of them about trams, and the normal log showed none of the seven.
-- Causes and abilities are closed lists in the code. Abilities are, for example, weather, timers, music, news, calendar, shopping list, control of devices, directions, facts from the web, memory about people, trams (stop not found, line not served), and `other`.
+- Causes and abilities are closed lists in the code. Abilities are, for example, weather, timers, music, news, calendar, shopping list, control of devices, directions, reading voice messages or photos, facts from the web, memory about people, trams (stop not found, line not served), and `other`.
 
 The repository is public, and a question can hold anything. So an issue is never written by a model: code builds its title and text from the closed lists only, with no words of a question, an answer or an explanation, no time and no count. `other` never becomes an issue; the owner is told about it in the private chat instead.
 
@@ -25,7 +25,7 @@ Tests never touch the network. Tests, examples and documents use made-up questio
 
 Acceptance criteria:
 
-1. A question whose turn failed, ran out of time or ended with the fixed sentence for an unfinished answer is kept as a case with its stage and kind of failure, without a model call.
+1. A question whose turn failed, ran out of time or ended with the fixed sentence for an unfinished answer is kept as a case with its stage and kind of failure, without a model call. So are an answer that Telegram did not deliver, and a message that is not text (a voice message, a photo), kept as its kind only and never with its content.
 2. A question that was answered is checked by one model call after the person has the answer; the check delays no answer and no following question, and a check that fails or takes too long changes nothing for anybody and is logged as one warning without any words.
 3. A question that the check finds answered leaves nothing behind. For one that it finds not answered, the case holds the time, the way in, the question, the answer, the cause, the missing ability and the explanation.
 4. Each question is noted at most once, whichever programs took part in answering it. A late result of the smart agent is noted when it is ready.
