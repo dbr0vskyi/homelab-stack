@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The voice gateway comes first on a busy processor, through a systemd slice of its own (`config/systemd/speaker.slice`)
 - The agent answers in at most 25 words, and says in one short sentence when it has no live tram times
 - A model reply may take 4,096 tokens instead of 1,024, so that a long departure board no longer ends in "I could not finish that"
 - Alerts from the thermal exporter and the Wi-Fi monitor go to `ALERT_WEBHOOK_URL`
