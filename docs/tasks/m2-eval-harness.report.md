@@ -27,6 +27,7 @@ The plain runs before it showed:
 - Phase 3: `tests/test_eval_report.py`, 24 passed (failed first on the missing import).
 - Phase 4: `tests/test_eval_sample.py`, 2 passed (failed first on the missing files).
 - Code step, after its test edits: `tests/test_eval_cases.py` and `tests/test_eval_report.py`, 47 passed; `tests/test_eval_run.py`, 6 passed; `tests/test_eval_sample.py`, 2 passed after its import order was fixed.
+- Code step, after the fix for a doubled `cases` key: `tests/test_eval_cases.py`, 25 passed (its two new inputs failed first, one with `IndexError` and one by naming the wrong case).
 - Code step: `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` reported no issue.
 
 The Python example and the load one-liner in `evals/README.md` were not executed. The names the example imports were compared with the code by reading it.
@@ -44,4 +45,5 @@ Specs read outside the plan's edits: `docs/specs/overview.spec.md` (it already n
   - The text and JSON test builds its report with `run_cases` and asserts the share and times (AC 8).
   - The comparison and verdict tests get their reports from `run_cases` and their comparisons from `compare`. One comparison test reads them from JSON files (AC 9, AC 10).
   - A hand-built failed run now always holds a failure or an error, as a real one does.
+- Rows 1.1 and 1.6: the plan does not cover a file with the `cases` key written twice. Such a file could raise `IndexError`, or name the wrong case. It is now refused with a `CaseFileError` that names a repeated key inside a case by the case's position, and the refusal test has two more inputs for it.
 - Rows 1.1 and 3.3: the criterion comments of the two parametrized tests named for AC 4 and AC 10 were moved directly above their `def` lines, because the previous gate run found no test carrying either criterion.

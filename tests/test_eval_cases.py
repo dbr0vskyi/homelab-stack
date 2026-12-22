@@ -109,6 +109,18 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         ("cases: []\n", "cases", "at least 1"),
         ("", "", "valid dictionary"),
         (case_file("contains: a", extra="    question: Again?\n"), "case 'a'", "written twice"),
+        # `cases` written twice: only the last list is loaded, so a case of the
+        # first one is named by its position, never by an id of the last list
+        (
+            "cases:\n  - {id: a, question: q, question: r}\ncases: []\n",
+            "case number 1",
+            "written twice",
+        ),
+        (
+            f"cases:\n  - {{id: z, question: q, question: r}}\ncases:\n{GOOD}",
+            "case number 1",
+            "written twice",
+        ),
         (case_file("{tool_call: w, args: {when: 2026-01-02}}"), "case 'a'", "when"),
         (case_file("{tool_call: w, args: {when: 2026-13-45}}"), "", "month"),
         (case_file("no_tool_call: false"), "case 'a'", "no_tool_call"),

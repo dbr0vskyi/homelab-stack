@@ -185,7 +185,12 @@ def load_cases(path: Path) -> list[Case]:
         msg = f"the file is not valid YAML: {' '.join(str(error).split())}"
         raise CaseFileError(msg) from error
 
-    problems = [_line(data, location, problem) for location, problem in _repeated_keys(root)]
+    repeated = _repeated_keys(root)
+    # With `cases` written twice, `data` holds only the last list, so it cannot
+    # say which id a repeated key belongs to: those cases are named by position.
+    cases_twice = any(location == ("cases",) for location, _ in repeated)
+    named = None if cases_twice else data
+    problems = [_line(named, location, problem) for location, problem in repeated]
     cases: list[Case] = []
     try:
         cases = CaseFile.model_validate(data).cases
