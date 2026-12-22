@@ -63,7 +63,7 @@ specs: [docs/specs/evaluation.spec.md, docs/specs/dev-checks.spec.md]
 
 - pydantic models with `extra="forbid"`; these names are the JSON fields. `Failure(expected, seen)`; `RunResult(passed, seconds: float \| None, error: str \| None, failures: list[Failure])`; `CaseResult(id, passed, share_passed, runs: list[RunResult])`; `Report(share_passed, median_seconds: float \| None, p95_seconds: float \| None, cases: list[CaseResult])`. The fields of `Report` have no defaults.
 - Median: `statistics.median`. 95th percentile: nearest rank, the value at position `ceil(95 * n / 100)` (counted from 1) of the sorted times. Both are `None` when no run returned a result.
-- `to_text`: share of cases passed, median and 95th percentile (two decimals, `no data` for `None`), then per case `PASS` or `FAIL`, its id and its share of runs passed, and under a failed run each failure or the error.
+- `to_text`: share of cases passed, median and 95th percentile (two decimals, `no data` for `None`), then per case `PASS` or `FAIL`, its id and its share of runs passed, and under a failed run each failure or the error. The JSON keeps the times unrounded, so the EVAL-AC23 test formats the JSON values to two decimals before comparing them with the text.
 - `write_report(report, path)` writes `model_dump_json(indent=2)` as UTF-8 and overwrites. `read_report(path)` is `Report.model_validate_json`; a file that is not a report raises pydantic's `ValidationError`.
 - `compare(earlier, later) -> Comparison(newly_failing: list[str], newly_passing: list[str], median_change_seconds: float \| None)`, ids matched, listed in the later report's order; the change is `None` when either median is. Reports with no shared id give empty lists. The dataclass is the comparison's only form.
 - `passes(report, *, threshold: float, comparison: Comparison \| None = None) -> bool`; `threshold` has no default and a value outside 0 to 1 raises `ValueError`.
@@ -72,8 +72,8 @@ specs: [docs/specs/evaluation.spec.md, docs/specs/dev-checks.spec.md]
 
 - `evals/sample.yaml`: at least three cases with invented data that use all six kinds, one argument given as a list of accepted values and one case with `runs: 3`; text values quoted.
 - `evals/README.md` has the headings `## Add a case` (steps and the fields) and `## Why code checks tool calls, not a model` (same answer every time, no cost, no network, says what differed). It also says to quote text (YAML reads `yes`, `no`, `on`, `off` as booleans and dates as dates), shows a short Python example with a fake function (load, run, print, write, compare, verdict to exit code, wrapping an async function), and says to write reports under `evals/reports/`, keeping a baseline under its own name, because writing overwrites and reports hold answers and error texts.
-- `.gitignore` ignores `evals/reports/`.
-- `pyproject.toml`: add `pydantic>=2.14.4` and move `pyyaml>=6.0.5` from the `dev` group to `dependencies`; `types-pyyaml` stays in `dev`. `uv.lock` is updated to match (`uv lock`, which `uv run` also does).
+- `.gitignore` ignores `evals/reports/`, a repository detail that goes with the page's advice (its row serves R10).
+- `pyproject.toml`: add `pydantic>=2.14.4` and move `pyyaml>=6.0.5` from the `dev` group to `dependencies`, because the code under `src/` imports both (its row serves R1); `types-pyyaml` stays in `dev`. `uv.lock` is updated to match (`uv lock`, which `uv run` also does).
 
 ### Settled without work
 
@@ -86,7 +86,7 @@ specs: [docs/specs/evaluation.spec.md, docs/specs/dev-checks.spec.md]
 
 | Req | Criteria | Statement | Spec ids |
 |---|---|---|---|
-| R1 | AC 1 | A YAML case file loads into typed cases; `pyyaml` and `pydantic` are runtime dependencies | EVAL-B1, EVAL-B2, EVAL-AC1, EVAL-AC2 |
+| R1 | AC 1 | A YAML case file loads into typed cases | EVAL-B1, EVAL-B2, EVAL-AC1, EVAL-AC2 |
 | R2 | AC 4 | A file that breaks the format, a repeated key or a bad pattern included, is refused before any run, naming the case and the problem | EVAL-B3, EVAL-B11, EVAL-AC3, EVAL-AC4, EVAL-AC12 |
 | R3 | AC 3 | Expected arguments take one value or a list of accepted values; text is compared without case or Polish diacritics, and kinds are never mixed | EVAL-B4, EVAL-B6, EVAL-B7, EVAL-AC5, EVAL-AC7, EVAL-AC8 |
 | R4 | AC 2 | The six kinds of expectation are checked in plain code | EVAL-B5, EVAL-B8, EVAL-B9, EVAL-B10, EVAL-B11, EVAL-B12, EVAL-AC6, EVAL-AC9, EVAL-AC10, EVAL-AC11, EVAL-AC13 |
@@ -95,7 +95,7 @@ specs: [docs/specs/evaluation.spec.md, docs/specs/dev-checks.spec.md]
 | R7 | AC 5, AC 7, AC 8 | The report gives each case's result, share and failure reasons, the share of cases passed, and the median and nearest-rank 95th percentile, as text and JSON | EVAL-B19, EVAL-B20, EVAL-B21, EVAL-B22, EVAL-B23, EVAL-AC19, EVAL-AC20, EVAL-AC21, EVAL-AC22, EVAL-AC23 |
 | R8 | AC 9 | Two JSON reports are compared: newly failing, newly passing, change in median | EVAL-B24, EVAL-B25, EVAL-B26, EVAL-AC24, EVAL-AC25, EVAL-AC26 |
 | R9 | AC 10 | The verdict is a failure below the threshold or with a newly failing case, and a pass otherwise | EVAL-B27, EVAL-AC27 |
-| R10 | AC 11 | The repository holds the sample case file and the learner page, and keeps report files out of git | EVAL-B28, EVAL-B29, EVAL-AC28, EVAL-AC29 |
+| R10 | AC 11 | The repository holds the sample case file and the learner page | EVAL-B28, EVAL-B29, EVAL-AC28, EVAL-AC29 |
 
 ## 2. Phases
 
