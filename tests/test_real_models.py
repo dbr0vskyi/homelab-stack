@@ -16,7 +16,7 @@ import pytest
 from homespeaker.settings import Settings
 from homespeaker.trams.stops import fold
 from homespeaker.voice.models import WHISPER, ensure_model, voice_file, voice_for
-from homespeaker.voice.speech_to_text import PLACE_NAMES, load_transcriber, read_place_names
+from homespeaker.voice.speech_to_text import PLACE_NAMES, make_transcriber, read_place_names
 from homespeaker.voice.text_to_speech import PIPER, PiperSynthesizer
 
 pytestmark = pytest.mark.real_models
@@ -26,7 +26,7 @@ async def _hear_back(names: list[str]) -> dict[str, str]:
     """What speech-to-text writes when the voice asks about each name."""
     settings = Settings()
     voice = ensure_model(settings.data_dir, voice_for(settings.language))
-    transcriber = load_transcriber(
+    transcriber = make_transcriber(
         ensure_model(settings.data_dir, WHISPER), language=settings.language
     )
     # Piper varies its speech at random; without that, each run says the same.
@@ -39,6 +39,7 @@ async def _hear_back(names: list[str]) -> dict[str, str]:
             audio = b"".join([piece async for piece in synthesizer.speak(question)])
             heard[name] = await transcriber.transcribe(audio)
     finally:
+        await transcriber.close()
         await synthesizer.close()
     return heard
 

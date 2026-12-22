@@ -10,11 +10,11 @@ loads and drives them.
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
-import types
+import tempfile
 from array import array
-from collections.abc import AsyncIterator, Iterator, Sequence, Sized
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +94,12 @@ class FakeTranscriber:
         self.language = language
         self.heard: list[bytes] = []
 
+    async def start(self) -> None:
+        pass
+
+    async def close(self) -> None:
+        pass
+
     async def transcribe(self, pcm: bytes) -> str:
         self.heard.append(pcm)
         return self.text
@@ -171,40 +177,74 @@ def write_fake_piper(folder: Path, *, rate: int = RATE, name: str = "fake_piper"
     return [sys.executable, str(script), "--rate", str(rate)]
 
 
-@dataclass
-class Segment:
-    text: str
+# A `faster_whisper` that writes what it is given into its own folder and reads
+# there what to answer. The text "die" ends the process and "hang" never finishes.
+_FAKE_WHISPER = """\
+import json
+import os
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+here = Path(__file__).parent
 
 
-@dataclass
+class WhisperModel:
+    def __init__(self, path, **options):
+        with (here / "built.txt").open("a") as built:
+            built.write(json.dumps({"path": path, "pid": os.getpid(), **options}) + "\\n")
+
+    def encode(self, features):
+        return features.shape[-1]
+
+    def transcribe(self, audio, **options):
+        import numpy
+
+        frames = self.encode(numpy.zeros((80, 3000)))
+        asked = {**options, "samples": len(audio), "frames": frames, "loudest": float(audio.max())}
+        (here / "asked.json").write_text(json.dumps(asked))
+        answer = json.loads((here / "answer.json").read_text())
+        if answer["text"] == "die":
+            os._exit(3)
+        if answer["text"] == "hang":
+            time.sleep(60)
+        print("a library that prints:", answer["text"])
+        return iter([SimpleNamespace(**answer)]), None
+"""
+
+
 class FakeWhisper:
     """What the fake engine was given, and what it writes."""
 
-    text: str = " When is the next tram from Wawel?"
-    builds: int = 0  # how often a model was loaded
-    built: dict[str, Any] = field(default_factory=dict)
-    asked: dict[str, Any] = field(default_factory=dict)
-    samples: int = 0
+    def __init__(self) -> None:
+        self._folder = tempfile.TemporaryDirectory(prefix="fake-whisper-")
+        self.folder = Path(self._folder.name)
+        (self.folder / "faster_whisper.py").write_text(_FAKE_WHISPER, encoding="utf-8")
+        self.answer(" When is the next tram from Wawel?")
+
+    def answer(self, text: str, no_speech_prob: float = 0.0) -> None:
+        """What the engine writes from now on."""
+        answer = {"text": text, "no_speech_prob": no_speech_prob}
+        (self.folder / "answer.json").write_text(json.dumps(answer), encoding="utf-8")
+
+    @property
+    def builds(self) -> list[dict[str, Any]]:
+        """The options of each load of a model."""
+        lines = (self.folder / "built.txt").read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in lines]
+
+    @property
+    def asked(self) -> dict[str, Any]:
+        """The options of the last transcription."""
+        asked: dict[str, Any] = json.loads((self.folder / "asked.json").read_text(encoding="utf-8"))
+        return asked
 
 
 def fake_faster_whisper(monkeypatch: pytest.MonkeyPatch) -> FakeWhisper:
-    """Put a fake `faster_whisper` in place of the engine."""
-    state = FakeWhisper()
-
-    class WhisperModel:
-        def __init__(self, path: str, **options: object) -> None:
-            state.builds += 1
-            state.built = {"path": path, **options}
-
-        def transcribe(self, audio: Sized, **options: object) -> tuple[Iterator[Segment], None]:
-            state.asked = options
-            state.samples = len(audio)
-            return iter([Segment(state.text)]), None
-
-    module = types.ModuleType("faster_whisper")
-    module.WhisperModel = WhisperModel  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "faster_whisper", module)
-    return state
+    """Put a fake `faster_whisper` in place of the engine, for programs started later."""
+    engine = FakeWhisper()
+    monkeypatch.setenv("PYTHONPATH", str(engine.folder))
+    return engine
 
 
 def fetched_models(data_dir: Path) -> None:
