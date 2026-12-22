@@ -400,6 +400,7 @@ def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
     claude: FakeClaude, tmp_path: Path, voice: bool, dollars: float
 ) -> None:
     claude.script = greedy
+    claude.linger = 0.1  # a second request, were one sent, arrives meanwhile
     spent: list[float] = []
 
     async def steps(home: Brain) -> None:
@@ -509,6 +510,7 @@ def test_research_tasks_handed_out_at_once_never_overlap(
         return reply(task("One", call="1"), task("Two", call="2"))
 
     claude.script = script
+    claude.linger = 0.1  # a second request, were one sent, arrives meanwhile
     run(tmp_path, lambda home: home.text("Research both."))
 
     assert len(claude.of("research")) == 2

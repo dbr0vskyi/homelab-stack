@@ -35,8 +35,16 @@ The clause of criterion 15 about the spending alerts, and with it TGB-AC24, whic
 
 The plan's commands are `make check` and `uv run pytest`. The gate runs them itself.
 
-- `make check`: failed in the preview with exit 2. The preview reports the same exit at the run's base commit and calls it environmental. Only exit codes were compared, so which step of `make check` fails there was not seen. Its lint, format and type steps (`uv run ruff check`, `uv run ruff format --check`, `uv run mypy`) passed when run on their own.
-- `uv run pytest`: the preview ran it and listed no failure for it.
+- `make check`: a person reported that it failed on one test of this change, `tests/test_brain_memory.py::test_three_researched_messages_at_once_fit_the_memory_limit` (1,070 others passed), so the failure was not the environment's. The cause and the fix are below.
+- `uv run pytest`: the gate runs it.
+
+After the fix of that test:
+
+- The memory test ran 10 times in a row, while two type checks and repeated runs of other brain tests loaded the machine: 10 passed. The peak was 221 MiB, 222 MiB and then 232 MiB eight times.
+- At the same time `tests/test_brain_limits.py`, `tests/test_brain_service.py` and `tests/test_brain_records.py`, three times each: 276 passed.
+- With a fourth request required, the hold of the memory test failed with "after 30 s only 3 of 4 requests were under way".
+- With the one-request-at-a-time lock of `limits.py` removed for one run, both tests that require no overlap failed. The lock is restored.
+- `uv run ruff check` and `uv run ruff format --check` passed.
 
 The phases of this round showed, in their own test runs:
 
@@ -50,7 +58,18 @@ The phases of this round showed, in their own test runs:
 
 ## Deviations
 
-This round:
+The fix of the tests that depended on chance (test files only):
+
+- The fake API answered at once, so whether requests overlapped was chance. The memory test now holds each answer until all three messages have a request under way. The count and the memory limit are unchanged.
+- The two tests that require no overlap (`tests/test_brain_limits.py`) now make each answer take 0.1 s, so that a second request would be seen.
+- Two tests of a voice question given up, in `tests/test_brain_service.py`, had 0.5 s for two requests. They now move the event loop's clock after both have arrived.
+- The test of a lost caller there waited 0.5 s for the service to stop a request. It now waits until the request is cancelled.
+- The test that waiting is not counted gave a whole run 0.6 s. That part now uses the normal 300 s and moves the clock.
+- The trace and log test in `tests/test_brain_records.py` slept 6 s and did not see whether the reminder was sent. It now waits until it is.
+- Left as they are, with real time to spare on a normal machine but not without a limit: reminders due 2 and 3 s ahead (`tests/test_reminders.py`), the time limits tried 2 s before their end (`tests/test_brain_limits.py`, `tests/test_brain_service.py`), and short waits of 0.2 s that check that nothing more is sent or let a message reach the service.
+- The memory limit stays at 576M, set from an earlier reading of 268 MiB. Twice today's 232 MiB would give 512M.
+
+The round before:
 
 - Phases 1 and 2: rows 1.3, 2.1, 2.2 and 2.6 were built on an earlier visit, so no test was seen failing first. They were checked against their files and marked.
 - Phase 3: a review note on row 3.9 was fixed, test first: `limits.py` gained `closing_after_cost` and `answering_closing_after`, with a test of their figures.

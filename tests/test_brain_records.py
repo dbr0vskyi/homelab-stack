@@ -23,7 +23,7 @@ from langsmith import utils as langsmith_utils
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import tracing
+from homespeaker import outbox, tracing
 from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.recorder import RunRecorder
@@ -491,7 +491,10 @@ def test_no_name_in_any_line_or_trace_and_no_words_above_debug(
         assert failed.failure is not None
         claude.script = lambda body: reply("ANSWERWORD")
         await ask(Incoming("QUESTIONWORD four", chat, Source.TELEGRAM), wait_seconds=0)
-        await asyncio.sleep(6)  # the reminder is sent and remembered
+        # The reminder is sent, so that its lines are among those searched below.
+        await until(
+            lambda: any(m.text.startswith("Reminder:") for _, m in outbox.waiting(Settings()))
+        )
         running.cancel()
         await asyncio.gather(running, return_exceptions=True)
 
