@@ -1,7 +1,7 @@
 ---
 task: smart-agent
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/brain.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain-records.spec.md, docs/specs/reminders.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-service.spec.md, docs/specs/settings.spec.md, docs/specs/overview.spec.md, docs/specs/telegram-bot.spec.md]
 ---
 
@@ -164,16 +164,16 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 1.1 | test | R1 | `tests/test_settings.py` | CFG-AC2 | `test_defaults` also requires `brain_model` to be `claude-sonnet-5-6`, and `describe` to show `SPEAKER_BRAIN_MODEL` with that default or the value set | | |
-| 1.2 | test | R2 | `tests/test_journal.py` | TGB-AC20 | A recorded call with cache reads, 5-minute writes, 1-hour writes and searches is read back with each number; a line written without the four fields reads with 0 | | |
-| 1.3 | test | R1, R3 | `tests/test_costs.py` | TGB-AC19, TGB-AC21, TGB-AC22 | New file. `calls_cost` and `entries_cost` count cached input, both writes and searches once each at their own price (1,000,000 input with 600,000 cache reads at 2.00 and 0.10 costs 0.86; 2 searches add 0.02); both default models of the settings have a held price with all five numbers above 0; an unpriced model's tokens add 0 and its searches still count | | |
-| 1.4 | test | R1 | `tests/test_telegram_bot.py` | TGB-AC23 | The bot started with a `SPEAKER_LLM_MODEL` without a held price logs a warning naming it, and with the default model logs no such warning | | The bot already warns of a model without a price; the change must not alter it |
-| 1.5 | code | R2 | `src/homespeaker/records.py` | | Add `cache_read_tokens`, `cache_write_5m_tokens`, `cache_write_1h_tokens` and `web_searches` to `ModelCall`, integers defaulting to 0, after `ended_ns`; the positional constructions in `tests/test_journal.py` and `tests/test_telegram_watch.py` keep working | | |
-| 1.6 | code | R2 | `src/homespeaker/journal.py` | | Add the same four fields with default 0 to `Usage`, and `Journal.record` copies them from each call | | |
-| 1.7 | code | R1 | `src/homespeaker/evaluation/report.py` | | Add `cache_read`, `cache_write_5m` and `cache_write_1h` to `Price`, default 0.0; `Price(input=…, output=…)` in `tests/test_eval_report.py` keeps working | | |
-| 1.8 | code | R1 | `src/homespeaker/agent_evaluation.py` | | `PRICES`: add `claude-sonnet-5-6` as `Price(2.00, 10.00, 0.10, 2.50, 4.00)`, and give `claude-haiku-5-5` cache read 0.01 and cache writes 0.125 and 0.20 beside 0.10 and 0.50; the comment says for prompts of up to 100,000 tokens and the date read | | |
-| 1.9 | code | R1, R3 | `src/homespeaker/costs.py` | | New module: `DOLLARS_PER_SEARCH = 0.01`; `calls_cost(calls: Iterable[ModelCall \| Usage], prices: Mapping[str, Price] = PRICES) -> float` and `entries_cost(entries: Iterable[Entry], prices: Mapping[str, Price] = PRICES) -> float`. Input priced as input is `input_tokens` less cache reads and both writes; an unpriced model's tokens count 0 and its searches still count | | |
-| 1.10 | code | R1 | `src/homespeaker/settings.py` | | Add `brain_model: str`, alias `SPEAKER_BRAIN_MODEL`, default `claude-sonnet-5-6` | | |
+| 1.1 | test | R1 | `tests/test_settings.py` | CFG-AC2 | `test_defaults` also requires `brain_model` to be `claude-sonnet-5-6`, and `describe` to show `SPEAKER_BRAIN_MODEL` with that default or the value set | ✓ 2026-12-22 | |
+| 1.2 | test | R2 | `tests/test_journal.py` | TGB-AC20 | A recorded call with cache reads, 5-minute writes, 1-hour writes and searches is read back with each number; a line written without the four fields reads with 0 | ✓ 2026-12-22 | |
+| 1.3 | test | R1, R3 | `tests/test_costs.py` | TGB-AC19, TGB-AC21, TGB-AC22 | New file. `calls_cost` and `entries_cost` count cached input, both writes and searches once each at their own price (1,000,000 input with 600,000 cache reads at 2.00 and 0.10 costs 0.86; 2 searches add 0.02); both default models of the settings have a held price with all five numbers above 0; an unpriced model's tokens add 0 and its searches still count | ✓ 2026-12-22 | |
+| 1.4 | test | R1 | `tests/test_telegram_bot.py` | TGB-AC23 | The bot started with a `SPEAKER_LLM_MODEL` without a held price logs a warning naming it, and with the default model logs no such warning | ✓ 2026-12-22 | The bot already warns of a model without a price; the change must not alter it |
+| 1.5 | code | R2 | `src/homespeaker/records.py` | | Add `cache_read_tokens`, `cache_write_5m_tokens`, `cache_write_1h_tokens` and `web_searches` to `ModelCall`, integers defaulting to 0, after `ended_ns`; the positional constructions in `tests/test_journal.py` and `tests/test_telegram_watch.py` keep working | ✓ 2026-12-22 | |
+| 1.6 | code | R2 | `src/homespeaker/journal.py` | | Add the same four fields with default 0 to `Usage`, and `Journal.record` copies them from each call | ✓ 2026-12-22 | |
+| 1.7 | code | R1 | `src/homespeaker/evaluation/report.py` | | Add `cache_read`, `cache_write_5m` and `cache_write_1h` to `Price`, default 0.0; `Price(input=…, output=…)` in `tests/test_eval_report.py` keeps working | ✓ 2026-12-22 | |
+| 1.8 | code | R1 | `src/homespeaker/agent_evaluation.py` | | `PRICES`: add `claude-sonnet-5-6` as `Price(2.00, 10.00, 0.10, 2.50, 4.00)`, and give `claude-haiku-5-5` cache read 0.01 and cache writes 0.125 and 0.20 beside 0.10 and 0.50; the comment says for prompts of up to 100,000 tokens and the date read | ✓ 2026-12-22 | |
+| 1.9 | code | R1, R3 | `src/homespeaker/costs.py` | | New module: `DOLLARS_PER_SEARCH = 0.01`; `calls_cost(calls: Iterable[ModelCall \| Usage], prices: Mapping[str, Price] = PRICES) -> float` and `entries_cost(entries: Iterable[Entry], prices: Mapping[str, Price] = PRICES) -> float`. Input priced as input is `input_tokens` less cache reads and both writes; an unpriced model's tokens count 0 and its searches still count | ✓ 2026-12-22 | |
+| 1.10 | code | R1 | `src/homespeaker/settings.py` | | Add `brain_model: str`, alias `SPEAKER_BRAIN_MODEL`, default `claude-sonnet-5-6` | ✓ 2026-12-22 | |
 
 ### Phase 2: The way in
 

@@ -215,6 +215,21 @@ def test_a_rejected_token_ends_the_program_without_showing_it(
     assert TOKEN not in shown
 
 
+# TGB-AC23
+@pytest.mark.parametrize("model", [None, "claude-test-model"], ids=["default", "unpriced"])
+def test_a_model_without_a_price_is_warned_of_at_start(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, model: str | None
+) -> None:
+    if model is not None:
+        monkeypatch.setenv("SPEAKER_LLM_MODEL", model)
+    named = model or Settings().llm_model
+
+    assert run(monkeypatch, FakeTelegram(), FakeClaude()) == 0
+
+    warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert any(named in message for message in warned) is (model is not None)
+
+
 # TGB-AC14
 def test_the_accounts_that_wrote_are_listed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

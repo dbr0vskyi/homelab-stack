@@ -30,6 +30,10 @@ class Price:
 
     input: float
     output: float
+    # The prompt cache: reading from it, and writing what is kept for 5 minutes or 1 hour.
+    cache_read: float = 0.0
+    cache_write_5m: float = 0.0
+    cache_write_1h: float = 0.0
 
 
 class RunResult(_Model):
