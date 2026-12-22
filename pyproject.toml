@@ -28,8 +28,6 @@ speech = [
     # GPL-3.0: run as a program of its own, never imported (TURN-B26).
     "piper-tts>=1.9.2",
     "faster-whisper>=1.2.1",
-    # Ships no wheel for other platforms, CI's x86_64 Linux among them.
-    "moonshine-voice>=0.1.6;(sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and platform_machine == 'aarch64')",
 ]
 
 [project.scripts]

@@ -6,7 +6,7 @@ Piper needs a voice model. The device takes 16 kHz audio, and Piper's voices dif
 
 ## Current state
 
-The project declares no speech library and no voice (`pyproject.toml`). Three low-quality voices and one medium voice, with their rates and licences, are compared in the research note (`docs/research/voice-speech-libraries-and-models.rsrch.md`, F9).
+The optional extra `speech` holds Piper (`pyproject.toml`), whose voice gives 16 kHz sound. Measured on a MacBook Pro (Mac15,6, Apple M3 Pro, 12 cores, macOS 27.2) on 2026-12-22, idle and beside 12 busy processes, with one Piper process that keeps the voice loaded and an answer of two sentences that lasts 7 seconds: the first sentence is ready after 0.09 s idle and 0.31 s under load, both after 0.17 s and 0.61 s (medians of 10). The process starts in 0.6 s and holds 241 MB. The times on the Pi are still to be measured. Three low-quality voices and one medium voice, with their rates and licences, are compared in the research note (`docs/research/voice-speech-libraries-and-models.rsrch.md`, F9).
 
 ## Forces
 

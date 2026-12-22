@@ -6,7 +6,19 @@ The voice gateway turns speech into text on the Pi and gives speech-to-text a li
 
 ## Current state
 
-The project declares no speech library (`pyproject.toml`). Each of the two engines takes hints, Moonshine with its streaming models only (`docs/research/voice-speech-libraries-and-models.rsrch.md`, F3 and F4). Neither of Pipecat's services passes both hints and a thread count (`docs/research/voice-speech-libraries-and-models.rsrch.md`, F2). faster-whisper takes any thread count, and Moonshine can be held to one thread (`docs/research/voice-speech-libraries-and-models.rsrch.md`, F3 and F5). No time has been measured (`docs/research/voice-speech-libraries-and-models.rsrch.md`, Open questions).
+The optional extra `speech` holds faster-whisper (`pyproject.toml`); the model is `base.en` with 4 threads. Measured on a MacBook Pro (Mac15,6, Apple M3 Pro, 12 cores, macOS 27.2) on 2026-12-22, idle and beside 12 busy processes. Each candidate transcribed "When is the next tram from <name>?" for the 3 listed names in 4 English macOS voices, with the names as hints; times are the median for a question of 2 to 3 seconds.
+
+| Model | Size | Threads | Names right | Idle | Under load | Peak memory |
+|---|---|---|---|---|---|---|
+| Moonshine Tiny Streaming | 43 MB | 1 | 3 of 12 | 0.08 s | 0.14 s | 220 MB |
+| Moonshine Small Streaming | 136 MB | 1 | 1 of 12 | 0.26 s | 0.42 s | 552 MB |
+| Whisper `base.en` | 141 MB | 1 | 12 of 12 | 0.80 s | 1.10 s | 515 MB |
+| Whisper `base.en` | 141 MB | 2 | 12 of 12 | 0.55 s | 0.99 s | 541 MB |
+| Whisper `base.en` | 141 MB | 4 | 12 of 12 | 0.34 s | 0.83 s | 560 MB |
+
+Without the hints `base.en` writes 0 of 12. The times and the memory on the Pi are still to be measured.
+
+Moonshine's hint strength (`keyterm_boost`) can be raised. At 6, Small wrote 12 of 12 and Tiny 10 of 12; at 3 and at 10 both wrote fewer. In 30 recordings without a listed name, in 5 voices, Small at strength 6 wrote a listed name in 2, both in a Polish voice, and `base.en` in none. The strength was found on the same recordings that judge it, and an invented name gives a wrong answer, so it does not count as writing every name.
 
 ## Forces
 
