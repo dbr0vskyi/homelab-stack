@@ -368,8 +368,8 @@ def greedy(body: Body) -> Body:
     return billed_most(body, reply(use("current_date_and_time", call=number)))
 
 
-# BLIM-AC9, BLIM-AC13
 @pytest.mark.parametrize(("voice", "dollars"), [(False, 1.06), (True, 0.34)])
+# BLIM-AC9, BLIM-AC13
 def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
     claude: FakeClaude, tmp_path: Path, voice: bool, dollars: float
 ) -> None:
@@ -455,8 +455,8 @@ def test_reports_that_fill_the_next_request_close_the_run(
     assert len(claude.of("text")) == 2
 
 
-# BLIM-AC10
 @pytest.mark.parametrize(("voice", "tokens"), [(False, 60_000), (True, 17_000)])
+# BLIM-AC10
 def test_a_first_request_over_its_bound_is_not_sent(
     claude: FakeClaude, tmp_path: Path, voice: bool, tokens: int
 ) -> None:

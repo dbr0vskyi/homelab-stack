@@ -409,8 +409,8 @@ def failed_spans(spans: list[ReadableSpan]) -> list[ReadableSpan]:
     return [s for s in spans if (s.attributes or {}).get("langfuse.observation.level") == "ERROR"]
 
 
-# BREC-AC4
 @pytest.mark.parametrize("name", sorted(KEYS))
+# BREC-AC4
 def test_no_trace_with_a_key_missing(
     home: Path,
     claude: FakeClaude,
