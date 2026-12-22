@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `homespeaker config` command and settings with masked secrets
 - `make check`, pre-commit hooks with gitleaks, and CI with a full-history secret scan
 - Behaviour specs in `docs/specs/` and decision records in `docs/adr/`
+- Evaluation harness: golden cases in YAML, text and JSON reports, comparison of two reports and a pass or fail verdict (`evals/README.md`)
 
 ### Changed
 
