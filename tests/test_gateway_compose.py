@@ -133,7 +133,7 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
 
 
-# GATE-AC20, TGB-AC4
+# GATE-AC20, TGB-AC4, AC 11
 def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment() -> None:
     keys = {
         field.alias
@@ -157,7 +157,7 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
     assert keys <= {line.split("=")[0] for line in example}
 
 
-# TGB-AC4
+# TGB-AC4, AC 3, AC 11
 def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
     telegram = services["telegram"]
@@ -180,7 +180,7 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
     assert not any("TELEGRAM_BOT_TOKEN" in str(other) for other in others)
 
 
-# TGB-AC36
+# TGB-AC36, AC 12
 def test_the_setup_guide_gives_the_steps_to_run_the_bot() -> None:
     guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
     part = guide.split("\n## The Telegram bot\n")[1].split("\n## ")[0]

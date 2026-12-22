@@ -153,7 +153,7 @@ def run(
     return cli.main(["telegram", *arguments])
 
 
-# TGB-AC1
+# TGB-AC1, AC 2
 @pytest.mark.parametrize(
     "missing",
     [[name] for name in SETTINGS] + [SETTINGS],
@@ -193,7 +193,7 @@ def test_an_unpriced_model_is_warned_about_at_start(
     assert len(named) == warnings
 
 
-# TGB-AC2
+# TGB-AC2, AC 1
 def test_an_approved_account_gets_the_whole_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     long = "tram " * 1000 + "end"
     claude = FakeClaude(words("It is noon."), words(long))
@@ -213,7 +213,7 @@ def test_an_approved_account_gets_the_whole_answer(monkeypatch: pytest.MonkeyPat
     assert json.loads(asked["allowed_updates"]) == ["message"]
 
 
-# TGB-AC3
+# TGB-AC3, AC 2
 def test_strangers_and_groups_get_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     claude = FakeClaude()
     telegram = FakeTelegram(
@@ -300,7 +300,7 @@ def test_each_question_of_the_bot_adds_one_entry(
     assert len(answered["usage"]) == 1
 
 
-# TGB-AC19
+# TGB-AC19, AC 10
 @pytest.mark.parametrize("arguments", [(), ("--list-accounts",)], ids=["run", "list"])
 def test_a_rejected_token_ends_the_program_without_showing_it(
     monkeypatch: pytest.MonkeyPatch,
@@ -315,7 +315,7 @@ def test_a_rejected_token_ends_the_program_without_showing_it(
     assert TOKEN not in shown + caplog.text
 
 
-# TGB-AC14, TGB-AC33
+# TGB-AC14, TGB-AC33, AC 12
 def test_the_accounts_that_wrote_are_listed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -368,7 +368,7 @@ def test_listing_needs_the_token(
     assert telegram.calls == []
 
 
-# TGB-AC16, OUT-AC8, OUT-AC9
+# TGB-AC16, OUT-AC8, OUT-AC9, AC 4
 def test_messages_of_the_outbox_arrive_once_in_order(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -386,7 +386,7 @@ def test_messages_of_the_outbox_arrive_once_in_order(
     assert len(warnings) == 1  # the message for a chat that is not approved
 
 
-# TGB-AC17
+# TGB-AC17, AC 4
 def test_a_message_that_was_not_sent_is_sent_later(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(bot, "_RETRY_SECONDS", 0.01)
     outbox.send(Settings(), "Hello.")
@@ -453,7 +453,7 @@ def answering(monkeypatch: pytest.MonkeyPatch, brain: Brain) -> None:
     monkeypatch.setattr(bot, "voice_agent", lambda settings: brain)
 
 
-# TGB-AC18
+# TGB-AC18, AC 5
 def test_a_long_answer_holds_up_only_its_own_chat(monkeypatch: pytest.MonkeyPatch) -> None:
     other_answered = asyncio.Event()
 
@@ -655,7 +655,7 @@ def test_an_edited_message_is_not_answered(monkeypatch: pytest.MonkeyPatch) -> N
     assert json.loads(asked["allowed_updates"]) == ["message"]
 
 
-# TGB-AC4, TGB-B4
+# TGB-AC4, TGB-B4, AC 3
 def test_the_bot_only_makes_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     telegram = FakeTelegram(update(1, text="Hello?"))
     assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0
@@ -674,7 +674,7 @@ def test_a_start_waits_for_telegram(monkeypatch: pytest.MonkeyPatch) -> None:
     assert telegram.sent == [(OWNER, "Hi.")]
 
 
-# JRN-AC7, TGB-AC18
+# JRN-AC7, TGB-AC18, AC 9
 def test_a_slow_journal_write_holds_up_no_other_chat(monkeypatch: pytest.MonkeyPatch) -> None:
     writing, release = threading.Event(), threading.Event()
     released: list[bool] = []
@@ -712,7 +712,7 @@ def logged_at_info(caplog: pytest.LogCaptureFixture) -> str:
     )
 
 
-# TGB-AC11, TGB-B12
+# TGB-AC11, TGB-B12, AC 10
 def test_a_question_leaves_no_words_in_the_log(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

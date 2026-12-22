@@ -68,7 +68,7 @@ def home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Home:
     return Home()
 
 
-# TGB-AC7
+# TGB-AC7, AC 6
 def test_an_outage_is_told_once_and_so_is_its_end(home: Home) -> None:
     home.connected = False
     home.pass_time(3)
@@ -101,7 +101,7 @@ def test_without_a_speaker_nothing_is_watched(home: Home, monkeypatch: pytest.Mo
     assert home.sent == []
 
 
-# TGB-AC8
+# TGB-AC8, AC 7
 def test_yesterdays_errors_are_told_once_after_nine(home: Home) -> None:
     home.now -= timedelta(days=1)
     for _ in range(3):
@@ -137,7 +137,7 @@ def test_yesterdays_errors_are_told_once_after_nine(home: Home) -> None:
     assert len(home.sent) == 2
 
 
-# TGB-AC9
+# TGB-AC9, AC 8
 def test_each_amount_is_told_once_a_month_and_only_the_highest_passed(home: Home) -> None:
     home.spend(4)
     home.pass_time(1)
