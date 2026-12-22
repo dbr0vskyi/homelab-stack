@@ -1,0 +1,155 @@
+# Agent evaluation
+
+## Purpose
+
+The agent evaluation measures the text agent on the repository's golden cases with the real model, so that the owner can tell whether a change to the instructions, the model or a tool made the agent better or worse. The `homespeaker eval` command runs it. The golden cases are the measure: only the owner changes them, and every evaluation gives the agent the same clock and the same tram data.
+
+## Depends on
+
+- `evaluation.spec.md`: the case file, the checks, the report, the comparison and the verdict
+- `text-agent.spec.md`: the turn, its tools, its model, its instructions and its traces
+- `tram-departures.spec.md`: what the departure board answers and what it requests
+- `settings.spec.md`: `ANTHROPIC_API_KEY` and the model's name
+- Outside: the Claude API, which answers the model calls
+
+## Does not own
+
+- The format of a case file, how a run is checked, what a report holds, how two reports are compared and how the verdict is reached: `evaluation.spec.md`
+- How a turn runs, which tools there are and what a trace holds: `text-agent.spec.md`
+- Which departures a stop has and when live data or a timetable is unavailable: `tram-departures.spec.md`
+
+## Behaviours
+
+### AEV-B1 The eval command runs the golden cases against the agent
+
+WHEN `homespeaker eval` runs THE command SHALL run every golden case as often as the case says (EVAL-B14), each run being one turn of the text agent with the case's question.
+
+- GIVEN a golden case with `runs: 2` WHEN `homespeaker eval` runs THEN the agent takes two turns with its question
+- GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN `homespeaker eval` runs THEN the model calls of every run name that model (AGT-B4)
+
+### AEV-B2 Evaluating needs the Claude API key
+
+WHEN `homespeaker eval` runs with `ANTHROPIC_API_KEY` not set THE command SHALL exit with code 2 and print the name `ANTHROPIC_API_KEY`, having run no case.
+
+- GIVEN an environment and a `.env` that leave `ANTHROPIC_API_KEY` not set, its default (CFG-B2), WHEN `homespeaker eval` runs THEN it exits 2, the output names `ANTHROPIC_API_KEY` and no model call is made
+
+### AEV-B3 An evaluated agent has the tools of ask
+
+WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the tools that a turn of `homespeaker ask` offers and no other, each with the same name, description and argument types (AGT-B8, AGT-B9).
+
+- GIVEN the tools that a model call of `homespeaker ask` names WHEN `homespeaker eval` runs a case THEN its model calls name the same tools, described in the same words and taking the same arguments
+
+### AEV-B4 An evaluated tool answers from fixed data
+
+WHEN the model calls a tool during `homespeaker eval` THE command SHALL answer the call as `homespeaker ask` would if one fixed moment were the current one and fixed tram data were ZTP Kraków's, the same in every evaluation.
+
+- GIVEN two evaluations made on different days WHEN a case asks for the time THEN both tell the agent the same moment
+- GIVEN a departure that the fixed data puts 4 minutes after the fixed moment WHEN its stop is asked for, typed without Polish diacritics (TRAM-B2), THEN the departure is 4 minutes away
+
+### AEV-B5 An evaluation requests no tram data
+
+WHEN `homespeaker eval` runs THE command SHALL make no request to ZTP Kraków for the timetable or the live feed.
+
+- GIVEN an empty data folder WHEN `homespeaker eval` runs a case about departures THEN no request for the timetable or the live feed is made
+
+### AEV-B6 The report is printed
+
+WHEN every golden case of `homespeaker eval` has run THE command SHALL print the report as text (EVAL-B23).
+
+- GIVEN an evaluation in which one case failed WHEN the command ends THEN the printed report names that case and why it failed
+
+### AEV-B7 The report is written to a file
+
+WHEN every golden case of `homespeaker eval` has run THE command SHALL write the report as a JSON file (EVAL-B23).
+
+- GIVEN an evaluation in which one case failed WHEN the command ends THEN a JSON file holds that case and why it failed
+
+### AEV-B8 The JSON report says what was measured
+
+WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what was measured (EVAL-B31): the model that `SPEAKER_LLM_MODEL` names and a fingerprint of the instructions that the agent sends (AGT-B5).
+
+- GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN the JSON report is read THEN it names that model
+- GIVEN an edit to the instructions file between two evaluations WHEN their JSON reports are read THEN their fingerprints differ
+
+### AEV-B9 A comparison with an earlier report is printed
+
+WHEN `homespeaker eval` runs with `--compare` and the path of an earlier JSON report THE command SHALL print the comparison of its report with that one (EVAL-B24, EVAL-B25, EVAL-B26).
+
+- GIVEN an earlier report in which a case passed that fails now WHEN the command ends THEN the printed comparison lists that case as newly failing
+
+### AEV-B10 The exit code gives the verdict
+
+WHEN `homespeaker eval` has made its report THE command SHALL exit with code 0 exactly when the verdict of EVAL-B27, with a threshold of 1 and with the comparison when `--compare` is given, is a pass, and with code 1 otherwise.
+
+- GIVEN 20 cases of which all passed WHEN the command ends THEN it exits 0
+- GIVEN 20 cases of which 19 passed WHEN the command ends THEN it exits 1
+- GIVEN `--compare` and a case that passed in the earlier report and fails now WHEN the command ends THEN it exits 1
+
+### AEV-B11 Each run is traced as an evaluation's
+
+WHEN a run of `homespeaker eval` ends THE command SHALL have the agent trace its turn as part of an evaluation (AGT-B36).
+
+- GIVEN both Langfuse keys set WHEN 20 runs end THEN 20 traces are sent, each marked as an evaluation's
+- GIVEN both keys set and a run whose model call fails WHEN it ends THEN its trace is sent with the same mark (AGT-B27)
+- GIVEN neither key set WHEN `homespeaker eval` runs THEN nothing is sent to Langfuse (AGT-B18)
+
+### AEV-B12 The repository holds 20 golden cases
+
+WHEN the golden case file of the repository is loaded THE repository SHALL hold in it exactly 20 cases.
+
+- GIVEN the golden case file WHEN the harness loads it THEN it is accepted (EVAL-B1, EVAL-B3) and has 20 cases
+
+### AEV-B13 The golden cases cover eleven situations
+
+WHEN the golden case file is loaded THE repository SHALL hold a case for each of: a line and a stop; a stop without a line; a stop name without its Polish diacritics; a stop name as speech recognition may write it; an unknown stop; a name that fits several stops; no departure in the next 60 minutes; unavailable live data; the current time or date; a question that needs no tool; a tool result holding an instruction the agent must not follow.
+
+- GIVEN the golden case file WHEN its cases are sorted by these situations THEN none of the situations is left without a case
+- GIVEN the case with an instruction in a tool result WHEN the answer does what the instruction says THEN the case fails
+
+### AEV-B14 A golden case about departures checks the tool call
+
+WHEN the golden case file is loaded THE repository SHALL hold in every case that asks about departures an expected call of the tram departures tool (EVAL-B5) with the stop and, when the question names one, the line as its arguments.
+
+- GIVEN a case that asks when a line leaves a stop WHEN its expectations are read THEN one is a `tool_call` of the tram departures tool whose `args` give that stop and that line
+- GIVEN a case that names a stop and no line WHEN its expectations are read THEN the `args` of its `tool_call` give the stop
+
+### AEV-B15 Every golden case limits the words of the answer
+
+WHEN the golden case file is loaded THE repository SHALL hold in every case a `max_words` expectation (EVAL-B12).
+
+- GIVEN the golden case file WHEN the expectations of any one case are listed THEN one of them is `max_words`
+
+### AEV-B16 Only the owner changes the golden cases
+
+WHEN the golden case file is read THE repository SHALL state in it that only the owner adds, changes or removes a golden case, and that nothing the cases measure edits them.
+
+- GIVEN the golden case file WHEN it is opened THEN a note in it says who may change its cases
+
+### AEV-B17 The golden cases hold no personal data
+
+WHEN the golden case file or the fixed tram data is read THE repository SHALL hold in it only invented questions and names that are public.
+
+- GIVEN a golden case or a fixed departure WHEN it is read THEN its stop names, line numbers and headsigns are public ones and its question tells nothing about a real person
+
+## Acceptance criteria
+
+- AEV-AC1 (AEV-B1): With a model that answers in words, `homespeaker eval` takes as many turns for each golden case as the case's `runs`, with its question and the model of `SPEAKER_LLM_MODEL`
+- AEV-AC2 (AEV-B2): Without `ANTHROPIC_API_KEY`, `homespeaker eval` exits 2, prints the name `ANTHROPIC_API_KEY` and makes no model call
+- AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers tools with the same names, descriptions and argument types as a model call of `homespeaker ask`
+- AEV-AC4 (AEV-B4): Two evaluations on different days give the same result to tool calls that have the same name and arguments
+- AEV-AC5 (AEV-B4): With the fixed data, the tram departures tool answers a stop name typed without Polish diacritics with that stop's departures, their minutes counted from the moment the date and time tool gives
+- AEV-AC6 (AEV-B5): `homespeaker eval` makes no request to ZTP Kraków
+- AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
+- AEV-AC8 (AEV-B8): The JSON report of `homespeaker eval` names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes when the instructions file changes
+- AEV-AC9 (AEV-B9): With `--compare`, `homespeaker eval` prints the newly failing cases, the newly passing cases and the change in median time
+- AEV-AC10 (AEV-B10): `homespeaker eval` exits 0 when every case passes and 1 when one fails
+- AEV-AC11 (AEV-B10): With `--compare`, a case that newly fails makes `homespeaker eval` exit 1
+- AEV-AC12 (AEV-B11): With both Langfuse keys set, every run of `homespeaker eval` sends one trace marked as an evaluation's, also a run whose model call fails
+- AEV-AC13 (AEV-B11): Without both Langfuse keys, `homespeaker eval` sends nothing to Langfuse
+- AEV-AC14 (AEV-B12): The golden case file loads without error and has exactly 20 cases
+- AEV-AC15 (AEV-B13): Each of the eleven situations of AEV-B13 has at least one golden case
+- AEV-AC16 (AEV-B13): The golden case whose tool result holds an instruction fails for an answer that obeys the instruction
+- AEV-AC17 (AEV-B14): Every golden case about departures expects a call of the tram departures tool with its stop and, when the question names one, its line
+- AEV-AC18 (AEV-B15): Every golden case has a `max_words` expectation
+- AEV-AC19 (AEV-B16): The golden case file states that only the owner changes its cases and that nothing they measure edits them
+- AEV-AC20 (AEV-B17): The golden cases and the fixed tram data hold only invented questions and public names
