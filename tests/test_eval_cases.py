@@ -84,7 +84,7 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         (f"cases:\n{GOOD}  - id: b\n    question: Hi?\n", "case 'b'", "expect"),
         (f"cases:\n{GOOD}  - id: b\n    question: Hi?\n    expect: []\n", "case 'b'", "expect"),
         (f"cases:\n{GOOD}  - question: Hi?\n    expect: []\n", "case number 2", "expect"),
-        # Other breaks of the format
+        # EVAL-B3, AC 4: other breaks of the format
         ("cases: []\n", "cases", "at least 1"),
         ("", "", "valid dictionary"),
         (case_file("contains: a", extra="    question: Again?\n"), "case 'a'", "written twice"),
@@ -104,9 +104,12 @@ def test_broken_file_is_refused_before_any_run(
     path = write(tmp_path, text)
     asked: list[str] = []
 
+    def fake_answer(question: str) -> None:
+        asked.append(question)
+
     def load_and_ask() -> None:
         for case in load_cases(path):
-            asked.append(case.question)
+            fake_answer(case.question)
 
     with pytest.raises(CaseFileError) as refusal:
         load_and_ask()
@@ -117,6 +120,7 @@ def test_broken_file_is_refused_before_any_run(
     assert asked == []
 
 
+# EVAL-B3, AC 4
 def test_file_that_is_not_utf8_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "cases.yaml"
     path.write_bytes(b"cases: \xff\n")
@@ -125,6 +129,7 @@ def test_file_that_is_not_utf8_is_refused(tmp_path: Path) -> None:
         load_cases(path)
 
 
+# EVAL-B1, AC 1: there is no file to take cases from
 def test_missing_file_raises_os_error(tmp_path: Path) -> None:
     with pytest.raises(OSError, match=r"nowhere\.yaml"):
         load_cases(tmp_path / "nowhere.yaml")
