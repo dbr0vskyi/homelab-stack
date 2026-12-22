@@ -20,11 +20,11 @@ The speaker tests read `firmware/speaker.yaml` and walk its actions with a prete
 
 ## Verification
 
-What the test runs of the phases showed. Both commands of the plan are run once, after this report is written.
+What the test runs of the phases showed. Both commands of the plan, `make check` and `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py tests/esphome_yaml.py`, are run once, after this report is written.
 
-- `uv run pytest tests/test_speaker_voice.py`: passed, 69 tests.
+- `uv run pytest tests/test_speaker_voice.py`: passed, 71 tests.
 - `uv run pytest tests/test_speaker_setup.py`: passed, 19 tests.
-- `uv run pytest tests/test_speaker_setup.py tests/test_dev_checks.py tests/esphome_yaml.py`: passed, 29 tests, 1 warning.
+- `uv run pytest tests/test_speaker_setup.py tests/test_dev_checks.py tests/esphome_yaml.py`: passed, 29 tests.
 - `make firmware-check` and `esphome compile`: not run by this code step, and no gate runs them. The operator reported that `make firmware-check` says "Configuration is valid!", that `esphome config` rejects an unknown option, and that `esphome compile` succeeds. That report is older than the `has_buffered_data()` condition of the 100 ms interval, so run `make firmware-check` and `esphome compile` again before merge.
 
 ## Not checked
@@ -36,24 +36,27 @@ What the test runs of the phases showed. Both commands of the plan are run once,
 
 ## Specs outside the plan's front matter
 
+Read by earlier visits of the code step; the last visit changed no source file.
+
 - `docs/specs/overview.spec.md` (SYS-B1 to SYS-B4), `docs/specs/settings.spec.md` (CFG-B1 to CFG-B6), `docs/specs/tram-departures.spec.md` (TRAM-B32, for the change to `README.md`), and `docs/specs/text-agent.spec.md` and `docs/specs/evaluation.spec.md` (searched for the commands, files and names the change gives): none of their behaviours is made false.
 
 ## Review finding 1
 
-`speech_playing` was set before any speech played. The 100 ms interval of `firmware/speaker.yaml` asks `has_buffered_data()` in place of `speaker.is_playing`, and `tests/test_speaker_voice.py::test_speech_plays_only_once_its_audio_is_there` covers a running loudspeaker with and without audio. Checked against `speaker.h` and `voice_assistant.cpp` of the pinned ESPHome: `is_running()` also holds with nothing to play, and the speaker is started on `TTS_START`.
+`speech_playing` was set before any speech played. The 100 ms interval of `firmware/speaker.yaml` asks `has_buffered_data()` in place of `speaker.is_playing`, and `tests/test_speaker_voice.py::test_speech_plays_only_once_its_audio_is_there` covers a running loudspeaker with and without audio. Checked against `speaker.h` and `voice_assistant.cpp` of the pinned ESPHome: `is_running()` also holds with nothing to play, and the speaker is started on `TTS_START`. The fix was already in place when this finding came back. With the condition put back to `speaker.is_playing` for one run, the case without audio of that test failed (the ring showed speaking, not thinking); the condition was then restored.
 
 ## Deviations
 
-- Rows 1.1, 1.2, 1.4 to 1.15, 1.20 to 1.22, 2.1 to 2.18, 3.1 to 3.16 and 4.1 to 4.6: the phases found these changes already in their files and only marked the rows, so their tests were not seen failing first in those phases.
-- Phase 1 wrote its marks in two edits of the plan, not one.
+- Every row but 1.27: the phases found the change already in its file and only marked the row, so the tests were not seen failing first. Row 1.27 changed `tests/test_speaker_setup.py`, and its new assertions were not seen failing either, since the configuration and the example already satisfy them.
+- Row 2.15: phase 2 fixed a review finding by asserting in the SPK-AC13 test that `turn_limit` does not start. It was seen failing with that step of `speak` moved outside the condition, which was then undone.
 - Phase 2 did not check the keys of `aec_speexdsp` again against the component's documentation.
+- The restore step of the guide copies the saved `speaker-flash.bin`, which may hold secrets, into the repository root until it removes it. `*.bin` in the root `.gitignore` keeps git from seeing it.
 - Rows 1.7 and 1.12: SPS-AC10 and SPS-AC7 have no test of their own. The test of the four secrets and the test of the Wi-Fi settings carry them.
 - Row 2.13: the test of the echo canceller's pin carries no criterion id, and the test of its reference input carries SPK-AC9. The test of the amplifier proves SPK-AC29.
 - Row 3.9: the test of the buttons' wiring carries no criterion id. The test of the mute button carries SPK-AC22.
 
 ## By hand after the second review
 
-The operator changed the firmware, its tests, the spec and the guide. The plan's rows 2.8, 2.12 and 2.18 describe the earlier state.
+The operator changed the firmware, its tests, the spec and the guide.
 
 - Review 2, finding 1: once the gateway has had its time, `interrupt` empties the loudspeaker until the old turn is over, so a gateway that keeps sending cannot hold up the new turn. It also gives `RUN_END`, which ends a turn that still waits for an answer.
 - Review 2, finding 2: the gateway gets 1800 ms instead of 1200 ms to end the old turn.

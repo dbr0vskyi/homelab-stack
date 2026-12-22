@@ -1,7 +1,7 @@
 ---
 task: m5-speaker-firmware
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/speaker-voice.spec.md, docs/specs/speaker-setup.spec.md, docs/specs/dev-checks.spec.md]
 ---
 
