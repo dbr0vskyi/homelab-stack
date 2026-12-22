@@ -80,6 +80,12 @@ WHEN the brain works on a question of `homespeaker think` THE brain SHALL offer 
 
 - GIVEN a question of `homespeaker think` asking for a reminder WHEN the model is asked THEN it is offered no tool to set one
 
+### REM-B11 A time from now is counted by the brain
+
+WHEN the model sets a reminder for a number of minutes from now THE brain SHALL make it due that many minutes after the moment it is set, to the second.
+
+- GIVEN a clock at 12:00:59 WHEN the model sets a reminder in 2 minutes THEN it is due at 12:02:59
+
 ## Acceptance criteria
 
 - REM-AC1 (REM-B1, REM-B4): A message that asks to be reminded sets a reminder that a later message of the same conversation can list and that no other conversation's list holds
@@ -89,3 +95,4 @@ WHEN the brain works on a question of `homespeaker think` THE brain SHALL offer 
 - REM-AC5 (REM-B8): A reminder whose sending fails, or whose service is killed before it is in the outbox, is in the outbox later
 - REM-AC6 (REM-B9): The message after a sent reminder is sent to the model with that reminder's words before it
 - REM-AC7 (REM-B10): A `think` question is offered no reminder tool
+- REM-AC8 (REM-B11): A reminder set for 2 minutes from now at 59 seconds past a minute is due 120 seconds later and is not in the outbox before that

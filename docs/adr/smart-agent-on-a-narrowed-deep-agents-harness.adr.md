@@ -18,7 +18,7 @@ The brain, the home's larger agent, needs a loop of model and tool calls, a memo
 - C1 (constraint): built with Deep Agents on a larger Claude model with the same key. Source: `docs/tasks/smart-agent.task.md`
 - C2 (constraint): a question by voice gets tools that look things up and no other. Source: BRAIN-B17 (`docs/specs/brain.spec.md`)
 - C3 (constraint): the last request that the limits allow answers from what the run has. Source: BLIM-B9 (`docs/specs/brain-limits.spec.md`)
-- C4 (constraint): one message spends at most about 1 dollar as text and 0.30 by voice, requests under way included. Source: a direction of the agents that operate this run, stated in BLIM-B12 to BLIM-B20 (`docs/specs/brain-limits.spec.md`)
+- C4 (constraint): one message spends at most about 1 dollar as text and 0.30 by voice, requests under way included. Source: the API key's monthly spending limit, probably about 10 dollars and shared with the speaker's voice agent; stated in BLIM-B12 to BLIM-B20 (`docs/specs/brain-limits.spec.md`)
 - F1: little code of our own, in one shape, that an owner learning Python can read
 - F2: an upgrade of a library does not change what the agent may do without being seen
 - F3: the harness's finished parts are used, not rebuilt
@@ -98,13 +98,13 @@ At the search size of A4, a voice question that searches twice and then asks for
 - A new version adds a tool or a middleware to an agent. Limited by: `deepagents<0.8` in `pyproject.toml`. Noticed by: the test that pins the tool names.
 - `drop_block` hides a mistake that changes the prefix on every request, which the provider warns of. Limited by: the only changes meant are edited instructions and upgrades. Noticed by: cache write tokens in the journal that do not fall after a conversation's first requests.
 - Text from the web steers a text conversation into putting its content into a search. Limited by: the voice agent holds nothing private, pages are read only at addresses already present, and web text is named as data (BRAIN-B14). Noticed by: the searches in the trace (BREC-B6).
-- A PDF that is read is not cut: one of 500 kB adds about 125,000 tokens, 0.31 dollars, to a request. Limited by: 3 page reads (BLIM-B6), and the spending limit stops the next request. Noticed by: a journal entry above the largest cost.
+- A PDF that is read is not cut to the page limit: one of 500 kB adds about 125,000 tokens. With 3 of them in one research request a text message can cost up to about 2.20 dollars, and with 2 in one voice question up to about 1.10: the figures above, the PDFs' tokens at the write price (0.90 and 0.61 dollars) and their reading again within the request (0.26 and 0.10). A larger PDF costs more. Limited by: 3 page reads (BLIM-B6), and the spending limit stops the next request. Noticed by: a journal entry above the largest cost.
 
 ## Assumptions
 
-- A1: the provider bills a request's own tool uses as its documentation says, reading what came before from the cache. Check, before the figures are relied on: the billed counts of one real request that searched twice. If wrong: each use bills the whole request as input again, and one message up to about 2.80 dollars as text and 1.40 by voice.
+- A1: the provider bills a request's own tool uses as its documentation says, reading what came before from the cache. Checked in part: a real message whose research request searched twice and read 3 pages reported 61,549 input tokens, 27,673 of them read from the cache; the bill itself was not compared. If wrong: each use bills the whole request as input again, and one message up to about 2.80 dollars as text and 1.40 by voice.
 - A2: a hidden tool is not missed, though a summary names a file with the older messages (finding F18 of the research note). Check: read what a fake model is sent after a summary. If wrong: a request is spent on a tool that is not there.
-- A3: a summarized conversation is answered by the real API. Check: a manual run with a key past the summarization threshold. If wrong: long conversations fail or lose their summary.
+- A3: a summarized conversation is answered by the real API. Checked with a lowered threshold: three summaries in a row were answered, and words from before the first were still known.
 - A4: one search adds at most 10,000 input tokens. Check: journal entries with searches. If wrong: each further 10,000 cost 0.025 dollars.
 - A5: the count made before a request, without the web tools' definitions, is within a few thousand tokens of the bill. Check: one request's count and bill. If wrong: each further 4,000 cost 0.01 dollars.
 - A6: a request that fails, is retried or times out is not billed. Check: the Console's usage against the journal. If wrong: each of up to 2 retries can cost as much as its request, uncounted.
