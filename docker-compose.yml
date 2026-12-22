@@ -237,6 +237,53 @@ services:
     profiles:
       - watchtower
 
+  # Voice gateway (Optional) - the home speaker's speech-to-text, agent and voice
+  gateway:
+    build:
+      context: .
+      dockerfile: config/gateway/Dockerfile
+    container_name: homelab-gateway
+    restart: unless-stopped
+    # The host's network, so that the speaker's `.local` address resolves. The
+    # gateway connects out to the speaker and listens on no TCP port.
+    network_mode: host
+    profiles:
+      - gateway
+    # Listed one by one: the container never gets the whole `.env`.
+    environment:
+      - TZ=${TIMEZONE:-Europe/Warsaw}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - SPEAKER_HOST=${SPEAKER_HOST:-}
+      - SPEAKER_API_KEY=${SPEAKER_API_KEY:-}
+      - SPEAKER_LANGUAGE=${SPEAKER_LANGUAGE:-}
+      - SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}
+      - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
+      - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
+      - SPEAKER_DATA_DIR=/data
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
+      - LANGFUSE_HOST=${LANGFUSE_HOST:-}
+    volumes:
+      # The speech models and the tram timetable.
+      - gateway_data:/data
+      # The control socket, for `homespeaker say` on the host.
+      - ${HOME}/.local/share/homespeaker/run:/home/gateway/.local/share/homespeaker/run
+    # A larger share of busy cores than the default 1024.
+    cpu_shares: 2048
+    deploy:
+      resources:
+        limits:
+          # Twice the measured peak of speech-to-text and the voice together.
+          # Not enforced on a Pi that boots with `cgroup_disable=memory`.
+          memory: 1600M
+    healthcheck:
+      test: ["CMD", "python", "-m", "homespeaker.gateway.health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # The first start downloads the models.
+      start_period: 15m
+
 volumes:
   postgres_data:
     name: homelab_postgres_data
@@ -252,6 +299,9 @@ volumes:
     external: true
   grafana_data:
     name: homelab_grafana_data
+    external: true
+  gateway_data:
+    name: homelab_gateway_data
     external: true
 
 networks:
