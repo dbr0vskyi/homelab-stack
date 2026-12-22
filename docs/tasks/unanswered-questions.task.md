@@ -9,8 +9,9 @@ Three programs answer questions: the voice gateway, the Telegram bot, and the sm
 How a case is found, as a proposal:
 
 - A turn with a failure, or with the fixed sentence for an unfinished answer, is a case by rule, without a model.
-- Every other question is checked after its answer was given: one call to the light model (`SPEAKER_LLM_MODEL`) with the question, the answer and the exchange before it. It returns a structured verdict: answered or not, the cause, the ability that was missing, and one sentence of explanation.
-- Causes and abilities are closed lists in the code. Abilities are, for example, weather, timers, music, news, calendar, shopping list, control of devices, directions, facts from the web, memory about people, trams, and `other`.
+- Every other question is checked after its answer was given: one call to the light model (`SPEAKER_LLM_MODEL`) with the question, the answer, the exchange before it, and the name and result of each tool that was used. It returns a structured verdict: answered or not, the cause, the ability that was missing, and one sentence of explanation.
+- The tool results matter: in the first day's use, a misheard question got the sure answer that a line does not run from a stop. The words alone looked like an answer. Seven of the 34 questions whose words were kept got no useful answer, all of them about trams, and the normal log showed none of the seven.
+- Causes and abilities are closed lists in the code. Abilities are, for example, weather, timers, music, news, calendar, shopping list, control of devices, directions, facts from the web, memory about people, trams (stop not found, line not served), and `other`.
 
 The repository is public, and a question can hold anything. So an issue is never written by a model: code builds its title and text from the closed lists only, with no words of a question, an answer or an explanation, no time and no count. `other` never becomes an issue; the owner is told about it in the private chat instead.
 
@@ -28,7 +29,7 @@ Acceptance criteria:
 4. Each question is noted at most once, whichever programs took part in answering it. A late result of the smart agent is noted when it is ready.
 5. Cases are in the data folder, readable by their user only, and are deleted after 30 days. The number of days is a setting, and 0 turns the whole feature off: no check is made, nothing is kept and no issue is opened.
 6. No words of a question, an answer or an explanation are in the journal or in a log line above DEBUG. Keys are masked in a case.
-7. `homespeaker unanswered` lists the cases of the kept days grouped by missing ability, can show one group in full, and can delete one case or all of them.
+7. Each question leaves one INFO log line that holds no words: whether it was answered, the cause from the closed list if not, and the names of the tools used. `homespeaker unanswered` lists the cases of the kept days grouped by missing ability, can show one group in full, and can delete one case or all of them.
 8. Once a day the Telegram bot opens one GitHub issue for each missing ability that has a new case and no issue yet. An ability with an open issue gets no second one; one whose issue was closed before the new case has that issue reopened. Technical failures of one stage and kind get an issue only after 3 cases within 7 days.
 9. The title and text of an issue come from the code's closed lists alone. A test proves it with cases whose question, answer and explanation hold marker words, and none of them reaches the request to GitHub.
 10. The issue is opened with a token of its own, a setting that is a secret, given to the `telegram` service only. Without the token everything else works and the owner is still told. When GitHub cannot be reached, the next day's run tries again without opening a duplicate.
