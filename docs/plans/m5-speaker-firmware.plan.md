@@ -225,23 +225,25 @@ Weight: light
 ## 3. Verification
 
 - `make check`
-- `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py`
+- `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py`
 
 `make check` runs the lint, the format check, the types, the shell syntax of the new script and the whole test suite.
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 2 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 3 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 4 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 5 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 6 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 7 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 8 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 9 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 10 | `tests/test_dev_checks.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
-| AC 11 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py` |
+| AC 1 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 2 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 3 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 4 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 5 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 6 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 7 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 8 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 9 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 10 | `tests/test_dev_checks.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+| AC 11 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_setup.py tests/test_speaker_voice.py tests/test_dev_checks.py tests/test_stack.py tests/test_readme.py tests/conftest.py tests/fake_feeds.py` |
+
+`tests/conftest.py` and `tests/fake_feeds.py` carry ids of the dev-checks spec and hold no tests of their own; they are named beside the test files, so pytest loads them in the same run.
 
 `tests/test_eval_sample.py` is not listed on its own: it reads `evals/README.md`, not the root `README.md` that a row changes, and `make check` runs it with the whole suite.
 
