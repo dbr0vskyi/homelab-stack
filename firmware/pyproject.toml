@@ -8,3 +8,11 @@ description = "ESPHome firmware of the home speaker"
 license = "MIT"
 requires-python = "==3.13.*"
 dependencies = ["esphome==2026.12.2"]
+
+# ESPHome 2026.12.2 cannot be installed on a Mac with an Intel processor: it and
+# aioesphomeapi 46.34.0 ask for versions of `cryptography` that exclude each other.
+[tool.uv]
+environments = [
+    "sys_platform == 'linux'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
