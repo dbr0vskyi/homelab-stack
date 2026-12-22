@@ -12,7 +12,7 @@ specs: [docs/specs/outbox.spec.md, docs/specs/telegram-bot.spec.md, docs/specs/q
 - Triage note: `docs/tasks/telegram-bot-delivery.triage.md`; discovery hand-off: `docs/tasks/telegram-bot-delivery.handoff.md`
 - Specs read: `docs/specs/outbox.spec.md`, `docs/specs/telegram-bot.spec.md`, `docs/specs/question-journal.spec.md`
 - Why this design: the delivery handles each failed send where it happens, so a refusal deletes one message and any other failure puts only that chat on hold until its next try. A stop needs no new program code, as the library already waits for the answers under way, so the service gets a longer grace period.
-- Opened beside the reading list: `src/homespeaker/telegram/brain.py` (a Reach item), `tempergraph.commands.json`, `Makefile` and `pyproject.toml` (commands), `docs/adr/telegram-bot-with-python-telegram-bot.adr.md` (linked decision), `docs/setup-guide.md` (it says nothing about a stop or the outbox, so it stays true).
+- Opened beside the reading list: `src/homespeaker/telegram/brain.py` (a Reach item), `tempergraph.commands.json`, `Makefile` and `pyproject.toml` (commands), `docs/adr/telegram-bot-with-python-telegram-bot.adr.md` (linked decision), `docs/setup-guide.md` (it says nothing about a stop or the outbox, so it stays true), `tests/test_stack.py` (it reads `docker-compose.yml`, so the first verification command runs it).
 - The grace period is `300s`. The 180 seconds of TGB-B40 are its floor; the 120 seconds above it leave room for a wait between two tries of a model call, a tool's download and the sending of the reply.
 
 What the triage note and the hand-off leave to the plan:
@@ -84,19 +84,19 @@ Weight: light
 
 ## 3. Verification
 
-- `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py`
+- `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py tests/test_stack.py`
 - `uv run pytest tests/test_journal.py tests/test_outbox.py tests/test_telegram_watch.py`
 - `make check`
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py` |
-| AC 2 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py` |
-| AC 3 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py` |
-| AC 4 | `tests/test_gateway_compose.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py` |
+| AC 1 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py tests/test_stack.py` |
+| AC 2 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py tests/test_stack.py` |
+| AC 3 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py tests/test_stack.py` |
+| AC 4 | `tests/test_gateway_compose.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py tests/test_stack.py` |
 | AC 5 | `tests/test_outbox.py` | `uv run pytest tests/test_journal.py tests/test_outbox.py tests/test_telegram_watch.py` |
 | AC 6 | `tests/test_journal.py` | `uv run pytest tests/test_journal.py tests/test_outbox.py tests/test_telegram_watch.py` |
-| AC 7 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py` |
+| AC 7 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py tests/test_gateway_compose.py tests/test_stack.py` |
 
 ## 4. Docs to update
 
