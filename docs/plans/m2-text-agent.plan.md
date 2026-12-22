@@ -1,7 +1,7 @@
 ---
 task: m2-text-agent
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/text-agent.spec.md, docs/specs/settings.spec.md, docs/specs/overview.spec.md, docs/specs/dev-checks.spec.md]
 ---
 

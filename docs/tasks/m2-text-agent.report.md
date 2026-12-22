@@ -1,0 +1,44 @@
+# Code report: m2-text-agent
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_cli.py::test_ask_prints_the_answer` |
+| AC 2 | done | `tests/test_agent.py::test_tool_value_goes_back_only_as_the_result_of_its_call` |
+| AC 3 | done | `tests/test_agent.py::test_every_model_call_offers_every_tool` |
+| AC 4 | done | `tests/test_agent.py::test_failed_tool_calls_send_one_short_error_line_and_the_turn_goes_on` |
+| AC 5 | done | `tests/test_agent.py::test_sixth_request_for_tools_ends_the_turn` |
+| AC 6 | done | `tests/test_agent.py::test_turn_returns_what_happened` |
+| AC 7 | done | `tests/test_agent.py::test_every_model_call_names_the_set_model` |
+| AC 8 | done | `tests/test_agent.py::test_instructions_ask_for_speakable_answers_and_distrust_tool_text` |
+| AC 9 | done | `tests/test_agent.py::test_tool_value_goes_back_only_as_the_result_of_its_call` |
+| AC 10 | done | `tests/test_tracing.py::test_each_turn_is_one_trace_with_question_and_answer` |
+| AC 11 | done | `tests/test_tracing.py::test_nothing_is_sent_without_both_keys` |
+| AC 12 | done | `tests/test_cli.py::test_ask_prints_the_answer_when_langfuse_cannot_be_reached` |
+| AC 13 | done | `tests/test_cli.py::test_ask_without_the_api_key_exits_2_and_names_it` |
+| AC 14 | done | `tests/test_tracing.py::test_no_key_leaves_in_a_trace` |
+
+## Verification
+
+The plan's commands are `make check` and `uv run pytest`. Their result is the gate's evidence. The phases ran these test files on their own:
+
+- Phase 1, `tests/test_settings.py`: 13 passed
+- Phase 2, `tests/test_tools.py`: 23 passed
+- Phase 3, `tests/test_agent.py`: 17 passed
+- Phase 4, `tests/test_tracing.py`: 11 passed
+- Phase 5, `tests/test_cli.py`: 14 passed
+- This step, `uv run ruff format --check` after the format fix below: 62 files already formatted
+
+## Deviations
+
+- `tests/test_settings.py`: the format check rejected one function signature written in phase 1. This step joined it onto one line; nothing else changed.
+- `src/homespeaker/redaction.py`: beyond the plan, a log record whose arguments do not fit its message keeps both, redacted, and does not raise. No test covers this case.
+- `pyproject.toml`: `uv add` was not an allowed command, so `anthropic`, `opentelemetry-sdk` and `opentelemetry-exporter-otlp-proto-http` were added by hand, and `uv run` wrote `uv.lock`. The OpenTelemetry floors are the resolved 1.46.2. No mypy override was needed.
+- `tests/test_agent.py` and `tests/test_cli.py`: the plan names `httpx.MockTransport`, but `anthropic` 2.24.0 is built on `httpx2`, so the tests import `httpx2 as httpx`. `httpx2` comes in through `anthropic` and is not declared in `pyproject.toml`.
+- `tests/test_agent.py`: AGT-AC6 and AGT-AC7 share one test, since one case proves both.
+- `tests/test_cli.py`: the existing CFG-AC4 test of `config` also covers `ask`. The module docstring that row 5.1 names is the test file's.
+
+## Specs checked
+
+The plan's front matter names all four specs of `docs/specs/`, so there is no spec outside it to read.
