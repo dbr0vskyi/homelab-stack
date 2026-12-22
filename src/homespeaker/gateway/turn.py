@@ -25,7 +25,8 @@ import anthropic
 from aioesphomeapi import VoiceAssistantEventType
 from aioesphomeapi.core import APIConnectionError
 
-from homespeaker import tracing
+from homespeaker import agent, tracing
+from homespeaker.conversation import Conversation, Exchange
 from homespeaker.gateway.device import DeviceClient
 from homespeaker.gateway.pacing import Pacer
 from homespeaker.logs import forward_loguru
@@ -77,6 +78,7 @@ class TurnParts:
     synthesizer: Synthesizer
     detector: SpeechDetector
     apology: bytes  # its audio, made at start, so that a broken voice can say it
+    conversation: Conversation  # what the earlier turns said (TURN-B30)
     answer_seconds: float = ANSWER_SECONDS
 
 
@@ -110,6 +112,9 @@ class Turn:
         self.heard: StageTime | None = None
         self.agent: asyncio.Task[stages.Answered] | None = None
         self.speech_times: list[StageTime] = []
+        # What `remember` needs: the finished answer, and that some of it was sent.
+        self._answer: str | None = None
+        self._audio_sent = False
 
         self.over = False  # nothing more is sent to the device
         self._listening = True
@@ -146,6 +151,17 @@ class Turn:
         self.over = True
         if self.task is not None:
             self.task.cancel()
+
+    def remember(self) -> None:
+        """Add the question and its whole answer to the conversation, at most once.
+
+        Nothing is added for a failed turn, or when no part of a finished answer
+        has been sent to the device (TURN-B31 to TURN-B33).
+        """
+        if self._answer is None or not self._audio_sent or self._failed.is_set():
+            return
+        self.parts.conversation.add(Exchange(self.question, self._answer))
+        self._answer = None
 
     async def settle(self) -> None:
         """Wait for what the turn started, then trace it if it asked the agent (TURN-B21)."""
@@ -294,6 +310,9 @@ class Turn:
             self.parts.device.send_voice_assistant_audio(chunk)
         except APIConnectionError:
             logger.debug("Not connected: audio was not sent")
+            self._answer = None  # it does not arrive whole
+        else:
+            self._audio_sent = True
 
 
 class _Stage(FrameProcessor):
@@ -358,7 +377,10 @@ class _AgentStage(_Stage):
             return
         turn.question = frame.text
         turn.agent = stages.answer(
-            frame.text, settings=turn.parts.settings, client=turn.parts.client
+            frame.text,
+            settings=turn.parts.settings,
+            client=turn.parts.client,
+            earlier=turn.parts.conversation.exchanges(),
         )
         # Shielded: the agent goes on when the turn ends, and is traced.
         answered = await asyncio.shield(turn.agent)
@@ -369,6 +391,8 @@ class _AgentStage(_Stage):
             turn.fail(self.stage, answered.turn.failed_call.cause.split(":", 1)[0])
             return
         logger.debug("Answer: %s", answered.turn.answer)
+        if answered.turn.answer != agent.COULD_NOT_FINISH:
+            turn._answer = answered.turn.answer
         await self.push_frame(TextFrame(text=answered.turn.answer))
 
 
@@ -398,6 +422,8 @@ class _DeviceStage(_Stage):
         await super().process_frame(frame, direction)
         # The last stage: what follows the work of all the others has arrived.
         if isinstance(frame, _DoneFrame):
+            if not self._turn.over:  # all the audio of the answer has been sent
+                self._turn.remember()
             self._turn.stages_done.set()
 
     async def handle(self, frame: Frame) -> None:

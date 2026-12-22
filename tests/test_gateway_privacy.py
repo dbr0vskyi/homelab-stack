@@ -69,22 +69,29 @@ class Quoting(FakeTranscriber):
 def test_no_line_above_debug_quotes_the_transcript(
     failing: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # TURN-AC20, AC 12
+    # TURN-AC20, AC 7, AC 12
     configure_logging("INFO")
     forward_loguru()
-    reply = refused(f"cannot read {QUESTION}") if failing == "model call" else words("Zanzibar.")
+    answer = words("It is a quokka.")
+    reply = refused(f"cannot read {QUESTION}") if failing == "model call" else answer
+    claude = FakeClaude(reply, answer)
 
     async def run() -> None:
         transcriber = Quoting(QUESTION) if failing == "speech-to-text" else None
-        async with gateway(FakeClaude(reply), transcriber=transcriber) as rig:
+        async with gateway(claude, transcriber=transcriber) as rig:
             if failing == "text-to-speech":
-                rig.voice.fail_on = "Zanzibar"
+                rig.voice.fail_on = "quokka"
             await rig.ask()
             await rig.device.turns_ended()
+            if failing == "nothing":  # the first exchange now goes with a second question
+                await rig.ask()
+                await rig.device.turns_ended(2)
+                assert len(claude.requests[1]["messages"]) == 3
 
     asyncio.run(run())
 
     logged = capsys.readouterr().err
+    assert "quokka" not in logged
     assert "Zanzibar" not in logged
     assert "next tram" not in logged
     assert ("WARNING" in logged) == (failing != "nothing")

@@ -20,6 +20,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -28,6 +30,7 @@ from aioesphomeapi import UserService, VoiceAssistantAudioSettings
 from aioesphomeapi.core import APIConnectionError
 
 from homespeaker import agent
+from homespeaker.conversation import Conversation
 from homespeaker.gateway import control
 from homespeaker.gateway import say as say_turns
 from homespeaker.gateway.connection import keep_connected
@@ -45,6 +48,8 @@ _AUDIO_ON_THE_CONNECTION = 0
 _BUSY = "The speaker is busy with a turn."
 _NOT_CONNECTED = "The speaker is not connected."
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
+# How long after the last remembered turn the speaker forgets what was said (TURN-B30).
+CONVERSATION_QUIET_SECONDS = 5 * 60.0
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +76,7 @@ class GatewayService:
         detector: SpeechDetector,
         client: anthropic.Anthropic,
         answer_seconds: float = ANSWER_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._parts = TurnParts(
             device=device,
@@ -80,6 +86,7 @@ class GatewayService:
             synthesizer=synthesizer,
             detector=detector,
             apology=b"",
+            conversation=Conversation(CONVERSATION_QUIET_SECONDS, clock=clock),
             answer_seconds=answer_seconds,
         )
         self._turn: Turn | say_turns.SayTurn | None = None
@@ -106,7 +113,8 @@ class GatewayService:
         wake_word_phrase: str | None,
     ) -> int:
         """The device starts a turn, so an earlier one is over there (TURN-B14)."""
-        self._end_turn(close=False)
+        # A `say` turn starts on no wake word.
+        self._end_turn(close=False, wake_word=wake_word_phrase != say_turns.SAY_PHRASE)
         request, self._request = self._request, None
         turn: Turn | say_turns.SayTurn
         if wake_word_phrase == say_turns.SAY_PHRASE:
@@ -137,7 +145,7 @@ class GatewayService:
     def barge_in(self, event_type: str) -> None:
         """The device's `barge_in` event: a wake word while a turn is under way."""
         if event_type == "wake_word":
-            self._end_turn(close=True)
+            self._end_turn(close=True, wake_word=True)
 
     def connection_lost(self) -> None:
         self._connected, self._speak_action = False, None
@@ -184,9 +192,12 @@ class GatewayService:
         while self._background:
             await asyncio.wait(self._background)
 
-    def _end_turn(self, *, close: bool) -> None:
+    def _end_turn(self, *, close: bool, wake_word: bool = False) -> None:
         turn, self._turn = self._turn, None
         if turn is not None:
+            # At once, so that the turn that follows is given it (TURN-B32).
+            if wake_word and isinstance(turn, Turn):
+                turn.remember()
             turn.end(close=close)
 
     def _finished(self, turn: Turn | say_turns.SayTurn) -> None:
