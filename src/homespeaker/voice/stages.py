@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from typing import NamedTuple
 
 import anthropic
 
 from homespeaker.agent import ModelCallError, default_tools, run_turn
+from homespeaker.conversation import Exchange
 from homespeaker.records import FailedModelCall, FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
 from homespeaker.voice.speech_to_text import Transcriber
@@ -39,23 +40,37 @@ async def transcribe(transcriber: Transcriber, pcm: bytes) -> tuple[str, StageTi
 
 
 def answer(
-    question: str, *, settings: Settings, client: anthropic.Anthropic
+    question: str,
+    *,
+    settings: Settings,
+    client: anthropic.Anthropic,
+    earlier: Sequence[Exchange] = (),
 ) -> asyncio.Task[Answered]:
     """Ask the agent in a task of its own, which never raises for a failed turn.
 
     A caller that may be cancelled awaits `asyncio.shield(task)` and keeps the
     task: the agent then goes on, and its outcome can still be traced.
     """
-    return asyncio.create_task(_answer(question, settings, client))
+    return asyncio.create_task(_answer(question, settings, client, earlier))
 
 
-async def _answer(question: str, settings: Settings, client: anthropic.Anthropic) -> Answered:
+async def _answer(
+    question: str,
+    settings: Settings,
+    client: anthropic.Anthropic,
+    earlier: Sequence[Exchange],
+) -> Answered:
     started = time.time_ns()
     turn: TurnResult | FailedTurn
     try:
         # In a thread: the agent blocks, and audio has to keep moving meanwhile.
         turn = await asyncio.to_thread(
-            run_turn, question, settings=settings, client=client, tools=default_tools(settings)
+            run_turn,
+            question,
+            settings=settings,
+            client=client,
+            tools=default_tools(settings),
+            earlier=earlier,
         )
     except ModelCallError as error:
         turn = error.turn
