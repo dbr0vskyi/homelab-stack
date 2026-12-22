@@ -4,6 +4,13 @@
 
 `docs/tasks/tram-answers-and-hint.task.md`: ask for a stalled live feed again sooner, have the agent's tram tool answer for the clearly closest stop, make its message for an unknown stop final, and change the hint of speech-to-text.
 
+The run has built the change, and its specs, decision record and tests are on this branch. It is back at triage because criterion 3 is only partly shown:
+
+- `tests/test_trams_tool.py` (lines 354-372) has no case with a name of a place that is no stop but is like some stop names. Its only "not close enough" case is the made-up string `abcdefgxyz`.
+- `Hogwarts` (line 266) has no similar stop, so it gets the message of criterion 4, not names to choose from. It does not show criterion 3.
+
+The behaviour is stated (TTOOL-B1, AGT-B31, TTOOL-AC2) and the code has it (`src/homespeaker/trams/tool.py`, lines 103-115). What is missing is a test of the part of TTOOL-AC2 about a place name. No spec needs a change.
+
 ## Acceptance criteria
 
 1. When a request for the live feed has brought no usable feed after 0.4 seconds, the feed is requested again, up to 3 requests in all, and the first usable answer within 3 seconds is used, also when it is that of an earlier request. A failed request is followed by the next one as today.
@@ -18,50 +25,46 @@
 
 ## Intent
 
-- Goal: a spoken tram question is answered sooner, a misheard stop name still gets departures that say which stop they are for, a place without a tram stop gets a clear "no such stop", and noise makes speech-to-text put the household's stop in place of another name far less often.
-- In scope: the delay before the live feed is requested again; the tool's answer for a clearly closest stop; the tool's message for a name with no similar stop; the form of the speech-to-text hint; their tests and documents, among them a decision record for the hint. The documents quote the task's measurements and say that they come from a try made before the change was built.
-- Out of scope: any change to what `homespeaker trams next` does with a name; the limits of 3 requests and 3 seconds; how suggestions are picked and how many; choosing among several stop names that contain the text; stops that no tram serves now (such as Bronowice); the agent's instructions; `src/homespeaker/gateway/` and new packages beside `src/homespeaker/trams/`; `evals/golden.yaml`; calls to the real model during the run.
+- Goal: a spoken tram question is answered sooner, a misheard stop name still gets departures that say which stop they are for, a place without a tram stop is not answered as if it were one, and noise makes speech-to-text put the household's stop in place of another name far less often.
+- In scope: the delay before the live feed is requested again; the tool's answer for a clearly closest stop; the tool's message for a name with no similar stop; the form of the speech-to-text hint; their tests and documents. What is left is showing criterion 3 with a name of a place that is no stop.
+- Out of scope: any change to what `homespeaker trams next` does with a name; the limits of 3 requests and 3 seconds; how suggestions are picked and how many; other thresholds than 4 letters, 0.8 and 0.1; stops that no tram serves now; the agent's instructions; `src/homespeaker/gateway/` and new packages beside `src/homespeaker/trams/`; `evals/golden.yaml`; calls to the real model during the run.
 - Assumptions:
-  - A1: "likeness" is the measure the tram stop search uses today to find similar names (`src/homespeaker/trams/stops.py`), unchanged, and a "stop" is all platforms of one name. If wrong: the thresholds 0.8 and 0.1 select other stops than the measured ones and the matching rule is rewritten.
-  - A2: the 0.4 seconds count from the start of the latest request, as the present 1 second does. If wrong: the timing behaviour of the live feed is rewritten.
-  - A3: a name given twice still appears once in the hint, at its first place. If wrong: the hint behaviour and its test change.
-  - A4: the two texts of the task may be reworded as long as they say what criteria 2 and 4 name. If wrong: the spec has to fix the exact wording.
+  - A1: "likeness" is the measure of the tram stop search (TRAM-B40), and a "stop" is all platforms of one name. If wrong: the thresholds select other stops than the measured ones and the matching rule is rewritten.
+  - A2: only letters count towards the "at least 4 letters" (TTOOL-B1). The run took this default with no answer from the owner. If wrong: a short name with digits or signs gets a choice of stop names where it could have got departures, and TTOOL-B1 and its test change.
+  - A3: criterion 3 is shown by the repository's tests, with fake feeds and no real model. If wrong: the operator has to show it on the finished change.
+  - A4: a name of a place that is no stop shows criterion 3 only when some stop name is similar to it and none is clearly closest (TTOOL-AC2). A name with no similar stop belongs to criterion 4. If wrong: the existing `Hogwarts` test would already show it.
 
 ## Existing documents
 
-- `docs/specs/tram-departures.spec.md`: stop name matching (TRAM-B1 to B4), the function's unknown-stop error (TRAM-B25), the 3 second limit (TRAM-B18), requesting the live feed again after 1 second (TRAM-B33, TRAM-AC40, TRAM-AC41); "similar" is not defined
-- `docs/specs/text-agent.spec.md`: the tram tool (AGT-B28 to B33), its unknown-name answer (AGT-B31, AGT-AC30), its log line (AGT-B39, AGT-AC38)
-- `docs/specs/voice-turn.spec.md`: place names are hints (TURN-B16, TURN-AC16); says nothing of the hint's form or the order of names
-- `docs/specs/settings.spec.md`: `SPEAKER_PLACE_NAMES`
-- `docs/specs/agent-evaluation.spec.md`: an evaluated tool answers as `ask` would, from fixed data (AEV-B4); only the owner changes the golden cases (AEV-B16)
-- `docs/adr/speech-to-text-model-chosen-by-measurement.adr.md`: chose the model, with "example questions" as the hint; does not say where the first name stands
-- `docs/adr/whisper-runs-as-a-program-of-its-own.adr.md`: how the settings and names reach Whisper
+- `docs/specs/tram-departures.spec.md`: stop name matching (TRAM-B1 to B4), likeness and similar names (TRAM-B40, B41), requesting the live feed again (TRAM-B33, B38, B39)
+- `docs/specs/tram-departures-tool.spec.md`: the agent's tram tool, with the closest stop (TTOOL-B1, B2), the unknown name (TTOOL-B3), stop names to choose from (AGT-B31) and the log line (AGT-B39); TTOOL-AC2 already asks for the place-name case
+- `docs/specs/voice-turn.spec.md`: place names as hints (TURN-B16), the hint's form, order and empty case (TURN-B34 to B37)
+- `docs/specs/agent-evaluation.spec.md`: an evaluated tool answers as `ask` would (AEV-B4); only the owner changes the golden cases (AEV-B16)
+- `docs/adr/speech-to-text-hint-lists-place-names-after-the-question.adr.md`: where the place names stand in the hint and the risk that remains
+- `docs/adr/speech-to-text-model-chosen-by-measurement.adr.md`: the model; beside the record above
 
 ## Uncertainties
 
-- U1 limits: what counts towards the "at least 4 letters" of a name: letters only, or every character such as digits, spaces and signs? Shapes which short names the tool may answer for by the closest stop. Route: owner
-- U2 names: under which fields does the tool's result carry the name asked for, the stop used and the instruction, beside the message that no tram leaves? Detail of the result, which only the model reads. Route: plan
+- U3 data: which names of places that are no stop, and which stop names beside them, does the test of criterion 3 use? Detail of the test. TTOOL-AC2 fixes what they must be: like some stop names, none clearly closest. The task names "Głowackiego" as one that is clearly closest to a stop, so it cannot be this example. Route: plan
+- U4 limits: does the "between two" case also show a lead above 0 and below 0.1? Its present case is a tie, so no test fails when the required lead is made smaller. Detail of the test. Route: plan
 
 ## Gaps
 
-- G1 spec update: when a live feed request that brought nothing is followed by another (0.4 seconds in place of 1). Owner `docs/specs/tram-departures.spec.md` (TRAM-B33, TRAM-AC40). Read the spec and `src/homespeaker/trams/web.py`. Findable
-- G2 existing behaviour: the short pause between a failed request and the next one when no other request is waiting (`src/homespeaker/trams/web.py`, `fetch_usable`). Owner `docs/specs/tram-departures.spec.md`. Searched `docs/specs/` for "pause", "0.3": only the pause of timetable downloads (TRAM-B36). Findable
-- G3 existing behaviour: how the likeness of a stop name to an asked name is measured and from which likeness a name is similar (`src/homespeaker/trams/stops.py`: the threshold, `w` read as `v`, comparison without spaces and with parts of a name). Owner `docs/specs/tram-departures.spec.md`, where TRAM-B4 says "similar" without saying more. Searched `docs/specs/` for "likeness", "similar", "closest": no definition. Findable
-- G4 spec update: answering with the departures of the clearly closest stop, with the name asked for, the stop used and the instruction, and keeping the choice of names when no stop is clearly closest, several names contain the text or the name is too short. Owner `docs/specs/text-agent.spec.md`: AGT-B31 and AGT-AC30 give only stop names for every name that selects no stop. Searched `docs/specs/` for "closest": only the order of suggested names. Findable
-- G5 spec update: what the tool says when no stop has the name or a similar one (only trams' current stops are held, try no other name). Owner `docs/specs/text-agent.spec.md`: AGT-B31 states only that no stop has it. Findable
-- G6 spec update: the form of the speech-to-text hint. Owner `docs/specs/voice-turn.spec.md`: TURN-B16 says only that each name is a hint. Searched `docs/specs/` for "hint", "When is the next tram": no form stated. Findable
-- G7 existing behaviour: the order of the place names in the hint (those of `SPEAKER_PLACE_NAMES` first, a repeated name once) and no hint without names (`src/homespeaker/voice/speech_to_text.py`). Owner `docs/specs/voice-turn.spec.md`. Searched `docs/specs/` for "first", "order" beside "hint": nothing. Findable
-- G8 decision needed: a decision record for where the place names stand in the hint and the risk that remains. The task gives the choice and its measurements. Searched `docs/adr/` for "hint": only the model record, which names "example questions" and no position. Findable
+- G1 spec update: when a live feed request that brought nothing is followed by another. `docs/specs/tram-departures.spec.md` states it. Covered by TRAM-B33 and TRAM-AC47
+- G2 existing behaviour: the pause between a failed request and the next one. `docs/specs/tram-departures.spec.md` states it. Covered by TRAM-B39 and TRAM-AC50
+- G3 existing behaviour: how likeness is measured and from which likeness a name is similar. `docs/specs/tram-departures.spec.md` states it in TRAM-B40 and TRAM-B41. Covered by TRAM-B40 and TRAM-AC52
+- G4 spec update: departures of the clearly closest stop, and stop names to choose from when there is none, a place name that is no stop included. `docs/specs/tram-departures-tool.spec.md` states it; only its test is incomplete. Covered by TTOOL-B1 and TTOOL-AC2
+- G5 spec update: what the tool says when no stop has the name or a similar one. `docs/specs/tram-departures-tool.spec.md` states it. Covered by TTOOL-B3 and TTOOL-AC6
+- G6 spec update: the form of the speech-to-text hint. `docs/specs/voice-turn.spec.md` states it. Covered by TURN-B34 and TURN-AC35
+- G7 existing behaviour: the order of the place names in the hint. `docs/specs/voice-turn.spec.md` states it, with the repeated name (TURN-B36) and the empty case (TURN-B37). Covered by TURN-B35 and TURN-AC36
+- G8 spec update: where the place names stand in the hint. `docs/specs/voice-turn.spec.md` states it, and its reason is in `docs/adr/speech-to-text-hint-lists-place-names-after-the-question.adr.md`. Covered by TURN-B34 and TURN-AC35
 - G9 spec update: a stop selected by its whole name or by a part only one stop name contains, unchanged. Covered by TRAM-B3 and TRAM-AC4
 - G10 spec update: what `homespeaker trams next` does with a name that selects no stop, unchanged. Covered by TRAM-B4 and TRAM-AC6
 - G11 spec update: the log line about the live feed names no stop, line or question. Covered by AGT-B39 and AGT-AC38
 
 ## Owner decisions
 
-- U1: A name must have at least 4 letters to be answered by the closest stop. What is counted?
-  - Options: a) letters only, so digits, spaces and signs do not count; b) every character except spaces
-  - Default: a
-  - If wrong: a short name with digits or signs gets a choice of stop names where it could have got departures, and the rule and its test change
+None
 
 ## Route
 
