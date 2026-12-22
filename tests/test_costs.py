@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
@@ -9,9 +10,10 @@ import pytest
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.costs import calls_cost, entries_cost
 from homespeaker.evaluation.report import Price
-from homespeaker.journal import Entry, Usage
+from homespeaker.journal import Entry, Journal, Usage
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
+from homespeaker.telegram.watch import Watch
 
 TEST_PRICES = {"priced": Price(2.00, 10.00, 0.10, 2.50, 4.00)}
 MILLION = 1_000_000
@@ -46,7 +48,7 @@ def entry(*calls: ModelCall) -> Entry:
     return Entry(at=datetime(2026, 12, 22, 12, 0, tzinfo=UTC), source="speaker", usage=usage)
 
 
-# TGB-AC19
+# TGB-AC19, AC 15
 @pytest.mark.parametrize(
     ("made", "dollars"),
     [
@@ -91,12 +93,30 @@ def test_a_model_without_a_price_counts_only_its_searches() -> None:
     assert entries_cost([entry(made)], TEST_PRICES) == pytest.approx(0.03)
 
 
-# TGB-AC21
+# TGB-AC21, AC 10
 @pytest.mark.usefixtures("clean_env")
-def test_both_default_models_have_every_price() -> None:
+def test_both_default_models_have_every_price(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEAKER_SPEND_ALERTS", "1")
     settings = Settings()
+    assert settings.brain_model == "claude-sonnet-5-6"
     for model in (settings.llm_model, settings.brain_model):
         price = PRICES[model]
         assert min(price.input, price.output, price.cache_read) > 0
         assert min(price.cache_write_5m, price.cache_write_1h) > 0
         assert calls_cost([call(model, 1000, 1000)]) > 0
+
+    # The bot's spending alert counts what is recorded of the brain's model.
+    def now() -> datetime:
+        return datetime(2026, 12, 22, 6, 0, tzinfo=UTC)
+
+    journal = Journal(settings, now=now)
+    journal.record("Telegram", [call(settings.brain_model, MILLION)])
+    told: list[str] = []
+
+    async def send(text: str) -> None:
+        told.append(text)
+
+    asyncio.run(Watch(settings, journal, send, now=now).check())
+
+    [alert] = told
+    assert "$2.00" in alert

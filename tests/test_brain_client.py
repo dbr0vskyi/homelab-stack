@@ -86,7 +86,7 @@ def test_only_the_services_user_may_open_the_socket() -> None:
     assert mode == 0o600
 
 
-# BASK-AC7
+# BASK-AC7, AC 9
 def test_no_service_and_a_cancelled_handler_are_a_reply_and_no_error() -> None:
     async def cancelled(request: Request) -> Reply:
         raise asyncio.CancelledError
@@ -103,7 +103,7 @@ def test_no_service_and_a_cancelled_handler_are_a_reply_and_no_error() -> None:
     assert dropped.failure is not None
 
 
-# BASK-AC8
+# BASK-AC8, AC 14
 def test_think_prints_the_answer_of_a_terminal_request(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -189,7 +189,7 @@ print("loaded:", [name for name in libraries if name in sys.modules])
 """
 
 
-# BSVC-AC6
+# BSVC-AC6, AC 13
 def test_no_other_program_loads_the_agents_libraries() -> None:
     # A process of its own: the tests of the agent load the libraries into this one.
     done = subprocess.run(

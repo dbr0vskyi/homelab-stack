@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+import tempfile
+from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 
 import pytest
 
 from homespeaker.agent_evaluation import PRICES
+from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.brain.limits import LimitReached, most_cost
 from homespeaker.costs import calls_cost
 from tests.fake_claude_brain import (
@@ -24,6 +26,7 @@ from tests.fake_claude_brain import (
     role,
     search,
     sent,
+    service_on_socket,
     task,
     tool_names,
     tool_results,
@@ -35,6 +38,14 @@ from tests.fake_claude_brain import (
 def claude(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
     return FakeClaude(monkeypatch)
+
+
+@pytest.fixture
+def socket_home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A home folder whose path is short enough for a Unix socket."""
+    with tempfile.TemporaryDirectory(prefix="hs-", dir="/tmp") as folder:
+        monkeypatch.setenv("HOME", folder)
+        yield
 
 
 def run(folder: Path, steps: Callable[[Brain], Awaitable[object]]) -> None:
@@ -242,7 +253,8 @@ def test_a_paused_closing_reply_is_not_continued(claude: FakeClaude, tmp_path: P
     assert "No report" in str(tool_results(claude.bodies[-1])[0]["content"])
 
 
-# BLIM-AC7
+# BLIM-AC7, AC 8
+@pytest.mark.parametrize(("source", "requests"), [(Source.TELEGRAM, 12), (Source.VOICE, 5)])
 @pytest.mark.parametrize(
     "last",
     [
@@ -251,14 +263,24 @@ def test_a_paused_closing_reply_is_not_continued(claude: FakeClaude, tmp_path: P
         reply("No.", stop="refusal"),
         reply("So far", stop="pause_turn"),
     ],
+    ids=["wordless", "cut off", "refused", "paused"],
 )
 def test_a_closing_request_without_an_answer_could_not_finish(
-    claude: FakeClaude, tmp_path: Path, last: Body
+    claude: FakeClaude, socket_home: None, last: Body, source: Source, requests: int
 ) -> None:
     claude.script = lambda body: last if closing(body) else keeps_asking(body)
 
-    with pytest.raises(LimitReached):
-        run(tmp_path, lambda home: home.voice("Go on."))
+    async def scenario() -> Reply:
+        async with service_on_socket():
+            return await ask(Incoming("Go on.", "chat-1", source))
+
+    result = asyncio.run(scenario())
+
+    assert len(claude.bodies) == requests  # the limit, lower for voice
+    assert result.failure is not None
+    assert result.failure.kind == "limit"
+    assert "could not finish" in result.text
+    assert result.spoken == result.text
 
 
 # BLIM-AC7

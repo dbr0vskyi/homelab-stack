@@ -40,7 +40,7 @@ def home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     shutil.rmtree(folder, ignore_errors=True)
 
 
-# BSVC-AC1
+# BSVC-AC1, AC 12
 def test_the_brain_starts_only_with_its_own_profile() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
     others = [service for name, service in services.items() if name != "brain"]
@@ -49,8 +49,13 @@ def test_the_brain_starts_only_with_its_own_profile() -> None:
     assert not any("brain" in other.get("profiles", []) for other in others)
 
 
-# BSVC-AC2
+# BSVC-AC2, AC 12
 def test_the_brain_service_is_bounded_closed_and_not_root() -> None:
+    environment = dict(str(item).split("=", 1) for item in brain()["environment"])
+    mounts = {item.split(":")[1]: item.split(":")[0] for item in brain()["volumes"]}
+    shared = compose()["volumes"][mounts[environment["SPEAKER_DATA_DIR"]]]
+    assert shared["name"] == "homelab_gateway_data"  # the shared data volume
+
     assert brain()["deploy"]["resources"]["limits"]["memory"]
     lines = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8").splitlines()
     block = lines[lines.index("  brain:") :]
@@ -71,7 +76,7 @@ def test_the_brain_service_is_bounded_closed_and_not_root() -> None:
     assert str(brain().get("user", "1000")).split(":")[0] not in {"root", "0"}
 
 
-# BSVC-AC3
+# BSVC-AC3, AC 12
 def test_the_health_check_follows_the_answers_on_the_socket(home: Path) -> None:
     command = brain()["healthcheck"]["test"]
     assert command[:2] == ["CMD", "python"]
@@ -102,7 +107,7 @@ def test_the_health_check_follows_the_answers_on_the_socket(home: Path) -> None:
     asyncio.run(run())
 
 
-# BSVC-AC5
+# BSVC-AC5, AC 12
 @pytest.mark.parametrize(
     ("in_env_file", "in_environment", "wanted"),
     [("true", None, True), (None, "true", True), (None, None, False), ("false", None, False)],

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import httpx2
@@ -12,6 +14,7 @@ from langchain_core.exceptions import ModelRefusalError
 
 from homespeaker.brain import assistant as assistant_module
 from homespeaker.brain.assistant import NoAnswerError
+from homespeaker.brain.client import Incoming, Source, ask
 from homespeaker.conversation import Exchange
 from tests.fake_claude_brain import (
     Body,
@@ -22,6 +25,7 @@ from tests.fake_claude_brain import (
     role,
     search,
     sent,
+    service_on_socket,
     system_text,
     task,
     tool_names,
@@ -46,7 +50,15 @@ def claude(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
     return FakeClaude(monkeypatch)
 
 
-# BRAIN-AC1, BRAIN-AC2
+@pytest.fixture
+def socket_home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A home folder whose path is short enough for a Unix socket."""
+    with tempfile.TemporaryDirectory(prefix="hs-", dir="/tmp") as folder:
+        monkeypatch.setenv("HOME", folder)
+        yield
+
+
+# BRAIN-AC1, BRAIN-AC2, AC 1
 def test_a_conversation_is_remembered_across_restarts_and_kept_apart(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -70,7 +82,7 @@ def test_a_conversation_is_remembered_across_restarts_and_kept_apart(
     assert "Markdown" in system_text(later)
 
 
-# BRAIN-AC3, BRAIN-AC4
+# BRAIN-AC3, BRAIN-AC4, AC 10
 def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -162,28 +174,40 @@ def test_each_agent_is_offered_exactly_its_tools(
     assert len(tool_names(claude.bodies[0])) == len(offered)
 
 
-# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11
+# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, AC 2
 def test_research_stands_alone_and_only_its_report_is_kept(
-    claude: FakeClaude, tmp_path: Path
+    claude: FakeClaude, socket_home: None
 ) -> None:
     report = "REPORT https://example.org/source " + "fact " * 20_000  # about 25,000 tokens
+    linked = "Done: https://example.org/source"
 
     def script(body: Body) -> Body:
         if role(body) == "research":
             thought = {"type": "thinking", "thinking": "hidden thought", "signature": "sig"}
             return reply(thought, search(), found(text="SEARCH RESULT"), report)
-        if "look it up" in sent(body) and not tool_results(body):
+        current = str(body["messages"][-1]["content"])
+        if "walrus" in current:
+            return reply(use("current_date_and_time", call="time"))
+        if "look it up" in current:
             return reply(task("Find the fact."))
-        return reply("Done.")
+        return reply(linked)
 
     claude.script = script
 
+    async def ask_it(text: str) -> str:
+        answer = await ask(Incoming(text, "chat-1", Source.TELEGRAM))
+        assert answer.failure is None
+        return answer.text
+
     async def scenario() -> None:
-        async with brain(tmp_path) as home:
-            await home.text("Remember the word walrus.")
-            await home.text("Now look it up.")
-            assert report.strip() in str(tool_results(claude.bodies[-1])[0]["content"])
-            await home.text("And again?")
+        async with service_on_socket():
+            await ask_it("Remember the word walrus. What time is it?")
+            # The time tool ran, and the model was given what it said.
+            assert tool_results(claude.bodies[-1])[-1].get("is_error", False) is False
+            assert {"tram_departures", "current_date_and_time"} <= set(tool_names(claude.bodies[0]))
+            assert await ask_it("Now look it up.") == linked
+            assert report.strip() in str(tool_results(claude.bodies[-1])[-1]["content"])
+            await ask_it("And again?")
 
     asyncio.run(scenario())
 

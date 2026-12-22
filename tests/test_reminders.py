@@ -13,8 +13,9 @@ from pathlib import Path
 import pytest
 
 from homespeaker import outbox
+from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Request, Source
-from homespeaker.brain.service import BrainService, run
+from homespeaker.brain.service import BrainService
 from homespeaker.settings import Settings
 from tests.fake_claude_brain import (
     Body,
@@ -23,6 +24,7 @@ from tests.fake_claude_brain import (
     brain,
     reply,
     sent,
+    service_on_socket,
     tool_results,
     use,
 )
@@ -134,29 +136,43 @@ def test_a_past_time_is_refused_and_a_time_without_a_zone_is_the_homes(
     assert left() == [(f"Reminder: {SOON}", "chat-1")]
 
 
-# REM-AC4
+# REM-AC4, AC 3
 def test_due_reminders_reach_the_outbox_within_10_seconds(claude: FakeClaude) -> None:
     async def holds(number: int) -> None:
         async with asyncio.timeout(10):
             while len(left()) < number:
                 await asyncio.sleep(0.05)
 
+    async def tell(message: str, conversation: str, name: str, **arguments: object) -> None:
+        """Ask the service something that the model answers with one reminder tool."""
+        claude.script = calls(name, **arguments)
+        answer = await ask(Incoming(message, conversation, Source.TELEGRAM))
+        assert answer.failure is None
+
+    def in_seconds(seconds: float) -> str:
+        return (datetime.now(UTC) + timedelta(seconds=seconds)).isoformat()
+
     async def scenario() -> None:
-        first = asyncio.create_task(run(Settings()))
-        await asyncio.sleep(0.5)
-        first.cancel()
-        await asyncio.gather(first, return_exceptions=True)
-        # Passed while no service runs.
-        async with brain(Settings().data_dir / "brain") as home:
-            home.assistant.reminders.add("chat-1", "Passed.", datetime.now(UTC))
-        second = asyncio.create_task(run(Settings()))
-        await holds(1)
-        async with brain(Settings().data_dir / "brain") as home:
-            due = datetime.now(UTC) + timedelta(seconds=1)
-            home.assistant.reminders.add("chat-2", "While running.", due)
-        await holds(2)
-        second.cancel()
-        await asyncio.gather(second, return_exceptions=True)
+        passes = datetime.now(UTC) + timedelta(seconds=3)
+        async with service_on_socket():
+            await tell("Remind me.", "chat-1", "set_reminder", text="Passed.", at=in_seconds(3))
+        assert left() == []
+        # The time passes while no service runs.
+        await asyncio.sleep((passes - datetime.now(UTC)).total_seconds() + 0.5)
+        async with service_on_socket():
+            await holds(1)
+            running = "While running."
+            await tell("Remind me.", "chat-2", "set_reminder", text=running, at=in_seconds(2))
+            await holds(2)
+            await tell("Remind me.", "chat-1", "set_reminder", text="Never.", at=in_seconds(3600))
+            await tell("Which reminders?", "chat-1", "list_reminders")
+            assert "Never." in last_result(claude)
+            await tell("Cancel it.", "chat-1", "cancel_reminder", number=3)
+            assert "cancelled" in last_result(claude)
+            later = in_seconds(3600)
+            await tell("Again in an hour.", "chat-1", "set_reminder", text="Passed.", at=later)
+            # What was sent is in the memory, so that "again" can be understood.
+            assert "Reminder: Passed." in sent(claude.bodies[-1])
 
     asyncio.run(scenario())
 

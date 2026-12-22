@@ -19,9 +19,11 @@ import pytest
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from homespeaker.brain.assistant import Assistant, make_model
+from homespeaker.brain.client import socket_path
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore
+from homespeaker.brain.service import run
 from homespeaker.conversation import Exchange
 from homespeaker.settings import Settings
 
@@ -232,6 +234,34 @@ class Brain:
         incoming = Incoming(text, "chat-1", Source.VOICE, earlier)
         self.recorder = RunRecorder(self.assistant.settings)
         return await self.assistant.run(incoming, self.recorder, deadline=deadline)
+
+
+async def serving() -> None:
+    """Wait until the service answers on its socket."""
+    async with asyncio.timeout(10):
+        while True:
+            try:
+                _reader, writer = await asyncio.open_unix_connection(socket_path())
+            except OSError:
+                await asyncio.sleep(0.01)
+            else:
+                writer.close()
+                return
+
+
+@asynccontextmanager
+async def service_on_socket() -> AsyncIterator[None]:
+    """The service as `homespeaker brain` runs it, to be asked over its socket.
+
+    `HOME` must be a short folder: a Unix socket's path has a length limit.
+    """
+    running = asyncio.create_task(run(Settings()))
+    try:
+        await serving()
+        yield
+    finally:
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
 
 
 @asynccontextmanager
