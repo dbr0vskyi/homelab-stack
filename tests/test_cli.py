@@ -38,7 +38,6 @@ def answer_with(monkeypatch: pytest.MonkeyPatch, claude: FakeClaude) -> None:
     monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
 
 
-# CFG-AC4, AC 8
 @pytest.mark.parametrize(
     "command", [["config"], ["ask", "What day is it?"], ["eval"]], ids=["config", "ask", "eval"]
 )
@@ -47,6 +46,7 @@ def answer_with(monkeypatch: pytest.MonkeyPatch, claude: FakeClaude) -> None:
     [("SPEAKER_LOG_LEVEL", "LOUD"), ("SPEAKER_TIMEZONE", "Mars/Olympus")],
 )
 @pytest.mark.usefixtures("clean_env")
+# CFG-AC4, AC 8
 def test_command_exits_2_and_names_invalid_variable(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
