@@ -79,7 +79,7 @@ class NoAnswerError(Exception):
 
 
 def make_model(settings: Settings) -> ChatAnthropic:
-    """The model as a text message uses it. A voice question lowers effort and output."""
+    """The model as a text message and research use it. See `voice_model` for voice."""
     key = settings.anthropic_api_key
     if key is None:
         msg = "ANTHROPIC_API_KEY is not set"
@@ -99,6 +99,13 @@ def make_model(settings: Settings) -> ChatAnthropic:
         },
         betas=["thinking-binding-controls-2026-08-01"],
         stop_sequences=None,
+    )
+
+
+def voice_model(model: BaseChatModel) -> BaseChatModel:
+    """The same model for a voice question: less effort and output, so it answers sooner."""
+    return model.model_copy(
+        update={"max_tokens": limits.VOICE_OUTPUT_TOKENS, "reasoning_effort": "low"}
     )
 
 
@@ -235,10 +242,13 @@ class Assistant:
         if voice:
             graph = self._voice_graph(run_limits)
         else:
-            # A message too long by itself asks no model, not even for a summary.
-            system = SystemMessage(_read("instructions.md"))
-            if limits.count_input(system, [asked]) > limits.TEXT_INPUT_TOKENS:
-                raise limits.LimitReached
+            # The `task` tool is made inside the graph, so it is not counted here.
+            # `LimitMiddleware` counts it before the first request is sent.
+            limits.check_current_message(
+                SystemMessage(_read("instructions.md")),
+                asked,
+                self._text_tools(incoming.conversation, terminal=terminal),
+            )
             graph = self._text_graph(incoming.conversation, run_limits, terminal=terminal)
             config["configurable"] = {"thread_id": incoming.conversation}
         messages: list[BaseMessage] = []
@@ -289,13 +299,9 @@ class Assistant:
                 limits.LimitMiddleware(run_limits, "research"),
             ],
         }
-        reminders: list[BaseTool] = []
-        if not terminal:  # the terminal has no chat to send a reminder to (REM-B10)
-            tools = reminder_tools(self.reminders, conversation, self.settings.timezone, self.now)
-            reminders = langchain_tools(ToolRegistry(tools), self.settings)
         return create_deep_agent(
             model=self.model,
-            tools=[*self._shared_tools(), *reminders],
+            tools=self._text_tools(conversation, terminal=terminal),
             system_prompt=_read("instructions.md"),
             subagents=[researcher],
             backend=backend,
@@ -315,7 +321,7 @@ class Assistant:
             page_tokens=limits.VOICE_PAGE_TOKENS,
         )
         return create_deep_agent(
-            model=self.model,
+            model=voice_model(self.model),
             tools=[*self._shared_tools(), *web],
             system_prompt=_read("voice_instructions.md"),
             backend=backend,
@@ -325,6 +331,15 @@ class Assistant:
                 limits.LimitMiddleware(run_limits, "voice"),
             ],
         )
+
+    def _text_tools(self, conversation: str, *, terminal: bool) -> list[BaseTool]:
+        tools = list(self._shared_tools())
+        if not terminal:  # the terminal has no chat to send a reminder to (REM-B10)
+            reminders = reminder_tools(
+                self.reminders, conversation, self.settings.timezone, self.now
+            )
+            tools += langchain_tools(ToolRegistry(reminders), self.settings)
+        return tools
 
     def _shared_tools(self) -> Sequence[BaseTool]:
         return langchain_tools(default_tools(self.settings, now=self.now), self.settings)

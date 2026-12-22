@@ -119,7 +119,7 @@ def test_the_fifth_voice_request_closes(claude: FakeClaude, tmp_path: Path) -> N
     assert_closing(claude.bodies[-1], 2_000)
     assert all(body["max_tokens"] <= 4_000 for body in claude.bodies)
     assert {body["output_config"]["effort"] for body in claude.bodies} == {"low"}
-    web ={tool["name"]: tool for tool in claude.bodies[0]["tools"]}
+    web = {tool["name"]: tool for tool in claude.bodies[0]["tools"]}
     assert web["web_search"]["max_uses"] == 2
     assert web["web_fetch"]["max_uses"] == 2
     assert web["web_fetch"]["max_content_tokens"] == 2_500
@@ -491,4 +491,6 @@ def test_tool_calls_and_the_summary_request_survive_the_cut(
     assert any("too long to send whole" in summary for summary in summaries)
     assert not any("word " * 12_000 in summary for summary in summaries)
     # The request after the summary is the summarized one, not the whole memory.
-    assert "SUMMARY" in sent(claude.of("text")[-1])
+    last = sent(claude.of("text")[-1])
+    assert "SUMMARY" in last
+    assert "] Research." not in last  # the first message is only in the summary
