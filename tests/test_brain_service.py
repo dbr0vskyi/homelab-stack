@@ -666,7 +666,6 @@ def test_a_run_that_could_not_finish_leaves_the_message_and_the_note_only(
     assert "THE REPORT" not in later
 
 
-# BRAIN-AC12
 def test_a_memory_with_a_dangling_tool_call_still_takes_a_message(
     claude: FakeClaude, gate: Gate, tmp_path: Path
 ) -> None:

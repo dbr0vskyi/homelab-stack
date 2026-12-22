@@ -145,7 +145,6 @@ def test_think_without_a_service_says_so_and_exits_1(capsys: pytest.CaptureFixtu
     assert unreached.text in output.err
 
 
-# BASK-AC8
 def test_think_refuses_a_blank_question(capsys: pytest.CaptureFixture[str]) -> None:
     handler = Recording(Reply(text="Never."))
 
