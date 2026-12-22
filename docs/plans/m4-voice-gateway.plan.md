@@ -1,7 +1,7 @@
 ---
 task: m4-voice-gateway
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/voice-turn.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/settings.spec.md, docs/specs/text-agent.spec.md, docs/specs/dev-checks.spec.md, docs/specs/overview.spec.md]
 ---
 
@@ -201,17 +201,17 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 7.1 | test | R15 | `tests/test_stack.py` | SYS-AC1 | The set of services gains `gateway`, and only `postgres` has no profile | |
-| 7.2 | test | R15, R12 | `tests/test_gateway_compose.py` | GATE-AC14, GATE-AC15, GATE-AC16, GATE-AC17, GATE-AC18, GATE-AC19, AC 11 | New file, reads the files. `gateway` has a profile no other service has, a memory limit, no `ports`, a health check running `homespeaker.gateway.health`, an external named volume at `/data` with `SPEAKER_DATA_DIR=/data`, settings listed one by one and no `env_file`; the Dockerfile's last `USER` is not root; `.dockerignore` lets no `.env` into the build | |
-| 7.3 | chore | R18, R17 | `tests/test_real_models.py` | | New test marked `real_models`, with no criterion id: speak each listed place name with Piper and transcribe it with the chosen model. Run it once with `uv run pytest -m real_models` and report it | |
-| 7.4 | code | R15 | `config/gateway/Dockerfile` | | New: `python:3.14-slim` with uv, `uv sync --locked --no-dev --extra speech`, a user of uid 1000 that owns `/data` and the socket folder, `USER` set, and the system libraries the engine needs to import | |
-| 7.5 | code | R15 | `.dockerignore` | | New: exclude everything but `pyproject.toml`, `uv.lock`, `src/` and the three files the thermal exporter's Dockerfile copies | |
-| 7.6 | code | R15, R12 | `docker-compose.yml` | | Add `gateway`: built from `config/gateway/Dockerfile`, profile `gateway`, `network_mode: host`, memory limit `1G` (twice the measured peak if that is over 512 MB), `cpu_shares: 2048`, `restart: unless-stopped`, the settings listed one by one, `SPEAKER_DATA_DIR=/data`, the external volume `homelab_gateway_data` at `/data`, a bind of the host's socket folder and a health check (30 s, 10 s timeout, 3 retries, 15 min start period). Try `docker compose --profile gateway build` and report it | |
-| 7.7 | code | R15 | `scripts/lib/services.sh` | | With `ENABLE_GATEWAY=true`, create the volume `homelab_gateway_data` and the socket folder and start `gateway` | |
-| 7.8 | code | R15, R1 | `.env.example` | | Add `ENABLE_GATEWAY=false` and `SPEAKER_HOST=`, `SPEAKER_API_KEY=`, `SPEAKER_LANGUAGE=en` with a comment on each, saying the key is the firmware's `api_encryption_key` | |
-| 7.9 | docs | R7 | `docs/adr/piper-runs-as-a-program-of-its-own.adr.md` | | New decision record: Piper (GPL-3.0) runs as a separate program from the optional `speech` extra with no Piper code here, weighed against importing it as a library; it says what the built image holds; the memory bounds are stated in the gateway's own record | |
-| 7.10 | docs | R15, R14, R13 | `README.md` | | Say that the project has the voice gateway, `say` and `voice-check`, list `gateway` with its profile in the service table, and say that `uv sync` installs the main dependencies and `uv sync --extra speech` the speech ones | |
-| 7.11 | docs | R15, R14, R13 | `docs/setup-guide.md` | | Correct what `uv sync` installs; add the gateway's settings, enabling its profile, `say`, `voice-check`, the first start's model download, the declared memory limit that the Pi's kernel does not enforce beside the program's own bounds, and that times on the Pi are still to be measured | |
+| 7.1 | test | R15 | `tests/test_stack.py` | SYS-AC1 | The set of services gains `gateway`, and only `postgres` has no profile | ✓ 2026-12-22 |
+| 7.2 | test | R15, R12 | `tests/test_gateway_compose.py` | GATE-AC14, GATE-AC15, GATE-AC16, GATE-AC17, GATE-AC18, GATE-AC19, AC 11 | New file, reads the files. `gateway` has a profile no other service has, a memory limit, no `ports`, a health check running `homespeaker.gateway.health`, an external named volume at `/data` with `SPEAKER_DATA_DIR=/data`, settings listed one by one and no `env_file`; the Dockerfile's last `USER` is not root; `.dockerignore` lets no `.env` into the build | ✓ 2026-12-22 |
+| 7.3 | chore | R18, R17 | `tests/test_real_models.py` | | New test marked `real_models`, with no criterion id: speak each listed place name with Piper and transcribe it with the chosen model. Run it once with `uv run pytest -m real_models` and report it | ✓ 2026-12-22 |
+| 7.4 | code | R15 | `config/gateway/Dockerfile` | | New: `python:3.14-slim` with uv, `uv sync --locked --no-dev --extra speech`, a user of uid 1000 that owns `/data` and the socket folder, `USER` set, and the system libraries the engine needs to import | ✓ 2026-12-22 |
+| 7.5 | code | R15 | `.dockerignore` | | New: exclude everything but `pyproject.toml`, `uv.lock`, `src/` and the three files the thermal exporter's Dockerfile copies | ✓ 2026-12-22 |
+| 7.6 | code | R15, R12 | `docker-compose.yml` | | Add `gateway`: built from `config/gateway/Dockerfile`, profile `gateway`, `network_mode: host`, memory limit `1G` (twice the measured peak if that is over 512 MB), `cpu_shares: 2048`, `restart: unless-stopped`, the settings listed one by one, `SPEAKER_DATA_DIR=/data`, the external volume `homelab_gateway_data` at `/data`, a bind of the host's socket folder and a health check (30 s, 10 s timeout, 3 retries, 15 min start period). Try `docker compose --profile gateway build` and report it | ✓ 2026-12-22 |
+| 7.7 | code | R15 | `scripts/lib/services.sh` | | With `ENABLE_GATEWAY=true`, create the volume `homelab_gateway_data` and the socket folder and start `gateway` | ✓ 2026-12-22 |
+| 7.8 | code | R15, R1 | `.env.example` | | Add `ENABLE_GATEWAY=false` and `SPEAKER_HOST=`, `SPEAKER_API_KEY=`, `SPEAKER_LANGUAGE=en` with a comment on each, saying the key is the firmware's `api_encryption_key` | ✓ 2026-12-22 |
+| 7.9 | docs | R7 | `docs/adr/piper-runs-as-a-program-of-its-own.adr.md` | | New decision record: Piper (GPL-3.0) runs as a separate program from the optional `speech` extra with no Piper code here, weighed against importing it as a library; it says what the built image holds; the memory bounds are stated in the gateway's own record | ✓ 2026-12-22 |
+| 7.10 | docs | R15, R14, R13 | `README.md` | | Say that the project has the voice gateway, `say` and `voice-check`, list `gateway` with its profile in the service table, and say that `uv sync` installs the main dependencies and `uv sync --extra speech` the speech ones | ✓ 2026-12-22 |
+| 7.11 | docs | R15, R14, R13 | `docs/setup-guide.md` | | Correct what `uv sync` installs; add the gateway's settings, enabling its profile, `say`, `voice-check`, the first start's model download, the declared memory limit that the Pi's kernel does not enforce beside the program's own bounds, and that times on the Pi are still to be measured | ✓ 2026-12-22 |
 
 ## 3. Verification
 

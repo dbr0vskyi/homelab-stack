@@ -39,7 +39,7 @@ cd homelab-stack
 ## The Python project
 
 ```bash
-uv sync                       # installs Python 3.14 and every dependency
+uv sync                       # installs Python 3.14 and the main dependencies, not the speech engines
 uv run homespeaker config     # shows the settings it read, secrets masked
 make check                    # lint, types, shell syntax, tests
 uv run pre-commit install     # secret scan and lint before each commit
@@ -55,6 +55,62 @@ uv run homespeaker ask "<question>"
 
 - `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`: with both set, each question is traced in Langfuse after the answer is printed, also when the model call failed.
 - `SPEAKER_LLM_MODEL`: the Claude model the agent uses.
+
+## The voice gateway
+
+`homespeaker gateway` connects to the speaker, turns speech into text, asks the text agent and speaks the answer. Speech-to-text and the voice run on the machine itself.
+
+### Settings
+
+Add to `.env`:
+
+| Variable | Value |
+| --- | --- |
+| `ENABLE_GATEWAY` | `true`, so that the scripts create its volume and socket folder and start it |
+| `SPEAKER_HOST` | the speaker's address, such as its `.local` name or IP address |
+| `SPEAKER_API_KEY` | the firmware's `api_encryption_key` |
+| `SPEAKER_LANGUAGE` | `en`, the only language for now |
+| `ANTHROPIC_API_KEY` | as for `ask` |
+
+The gateway does not start without `SPEAKER_HOST`, `SPEAKER_API_KEY` and `ANTHROPIC_API_KEY`.
+
+### Starting it
+
+```bash
+./scripts/setup.sh volumes                       # the volume and the socket folder
+docker compose --profile gateway build           # again after each update of the code
+docker compose --profile gateway up -d gateway
+docker compose logs -f gateway
+```
+
+The first start downloads the speech models into the volume `homelab_gateway_data`, so it takes longer; later starts download nothing. The gateway uses the host's network, listens on no TCP port and runs as user 1000.
+
+The service declares a memory limit, but a Raspberry Pi that boots with `cgroup_disable=memory` does not enforce it. The program bounds its own memory: one copy of each model, one turn at a time and a recording of at most 15 seconds.
+
+Speech-to-text and the voice were timed on a Mac (see the records in `docs/adr/`). Times and memory on the Pi are still to be measured.
+
+### say and voice-check
+
+```bash
+uv run homespeaker say "Dinner is ready"
+```
+
+`say` needs `SPEAKER_HOST` and `SPEAKER_API_KEY`. It hands the text to a gateway running on the same machine, or connects to the speaker itself when none runs, which needs the speech extra. It is refused while a spoken turn is under way.
+
+```bash
+uv sync --extra speech
+uv run homespeaker voice-check question.wav
+```
+
+`voice-check` takes a 16-bit PCM WAV file and needs `ANTHROPIC_API_KEY`. It prints the transcript, the answer and the time of each stage, with no speaker.
+
+The test with the real models is left out of `make check`:
+
+```bash
+uv sync --extra speech
+uv run python -m homespeaker.voice.models        # fetch the models
+uv run pytest -m real_models
+```
 
 ## Monitoring
 

@@ -21,6 +21,10 @@ init_volumes() {
         create_volume "homelab_grafana_data" "grafana"
     fi
 
+    if [[ "${ENABLE_GATEWAY:-false}" == "true" ]]; then
+        init_gateway_storage
+    fi
+
     log_success "Docker volumes initialized"
 }
 
@@ -32,6 +36,13 @@ create_volume() {
     if ! docker volume create "$volume_name" 2>/dev/null; then
         log_info "${service_name^} volume already exists or created"
     fi
+}
+
+init_gateway_storage() {
+    create_volume "homelab_gateway_data" "gateway"
+    # The folder of the gateway's control socket. Created here, so that it
+    # belongs to this user: Docker would create a missing one as root.
+    mkdir -p "$HOME/.local/share/homespeaker/run"
 }
 
 start_services() {
@@ -77,6 +88,11 @@ start_optional_services() {
 
     if [[ "${ENABLE_WATCHTOWER:-false}" == "true" ]]; then
         start_service "watchtower" "Watchtower" "$force_recreate"
+    fi
+
+    if [[ "${ENABLE_GATEWAY:-false}" == "true" ]]; then
+        init_gateway_storage
+        start_service "gateway" "Voice gateway" "$force_recreate"
     fi
 
     # Start monitoring services if enabled
