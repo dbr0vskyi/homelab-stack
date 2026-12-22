@@ -187,7 +187,7 @@ class FakeDevice:
 
     # ------------------------------------------------- what happens to it
 
-    async def wake(self, phrase: str = "okay nabu", *, conversation_id: str = "") -> None:
+    async def wake(self, phrase: str = "Hey Jarvis", *, conversation_id: str = "") -> None:
         """Start a turn, on a wake word or for `say`."""
         assert self._start is not None, "nothing has subscribed to the voice assistant"
         self.busy = self.listening = True

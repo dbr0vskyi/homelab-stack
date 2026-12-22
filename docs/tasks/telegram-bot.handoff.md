@@ -14,7 +14,7 @@ The branch holds a hand-written draft of the Telegram bot to be checked against 
 - G6: `docs/specs/telegram-bot.spec.md` (TGB-B35)
 - G7: `docs/specs/telegram-bot.spec.md` (TGB-B22, TGB-B31), resting on `docs/research/telegram-polling-across-restarts.rsrch.md`
 - G8: `docs/specs/owner-alerts.spec.md` (TGB-B10, ALR-B1, ALR-B2)
-- G9: `docs/specs/tram-departures.spec.md` (TRAM-B38)
+- G9: `docs/specs/tram-departures.spec.md` (TRAM-B42)
 - G10: `docs/specs/overview.spec.md` (SYS-B8, SYS-B9, SYS-B10)
 - G11: `docs/specs/settings.spec.md` (CFG-B9, CFG-B10), with the comma rule taken out of TURN-B16's scenario in `docs/specs/voice-turn.spec.md`
 - G12: `docs/specs/telegram-bot.spec.md` (TGB-B28, TGB-B29)
@@ -43,7 +43,7 @@ The branch holds a hand-written draft of the Telegram bot to be checked against 
 - `docs/specs/overview.spec.md`: SYS-B8 to SYS-B10, SYS-AC8 to SYS-AC10 and the three new specs in the Purpose
 - `docs/specs/settings.spec.md`: CFG-B9, CFG-B10, CFG-AC10, CFG-AC11
 - `docs/specs/voice-turn.spec.md`: a scenario of TURN-B16 links CFG-B9 instead of restating it, and the `settings.spec.md` row under Depends on says so
-- `docs/specs/tram-departures.spec.md`: TRAM-B38, TRAM-AC47
+- `docs/specs/tram-departures.spec.md`: TRAM-B42, TRAM-AC55
 - `docs/research/telegram-polling-across-restarts.rsrch.md`: new
 
 ## Decisions
@@ -133,7 +133,7 @@ The branch holds a hand-written draft of the Telegram bot to be checked against 
 - `docs/specs/question-journal.spec.md` (JRN-B1 to JRN-B7, TGB-B13, TGB-B14): the journal
 - `docs/specs/overview.spec.md` (SYS-B8 to SYS-B10): setup of an enabled bot
 - `docs/specs/settings.spec.md` (CFG-B9, CFG-B10): the list settings
-- `docs/specs/tram-departures.spec.md` (TRAM-B38): the replaced timetable
+- `docs/specs/tram-departures.spec.md` (TRAM-B42): the replaced timetable
 - `docs/research/telegram-polling-across-restarts.rsrch.md` (F1 to F5): what Telegram and the library do, which a fake Telegram does not show; F5 is the limit of 100
 - `docs/tasks/telegram-bot.triage.md` (criteria, A1 to A5): the task's criteria and assumptions
 - `docs/plans/telegram-bot.plan.md` (R16, rows 5.x, its "Left to the plan"): the rows to extend; its line on the first batch gave the limit no row

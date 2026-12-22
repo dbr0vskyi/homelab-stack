@@ -30,7 +30,7 @@ specs: [docs/specs/telegram-bot.spec.md, docs/specs/owner-alerts.spec.md, docs/s
 - The test of change 6 (row 6.2) fails at the base commit and has no `Guard` text. The other tests of phase 6 guard what the one request already does.
 - Tests of changes 1 to 4 fail at the base commit: entries of two old months with months between them and a first entry of December; a turn ended by a wake word whose model call then fails; the time between the starts of two attempts of an alert whose failing send takes long (with `CHECK_SECONDS` patched to a fraction of a second and `run` driven for a bounded time); an outbox message of the largest length followed by a line end, against a fake Telegram that refuses a blank text. Each has a row without `Guard` text.
 - Every other test proves what the draft already does: it goes in a row with `Guard` text, apart from those named above. Change 5 alters wording only, which no test pins.
-- An existing test that proves a criterion gets that id in its comment and is widened where the criterion asks more (the rejected token also with `--list-accounts`, for TGB-AC19; the timetable test of two refreshes, for TRAM-AC47). No existing test breaks: none pins the number of seconds, `_parts`, the warning's words or the removal of old files by count.
+- An existing test that proves a criterion gets that id in its comment and is widened where the criterion asks more (the rejected token also with `--list-accounts`, for TGB-AC19; the timetable test of two refreshes, for TRAM-AC55). No existing test breaks: none pins the number of seconds, `_parts`, the warning's words or the removal of old files by count.
 - Tests replace Telegram at `FakeTelegram` in `tests/test_telegram_bot.py`, the model at `FakeClaude` and Langfuse at the exporter. No test reaches the network, and all data is invented.
 
 ### Left to the plan
@@ -40,7 +40,7 @@ specs: [docs/specs/telegram-bot.spec.md, docs/specs/owner-alerts.spec.md, docs/s
 - A wake-word-ended turn journalled without its failure: change 2.
 - A long message cut every 4096 characters: all its text arrives in order, which is what TGB-B23 states, so cutting inside a word stays; a blank piece is change 4.
 - U6, the failed-download record: no row. It is not the timetable, and a half-read one only means one more download.
-- A departures answer that mixes two timetables, and two downloads at once: no row. TRAM-B38 and criterion 13 are about each read being complete.
+- A departures answer that mixes two timetables, and two downloads at once: no row. TRAM-B42 and criterion 13 are about each read being complete.
 - Alerts not split: no row. The summary has one line per place, stage and short kind, and passing one Telegram message would take about 80 different ones in a day. TGB-B23 is about answers and the outbox.
 - A message or alert sent twice after a crash, or a damaged state file: no row. Recording before sending would lose messages (TGB-B11, TGB-B18).
 - An outbox file of another user: no row. Assumption A2 has one user, and OUT-B6 holds the later ones.
@@ -76,7 +76,7 @@ They are about wording inside specs and change nothing in the design; this plan 
 | R14 | AC 10 | No log line at INFO or higher, of the program or a library, holds a message's words or an account number, and the token appears in no output | TGB-B12, CFG-B5, TGB-AC11, TGB-AC31 |
 | R15 | AC 11 | The `telegram` service is optional, bounded and gets exactly its four secrets, no other service gets the Telegram token and only the gateway the speaker's key; setup prepares and starts an enabled bot | TGB-B16, TGB-B17, GATE-B20, SYS-B8, SYS-B9, SYS-B10, TGB-AC4, GATE-AC20, SYS-AC8, SYS-AC9, SYS-AC10 |
 | R16 | AC 12 | `--list-accounts` lists once each account with a message among the 100 oldest waiting, takes none away, says when its list may be cut short, needs only the token, says when nobody wrote or Telegram cannot be asked, and the setup guide gives the steps to create, fill in and start the bot | TGB-B15, TGB-B32, TGB-B33, TGB-B34, TGB-B35, TGB-B36, TGB-B37, TGB-B38, TGB-AC14, TGB-AC32, TGB-AC33, TGB-AC34, TGB-AC35, TGB-AC36, TGB-AC37, TGB-AC38, TGB-AC39, TGB-AC40 |
-| R17 | AC 13 | While two runs replace the timetable in one data folder, every read sees a complete one | TRAM-B38, TRAM-AC47 |
+| R17 | AC 13 | While two runs replace the timetable in one data folder, every read sees a complete one | TRAM-B42, TRAM-AC55 |
 
 ## 2. Phases
 
@@ -191,7 +191,7 @@ Weight: light
 | 5.12 | test | R15 | `tests/test_gateway_compose.py` | TGB-AC4 | Extend the test of the `telegram` service: its secrets are exactly the four of TGB-B16, and no other service's text names `TELEGRAM_BOT_TOKEN` | ✓ 2026-12-22 | The bot's service and its keys |
 | 5.13 | test | R4 | `tests/test_settings.py` | CFG-AC10 | New test with the comment `# CFG-AC10`: `TELEGRAM_ACCOUNTS` and `SPEAKER_SPEND_ALERTS` with spaces and an empty part hold the items without them, and a value of commas only holds none | ✓ 2026-12-22 | Lists separated by commas |
 | 5.14 | test | R4 | `tests/test_cli.py` | CFG-AC11 | New test with the comment `# CFG-AC11`: `homespeaker config` exits 2 and names the variable for `TELEGRAM_ACCOUNTS=abc` and for `SPEAKER_SPEND_ALERTS=0` | ✓ 2026-12-22 | Invalid list items |
-| 5.15 | test | R17 | `tests/test_trams_timetable.py` | TRAM-AC47 | Add the comment `# TRAM-AC47, TRAM-B38` to the test of two refreshes at once, and have its reader assert on every read that both trips' four calls are there | ✓ 2026-12-22 | Every read sees a complete timetable |
+| 5.15 | test | R17 | `tests/test_trams_timetable.py` | TRAM-AC55 | Add the comment `# TRAM-AC55, TRAM-B42` to the test of two refreshes at once, and have its reader assert on every read that both trips' four calls are there | ✓ 2026-12-22 | Every read sees a complete timetable |
 | 5.16 | docs | R16 | `docs/research/telegram-polling-across-restarts.rsrch.md` | | The row of the bot's calls of the library under Sources consulted cites `_UPDATES`, `run` and `list_accounts` of `src/homespeaker/telegram/bot.py` by name, with no line number. The lines of the `list_accounts` request that F5 cites stay, since row 6.4 adds no line above them | ✓ 2026-12-22 | |
 
 ### Phase 6: Listing at Telegram's limit

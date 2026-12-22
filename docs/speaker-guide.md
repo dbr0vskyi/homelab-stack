@@ -102,7 +102,7 @@ The speaker never opens a Wi-Fi network of its own.
 
 ## 5. Using the speaker
 
-Say **"Okay Nabu"**, then speak. Saying it again during an answer stops the answer and starts a new turn. If the gateway hangs, the speaker gives up after 30 seconds and is ready again.
+Say **"Hey Jarvis"**, then speak. Saying it again during an answer stops the answer and starts a new turn. If the gateway hangs, the speaker gives up after 30 seconds and is ready again.
 
 | Button | What it does |
 | --- | --- |
@@ -138,6 +138,6 @@ The tests of this repository run without a board. After the first flash, check t
 
 ## Credits
 
-- Wake word model `okay_nabu`: Apache-2.0, Open Home Foundation, by Kevin Ahrendt ([micro-wake-word-models](https://github.com/esphome/micro-wake-word-models)).
+- Wake word model `hey_jarvis`: Apache-2.0, Open Home Foundation, by Kevin Ahrendt ([micro-wake-word-models](https://github.com/esphome/micro-wake-word-models)).
 - Echo canceller `aec_speexdsp`: MIT, copyright (c) 2026 matt123p, with parts of SpeexDSP and Kiss FFT under a BSD licence ([esphome-aec](https://github.com/matt123p/esphome-aec); the firmware pins a [fork](https://github.com/MichalZaniewicz/esphome-aec)).
 - Settings of the echo canceller and the two codecs follow [esphome-waveshare-esp32-s3-audio-va](https://github.com/MichalZaniewicz/esphome-waveshare-esp32-s3-audio-va) (MIT).

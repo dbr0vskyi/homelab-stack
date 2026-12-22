@@ -623,7 +623,7 @@ def test_instant_on_a_clock_change_date(day: date, utc_hour: int) -> None:
     assert departs.astimezone(WARSAW).hour == 5
 
 
-# TRAM-AC47, TRAM-B38, AC 13
+# TRAM-AC55, TRAM-B42, AC 13
 def test_two_refreshes_at_once_never_show_a_half_written_file(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
