@@ -11,6 +11,7 @@ The brain, the home's larger agent, answers with `claude-sonnet-5-6`, and the re
 | Anthropic pricing | docs | https://platform.claude.com/docs/en/about-claude/pricing |
 | Web search tool | docs | https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool |
 | Web fetch tool | docs | https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool |
+| Tool use with prompt caching | docs | https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching |
 | langchain-anthropic 1.9.3, chat model | code | https://github.com/langchain-ai/langchain/blob/langchain-anthropic==1.9.3/libs/partners/anthropic/langchain_anthropic/chat_models.py |
 | langchain-anthropic 1.9.3, prompt caching middleware | code | https://github.com/langchain-ai/langchain/blob/langchain-anthropic==1.9.3/libs/partners/anthropic/langchain_anthropic/middleware/prompt_caching.py |
 | Price list and cost sum of the repository | code | `src/homespeaker/agent_evaluation.py`, `src/homespeaker/telegram/watch.py` |
@@ -53,6 +54,10 @@ When the API reports cache writes per lifetime, `input_token_details` holds them
 
 `PRICES` in `src/homespeaker/agent_evaluation.py` (lines 25-28) holds `claude-haiku-5-5` only. `src/homespeaker/telegram/watch.py` (lines 167-174) adds up input and output tokens of the priced models.
 
+### F10 A request with a cache marker reads its own tool results from the cache `supported`
+
+"When your request has prompt caching enabled and Claude uses a server tool", the API "automatically places a cache breakpoint on the server tool result before running the next iteration", so later iterations of the same request "read the growing prefix from cache instead of reprocessing it". The written result has the 5-minute lifetime. "Requests without prompt caching do not receive the automatic breakpoint."
+
 ## Conclusions
 
 1. A call of `claude-sonnet-5-6` is billed per million tokens at 2.00 for input neither read from nor written to the cache, 10.00 for output, 0.10 for cache reads, and 2.50 or 4.00 for cache writes by their lifetime, plus 0.01 dollars for each successful web search (F1 to F4).
@@ -60,7 +65,8 @@ When the API reports cache writes per lifetime, `input_token_details` holds them
 3. The cache writes of a call are the sum of `cache_creation` and the two per-lifetime keys (F6).
 4. The number of searches has to be read from the raw usage of each response (F7).
 5. The held prices need an entry for `claude-sonnet-5-6`, with cache and search prices, and the cost sum needs the new counts (F9).
+6. A request that offers web tools has to carry a cache marker: its later iterations then pay the cache-read price for what they read again (F10).
 
 ## Open questions
 
-- How the input of one request that runs web tools is billed for the context it reads again between tool uses: whether the billed input of such a request can exceed the context window. The pages say results count while Claude keeps searching, not how the earlier context is billed. A call with a key would show it.
+- Whether the billed counts of a real request that searches agree with F10: its cache reads should hold what was read before each search. It needs a key.

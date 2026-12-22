@@ -100,6 +100,7 @@ WHEN an alert or a message of the outbox cannot be sent THE bot SHALL try again 
 WHEN the bot, the gateway or the brain handles a question THE program SHALL keep the question, the answer, the account and the text of an error out of the journal and out of every log line above DEBUG.
 
 - GIVEN a question that fails WHEN the journal is read THEN its entry holds a time, `speaker`, `Telegram` or `terminal`, each model call's counts (TGB-B21), the stage and the kind of failure
+- GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN the brain answers a message THEN no line, a library's included, holds a word of the message or of the answer
 
 ### TGB-B13 The journal never harms a question
 
@@ -190,7 +191,7 @@ WHEN the bot starts with a `SPEAKER_LLM_MODEL` that has no held price THE bot SH
 - TGB-AC8 (TGB-B9): After 9:00 one message counts yesterday's failed questions by stage and cause, and a day without any gives none
 - TGB-AC9 (TGB-B10): Each amount is told at most once a month, and only the highest of several passed at once
 - TGB-AC10 (TGB-B11): An alert whose sending fails is sent at the next check, once
-- TGB-AC11 (TGB-B12): After an answered and a failed question neither the journal nor a log line at INFO or higher holds a word of the question or the answer, the account's number or the token
+- TGB-AC11 (TGB-B12): After an answered and a failed question, to the bot, the gateway or the brain, neither the journal nor a log line at INFO or higher holds a word of the question or the answer, the account's number or the token
 - TGB-AC12 (TGB-B13): With a journal that cannot be written, questions are answered and one warning is logged
 - TGB-AC13 (TGB-B14): The first entry of a new month leaves the files of 3 months
 - TGB-AC14 (TGB-B15): `--list-accounts` prints the number of an account whose message waits, and nothing is sent
