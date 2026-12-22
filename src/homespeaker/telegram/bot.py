@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from telegram import Bot, Message, Update
-from telegram.constants import ChatAction, MessageLimit
+from telegram.constants import ChatAction, MessageLimit, PollingLimit
 from telegram.error import InvalidToken, TelegramError
 from telegram.ext import Application, ApplicationBuilder, ContextTypes, MessageHandler, filters
 
@@ -235,6 +235,12 @@ def list_accounts(settings: Settings) -> int:
     users = {update.effective_user for update in updates if update.effective_user}
     for user in sorted(users, key=lambda user: user.id):
         print(f"{user.id}  {user.first_name}")
+    if len(updates) == PollingLimit.MAX_LIMIT:  # as many as one request gives
+        print(
+            "The list may miss accounts that wrote later: Telegram gives at most 100 waiting "
+            "messages. They leave it once the bot has fetched them, or after a day; then have "
+            "the missing account write again and, with the bot stopped, list again."
+        )
     if not users:
         print("Nobody wrote to the bot in the last day. Send it a message and try again.")
     return 0

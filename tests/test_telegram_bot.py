@@ -45,7 +45,9 @@ START: dict[str, Any] = {
 }
 
 
-def update(number: int, account: int = OWNER, chat: str = "private", **content: object) -> object:
+def update(
+    number: int, account: int = OWNER, chat: str = "private", **content: object
+) -> dict[str, Any]:
     chat_id = account if chat == "private" else -5
     return {
         "update_id": number,
@@ -60,9 +62,9 @@ def update(number: int, account: int = OWNER, chat: str = "private", **content: 
 
 
 class FakeTelegram(BaseRequest):
-    """Hands out the updates once, keeps what is sent, then stops the bot with SIGTERM."""
+    """Keeps the updates as Telegram does and what is sent, then stops the bot with SIGTERM."""
 
-    def __init__(self, *updates: object, token_works: bool = True) -> None:
+    def __init__(self, *updates: dict[str, Any], token_works: bool = True) -> None:
         self.updates = list(updates)
         self.token_works = token_works
         self.send_failures = 0
@@ -110,7 +112,13 @@ class FakeTelegram(BaseRequest):
         if name == "getMe":
             result = {"id": 1, "is_bot": True, "first_name": "Bot", "username": "test_bot"}
         elif name == "getUpdates":
-            result, self.updates = self.updates, []
+            # An update waits until an offset drops it.
+            offset = int(data.get("offset", 0))
+            if offset > 0:
+                self.updates = [each for each in self.updates if each["update_id"] >= offset]
+            elif offset < 0:
+                self.updates = self.updates[offset:]
+            result = self.updates[: int(data.get("limit", 100))]
             if not result:
                 await asyncio.sleep(0.05)
                 # Every message is handled before the library stops.
@@ -354,6 +362,45 @@ def test_each_account_that_wrote_is_listed_once(
     )
     assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
     assert capsys.readouterr().out == f"{OWNER}  {NAME}\n{STRANGER}  {NAME}\n"
+
+
+# TGB-AC38
+def test_only_the_accounts_of_the_100_oldest_messages_are_listed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    telegram = FakeTelegram(
+        *(update(number, text="Hi") for number in range(1, 100)),
+        update(100, STRANGER, text="Hi"),
+        update(101, 3003, text="Hi"),
+    )
+    assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
+    shown = capsys.readouterr().out
+    assert f"{STRANGER}  {NAME}\n" in shown
+    assert "3003" not in shown
+
+
+# TGB-AC39
+def test_listing_says_when_accounts_may_be_missing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shown = []
+    for waiting in (100, 99):
+        telegram = FakeTelegram(*(update(number, text="Hi") for number in range(1, waiting + 1)))
+        assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
+        shown.append(capsys.readouterr().out)
+    full, short = shown
+    assert f"{OWNER}  {NAME}\n" in full
+    assert f"{OWNER}  {NAME}\n" in short
+    assert "may miss accounts" in full
+    assert "may miss accounts" not in short
+
+
+# TGB-AC40
+def test_listing_takes_no_message_away(monkeypatch: pytest.MonkeyPatch) -> None:
+    waiting = [update(number, text="Hi") for number in range(1, 102)]
+    telegram = FakeTelegram(*waiting)
+    assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
+    assert telegram.updates == waiting
 
 
 # TGB-AC34
