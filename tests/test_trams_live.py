@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import time
 import urllib.error
+import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -122,6 +123,86 @@ def test_a_feed_that_cannot_be_reached_is_given_up_early(web: FakeWeb) -> None:
 
     assert web.requests == [LIVE_URL] * 3
     assert time.monotonic() - started < 2
+
+
+def request_times(web: FakeWeb, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The `time.monotonic()` of each request for the live feed, filled in as it is made."""
+    times: list[float] = []
+    answer = urllib.request.urlopen  # the one `web` has put in place
+
+    def noted(url: str, timeout: float | None = None) -> object:
+        if url == LIVE_URL:
+            times.append(time.monotonic())
+        return answer(url, timeout=timeout)
+
+    monkeypatch.setattr(urllib.request, "urlopen", noted)
+    return times
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        Reply(body=live_feed(timestamp=NOW), delay=0.3),
+        live_feed(timestamp=NOW - timedelta(minutes=6)),
+    ],
+    ids=["after 0.3 s", "6 minutes old, at once"],
+)
+# TRAM-AC48 (TRAM-B33), AC 1: an old feed is usable, and only then judged too old.
+def test_a_usable_feed_in_time_is_requested_once(web: FakeWeb, answer: bytes | Reply) -> None:
+    web.answers[LIVE_URL] = answer
+
+    fetch_live(NOW)
+
+    assert web.requests == [LIVE_URL]
+
+
+# TRAM-AC49 (TRAM-B33), AC 1
+def test_requests_that_all_stall_stop_at_3(web: FakeWeb) -> None:
+    web.answers[LIVE_URL] = Reply(body=b"late", delay=5)
+
+    assert fetch_live(NOW)[0] is None
+
+    assert web.requests == [LIVE_URL] * 3
+
+
+@pytest.mark.parametrize(
+    ("refused_after", "earliest", "latest"),
+    [(0.0, 0.28, 0.39), (0.2, 0.38, 0.48)],
+    ids=["refused at once", "refused after 0.2 s"],
+)
+# TRAM-AC50 (TRAM-B39), AC 1: 0.3 s after the failure, or 0.4 s after the request.
+def test_a_failed_request_is_followed_soon(
+    web: FakeWeb,
+    monkeypatch: pytest.MonkeyPatch,
+    refused_after: float,
+    earliest: float,
+    latest: float,
+) -> None:
+    refused = Reply(error=urllib.error.URLError("down"), delay=refused_after)
+    web.answers[LIVE_URL] = [refused, live_feed(timestamp=NOW)]
+    times = request_times(web, monkeypatch)
+
+    assert fetch_live(NOW)[0] is not None
+
+    first, second = times
+    assert earliest < second - first < latest
+
+
+# TRAM-AC51 (TRAM-B39), AC 1: the first request is still unanswered, so no pause.
+def test_a_failure_beside_an_unanswered_request_brings_no_pause(
+    web: FakeWeb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    web.answers[LIVE_URL] = [
+        Reply(body=b"late", delay=5),
+        Reply(error=urllib.error.URLError("down")),
+        live_feed(timestamp=NOW),
+    ]
+    times = request_times(web, monkeypatch)
+
+    assert fetch_live(NOW)[0] is not None
+
+    _, second, third = times
+    assert 0.38 < third - second < 0.55
 
 
 @pytest.mark.parametrize("age", [timedelta(minutes=4), timedelta(minutes=-2)])
@@ -248,6 +329,20 @@ def test_a_second_request_replaces_a_broken_first_one(
     assert not board.live_data_unavailable
     assert (board.departures[-1].minutes_from_now, board.departures[-1].live) == (17, True)
     assert board_web.requests.count(LIVE_URL) == 2
+
+
+# TRAM-AC47 (TRAM-B33), AC 1
+def test_a_stalled_request_is_followed_after_0_4_seconds(
+    board_web: FakeWeb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    board_web.answers[LIVE_URL] = [Reply(body=b"late", delay=5), late_by_2_minutes()]
+    times = request_times(board_web, monkeypatch)
+
+    board = next_departures("Rondo Mogilskie")
+
+    assert not board.live_data_unavailable
+    first, second = times
+    assert 0.35 < second - first < 0.6
 
 
 # TRAM-B13: the run the update names.

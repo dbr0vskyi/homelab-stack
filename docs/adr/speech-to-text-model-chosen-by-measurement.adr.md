@@ -1,5 +1,7 @@
 # Take the smallest speech-to-text model that writes the listed place names
 
+Beside: `docs/adr/speech-to-text-hint-lists-place-names-after-the-question.adr.md`
+
 ## Context
 
 The voice gateway turns speech into text on the Pi and gives speech-to-text a list of place names as hints (`docs/specs/voice-turn.spec.md`, TURN-B16). The task names two engines. Which of their models writes the Polish place names right, and how long each takes on the Pi's busy cores, is known only by measuring.
