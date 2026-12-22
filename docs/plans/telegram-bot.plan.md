@@ -81,31 +81,136 @@ They are about wording inside specs and change nothing in the design; this plan 
 Goal: the journal is bounded in age across gaps, records the failure of every question whose model call failed, and is proven to hold no words, take two writers, stay within its size and harm no question (R10, R12, R13; code changes 1 and 2).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 1.1 | test | R13 | `tests/test_journal.py` | TGB-AC13 | New test with the comment `# TGB-AC13`: record one entry in January and one in May of 2026, then one on a day of December 2026 (the `journal(at)` helper); `files()` then holds only `2026-12`. The existing test of four following months stays | | |
+| 1.2 | test | R10 | `tests/test_journal.py` | TGB-AC15 | New test with the comment `# TGB-AC15, JRN-B1`: a `FakeClaude` with the replies `words("Next.")` then `refused(...)` (from `tests/test_tracing.py`), whose `on_call` holds the first call on a `threading.Event`, as `held_claude` of `tests/test_gateway_ending.py` does (a reply is taken when its call returns, so the held first call gets the refusal). Ask, wait for the request, `barge_in`, ask again, wait for two ended turns, release, and wait until the journal holds two entries. Exactly one has `failed_stage` `agent` and the cause `the Claude API answered 500`, the other has no failure, and the file holds no word of the question | | |
+| 1.3 | code | R13 | `src/homespeaker/journal.py` | | `_append` takes the date of the entry in the home's time zone once, names the file from it and passes it to `_remove_old`, which deletes every `????-??.jsonl` whose month is before the month `MONTHS_KEPT - 1` (two) months before that date's, across a year's end too, however many files are left. `MONTHS_KEPT` stays 3. The module docstring names `question-journal.spec.md` and `owner-alerts.spec.md` and cites JRN-B1 for the content rule. No test pins `_remove_old` | | |
+| 1.4 | code | R10 | `src/homespeaker/gateway/turn.py` | | In `Turn.settle`, when `self.failure` is `None` and the agent's turn is a `FailedTurn`, pass `stages.AGENT` as `failed_stage` and the part of `failed_call.cause` before the first colon as `cause` to the journal. A failure already noted stays as it is, and nothing more is spoken (TURN-B15). No signature changes | | |
+| 1.5 | test | R12 | `tests/test_journal.py` | JRN-AC6 | New test with the comment `# JRN-AC6`: a month's file of exactly `MAX_FILE_BYTES` bytes takes one more entry; a file over that size takes none, and one warning is logged for two tries | | The size bound of a month's journal |
+| 1.6 | test | R12 | `tests/test_journal.py` | JRN-AC5 | Add the comment `# JRN-AC5` to the test of two processes writing at once, and assert that `Journal.read` gives all 400 entries | | Lines of two processes stay whole |
+| 1.7 | test | R12 | `tests/test_journal.py` | JRN-AC1 | Add `JRN-AC1` to the comment of the spoken-turn test, which already reads that the file holds no word of the question or the answer and, for a failed turn, only the short cause | | No words and no provider's message in the journal |
+| 1.8 | test | R12 | `tests/test_journal.py` | TGB-AC12 | In the test of a journal that cannot be written, also assert that both answers were sent to the device (`rig.device.sent_audio` holds the audio of `One.` and of `Two.`) | | A failed write changes no answer and warns once |
+| 1.9 | test | R10 | `tests/test_journal.py` | JRN-AC2 | New test with the comment `# JRN-AC2`: a turn whose speech-to-text hears no words (a `FakeTranscriber` that gives an empty text) ends and the journal holds no entry | | A silent turn adds nothing |
+| 1.10 | test | R10 | `tests/test_journal.py` | JRN-AC4 | New test with the comment `# JRN-AC4`: with `agent.make_client` replaced by a `FakeClaude`, `cli.main(["ask", "What day is it?"])` exits 0 and the data folder's journal holds no entry | | `ask` adds nothing to the journal |
+| 1.11 | test | R10, R12 | `tests/test_telegram_bot.py` | JRN-AC3 | New test with the comment `# JRN-AC3`: two texts of an approved account (one whose model call fails, one answered), a command, a photo and a stranger's text give exactly two journal entries of the source `Telegram`, the failed one with its stage and kind, the answered one with its model call. Also an answer that the fake Telegram does not take still adds its entry | | One entry for each question of the bot |
+| 1.12 | test | R12 | `tests/test_telegram_bot.py` | JRN-AC1 | Add `JRN-AC1` to the comment of the test of a failed and an answered question, which reads the journal for words, the account's number and the error's text | | No words or account numbers in the journal |
+
 ### Phase 2: The owner's alerts
 
 Goal: a failing alert is tried at most a minute apart, the unpriced-model warning is accurate, and the speaker, summary and spending alerts and the gateway's status are proven, also across restarts (R8, R9, R10, R11; code changes 3 and 5).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 2.1 | test | R9 | `tests/test_telegram_watch.py` | TGB-AC10 | New test with the comment `# TGB-AC10, TGB-B11`: patch `watch.CHECK_SECONDS` to 0.4, give a `Watch` with a passed spending amount a `send` that notes the event loop's time, sleeps 0.3 s and raises, and drive `run` for about 1.5 s (`asyncio.wait_for`, cancelled by the time limit). At least three attempts, and the starts of two attempts in a row are less than 0.55 s apart | | |
+| 2.2 | code | R9 | `src/homespeaker/telegram/watch.py` | | `CHECK_SECONDS` becomes 30.0. `run` notes the event loop's time before each `check` and sleeps what is left of `CHECK_SECONDS` since then, not at all when the check took longer. `check` does not change. The module docstring and the docstring of `run`, which say once a minute, say that a check starts every 30 seconds, or at once after a longer one. No test pins the number | | |
+| 2.3 | test | R9 | `tests/test_telegram_watch.py` | TGB-AC10 | Widen the existing test of an alert that was not sent: a speaker outage that ends while Telegram does not work leaves nothing about it to send once Telegram works | | An alert no longer due is not sent |
+| 2.4 | test | R8 | `tests/test_telegram_watch.py` | TGB-AC7 | Add to the outage tests: a gateway that does not run (the real `speaker_connected` with no control socket, under `gateway_env`) counts as not connected, and the owner is told after 3 minutes | | The outage alert, also without a gateway |
+| 2.5 | test | R8 | `tests/test_telegram_watch.py` | ALR-AC6 | New test with the comment `# ALR-AC6`: after 2 minutes of an outage the bot is started again; nothing is sent for the next 3 checks and the alert comes at the check 3 minutes after the restart | | A restart starts the count over |
+| 2.6 | test | R8 | `tests/test_telegram_watch.py` | ALR-AC5 | New test with the comment `# ALR-AC5`: a `send` that fails for the summary only, with a summary due and an amount passed: the amount is told in the same check and the summary at a later one. And with `journal.read` raising `OSError`, the speaker alert is still sent | | One failing alert holds up no other |
+| 2.7 | test | R8, R11 | `tests/test_telegram_watch.py` | ALR-AC4 | New test with the comment `# ALR-AC4`: after a summary and a spending alert, `home.start()` and further checks on the same day send neither again, and a speaker reported as down is not reported again after a restart during the outage | | A restart tells nothing twice |
+| 2.8 | test | R10 | `tests/test_telegram_watch.py` | TGB-AC8 | Extend the test of yesterday's errors: a start of the bot after 9:00 with yesterday's failures and no summary yet sends it once at its first check | | The summary by place, stage and kind |
+| 2.9 | test | R11 | `tests/test_telegram_watch.py` | TGB-AC9 | Extend the test of the amounts: a cost equal to an amount is told, and after both amounts were passed at once the lower one is not told later in that month, also after a restart | | Each amount once, only the highest |
+| 2.10 | test | R11 | `tests/test_telegram_watch.py` | ALR-AC1 | New test with the comment `# ALR-AC1`: with an amount told for January, a call recorded at 23:30 UTC on 31 January counts for February and is told for February when it passes the amount (`SPEAKER_TIMEZONE` Warsaw, the default) | | The month is the home's |
+| 2.11 | test | R11 | `tests/test_telegram_watch.py` | ALR-AC2 | New test with the comment `# ALR-AC2`: `cost` of entries with a model that has no price and with a priced one equals the cost of the priced ones alone | | An unpriced model costs 0 |
+| 2.12 | test | R11 | `tests/test_telegram_bot.py` | ALR-AC3 | New test with the comment `# ALR-AC3`: with `SPEAKER_LLM_MODEL=claude-test-model`, `homespeaker telegram` logs exactly one warning that names it; with the default model none that names a model | | One warning for an unpriced model |
+| 2.13 | code | R11 | `src/homespeaker/telegram/bot.py` | | In `run`, the warning says that the price of the named model is not known and that its calls count as costing nothing, with no claim that there are no spending alerts. No test pins the words | | |
 
 ### Phase 3: The chat
 
 Goal: who is answered, what the agent is given, what the chat and the log get, starting, stopping and concurrency of chats are proven against the fake Telegram (R1, R3, R4, R5, R7, R14).
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 3.1 | test | R1, R2 | `tests/test_telegram_bot.py` | TGB-AC2 | In the test of the whole answer, also assert that each question is asked once and that every part of the long answer is at most 4096 characters and not blank | | One question, the whole answer |
+| 3.2 | test | R1 | `tests/test_telegram_bot.py` | TGB-AC23 | New test with the comment `# TGB-AC23`: with `bot.voice_agent` replaced by a brain that keeps each `Incoming`, two texts of one account and one of another give their texts, the source `telegram` and the conversations `telegram-1001` twice and `telegram-1002` | | What the agent is given |
+| 3.3 | test | R1 | `tests/test_telegram_bot.py` | TGB-AC24 | New test with the comment `# TGB-AC24`: a brain whose `Reply` holds a text, a `Failure` and a model call: the chat gets exactly the text | | Only the reply's words reach the chat |
+| 3.4 | test | R1 | `tests/test_telegram_bot.py` | TGB-AC25 | New test with the comment `# TGB-AC25`: with the real `voice_agent` and two texts of one chat, the second request's `messages` hold only the second text, neither the first nor its answer | | No memory of a chat |
+| 3.5 | test | R1 | `tests/test_telegram_bot.py` | TGB-AC5 | New test with the comment `# TGB-AC5`: a failure that is not the model's reply (`agent.default_tools` replaced by a function that raises `RuntimeError` with a private word) gives the chat `APOLOGY` alone, and neither the chat nor the log holds the word | | Any failure is apologised for |
+| 3.6 | test | R3 | `tests/test_telegram_bot.py` | TGB-AC26 | New test with the comment `# TGB-AC26`: with `_TYPING_SECONDS` patched small and a brain that waits, `sendChatAction` is asked repeatedly until the answer is sent and not after it; a command and a photo ask none; a fake Telegram that refuses the sign still gets the answer. `FakeTelegram` gains a switch that fails `sendChatAction` | | The typing sign |
+| 3.7 | test | R3 | `tests/test_telegram_bot.py` | TGB-AC6 | Extend the command and photo test: a sticker also gets `TEXT_ONLY`, and no journal entry or typing sign follows | | Fixed sentences without the agent |
+| 3.8 | test | R3 | `tests/test_telegram_bot.py` | TGB-AC27 | New test with the comment `# TGB-AC27`: with both Langfuse keys and `tracing.make_exporter` replaced by an `InMemorySpanExporter`, one answered question, one failed one and `/start` give two traces, the failed one with the question and no answer | | Each question traced once |
+| 3.9 | test | R3 | `tests/test_telegram_bot.py` | TGB-AC28 | New test with the comment `# TGB-AC28`: an exporter whose `export` waits on a `threading.Event` for up to 5 seconds: the answer is in `FakeTelegram.sent` while the exporter is still waiting; then set the event | | The answer does not wait for Langfuse |
+| 3.10 | test | R3 | `tests/test_telegram_bot.py` | TGB-AC21 | New test with the comment `# TGB-AC21`: a text dated an hour before the start waits at the fake Telegram and is answered; no request of the bot carries `drop_pending_updates` as true | | Waiting texts are answered |
+| 3.11 | test | R3 | `tests/test_telegram_bot.py` | TGB-AC29 | New test with the comment `# TGB-AC29`: the send of the first answer fails once (`send_failures`), then a second question arrives: only the second answer is ever sent | | A lost answer is not sent later |
+| 3.12 | test | R4 | `tests/test_telegram_bot.py` | TGB-AC1 | Extend the missing-setting test: with all three unset the command exits 2, names each of them and makes no request | | Missing settings are named |
+| 3.13 | test | R4 | `tests/test_telegram_bot.py` | TGB-AC3 | Extend the strangers test: nothing is journalled and no typing sign is asked | | Strangers and groups cost nothing |
+| 3.14 | test | R4 | `tests/test_telegram_bot.py` | TGB-AC30 | New test with the comment `# TGB-AC30`: an `edited_message` update of an approved account sends nothing and calls no model, and the bot asks `getUpdates` for `message` only | | Edits are not answered |
+| 3.15 | test | R5 | `tests/test_telegram_bot.py` | TGB-AC4 | New test with the comment `# TGB-AC4, TGB-B4`: a run of the bot asks no `setWebhook` (a `deleteWebhook` is allowed) and gets its messages by `getUpdates` | | The bot only makes requests |
+| 3.16 | test | R5 | `tests/test_telegram_bot.py` | TGB-AC19 | Give the rejected-token test the comment `# TGB-AC19` and run it with and without `--list-accounts`: exit 1, `REJECTED` shown, the token nowhere in output or log | | A rejected token ends the program |
+| 3.17 | test | R5 | `tests/test_telegram_bot.py` | TGB-AC20 | New test with the comment `# TGB-AC20`: `FakeTelegram` gains a number of first requests that raise `telegram.error.NetworkError`; the bot does not exit and answers the waiting text once they are used up. The library's first retry delay is about 1 second, so use few failures | | A start waits for Telegram |
+| 3.18 | test | R7 | `tests/test_telegram_bot.py` | TGB-AC18 | Extend the test of the slow first chat: the first question of one account waits on an event that the other account's answer sets, so the order does not rest on a sleep; one account's answers keep their order | | A long answer holds up only its chat |
+| 3.19 | test | R7 | `tests/test_telegram_bot.py` | JRN-AC7 | New test with the comment `# JRN-AC7, TGB-AC18`: `Journal.record` replaced by one that waits on a `threading.Event` for up to 10 seconds: a second account's answer is sent while the write is held; then set the event | | A slow write holds up no other chat |
+| 3.20 | test | R14 | `tests/test_telegram_bot.py` | TGB-AC11 | New test with the comment `# TGB-AC11, TGB-B12`: with `SPEAKER_LOG_LEVEL=INFO` and `caplog` at INFO for every logger (the library's included), an answered and a failed question leave no record, message or formatted exception, with a word of the question or answer, the account's number or the token | | No words, numbers or token at INFO |
+| 3.21 | test | R14 | `tests/test_telegram_bot.py` | TGB-AC31 | New test with the comment `# TGB-AC31`: a stranger's text, an outbox message for a chat that is not approved and one whose send fails leave no record at INFO or higher of any logger with their words or an account's number | | Dropped and unsent messages are not logged |
+
 ### Phase 4: The outbox and long messages
 
 Goal: a long message never sends a blank piece, and the outbox contract that other programs depend on is proven (R2, R6; code change 4).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 4.1 | test | R2 | `tests/test_telegram_bot.py` | TGB-AC22 | New test with the comment `# TGB-AC22, TGB-B23`: an outbox message of 4096 characters followed by a line end, and a second message after it, against a `FakeTelegram` that answers 400 to a `sendMessage` whose text is blank: the long one arrives once, then the second, and the outbox is empty | | |
+| 4.2 | code | R2 | `src/homespeaker/telegram/bot.py` | | `_parts` leaves out a piece that holds only white space; the other pieces and their order are unchanged. Its signature stays and no test pins it | | |
+| 4.3 | test | R2 | `tests/test_telegram_bot.py` | TGB-AC22 | New test with the comment `# TGB-AC22`: an outbox message one character over 4096 arrives in two messages whose texts joined are the message | | A long outbox message arrives whole |
+| 4.4 | test | R6 | `tests/test_telegram_bot.py` | TGB-AC16 | Add `OUT-AC8, OUT-AC9` to the comment of the test of outbox messages, and assert that one warning tells of the message for a chat that is not approved | | Arrival, order and dropping |
+| 4.5 | test | R6 | `tests/test_telegram_bot.py` | TGB-AC17 | Extend the test of a failed send: the message is still in the outbox after the failed tries of a run that cannot send, and a later run of the bot sends it once | | A message survives failed sends and a stop |
+| 4.6 | test | R6 | `tests/test_telegram_bot.py` | OUT-AC6 | New test with the comment `# OUT-AC6`: with two waiting messages and the first one's send failing, the second is not sent before the first; both arrive in order once sending works | | A stuck message holds back later ones |
+| 4.7 | test | R6 | `tests/test_telegram_bot.py` | OUT-AC7 | New test with the comment `# OUT-AC7`: a message of two parts whose second send fails once: the next try sends the first part again and then the second. `FakeTelegram` gains a way to fail a chosen send | | A partly sent message is sent whole again |
+| 4.8 | test | R6 | `tests/test_outbox.py` | OUT-AC1 | New test with the comment `# OUT-AC1`: a message left with no bot waits in the outbox, and `send` with the conversation passed by position raises `TypeError` and keeps nothing | | The function's shape |
+| 4.9 | test | R6 | `tests/test_outbox.py` | OUT-AC2 | Give the empty-text test the comment `# OUT-AC2`, run it with an empty text and with white space only, and assert that nothing waits | | A text without words is refused |
+| 4.10 | test | R6 | `tests/test_outbox.py` | OUT-AC3 | New test with the comment `# OUT-AC3`: with `SPEAKER_DATA_DIR` naming a file, `send` raises `OSError` | | A message that cannot be kept raises |
+| 4.11 | test | R6 | `tests/test_outbox.py` | OUT-AC4 | New test with the comment `# OUT-AC4`: the mode of a waiting message's file is 600 | | Owner-only file |
+| 4.12 | test | R6 | `tests/test_outbox.py` | OUT-AC5 | Give the damaged-message test the comment `# OUT-AC5` and assert that the damaged file is gone and one warning is logged | | A damaged file is dropped |
 
 ### Phase 5: Listing, setup and the shared timetable
 
 Goal: listing accounts, the Compose service, the setup scripts, the list settings and the replaced timetable are proven, the setup guide says the bot needs `ANTHROPIC_API_KEY` in `.env`, and the research note names `_UPDATES` and `run` of `bot.py` where it cited line numbers (R4, R15, R16, R17).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 5.1 | test | R16 | `tests/test_telegram_bot.py` | TGB-AC14 | Extend the listing test: it exits 0, prints the number and first name, and sends nothing | | Listing a waiting account |
+| 5.2 | test | R16 | `tests/test_telegram_bot.py` | TGB-AC32 | New test with the comment `# TGB-AC32`: two messages of an account that is not approved and one of an approved one list each account once | | Each account once |
+| 5.3 | test | R16 | `tests/test_telegram_bot.py` | TGB-AC33 | Add `TGB-AC33` to the comment of the listing test, which runs with neither accounts nor a Claude key | | Listing needs only the token |
+| 5.4 | test | R16 | `tests/test_telegram_bot.py` | TGB-AC34 | New test with the comment `# TGB-AC34`: with no message waiting the command prints that nobody wrote to the bot in the last day and exits 0 | | Nobody wrote |
+| 5.5 | test | R16 | `tests/test_telegram_bot.py` | TGB-AC35 | New test with the comment `# TGB-AC35`: a fake Telegram whose requests raise `NetworkError`: exit 1 and a line `Telegram cannot be asked: NetworkError` | | Telegram cannot be asked |
+| 5.6 | test | R16 | `tests/test_telegram_bot.py` | TGB-AC37 | New test with the comment `# TGB-AC37`: `--list-accounts` without the token exits 2, names `TELEGRAM_BOT_TOKEN` and makes no request | | Listing needs the token |
+| 5.7 | test | R16 | `tests/test_gateway_compose.py` | TGB-AC36 | New test with the comment `# TGB-AC36`: the part `## The Telegram bot` of `docs/setup-guide.md` names @BotFather and `TELEGRAM_BOT_TOKEN`, `--list-accounts` with "not running", `TELEGRAM_ACCOUNTS` and `docker compose --profile telegram up -d telegram` | | The guide's steps |
+| 5.8 | docs | R16 | `docs/setup-guide.md` | | In the Telegram part, say that the bot also needs `ANTHROPIC_API_KEY` in `.env`, before the step that starts it | | |
+| 5.9 | test | R15 | `tests/test_gateway_compose.py` | SYS-AC8 | New test with the comment `# SYS-AC8`: with `ENABLE_TELEGRAM=true` and the gateway off in `.env`, `scripts/setup.sh volumes`, run with the recording `docker` as the gateway test does, creates `homelab_gateway_data` and the folder `.local/share/homespeaker/run` | | Storage of an enabled bot |
+| 5.10 | test | R15 | `tests/test_gateway_compose.py` | SYS-AC9 | New test with the comment `# SYS-AC9`, parametrised over `true` and `false` for `ENABLE_TELEGRAM`: `scripts/setup.sh services` asks `compose up -d --force-recreate telegram` only for `true` | | Start of an enabled bot |
+| 5.11 | test | R15 | `tests/test_gateway_compose.py` | SYS-AC10 | New test with the comment `# SYS-AC10`: with `ENABLE_TELEGRAM=true` and an `.env` that lacks two secret names and has no last line end, setup adds an empty line for each and leaves the other lines as they were | | Secret lines of an enabled bot |
+| 5.12 | test | R15 | `tests/test_gateway_compose.py` | TGB-AC4 | Extend the test of the `telegram` service: its secrets are exactly the four of TGB-B16, and no other service's text names `TELEGRAM_BOT_TOKEN` | | The bot's service and its keys |
+| 5.13 | test | R4 | `tests/test_settings.py` | CFG-AC10 | New test with the comment `# CFG-AC10`: `TELEGRAM_ACCOUNTS` and `SPEAKER_SPEND_ALERTS` with spaces and an empty part hold the items without them, and a value of commas only holds none | | Lists separated by commas |
+| 5.14 | test | R4 | `tests/test_cli.py` | CFG-AC11 | New test with the comment `# CFG-AC11`: `homespeaker config` exits 2 and names the variable for `TELEGRAM_ACCOUNTS=abc` and for `SPEAKER_SPEND_ALERTS=0` | | Invalid list items |
+| 5.15 | test | R17 | `tests/test_trams_timetable.py` | TRAM-AC47 | Add the comment `# TRAM-AC47, TRAM-B38` to the test of two refreshes at once, and have its reader assert on every read that both trips' four calls are there | | Every read sees a complete timetable |
+| 5.16 | docs | R16 | `docs/research/telegram-polling-across-restarts.rsrch.md` | | In the row of the bot's call of the library, cite `_UPDATES` and `run` of `src/homespeaker/telegram/bot.py` in place of line numbers | | |
+
 ## 3. Verification
 
 - `make check`
 
 It runs lint, format, types, shell syntax and every test file. It leaves out only the tests marked `real_models` (`tests/test_real_models.py`), which carry no id of a spec of this run and name no file the plan changes.
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_telegram_bot.py` | `make check` |
+| AC 2 | `tests/test_telegram_bot.py` | `make check` |
+| AC 3 | `tests/test_telegram_bot.py` | `make check` |
+| AC 4 | `tests/test_telegram_bot.py` | `make check` |
+| AC 5 | `tests/test_telegram_bot.py` | `make check` |
+| AC 6 | `tests/test_telegram_watch.py` | `make check` |
+| AC 7 | `tests/test_telegram_watch.py` | `make check` |
+| AC 8 | `tests/test_telegram_watch.py` | `make check` |
+| AC 9 | `tests/test_journal.py` | `make check` |
+| AC 10 | `tests/test_telegram_bot.py` | `make check` |
+| AC 11 | `tests/test_gateway_compose.py` | `make check` |
+| AC 12 | `tests/test_telegram_bot.py` | `make check` |
+| AC 13 | `tests/test_trams_timetable.py` | `make check` |
 
 ## 4. Docs to update
 
