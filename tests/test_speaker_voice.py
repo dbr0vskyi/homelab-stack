@@ -10,6 +10,7 @@ behaves is checked by the operator after flashing.
 from __future__ import annotations
 
 import re
+import subprocess
 from typing import Any
 
 import pytest
@@ -283,6 +284,26 @@ def test_the_wake_word_is_hey_jarvis_detected_on_the_speaker() -> None:
     assert "micro_wake_word.start" in keys(config["esphome"]["on_boot"])
     # The model's licence asks for this credit in the header.
     assert "# - Wake word model hey_jarvis: Apache-2.0" in CONFIG.read_text(encoding="utf-8")
+
+
+# AC 3
+def test_nothing_names_the_old_wake_word() -> None:
+    old = "na" + "bu"  # in parts, so that this file does not name it itself
+    # Only what git tracks: build output and secrets stay out of the search.
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "firmware", "tests", "src"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split("\0")[:-1]  # each path ends with a NUL, so the last item is empty
+    assert "firmware/speaker.yaml" in tracked  # or an empty search would pass
+    naming = [
+        path
+        for path in tracked
+        if old in path.lower() or old.encode() in (REPO_ROOT / path).read_bytes().lower()
+    ]
+    assert naming == []
 
 
 # SPK-AC1, AC 1, AC 2
