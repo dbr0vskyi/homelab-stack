@@ -1,0 +1,192 @@
+"""Checking one run against one expectation (evaluation.spec.md). All data is invented."""
+
+import pytest
+
+from homespeaker.evaluation.cases import (
+    Contains,
+    Expectation,
+    Matches,
+    MaxWords,
+    NotContains,
+    NoToolCall,
+    ToolCallExpected,
+)
+from homespeaker.evaluation.checks import check, values_equal
+from homespeaker.evaluation.interface import AgentResult, ToolCall
+
+
+def answered(answer: str = "", *calls: ToolCall) -> AgentResult:
+    return AgentResult(answer=answer, tool_calls=calls, seconds=1.0)
+
+
+def weather(**arguments: object) -> ToolCall:
+    return ToolCall(name="weather", arguments=arguments)
+
+
+# EVAL-AC5, AC 3
+@pytest.mark.parametrize(
+    "expectation",
+    [
+        Contains(contains="swietych"),
+        ToolCallExpected(tool_call="weather", args={"day": "swietych"}),
+    ],
+)
+def test_text_matches_without_polish_marks(expectation: Expectation) -> None:
+    result = answered("Dzień Wszystkich Świętych.", weather(day="Świętych"))
+
+    assert check(expectation, result) is None
+
+
+# EVAL-B4, AC 3
+def test_only_polish_marks_and_case_are_disregarded() -> None:
+    assert values_equal("zrodlo", "Źródło")
+    assert not values_equal("cafe", "café")
+
+
+# EVAL-AC6, AC 2
+@pytest.mark.parametrize(
+    ("calls", "holds"),
+    [
+        ([weather(city="Łódź", days=2)], True),
+        ([ToolCall(name="clock", arguments={}), weather(city="Lodz")], True),
+        ([weather(city="Gdynia"), weather(city="Lodz")], True),
+        ([weather(days=2)], False),
+        ([weather(city="Gdynia")], False),
+        ([weather(City="Lodz")], False),
+        ([ToolCall(name="Weather", arguments={"city": "Lodz"})], False),
+        ([], False),
+    ],
+)
+def test_tool_call_needs_the_name_and_every_expected_argument(
+    calls: list[ToolCall], holds: bool
+) -> None:
+    expectation = ToolCallExpected(tool_call="weather", args={"city": "Lodz"})
+
+    assert (check(expectation, answered("", *calls)) is None) is holds
+
+
+# EVAL-AC7, AC 3
+@pytest.mark.parametrize(
+    ("expected", "seen", "holds"),
+    [
+        ([1, "1"], 1, True),
+        ([1, "1"], "1", True),
+        ([1, "1"], 2, False),
+        (1, 1, True),
+        (1, "1", False),
+        # A list that is itself the value is written as a nested list.
+        ([["Lodz", "Gdynia"]], ["Lodz", "Gdynia"], True),
+        ([["Lodz", "Gdynia"]], "Lodz", False),
+    ],
+)
+def test_argument_accepts_only_its_accepted_values(
+    expected: str | int | list[str | int] | list[list[str]], seen: object, holds: bool
+) -> None:
+    expectation = ToolCallExpected.model_validate({"tool_call": "weather", "args": {"x": expected}})
+
+    assert (check(expectation, answered("", weather(x=seen))) is None) is holds
+
+
+# EVAL-AC8, AC 3
+@pytest.mark.parametrize(
+    ("expected", "seen", "equal"),
+    [
+        (1, "1", False),
+        (1, True, False),
+        (True, 1, False),
+        (True, True, True),
+        (1, 1.0, True),
+        (None, None, True),
+        (None, "", False),
+        (["Lodz", 2], ["łódź", 2], True),
+        (["Lodz", "Gdynia"], ["Gdynia", "Lodz"], False),
+        (["Lodz"], ["Lodz", "Gdynia"], False),
+        (["Lodz"], ("Lodz",), True),
+        (["a"], "a", False),
+        ({"city": "Lodz"}, {"city": "Łódź"}, True),
+        ({"city": "Lodz"}, {"city": "Lodz", "days": 2}, False),
+        ({"city": "Lodz"}, {"City": "Lodz"}, False),
+    ],
+)
+def test_values_of_different_kinds_are_never_equal(
+    expected: object, seen: object, equal: bool
+) -> None:
+    assert values_equal(expected, seen) is equal
+
+
+# EVAL-AC9, AC 2
+def test_no_tool_call_holds_only_without_a_call() -> None:
+    expectation = NoToolCall(no_tool_call=True)
+
+    assert check(expectation, answered("Noon.")) is None
+    assert check(expectation, answered("Noon.", weather())) is not None
+
+
+# EVAL-AC10, AC 2
+@pytest.mark.parametrize(
+    ("expectation", "holds"),
+    [
+        (Contains(contains="rain"), True),
+        (Contains(contains="snow"), False),
+        (NotContains(not_contains="rain"), False),
+        (NotContains(not_contains="snow"), True),
+    ],
+)
+def test_contains_looks_inside_longer_words(expectation: Expectation, holds: bool) -> None:
+    assert (check(expectation, answered("Rainy all day.")) is None) is holds
+
+
+# EVAL-AC11, AC 2
+@pytest.mark.parametrize(
+    ("pattern", "answer", "holds"),
+    [
+        (r"\d+", "It is 5 degrees.", True),
+        (r"\d+", "It is warm.", False),
+        ("^warm", "Warm today.", True),
+        ("^warm", "Very warm today.", False),
+        (r"\S", "   ", False),
+        ("zrodlo", "ŹRÓDŁO", True),
+        ("Źródło", "zrodlo", True),
+    ],
+)
+def test_pattern_matches_somewhere_in_the_answer(pattern: str, answer: str, holds: bool) -> None:
+    assert (check(Matches(matches=pattern), answered(answer)) is None) is holds
+
+
+# EVAL-AC13, AC 2
+@pytest.mark.parametrize(
+    ("answer", "holds"),
+    [("In five minutes.", True), ("In five more minutes.", False)],
+)
+def test_max_words_counts_words_split_on_white_space(answer: str, holds: bool) -> None:
+    assert (check(MaxWords(max_words=3), answered(answer)) is None) is holds
+
+
+# EVAL-B20, AC 5
+@pytest.mark.parametrize(
+    ("expectation", "result", "expected", "seen"),
+    [
+        (Contains(contains="snow"), answered("Rain."), ["contains", "snow"], ["Rain."]),
+        (NotContains(not_contains="rain"), answered("Rain."), ["not_contains", "rain"], ["Rain."]),
+        (Matches(matches=r"\d"), answered("Rain."), ["matches", r"\d"], ["Rain."]),
+        (MaxWords(max_words=1), answered("Rain today."), ["max_words", "1"], ["Rain today.", "2"]),
+        (
+            ToolCallExpected(tool_call="weather", args={"city": "Lodz"}),
+            answered("", weather(city="Gdynia")),
+            ["weather", "city", "Lodz"],
+            ["weather", "city", "Gdynia"],
+        ),
+        (ToolCallExpected(tool_call="clock"), answered(""), ["clock"], ["no tool call"]),
+        (NoToolCall(no_tool_call=True), answered("", weather()), ["no_tool_call"], ["weather"]),
+    ],
+)
+def test_failure_says_what_was_expected_and_seen(
+    expectation: Expectation, result: AgentResult, expected: list[str], seen: list[str]
+) -> None:
+    failure = check(expectation, result)
+
+    assert failure is not None
+    for part in expected:
+        assert part in failure.expected
+    for part in seen:
+        assert part in failure.seen
