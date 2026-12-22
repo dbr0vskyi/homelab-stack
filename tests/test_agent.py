@@ -394,7 +394,7 @@ def test_failed_model_call_raises_one_line_cause(
 
     # The same failure through the command: that line alone, and exit code 1.
     claude = FakeClaude(reply)
-    monkeypatch.setattr(cli, "make_client", lambda settings: claude.client)
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
     assert cli.main(["ask", "What time is it?"]) == cli.EXIT_MODEL_FAILED
     assert capsys.readouterr() == ("", f"Model call failed: {line}\n")
 

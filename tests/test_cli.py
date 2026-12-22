@@ -1,6 +1,6 @@
 """Tests for the `homespeaker` commands: `config` (settings.spec.md) and `ask` (text-agent.spec.md).
 
-For `ask`, the model is replaced by replacing `cli.make_client`, so no test
+For `ask`, the model is replaced by replacing `agent.make_client`, so no test
 needs a real key or the network.
 """
 
@@ -18,7 +18,7 @@ import httpx2 as httpx
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import cli, tracing
+from homespeaker import agent, tracing
 from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_MODEL_FAILED, EXIT_OK, main
 from homespeaker.settings import MASK, NOT_SET, Settings
 from homespeaker.tools import ToolRegistry
@@ -35,7 +35,7 @@ def api_key(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def answer_with(monkeypatch: pytest.MonkeyPatch, claude: FakeClaude) -> None:
     """Make the next `ask` talk to `claude` instead of the Claude API."""
-    monkeypatch.setattr(cli, "make_client", lambda settings: claude.client)
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
 
 
 # CFG-AC4
@@ -111,7 +111,7 @@ def test_ask_without_the_api_key_exits_2_and_names_it(
 ) -> None:
     (clean_env / ".env").write_text("ANTHROPIC_API_KEY=\n", encoding="utf-8")
     made: list[Settings] = []
-    monkeypatch.setattr(cli, "make_client", made.append)
+    monkeypatch.setattr(agent, "make_client", made.append)
     assert main(["ask", "What day is it?"]) == EXIT_BAD_SETTINGS
     assert "Missing setting: ANTHROPIC_API_KEY" in capsys.readouterr().err
     assert made == []
@@ -205,7 +205,7 @@ def test_ask_shows_no_key_in_its_output_or_logs(
 
     refused = httpx.Response(500, json={"type": "error", "error": {"message": f"bad {API_KEY}"}})
     answer_with(monkeypatch, FakeClaude(asks(use("look_up", {})), refused))
-    monkeypatch.setattr(cli, "default_tools", lambda settings: ToolRegistry([look_up]))
+    monkeypatch.setattr(agent, "default_tools", lambda settings: ToolRegistry([look_up]))
 
     assert main(["ask", "Look it up."]) == EXIT_MODEL_FAILED
 

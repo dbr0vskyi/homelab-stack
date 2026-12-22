@@ -3,7 +3,7 @@
 Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
 - **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
-- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings and the text agent: `homespeaker ask` answers a typed question with Claude, which may use tools.
+- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings and the text agent: `homespeaker ask` answers a typed question with Claude, which may use tools, and `homespeaker trams next` prints tram departures.
 
 ## Quick start
 
@@ -22,6 +22,17 @@ uv run pre-commit install          # secret scan before every commit
 ```
 
 See the [Setup Guide](docs/setup-guide.md).
+
+## Tram departures
+
+The next trams from a Kraków stop in the coming 60 minutes, with live times where the city publishes them:
+
+```bash
+uv run homespeaker trams next salwator                    # every line
+uv run homespeaker trams next "rondo mogilskie" --line 4  # one line
+```
+
+The timetable and the live feed come from [ZTP Kraków](https://gtfs.ztp.krakow.pl/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The timetable is downloaded once a day into `SPEAKER_DATA_DIR` (default `~/.local/share/homespeaker`).
 
 ## Stack
 

@@ -294,7 +294,7 @@ def test_a_trace_that_cannot_be_delivered_does_not_fail_the_turn(
     monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 0.05)
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
     claude = FakeClaude(words("It is noon."))
-    monkeypatch.setattr(cli, "make_client", lambda settings: claude.client)
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
 
     started = time.monotonic()
     try:
@@ -322,7 +322,7 @@ def test_ask_waits_at_most_5_seconds_for_langfuse(
     monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 0.05)  # so that the test is quick
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
     claude = FakeClaude(words("It is noon."))
-    monkeypatch.setattr(cli, "make_client", lambda settings: claude.client)
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
     exporter = BlockingExporter()
     send_to(monkeypatch, exporter)
     try:
