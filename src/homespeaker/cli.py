@@ -212,6 +212,23 @@ def _gateway(_: argparse.Namespace) -> int:
         return asyncio.run(run(settings))
 
 
+def _telegram(args: argparse.Namespace) -> int:
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    needed: dict[str, object] = {"TELEGRAM_BOT_TOKEN": settings.telegram_bot_token}
+    if not args.list_accounts:
+        needed["TELEGRAM_ACCOUNTS"] = settings.telegram_accounts or None
+        needed["ANTHROPIC_API_KEY"] = settings.anthropic_api_key
+    if _missing(**needed):
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.telegram import bot
+
+    with redacted_logs(settings):
+        return bot.list_accounts(settings) if args.list_accounts else bot.run(settings)
+
+
 def _say(args: argparse.Namespace) -> int:
     settings = _load_settings()
     if settings is None:
@@ -304,6 +321,14 @@ def build_parser() -> argparse.ArgumentParser:
     say = commands.add_parser("say", help="speak a text on the home speaker")
     say.add_argument("text", help="the text, in quotes")
     say.set_defaults(handler=_say)
+
+    telegram = commands.add_parser("telegram", help="run the Telegram bot until stopped")
+    telegram.add_argument(
+        "--list-accounts",
+        action="store_true",
+        help="only print the number of each account that wrote to the bot in the last day",
+    )
+    telegram.set_defaults(handler=_telegram)
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)

@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `homespeaker telegram`: a Telegram bot that answers approved accounts with the same agent, and tells when the speaker is down, what failed yesterday and when the month's Claude cost passes a set amount. Compose service `telegram` in a profile of its own; `ENABLE_TELEGRAM=true` makes the scripts start it
+- Settings `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ACCOUNTS` and `SPEAKER_SPEND_ALERTS`
 - `SPEAKER_PLACE_NAMES`: more place names that speech-to-text gets as hints
 - The evaluation report gives the tokens used and what they cost
 - `homespeaker gateway`: hears questions from the speaker, asks the agent and speaks the answer, with Whisper `base.en`, Silero VAD and Piper on the machine itself

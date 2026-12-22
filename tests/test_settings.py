@@ -63,6 +63,9 @@ def test_defaults() -> None:
     assert settings.speaker_host is None
     assert settings.speaker_api_key is None
     assert settings.language == "en"
+    assert settings.telegram_bot_token is None
+    assert settings.telegram_accounts == ()
+    assert settings.spend_alerts == (5.0, 10.0, 20.0)
 
 
 # CFG-AC2
