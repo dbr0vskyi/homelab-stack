@@ -255,6 +255,13 @@ WHEN a timetable download is held back as TRAM-B36 says THE departure board SHAL
 - GIVEN a copy from yesterday and a download that failed 5 minutes ago WHEN departures are asked for THEN yesterday's copy answers and the timetable may be out of date
 - GIVEN an empty data folder and a download that failed 5 minutes ago WHEN `homespeaker trams next` runs THEN it says the timetable is not available and exits 1
 
+### TRAM-B38 A replaced timetable is never read half written
+
+WHEN one run of `homespeaker` replaces the cached timetable while another reads it or downloads it into the same `SPEAKER_DATA_DIR` folder (CFG-B2) THE departure board SHALL give each read a complete timetable, the earlier one or the new one.
+
+- GIVEN a copy from yesterday and two runs that ask for departures at the same moment WHEN both download THEN both answer from a complete timetable
+- GIVEN a query that reads yesterday's copy WHEN another run finishes its download THEN the query reads a complete timetable
+
 ### TRAM-B31 A query on a cached timetable ends within 500 milliseconds
 
 WHEN `homespeaker trams next` runs after an earlier run has answered from today's timetable THE command SHALL finish in under 500 milliseconds on a developer's machine, not counting the time it waits for the live feed.
@@ -323,3 +330,4 @@ WHEN a request for the live feed has brought no usable feed after 1 second, or h
 - TRAM-AC44 (TRAM-B36): For 10 minutes after a failed download no run of `homespeaker` requests the timetable, and the first query after them does
 - TRAM-AC45 (TRAM-B37): In those 10 minutes a query answers from an earlier copy as one that may be out of date, or says the timetable is not available when none is cached
 - TRAM-AC46 (TRAM-B4): A name that no stop name contains or is similar to makes the command exit 2 and say that no stop has a similar name, with no stop name
+- TRAM-AC47 (TRAM-B38): While two runs download the timetable into one data folder, every read of it sees a complete timetable
