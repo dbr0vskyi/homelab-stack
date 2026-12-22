@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, SecretStr
+from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, PositiveFloat, SecretStr
 from pydantic_settings import (
     BaseSettings,
     NoDecode,
@@ -86,6 +86,8 @@ def _split_names(value: object) -> object:
 
 # `NoDecode`: pydantic-settings would else read the variable as JSON.
 PlaceNames = Annotated[tuple[str, ...], NoDecode, BeforeValidator(_split_names)]
+AccountNumbers = Annotated[tuple[int, ...], NoDecode, BeforeValidator(_split_names)]
+Amounts = Annotated[tuple[PositiveFloat, ...], NoDecode, BeforeValidator(_split_names)]
 
 
 class _SecretFiles(SecretsSettingsSource):
@@ -153,6 +155,12 @@ class Settings(BaseSettings):
     # list in this public repository holds only well-known places.
     place_names: PlaceNames = Field(default=(), alias="SPEAKER_PLACE_NAMES")
     language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
+    # The Telegram bot: its token, and the numbers of the accounts it answers. The
+    # first one also gets the alerts.
+    telegram_bot_token: SecretStr | None = Field(default=None, alias="TELEGRAM_BOT_TOKEN")
+    telegram_accounts: AccountNumbers = Field(default=(), alias="TELEGRAM_ACCOUNTS")
+    # The amounts a month's cost is compared with, in US dollars.
+    spend_alerts: Amounts = Field(default=(5.0, 10.0, 20.0), alias="SPEAKER_SPEND_ALERTS")
 
 
 MASK = "**********"
@@ -170,7 +178,9 @@ def describe(settings: Settings) -> list[str]:
         elif isinstance(value, SecretStr):
             shown = MASK
         elif isinstance(value, tuple):
-            shown = ",".join(value)
+            shown = ",".join(
+                f"{item:g}" if isinstance(item, float) else str(item) for item in value
+            )
         else:
             shown = str(value).rstrip("/") if isinstance(value, HttpUrl) else str(value)
         lines.append(f"{variable}={shown}")

@@ -1,0 +1,158 @@
+"""The journal of questions, as telegram-bot.spec.md states it."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from concurrent.futures import ProcessPoolExecutor
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from homespeaker.gateway import control
+from homespeaker.journal import FOLDER, Journal
+from homespeaker.records import ModelCall
+from homespeaker.settings import Settings
+from tests.fake_device import QUESTION, gateway, wait_until
+from tests.fake_speech import FakeTranscriber
+from tests.test_agent import API_KEY, FakeClaude, words
+from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
+from tests.test_tracing import refused
+
+__all__ = ["fakes", "gateway_env"]  # fixtures
+
+NOON = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+TODAY = NOON.date()
+CALL = ModelCall("claude-haiku-5-5", 100, 20, 0, 1)
+
+
+def journal(at: datetime = NOON) -> Journal:
+    return Journal(Settings(), now=lambda: at)
+
+
+def files() -> list[Path]:
+    return sorted((Settings().data_dir / FOLDER).iterdir())
+
+
+@pytest.mark.usefixtures("clean_env")
+def test_what_is_recorded_is_read_for_its_day_in_the_homes_time_zone() -> None:
+    journal().record("speaker", [CALL])
+    # 23:30 UTC is already the next day in Warsaw.
+    journal(NOON.replace(hour=23, minute=30)).record("Telegram", failed_stage="agent", cause="X")
+
+    (first,) = journal().read(TODAY, TODAY)
+    (second,) = journal().read(TODAY + timedelta(days=1), TODAY + timedelta(days=1))
+    assert (first.source, first.usage[0].input_tokens, first.failed_stage) == ("speaker", 100, None)
+    assert (second.source, second.usage, second.failed_stage) == ("Telegram", (), "agent")
+
+
+@pytest.mark.usefixtures("clean_env")
+def test_a_damaged_line_is_skipped() -> None:
+    journal().record("speaker", [CALL])
+    with files()[0].open("a") as file:
+        file.write('{"at": "2026-\n')
+    journal().record("speaker", [CALL])
+    assert len(journal().read(TODAY, TODAY)) == 2
+
+
+# TGB-AC13
+@pytest.mark.usefixtures("clean_env")
+def test_a_new_month_removes_the_oldest_file() -> None:
+    for month in (9, 10, 11, 12):
+        journal(NOON.replace(month=month)).record("speaker", [CALL])
+    assert [file.stem for file in files()] == ["2026-10", "2026-11", "2026-12"]
+
+
+def _write_many(number: int) -> None:
+    for _ in range(200):
+        journal().record(f"process {number}", [CALL])
+
+
+@pytest.mark.usefixtures("clean_env")
+def test_two_processes_can_write_at_once() -> None:
+    with ProcessPoolExecutor(2) as pool:
+        list(pool.map(_write_many, range(2)))
+    lines = files()[0].read_text().splitlines()
+    assert len([json.loads(line) for line in lines]) == 400
+
+
+# TGB-AC12
+def test_a_journal_that_cannot_be_written_warns_once(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    (clean_env / "file").touch()
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "file"))
+
+    async def run() -> None:
+        async with gateway(FakeClaude(words("One."), words("Two."))) as rig:
+            await rig.ask()
+            await rig.device.turns_ended()
+            await rig.ask()
+            await rig.device.turns_ended(2)
+
+    asyncio.run(run())
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert warnings == ["The journal cannot be written: NotADirectoryError"]
+
+
+class Broken(FakeTranscriber):
+    async def transcribe(self, pcm: bytes) -> str:
+        raise RuntimeError(QUESTION)
+
+
+# TGB-AC11, TGB-AC15
+@pytest.mark.parametrize("failing", [None, "agent", "speech-to-text"])
+def test_a_spoken_turn_adds_one_entry_without_its_words(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, failing: str | None
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    today = datetime.now(UTC).date()
+    days = (today - timedelta(days=1), today + timedelta(days=1))
+    reply = refused(f"cannot read {QUESTION}") if failing == "agent" else words("Zanzibar.")
+
+    async def run() -> None:
+        transcriber = Broken(QUESTION) if failing == "speech-to-text" else None
+        async with gateway(FakeClaude(reply), transcriber=transcriber) as rig:
+            await rig.ask()
+            await rig.device.turns_ended()
+            await wait_until(lambda: Journal(Settings()).read(*days))
+
+    asyncio.run(run())
+
+    (entry,) = Journal(Settings()).read(*days)
+    assert (entry.source, entry.failed_stage) == ("speaker", failing)
+    assert len(entry.usage) == (0 if failing else 1)
+    text = files()[0].read_text()
+    assert QUESTION not in text
+    assert "Zanzibar" not in text
+    if failing:
+        assert entry.cause in {"RuntimeError", "the Claude API answered 500"}
+
+
+# GATE-AC22
+def test_the_gateway_tells_whether_the_speaker_is_connected(fakes: Fakes) -> None:
+    async def status() -> str:
+        return await control.request({"command": "status"})
+
+    async def run() -> None:
+        async with running_gateway(fakes):
+            async with asyncio.timeout(5):
+                while await status() != "connected":
+                    await asyncio.sleep(0.01)
+            await fakes.device.wake()  # a turn that is listening
+            assert await status() == "connected"
+            fakes.device.switch_off()
+            async with asyncio.timeout(5):
+                while await status() != "not connected":
+                    await asyncio.sleep(0.01)
+
+    asyncio.run(run())
+
+
+def test_days_of_two_months_are_read(clean_env: Path) -> None:
+    for day in (datetime(2026, 11, 30, 12, tzinfo=UTC), datetime(2026, 12, 1, 12, tzinfo=UTC)):
+        journal(day).record("speaker", [CALL])
+    assert len(journal().read(date(2026, 11, 30), date(2026, 12, 1))) == 2
