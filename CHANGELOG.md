@@ -50,7 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For a busy stop the agent's tool gives the 5 soonest departures and the last one in full and the others as minutes by line, so that the answer comes sooner
 - The log says for each tram query whether the live feed was used and how long it took
 - Speech-to-text uses 2 threads instead of 4, which is quicker on a busy Pi and takes less processor time
-- Speech-to-text takes about half the processor time, gets the place names inside example questions, which makes it write "tram" and the names right more often, and drops words it made up from noise
+- Speech-to-text takes about half the processor time, gets the place names listed after an example question, which makes it write "tram" and the names right more often, and drops words it made up from noise
+- A stalled request for the live tram feed is followed by another after 0.4 seconds instead of 1
+- For a misheard stop name that has a clearly closest stop, the agent's tram tool gives that stop's departures and says which stop they are for
+- For a stop name that is like no stop, the agent's tram tool tells the model to try no other name
+- The example question that speech-to-text gets names no place, so that an unclear name is less often heard as the first of the place names
 - Speech-to-text runs as a process of its own that is replaced when a recording takes it over 12 seconds, so that a stuck one no longer holds up later questions
 - For a stop name that is like no stop in the timetable, the tram command and the agent's tool say so instead of naming unrelated stops
 - The voice gateway comes first on a busy processor, through a systemd slice of its own (`config/systemd/speaker.slice`)
