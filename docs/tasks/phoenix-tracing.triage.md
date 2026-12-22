@@ -72,6 +72,7 @@ Constraints and facts the task states beside its criteria (the task file holds t
 - U11 life cycle: what the guide says about the first sign-in, a changed password or secret and deleting all traces, and what `setup.sh volumes` does without a `.env` or with a kept value Phoenix rejects as too short. Detail. Route: plan
 - U12 failures: the OpenTelemetry exporter logs lines of its own on a failed send; whether they are lowered, kept or replaced so that the DEBUG line says why and none holds a key or the question. Detail. Route: plan
 - U13 side effects: how "no telemetry" and "no internet request of its own" are checked. Detail: by the settings the task names, read from the Compose file, and a check on the Pi if the plan wants one. Route: plan
+- U14 life cycle: whether the backup and removal scripts take in `homelab_phoenix_data` (today `scripts/lib/backup.sh` backs up the database and configuration files, and `scripts/manage.sh` removes `homelab_postgres_data`). Detail: no criterion asks for either. Route: plan
 
 ## Gaps
 
@@ -95,6 +96,8 @@ Constraints and facts the task states beside its criteria (the task file holds t
 - G18 existing behaviour: `scripts/lib/services.sh` adds an empty `.env` line for each Compose secret name also when only the gateway is enabled; `docs/specs/overview.spec.md` states it for the bot only (SYS-B10). Findable
 - G19 spec gap: the setup guide explains Phoenix: start, first sign-in, opening a trace, deleting all, access with Tailscale Serve and removing that entry. Searched `docs/specs/` for "serve", "guide": only the bot's and the speaker's guides. Owner: the trace store's spec of G15. Findable
 - G20 decision needed: the record that Phoenix replaces Langfuse, with what is left unbounded in memory and how Phoenix gets its keys. The task states the choice and its reason; searched `docs/adr/` for "phoenix": nothing. Findable
+- G21 existing behaviour: a spoken turn does not wait for its trace before the answer is given. The gateway sends it in a thread after the answer and apart from the turns, so the next one does not wait (`src/homespeaker/gateway/turn.py`, `src/homespeaker/gateway/service.py`), and `voice-check` sends it after it has printed the answer and times (`src/homespeaker/voice/check.py`). Searched `docs/specs/` for "trac", "wait", "delay": TURN-B21 says only that the turn is traced once; AGT-B24 covers `ask` and TGB-B29 the bot. Owner: `docs/specs/voice-turn.spec.md`. Findable
+- G22 existing behaviour: the time an evaluation reports for a case leaves out the sending of its trace (`src/homespeaker/agent_evaluation.py`), so a slow trace store does not change it. Searched `docs/specs/agent-evaluation.spec.md` for "time", "second": AEV-AC9 names the change in median time, nothing says what the time leaves out. Owner: `docs/specs/agent-evaluation.spec.md`. Findable
 
 ## Owner decisions
 
