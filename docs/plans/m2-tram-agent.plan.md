@@ -189,11 +189,11 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 3.1 | test | R8 | `tests/test_tracing.py` | AGT-AC35 | `send_trace(..., evaluation=True)` gives every span the resource attribute `langfuse.environment` = `evaluation`, for an ended and a failed turn; the trace of `homespeaker ask` has no such attribute. Comment `# AGT-AC35, AC 12` | | |
-| 3.2 | test | R9 | `tests/test_eval_report.py` | EVAL-AC31 | `run_cases` with `model=` and `instructions=` writes the model and the SHA-256 hex of the instructions to the JSON file, the same for the same text and different for another; a report file without both fields is read and compared. Comment `# EVAL-AC31, AC 11` | | |
-| 3.3 | code | R8 | `src/homespeaker/tracing.py` | | `send_trace(question, turn, settings, *, evaluation: bool = False)`; `_build_spans` adds `langfuse.environment: evaluation` to the provider's resource when set | | |
-| 3.4 | code | R9 | `src/homespeaker/evaluation/report.py` | | `Report` gets `model: str \| None = None` and `instructions_fingerprint: str \| None = None`; `build_report` takes keywords `model=None` and `instructions=None` and fingerprints the instructions with SHA-256. Text report and `compare` unchanged; no test builds `Report` itself | | |
-| 3.5 | code | R9 | `src/homespeaker/evaluation/runner.py` | | `run_cases` takes keywords `model=None` and `instructions=None` and passes them to `build_report` | | |
+| 3.1 | test | R8 | `tests/test_tracing.py` | AGT-AC35 | `send_trace(..., evaluation=True)` gives every span the resource attribute `langfuse.environment` = `evaluation`, for an ended and a failed turn; the trace of `homespeaker ask` has no such attribute. Comment `# AGT-AC35, AC 12` | ✓ 2026-12-22 | |
+| 3.2 | test | R9 | `tests/test_eval_report.py` | EVAL-AC31 | `run_cases` with `model=` and `instructions=` writes the model and the SHA-256 hex of the instructions to the JSON file, the same for the same text and different for another; a report file without both fields is read and compared. Comment `# EVAL-AC31, AC 11` | ✓ 2026-12-22 | |
+| 3.3 | code | R8 | `src/homespeaker/tracing.py` | | `send_trace(question, turn, settings, *, evaluation: bool = False)`; `_build_spans` adds `langfuse.environment: evaluation` to the provider's resource when set | ✓ 2026-12-22 | |
+| 3.4 | code | R9 | `src/homespeaker/evaluation/report.py` | | `Report` gets `model: str \| None = None` and `instructions_fingerprint: str \| None = None`; `build_report` takes keywords `model=None` and `instructions=None` and fingerprints the instructions with SHA-256. Text report and `compare` unchanged; no test builds `Report` itself | ✓ 2026-12-22 | |
+| 3.5 | code | R9 | `src/homespeaker/evaluation/runner.py` | | `run_cases` takes keywords `model=None` and `instructions=None` and passes them to `build_report` | ✓ 2026-12-22 | |
 
 ### Phase 4: The eval command
 
