@@ -1,0 +1,66 @@
+# What does a call of Claude Sonnet 5.6 cost?
+
+## Problem statement
+
+The brain, the home's larger agent, answers with `claude-sonnet-5-6`, and the repository holds no price for it. Unknown: the price of each thing such a call is billed for, and whether LangChain's token counts can be priced as they arrive. The held price, the sum that spending alerts add up and the largest cost of one message rest on it.
+
+## Sources consulted
+
+| Source | Type | Where |
+|---|---|---|
+| Anthropic pricing | docs | https://platform.claude.com/docs/en/about-claude/pricing |
+| Web search tool | docs | https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool |
+| Web fetch tool | docs | https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool |
+| langchain-anthropic 1.9.3, chat model | code | https://github.com/langchain-ai/langchain/blob/langchain-anthropic==1.9.3/libs/partners/anthropic/langchain_anthropic/chat_models.py |
+| langchain-anthropic 1.9.3, prompt caching middleware | code | https://github.com/langchain-ai/langchain/blob/langchain-anthropic==1.9.3/libs/partners/anthropic/langchain_anthropic/middleware/prompt_caching.py |
+| Price list and cost sum of the repository | code | `src/homespeaker/agent_evaluation.py`, `src/homespeaker/telegram/watch.py` |
+
+## Key findings
+
+### F1 Token prices of Claude Sonnet 5.6 `supported`
+
+US dollars per million tokens: input 2.00, output 10.00. The full 1M-token context window has this price; there is no higher price for long input.
+
+### F2 Prompt cache prices `supported`
+
+US dollars per million tokens: written to a cache kept for 5 minutes 2.50, written to a cache kept for 1 hour 4.00, read from the cache 0.10.
+
+### F3 A web search costs 0.01 US dollars `confirmed`
+
+The pricing page and the web search tool page both state 10 dollars per 1,000 searches. The tool page: "A web search that fails with an error is not billed", and "Search results count as input tokens, both while Claude keeps searching within a turn and in later conversation turns". The response counts searches in `usage.server_tool_use.web_search_requests`.
+
+### F4 A page fetch has no price of its own `confirmed`
+
+The pricing page and the web fetch tool page: fetched content is billed as tokens only.
+
+### F5 LangChain's input count includes the cached tokens `supported`
+
+`_create_usage_metadata` adds the tokens read from and written to the cache to `input_tokens`, with the comment that Anthropic's own `input_tokens` leaves them out.
+
+### F6 Cache writes can arrive under either of two sets of keys `supported`
+
+When the API reports cache writes per lifetime, `input_token_details` holds them under `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens` and sets `cache_creation` to 0. Otherwise `cache_creation` holds them. Cache reads are under `cache_read`.
+
+### F7 The number of searches is not in LangChain's usage count `inferred`
+
+`usage_metadata` has no field for server tool use. The model result's `llm_output` holds the response as the API sent it, with its `usage`, where the count of F3 is.
+
+### F8 The prompt caching middleware writes 5-minute entries by default `supported`
+
+`AnthropicPromptCachingMiddleware` has the lifetime `5m` unless it is given `1h`.
+
+### F9 The repository prices input and output tokens of one model `supported`
+
+`PRICES` in `src/homespeaker/agent_evaluation.py` (lines 25-28) holds `claude-haiku-5-5` only. `src/homespeaker/telegram/watch.py` (lines 167-174) adds up input and output tokens of the priced models.
+
+## Conclusions
+
+1. A call of `claude-sonnet-5-6` is billed per million tokens at 2.00 for input neither read from nor written to the cache, 10.00 for output, 0.10 for cache reads, and 2.50 or 4.00 for cache writes by their lifetime, plus 0.01 dollars for each successful web search (F1 to F4).
+2. A cost computed from LangChain's `input_tokens` must take the cache reads and writes out of it before the rest is priced as input, or they are counted twice (F5).
+3. The cache writes of a call are the sum of `cache_creation` and the two per-lifetime keys (F6).
+4. The number of searches has to be read from the raw usage of each response (F7).
+5. The held prices need an entry for `claude-sonnet-5-6`, with cache and search prices, and the cost sum needs the new counts (F9).
+
+## Open questions
+
+- How the input of one request that runs web tools is billed for the context it reads again between tool uses: whether the billed input of such a request can exceed the context window. The pages say results count while Claude keeps searching, not how the earlier context is billed. A call with a key would show it.

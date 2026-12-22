@@ -1,0 +1,112 @@
+# Brain client
+
+## Purpose
+
+How other programs of the home, and the owner at a terminal, ask the brain and get its reply: through the client of the `homespeaker` package, which reaches the running service over a Unix socket, and through `homespeaker think`.
+
+## Depends on
+
+- `telegram-bot.spec.md`: the owner and the outbox
+- `brain.spec.md`: the memory of a conversation
+- Outside: Unix sockets of the host
+
+## Does not own
+
+- What the brain does with a message: `brain.spec.md`
+- How much a message may use, and how many are worked on at once: `brain-limits.spec.md`
+- What a reply holds of model calls: `brain-records.spec.md`
+- Running the service, and what its client loads: `brain-service.spec.md`
+
+## Behaviours
+
+### BASK-B1 A message is asked over the socket
+
+WHEN a program sends a message with the client THE client SHALL pass its `text`, `conversation`, `source` and `earlier` exchanges over a Unix socket to the brain and return its reply.
+
+- GIVEN a running service WHEN a program sends a `voice` message with two earlier exchanges, each a `question` and an `answer` THEN the brain gets them as given
+- GIVEN an answered message WHEN the reply is read THEN it holds `text`, `spoken`, `model_calls`, `pending` false and no `failure`
+
+### BASK-B2 Only the service's user may open the socket
+
+WHEN the brain listens on its socket THE brain SHALL let only its own user open it.
+
+- GIVEN a running service WHEN the socket's permissions are read THEN no other user than the service's may open it
+
+### BASK-B3 A slow answer is announced as pending
+
+WHEN a program gives `wait_seconds` and the run has not ended after that many seconds THE brain SHALL reply `pending`, with a `text` saying that the answer will follow.
+
+- GIVEN `wait_seconds` of 5 and a run that takes 20 seconds WHEN 5 seconds have passed THEN the reply has `pending` true and the run goes on
+- GIVEN a run that ends within the wait WHEN it ends THEN the reply holds the answer and `pending` is false
+
+### BASK-B4 A late result is sent through the outbox
+
+WHEN a run whose caller was told `pending` ends THE brain SHALL leave the `text` of its reply in the outbox, for the conversation of a `telegram` message and for the owner for a `voice` one (TGB-B18).
+
+- GIVEN a `telegram` message answered after `pending` WHEN its run ends THEN its conversation gets the answer
+- GIVEN a `voice` question WHEN its run ends THEN the owner gets the answer
+- GIVEN a run that fails after `pending` WHEN it ends THEN the sentence that says so is sent
+
+### BASK-B5 Without an owner a voice question is never pending
+
+WHEN the wait of a `voice` question is over and no owner is set (`telegram-bot.spec.md`) THE brain SHALL end the run and reply, with `pending` false, that it could not be finished in time.
+
+- GIVEN no `TELEGRAM_ACCOUNTS` and a run longer than its wait WHEN the wait is over THEN `spoken` says so and no further model request is sent
+
+### BASK-B6 A question given up stops the work
+
+WHEN a program cancels its message, or loses its connection, before it was told `pending` THE brain SHALL stop the run.
+
+- GIVEN a program that cancels after one second WHEN the run is at work THEN it stops and no further model request is sent
+- GIVEN a program that ends while it waits WHEN the connection is lost THEN the run stops
+
+### BASK-B7 A stop is told to whoever waits for a result
+
+WHEN the service stops before a run whose caller was told `pending` has ended THE brain SHALL leave in the outbox, where its result was due, that the work was not finished.
+
+- GIVEN a pending `telegram` message WHEN the service is stopped before its run ends THEN its conversation is told that the work was not finished
+- GIVEN a pending `voice` question WHEN the service is stopped before its run ends THEN the owner is told
+
+### BASK-B8 An absent service is a reply, not an error
+
+WHEN the brain cannot be reached THE client SHALL return a reply with a `text` that says so and a `failure`, raising no error.
+
+- GIVEN no running service WHEN a program sends a message THEN it gets a reply with a sentence to show and a `failure` with a stage and a kind
+
+### BASK-B9 A failed run is a reply with no error text
+
+WHEN a run fails THE brain SHALL reply with a `text` saying that it could not answer and a `failure` that holds a stage and a kind and no text of an error.
+
+- GIVEN a Claude API that cannot be reached WHEN a message is sent THEN `text` holds a sentence without the cause, and `failure` a stage and a kind
+
+### BASK-B10 The terminal gets the answer
+
+WHEN `homespeaker think` runs with a question while the service can be reached THE command SHALL wait for the run to end, print the answer and exit with code 0.
+
+- GIVEN a running service WHEN `homespeaker think "What day is it?"` runs THEN it prints the answer and exits 0
+- GIVEN a run that takes minutes WHEN `think` waits for it THEN it gets no `pending`
+
+### BASK-B11 A failed question ends the command with an error
+
+WHEN `homespeaker think` gets a reply with a `failure` THE command SHALL print the reply's text to standard error and exit with code 1.
+
+- GIVEN no running service WHEN `homespeaker think "What day is it?"` runs THEN it prints that the brain cannot be reached and exits 1
+
+### BASK-B12 The terminal has a conversation of its own
+
+WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversation of the terminal's own, with that conversation's memory (BRAIN-B3).
+
+- GIVEN two `think` questions one after the other WHEN the second is answered THEN the model is sent the first and its answer
+- GIVEN a conversation of Telegram WHEN `think` asks THEN nothing of it is sent
+
+## Acceptance criteria
+
+- BASK-AC1 (BASK-B1): A message sent to a running service reaches the brain as given and comes back with the answer, `pending` false and no `failure`
+- BASK-AC2 (BASK-B2): Only the service's own user can open its socket
+- BASK-AC3 (BASK-B3, BASK-B4): A run longer than `wait_seconds` replies `pending`, goes on and puts its answer in the outbox for a `telegram` conversation, and for the owner for a `voice` question
+- BASK-AC4 (BASK-B5): Without an owner a `voice` question past its wait ends its run and says it could not be finished in time, with `pending` false
+- BASK-AC5 (BASK-B6): A message cancelled, or whose connection is lost, before `pending` sends no further model request
+- BASK-AC6 (BASK-B7): Stopping the service with a pending run leaves a notice in the outbox for its conversation, or for the owner
+- BASK-AC7 (BASK-B8, BASK-B9): With no service, and with a model that fails, the program gets a reply with a sentence to send and a failure without the error's text, and nothing is raised
+- BASK-AC8 (BASK-B10, BASK-B11): `homespeaker think` prints the answer and exits 0, and with a failed run or no service prints the sentence to standard error and exits 1
+- BASK-AC9 (BASK-B12): A second `think` question is sent the first and its answer, and nothing of another conversation
