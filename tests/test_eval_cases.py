@@ -94,10 +94,10 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("text", "label", "problem"),
     [
-        # EVAL-AC3, AC 4: an item names two kinds, or none
+        # an item names two kinds, or none
         (case_file("{contains: a, max_words: 2}"), "case 'a'", "exactly one of"),
         (case_file("{args: {city: Lodz}}"), "case 'a'", "exactly one of"),
-        # EVAL-AC4, AC 4: unknown field, repeated id, no expectation
+        # unknown field, repeated id, no expectation
         (case_file("contains: a", extra="    colour: red\n"), "case 'a'", "colour"),
         (case_file("{contains: a, colour: red}"), "case 'a'", "colour"),
         (f"colour: red\ncases:\n{GOOD}", "colour", "not permitted"),
@@ -105,7 +105,7 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         (f"cases:\n{GOOD}  - id: b\n    question: Hi?\n", "case 'b'", "expect"),
         (f"cases:\n{GOOD}  - id: b\n    question: Hi?\n    expect: []\n", "case 'b'", "expect"),
         (f"cases:\n{GOOD}  - question: Hi?\n    expect: []\n", "case number 2", "expect"),
-        # EVAL-B3, AC 4: other breaks of the format
+        # other breaks of the format
         ("cases: []\n", "cases", "at least 1"),
         ("", "", "valid dictionary"),
         (case_file("contains: a", extra="    question: Again?\n"), "case 'a'", "written twice"),
@@ -127,7 +127,7 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         (case_file("max_words: 0"), "case 'a'", "max_words"),
         (case_file("contains: a", extra="    runs: 0\n"), "case 'a'", "runs"),
         ("cases: [\n", "", "YAML"),
-        # EVAL-AC12, AC 4: not a regular expression
+        # not a regular expression
         (case_file("matches: '('"), "case 'a'", "regular expression"),
     ],
 )

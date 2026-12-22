@@ -23,7 +23,6 @@ def weather(**arguments: object) -> ToolCall:
     return ToolCall(name="weather", arguments=arguments)
 
 
-# EVAL-AC5, AC 3
 @pytest.mark.parametrize(
     "expectation",
     [
@@ -31,6 +30,7 @@ def weather(**arguments: object) -> ToolCall:
         ToolCallExpected(tool_call="weather", args={"day": "swietych"}),
     ],
 )
+# EVAL-AC5, AC 3
 def test_text_matches_without_polish_marks(expectation: Expectation) -> None:
     result = answered("Dzień Wszystkich Świętych.", weather(day="Świętych"))
 
@@ -43,7 +43,6 @@ def test_only_polish_marks_and_case_are_disregarded() -> None:
     assert not values_equal("cafe", "café")
 
 
-# EVAL-AC6, AC 2
 @pytest.mark.parametrize(
     ("calls", "holds"),
     [
@@ -57,6 +56,7 @@ def test_only_polish_marks_and_case_are_disregarded() -> None:
         ([], False),
     ],
 )
+# EVAL-AC6, AC 2
 def test_tool_call_needs_the_name_and_every_expected_argument(
     calls: list[ToolCall], holds: bool
 ) -> None:
@@ -65,7 +65,6 @@ def test_tool_call_needs_the_name_and_every_expected_argument(
     assert (check(expectation, answered("", *calls)) is None) is holds
 
 
-# EVAL-AC7, AC 3
 @pytest.mark.parametrize(
     ("expected", "seen", "holds"),
     [
@@ -79,6 +78,7 @@ def test_tool_call_needs_the_name_and_every_expected_argument(
         ([["Lodz", "Gdynia"]], "Lodz", False),
     ],
 )
+# EVAL-AC7, AC 3
 def test_argument_accepts_only_its_accepted_values(
     expected: str | int | list[str | int] | list[list[str]], seen: object, holds: bool
 ) -> None:
@@ -87,7 +87,6 @@ def test_argument_accepts_only_its_accepted_values(
     assert (check(expectation, answered("", weather(x=seen))) is None) is holds
 
 
-# EVAL-AC8, AC 3
 @pytest.mark.parametrize(
     ("expected", "seen", "equal"),
     [
@@ -108,6 +107,7 @@ def test_argument_accepts_only_its_accepted_values(
         ({"city": "Lodz"}, {"City": "Lodz"}, False),
     ],
 )
+# EVAL-AC8, AC 3
 def test_values_of_different_kinds_are_never_equal(
     expected: object, seen: object, equal: bool
 ) -> None:
@@ -122,7 +122,6 @@ def test_no_tool_call_holds_only_without_a_call() -> None:
     assert check(expectation, answered("Noon.", weather())) is not None
 
 
-# EVAL-AC10, AC 2
 @pytest.mark.parametrize(
     ("expectation", "holds"),
     [
@@ -132,11 +131,11 @@ def test_no_tool_call_holds_only_without_a_call() -> None:
         (NotContains(not_contains="snow"), True),
     ],
 )
+# EVAL-AC10, AC 2
 def test_contains_looks_inside_longer_words(expectation: Expectation, holds: bool) -> None:
     assert (check(expectation, answered("Rainy all day.")) is None) is holds
 
 
-# EVAL-AC11, AC 2
 @pytest.mark.parametrize(
     ("pattern", "answer", "holds"),
     [
@@ -149,20 +148,20 @@ def test_contains_looks_inside_longer_words(expectation: Expectation, holds: boo
         ("Źródło", "zrodlo", True),
     ],
 )
+# EVAL-AC11, AC 2
 def test_pattern_matches_somewhere_in_the_answer(pattern: str, answer: str, holds: bool) -> None:
     assert (check(Matches(matches=pattern), answered(answer)) is None) is holds
 
 
-# EVAL-AC13, AC 2
 @pytest.mark.parametrize(
     ("answer", "holds"),
     [("In five minutes.", True), ("In five more minutes.", False)],
 )
+# EVAL-AC13, AC 2
 def test_max_words_counts_words_split_on_white_space(answer: str, holds: bool) -> None:
     assert (check(MaxWords(max_words=3), answered(answer)) is None) is holds
 
 
-# EVAL-B20, AC 5
 @pytest.mark.parametrize(
     ("expectation", "result", "expected", "seen"),
     [
@@ -180,6 +179,7 @@ def test_max_words_counts_words_split_on_white_space(answer: str, holds: bool) -
         (NoToolCall(no_tool_call=True), answered("", weather()), ["no_tool_call"], ["weather"]),
     ],
 )
+# EVAL-B20, AC 5
 def test_failure_says_what_was_expected_and_seen(
     expectation: Expectation, result: AgentResult, expected: list[str], seen: list[str]
 ) -> None:

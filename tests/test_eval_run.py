@@ -29,6 +29,15 @@ def test_run_is_checked_against_what_the_function_returns() -> None:
     assert (result.id, result.passed, run.passed, run.seconds) == ("a", True, True, 2.0)
     assert (run.error, run.failures) == (None, [])
 
+    # The same case, with a returned answer that breaks its expectation.
+    report = run_cases([case("a")], lambda question: answered("It is night."))
+
+    [result] = report.cases
+    [run] = result.runs
+    assert (result.passed, run.passed) == (False, False)
+    [failure] = run.failures
+    assert "It is night." in failure.seen
+
 
 # EVAL-AC15, AC 7
 def test_case_runs_as_often_as_it_says() -> None:
