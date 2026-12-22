@@ -93,7 +93,7 @@ Work the task asks that this step could not do, as it ran no code:
 - Time each speech-to-text candidate, the Piper voice and the speech detector on the Mac, idle and under CPU load, with thread counts set where the engine takes one; name the Mac and write the times and the chosen model into the speech-to-text, voice and detector records. Times on the Pi are still to be measured.
 - Write the decision record on how Piper (GPL-3.0) is used. The task asks for it, and this step writes none for an owner decision.
 - Install the libraries with Python 3.14 (assumption A1 of the Python version record).
-- Add the place-name list, holding at least Salwator, Rondo Mogilskie and Bronowice, and the marked real-model test, which cannot download anything because every test has the network blocked (DEV-B7).
+- Add the place-name list, holding at least Wawel, Rondo Mogilskie and Bronowice, and the marked real-model test, which cannot download anything because every test has the network blocked (DEV-B7).
 
 Traps found while reading:
 

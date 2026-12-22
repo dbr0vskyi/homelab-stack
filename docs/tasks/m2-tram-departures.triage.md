@@ -8,7 +8,7 @@
 
 1. `homespeaker trams next <stop>` prints the departures from that stop in the next 60 minutes, soonest first, one line each with the line number, the headsign, the minutes from now and whether the time is live or scheduled.
 2. `homespeaker trams next <stop> --line <n>` prints only departures of that line.
-3. A stop name matches regardless of case and of Polish diacritics, so `salwator` finds `Salwator` and `swietych` finds a stop whose name contains `Świętych`.
+3. A stop name matches regardless of case and of Polish diacritics, so `wawel` finds `Wawel` and `swietych` finds a stop whose name contains `Świętych`.
 4. An unknown stop name exits with code 2 and prints up to 5 stop names closest to it.
 5. Scheduled times come from the services active today in Europe/Warsaw time, as `calendar.txt` and `calendar_dates.txt` say together, including trips whose times in the feed are past 24:00.
 6. When the realtime feed has an update for a departure, the departure uses the updated time and is marked live.

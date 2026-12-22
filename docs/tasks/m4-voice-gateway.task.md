@@ -22,4 +22,4 @@ Acceptance criteria:
 10. `homespeaker say "<text>"` speaks a text on the device, and `homespeaker voice-check <file.wav>` runs a recording through speech-to-text, the agent and text-to-speech without a device and prints the transcript, the answer and the time of each stage.
 11. The gateway runs as a service of `docker-compose.yml` under its own profile, with a memory limit, no published port, a health check, a user that is not root, and its models in a named volume so that a restart downloads nothing.
 12. Speech recordings are never written to disk or sent anywhere, and transcripts appear in logs only at the DEBUG level.
-13. Place names the user asks about, such as Salwator, Rondo Mogilskie and Bronowice, are given to speech-to-text as hints where the chosen model supports it, and the list is a file in the repository.
+13. Place names, such as Wawel, Rondo Mogilskie and Bronowice, are given to speech-to-text as hints where the chosen model supports it, and the list is a file in the repository.

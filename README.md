@@ -29,7 +29,7 @@ See the [Setup Guide](docs/setup-guide.md).
 The next trams from a Kraków stop in the coming 60 minutes, with live times where the city publishes them:
 
 ```bash
-uv run homespeaker trams next salwator                    # every line
+uv run homespeaker trams next wawel                    # every line
 uv run homespeaker trams next "rondo mogilskie" --line 4  # one line
 ```
 
@@ -38,7 +38,7 @@ The timetable and the live feed come from [ZTP Kraków](https://gtfs.ztp.krakow.
 You can also ask the agent, and measure how well it answers. Both need `ANTHROPIC_API_KEY`:
 
 ```bash
-uv run homespeaker ask "When is the next tram 1 from Salwator?"
+uv run homespeaker ask "When is the next tram 8 from Wawel?"
 uv run homespeaker eval                                  # run the 20 golden cases
 cp evals/reports/latest.json evals/reports/baseline.json # keep this report
 # change the instructions, the model or a tool, then:

@@ -180,7 +180,7 @@ class Segment:
 class FakeWhisper:
     """What the fake engine was given, and what it writes."""
 
-    text: str = " When is the next tram from Salwator?"
+    text: str = " When is the next tram from Wawel?"
     builds: int = 0  # how often a model was loaded
     built: dict[str, Any] = field(default_factory=dict)
     asked: dict[str, Any] = field(default_factory=dict)
