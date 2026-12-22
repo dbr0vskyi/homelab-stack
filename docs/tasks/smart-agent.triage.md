@@ -38,7 +38,7 @@ It sends on its own through `homespeaker.outbox.send` and records the cost of wo
 ## Intent
 
 - Goal: the home has one capable agent that people can write to, that remembers a chat, reminds, researches and takes over questions too hard for the light agent, at a cost the owner can see and that is bounded
-- In scope: the service `homespeaker brain` and its client; text conversations with memory; reminders; web research; late results through the outbox; restricted voice questions; limits; cost records and prices; tracing; the Compose service and scripts; `homespeaker think`; a decision record with the largest cost
+- In scope: the service `homespeaker brain` and its client; text conversations with memory; reminders; web research; late results through the outbox; restricted voice questions; limits; cost records and prices; tracing; the Compose service and scripts; `homespeaker think`; a decision record with the largest cost. The task also binds the tests: they never touch the network (the model is replaced at the HTTP level or by a fake chat model), and, the repository being public, tests and examples hold no real name, account number, place of the home or message
 - Out of scope: long-term memory about people, calendars, quiet hours and chimes, buttons for confirmations, repeating reminders, other model providers; changes in `src/homespeaker/agent.py`, `trams/`, `voice/`, `gateway/` or `telegram/` (see U1 for criterion 15)
 - Assumptions:
   - A1: connecting the Telegram bot and the gateway to `brain.client` is the work of others; this task is verified at the client, the service and the outbox. If wrong: people reach the smart agent only through `think` until another change
@@ -64,7 +64,7 @@ It sends on its own through `homespeaker.outbox.send` and records the cost of wo
 ## Uncertainties
 
 - U1 scope: criterion 15 needs spending alerts to count cache tokens and searches, and that sum is made in `src/homespeaker/telegram/watch.py`, in a folder the task says not to change. May it be changed? Shapes whether the alert behaviour (TGB-B10) changes in this run. Route: owner
-- U2 limits: criterion 8 gives no numbers for model calls, searches, research tasks and time. Which are they? Shapes the limit behaviours and the largest cost of criterion 15. Route: owner
+- U2 limits: criterion 8 gives no numbers for model calls, searches, research tasks and time, and no criterion says how many messages run at once over all conversations (the draft allows 3, `MAX_RUNS` in `src/homespeaker/brain/service.py` line 40, and a further one waits). Which limits hold? Shapes the limit behaviours and the largest cost of criterion 15. Route: owner
 - U3 failures: does reaching a limit inside one research task or one model call (its model calls, its searches) end the whole run with "could not finish", or only that step? Shapes what "A run that reaches one" means. Route: owner
 - U4 names: which conversation does `homespeaker think` use, and may it set reminders? A reminder for a conversation that is no approved chat is dropped by the bot (TGB-B18), against criterion 3. Shapes the behaviour of `think`. Route: owner
 - U5 failures: must a chat also be told of unfinished `pending` work when the service was killed or lost power, not only on an orderly stop? Shapes whether pending work is stored. Route: owner
@@ -82,7 +82,7 @@ It sends on its own through `homespeaker.outbox.send` and records the cost of wo
 - G2 spec gap: reminders: set, list, cancel, send when due, late after an outage, never lost, known to the chat afterwards. No spec owns it yet. Searched `docs/specs/` for "reminder": nothing. Findable
 - G3 spec gap: how programs of the home ask the agent: the client and its socket, `Incoming` and `Reply`, `pending` and late delivery, the notice on stop, cancelling, failures that never raise. No spec owns it yet. Searched `docs/specs/` for "brain", "pending": nothing about it. Findable
 - G4 spec gap: voice questions of the smart agent: look-up tools only, no memory, `spoken` and `text`, one at a time. No spec owns it yet; `voice-turn.spec.md` covers the light agent's turn only. Searched `docs/specs/` for "brain", "smart": nothing. Findable
-- G5 spec gap: limits of one message and the reply when one is reached. No spec owns it for this agent; AGT-B13 limits the light agent only. Searched `docs/specs/` for "limit", "rounds": only the light agent, trams and speech. Findable
+- G5 spec gap: limits of one message and of messages running at once, and the reply when one is reached. No spec owns it for this agent; AGT-B13 limits the light agent only. Searched `docs/specs/` for "limit", "rounds": only the light agent, trams and speech. Findable
 - G6 spec gap: traces and log privacy of the smart agent, sub-agent included, nothing to LangSmith, no conversation name. `text-agent.spec.md` states tracing for the light agent only. Searched `docs/specs/` for "LangSmith", "brain": nothing. Findable
 - G7 spec gap: the smart agent's service: profile, memory limit, no port, health check, user, secrets, data readable by its user only, started by the scripts. No spec owns it yet. Searched `docs/specs/` for "brain": nothing; GATE-B14 to GATE-B20 and TGB-B16, TGB-B17 cover other services. Findable
 - G8 spec gap: the `homespeaker think` command, with what it prints and its exit code when the service is not there. No spec owns it yet. Searched `docs/specs/` for "think": nothing about a command. Findable
@@ -94,6 +94,7 @@ It sends on its own through `homespeaker.outbox.send` and records the cost of wo
 - G14 research needed: current prices of Claude Sonnet 5.6 (input, output, cache read, cache write, web search) for criteria 10 and 15. The price list holds `claude-haiku-5-5` only (`src/homespeaker/agent_evaluation.py` line 28). Public source. Findable
 - G15 research needed: what the Claude API and Deep Agents do, as the task reports it: thinking binding and `drop_block`, summarizing threshold, general-purpose sub-agent, web tool versions and `allowed_callers`, paused turns, LangSmith switches. Searched `docs/research/` and `docs/adr/`: nothing beyond the pin assumption of the project ADR. Public sources and the installed packages. Findable
 - G16 spec gap: the decision record for building the agent with Deep Agents, which also holds the largest cost of one text message and one voice question (criterion 15). Searched `docs/adr/` for "Deep Agents": only the project ADR's assumption A1. Findable
+- G17 spec gap: which commands load the agent's libraries: starting the gateway, the bot or any other command imports neither LangChain nor Deep Agents (criterion 13). No spec owns it yet; the new smart agent spec would. Searched `docs/specs/` for "import", "LangChain", "Deep Agents", "loads no": only an unused import in `dev-checks.spec.md` and, in TURN-AC23, no import of a Piper module. Findable
 
 ## Owner decisions
 
@@ -101,10 +102,10 @@ It sends on its own through `homespeaker.outbox.send` and records the cost of wo
   - Options: a) change only the cost sum in `telegram/watch.py`; b) leave `telegram/` untouched, record the new numbers and count them in alerts in a later change, with criterion 15 partly unmet
   - Default: a
   - If wrong: the edit collides with the bot work others are doing and has to be merged by hand
-- U2: Which limits hold for one message?
-  - Options: a) text 12 model calls, 3 research tasks of at most 6 model calls, 300 seconds; voice 5 model calls, 120 seconds; at most 4 searches and 3 page reads per model call, as the draft has; b) half of these for model calls and research tasks, same times; c) twice these for model calls and research tasks, same times
+- U2: Which limits hold for one message, and for messages running at once?
+  - Options: a) text 12 model calls, 3 research tasks of at most 6 model calls, 300 seconds; voice 5 model calls, 120 seconds; at most 4 searches and 3 page reads per model call; at most 3 messages at once, a further one waiting, as the draft has; b) half of the model calls and research tasks of a), the rest the same; c) twice the model calls and research tasks of a), the rest the same
   - Default: a
-  - If wrong: questions end as "could not finish" too often, or one message costs more than wanted
+  - If wrong: questions end as "could not finish" or wait too often, or the home spends more at once than wanted
 - U3: When one research task or one search allowance is used up, what happens to the message?
   - Options: a) the whole run ends and the reply says it could not finish; b) only that step stops, and the agent answers from what it has, saying so
   - Default: a
