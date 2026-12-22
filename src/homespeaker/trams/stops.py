@@ -31,10 +31,17 @@ def fold(name: str) -> str:
 
 
 def _likeness(wanted: str, name: str) -> float:
-    """How alike the name is, or the part of it that has as many words as `wanted`."""
+    """How alike the name is, or the part of it that has as many words as `wanted`.
+
+    English speech-to-text writes the Polish `w` as `v` and may split a name, so
+    those two letters count as one, and the text is compared without spaces too.
+    """
+    wanted, name = wanted.replace("w", "v"), name.replace("w", "v")
     words, size = name.split(), len(wanted.split())
     parts = [" ".join(words[at : at + size]) for at in range(len(words) - size + 1)]
-    return max(difflib.SequenceMatcher(None, part, wanted).ratio() for part in [name, *parts])
+    pairs = [(part, wanted) for part in [name, *parts]]
+    pairs += [(part.replace(" ", ""), wanted.replace(" ", "")) for part, _ in pairs]
+    return max(difflib.SequenceMatcher(None, *pair).ratio() for pair in pairs)
 
 
 def find_stop(asked: str, stops: Iterable[tuple[str, str]]) -> list[str]:
@@ -62,6 +69,11 @@ def find_stop(asked: str, stops: Iterable[tuple[str, str]]) -> list[str]:
     def closest_first(key: str) -> tuple[float, str]:
         return (-difflib.SequenceMatcher(None, key, wanted).ratio(), key)
 
-    candidates = containing or [key for key in platforms if _likeness(wanted, key) >= _ALIKE]
-    suggested = sorted(candidates, key=closest_first)[:SUGGESTIONS]
-    raise UnknownStopError(asked, [names[key] for key in suggested])
+    suggested = sorted(containing, key=closest_first)
+    if not containing:
+        alike = {key: _likeness(wanted, key) for key in platforms}
+        suggested = sorted(
+            (key for key in platforms if alike[key] >= _ALIKE),
+            key=lambda key: (-alike[key], closest_first(key)),
+        )
+    raise UnknownStopError(asked, [names[key] for key in suggested[:SUGGESTIONS]])

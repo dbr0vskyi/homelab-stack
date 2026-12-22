@@ -26,7 +26,7 @@ DOWN = Reply(error=urllib.error.URLError("down"))
 NO_TRAM = "No tram leaves in the next 60 minutes."
 STOP_NAMES = [
     "Rondo Mogilskie",
-    "Salwator",
+    "Wawel",
     "Dworzec Główny Tunel imienia Bardzo Długiej Nazwy Przystanku",
     "Dworzec Główny Zachód imienia Bardzo Długiej Nazwy Przystanku",
     "Łagiewniki Sanktuarium Bożego Miłosierdzia",
@@ -40,7 +40,7 @@ class World:
     """The fake feeds and clock of one test.
 
     Two trams leave `Rondo Mogilskie`; the line 6 one is live. None leaves
-    `Salwator` for 2 hours.
+    `Wawel` for 2 hours.
     """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -51,7 +51,7 @@ class World:
             stops=[(str(number), name) for number, name in enumerate(STOP_NAMES)],
             routes=[("6", "6"), ("14", "14")],
             trips=[
-                ("late", "6", "daily", "Salwator"),
+                ("late", "6", "daily", "Wawel"),
                 ("soon", "14", "daily", "Bronowice"),
                 ("far", "14", "daily", "Bronowice"),
             ],
@@ -130,7 +130,7 @@ def test_each_departure_has_its_facts_soonest_first(world: World) -> None:
         },
         {
             "line": "6",
-            "headsign": "Salwator",
+            "headsign": "Wawel",
             "departure_time": "10:04",
             "minutes_from_now": 4,
             "time_is": "live",
@@ -199,7 +199,7 @@ def test_no_timetable_is_said_in_words(world: World) -> None:
 @pytest.mark.parametrize(
     ("arguments", "said"),
     [
-        ({"stop": "Salwator"}, NO_TRAM),
+        ({"stop": "Wawel"}, NO_TRAM),
         # Other lines may leave the stop, so the line is named.
         (
             {"stop": "Rondo Mogilskie", "line": "50"},

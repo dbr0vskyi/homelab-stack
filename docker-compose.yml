@@ -255,6 +255,7 @@ services:
       - TZ=${TIMEZONE:-Europe/Warsaw}
       - SPEAKER_HOST=${SPEAKER_HOST:-}
       - SPEAKER_LANGUAGE=${SPEAKER_LANGUAGE:-}
+      - SPEAKER_PLACE_NAMES=${SPEAKER_PLACE_NAMES:-}
       - SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
@@ -272,8 +273,10 @@ services:
       - gateway_data:/data
       # The control socket, for `homespeaker say` on the host.
       - ${HOME}/.local/share/homespeaker/run:/home/gateway/.local/share/homespeaker/run
-    # A larger share of busy cores than the default 1024.
-    cpu_shares: 2048
+    # The first call on busy cores: config/systemd/speaker.slice. `cpu_shares` would
+    # rank the gateway only among the system's services, not against programs that a
+    # logged-in user runs. Without that file, the slice has the default share.
+    cgroup_parent: speaker.slice
     deploy:
       resources:
         limits:

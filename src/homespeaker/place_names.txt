@@ -1,5 +1,6 @@
-# Place names the owner asks about. Speech-to-text gets each one as a hint.
+# Well-known places. Speech-to-text gets each one as a hint. Names of your own go
+# in `SPEAKER_PLACE_NAMES`, not here.
 # One name per line; blank lines and lines starting with `#` are skipped.
-Salwator
+Wawel
 Rondo Mogilskie
 Bronowice

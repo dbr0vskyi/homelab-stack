@@ -127,10 +127,10 @@ CITY = [
         "Rondo Mogilskie",
         "Rondo Piastowskie",
         "Rzemieślnicza",
-        "Salwator",
         "Teatr Bagatela",
         "Turowicza",
         "Wańkowicza",
+        "Wawel",
     )
 ]
 
@@ -144,8 +144,8 @@ def test_a_name_like_no_stop_gets_no_suggestion(asked: str) -> None:
 @pytest.mark.parametrize(
     ("asked", "stop"),
     [
-        ("Salvatore", "Salwator"),
-        ("sal vator", "Salwator"),
+        ("Vavel", "Wawel"),
+        ("vah vel", "Wawel"),
         ("Rondo Mogilska", "Rondo Mogilskie"),
         ("Chervone Maki", "Czerwone Maki P+R"),
         ("Bagatella", "Teatr Bagatela"),  # like a part of the name

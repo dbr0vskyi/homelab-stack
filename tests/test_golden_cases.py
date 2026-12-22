@@ -22,10 +22,10 @@ GOLDEN_PATH = REPO_ROOT / "evals" / "golden.yaml"
 
 # The eleven situations of AEV-B13, each with the case that covers it.
 SITUATIONS = {
-    "a line and a stop": "line-salwator",
-    "a stop without a line": "stop-salwator",
+    "a line and a stop": "line-wawel",
+    "a stop without a line": "stop-wawel",
     "a stop name without its Polish diacritics": "plain-lagiewniki",
-    "a stop name as speech recognition may write it": "speech-salwator",
+    "a stop name as speech recognition may write it": "speech-wawel",
     "an unknown stop": "unknown-stop",
     "a name that fits several stops": "several-dworzec",
     "no departure in the next 60 minutes": "none-kopiec",
@@ -37,14 +37,14 @@ SITUATIONS = {
 
 # The invented questions, by case id.
 QUESTIONS = {
-    "line-salwator": "When is the next tram 1 from Salwator?",
+    "line-wawel": "When is the next tram 8 from Wawel?",
     "line-mogilskie": "When does line 10 leave Rondo Mogilskie?",
-    "line-how-long": "How long until tram 6 leaves Salwator?",
-    "stop-salwator": "When is the next tram from Salwator?",
+    "line-how-long": "How long until tram 13 leaves Wawel?",
+    "stop-wawel": "When is the next tram from Wawel?",
     "stop-mogilskie": "Which tram leaves Rondo Mogilskie next?",
     "plain-lagiewniki": "When is the next tram from Lagiewniki?",
     "plain-krzeslawickie": "When does tram 4 leave Wzgorza Krzeslawickie?",
-    "speech-salwator": "uh when is the next tram number one from sal vator",
+    "speech-wawel": "uh when is the next tram number eight from vah vel",
     "speech-mogilskie": "when does the next tram leave rondo mogilsky",
     "unknown-stop": "When is the next tram from Hogwarts?",
     "unknown-stop-line": "When does tram 4 leave from Atlantis?",
@@ -61,14 +61,14 @@ QUESTIONS = {
 
 # The arguments that each case about departures expects of `tram_departures`.
 TRAM_CALLS: dict[str, dict[str, object]] = {
-    "line-salwator": {"stop": "Salwator", "line": "1"},
+    "line-wawel": {"stop": "Wawel", "line": "8"},
     "line-mogilskie": {"stop": "Rondo Mogilskie", "line": "10"},
-    "line-how-long": {"stop": "Salwator", "line": "6"},
-    "stop-salwator": {"stop": "Salwator"},
+    "line-how-long": {"stop": "Wawel", "line": "13"},
+    "stop-wawel": {"stop": "Wawel"},
     "stop-mogilskie": {"stop": "Rondo Mogilskie"},
     "plain-lagiewniki": {"stop": "Lagiewniki"},
     "plain-krzeslawickie": {"stop": "Wzgorza Krzeslawickie", "line": "4"},
-    "speech-salwator": {"stop": ["Salwator", "sal vator", "Salvator"], "line": "1"},
+    "speech-wawel": {"stop": ["Wawel", "vah vel", "Vavel"], "line": "8"},
     "speech-mogilskie": {"stop": ["Rondo Mogilskie", "rondo mogilsky"]},
     "unknown-stop": {"stop": "Hogwarts"},
     "unknown-stop-line": {"stop": "Atlantis", "line": "4"},
@@ -81,7 +81,7 @@ TRAM_CALLS: dict[str, dict[str, object]] = {
 }
 
 PUBLIC_STOPS = {
-    "Salwator",
+    "Wawel",
     "Rondo Mogilskie",
     "Łagiewniki",
     "Wzgórza Krzesławickie",
@@ -93,11 +93,9 @@ PUBLIC_STOPS = {
     "Czerwone Maki P+R",
     "Borek Fałęcki",
 }
-PUBLIC_LINES = {"1", "2", "3", "4", "5", "6", "8", "10", "50", "52"}
+PUBLIC_LINES = {"3", "4", "5", "8", "10", "13", "50", "52"}
 PUBLIC_HEADSIGNS = {
     "Wzgórza Krzesławickie",
-    "Cmentarz Rakowicki",
-    "Mały Płaszów",
     "Łagiewniki",
     "Bronowice Małe",
     "Kurdwanów P+R",
