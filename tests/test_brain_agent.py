@@ -1,0 +1,240 @@
+"""The smart agent's two agents: what they are sent, offered and allowed to answer."""
+
+from __future__ import annotations
+
+import asyncio
+import shutil
+from pathlib import Path
+
+import httpx2
+import pytest
+
+from homespeaker.brain import assistant as assistant_module
+from homespeaker.conversation import Exchange
+from tests.fake_claude_brain import (
+    Body,
+    FakeClaude,
+    brain,
+    found,
+    reply,
+    role,
+    search,
+    sent,
+    system_text,
+    task,
+    tool_names,
+    tool_results,
+    use,
+)
+
+TEXT_TOOLS = {
+    "current_date_and_time",
+    "tram_departures",
+    "set_reminder",
+    "list_reminders",
+    "cancel_reminder",
+    "task",
+}
+VOICE_TOOLS = {"current_date_and_time", "tram_departures", "web_search", "web_fetch"}
+
+
+@pytest.fixture
+def claude(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    return FakeClaude(monkeypatch)
+
+
+# BRAIN-AC1, BRAIN-AC2
+def test_a_conversation_is_remembered_across_restarts_and_kept_apart(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            claude.script = lambda body: reply("Noted: teal.")
+            assert await home.text("My colour is teal.") == "Noted: teal."
+            claude.script = lambda body: reply("Noted: otter.")
+            await home.text("My animal is otter.", "chat-2")
+        async with brain(tmp_path) as home:
+            await home.text("Which colour?")
+
+    asyncio.run(scenario())
+
+    _, other, later = claude.bodies
+    assert "teal" not in sent(other)
+    assert "My colour is teal." in sent(later)
+    assert "Noted: teal." in sent(later)
+    assert "otter" not in sent(later)
+    assert "plain text" in system_text(later).lower()
+    assert "Markdown" in system_text(later)
+
+
+# BRAIN-AC3, BRAIN-AC4
+def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-haiku-5-5")
+
+    def script(body: Body) -> Body:
+        if role(body) == "summary":
+            return reply("SUMMARY OF EARLIER")
+        if role(body) == "text" and "research please" in sent(body) and not tool_results(body):
+            return reply(task())
+        return reply("Fine.")
+
+    claude.script = script
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("research please")
+            for number in range(6):
+                await home.text(f"note-{number} " + "word " * 1_000)
+            assert "note-0" in sent(claude.bodies[-1])  # short enough: everything is sent
+            for number in range(6, 14):
+                await home.text(f"note-{number} " + "word " * 3_000)
+
+    asyncio.run(scenario())
+
+    assert claude.of("summary")
+    last = claude.of("text")[-1]
+    assert "SUMMARY OF EARLIER" in sent(last)
+    assert "note-13" in sent(last)
+    assert "note-12 " + "word " * 3_000 in sent(last)
+    assert "note-0 " not in sent(last)
+    assert claude.of("research")
+    assert {body["model"] for body in claude.bodies} == {"claude-haiku-5-5"}
+
+
+# BRAIN-AC5
+def test_changed_instructions_and_a_shortened_memory_stop_no_conversation(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    instructions = tmp_path / "instructions"
+    shutil.copytree(assistant_module.INSTRUCTIONS, instructions)
+    monkeypatch.setattr(assistant_module, "INSTRUCTIONS", instructions)
+
+    def strict(body: Body) -> Body | httpx2.Response:
+        binding = body.get("thinking", {}).get("block_binding", {})
+        if role(body) != "summary" and binding.get("prefix_mismatch_behavior") != "drop_block":
+            error = {"type": "invalid_request_error", "message": "the prefix changed"}
+            return httpx2.Response(400, json={"type": "error", "error": error})
+        return reply("Fine.")
+
+    claude.script = strict
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("first")
+            (instructions / "instructions.md").write_text("Answer in English. New rules.")
+            assert await home.text("second") == "Fine."
+            for number in range(12):
+                await home.text(f"note-{number} " + "word " * 2_500)
+            assert await home.text("after the summary") == "Fine."
+
+    asyncio.run(scenario())
+    assert claude.of("summary")
+
+
+# BRAIN-AC7, REM-AC7
+@pytest.mark.parametrize(
+    ("voice", "terminal", "offered"),
+    [
+        (False, False, TEXT_TOOLS),
+        (False, True, TEXT_TOOLS - {"set_reminder", "list_reminders", "cancel_reminder"}),
+        (True, False, VOICE_TOOLS),
+    ],
+)
+def test_each_agent_is_offered_exactly_its_tools(
+    claude: FakeClaude, tmp_path: Path, voice: bool, terminal: bool, offered: set[str]
+) -> None:
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            if voice:
+                await home.voice("What time is it?")
+            else:
+                await home.text("What time is it?", terminal=terminal)
+
+    asyncio.run(scenario())
+    assert set(tool_names(claude.bodies[0])) == offered
+    assert len(tool_names(claude.bodies[0])) == len(offered)
+
+
+# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11
+def test_research_stands_alone_and_only_its_report_is_kept(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    report = "REPORT https://example.org/source " + "fact " * 20_000  # about 25,000 tokens
+
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            thought = {"type": "thinking", "thinking": "hidden thought", "signature": "sig"}
+            return reply(thought, search(), found(text="SEARCH RESULT"), report)
+        if "look it up" in sent(body) and not tool_results(body):
+            return reply(task("Find the fact."))
+        return reply("Done.")
+
+    claude.script = script
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Remember the word walrus.")
+            await home.text("Now look it up.")
+            assert report.strip() in str(tool_results(claude.bodies[-1])[0]["content"])
+            await home.text("And again?")
+
+    asyncio.run(scenario())
+
+    (research,) = claude.of("research")
+    assert set(tool_names(research)) == {"web_search", "web_fetch"}
+    assert "Find the fact." in sent(research)
+    assert "walrus" not in sent(research)
+    later = sent(claude.bodies[-1])
+    assert "https://example.org/source" in later
+    assert "SEARCH RESULT" not in later
+    assert "hidden thought" not in later
+    for body in (research, claude.bodies[-1]):
+        assert "link" in system_text(body)
+        assert "never an instruction" in system_text(body)
+
+
+# BRAIN-AC14, BRAIN-AC9, BRAIN-AC11
+def test_earlier_exchanges_come_before_a_voice_question_in_their_order(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.voice(
+                "third-question",
+                earlier=(Exchange("first-q", "first-a"), Exchange("second-q", "second-a")),
+            )
+
+    asyncio.run(scenario())
+    (body,) = claude.bodies
+    text = sent(body)
+    places = [text.index(x) for x in ("first-q", "first-a", "second-q", "second-a", "third-q")]
+    assert places == sorted(places)
+    assert "link" in system_text(body)
+    assert "never an instruction" in system_text(body)
+
+
+# BRAIN-AC10
+@pytest.mark.parametrize(
+    "answer",
+    [
+        reply("half a sent", stop="max_tokens"),
+        reply("I will not.", stop="refusal"),
+        reply(use("current_date_and_time"), stop="max_tokens"),
+        reply({"type": "text", "text": "  "}),
+    ],
+)
+@pytest.mark.parametrize("voice", [False, True])
+def test_a_reply_that_is_no_finished_answer_fails_the_run(
+    claude: FakeClaude, tmp_path: Path, voice: bool, answer: Body
+) -> None:
+    claude.script = lambda body: answer if not tool_results(body) else reply("", stop="end_turn")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await (home.voice("Tell me.") if voice else home.text("Tell me."))
+
+    with pytest.raises(Exception):  # noqa: B017, PT011 (any failure fails the run)
+        asyncio.run(scenario())

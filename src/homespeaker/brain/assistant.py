@@ -2,16 +2,18 @@
 
 `create_deep_agent` returns a LangGraph graph: a loop that calls the model and
 the tools it asks for, with middleware around each call. This module chooses
-the model, the tools and the limits, and turns the end of a run into an answer.
+the model, the tools and the middleware, and turns the end of a run into an
+answer. What a run may use and spend is in `limits.py`.
 
-Text and voice get different agents (BRAIN-B8). Text has a memory, reminders and
-a researcher, which is a sub-agent: it does its searches in a conversation of
-its own, so that only its report stays in the chat's memory. Voice has neither
-memory nor reminders and searches by itself, which is faster.
+Text and voice get different agents (BRAIN-B9, BRAIN-B17). Text has a memory,
+reminders and a researcher, which is a sub-agent: it does its searches in a
+conversation of its own, so that only its report stays in the chat's memory.
+Voice has neither memory nor reminders and searches by itself, which is faster.
 """
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -22,19 +24,22 @@ from zoneinfo import ZoneInfo
 
 from deepagents import HarnessProfile, create_deep_agent, register_harness_profile
 from deepagents.backends import StateBackend
+from deepagents.middleware.filesystem import FilesystemMiddleware
 from deepagents.middleware.subagents import SubAgent
 from deepagents.middleware.summarization import SummarizationMiddleware
 from deepagents.profiles import GeneralPurposeSubagentProfile
-from langchain.agents.middleware import ModelCallLimitMiddleware, ToolCallLimitMiddleware
+from langchain.agents.middleware import AgentMiddleware
 from langchain_anthropic import ChatAnthropic
 from langchain_anthropic.middleware import AnthropicPauseTurnMiddleware
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool, ToolException
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph.state import CompiledStateGraph
 
 from homespeaker.agent import default_tools
+from homespeaker.brain import limits
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore, reminder_tools
@@ -43,33 +48,29 @@ from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
 
-_HERE = Path(__file__).parent
+INSTRUCTIONS = Path(__file__).parent
 
-# Thinking counts too. A reply that is cut off is no answer.
-MAX_TOKENS = 16_000
 # The longest silence from the API. A search on the web can take a while.
 SILENCE_SECONDS = 90.0
 MAX_RETRIES = 2
 
-# Limits for one message, so that a loop cannot go on spending (BRAIN-B9).
-TEXT_MODEL_CALLS = 12
-RESEARCHES = 3
-RESEARCH_MODEL_CALLS = 6
-VOICE_MODEL_CALLS = 5
-SEARCHES_PER_CALL = 4
-PAGES_PER_CALL = 3
-PAGE_TOKENS = 8_000
-
-# A long chat is shortened: the older part becomes a summary (BRAIN-B4).
+# A long chat is shortened: the older part becomes a summary (BRAIN-B5).
 SUMMARY_FROM_TOKENS = 30_000
 MESSAGES_KEPT = 10
 
 MAX_ERROR_LENGTH = 200
 
-# Deep Agents would add a second sub-agent with the tools of the main one.
+# A LangGraph graph, whose four type parameters say nothing we rely on.
+Graph = CompiledStateGraph[Any, Any, Any, Any]
+
+# Deep Agents would add file tools to every agent, and a second sub-agent with
+# the tools of the main one.
 register_harness_profile(
     "anthropic",
-    HarnessProfile(general_purpose_subagent=GeneralPurposeSubagentProfile(enabled=False)),
+    HarnessProfile(
+        excluded_tools=limits.HIDDEN_TOOLS,
+        general_purpose_subagent=GeneralPurposeSubagentProfile(enabled=False),
+    ),
 )
 
 
@@ -78,17 +79,18 @@ class NoAnswerError(Exception):
 
 
 def make_model(settings: Settings) -> ChatAnthropic:
+    """The model as a text message uses it. A voice question lowers effort and output."""
     key = settings.anthropic_api_key
     if key is None:
         msg = "ANTHROPIC_API_KEY is not set"
         raise ValueError(msg)
     return ChatAnthropic(
-        model_name=settings.brain_model,
-        api_key=key,
-        max_tokens_to_sample=MAX_TOKENS,
-        timeout=SILENCE_SECONDS,
+        model=settings.brain_model,
+        anthropic_api_key=key,
+        max_tokens=limits.TEXT_OUTPUT_TOKENS,
+        default_request_timeout=SILENCE_SECONDS,
         max_retries=MAX_RETRIES,
-        effort="medium",
+        reasoning_effort="medium",
         # Claude binds its thinking to everything before it. After a chat was summarized
         # or an instructions file edited, the API should drop the old thinking, not fail.
         thinking={
@@ -96,26 +98,21 @@ def make_model(settings: Settings) -> ChatAnthropic:
             "block_binding": {"prefix_mismatch_behavior": "drop_block"},
         },
         betas=["thinking-binding-controls-2026-08-01"],
-        stop=None,
+        stop_sequences=None,
     )
 
 
-def web_tools() -> list[dict[str, Any]]:
+def web_tools(*, searches: int, pages: int, page_tokens: int) -> list[dict[str, Any]]:
     """Search and page reading, which Anthropic runs on its own side with the same key."""
     # `direct`: the model reads the results itself, not through a program it writes.
     direct = {"allowed_callers": ["direct"]}
     return [
-        {
-            "type": "web_search_20260318",
-            "name": "web_search",
-            "max_uses": SEARCHES_PER_CALL,
-            **direct,
-        },
+        {"type": "web_search_20260318", "name": "web_search", "max_uses": searches, **direct},
         {
             "type": "web_fetch_20260318",
             "name": "web_fetch",
-            "max_uses": PAGES_PER_CALL,
-            "max_content_tokens": PAGE_TOKENS,
+            "max_uses": pages,
+            "max_content_tokens": page_tokens,
             **direct,
         },
     ]
@@ -149,6 +146,62 @@ def _langchain_tool(
     )
 
 
+def _files(backend: StateBackend) -> AgentMiddleware[Any, Any, Any]:
+    """Takes the place of the built-in one, which moves a large text into a file.
+
+    No agent of ours can read a file, so every text stays where it is.
+    """
+    return FilesystemMiddleware(
+        backend=backend,
+        tool_token_limit_before_evict=None,
+        human_message_token_limit_before_evict=None,
+    )
+
+
+class _Summaries(SummarizationMiddleware):
+    """Summarizes a long chat early, and within the run's limits."""
+
+    def __init__(
+        self, model: BaseChatModel, backend: StateBackend, run_limits: limits.RunLimits
+    ) -> None:
+        super().__init__(
+            model,
+            backend=backend,
+            trigger=("tokens", SUMMARY_FROM_TOKENS),
+            keep=("messages", MESSAGES_KEPT),
+            trim_tokens_to_summarize=SUMMARY_FROM_TOKENS,
+            # A request of its own, so that it passes `_acreate_summary` below.
+            reuse_agent_prompt=False,
+        )
+        self._run_limits = run_limits
+
+    @property
+    def name(self) -> str:
+        """The built-in one's name, so that this one takes its place."""
+        return "SummarizationMiddleware"
+
+    def _should_summarize(self, messages: list[AnyMessage], total_tokens: int) -> bool:
+        return super()._should_summarize(messages, total_tokens) and self._run_limits.summary_fits()
+
+    async def _acreate_summary(self, messages_to_summarize: list[AnyMessage]) -> str:
+        cut = [
+            limits.shortened(message)
+            if limits.count_input(None, [message]) > limits.SUMMARY_MESSAGE_TOKENS
+            else message
+            for message in messages_to_summarize
+        ]
+        helper = self._lc_helper
+        prompt = helper._format_summary_prompt(helper._trim_messages_for_summary(cut))
+        async with self._run_limits.lock:
+            self._run_limits.requests += 1
+            reply = await self.model.ainvoke(
+                prompt,
+                config={"metadata": {"lc_source": "summarization"}},
+                cache_control={"type": "ephemeral"},
+            )
+        return reply.text.strip()
+
+
 @dataclass(frozen=True)
 class Assistant:
     """Answers messages. It holds what every run shares; each run builds its own graph."""
@@ -159,72 +212,117 @@ class Assistant:
     memory: BaseCheckpointSaver[Any]
     now: Callable[[], datetime] = utc_now
 
-    async def run(self, incoming: Incoming, recorder: RunRecorder) -> str:
-        """Return the answer. Raises when the run fails; `recorder` has what it did."""
+    async def run(
+        self,
+        incoming: Incoming,
+        recorder: RunRecorder,
+        *,
+        deadline: float | None = None,
+        terminal: bool = False,
+    ) -> str:
+        """Return the answer. Raises when the run fails; `recorder` has what it did.
+
+        `deadline` is on the event loop's clock: when the run's time is up.
+        """
         voice = incoming.source is Source.VOICE
-        graph = self._voice_graph() if voice else self._text_graph(incoming.conversation)
-        config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
-        if not voice:
-            config["configurable"] = {"thread_id": incoming.conversation}
+        if deadline is None:
+            seconds = limits.VOICE_SECONDS if voice else limits.TEXT_SECONDS
+            deadline = asyncio.get_running_loop().time() + seconds
+        run_limits = self._limits(voice, recorder, deadline)
         time = self.now().astimezone(ZoneInfo(self.settings.timezone))
+        asked = HumanMessage(f"[{time:%A, %d %B %Y, %H:%M}] {incoming.text}")
+        config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
+        if voice:
+            graph = self._voice_graph(run_limits)
+        else:
+            # A message too long by itself asks no model, not even for a summary.
+            system = SystemMessage(_read("instructions.md"))
+            if limits.count_input(system, [asked]) > limits.TEXT_INPUT_TOKENS:
+                raise limits.LimitReached
+            graph = self._text_graph(incoming.conversation, run_limits, terminal=terminal)
+            config["configurable"] = {"thread_id": incoming.conversation}
         messages: list[BaseMessage] = []
         for exchange in incoming.earlier:
             messages += [HumanMessage(exchange.question), AIMessage(exchange.answer)]
-        messages.append(HumanMessage(f"[{time:%A, %d %B %Y, %H:%M}] {incoming.text}"))
+        messages.append(asked)
         state = await graph.ainvoke({"messages": messages}, config)
         return redact(_answer(state["messages"]), self.settings)
 
     async def remember_sent(self, conversation: str, text: str) -> None:
         """Note in a chat's memory a message that was sent without being asked for."""
-        await self._text_graph(conversation).aupdate_state(
+        # No model is asked here, so these limits are never looked at.
+        run_limits = self._limits(False, RunRecorder(self.settings), 0.0)
+        await self._text_graph(conversation, run_limits).aupdate_state(
             {"configurable": {"thread_id": conversation}},
             {"messages": [AIMessage(text)]},
             as_node="model",
         )
 
-    def _text_graph(self, conversation: str) -> Any:
+    def _limits(self, voice: bool, recorder: RunRecorder, deadline: float) -> limits.RunLimits:
+        return limits.RunLimits(
+            voice=voice,
+            model=self.settings.brain_model,
+            recorder=recorder,
+            deadline=deadline,
+        )
+
+    def _text_graph(
+        self, conversation: str, run_limits: limits.RunLimits, *, terminal: bool = False
+    ) -> Graph:
         backend = StateBackend()
         researcher: SubAgent = {
             "name": "researcher",
             "description": "Searches the web and reads pages, and reports what it found with "
             "links. Give it one complete task, with today's date.",
             "system_prompt": _read("researcher_instructions.md"),
-            "tools": web_tools(),
+            "tools": web_tools(
+                searches=limits.RESEARCH_SEARCHES,
+                pages=limits.RESEARCH_PAGES,
+                page_tokens=limits.TEXT_PAGE_TOKENS,
+            ),
+            # The first is the outermost. The limits are inside the pause
+            # middleware, so that each continuation is counted.
             "middleware": [
-                ModelCallLimitMiddleware(run_limit=RESEARCH_MODEL_CALLS, exit_behavior="end"),
+                _files(backend),
+                limits.ReportWords(),
                 AnthropicPauseTurnMiddleware(),
+                limits.LimitMiddleware(run_limits, "research"),
             ],
         }
-        tools = reminder_tools(self.reminders, conversation, self.settings.timezone, self.now)
+        reminders: list[BaseTool] = []
+        if not terminal:  # the terminal has no chat to send a reminder to (REM-B10)
+            tools = reminder_tools(self.reminders, conversation, self.settings.timezone, self.now)
+            reminders = langchain_tools(ToolRegistry(tools), self.settings)
         return create_deep_agent(
             model=self.model,
-            tools=[*self._shared_tools(), *langchain_tools(ToolRegistry(tools), self.settings)],
+            tools=[*self._shared_tools(), *reminders],
             system_prompt=_read("instructions.md"),
             subagents=[researcher],
             backend=backend,
             middleware=[
-                # Takes the place of the built-in one, which waits for 850,000 tokens.
-                SummarizationMiddleware(
-                    self.model,
-                    backend=backend,
-                    trigger=("tokens", SUMMARY_FROM_TOKENS),
-                    keep=("messages", MESSAGES_KEPT),
-                    trim_tokens_to_summarize=None,
-                ),
-                ModelCallLimitMiddleware(run_limit=TEXT_MODEL_CALLS, exit_behavior="error"),
-                ToolCallLimitMiddleware(tool_name="task", run_limit=RESEARCHES),
+                _files(backend),
+                _Summaries(self.model, backend, run_limits),
+                limits.LimitMiddleware(run_limits, "text"),
             ],
             checkpointer=self.memory,
         )
 
-    def _voice_graph(self) -> Any:
+    def _voice_graph(self, run_limits: limits.RunLimits) -> Graph:
+        backend = StateBackend()
+        web = web_tools(
+            searches=limits.VOICE_SEARCHES,
+            pages=limits.VOICE_PAGES,
+            page_tokens=limits.VOICE_PAGE_TOKENS,
+        )
         return create_deep_agent(
             model=self.model,
-            tools=[*self._shared_tools(), *web_tools()],
+            tools=[*self._shared_tools(), *web],
             system_prompt=_read("voice_instructions.md"),
+            backend=backend,
             middleware=[
-                ModelCallLimitMiddleware(run_limit=VOICE_MODEL_CALLS, exit_behavior="error"),
+                _files(backend),
                 AnthropicPauseTurnMiddleware(),
+                limits.LimitMiddleware(run_limits, "voice"),
             ],
         )
 
@@ -234,16 +332,23 @@ class Assistant:
 
 def _read(name: str) -> str:
     # Read for every run, so an edit takes effect without a restart.
-    return (_HERE / name).read_text(encoding="utf-8")
+    return (INSTRUCTIONS / name).read_text(encoding="utf-8")
 
 
 def _answer(messages: Sequence[BaseMessage]) -> str:
-    """The words of the last message, if the model finished it."""
-    last = messages[-1]
-    reason = last.response_metadata.get("stop_reason")
-    if not isinstance(last, AIMessage) or reason != "end_turn":
+    """The words of the model's last turn, if it finished it.
+
+    A turn that was paused and continued is several replies in a row.
+    """
+    turn: list[AIMessage] = []
+    for message in reversed(messages):
+        if not isinstance(message, AIMessage) or (turn and message.tool_calls):
+            break
+        turn.insert(0, message)
+    reason = turn[-1].response_metadata.get("stop_reason") if turn else None
+    if reason != "end_turn":
         raise NoAnswerError(f"stopped: {reason}")
-    words = last.text.strip()
+    words = "".join(message.text for message in turn).strip()
     if not words:
         raise NoAnswerError("no words")
     return words
