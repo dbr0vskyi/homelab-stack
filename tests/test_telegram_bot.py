@@ -411,7 +411,7 @@ def test_a_message_that_cannot_be_sent_holds_back_the_later_ones(
     outbox.send(Settings(), "First.")
     outbox.send(Settings(), "Second.")
     telegram = FakeTelegram()
-    telegram.failing_sends = {1, 2}
+    telegram.failing_sends = {1}  # only the first: a bot that went on would send the second
     assert run(monkeypatch, telegram, FakeClaude()) == 0
     assert telegram.sent == [(OWNER, "First."), (OWNER, "Second.")]
 
@@ -655,7 +655,7 @@ def test_an_edited_message_is_not_answered(monkeypatch: pytest.MonkeyPatch) -> N
     assert json.loads(asked["allowed_updates"]) == ["message"]
 
 
-# TGB-AC4, TGB-B4, AC 3
+# TGB-B4, AC 3
 def test_the_bot_only_makes_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     telegram = FakeTelegram(update(1, text="Hello?"))
     assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0

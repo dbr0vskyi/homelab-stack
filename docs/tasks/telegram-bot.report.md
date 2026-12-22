@@ -20,9 +20,11 @@
 
 ## Verification
 
-**The plan's verification commands were not run on the final tree.** The preview (`tempergraph self-check`) exited 127 with `the engine is not installed` and ran nothing. They were not run as plain commands either, so their first run on this tree is the gate's. On the final tree the last step ran only `uv run ruff check src tests` (passed) and `uv run ruff format --check src tests` (110 files already formatted). `mypy`, `make check` and the full suite were not run.
+**The plan's verification commands, `make check` among them, were not run as listed.** The preview (`tempergraph self-check`) exited 127 with `the engine is not installed` and ran nothing, so their first run on this tree is the gate's.
 
-The results below are the five phases' own runs of their test files, made before the last step added criterion ids to test comments.
+After the review's findings on the tests were fixed, `uv run pytest tests/test_telegram_bot.py tests/test_telegram_watch.py tests/test_journal.py tests/test_outbox.py` gave 80 passed. `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy` passed.
+
+The results below are the five phases' own runs of their test files.
 
 - Phase 1: `tests/test_journal.py` and `tests/test_telegram_bot.py`, 29 passed; the tests of rows 1.1 and 1.2 failed before the code change. `mypy`, `ruff check` and `ruff format --check` clean.
 - Phase 2: `tests/test_telegram_watch.py` and `tests/test_telegram_bot.py`, 32 passed; only the test of row 2.1 failed before the code change, the others guard existing behaviour.
@@ -36,7 +38,8 @@ The specs outside the plan's front matter (`agent-evaluation`, `dev-checks`, `ev
 
 ## Deviations
 
-- The final run of the verification commands through the preview did not happen: the engine that the preview needs is not installed.
+- Row 3.15: the plan is at fault. It has a test in `tests/test_telegram_bot.py` prove TGB-AC4, which `telegram-bot.spec.md` states as the Compose service's ports, profile, memory limit and secrets. A test of the bot's requests to Telegram cannot assert that, so `test_the_bot_only_makes_requests` carries `TGB-B4` and `AC 3` only. TGB-AC4 is carried by the test of row 5.12 in `tests/test_gateway_compose.py`. The row should prove `AC 3`.
+- After the review: the test of OUT-AC6 refuses only the first send, so a bot that goes on past a failed message now fails it. `TGB-AC11` left the comment of the spoken-turn test (row 3.20 proves it) and `TGB-AC16` left the outbox order test (row 4.4 proves it). The test of TGB-AC10 now expects the alert at the very next check.
 - `src/homespeaker/gateway/turn.py`: the cut of the failure's cause before the first colon moved into a small helper, `_kind`, used by the agent stage and `Turn.settle`, so the rule is written once.
 - `tests/test_telegram_watch.py`: the test helper `Home._send` was renamed to `send`, to use it again.
 - `src/homespeaker/telegram/watch.py`: a comment in `_save` that said "every minute" was reworded too.

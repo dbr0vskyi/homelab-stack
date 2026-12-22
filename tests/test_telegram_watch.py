@@ -172,8 +172,10 @@ def test_an_alert_that_was_not_sent_is_sent_later_and_once(home: Home) -> None:
     home.connected = True  # the outage ends before anything could be told
     home.pass_time(2)
     home.telegram_works = True
-    home.pass_time(5)
+    home.pass_time(1)  # the very next check
     assert home.sent == ["Claude has cost about $6.00 this month. That is past your $5 mark."]
+    home.pass_time(5)
+    assert len(home.sent) == 1
 
 
 # TGB-AC10, TGB-B11
