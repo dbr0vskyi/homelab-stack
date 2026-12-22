@@ -105,7 +105,7 @@ def clock(board: DepartureBoard) -> list[str]:
     return [departure.departure_time.strftime("%H:%M") for departure in board.departures]
 
 
-# TRAM-AC1, AC 12
+# TRAM-AC1
 def test_every_platform_of_the_name_is_listed(world: World) -> None:
     world.timetable(
         to_salwator("t1", "10:05:00"),
@@ -117,7 +117,7 @@ def test_every_platform_of_the_name_is_listed(world: World) -> None:
     assert [departure.line for departure in board.departures] == ["4", "10"]
 
 
-# TRAM-AC7, AC 1: both edges of the 60 minutes are inside.
+# TRAM-AC7: both edges of the 60 minutes are inside.
 def test_only_the_next_60_minutes_are_listed(world: World) -> None:
     times = ["09:59:00", "10:00:00", "10:59:00", "11:00:00", "11:01:00"]
     world.timetable(*(to_salwator(f"t{n}", time) for n, time in enumerate(times)))
@@ -127,7 +127,7 @@ def test_only_the_next_60_minutes_are_listed(world: World) -> None:
     assert [departure.minutes_from_now for departure in board.departures] == [0, 59, 60]
 
 
-# TRAM-AC8, AC 1
+# TRAM-AC8
 def test_the_next_dates_service_is_listed_before_midnight(world: World) -> None:
     world.now = at(23, 40)
     world.live()
@@ -140,7 +140,7 @@ def test_the_next_dates_service_is_listed_before_midnight(world: World) -> None:
     ]
 
 
-# TRAM-AC9, AC 1: by time, then line, then headsign.
+# TRAM-AC9: by time, then line, then headsign.
 def test_the_soonest_departure_comes_first(world: World) -> None:
     calls = [("a1", "10:12:00"), ("c", "10:30:00")]
     world.timetable(
@@ -160,11 +160,11 @@ def test_the_soonest_departure_comes_first(world: World) -> None:
     ]
 
 
-# TRAM-AC29, AC 9: a line is compared without case and outer spaces; zeros count.
 @pytest.mark.parametrize(
     ("asked", "expected"),
     [(None, ["04", "4", "N1"]), (" 4 ", ["4"]), ("04", ["04"]), ("n1", ["N1"]), ("99", [])],
 )
+# TRAM-B7: a line is compared without case and outer spaces; zeros count.
 def test_a_line_can_be_picked(world: World, asked: str | None, expected: list[str]) -> None:
     world.timetable(
         to_salwator("t1", "10:01:00", line="04"),
@@ -184,15 +184,18 @@ def test_only_services_active_on_the_date_are_listed(world: World) -> None:
         to_salwator("t2", "10:02:00", line="2", service="weekend"),
         to_salwator("t3", "10:03:00", line="3", service="added"),
         to_salwator("t4", "10:04:00", line="4", service="removed"),
+        # Past 24:00: yesterday's run of this trip leaves today at 10:05.
+        Run("t5", [("a1", "34:05:00"), ("c", "35:00:00")], line="5"),
         calendar_dates=[("added", "20261222", 1), ("removed", "20261222", 2)],
     )
 
     board = next_departures("Rondo Mogilskie")
 
-    assert [departure.line for departure in board.departures] == ["1", "3"]
+    assert [departure.line for departure in board.departures] == ["1", "3", "5"]
+    assert clock(board) == ["10:01", "10:03", "10:05"]
 
 
-# TRAM-AC11, AC 5: with no service on any of the dates the board is empty.
+# TRAM-B8: with no service on any of the dates the board is empty.
 def test_a_day_without_service_is_an_empty_board(world: World) -> None:
     world.timetable(to_salwator("t1", "10:01:00", service="added"))
 
@@ -201,7 +204,7 @@ def test_a_day_without_service_is_an_empty_board(world: World) -> None:
     )
 
 
-# TRAM-AC12, AC 5
+# TRAM-AC12
 def test_a_time_past_24_belongs_to_the_service_date_before(world: World) -> None:
     world.now = at(0, 50)
     world.live()
@@ -213,8 +216,8 @@ def test_a_time_past_24_belongs_to_the_service_date_before(world: World) -> None
     assert board.departures[0].minutes_from_now == 20
 
 
-# TRAM-AC13, AC 5
 @pytest.mark.parametrize("day", [date(2026, 10, 25), date(2027, 3, 28)])
+# TRAM-AC13
 def test_05_00_is_05_00_when_the_clocks_change(world: World, day: date) -> None:
     world.now = at(4, 30, day)
     world.live()
@@ -226,7 +229,7 @@ def test_05_00_is_05_00_when_the_clocks_change(world: World, day: date) -> None:
     assert board.departures[0].minutes_from_now == 30
 
 
-# TRAM-AC14, AC 5
+# TRAM-AC14
 def test_times_are_warsaw_times_in_another_zone(world: World) -> None:
     world.monkeypatch.setenv("SPEAKER_TIMEZONE", "Asia/Tokyo")
     world.timetable(to_salwator("t1", "10:10:00"))
@@ -241,7 +244,7 @@ def test_times_are_warsaw_times_in_another_zone(world: World) -> None:
     ("skipped", "expected"), [(None, ["10:04"]), ("a2", ["10:02"]), ("a1", ["10:04"])]
 )
 def test_a_trip_is_listed_once(world: World, skipped: str | None, expected: list[str]) -> None:
-    # TRAM-AC15, TRAM-AC21, AC 12: the last platform, or the one before when that is skipped.
+    # TRAM-AC15, AC 12: the last platform, or the one before when that is skipped.
     world.timetable(Run("t1", [("a1", "10:02:00"), ("a2", "10:04:00"), ("c", "10:20:00")]))
     if skipped:
         world.live(LiveTrip("t1", [LiveStop(skipped, relationship="SKIPPED")]))
@@ -267,7 +270,7 @@ def test_a_trip_that_ends_at_the_stop_is_not_listed(
     assert next_departures("Rondo Mogilskie").departures == ()
 
 
-# TRAM-AC17, AC 6
+# TRAM-AC17
 def test_a_trip_only_in_the_live_feed_is_not_listed(world: World) -> None:
     world.timetable(to_salwator("t1", "10:10:00"))
     world.live(LiveTrip("extra", [LiveStop("a1", departure=at(10, 5))]))
@@ -295,7 +298,6 @@ def test_a_live_update_sets_the_time(
     assert [(d.minutes_from_now, d.live) for d in board.departures] == expected
 
 
-# TRAM-AC19, TRAM-AC20, TRAM-AC21, AC 6
 @pytest.mark.parametrize(
     ("stops", "expected"),
     [
@@ -313,6 +315,7 @@ def test_a_live_update_sets_the_time(
     ],
     ids=["earlier delay", "past skipped", "after no data", "later delay", "skipped"],
 )
+# TRAM-AC19, TRAM-AC20, TRAM-AC21, AC 6
 def test_live_data_of_other_stops(
     world: World, stops: list[LiveStop], expected: list[tuple[str, bool]]
 ) -> None:
@@ -325,7 +328,7 @@ def test_live_data_of_other_stops(
     assert [(d.departure_time.strftime("%H:%M"), d.live) for d in board.departures] == expected
 
 
-# TRAM-AC18, AC 6: an update moves only the run of its date.
+# TRAM-B13, AC 6: an update moves only the run of its date.
 def test_an_update_applies_to_one_run(world: World) -> None:
     world.now = at(23, 40)
     world.timetable(to_salwator("t1", "23:50:00"), to_salwator("t2", "0:10:00"))
@@ -347,7 +350,7 @@ def test_an_update_applies_to_one_run(world: World) -> None:
 def test_cancelled_trips(
     world: World, relationship: str, age: int, expected: list[str], unavailable: bool
 ) -> None:
-    # TRAM-AC22, TRAM-AC24, TRAM-AC30, AC 7, AC 14: a stale feed cancels nothing.
+    # TRAM-AC22, AC 14: a stale feed cancels nothing.
     world.timetable(to_salwator("t1", "10:05:00"))
     world.live(LiveTrip("t1", relationship=relationship), age=timedelta(minutes=age))
 
@@ -359,11 +362,15 @@ def test_cancelled_trips(
 
 @pytest.mark.parametrize(
     "answer",
-    [Reply(body=b"", delay=3.5), Reply(body=b"\xff\xff\xff not a feed")],
-    ids=["slow", "unreadable"],
+    [
+        Reply(body=b"", delay=3.5),
+        Reply(body=b"\xff\xff\xff not a feed"),
+        Reply(body=live_feed(timestamp=NOW - timedelta(minutes=6))),
+    ],
+    ids=["slow", "unreadable", "6 minutes old"],
 )
 def test_without_live_data_departures_are_scheduled(world: World, answer: Reply) -> None:
-    # TRAM-AC23, TRAM-AC24, TRAM-AC30, AC 7
+    # TRAM-AC23, TRAM-AC24, AC 7
     world.timetable(to_salwator("t1", "10:05:00"))
     world.web.answers[LIVE_URL] = answer
 
@@ -373,10 +380,12 @@ def test_without_live_data_departures_are_scheduled(world: World, answer: Reply)
     assert [(d.minutes_from_now, d.live) for d in board.departures] == [(5, False)]
 
 
-# TRAM-AC30, AC 9: a timetable from an earlier date that cannot be renewed.
+# TRAM-AC30: each notice off with both feeds fine, then on as each feed fails.
 def test_the_result_says_when_the_timetable_may_be_out_of_date(world: World) -> None:
     world.timetable(to_salwator("t1", "10:05:00"))
-    assert not next_departures("Rondo Mogilskie").timetable_may_be_out_of_date
+    first = next_departures("Rondo Mogilskie")
+    assert not first.timetable_may_be_out_of_date
+    assert not first.live_data_unavailable
     world.now = NOW + timedelta(days=1)
     world.live()
     world.web.answers[TIMETABLE_URL] = Reply(error=urllib.error.URLError("down"))
@@ -384,7 +393,11 @@ def test_the_result_says_when_the_timetable_may_be_out_of_date(world: World) -> 
     board = next_departures("Rondo Mogilskie")
 
     assert board.timetable_may_be_out_of_date
+    assert not board.live_data_unavailable
     assert clock(board) == ["10:05"]
+
+    world.web.answers[LIVE_URL] = Reply(error=urllib.error.URLError("down"))
+    assert next_departures("Rondo Mogilskie").live_data_unavailable
 
 
 # TRAM-AC29, AC 9: every field, with the minutes rounded down.
@@ -407,7 +420,7 @@ def test_a_record_holds_the_departure(world: World) -> None:
     )
 
 
-# TRAM-AC34, AC 8
+# TRAM-AC34
 def test_a_second_query_of_the_day_uses_the_cached_timetable(world: World) -> None:
     world.timetable(to_salwator("t1", "23:58:00"))
     world.now = at(0, 5)
@@ -422,7 +435,7 @@ def test_a_second_query_of_the_day_uses_the_cached_timetable(world: World) -> No
     assert world.web.requests.count(TIMETABLE_URL) == 1
 
 
-# TRAM-AC31, AC 9
+# TRAM-AC31
 def test_an_unknown_stop_raises_with_names(world: World) -> None:
     world.timetable(to_salwator("t1", "10:05:00"))
 
@@ -433,7 +446,7 @@ def test_an_unknown_stop_raises_with_names(world: World) -> None:
     assert LIVE_URL not in world.web.requests
 
 
-# TRAM-AC32, AC 9
+# TRAM-AC32
 def test_no_timetable_raises_its_own_error(world: World) -> None:
     world.web.answers[TIMETABLE_URL] = Reply(error=urllib.error.URLError("down"))
 

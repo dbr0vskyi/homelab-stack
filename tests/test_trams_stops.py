@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from homespeaker.cli import main
 from homespeaker.trams.stops import UnknownStopError, find_stop, fold
+from homespeaker.trams.timetable import TIMETABLE_URL
+from tests.fake_feeds import FakeWeb, timetable_zip
 
 STOPS = [
     ("1", "Łagiewniki"),
@@ -30,35 +35,36 @@ def test_fold_drops_case_diacritics_and_extra_spaces() -> None:
     assert fold("  ŁAGIEWNIKI   Święty ") == "lagiewniki swiety"
 
 
-# TRAM-AC2, AC 3
 @pytest.mark.parametrize(
     ("asked", "platforms"),
     [
         ("lagiewniki", ["1"]),
         ("MALY PLASZOW", ["2"]),
         ("  mały   płaszów ", ["2"]),
+        ("swiet", ["8", "9"]),  # a part of a name that has diacritics
     ],
 )
+# TRAM-AC2, AC 3
 def test_case_diacritics_and_spaces_do_not_matter(asked: str, platforms: list[str]) -> None:
     assert find_stop(asked, STOPS) == platforms
 
 
-# AC 3: names that differ only in case or diacritics are one stop.
+# TRAM-B2: names that differ only in case or diacritics are one stop.
 def test_platforms_of_one_name_are_one_stop() -> None:
     assert sorted(find_stop("swiety wawrzyniec", STOPS)) == ["8", "9"]
 
 
-# TRAM-AC3, AC 3
+# TRAM-AC3
 def test_whole_name_wins_over_a_longer_one() -> None:
     assert find_stop("bronowice", STOPS) == ["3"]
 
 
-# TRAM-AC4, AC 3
+# TRAM-AC4
 def test_only_containing_name_is_chosen() -> None:
     assert find_stop("maki", STOPS) == ["5"]
 
 
-# AC 4: several names contain the text.
+# TRAM-B4: several names contain the text.
 def test_text_in_several_names_is_refused_with_them() -> None:
     assert refused("dworzec glowny") == ("Dworzec Główny Tunel", "Dworzec Główny Zachód")
 
@@ -77,14 +83,31 @@ def test_at_most_five_containing_names_in_folded_order() -> None:
 
 
 # TRAM-AC6, AC 4
-def test_misspelled_name_gets_close_names() -> None:
+def test_misspelled_name_gets_close_names(
+    monkeypatch: pytest.MonkeyPatch, clean_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     names = refused("lagiewnicki")
 
     assert "Łagiewniki" in names
     assert len(names) <= 5
 
+    # The command prints those names and exits 2.
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
+    FakeWeb(monkeypatch).answers[TIMETABLE_URL] = timetable_zip(
+        stops=STOPS,
+        routes=[("4", "4")],
+        trips=[("t1", "4", "daily", "Bronowice")],
+        stop_times=[("t1", "10:00:00", "10:00:00", "1", 1)],
+        calendar=[("daily", "1111111", "20260101", "20271231")],
+    )
 
-# AC 4: an empty name is contained in every name.
+    code = main(["trams", "next", "lagiewnicki"])
+
+    assert code == 2
+    assert capsys.readouterr().err.splitlines()[1:] == [f"  {name}" for name in names]
+
+
+# TRAM-B4: an empty name is contained in every name.
 def test_empty_name_is_refused_with_the_first_names() -> None:
     assert len(refused("")) == 5
     assert find_stop("", [("1", "Bronowice")]) == ["1"]

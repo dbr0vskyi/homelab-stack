@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from homespeaker.cli import main
 from homespeaker.trams import next_departures
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW, load
@@ -50,7 +51,7 @@ def test_returns_the_body(web: FakeWeb) -> None:
     ids=["url-error", "http-error", "cut-short"],
 )
 def test_failed_fetch_raises_fetch_error(web: FakeWeb, reply: Reply) -> None:
-    # TRAM-B29, AC 15: a download that fails or is cut short is one error.
+    # TRAM-B29: a download that fails or is cut short is one error.
     web.answers[URL] = reply
 
     with pytest.raises(FetchError):
@@ -66,21 +67,38 @@ def test_failed_fetch_raises_fetch_error(web: FakeWeb, reply: Reply) -> None:
     ids=["http-error", "cut-short"],
 )
 def test_the_cached_timetable_answers_after_a_broken_download(
-    web: FakeWeb, tmp_path: Path, reply: Reply
+    web: FakeWeb,
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    reply: Reply,
 ) -> None:
-    # TRAM-AC35, AC 15
+    # TRAM-AC35, AC 15: without a cached timetable, then with one.
+    data = clean_env / "data"
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(data))
+    monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: NOW)
+    web.answers[LIVE_URL] = live_feed(timestamp=NOW)
+    web.answers[TIMETABLE_URL] = reply
+    assert main(["trams", "next", "Rondo Mogilskie"]) == 1
+    assert capsys.readouterr().err == "The timetable is not available.\n"
+
     web.answers[TIMETABLE_URL] = TIMETABLE
-    load(tmp_path, TODAY - timedelta(days=1))
+    load(data, TODAY - timedelta(days=1))
     web.answers[TIMETABLE_URL] = reply
 
-    timetable = load(tmp_path, TODAY)
+    timetable = load(data, TODAY)
 
     assert timetable.may_be_out_of_date
     assert ("a", "Rondo Mogilskie") in timetable.stops()
+    assert main(["trams", "next", "Rondo Mogilskie"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "  4  Bronowice  5 min  scheduled",
+        "The timetable may be out of date.",
+    ]
 
 
-# TRAM-B18, AC 7: the limit is for the whole fetch.
 @pytest.mark.parametrize("on_read", [False, True], ids=["slow-answer", "slow-body"])
+# TRAM-B18: the limit is for the whole fetch.
 def test_slow_response_raises_within_the_limit(web: FakeWeb, on_read: bool) -> None:
     web.answers[URL] = Reply(body=b"late", delay=2.0, on_read=on_read)
     started = time.monotonic()

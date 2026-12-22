@@ -46,8 +46,20 @@ def _upper(value: object) -> object:
 
 LogLevelName = Annotated[LogLevel, BeforeValidator(_upper)]
 
+
+def _expand_user(path: Path) -> Path:
+    """Replace a leading `~` or `~name` with that user's home folder."""
+    try:
+        return path.expanduser()
+    except RuntimeError as error:
+        # pydantic reports a ValueError as an invalid setting; a RuntimeError
+        # would pass through it and end the program with a traceback (CFG-B4).
+        msg = "no home folder is known for the user named after `~`"
+        raise ValueError(msg) from error
+
+
 # A folder path in which a leading `~` means the user's home folder, as in a shell.
-UserPath = Annotated[Path, AfterValidator(Path.expanduser)]
+UserPath = Annotated[Path, AfterValidator(_expand_user)]
 
 
 class Settings(BaseSettings):
