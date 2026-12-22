@@ -16,9 +16,10 @@ WHEN `homespeaker` reads its settings THE settings SHALL take each value from th
 
 ### CFG-B2 The settings and their defaults
 
-WHEN a setting is not given THE settings SHALL use its default: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` not set, `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_TIMEZONE` `Europe/Warsaw`.
+WHEN a setting is not given THE settings SHALL use its default: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` not set, `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
 
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com` and `ANTHROPIC_API_KEY` is not set
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_DATA_DIR` is the folder `.local/share/homespeaker` in the user's home folder
 
 ### CFG-B3 Unknown variables are ignored
 
