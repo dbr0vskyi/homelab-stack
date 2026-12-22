@@ -7,7 +7,9 @@ needs a real key or the network.
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
+from typing import Any
 
 # The SDK is built on `httpx2`, the successor of `httpx`.
 import httpx2 as httpx
@@ -134,6 +136,56 @@ def test_ask_exits_1_with_one_line_when_the_model_call_fails(
     answer_with(monkeypatch, FakeClaude(reply))
     assert main(["ask", "What day is it?"]) == EXIT_MODEL_FAILED
     assert capsys.readouterr() == ("", f"Model call failed: {cause}\n")
+
+
+class StallingClaude:
+    """Stand in for the network below the real client: stall, then give the replies.
+
+    A stalled try ends at once here, as if its time limit had passed, so no
+    test waits. What is kept shows how long the try would have waited.
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, *replies: dict[str, Any] | None) -> None:
+        self.replies = list(replies)
+        self.limits: list[dict[str, float]] = []
+        self.slept: list[float] = []
+        # The transport is the part of the HTTP client that opens connections.
+        monkeypatch.setattr(httpx.HTTPTransport, "handle_request", self._handle)
+        # The client pauses between two tries.
+        monkeypatch.setattr(time, "sleep", self.slept.append)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.limits.append(request.extensions["timeout"])
+        reply = self.replies.pop(0)
+        if reply is None:
+            raise httpx.ReadTimeout("stalled", request=request)
+        return httpx.Response(200, json=reply, request=request)
+
+
+FIFTEEN_SECONDS = {"connect": 15.0, "read": 15.0, "write": 15.0, "pool": 15.0}
+
+
+# AGT-AC21
+@pytest.mark.usefixtures("api_key")
+def test_ask_gives_up_on_a_stalled_api_after_two_tries_of_15_seconds(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    claude = StallingClaude(monkeypatch, None, None, None)
+    assert main(["ask", "What day is it?"]) == EXIT_MODEL_FAILED
+    assert capsys.readouterr() == ("", "Model call failed: the Claude API cannot be reached\n")
+    assert claude.limits == [FIFTEEN_SECONDS] * 2
+    assert sum(claude.slept) <= 1  # the whole wait is then at most 31 seconds
+
+
+# AGT-B22
+@pytest.mark.usefixtures("api_key")
+def test_ask_answers_when_only_the_first_try_stalls(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    claude = StallingClaude(monkeypatch, None, words("It is Tuesday."))
+    assert main(["ask", "What day is it?"]) == EXIT_OK
+    assert capsys.readouterr() == ("It is Tuesday.\n", "")
+    assert len(claude.limits) == 2
 
 
 # CFG-AC5, AC 14
