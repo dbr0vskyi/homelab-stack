@@ -23,6 +23,7 @@ INFRA_SERVICES = {
     "watchtower",
     "gateway",
     "telegram",
+    "brain",
 }
 
 

@@ -2,7 +2,7 @@
 
 ## Problem statement
 
-The brain, the home's larger agent, answers with `claude-sonnet-5-6`, and the repository holds no price for it. Unknown: the price of each thing such a call is billed for, and whether LangChain's token counts can be priced as they arrive. The held price, the sum that spending alerts add up and the largest cost of one message rest on it.
+The brain, the home's larger agent, answers with `claude-sonnet-5-6`. Unknown: the price of each thing such a call is billed for, and whether LangChain's token counts can be priced as they arrive. The held price, the sum that spending alerts add up and the largest cost of one message rest on it.
 
 ## Sources consulted
 
@@ -14,7 +14,7 @@ The brain, the home's larger agent, answers with `claude-sonnet-5-6`, and the re
 | Tool use with prompt caching | docs | https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching |
 | langchain-anthropic 1.9.3, chat model | code | https://github.com/langchain-ai/langchain/blob/langchain-anthropic==1.9.3/libs/partners/anthropic/langchain_anthropic/chat_models.py |
 | langchain-anthropic 1.9.3, prompt caching middleware | code | https://github.com/langchain-ai/langchain/blob/langchain-anthropic==1.9.3/libs/partners/anthropic/langchain_anthropic/middleware/prompt_caching.py |
-| Price list and cost sum of the repository | code | `src/homespeaker/agent_evaluation.py`, `src/homespeaker/telegram/watch.py` |
+| Price list and cost sum of the repository | code | `src/homespeaker/agent_evaluation.py`, `src/homespeaker/costs.py`, `src/homespeaker/telegram/watch.py` |
 
 ## Key findings
 
@@ -50,9 +50,9 @@ When the API reports cache writes per lifetime, `input_token_details` holds them
 
 `AnthropicPromptCachingMiddleware` has the lifetime `5m` unless it is given `1h`.
 
-### F9 The repository prices input and output tokens of one model `supported`
+### F9 The repository prices both default models, cache prices included `supported`
 
-`PRICES` in `src/homespeaker/agent_evaluation.py` (lines 25-28) holds `claude-haiku-5-5` only. `src/homespeaker/telegram/watch.py` (lines 167-174) adds up input and output tokens of the priced models.
+`PRICES` in `src/homespeaker/agent_evaluation.py` holds `claude-sonnet-5-6` and `claude-haiku-5-5`, each with input, output, cache read and both cache write prices. The sum in `src/homespeaker/costs.py` counts each of them and the searches. The spending alert's own sum, `cost` in `src/homespeaker/telegram/watch.py`, adds up input and output tokens only.
 
 ### F10 A request with a cache marker reads its own tool results from the cache `supported`
 
@@ -64,7 +64,7 @@ When the API reports cache writes per lifetime, `input_token_details` holds them
 2. A cost computed from LangChain's `input_tokens` must take the cache reads and writes out of it before the rest is priced as input, or they are counted twice (F5).
 3. The cache writes of a call are the sum of `cache_creation` and the two per-lifetime keys (F6).
 4. The number of searches has to be read from the raw usage of each response (F7).
-5. The held prices need an entry for `claude-sonnet-5-6`, with cache and search prices, and the cost sum needs the new counts (F9).
+5. A held price of a model that caches needs its cache prices, and a sum of its cost needs the cache counts and the searches (F9).
 6. A request that offers web tools has to carry a cache marker: its later iterations then pay the cache-read price for what they read again (F10).
 
 ## Open questions

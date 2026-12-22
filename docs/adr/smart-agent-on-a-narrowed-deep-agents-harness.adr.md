@@ -8,8 +8,8 @@ The brain, the home's larger agent, needs a loop of model and tool calls, a memo
 
 - The light agent runs a loop of its own on Anthropic's library (`src/homespeaker/agent.py`).
 - `uv.lock` resolves `deepagents` 0.7.55, `langchain` 1.7.1 and `langchain-anthropic` 1.9.3 beside `pipecat-ai` 1.19.0, so one dependency set holds, as assumption A1 of `docs/adr/python-project-at-the-repository-root.adr.md` asked to check.
-- A draft builds both agents with `create_deep_agent`, turns the general-purpose sub-agent off and leaves the library's file tools in both (`src/homespeaker/brain/assistant.py`, lines 70-73 and 199-229).
-- Costs are worked out from prices held in the code (`docs/adr/journal-as-files-in-the-shared-data-folder.adr.md`), for one model (`src/homespeaker/agent_evaluation.py`).
+- The brain builds its agents with `create_deep_agent`, with the general-purpose sub-agent off and the library's file tools hidden (`src/homespeaker/brain/assistant.py`).
+- Costs are worked out from prices held in the code (`docs/adr/journal-as-files-in-the-shared-data-folder.adr.md`), for both default models, cache prices included (`src/homespeaker/agent_evaluation.py`).
 - The API has no limit on what a search adds to a request, its limit on a page leaves PDF files whole, and its token count endpoint refuses the web tools (`docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`, F15 and F16).
 - By default the harness moves a large result or message into a file and points the model to `read_file` (finding F17 of that note).
 
