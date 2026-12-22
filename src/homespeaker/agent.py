@@ -1,0 +1,158 @@
+"""Answer one question with the Claude model and the tools (text-agent.spec.md).
+
+A turn is a short loop: call the model, and while it asks for tools, run them
+and call it again with their results. `run_turn` is what a program calls.
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import cast
+
+import anthropic
+from anthropic.types import Message, MessageParam, ToolParam, ToolResultBlockParam
+
+from homespeaker.clock import current_date_and_time_tool
+from homespeaker.records import ModelCall, ToolCall, TurnResult
+from homespeaker.redaction import redact
+from homespeaker.settings import Settings
+from homespeaker.tools import ToolRegistry
+
+INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
+MAX_TOKENS = 1024
+MAX_TOOL_ROUNDS = 5  # AGT-B13
+MAX_ERROR_LENGTH = 200
+COULD_NOT_FINISH = "Sorry, I could not finish that."
+
+
+class ModelCallError(Exception):
+    """A call to the model failed. The message is one line that holds no key."""
+
+
+def make_client(settings: Settings) -> anthropic.Anthropic:
+    """Build the Claude API client, with the SDK's own retries and time limit."""
+    key = settings.anthropic_api_key
+    return anthropic.Anthropic(api_key=key.get_secret_value() if key else None)
+
+
+def default_tools(settings: Settings) -> ToolRegistry:
+    """The tools the agent is given."""
+    return ToolRegistry([current_date_and_time_tool(settings.timezone)])
+
+
+def run_turn(
+    question: str, *, settings: Settings, client: anthropic.Anthropic, tools: ToolRegistry
+) -> TurnResult:
+    """Answer the question and return the answer with what was done to reach it."""
+    started = time.monotonic()
+    # Read on every turn, so an edit takes effect without a restart (AGT-B5).
+    instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    messages: list[MessageParam] = [{"role": "user", "content": question}]
+    model_calls: list[ModelCall] = []
+    tool_calls: list[ToolCall] = []
+    rounds = 0
+
+    while True:
+        reply, model_call = _call_model(client, settings, instructions, messages, tools)
+        model_calls.append(model_call)
+        if reply.stop_reason != "tool_use":
+            answer = "".join(block.text for block in reply.content if block.type == "text").strip()
+            break
+        if rounds == MAX_TOOL_ROUNDS:
+            answer = COULD_NOT_FINISH
+            break
+        rounds += 1
+
+        results: list[ToolResultBlockParam] = []
+        for block in reply.content:
+            if block.type != "tool_use":
+                continue
+            call_started = time.time_ns()
+            output, failed = tools.run(block.name, block.input)
+            call_ended = time.time_ns()
+            if failed:
+                # Redact before cutting, so that no half of a key survives the cut.
+                output = redact(output, settings)[:MAX_ERROR_LENGTH]
+            results.append(
+                {
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    # The model gets a tool's value as it is; only the record is redacted.
+                    "content": output,
+                    "is_error": failed,
+                }
+            )
+            tool_calls.append(
+                ToolCall(
+                    name=block.name,
+                    arguments={k: _redact_value(v, settings) for k, v in block.input.items()},
+                    output=redact(output, settings),
+                    failed=failed,
+                    started_ns=call_started,
+                    ended_ns=call_ended,
+                )
+            )
+        messages.append({"role": "assistant", "content": reply.content})
+        messages.append({"role": "user", "content": results})
+
+    return TurnResult(
+        answer=redact(answer, settings),
+        tool_calls=tuple(tool_calls),
+        model_calls=tuple(model_calls),
+        seconds=time.monotonic() - started,
+    )
+
+
+def _call_model(
+    client: anthropic.Anthropic,
+    settings: Settings,
+    instructions: str,
+    messages: list[MessageParam],
+    tools: ToolRegistry,
+) -> tuple[Message, ModelCall]:
+    """Make one model call and record it, or raise `ModelCallError`."""
+    started = time.time_ns()
+    try:
+        reply = client.messages.create(
+            model=settings.llm_model,
+            max_tokens=MAX_TOKENS,
+            system=instructions,
+            tools=cast(list[ToolParam], tools.definitions()),
+            messages=messages,
+        )
+    except Exception as error:
+        cause = " ".join(redact(_cause(error), settings).split())
+        # `from None` keeps the original error, which may hold a key, out of tracebacks.
+        raise ModelCallError(cause) from None
+    record = ModelCall(
+        model=settings.llm_model,
+        input_tokens=reply.usage.input_tokens,
+        output_tokens=reply.usage.output_tokens,
+        started_ns=started,
+        ended_ns=time.time_ns(),
+    )
+    return reply, record
+
+
+def _cause(error: Exception) -> str:
+    """Say why a model call failed."""
+    # The first two are checked first: each is a narrower kind of the SDK's errors.
+    if isinstance(error, anthropic.AuthenticationError):
+        return "the Claude API rejected the key"
+    if isinstance(error, anthropic.APIConnectionError):  # time limits included
+        return "the Claude API cannot be reached"
+    if isinstance(error, anthropic.APIStatusError):
+        return f"the Claude API answered {error.status_code}: {error.message}"
+    return f"{type(error).__name__}: {error}"
+
+
+def _redact_value(value: object, settings: Settings) -> object:
+    """Redact every string of a tool argument, nested ones too."""
+    if isinstance(value, str):
+        return redact(value, settings)
+    if isinstance(value, list):
+        return [_redact_value(item, settings) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_value(item, settings) for key, item in value.items()}
+    return value
