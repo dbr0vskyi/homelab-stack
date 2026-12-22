@@ -100,24 +100,83 @@ specs: [docs/specs/tram-departures.spec.md, docs/specs/settings.spec.md, docs/sp
 Goal: `Settings.data_dir` reads `SPEAKER_DATA_DIR` with its default (`src/homespeaker/settings.py`, `tests/test_settings.py`, `.env.example`), `gtfs-realtime-bindings` is a locked dependency that mypy accepts (`pyproject.toml`, `uv.lock`), and no test can reach the web or the real home folder (`tests/conftest.py`).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R8 | `tests/test_settings.py` | CFG-AC2, AC 8 | Add tests, each marked `# CFG-AC2, AC 8`, using `clean_env`: with nothing set, `data_dir` is `.local/share/homespeaker` under the test's `HOME`, with `~` expanded; `SPEAKER_DATA_DIR=~/x` is expanded; a relative value stays relative; an empty value gives the default; `describe` prints the line `SPEAKER_DATA_DIR=<expanded path>`. The existing line-count test of `describe` still holds with the new field | |
+| 1.2 | code | R8 | `src/homespeaker/settings.py` | | Add `data_dir: Path` with alias `SPEAKER_DATA_DIR`, default `Path("~/.local/share/homespeaker")`, `validate_default=True` and `AfterValidator(Path.expanduser)` | |
+| 1.3 | chore | R8 | `.env.example` | | In the homespeaker section add a comment naming the folder's purpose and its default, then an empty `SPEAKER_DATA_DIR=` line | |
+| 1.4 | test | R11 | `tests/test_dev_checks.py` | AC 11, DEV-AC7 | Add a test marked `# AC 11`: calling `urllib.request.urlopen` with no fake feed raises `AssertionError` | |
+| 1.5 | chore | R11 | `tests/conftest.py` | | Add an autouse fixture that replaces `urllib.request.urlopen` with a function raising `AssertionError`; make `clean_env` also point `HOME` at a folder under `tmp_path` | |
+| 1.6 | chore | R6, R7 | `pyproject.toml` | | Add the dependency `gtfs-realtime-bindings>=2.0.0` and a `[[tool.mypy.overrides]]` for `google.*` with `ignore_missing_imports = true` | |
+| 1.7 | chore | R6, R7 | `uv.lock` | | Lock the new dependency: `uv run` rewrites the file; commit the result | |
+
 ### Phase 2: Timetable and stop names
 
 Goal: the timetable is fetched once a Warsaw date, kept as one SQLite file with a fallback to the earlier copy, and answers stop names and service days (`src/homespeaker/trams/web.py`, `timetable.py`, `stops.py`, with fake feeds in `tests/fake_feeds.py`).
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | chore | R8, R11, R14 | `tests/fake_feeds.py` | | New typed helper: build a timetable zip as bytes from fake stops, routes, trips, stop times, calendar and calendar dates (either calendar file can be left out); a fake `urlopen` that maps a URL to bytes, an error or a delay and records the requests, installed with `monkeypatch` | |
+| 2.2 | test | R7, R14 | `tests/test_trams_web.py` | TRAM-AC35, TRAM-AC23, AC 15, AC 7 | New tests of `fetch`: returns the body; a URL error, an HTTP error and a cut-short body (`http.client.IncompleteRead`) raise `FetchError`; a response slower than the limit, in `urlopen` or in `read`, raises `FetchError` within about the limit (use a short limit); any other exception, such as the autouse fake's `AssertionError`, is raised unchanged | |
+| 2.3 | code | R8, R11, R14 | `src/homespeaker/trams/__init__.py` | | New package file with a docstring saying what the tram departures package does | |
+| 2.4 | code | R7, R8, R14 | `src/homespeaker/trams/web.py` | | New `FetchError` and `fetch(url: str, seconds: float) -> bytes`: `urlopen(url, timeout=seconds)` and `read()` in a daemon `threading.Thread` joined for `seconds`; `OSError`, `http.client.HTTPException` and an unfinished thread become `FetchError`, any other exception from the thread is raised again; `# noqa: S310` with the reason (constant URLs) | |
+| 2.5 | test | R5, R8, R14 | `tests/test_trams_timetable.py` | TRAM-AC33, TRAM-AC34, TRAM-AC35, TRAM-AC36, TRAM-AC11, TRAM-AC12, TRAM-AC13, AC 8, AC 15, AC 5 | New tests of `load`: an empty or missing folder gives one request and `trams.sqlite3` in it; a copy of yesterday, or a failed download earlier today, is requested again; a second load on the same date makes no request; with a failing, cut-short, non-zip or empty-table download the earlier copy answers, is kept and may be out of date; with no copy, or a damaged or other-`SCHEMA` file, or a folder that cannot be made, `TimetableUnavailableError`; no other file is left in the folder. Tests of the queries: `stops`, `active_services` (weekdays, date range, added and removed dates, one calendar file absent), `calls_at`, `trip_calls`, empty times. Tests of `instant`: 25:10:00 is 01:10 of the next date; 05:00:00 is 05:00 in Warsaw on both clock-change dates | |
+| 2.6 | code | R5, R8, R14 | `src/homespeaker/trams/timetable.py` | | New module as section 0 describes: `TIMETABLE_URL`, `DOWNLOAD_SECONDS = 30`, `WARSAW`, `SCHEMA`, `TimetableUnavailableError`, `load(data_dir, today) -> Timetable` with `path` and `may_be_out_of_date`, usable-copy check on `meta`, build in a `TemporaryDirectory` inside `data_dir` then `Path.replace`, the fallback on each listed exception, streaming CSV build (`utf-8-sig`, `executemany`, indexes after insert, no stop, trip or stop time is unreadable), queries `stops`, `active_services`, `calls_at`, `trip_calls` returning typed records with JSON list parameters and `contextlib.closing`, and `instant(day, seconds) -> datetime` in UTC from noon minus 12 hours | |
+| 2.7 | test | R3, R4 | `tests/test_trams_stops.py` | TRAM-AC2, TRAM-AC3, TRAM-AC4, TRAM-AC6, AC 3, AC 4 | New tests of `find_stop` and `fold`: lower case without diacritics (`Ł` included) and extra spaces match; names differing only in case or diacritics are one stop with all their platforms; a whole name wins over a longer one; the only containing name is chosen; several containing names raise `UnknownStopError` with the first 5 in folded order; a misspelled name gets at most 5 close names including the intended one; an empty name follows the same rule | |
+| 2.8 | code | R3, R4 | `src/homespeaker/trams/stops.py` | | New `fold`, `UnknownStopError(asked, stop_names)` and `find_stop(asked, stops) -> list[str]` as section 0 describes: platforms grouped by folded name, equal name wins, else the only containing one, else the first 5 containing names or `difflib.get_close_matches` with `n=5, cutoff=0.0` | |
 
 ### Phase 3: Live feed, departure board and function
 
 Goal: `next_departures` returns the departure board with live times and notices, as section 0 describes (`src/homespeaker/trams/live.py`, `board.py`, `__init__.py`).
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | chore | R6, R7, R11 | `tests/fake_feeds.py` | | Add a builder of GTFS-Realtime feed bytes: header timestamp (or none), trip updates with optional start date, `CANCELED` or `DELETED`, and stop updates with `stop_id`, optional `stop_sequence`, `SKIPPED` or `NO_DATA`, and arrival and departure time or delay | |
+| 3.2 | test | R6, R7 | `tests/test_trams_live.py` | TRAM-AC22, TRAM-AC23, TRAM-AC24, AC 7, AC 14, AC 6 | New tests of `fetch_live` and the matching: feed slower than the limit, fetch error, unreadable bytes, no header timestamp and a timestamp 6 minutes old give `None`; 4 minutes old and a future one are used; cancelled and deleted trips are marked; the run date follows `start_date`, else the nearest active run among yesterday, today and tomorrow (earlier on a tie, also without an absolute time); stop updates match by `stop_sequence`, else by `stop_id` in order, with a repeated platform; delay walk: carried forward, kept past `SKIPPED`, cleared by `NO_DATA`, time wins over delay, arrival used when there is no departure event | |
+| 3.3 | code | R6, R7 | `src/homespeaker/trams/live.py` | | New module as section 0 describes: `LIVE_URL`, `LIVE_SECONDS = 3`, `MAX_AGE` of 5 minutes, frozen dataclasses of `LiveFeed` grouped by `trip_id`, `fetch_live(now) -> LiveFeed \| None` with the listed unavailable cases, run-date choice, matching of stop updates to calls and the walk that gives each call its delay, skipped mark and live or scheduled; values from protobuf converted with `int()` and `str()` | |
+| 3.4 | test | R1, R2, R5, R6, R7, R8, R9, R10, R12, R13, R14 | `tests/test_trams_board.py` | TRAM-AC1, TRAM-AC7, TRAM-AC8, TRAM-AC9, TRAM-AC11, TRAM-AC12, TRAM-AC13, TRAM-AC14, TRAM-AC15, TRAM-AC16, TRAM-AC17, TRAM-AC18, TRAM-AC19, TRAM-AC20, TRAM-AC21, TRAM-AC22, TRAM-AC23, TRAM-AC24, TRAM-AC29, TRAM-AC30, TRAM-AC31, TRAM-AC32, TRAM-AC34, AC 5, AC 6, AC 7, AC 9, AC 12, AC 13, AC 14 | New tests of `next_departures` with `homespeaker.trams.board.utc_now` patched and fake feeds, one or more per criterion, each commented with its spec id and task criterion: all platforms; window edges 0, 59, 60 and 61 minutes; across midnight; order and ties; line filter with case, spaces and leading zeros; inactive services; 25:10:00; clock change; `SPEAKER_TIMEZONE=Asia/Tokyo`; trip listed once at its last platform, also when that one is skipped; trip ending at the stop, loop included; live-only trip; updated time in the window; delay, scheduled, skipped, cancelled and deleted, and a stale feed listing a cancelled trip; slow and unreadable feed flags; record fields; minutes rounded down; downloads at 00:05 then a query at 23:55 makes no timetable request; unknown stop raises with names and fetches no live feed; no timetable raises `TimetableUnavailableError`; no service gives an empty board | |
+| 3.5 | code | R1, R2, R5, R6, R7, R9, R12, R13, R14 | `src/homespeaker/trams/board.py` | | New `Departure` and `DepartureBoard` frozen dataclasses, `utc_now()` and `next_departures(stop: str, line: str \| None = None) -> DepartureBoard` with a docstring on arguments, result and errors; order of work, three service dates, filters, per-run rules, 60 minute window in UTC, `WARSAW` times in records, whole minutes rounded down and sort by time, line, headsign as section 0 describes | |
+| 3.6 | code | R9 | `src/homespeaker/trams/__init__.py` | | Export `next_departures`, `Departure`, `DepartureBoard`, `UnknownStopError` and `TimetableUnavailableError` with `__all__` | |
+
 ### Phase 4: Command, speed and documents
 
 Goal: `homespeaker trams next` prints the board and exits with its codes (`src/homespeaker/cli.py`), ends within 500 milliseconds on a cached timetable, and `README.md` and `CHANGELOG.md` describe it.
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R1, R2, R4, R7, R14, R15 | `tests/test_trams_cli.py` | TRAM-AC5, TRAM-AC6, TRAM-AC10, TRAM-AC25, TRAM-AC26, TRAM-AC27, TRAM-AC28, TRAM-AC35, TRAM-AC36, AC 1, AC 2, AC 4, AC 15, AC 16 | New tests running `main(["trams", "next", ...])` with fake feeds and a patched clock: one line per departure, soonest first, with line, headsign, minutes and live or scheduled; `--line`, also with no departure; unknown stop exits 2 with the names on stderr, at most 5; no-departure line; each notice on its own line, beside departures and beside the no-departure line, and none when both feeds are fine; exit 0 for an answered stop; cached copy with a failed download exits 0 with the notice; no timetable prints its message and exits 1; an invalid setting exits 2 and names the variable with no traceback or input value | |
+| 4.2 | test | R10 | `tests/test_trams_speed.py` | TRAM-AC37, AC 10 | New test as section 0 describes: a fake timetable of at least 450,000 stop times with 1,000 or more trips each service date at a busy stop and a live feed of about 400 trips; one answer in process, then the fastest of three `subprocess.run` runs of `sys.executable -c` code that patches `urlopen` and calls `main` takes under 0.5 s, exits 0 and prints a departure line; real clock | |
+| 4.3 | code | R1, R2, R4, R10, R14, R15 | `src/homespeaker/cli.py` | | Add nested subparsers `trams next <stop> [--line LINE]` (help says to quote a name with spaces); a settings-loading helper shared with `config` that exits `EXIT_BAD_SETTINGS`; print the departure lines, the no-departure line and the notices with the wording of section 0; add `EXIT_UNKNOWN_STOP = 2` and `EXIT_NO_TIMETABLE = 1` with their stderr messages | |
+| 4.4 | test | R16 | `tests/test_readme.py` | TRAM-AC38, AC 17 | New test: `README.md` names ZTP Kraków as the source of the timetable and the live feed, with the licence CC BY 4.0 | |
+| 4.5 | docs | R16, R1 | `README.md` | | Name ZTP Kraków as the source of the timetable and the live feed, licence CC BY 4.0; show `uv run homespeaker trams next <stop> --line <n>`; rewrite the sentence that calls Milestone 1 the current state so it includes tram departures | |
+| 4.6 | docs | R1, R8, R9 | `CHANGELOG.md` | | Under Unreleased, Added: the `homespeaker trams next` command, the typed `next_departures` function and the `SPEAKER_DATA_DIR` setting | |
+
 ## 3. Verification
 
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_trams_cli.py` | `make check` |
+| AC 2 | `tests/test_trams_cli.py` | `make check` |
+| AC 3 | `tests/test_trams_stops.py` | `make check` |
+| AC 4 | `tests/test_trams_cli.py` | `make check` |
+| AC 5 | `tests/test_trams_board.py` | `make check` |
+| AC 6 | `tests/test_trams_board.py` | `make check` |
+| AC 7 | `tests/test_trams_board.py` | `make check` |
+| AC 8 | `tests/test_trams_timetable.py` | `make check` |
+| AC 9 | `tests/test_trams_board.py` | `make check` |
+| AC 10 | `tests/test_trams_speed.py` | `make check` |
+| AC 11 | `tests/test_dev_checks.py` | `make check` |
+| AC 12 | `tests/test_trams_board.py` | `make check` |
+| AC 13 | `tests/test_trams_board.py` | `make check` |
+| AC 14 | `tests/test_trams_board.py` | `make check` |
+| AC 15 | `tests/test_trams_cli.py` | `make check` |
+| AC 16 | `tests/test_trams_cli.py` | `make check` |
+| AC 17 | `tests/test_readme.py` | `make check` |
 
 ## 4. Docs to update
 
