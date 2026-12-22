@@ -2,7 +2,7 @@
 
 ESPHome adds its own YAML tags, such as `!secret` and `!lambda`, which the safe
 loader refuses. The loader here keeps each one as a `Tagged` value, so a test can
-see that a value is a reference and not a literal.
+see that a value is a reference and not a literal (SPS-AC3).
 """
 
 from __future__ import annotations
