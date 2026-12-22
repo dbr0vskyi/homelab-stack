@@ -281,7 +281,7 @@ def test_bad_download_with_no_copy_is_unavailable(
     with pytest.raises(TimetableUnavailableError):
         load(folder, TODAY)
 
-    assert files(folder) == ["timetable-failed.txt"]  # TRAM-AC33, AC 5
+    assert files(folder) == ["timetable-failed.txt"]
 
 
 @pytest.mark.parametrize("bad", BAD_DOWNLOADS.values(), ids=BAD_DOWNLOADS.keys())

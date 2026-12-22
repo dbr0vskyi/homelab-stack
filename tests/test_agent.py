@@ -196,7 +196,7 @@ def test_every_model_call_offers_every_tool(clean_env: Path) -> None:
 def test_default_tools_tell_the_time_of_the_set_zone(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # AGT-AC27, AGT-AC20, AC 1
+    # AGT-AC20, AGT-B28
     monkeypatch.setenv("SPEAKER_TIMEZONE", "Pacific/Kiritimati")
 
     def now_there() -> str:
