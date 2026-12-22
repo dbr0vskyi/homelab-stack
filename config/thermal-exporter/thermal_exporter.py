@@ -9,7 +9,7 @@ import subprocess
 import logging
 import os
 import re
-import json
+import glob
 import requests
 from datetime import datetime
 from prometheus_client import start_http_server, Gauge, Counter, Histogram, Info
@@ -23,11 +23,17 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# The kernel publishes these readings as files, so they need no vcgencmd.
+CPU_FREQ_FILE = '/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq'  # kHz
+THROTTLED_GLOB = '/sys/devices/platform/soc*/*firmware/get_throttled'  # hex bitmask
+
+
 class RaspberryPiThermalExporter:
     """Prometheus exporter for Raspberry Pi thermal metrics"""
 
     def __init__(self):
         self.registry = CollectorRegistry()
+        self.published = set()  # metrics that currently have a reading
         self.setup_metrics()
         self.platform_info = self.detect_platform()
         self.alert_webhook_url = os.getenv('ALERT_WEBHOOK_URL') or None
@@ -38,25 +44,29 @@ class RaspberryPiThermalExporter:
     def setup_metrics(self):
         """Initialize Prometheus metrics"""
 
+        # A gauge exports 0 as soon as it is in the registry, and a false 0 hides
+        # a missing reading. These gauges start outside it (registry=None) and
+        # publish() puts them in only while there is a reading.
+
         # Temperature metrics
         self.cpu_temp = Gauge(
             'rpi_cpu_temperature_celsius',
             'Raspberry Pi CPU temperature in Celsius',
-            registry=self.registry
+            registry=None
         )
 
         # Throttling metrics
         self.throttling_status = Gauge(
             'rpi_throttling_status',
             'Throttling status bitmask',
-            registry=self.registry
+            registry=None
         )
 
         self.throttling_active = Gauge(
             'rpi_throttling_active',
             'Currently throttled (1=yes, 0=no)',
             ['reason'],
-            registry=self.registry
+            registry=None
         )
 
         self.throttling_occurred = Counter(
@@ -70,20 +80,20 @@ class RaspberryPiThermalExporter:
         self.core_voltage = Gauge(
             'rpi_core_voltage_volts',
             'Core voltage in volts',
-            registry=self.registry
+            registry=None
         )
 
         # Clock frequency metrics
         self.arm_freq = Gauge(
             'rpi_arm_frequency_hz',
             'ARM CPU frequency in Hz',
-            registry=self.registry
+            registry=None
         )
 
         self.core_freq = Gauge(
             'rpi_core_frequency_hz',
             'Core frequency in Hz',
-            registry=self.registry
+            registry=None
         )
 
         # Workflow correlation metrics (fed by external jobs)
@@ -117,6 +127,21 @@ class RaspberryPiThermalExporter:
             ['zone'],
             registry=self.registry
         )
+
+    def publish(self, metric: Gauge, value: Optional[float]):
+        """Export a reading, or export nothing when there is none"""
+        self.set_published(metric, value is not None)
+        if value is not None:
+            metric.set(value)
+
+    def set_published(self, metric: Gauge, has_reading: bool):
+        """Put a metric in the registry, or take it out"""
+        if has_reading and metric not in self.published:
+            self.registry.register(metric)
+            self.published.add(metric)
+        elif not has_reading and metric in self.published:
+            self.registry.unregister(metric)
+            self.published.remove(metric)
 
     def detect_platform(self) -> Dict[str, str]:
         """Detect Raspberry Pi platform and capabilities"""
@@ -214,24 +239,34 @@ class RaspberryPiThermalExporter:
 
         return None
 
+    def read_throttled_bitmask(self) -> Optional[int]:
+        """Read the throttling bitmask from vcgencmd or from the kernel"""
+        output = self.run_vcgencmd("get_throttled")
+        if output:
+            match = re.search(r"throttled=0x([0-9A-Fa-f]+)", output)
+            if match:
+                return int(match.group(1), 16)
+
+        for path in glob.glob(THROTTLED_GLOB):
+            try:
+                with open(path, 'r') as f:
+                    return int(f.read().strip(), 16)
+            except (OSError, ValueError) as e:
+                logger.warning(f"Could not read {path}: {e}")
+        return None
+
     def get_throttling_status(self) -> Tuple[Optional[int], Dict[str, bool]]:
         """Get throttling status and decode flags"""
-        throttled_output = self.run_vcgencmd("get_throttled")
-        if not throttled_output:
+        throttled_hex = self.read_throttled_bitmask()
+        if throttled_hex is None:
             return None, {}
-
-        match = re.search(r"throttled=0x([0-9A-Fa-f]+)", throttled_output)
-        if not match:
-            return None, {}
-
-        throttled_hex = int(match.group(1), 16)
 
         # Decode throttling flags
         flags = {
             'under_voltage_now': bool(throttled_hex & 0x1),
             'arm_frequency_capped_now': bool(throttled_hex & 0x2),
-            'currently_throttled': bool(throttled_hex & 0x4),
-            'soft_temp_limit_active': bool(throttled_hex & 0x8),
+            'throttling_now': bool(throttled_hex & 0x4),
+            'soft_temp_limit_now': bool(throttled_hex & 0x8),
             'under_voltage_occurred': bool(throttled_hex & 0x10000),
             'arm_frequency_capped_occurred': bool(throttled_hex & 0x20000),
             'throttling_occurred': bool(throttled_hex & 0x40000),
@@ -294,6 +329,13 @@ class RaspberryPiThermalExporter:
             else:
                 frequencies[name] = None
 
+        if frequencies['arm'] is None:
+            try:
+                with open(CPU_FREQ_FILE, 'r') as f:
+                    frequencies['arm'] = int(f.read().strip()) * 1000  # kHz to Hz
+            except (OSError, ValueError) as e:
+                logger.warning(f"Could not read the CPU frequency: {e}")
+
         return frequencies
 
     def get_memory_split(self) -> Dict[str, Optional[int]]:
@@ -354,9 +396,8 @@ class RaspberryPiThermalExporter:
 
         # Temperature
         temp = self.get_temperature()
+        self.publish(self.cpu_temp, temp)
         if temp is not None:
-            self.cpu_temp.set(temp)
-
             # Send alerts based on temperature
             if temp > 85:
                 self.send_thermal_alert('critical', f'Critical temperature: {temp}°C', temp)
@@ -365,9 +406,9 @@ class RaspberryPiThermalExporter:
 
         # Throttling
         throttled_hex, throttling_flags = self.get_throttling_status()
+        self.publish(self.throttling_status, throttled_hex)
+        self.set_published(self.throttling_active, throttled_hex is not None)
         if throttled_hex is not None:
-            self.throttling_status.set(throttled_hex)
-
             # Update individual throttling flags
             for reason, active in throttling_flags.items():
                 if reason.endswith('_now'):
@@ -391,15 +432,12 @@ class RaspberryPiThermalExporter:
 
         # Voltages
         voltages = self.get_voltages()
-        if voltages.get('core'):
-            self.core_voltage.set(voltages['core'])
+        self.publish(self.core_voltage, voltages['core'])
 
         # Frequencies
         frequencies = self.get_frequencies()
-        if frequencies.get('arm'):
-            self.arm_freq.set(frequencies['arm'])
-        if frequencies.get('core'):
-            self.core_freq.set(frequencies['core'])
+        self.publish(self.arm_freq, frequencies['arm'])
+        self.publish(self.core_freq, frequencies['core'])
 
         # Memory split
         memory_split = self.get_memory_split()
