@@ -3,7 +3,7 @@
 Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
 - **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
-- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. Milestone 1 (this state) sets up the project, its checks and its settings.
+- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings and the text agent: `homespeaker ask` answers a typed question with Claude, which may use tools, and `homespeaker trams next` prints tram departures.
 
 ## Quick start
 
@@ -16,11 +16,23 @@ git clone https://github.com/dbr0vskyi/homelab-stack.git && cd homelab-stack
 # Python project
 uv sync                            # Python 3.14 and all dependencies
 uv run homespeaker config          # settings it read, secrets masked
+uv run homespeaker ask "What day is it?"  # needs ANTHROPIC_API_KEY in .env
 make check                         # lint, format, types, shell syntax, tests
 uv run pre-commit install          # secret scan before every commit
 ```
 
 See the [Setup Guide](docs/setup-guide.md).
+
+## Tram departures
+
+The next trams from a Kraków stop in the coming 60 minutes, with live times where the city publishes them:
+
+```bash
+uv run homespeaker trams next salwator                    # every line
+uv run homespeaker trams next "rondo mogilskie" --line 4  # one line
+```
+
+The timetable and the live feed come from [ZTP Kraków](https://gtfs.ztp.krakow.pl/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The timetable is downloaded once a day into `SPEAKER_DATA_DIR` (default `~/.local/share/homespeaker`).
 
 ## Stack
 
@@ -36,6 +48,8 @@ See the [Setup Guide](docs/setup-guide.md).
 
 ```
 src/homespeaker/     Python package (voice gateway and agents)
+src/homespeaker/evaluation/  evaluation harness: golden cases, checks, reports
+evals/               golden case files (start at evals/README.md)
 tests/               pytest suite; network is blocked in tests
 docs/specs/          behaviour specs: what the system does (start at overview.spec.md)
 docs/adr/            decision records: why it is built this way
@@ -68,6 +82,7 @@ This repository is public. It holds code, templates and fake example data only. 
 - [Monitoring](docs/monitoring.md)
 - [Tailscale](docs/tailscale-setup.md)
 - [Wi-Fi Monitoring](docs/wifi-monitoring.md)
+- [Evaluation: golden cases](evals/README.md)
 
 ## License
 

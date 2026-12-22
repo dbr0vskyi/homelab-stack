@@ -1,28 +1,59 @@
-"""Tests for the `homespeaker config` command (settings.spec.md)."""
+"""Tests for the `homespeaker` commands: `config` (settings.spec.md) and `ask` (text-agent.spec.md).
+
+For `ask`, the model is replaced by replacing `agent.make_client`, so no test
+needs a real key or the network.
+"""
 
 from __future__ import annotations
 
+import io
+import logging
+import sys
+import time
 from pathlib import Path
+from typing import Any
 
+# The SDK is built on `httpx2`, the successor of `httpx`.
+import httpx2 as httpx
 import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
-from homespeaker.settings import MASK, NOT_SET
+from homespeaker import agent, tracing
+from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_MODEL_FAILED, EXIT_OK, main
+from homespeaker.settings import MASK, NOT_SET, Settings
+from homespeaker.tools import ToolRegistry
+from tests.test_agent import API_KEY, FakeClaude, asks, use, words
+from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, RaisingExporter
 
 FAKE_SECRET = "sk-lf-test-1111111111111111"  # gitleaks:allow (fake value for tests)
 
 
+@pytest.fixture
+def api_key(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+
+
+def answer_with(monkeypatch: pytest.MonkeyPatch, claude: FakeClaude) -> None:
+    """Make the next `ask` talk to `claude` instead of the Claude API."""
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+
+
 # CFG-AC4
+@pytest.mark.parametrize("command", [["config"], ["ask", "What day is it?"]], ids=["config", "ask"])
 @pytest.mark.parametrize(
     ("variable", "value"),
     [("SPEAKER_LOG_LEVEL", "LOUD"), ("SPEAKER_TIMEZONE", "Mars/Olympus")],
 )
 @pytest.mark.usefixtures("clean_env")
-def test_config_exits_2_and_names_invalid_variable(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], variable: str, value: str
+def test_command_exits_2_and_names_invalid_variable(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+    variable: str,
+    value: str,
 ) -> None:
     monkeypatch.setenv(variable, value)
-    assert main(["config"]) == EXIT_BAD_SETTINGS
+    assert main(command) == EXIT_BAD_SETTINGS
     assert variable in capsys.readouterr().err
 
 
@@ -47,3 +78,202 @@ def test_config_prints_masked_settings(clean_env: Path, capsys: pytest.CaptureFi
     assert f"LANGFUSE_PUBLIC_KEY={MASK}" in out
     assert f"LANGFUSE_SECRET_KEY={NOT_SET}" in out
     assert FAKE_SECRET not in "\n".join(out)
+
+
+# AGT-AC1, AC 1
+@pytest.mark.usefixtures("api_key")
+def test_ask_prints_the_answer(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    claude = FakeClaude(words("It is Tuesday."))
+    answer_with(monkeypatch, claude)
+    assert main(["ask", "What day is it?"]) == EXIT_OK
+    assert capsys.readouterr() == ("It is Tuesday.\n", "")
+    assert claude.requests[0]["messages"] == [{"role": "user", "content": "What day is it?"}]
+
+
+# AGT-B1
+@pytest.mark.parametrize("question", ["", "   "], ids=["empty", "only spaces"])
+@pytest.mark.usefixtures("api_key")
+def test_ask_refuses_an_empty_question(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], question: str
+) -> None:
+    claude = FakeClaude()
+    answer_with(monkeypatch, claude)
+    assert main(["ask", question]) == EXIT_BAD_SETTINGS
+    assert capsys.readouterr() == ("", "The question is empty.\n")
+    assert claude.requests == []
+
+
+# AGT-AC2, AC 13
+def test_ask_without_the_api_key_exits_2_and_names_it(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (clean_env / ".env").write_text("ANTHROPIC_API_KEY=\n", encoding="utf-8")
+    made: list[Settings] = []
+    monkeypatch.setattr(agent, "make_client", made.append)
+    assert main(["ask", "What day is it?"]) == EXIT_BAD_SETTINGS
+    assert "Missing setting: ANTHROPIC_API_KEY" in capsys.readouterr().err
+    assert made == []
+
+
+# AGT-AC3
+@pytest.mark.parametrize(
+    ("reply", "cause"),
+    [
+        (
+            httpx.Response(401, json={"type": "error", "error": {"message": API_KEY}}),
+            "the Claude API rejected the key",
+        ),
+        (httpx.ConnectError("no route"), "the Claude API cannot be reached"),
+    ],
+    ids=["rejected key", "unreachable"],
+)
+@pytest.mark.usefixtures("api_key")
+def test_ask_exits_1_with_one_line_when_the_model_call_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    reply: httpx.Response | Exception,
+    cause: str,
+) -> None:
+    answer_with(monkeypatch, FakeClaude(reply))
+    assert main(["ask", "What day is it?"]) == EXIT_MODEL_FAILED
+    assert capsys.readouterr() == ("", f"Model call failed: {cause}\n")
+
+
+class StallingClaude:
+    """Stand in for the network below the real client: stall, then give the replies.
+
+    A stalled try ends at once here, as if its time limit had passed, so no
+    test waits. What is kept shows how long the try would have waited.
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, *replies: dict[str, Any] | None) -> None:
+        self.replies = list(replies)
+        self.limits: list[dict[str, float]] = []
+        self.slept: list[float] = []
+        # The transport is the part of the HTTP client that opens connections.
+        monkeypatch.setattr(httpx.HTTPTransport, "handle_request", self._handle)
+        # The client pauses between two tries.
+        monkeypatch.setattr(time, "sleep", self.slept.append)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.limits.append(request.extensions["timeout"])
+        reply = self.replies.pop(0)
+        if reply is None:
+            raise httpx.ReadTimeout("stalled", request=request)
+        return httpx.Response(200, json=reply, request=request)
+
+
+FIFTEEN_SECONDS = {"connect": 15.0, "read": 15.0, "write": 15.0, "pool": 15.0}
+
+
+# AGT-AC21
+@pytest.mark.usefixtures("api_key")
+def test_ask_gives_up_on_a_stalled_api_after_two_tries_of_15_seconds(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    claude = StallingClaude(monkeypatch, None, None, None)
+    assert main(["ask", "What day is it?"]) == EXIT_MODEL_FAILED
+    assert capsys.readouterr() == ("", "Model call failed: the Claude API cannot be reached\n")
+    assert claude.limits == [FIFTEEN_SECONDS] * 2
+    assert sum(claude.slept) <= 1  # the whole wait is then at most 31 seconds
+
+
+# AGT-B22
+@pytest.mark.usefixtures("api_key")
+def test_ask_answers_when_only_the_first_try_stalls(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    claude = StallingClaude(monkeypatch, None, words("It is Tuesday."))
+    assert main(["ask", "What day is it?"]) == EXIT_OK
+    assert capsys.readouterr() == ("It is Tuesday.\n", "")
+    assert len(claude.limits) == 2
+
+
+# CFG-AC5, AC 14
+@pytest.mark.usefixtures("api_key")
+def test_ask_shows_no_key_in_its_output_or_logs(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def look_up() -> str:
+        """Look something up."""
+        logging.getLogger("a.tool").warning("calling with %s", API_KEY)
+        return "found"
+
+    refused = httpx.Response(500, json={"type": "error", "error": {"message": f"bad {API_KEY}"}})
+    answer_with(monkeypatch, FakeClaude(asks(use("look_up", {})), refused))
+    monkeypatch.setattr(agent, "default_tools", lambda settings: ToolRegistry([look_up]))
+
+    assert main(["ask", "Look it up."]) == EXIT_MODEL_FAILED
+
+    captured = capsys.readouterr()
+    assert MASK in captured.err
+    assert f"calling with {MASK}" in caplog.messages
+    assert API_KEY not in captured.out + captured.err + caplog.text
+
+
+# AGT-AC19, AC 12
+@pytest.mark.usefixtures("api_key")
+def test_ask_prints_the_answer_when_langfuse_cannot_be_reached(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: RaisingExporter())
+    answer_with(monkeypatch, FakeClaude(words("It is Tuesday.")))
+    assert main(["ask", "What day is it?"]) == EXIT_OK
+    assert capsys.readouterr().out == "It is Tuesday.\n"
+
+
+# AGT-B19
+@pytest.mark.usefixtures("api_key")
+def test_ask_exits_1_when_the_model_call_fails_and_langfuse_cannot_be_reached(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: RaisingExporter())
+    answer_with(monkeypatch, FakeClaude(httpx.ConnectError("no route")))
+    assert main(["ask", "What day is it?"]) == EXIT_MODEL_FAILED
+    assert capsys.readouterr() == ("", "Model call failed: the Claude API cannot be reached\n")
+
+
+# AGT-AC23
+@pytest.mark.parametrize(
+    ("reply", "stream", "line"),
+    [
+        (words("It is Tuesday."), "stdout", "It is Tuesday.\n"),
+        (
+            httpx.ConnectError("no route"),
+            "stderr",
+            "Model call failed: the Claude API cannot be reached\n",
+        ),
+    ],
+    ids=["answer", "failed call"],
+)
+@pytest.mark.usefixtures("api_key")
+def test_ask_has_written_and_flushed_its_line_when_sending_starts(
+    monkeypatch: pytest.MonkeyPatch,
+    reply: dict[str, Any] | Exception,
+    stream: str,
+    line: str,
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    answer_with(monkeypatch, FakeClaude(reply))
+    # Like a pipe or a file: text stays in the wrapper until it is flushed, and
+    # only then reaches `arrived`.
+    arrived = io.BytesIO()
+    monkeypatch.setattr(sys, stream, io.TextIOWrapper(arrived, encoding="utf-8"))
+    arrived_before_sending: list[str] = []
+
+    def start_sending(settings: Settings) -> InMemorySpanExporter:
+        arrived_before_sending.append(arrived.getvalue().decode())
+        return InMemorySpanExporter()
+
+    monkeypatch.setattr(tracing, "make_exporter", start_sending)
+    main(["ask", "What day is it?"])
+    assert arrived_before_sending == [line]

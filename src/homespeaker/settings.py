@@ -8,6 +8,7 @@ their value when printed or logged (CFG-B5).
 from __future__ import annotations
 
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -46,6 +47,21 @@ def _upper(value: object) -> object:
 LogLevelName = Annotated[LogLevel, BeforeValidator(_upper)]
 
 
+def _expand_user(path: Path) -> Path:
+    """Replace a leading `~` or `~name` with that user's home folder."""
+    try:
+        return path.expanduser()
+    except RuntimeError as error:
+        # pydantic reports a ValueError as an invalid setting; a RuntimeError
+        # would pass through it and end the program with a traceback (CFG-B4).
+        msg = "no home folder is known for the user named after `~`"
+        raise ValueError(msg) from error
+
+
+# A folder path in which a leading `~` means the user's home folder, as in a shell.
+UserPath = Annotated[Path, AfterValidator(_expand_user)]
+
+
 class Settings(BaseSettings):
     """Every setting of homespeaker, with its environment variable and default (CFG-B2)."""
 
@@ -69,6 +85,14 @@ class Settings(BaseSettings):
     )
     log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
+    llm_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_LLM_MODEL")
+    # Where downloaded data is kept. pydantic skips validators for defaults
+    # unless asked, and the default's `~` needs expanding too.
+    data_dir: UserPath = Field(
+        default=Path("~/.local/share/homespeaker"),
+        alias="SPEAKER_DATA_DIR",
+        validate_default=True,
+    )
 
 
 MASK = "**********"
