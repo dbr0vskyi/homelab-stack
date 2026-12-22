@@ -207,6 +207,14 @@ BAD_DOWNLOADS: dict[str, bytes | Reply] = {
         calendar=None,
         calendar_dates=None,
     ),
+    "empty-calendars": timetable_zip(
+        stops=STOPS,
+        routes=ROUTES,
+        trips=TRIPS,
+        stop_times=STOP_TIMES,
+        calendar=[],
+        calendar_dates=[],
+    ),
     "bad-time": timetable_zip(
         stops=STOPS,
         routes=ROUTES,

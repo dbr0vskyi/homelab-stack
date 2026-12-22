@@ -216,6 +216,7 @@ WHEN a timetable download fails, or brings a file that cannot be read as a timet
 
 - GIVEN a copy from yesterday and a download that fails WHEN departures are asked for THEN yesterday's copy answers and the timetable may be out of date
 - GIVEN a copy from yesterday and a download that brings a file cut short WHEN departures are asked for THEN yesterday's copy answers and is kept
+- GIVEN a copy from yesterday and a download whose calendar files list no service WHEN departures are asked for THEN yesterday's copy answers and is kept
 
 ### TRAM-B30 Without any timetable the command fails
 
