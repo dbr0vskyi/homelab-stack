@@ -36,6 +36,8 @@ class RunRecorder(BaseCallbackHandler):
         self.model_calls: list[ModelCall] = []
         self.tool_calls: list[ToolCall] = []
         self.failed_calls: list[FailedModelCall] = []
+        # The answer is that of a closing request, which the reply says (BLIM-B25).
+        self.answered_at_limit = False
 
     def all_model_calls(self, cause: str) -> list[ModelCall | FailedModelCall]:
         """Every request of the run, in the order sent. `cause` is for one without an end."""
