@@ -48,6 +48,21 @@ init_gateway_storage() {
     # The folder of the gateway's control socket. Created here, so that it
     # belongs to this user: Docker would create a missing one as root.
     mkdir -p "$HOME/.local/share/homespeaker/run"
+    add_missing_secret_names
+}
+
+# Compose does not start the gateway while one of its secrets has no line in
+# .env. An empty value means not set.
+add_missing_secret_names() {
+    [[ -f "$ENV_FILE" ]] || return 0
+    local name
+    for name in ANTHROPIC_API_KEY SPEAKER_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY; do
+        if ! grep -q "^${name}=" "$ENV_FILE"; then
+            # On a line of its own, also after a last line without a line end.
+            [[ -z "$(tail -c 1 "$ENV_FILE")" ]] || echo >> "$ENV_FILE"
+            echo "${name}=" >> "$ENV_FILE"
+        fi
+    done
 }
 
 start_services() {

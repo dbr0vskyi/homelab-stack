@@ -17,7 +17,7 @@ from homespeaker.settings import Settings
 from homespeaker.trams.stops import fold
 from homespeaker.voice.models import WHISPER, ensure_model, voice_file, voice_for
 from homespeaker.voice.speech_to_text import PLACE_NAMES, load_transcriber, read_place_names
-from homespeaker.voice.text_to_speech import PiperSynthesizer
+from homespeaker.voice.text_to_speech import PIPER, PiperSynthesizer
 
 pytestmark = pytest.mark.real_models
 
@@ -29,7 +29,9 @@ async def _hear_back(names: list[str]) -> dict[str, str]:
     transcriber = load_transcriber(
         ensure_model(settings.data_dir, WHISPER), language=settings.language
     )
-    synthesizer = PiperSynthesizer(voice_file(voice, settings.language))
+    # Piper varies its speech at random; without that, each run says the same.
+    steady = [*PIPER, "--noise-scale", "0", "--noise-w-scale", "0"]
+    synthesizer = PiperSynthesizer(voice_file(voice, settings.language), command=steady)
     heard = {}
     try:
         for name in names:

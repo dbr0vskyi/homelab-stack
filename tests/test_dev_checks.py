@@ -27,7 +27,6 @@ def pyproject() -> dict[str, Any]:
 # only be optional extras, which `make check` and CI do not install.
 SPEECH_OR_SOUND_PACKAGES = {
     "faster-whisper",
-    "moonshine-voice",
     "openai-whisper",
     "piper-tts",
     "pyaudio",

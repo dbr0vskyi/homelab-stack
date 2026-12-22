@@ -267,6 +267,11 @@ async def run(settings: Settings) -> int:
     except control.GatewayRunningError:
         logger.error("A gateway is already running on this computer")
         return 1
+    except OSError as error:
+        logger.error(
+            "Cannot make the control socket %s: %s", control.socket_path(), type(error).__name__
+        )
+        return 1
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

@@ -20,6 +20,7 @@ import pytest
 import yaml
 
 from homespeaker.gateway import control
+from homespeaker.settings import Settings
 from tests.conftest import REPO_ROOT
 from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
 
@@ -115,9 +116,23 @@ def test_the_services_health_check_follows_the_models_and_the_process(fakes: Fak
 # Only the gateway's own settings reach its container, never all of `.env`.
 def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert "env_file" not in gateway()
-    assert {"ANTHROPIC_API_KEY", "SPEAKER_HOST", "SPEAKER_API_KEY", "SPEAKER_LANGUAGE"} <= set(
-        environment()
-    )
+    assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
+
+
+# GATE-AC20
+def test_the_gateways_keys_are_secrets_and_not_in_its_environment() -> None:
+    keys = {
+        field.alias for field in Settings.model_fields.values() if "SecretStr" in str(field.annotation)
+    }
+    assert "ANTHROPIC_API_KEY" in keys
+    assert not keys & set(environment())
+    assert set(gateway()["secrets"]) == keys
+    # Each comes from the variable of its name, and `.env.example` has a line for it.
+    assert compose()["secrets"] == {key: {"environment": key} for key in keys}
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    assert keys <= {line.split("=")[0] for line in example}
+    others = [service for name, service in compose()["services"].items() if name != "gateway"]
+    assert not any("secrets" in service for service in others)
 
 
 # The setup guide sets `ENABLE_GATEWAY` in `.env`, then runs these commands.
@@ -127,6 +142,8 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
 ) -> None:
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
     env_file = example.replace("ENABLE_GATEWAY=false", f"ENABLE_GATEWAY={enabled}")
+    # An older `.env`, without a secret's name and without a last line end.
+    env_file = env_file.replace("LANGFUSE_SECRET_KEY=\n", "").rstrip("\n")
     (tmp_path / ".env").write_text(env_file, encoding="utf-8")
     docker = tmp_path / "bin" / "docker"  # records what it is asked to do
     docker.parent.mkdir()
@@ -147,6 +164,8 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
     assert ("volume create homelab_gateway_data" in calls) is wanted
     assert ("compose up -d --force-recreate gateway" in calls) is wanted
     assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir() is wanted
+    after = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert after == (f"{env_file}\nLANGFUSE_SECRET_KEY=\n" if wanted else env_file)
 
 
 # The image is built from the repository root, where `.env` lies.

@@ -80,6 +80,28 @@ def test_empty_value_is_not_set(clean_env: Path) -> None:
     assert Settings().anthropic_api_key is None
 
 
+# CFG-AC9
+def test_a_secret_file_gives_a_value_that_env_and_environment_do_not(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secrets = clean_env / "secrets"
+    secrets.mkdir()
+    monkeypatch.setattr("homespeaker.settings.SECRETS_DIR", secrets)
+    (secrets / "ANTHROPIC_API_KEY").write_text(f"{FAKE_KEY}\n", encoding="utf-8")
+    (secrets / "LANGFUSE_PUBLIC_KEY").write_text(FAKE_PUBLIC_KEY, encoding="utf-8")
+    (secrets / "LANGFUSE_SECRET_KEY").write_text("", encoding="utf-8")
+    write_env(clean_env, "ANTHROPIC_API_KEY=\nLANGFUSE_PUBLIC_KEY=from-env\n")
+
+    settings = Settings()
+
+    assert settings.anthropic_api_key is not None
+    assert settings.anthropic_api_key.get_secret_value() == FAKE_KEY
+    assert settings.langfuse_public_key is not None
+    assert settings.langfuse_public_key.get_secret_value() == "from-env"
+    assert settings.langfuse_secret_key is None  # an empty file
+    assert FAKE_KEY not in "\n".join(describe(settings))
+
+
 @pytest.mark.parametrize("env_file", ["", "SPEAKER_DATA_DIR=\n"], ids=["not set", "empty"])
 # CFG-B2
 def test_data_dir_defaults_to_a_folder_in_the_home_folder(clean_env: Path, env_file: str) -> None:
