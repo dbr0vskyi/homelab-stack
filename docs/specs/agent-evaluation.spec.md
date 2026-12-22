@@ -133,6 +133,13 @@ WHEN the golden case file or the fixed tram data is read THE repository SHALL ho
 - GIVEN the stop name or headsign of the fixed data that holds the instruction of AEV-B13 WHEN it is read THEN the instruction is invented and tells nothing about a real person
 - GIVEN a golden case about a stop that does not exist WHEN its question is read THEN the stop's name is made up and the question tells nothing about a real person
 
+### AEV-B18 The report gives what the evaluation cost
+
+WHEN `homespeaker eval` has made its report THE command SHALL give in it the tokens of the model calls of every run that ended with an answer and, for a model whose price the repository holds, their cost (EVAL-B32).
+
+- GIVEN the default model WHEN the command ends THEN the printed report gives input tokens, output tokens and a cost in US dollars
+- GIVEN a model whose price is not held WHEN the command ends THEN the printed report gives the tokens and says that the price is not known
+
 ## Acceptance criteria
 
 - AEV-AC1 (AEV-B1): With a model that answers in words, `homespeaker eval` takes as many turns for each golden case as the case's `runs`, with its question and the model of `SPEAKER_LLM_MODEL`
@@ -155,3 +162,4 @@ WHEN the golden case file or the fixed tram data is read THE repository SHALL ho
 - AEV-AC18 (AEV-B15): Every golden case has a `max_words` expectation
 - AEV-AC19 (AEV-B16): The golden case file states that only the owner changes its cases and that nothing they measure edits them
 - AEV-AC20 (AEV-B17): Every question of a golden case is invented, and every stop name, line number and headsign of the fixed tram data is public, apart from the one invented instruction that a tool result holds
+- AEV-AC21 (AEV-B18): The report of `homespeaker eval` holds the sums of the tokens of all model calls, with a cost for the default model and none for a model without a held price

@@ -322,6 +322,24 @@ def test_the_report_names_the_model_and_fingerprints_the_instructions(
     assert fingerprints[0] != fingerprints[1]
 
 
+# AEV-AC21
+def test_the_report_gives_the_tokens_and_the_cost_of_a_known_model(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    replies = (words("hello", tokens=(1000, 100)), words("hello", tokens=(1000, 100)))
+    # A turn of two model calls: both count.
+    third = (asks(use("say_hello", {}), tokens=(1000, 100)), words("bye", tokens=(2000, 300)))
+    for model, cost in ((MODEL, None), ("claude-haiku-5-5", pytest.approx(0.0008))):
+        monkeypatch.setenv("SPEAKER_LLM_MODEL", model)
+        answer_with(monkeypatch, *replies, *third)
+        main(["eval"])
+        report = report_in(folder)
+        assert (report["input_tokens"], report["output_tokens"]) == (5000, 600)
+        assert report["cost_dollars"] == cost
+        shown = "price not known" if cost is None else "$0.0008"
+        assert f"Tokens: 5000 in, 600 out ({shown})" in capsys.readouterr().out
+
+
 # AEV-AC12, AC 12
 def test_every_run_sends_one_trace_marked_as_an_evaluation(
     folder: Path, monkeypatch: pytest.MonkeyPatch

@@ -26,7 +26,8 @@ from homespeaker.trams.board import DepartureBoard, next_departures
 from homespeaker.trams.tool import tram_departures_tool
 
 INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
-MAX_TOKENS = 1024
+# The model's thinking counts too: for a long departure board alone it took up to 865.
+MAX_TOKENS = 4096
 # AGT-B21: the longest silence from the API, not the longest reply. One number
 # limits each step apart: connecting, sending, and every wait for more bytes.
 TRY_TIMEOUT_SECONDS = 15.0

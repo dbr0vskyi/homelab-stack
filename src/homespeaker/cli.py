@@ -93,6 +93,7 @@ def _eval(args: argparse.Namespace) -> int:
     from homespeaker.agent import INSTRUCTIONS_PATH, make_client
     from homespeaker.agent_evaluation import (
         CASES_PATH,
+        PRICES,
         REPORT_PATH,
         answer_function,
         comparison_to_text,
@@ -141,6 +142,7 @@ def _eval(args: argparse.Namespace) -> int:
             answer_function(settings, make_client(settings)),
             model=settings.llm_model,
             instructions=instructions,
+            price=PRICES.get(settings.llm_model),
         )
     print(to_text(report), end="")
     comparison = None
