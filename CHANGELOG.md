@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- For a stop name that is like no stop in the timetable, the tram command and the agent's tool say so instead of naming unrelated stops
 - Alerts from the thermal exporter and the Wi-Fi monitor go to `ALERT_WEBHOOK_URL`
 - Postgres defaults to database and user `homelab` (an existing `.env` keeps its values)
 

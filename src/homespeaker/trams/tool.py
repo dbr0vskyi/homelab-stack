@@ -29,6 +29,8 @@ def tram_departures_tool(
         try:
             board = departures(stop, line)
         except UnknownStopError as error:
+            if not error.stop_names:
+                return {"message": "The timetable has no stop with this name or a similar one."}
             return {
                 "message": "No single stop has the name asked for. "
                 "Stop names that match or are closest:",

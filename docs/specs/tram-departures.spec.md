@@ -39,10 +39,11 @@ WHEN a stop name is asked for THE departure board SHALL select the stop whose wh
 
 ### TRAM-B4 A name that selects no stop is refused with stop names
 
-WHEN an asked name is no stop's whole name and is contained in no stop name or in several THE `homespeaker trams next` command SHALL exit with code 2 and print the up to 5 stop names closest to it, taken from those that contain it when any does.
+WHEN an asked name is no stop's whole name and is contained in no stop name or in several THE `homespeaker trams next` command SHALL exit with code 2 and print the up to 5 stop names closest to it, taken from those that contain it when any does, else from those similar to it, or say that no stop has a similar name.
 
 - GIVEN stops `Dworzec Główny Tunel` and `Dworzec Główny Zachód` and none named `Dworzec Główny` WHEN `dworzec glowny` is asked for THEN the command exits 2 and prints both names
 - GIVEN a stop `Łagiewniki` and no stop name that contains `lagiewnicki` WHEN `lagiewnicki` is asked for THEN the command exits 2 and `Łagiewniki` is among the names printed
+- GIVEN stops `Mistrzejowice` and `Turowicza` and no stop name that contains or is similar to `bronowice` WHEN `bronowice` is asked for THEN the command exits 2, says that no stop has a similar name and prints no stop name
 - GIVEN more than 5 stop names that contain `plac` WHEN `plac` is asked for THEN the 5 closest to it are printed, not the first 5 of the alphabet
 
 ### TRAM-B5 Departures come from the next 60 minutes
@@ -321,3 +322,4 @@ WHEN a request for the live feed has brought no usable feed after 1 second, or h
 - TRAM-AC43 (TRAM-B35): With a copy cached, a download that sends nothing for 5 seconds is given up as failed, and one that sends a part every 4 seconds goes on
 - TRAM-AC44 (TRAM-B36): For 10 minutes after a failed download no run of `homespeaker` requests the timetable, and the first query after them does
 - TRAM-AC45 (TRAM-B37): In those 10 minutes a query answers from an earlier copy as one that may be out of date, or says the timetable is not available when none is cached
+- TRAM-AC46 (TRAM-B4): A name that no stop name contains or is similar to makes the command exit 2 and say that no stop has a similar name, with no stop name

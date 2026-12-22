@@ -30,6 +30,7 @@ STOP_NAMES = [
     "Dworzec Główny Tunel imienia Bardzo Długiej Nazwy Przystanku",
     "Dworzec Główny Zachód imienia Bardzo Długiej Nazwy Przystanku",
     "Łagiewniki Sanktuarium Bożego Miłosierdzia",
+    "Łagiewniki Zakłady Uzdatniania Wody i Zajezdnia",
     "Bronowice Małe Pętla Tramwajowa",
     "Czerwone Maki Parkuj i Jedź",
 ]
@@ -175,6 +176,14 @@ def test_a_name_that_selects_no_stop_gives_the_names_of_trams_next(
     assert not failed
     assert result["stop_names"] == printed
     assert len(json.dumps(result)) > 200  # a failed result would have been cut here
+
+
+def test_a_name_like_no_stop_is_said_in_words(world: World) -> None:
+    # AGT-AC30
+    result, failed = ask_tool(stop="Hogwarts")
+
+    assert not failed
+    assert result == {"message": "The timetable has no stop with this name or a similar one."}
 
 
 def test_no_timetable_is_said_in_words(world: World) -> None:
