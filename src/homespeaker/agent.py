@@ -9,7 +9,7 @@ turn returned, once the user has the answer (AGT-B23).
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import cast
@@ -18,6 +18,7 @@ import anthropic
 from anthropic.types import Message, MessageParam, ToolParam, ToolResultBlockParam
 
 from homespeaker.clock import current_date_and_time_tool, utc_now
+from homespeaker.conversation import Exchange
 from homespeaker.records import FailedModelCall, FailedTurn, ModelCall, ToolCall, TurnResult
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
@@ -74,16 +75,28 @@ def default_tools(
 
 
 def run_turn(
-    question: str, *, settings: Settings, client: anthropic.Anthropic, tools: ToolRegistry
+    question: str,
+    *,
+    settings: Settings,
+    client: anthropic.Anthropic,
+    tools: ToolRegistry,
+    earlier: Sequence[Exchange] = (),
 ) -> TurnResult:
     """Answer the question and return the answer with what was done to reach it.
+
+    `earlier` are the latest exchanges before this question, oldest first. The
+    model is sent each of them before the question (AGT-B40).
 
     Raises `ModelCallError` when a model call fails.
     """
     started = time.monotonic()
     # Read on every turn, so an edit takes effect without a restart (AGT-B5).
     instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
-    messages: list[MessageParam] = [{"role": "user", "content": question}]
+    messages: list[MessageParam] = []
+    for exchange in earlier:
+        messages.append({"role": "user", "content": exchange.question})
+        messages.append({"role": "assistant", "content": exchange.answer})
+    messages.append({"role": "user", "content": question})
     model_calls: list[ModelCall] = []
     tool_calls: list[ToolCall] = []
     rounds = 0
