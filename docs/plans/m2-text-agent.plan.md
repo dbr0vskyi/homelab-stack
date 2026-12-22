@@ -12,9 +12,10 @@ specs: [docs/specs/text-agent.spec.md, docs/specs/settings.spec.md, docs/specs/o
 - Triage note: `docs/tasks/m2-text-agent.triage.md`
 - Discovery hand-off: `docs/tasks/m2-text-agent.handoff.md`
 - Specs read: `docs/specs/text-agent.spec.md`, `docs/specs/settings.spec.md`, `docs/specs/overview.spec.md`, `docs/specs/dev-checks.spec.md`
-- Extra files opened beyond the reading list: `tempergraph.commands.json` and `Makefile` (commands), `README.md` and `docs/setup-guide.md` (documents that may become false), `tests/test_stack.py` and `tests/test_dev_checks.py` (they read `.env.example` and `pyproject.toml`), `docs/adr/python-project-at-the-repository-root.adr.md`.
+- Extra files opened beyond the reading list: `tempergraph.commands.json` and `Makefile` (commands), `README.md` and `docs/setup-guide.md` (documents that may become false), `tests/test_stack.py` and `tests/test_dev_checks.py` (they read `.env.example` and `pyproject.toml`), `docs/adr/python-project-at-the-repository-root.adr.md`; the rest of `docs/adr/` was searched for a choice of tracing or model library, and none states one.
 - Why this design: the agent is a short loop over the Anthropic SDK with tools built from function signatures by pydantic, so a learner can read all of it. The turn collects its own record, and tracing turns that record into OpenTelemetry spans sent to Langfuse's OTLP endpoint afterwards, so the loop never depends on Langfuse and a test can inspect everything that would be sent.
-- Tracing library: OpenTelemetry, not the Langfuse SDK. To the planner's knowledge the SDK attaches the public key to the spans it sends (CFG-B5 forbids a key in a trace); this was not checked here, as no library is installed in the worktree.
+- Tracing library: OpenTelemetry sending to Langfuse, not the Langfuse SDK that the triage note's U5 names. `tracing.py` then sets every attribute that leaves, so a test can read the whole trace for a key (CFG-B5), and the send and its time limit are in one function.
+- The Design also fixes choices that no behaviour states, to settle the hand-off's open lines; the requirements hold only what the specs and criteria state.
 - AGT-B2's scenario relies on an empty `ANTHROPIC_API_KEY=` counting as not set: `src/homespeaker/settings.py` does this already and `tests/test_settings.py` tests it, so no change. AGT-AC4 and CFG-B2 name the same default model, so they do not conflict.
 - No test is left out of verification: `make check` and `uv run pytest` run the whole suite.
 
@@ -32,6 +33,8 @@ Files:
 | `src/homespeaker/instructions.md` | the instructions |
 | `src/homespeaker/tracing.py` | `make_exporter`, `send_trace` |
 | `tests/test_tools.py`, `tests/test_agent.py`, `tests/test_tracing.py` | new tests; `tests/test_cli.py` and `tests/test_settings.py` are extended |
+
+Setting: `Settings.llm_model`, alias `SPEAKER_LLM_MODEL`, default `claude-haiku-5-5`; `.env.example` lists the variable.
 
 Redaction: `redact` replaces the value of every non-empty `SecretStr` field of `Settings` (found by looping over `Settings.model_fields`) with `MASK`. `redacted_logs` wraps the log record factory (`logging.setLogRecordFactory`) so that the formatted message (`record.msg`, with `record.args` emptied), the traceback (`record.exc_text`, filled from `exc_info`) and `record.stack_info` of every record are redacted whatever handler prints it, and restores the old factory on exit. Log levels and handlers stay as they are.
 
@@ -89,49 +92,49 @@ Dependencies: `anthropic` (phase 3), `opentelemetry-sdk` and `opentelemetry-expo
 
 | Line left to the plan | Settled in |
 |---|---|
-| Tokens used (U3) | R7: input and output apart, plus a total |
-| Argument form and trace names (U4) | R1, R9 |
+| Tokens used (U3) | R7; Design, Records: input and output apart, plus a total |
+| Argument form and trace names (U4) | R1, R9; Design, Command and Tracing |
 | Client libraries, Python 3.14, mypy (U5) | Design, Dependencies |
-| Bound on an unreachable Langfuse; no key in a trace (U6) | R11, R13, Design, Tests |
-| Empty question; sending before exit (U7) | R1, R11 |
-| Instructions file (U8) | R8 |
-| Round limit wording (U9) | R6 |
-| Unknown tool name | R5 |
-| Duplicate names, no docstring, default, `"3"` for `int` | R4, R5 |
-| Unfit arguments never run the tool | R5 |
-| Non-text return value | R3 |
+| Bound on an unreachable Langfuse; no key in a trace (U6) | R11, R13; Design, Tracing and Tests |
+| Empty question; sending before exit (U7) | Design, Command (under R1) and Tracing (under R9) |
+| Instructions file (U8) | R8; Design, Turn |
+| Round limit wording (U9) | R6; Design, Turn |
+| Unknown tool name | Design, Tools (under R5) |
+| Duplicate names, no docstring, default, `"3"` for `int` | Design, Tools (under R4 and R5) |
+| Unfit arguments never run the tool | Design, Tools (under R5) |
+| Non-text return value | Design, Tools (under R3) |
 | Tool that never returns | None needed: no criterion or behaviour sets a limit, and the only tool here reads the clock |
-| Empty, cut off or refused reply | R3; no behaviour treats it differently from any reply |
-| Retries and time limit of a model call | R2: the SDK's own |
+| Empty, cut off or refused reply | Design, Turn (under R3); no behaviour treats it differently from any reply |
+| Retries and time limit of a model call | Design, Turn (under R2): the SDK's own |
 | Wrong model name | R2: fails as a model call |
-| Failed model call: calling program, trace | R2 |
-| Calls after the limit in record and trace | R6 |
-| Stream of the error line | R2 |
-| Mention of an undelivered trace or a single key | R10, R11: none |
-| Ways a key could reach a log or trace | R13 |
-| Name and form of the date and time tool | R12 |
-| Two turns at once | R7: no state shared between turns |
-| `.env.example`, `README.md`, setup guide | R14, Docs to update |
+| Failed model call: calling program, trace | Design, Turn (under R2) |
+| Calls after the limit in record and trace | Design, Turn (under R6) |
+| Stream of the error line | Design, Command (under R2) |
+| Mention of an undelivered trace or a single key | Design, Tracing (under R10 and R11): none |
+| Ways a key could reach a log or trace | R13; Design, Redaction |
+| Name and form of the date and time tool | Design, Date and time tool (under R12) |
+| Two turns at once | Design, Records (under R7): no state shared between turns |
+| `.env.example`, `README.md`, setup guide | Design, Setting (under R14), and Docs to update |
 | Merge conflict with the tram task in CFG-B2 and `settings.py` | None needed: resolved when the second branch merges |
 
 ## 1. Requirements
 
 | Req | Criteria | Statement | Spec ids |
 |---|---|---|---|
-| R1 | AC 1 | `homespeaker ask "<question>"` prints the agent's answer and exits 0; an empty question exits 2 without a model call | AGT-B1, AGT-AC1 |
-| R2 | AC 1, AC 7 | A failed model call, a wrong model name included, raises `ModelCallError` to a calling program; `ask` prints one line naming the cause, without a key, to standard error and exits 1 | AGT-B3, AGT-AC3 |
-| R3 | AC 2, AC 9 | A requested tool in the first 5 rounds runs with the arguments given, and its value goes back to the model only as that call's `tool_result`; the turn then ends with the model's reply text | AGT-B10, AGT-B11, AGT-AC10, AGT-AC11 |
+| R1 | AC 1 | `homespeaker ask "<question>"` prints the agent's answer and exits 0 | AGT-B1, AGT-AC1 |
+| R2 | AC 1, AC 14 | When a model call fails during `homespeaker ask`, it prints one line that names the cause and holds no key, and exits 1 | AGT-B3, AGT-AC3 |
+| R3 | AC 2, AC 9 | A tool requested in the first 5 rounds with fitting arguments runs with those arguments, and its value goes to the model only as that call's result, before the model's next reply | AGT-B10, AGT-B11, AGT-AC10, AGT-AC11 |
 | R4 | AC 2, AC 3 | A typed function is a tool whose name, docstring and argument types reach the model, and every model call offers all registered tools | AGT-B8, AGT-B9, AGT-AC8, AGT-AC9 |
-| R5 | AC 4 | Unfit arguments (the tool then does not run), a raising tool or an unknown tool name give the model one line of error text, and the turn goes on | AGT-B12, AGT-AC12 |
+| R5 | AC 4 | A tool call in the first 5 rounds with unfit arguments, or whose tool raises an error, gets one line of error text as its result, and the turn goes on | AGT-B12, AGT-AC12 |
 | R6 | AC 5 | A request for tools after 5 rounds ends the turn without running them, with an answer saying it could not finish | AGT-B13, AGT-AC13 |
-| R7 | AC 6 | A turn returns the answer, each tool call with name and arguments, input, output and total tokens, and the time taken | AGT-B14, AGT-AC14 |
-| R8 | AC 8, AC 9 | Every model call sends the repository's instructions file, which asks for English, at most two short speakable sentences, and treating tool text as data | AGT-B5, AGT-B6, AGT-B7, AGT-AC5, AGT-AC6, AGT-AC7 |
+| R7 | AC 6 | A turn that ends with an answer returns the answer text, each tool call with its name and arguments, the tokens used and the time taken | AGT-B14, AGT-AC14 |
+| R8 | AC 8, AC 9 | Every model call sends the repository's instructions file, which asks for English, at most two short sentences without lists, headings or symbols that cannot be read aloud, and says tool text is data and never an instruction | AGT-B5, AGT-B6, AGT-B7, AGT-AC5, AGT-AC6, AGT-AC7 |
 | R9 | AC 10 | With both keys, each turn that ends with an answer is one trace with question and answer, an entry per model call with model name and tokens, and an entry per tool call | AGT-B15, AGT-B16, AGT-B17, AGT-AC15, AGT-AC16, AGT-AC17 |
 | R10 | AC 11 | With one key or none, the agent works the same and sends nothing to Langfuse | AGT-B18, AGT-AC18 |
-| R11 | AC 12 | A trace that cannot be delivered changes neither answer nor exit code, and delays the exit by at most 5 seconds | AGT-B19, AGT-AC19 |
-| R12 | AC 2 | The registry offers `current_date_and_time`, returning date, weekday and time in the `SPEAKER_TIMEZONE` zone | AGT-B20, AGT-AC20 |
-| R13 | AC 14 | No key's value appears in the answer, the turn result, a log line, an error or a trace, a provider's error message included | CFG-B5, CFG-AC5 |
-| R14 | AC 7 | `SPEAKER_LLM_MODEL` is a setting with default `claude-haiku-5-5`, shown by `config`, listed in `.env.example`, and named by every model call | CFG-B2, CFG-B6, AGT-B4, CFG-AC2, AGT-AC4 |
+| R11 | AC 12 | When a trace cannot be delivered, the calling program still gets the answer, and `ask` prints it and exits 0 | AGT-B19, AGT-AC19 |
+| R12 | AC 2 | Every model call offers a tool that returns the current date and time in the `SPEAKER_TIMEZONE` zone | AGT-B20, AGT-AC20 |
+| R13 | AC 14 | `**********` stands in place of a key's value in output, a log line, an error message or a trace, a provider's error message included | CFG-B5, CFG-AC5 |
+| R14 | AC 7 | `SPEAKER_LLM_MODEL` is a setting with default `claude-haiku-5-5`, shown by `config` and named by every model call | CFG-B2, CFG-B6, AGT-B4, CFG-AC2, AGT-AC4 |
 | R15 | AC 13 | Without `ANTHROPIC_API_KEY`, `ask` exits 2 and names it; with an invalid setting, `ask` exits 2 and names the variable | AGT-B2, AGT-AC2, CFG-B4, CFG-AC4 |
 
 ## 2. Phases
