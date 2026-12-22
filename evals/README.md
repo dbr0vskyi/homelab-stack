@@ -28,12 +28,26 @@ cases:
       - contains: "rain"
 ```
 
+A follow-up question needs what was said before. List the earlier questions and their answers under `earlier`:
+
+```yaml
+cases:
+  - id: "weather-follow-up"
+    earlier:
+      - question: "Will it rain tomorrow?"
+        answer: "Yes, light rain is expected tomorrow."
+    question: "And the day after?"
+    expect:
+      - tool_call: "weather"
+```
+
 The fields of a case:
 
 | Field | Meaning |
 | --- | --- |
 | `id` | Text, unique in the file. Reports are compared by it. |
 | `question` | Text given to your function. |
+| `earlier` | Optional list of earlier exchanges, each with a `question` and an `answer`, both text, the oldest first. There are none by default. They are given to your function. |
 | `runs` | How many times to run the case, at least 1. The default is 1. Every run must pass. |
 | `expect` | A list with at least one expectation. |
 
@@ -63,19 +77,21 @@ A model could be asked "did the assistant call the right tool?". Plain code is t
 
 ## Run the cases
 
-The harness does not know your assistant. You give it a function that takes the question and returns an `AgentResult`: the answer, the tool calls and the time taken in seconds. This script uses a fake one. Save it and start it with `uv run python` from the repository root.
+The harness does not know your assistant. You give it a function that takes the question and the earlier exchanges of the case (an empty sequence when it has none) and returns an `AgentResult`: the answer, the tool calls and the time taken in seconds. This script uses a fake one. Save it and start it with `uv run python` from the repository root.
 
 ```python
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
+from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import load_cases
 from homespeaker.evaluation.interface import AgentResult, ToolCall
 from homespeaker.evaluation.report import compare, passes, read_report, to_text, write_report
 from homespeaker.evaluation.runner import run_cases
 
 
-def fake_answer(question: str) -> AgentResult:
+def fake_answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
     call = ToolCall("weather", {"city": "Łódź", "day": "today"})
     return AgentResult(answer="It is 5 degrees.", tool_calls=[call], seconds=0.1)
 
@@ -104,8 +120,8 @@ If your agent is an `async` function, wrap it in an ordinary one. Here `ask_agen
 import asyncio
 
 
-def answer(question: str) -> AgentResult:
-    return asyncio.run(ask_agent(question))
+def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+    return asyncio.run(ask_agent(question, earlier))
 ```
 
 An error raised by the function fails that run only; the other runs still happen.
