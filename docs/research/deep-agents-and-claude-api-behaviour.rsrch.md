@@ -18,6 +18,7 @@ The brain, the home's larger agent, keeps a conversation's memory, shortens it, 
 | langchain 1.7.1, model and tool call limits | code | https://github.com/langchain-ai/langchain/tree/langchain==1.7.1/libs/langchain_v1/langchain/agents/middleware |
 | aiosqlite 0.22.1 | code | https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py |
 | LangGraph SQLite checkpointer 3.2.0 | code | https://github.com/langchain-ai/langgraph/blob/checkpointsqlite==3.2.0/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/aio.py |
+| Token counting | docs | https://platform.claude.com/docs/en/build-with-claude/token-counting |
 | The draft | code | `src/homespeaker/brain/assistant.py` |
 
 ## Key findings
@@ -78,6 +79,14 @@ The model cannot build an address of its own to fetch. The page still warns of d
 
 `ModelCallLimitMiddleware` counts around the model step (`before_model`, `after_model`), so the further requests of F3 and F9, made inside that step, are not counted. `ToolCallLimitMiddleware` by default blocks a tool use over the limit and lets the model go on; with `error` it ends the run.
 
+### F15 The token count endpoint refuses web tools `supported`
+
+It answers `invalid_request_error` to a request with a server tool such as web search or web fetch. Its count is an estimate that "might differ by a small amount" from what is billed, and it is free, with rate limits of its own.
+
+### F16 Only a page of text can be cut `supported`
+
+Web fetch's `max_content_tokens` truncates text, approximately; "The limit applies to text content, not to binary content such as PDFs." The same page gives about 2,500 tokens for an average web page and about 125,000 for a 500 kB PDF. Web search has no parameter for the size of what a search adds, only for the number of searches and the domains.
+
 ## Conclusions
 
 1. Without `drop_block`, or without removing earlier thinking, an edited instructions file or a changed tool list fails every later message of a conversation (F1, F2). The library's own summary already leaves the kept thinking out (F3).
@@ -87,6 +96,7 @@ The model cannot build an address of its own to fetch. The page still warns of d
 5. A limit on model requests has to count continuation and summary requests itself, and a limit that must end the run has to be set to do so (F3, F9, F14).
 6. Keeping LangSmith off means setting all four switches, `LANGSMITH_TRACING_V2` above all (F10).
 7. The driver's logger has to stay above DEBUG, or the stored key must not be the conversation's name (F11).
+8. What a request sends can be bounded before it is sent, by an estimate that leaves out the web tools' definitions, and a page of text can be cut; what a search adds, and a PDF, have no bound of their own (F15, F16).
 
 ## Open questions
 
