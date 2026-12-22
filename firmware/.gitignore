@@ -1,0 +1,3 @@
+# Build files of ESPHome and the real secrets: never committed.
+/.esphome/
+/secrets.yaml
