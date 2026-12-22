@@ -5,17 +5,19 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from homespeaker import agent, cli
 from homespeaker.gateway import control
-from homespeaker.journal import FOLDER, Journal
+from homespeaker.journal import FOLDER, MAX_FILE_BYTES, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
-from tests.fake_device import QUESTION, gateway, wait_until
+from tests.fake_device import QUESTION, gateway, tone, wait_until
 from tests.fake_speech import FakeTranscriber
 from tests.test_agent import API_KEY, FakeClaude, words
 from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
@@ -65,17 +67,47 @@ def test_a_new_month_removes_the_oldest_file() -> None:
     assert [file.stem for file in files()] == ["2026-10", "2026-11", "2026-12"]
 
 
+# TGB-AC13
+@pytest.mark.usefixtures("clean_env")
+def test_old_months_are_removed_also_when_months_lie_between() -> None:
+    for month in (1, 5, 12):
+        journal(NOON.replace(month=month)).record("speaker", [CALL])
+    assert [file.stem for file in files()] == ["2026-12"]
+
+
+# JRN-AC6
+@pytest.mark.usefixtures("clean_env")
+def test_a_month_over_its_size_takes_no_entry(caplog: pytest.LogCaptureFixture) -> None:
+    folder = Settings().data_dir / FOLDER
+    folder.mkdir(parents=True)
+    file = folder / "2026-12.jsonl"
+    file.write_bytes(b" " * (MAX_FILE_BYTES - 1) + b"\n")
+
+    writer = journal()
+    writer.record("speaker", [CALL])  # at exactly the size
+    assert len(writer.read(TODAY, TODAY)) == 1
+    full = file.stat().st_size
+    writer.record("speaker", [CALL])
+    writer.record("speaker", [CALL])
+
+    assert file.stat().st_size == full
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert warnings == ["The journal cannot be written: OSError"]
+
+
 def _write_many(number: int) -> None:
     for _ in range(200):
         journal().record(f"process {number}", [CALL])
 
 
+# JRN-AC5
 @pytest.mark.usefixtures("clean_env")
 def test_two_processes_can_write_at_once() -> None:
     with ProcessPoolExecutor(2) as pool:
         list(pool.map(_write_many, range(2)))
     lines = files()[0].read_text().splitlines()
     assert len([json.loads(line) for line in lines]) == 400
+    assert len(journal().read(TODAY, TODAY)) == 400
 
 
 # TGB-AC12
@@ -92,6 +124,8 @@ def test_a_journal_that_cannot_be_written_warns_once(
             await rig.device.turns_ended()
             await rig.ask()
             await rig.device.turns_ended(2)
+            assert tone("One.") in rig.device.sent_audio
+            assert tone("Two.") in rig.device.sent_audio
 
     asyncio.run(run())
     warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
@@ -103,7 +137,7 @@ class Broken(FakeTranscriber):
         raise RuntimeError(QUESTION)
 
 
-# TGB-AC11, TGB-AC15
+# TGB-AC11, TGB-AC15, JRN-AC1
 @pytest.mark.parametrize("failing", [None, "agent", "speech-to-text"])
 def test_a_spoken_turn_adds_one_entry_without_its_words(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, failing: str | None
@@ -130,6 +164,70 @@ def test_a_spoken_turn_adds_one_entry_without_its_words(
     assert "Zanzibar" not in text
     if failing:
         assert entry.cause in {"RuntimeError", "the Claude API answered 500"}
+
+
+# TGB-AC15, JRN-B1
+def test_a_model_call_that_fails_after_its_turn_ended_is_journalled(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    today = datetime.now(UTC).date()
+    days = (today - timedelta(days=1), today + timedelta(days=1))
+    release = threading.Event()
+    # A reply is taken when its call returns, so the held first call gets the refusal.
+    claude = FakeClaude(words("Next."), refused(f"cannot read {QUESTION}"))
+
+    def hold_the_first_call() -> None:
+        if len(claude.requests) == 1:
+            release.wait(10)
+
+    claude.on_call = hold_the_first_call
+
+    async def run() -> None:
+        async with gateway(claude) as rig:
+            await rig.ask()
+            await wait_until(lambda: claude.requests)
+            rig.device.barge_in()
+            await rig.ask()
+            await rig.device.turns_ended(2)
+            release.set()
+            await wait_until(lambda: len(Journal(Settings()).read(*days)) == 2)
+
+    asyncio.run(run())
+
+    entries = Journal(Settings()).read(*days)
+    assert sorted((e.failed_stage or "", e.cause or "") for e in entries) == [
+        ("", ""),
+        ("agent", "the Claude API answered 500"),
+    ]
+    assert QUESTION not in files()[0].read_text()
+
+
+# JRN-AC2
+def test_a_turn_that_hears_no_words_adds_no_entry(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+
+    async def run() -> None:
+        async with gateway(FakeClaude(), transcriber=FakeTranscriber("")) as rig:
+            await rig.ask()
+            await rig.device.turns_ended()
+
+    asyncio.run(run())
+
+    assert not (Settings().data_dir / FOLDER).exists()
+
+
+# JRN-AC4
+def test_ask_adds_no_entry(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    claude = FakeClaude(words("It is Tuesday."))
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+
+    assert cli.main(["ask", "What day is it?"]) == cli.EXIT_OK
+
+    assert not (Settings().data_dir / FOLDER).exists()
 
 
 # GATE-AC22

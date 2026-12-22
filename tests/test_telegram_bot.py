@@ -185,7 +185,7 @@ def test_a_command_and_a_photo_get_their_sentence(monkeypatch: pytest.MonkeyPatc
     assert claude.requests == []
 
 
-# TGB-AC5, TGB-AC11
+# TGB-AC5, TGB-AC11, JRN-AC1
 def test_a_failure_is_apologised_for_and_no_words_are_kept(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -203,6 +203,32 @@ def test_a_failure_is_apologised_for_and_no_words_are_kept(
     kept = file.read_text() + "".join(capsys.readouterr())
     for private in ("Quagga", "Zanzibar", str(OWNER), NAME, TOKEN):
         assert private not in kept
+
+
+# JRN-AC3
+@pytest.mark.parametrize("send_failures", [0, 100], ids=["sent", "not sent"])
+def test_each_question_of_the_bot_adds_one_entry(
+    monkeypatch: pytest.MonkeyPatch, send_failures: int
+) -> None:
+    claude = FakeClaude(refused("no"), words("Zanzibar."))
+    photo = [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]
+    telegram = FakeTelegram(
+        update(1, text="One?"),
+        update(2, text="Two?"),
+        update(3, **START),
+        update(4, photo=photo),
+        update(5, STRANGER, text="Hello?"),
+    )
+    telegram.send_failures = send_failures
+
+    assert run(monkeypatch, telegram, claude) == 0
+
+    (file,) = (Settings().data_dir / FOLDER).iterdir()
+    failed, answered = (json.loads(line) for line in file.read_text().splitlines())
+    assert (failed["source"], answered["source"]) == ("Telegram", "Telegram")
+    assert (failed["failed_stage"], failed["cause"]) == ("agent", "the Claude API answered 500")
+    assert "failed_stage" not in answered
+    assert len(answered["usage"]) == 1
 
 
 def test_a_rejected_token_ends_the_program_without_showing_it(
