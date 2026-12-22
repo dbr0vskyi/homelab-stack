@@ -38,9 +38,9 @@ The FAQ says that a bot that sends too fast will "start getting 429 errors".
 
 In version 22.8, 403 raises `Forbidden`, 400 raises `BadRequest`, 401 and 404 raise `InvalidToken`, 409 raises `Conflict`, and 502 and every other code raise `NetworkError`. An answer whose `parameters` hold `retry_after` raises `RetryAfter`, and one that holds `migrate_to_chat_id` raises `ChatMigrated`. `BadRequest` is a subclass of `NetworkError`, and so is `TimedOut`.
 
-### F6 The bot treats every failure alike `confirmed`
+### F6 The bot drops a refused message and keeps one that fails otherwise `confirmed`
 
-`deliver` removes a file only after all parts of its message are sent, and `_deliver_always` catches `TelegramError` and `OSError`, logs the type's name and waits 30 seconds (`src/homespeaker/telegram/bot.py`, lines 135-159). A refused message is therefore tried for ever and holds back those left after it (`tests/test_telegram_bot.py`, lines 470-480).
+`deliver` deletes a message refused with `Forbidden`, `BadRequest` or `ChatMigrated`. It keeps one that fails with any other `TelegramError` and holds its chat for 30 seconds, while the messages for other chats are sent; `_deliver_always` keeps the held chats from one pass to the next (`src/homespeaker/telegram/bot.py`; in `tests/test_telegram_bot.py`, `test_a_refused_message_is_dropped_and_the_later_ones_are_sent` and `test_a_message_that_cannot_be_sent_for_the_moment_stays`).
 
 ## Conclusions
 

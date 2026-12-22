@@ -1,4 +1,4 @@
-"""The journal of questions, as telegram-bot.spec.md states it."""
+"""The journal of questions, as question-journal.spec.md states it."""
 
 from __future__ import annotations
 
@@ -130,6 +130,38 @@ def test_a_journal_that_cannot_be_written_warns_once(
     asyncio.run(run())
     warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert warnings == ["The journal cannot be written: NotADirectoryError"]
+
+
+# JRN-AC8, AC 6
+def test_a_slow_journal_write_holds_up_no_next_spoken_turn(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    writing, release = threading.Event(), threading.Event()
+    released: list[bool] = []
+
+    def held_record(*args: object, **kwargs: object) -> None:
+        writing.set()
+        released.append(release.wait(10))
+
+    monkeypatch.setattr(Journal, "record", held_record)
+
+    async def run() -> None:
+        async with gateway(FakeClaude(words("One."), words("Two."))) as rig:
+            try:
+                await rig.ask()
+                await rig.device.turns_ended()
+                await wait_until(writing.is_set)
+                await rig.ask()
+                await rig.device.turns_ended(2)
+                assert tone("Two.") in rig.device.sent_audio
+                assert released == []  # no write has returned
+            finally:
+                release.set()  # or closing the gateway would wait for the writes
+
+    asyncio.run(run())
+
+    assert released == [True, True]
 
 
 class Broken(FakeTranscriber):

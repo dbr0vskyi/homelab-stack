@@ -320,6 +320,9 @@ services:
       - ANTHROPIC_API_KEY
       - LANGFUSE_PUBLIC_KEY
       - LANGFUSE_SECRET_KEY
+    # Time to send an answer under way and journal it, above the 180 seconds of
+    # silence that the model calls of one turn may take.
+    stop_grace_period: 300s
     volumes:
       # Shared with the gateway: the tram timetable, and the journal of both.
       - gateway_data:/data
