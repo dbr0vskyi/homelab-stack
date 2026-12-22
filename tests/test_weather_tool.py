@@ -87,10 +87,11 @@ def ask(
     answer: PlaceWeather | None = None,
     *,
     place: str | None = None,
+    timezone: str = "Europe/Warsaw",
 ) -> dict[str, Any]:
     """One call of the tool, with a source and a clock of the test's own."""
     given = answer or weather_of(hours())
-    tool = weather_tool(lambda name: given, "Europe/Warsaw", lambda: now.astimezone(UTC))
+    tool = weather_tool(lambda name: given, timezone, lambda: now.astimezone(UTC))
     text, failed = ToolRegistry([tool]).run("weather", {"when": when, "place": place})
     assert not failed, text
     result: dict[str, Any] = json.loads(text)
@@ -198,6 +199,42 @@ def test_the_windows_hold_across_a_clock_change(now: datetime, count: int) -> No
     assert spans(result)[-1][1] == "00:00"
     # Blocks of 3 hours, the last one shorter or not.
     assert len(result["blocks"]) == -(-count // 3)
+
+
+def test_an_hour_belongs_to_the_time_in_which_it_starts() -> None:  # WTOOL-AC16
+    zone = "Asia/Kolkata"  # 5 and a half hours ahead of UTC: its hours start at half past
+
+    def moment(day: int, hour: int, minute: int = 0) -> datetime:
+        return datetime(2026, 3, day, hour, minute, tzinfo=ZoneInfo(zone))
+
+    # Each of these hours runs across 18:00, 06:00 or midnight.
+    given = weather_of(
+        hours(
+            {
+                moment(10, 17, 30): {"temperature": -17.0},
+                moment(10, 23, 30): {"temperature": 23.0},
+                moment(11, 5, 30): {"temperature": 35.0},
+            }
+        )
+    )
+
+    def asked(when: str, now: datetime) -> tuple[str, str, int, int]:
+        result = ask(when, now, given, timezone=zone)
+        blocks = result["blocks"]
+        return (
+            blocks[0]["from"],
+            blocks[-1]["to"],
+            min(block["lowest"] for block in blocks),
+            max(block["highest"] for block in blocks),
+        )
+
+    # The hour from 05:30 is the night's, the one from 17:30 is not.
+    assert asked("tonight", moment(10, 12)) == ("18:30", "06:30", 5, 35)
+    # The hour from 23:30 is that of the date on which it starts.
+    assert asked("today", moment(10, 17, 40)) == ("17:30", "00:30", -17, 23)
+    assert asked("tomorrow", moment(10, 12)) == ("00:30", "00:30", 5, 35)
+    # While it runs, it is also the start of the rest of the next date.
+    assert asked("today", moment(11, 0, 10)) == ("23:30", "00:30", 5, 35)
 
 
 def test_a_stretch_of_hours_is_summed_up() -> None:  # WTOOL-AC13, AC 1

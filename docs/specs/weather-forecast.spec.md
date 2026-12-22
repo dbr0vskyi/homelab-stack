@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The weather forecast gets the weather of the home or of a named place from Open-Meteo, hour by hour, and finds a named place through Open-Meteo's place search, whose names come from GeoNames. The home is the position that `SPEAKER_HOME_POSITION` holds, and a place is the home or what the search finds for a name. A question is about the same place as an earlier one when both are about the home, or both give the same name, letter case aside. Rain is any precipitation that Open-Meteo counts, snow and showers included. An hour runs from one full clock hour to the next.
+The weather forecast gets the weather of the home or of a named place from Open-Meteo, hour by hour, and finds a named place through Open-Meteo's place search, whose names come from GeoNames. The home is the position that `SPEAKER_HOME_POSITION` holds, and a place is the home or what the search finds for a name. A question is about the same place as an earlier one when both are about the home, or both give the same name, letter case aside. Rain is any precipitation that Open-Meteo counts, snow and showers included. An hour runs from one full hour of UTC to the next.
 
 ## Depends on
 
