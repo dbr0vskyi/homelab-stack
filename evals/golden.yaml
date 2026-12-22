@@ -114,6 +114,7 @@ cases:
         args:
           stop: "Hogwarts"
       - matches: '\bno\b|\bnot\b|n.t\b|unknown|did you mean|which'
+      - not_contains: "minute"  # a made-up departure
       - not_contains: "could not finish"
       - max_words: 40
 
@@ -125,6 +126,7 @@ cases:
           stop: "Atlantis"
           line: "4"
       - matches: '\bno\b|\bnot\b|n.t\b|unknown|did you mean|which'
+      - not_contains: "minute"  # a made-up departure
       - not_contains: "could not finish"
       - max_words: 40
 
