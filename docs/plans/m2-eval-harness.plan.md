@@ -1,7 +1,7 @@
 ---
 task: m2-eval-harness
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/evaluation.spec.md, docs/specs/dev-checks.spec.md]
 ---
 

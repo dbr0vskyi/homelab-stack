@@ -10,11 +10,13 @@ from homespeaker.evaluation.cases import (
     Contains,
     Matches,
     MaxWords,
-    NoToolCall,
     NotContains,
+    NoToolCall,
     ToolCallExpected,
     load_cases,
 )
+from homespeaker.evaluation.interface import AgentResult, ToolCall
+from homespeaker.evaluation.runner import run_cases
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -45,7 +47,7 @@ def test_two_cases_load_as_two(tmp_path: Path) -> None:
     ]
 
 
-# EVAL-AC2, AC 1
+# EVAL-AC2, AC 1; AC 2 and AC 3 when the loaded case runs
 def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
     text = case_file(
         "tool_call: weather\n        args: {city: Lodz, days: [1, '1']}",
@@ -68,6 +70,25 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
     ]
     # A case can also be built in code from expectation objects.
     assert Case(id=case.id, question=case.question, expect=case.expect) == case
+
+    # Each kind holds in one of the two runs and not in the other. The first run
+    # uses the second accepted value of `days`, and `Łódź` for `Lodz`.
+    call = ToolCall("weather", {"city": "Łódź", "days": "1"})
+    results = [
+        AgentResult(answer="Rain, 5 degrees.", tool_calls=[call], seconds=1.0),
+        AgentResult(answer="Snow is all there is.", tool_calls=[], seconds=1.0),
+    ]
+    answers = iter(results)
+    case = case.model_copy(update={"runs": 2})
+    [ran] = run_cases([case], lambda question: next(answers)).cases
+    failed_kinds = [
+        [failure.expected.split(":")[0] for failure in run.failures] for run in ran.runs
+    ]
+
+    assert failed_kinds == [
+        ["no_tool_call"],
+        ["tool_call", "contains", "not_contains", "matches", "max_words"],
+    ]
 
 
 @pytest.mark.parametrize(
@@ -104,15 +125,12 @@ def test_broken_file_is_refused_before_any_run(
     path = write(tmp_path, text)
     asked: list[str] = []
 
-    def fake_answer(question: str) -> None:
+    def fake_answer(question: str) -> AgentResult:
         asked.append(question)
-
-    def load_and_ask() -> None:
-        for case in load_cases(path):
-            fake_answer(case.question)
+        return AgentResult(answer="noon", tool_calls=[], seconds=1.0)
 
     with pytest.raises(CaseFileError) as refusal:
-        load_and_ask()
+        run_cases(load_cases(path), fake_answer)
 
     message = str(refusal.value)
     assert label in message

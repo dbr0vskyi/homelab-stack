@@ -4,10 +4,10 @@ import re
 
 from homespeaker.evaluation.cases import (
     Contains,
-    MaxWords,
     Matches,
-    NoToolCall,
+    MaxWords,
     NotContains,
+    NoToolCall,
     ToolCallExpected,
     load_cases,
 )
