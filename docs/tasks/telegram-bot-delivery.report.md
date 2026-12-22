@@ -21,12 +21,13 @@ What the phases' own test runs showed:
 - `uv run pytest tests/test_journal.py tests/test_outbox.py`: before the first line of `tests/test_telegram_watch.py` was changed, 1 failed (the test of AC 5) and 23 passed.
 - `uv run pytest tests/test_journal.py tests/test_outbox.py tests/test_telegram_watch.py`: 40 passed.
 - `uv run pytest tests/test_telegram_bot.py`, after the case ids of the AC 2 test were written with hyphens in place of spaces: 57 passed.
+- `uv run pytest tests/test_telegram_bot.py`, after the OUT-AC12 test got a third part: 57 passed.
 - `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` each passed after the last code change.
 - `tests/test_stack.py` and `make check` were not run. The preview (`tempergraph self-check`) exits 127 here with `tempergraph: the engine is not installed`.
 
 ## Deviations
 
-- None
+- Row 1.1, case (b): the refused long message has three parts, not two, and its second part is refused, so the test can show that no later part is sent (OUT-AC12).
 
 ## Specs checked outside the plan
 

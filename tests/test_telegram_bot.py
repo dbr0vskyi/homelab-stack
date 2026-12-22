@@ -546,14 +546,15 @@ def test_a_refused_message_is_dropped_and_the_later_ones_are_sent(
 
 # OUT-AC12, AC 1
 def test_a_refused_part_ends_its_message(monkeypatch: pytest.MonkeyPatch) -> None:
-    first, second = "a" * 4096, "b"
-    outbox.send(Settings(), first + second)
+    first, second, third = "a" * 4096, "b" * 4096, "c"
+    outbox.send(Settings(), first + second + third)
     outbox.send(Settings(), "After.")
     telegram = FakeTelegram()
     telegram.answer_for = lambda chat, text: 400 if text == second else None
 
     assert run(monkeypatch, telegram, FakeClaude()) == 0
 
+    # The third part is never tried.
     assert telegram.attempts == [(OWNER, first), (OWNER, second), (OWNER, "After.")]
     assert telegram.sent == [(OWNER, first), (OWNER, "After.")]
     assert list(outbox.waiting(Settings())) == []
