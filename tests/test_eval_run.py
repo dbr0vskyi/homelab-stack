@@ -69,6 +69,7 @@ def test_one_failed_run_of_three_fails_the_case() -> None:
     [result] = report.cases
     assert [run.passed for run in result.runs] == [True, False, True]
     assert not result.passed
+    assert result.share_passed == pytest.approx(2 / 3)
 
 
 # EVAL-AC18, AC 6

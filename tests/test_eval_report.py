@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from homespeaker.evaluation.cases import Case, Contains
+from homespeaker.evaluation.interface import AgentResult
 from homespeaker.evaluation.report import (
-    Comparison,
     Failure,
     Report,
     RunResult,
@@ -18,6 +19,7 @@ from homespeaker.evaluation.report import (
     to_text,
     write_report,
 )
+from homespeaker.evaluation.runner import run_cases
 
 
 def passed(seconds: float = 1.0) -> RunResult:
@@ -25,17 +27,30 @@ def passed(seconds: float = 1.0) -> RunResult:
 
 
 def failed(*failures: Failure, seconds: float = 1.0) -> RunResult:
-    return RunResult(passed=False, seconds=seconds, error=None, failures=list(failures))
+    # A run that returned and failed always says which expectation did not hold.
+    reasons = list(failures) or [Failure(expected="contains: noon", seen="answer 'night'")]
+    return RunResult(passed=False, seconds=seconds, error=None, failures=reasons)
 
 
 def raised(error: str = "RuntimeError: no model") -> RunResult:
     return RunResult(passed=False, seconds=None, error=error, failures=[])
 
 
-def report_of(median: float | None = 1.0, **cases: bool) -> Report:
-    """A report with the given cases, each passed or failed, and the given median."""
-    report = build_report([(name, [passed() if ok else failed()]) for name, ok in cases.items()])
-    return report.model_copy(update={"median_seconds": median})
+def report_of(seconds: float | None = 1.0, **cases: bool) -> Report:
+    """The report of running the named cases, each passing (True) or failing.
+
+    Each run takes `seconds`. With `seconds=None` every run raises an error, so
+    the report has no median.
+    """
+    golden = [Case(id=name, question=name, expect=[Contains(contains="noon")]) for name in cases]
+
+    def answer(question: str) -> AgentResult:
+        if seconds is None:
+            msg = "no model"
+            raise RuntimeError(msg)
+        return AgentResult("noon" if cases[question] else "night", [], seconds)
+
+    return run_cases(golden, answer)
 
 
 # EVAL-AC19, AC 7
@@ -95,10 +110,21 @@ def test_text_says_when_there_is_no_time() -> None:
 
 # EVAL-AC23, AC 8
 def test_text_and_json_file_hold_the_same(tmp_path: Path) -> None:
-    failure = Failure(expected="contains 'Łódź'", seen="It is noon.")
-    report = build_report(
-        [("first", [passed(1.234)]), ("second", [failed(failure, seconds=2.345), raised()])]
-    )
+    cases = [
+        Case(id="first", question="When?", expect=[Contains(contains="noon")]),
+        Case(id="second", question="Where?", runs=2, expect=[Contains(contains="Łódź")]),
+    ]
+    # Two runs return a result and the third raises.
+    results = iter([AgentResult("It is noon.", [], 1.234), AgentResult("It is noon.", [], 2.345)])
+
+    def answer(question: str) -> AgentResult:
+        result = next(results, None)
+        if result is None:
+            msg = "no model"
+            raise RuntimeError(msg)
+        return result
+
+    report = run_cases(cases, answer)
     path = tmp_path / "report.json"
     path.write_text("an older report", encoding="utf-8")
 
@@ -119,6 +145,9 @@ def test_text_and_json_file_hold_the_same(tmp_path: Path) -> None:
     [seen_failure] = second["runs"][0]["failures"]
     for reason in (seen_failure["expected"], seen_failure["seen"], second["runs"][1]["error"]):
         assert reason in text
+    assert data["share_passed"] == 0.5
+    assert data["median_seconds"] == pytest.approx((1.234 + 2.345) / 2)
+    assert data["p95_seconds"] == 2.345
     assert f"{data['share_passed']:.2f}" in text
     assert f"{data['median_seconds']:.2f}" in text
     assert f"{data['p95_seconds']:.2f}" in text
@@ -144,11 +173,17 @@ def test_file_that_is_not_a_report_is_refused(tmp_path: Path) -> None:
 
 
 # EVAL-AC24, AC 9
-def test_newly_failing_holds_only_what_passed_and_now_fails() -> None:
+def test_newly_failing_holds_only_what_passed_and_now_fails(tmp_path: Path) -> None:
     earlier = report_of(broke=True, stayed_bad=False, fixed=False, stayed_good=True, gone=True)
     later = report_of(broke=False, stayed_bad=False, fixed=True, stayed_good=True, new=False)
+    write_report(earlier, tmp_path / "earlier.json")
+    write_report(later, tmp_path / "later.json")
 
-    assert compare(earlier, later).newly_failing == ["broke"]
+    comparison = compare(
+        read_report(tmp_path / "earlier.json"), read_report(tmp_path / "later.json")
+    )
+
+    assert comparison.newly_failing == ["broke"]
 
 
 # EVAL-AC25, AC 9
@@ -167,7 +202,7 @@ def test_newly_passing_holds_only_what_failed_and_now_passes() -> None:
 def test_change_in_median_time(
     earlier: float | None, later: float | None, change: float | None
 ) -> None:
-    comparison = compare(report_of(earlier, a=True), report_of(later, a=True))
+    comparison = compare(report_of(earlier, a=False), report_of(later, a=False))
 
     assert comparison.median_change_seconds == change
 
@@ -181,21 +216,19 @@ def test_reports_with_no_shared_case_list_nothing() -> None:
 
 # EVAL-AC27, AC 10
 @pytest.mark.parametrize(
-    ("threshold", "newly_failing", "verdict"),
+    ("threshold", "a_passed_earlier", "verdict"),
     [
-        (0.75, None, True),
-        (0.75, [], True),
+        (0.75, None, True),  # no comparison
+        (0.75, False, True),  # a comparison that lists nothing as newly failing
         (0.8, None, False),
-        (0.5, ["a"], False),
+        (0.5, True, False),  # case `a` newly fails
     ],
 )
-def test_verdict(threshold: float, newly_failing: list[str] | None, verdict: bool) -> None:
+def test_verdict(threshold: float, a_passed_earlier: bool | None, verdict: bool) -> None:
     report = report_of(a=False, b=True, c=True, d=True)
     comparison = None
-    if newly_failing is not None:
-        comparison = Comparison(
-            newly_failing=newly_failing, newly_passing=[], median_change_seconds=None
-        )
+    if a_passed_earlier is not None:
+        comparison = compare(report_of(a=a_passed_earlier, b=True, c=True, d=True), report)
 
     assert passes(report, threshold=threshold, comparison=comparison) is verdict
 
