@@ -12,7 +12,7 @@ from collections.abc import Callable
 from urllib.parse import urlsplit
 
 TRIES = 3
-NEXT_TRY_SECONDS = 1.0  # a request still unanswered after this gets company
+NEXT_TRY_SECONDS = 0.4  # a request still unanswered after this gets company
 PAUSE_SECONDS = 0.3  # between a failed request and the next one
 
 

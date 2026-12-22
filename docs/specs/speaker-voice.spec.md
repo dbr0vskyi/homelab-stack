@@ -17,24 +17,24 @@ The speaker is the voice device of the home assistant: it hears its wake word by
 
 ### SPK-B1 The wake word starts a voice turn
 
-WHEN someone says "Okay Nabu" while the speaker has a gateway, runs no voice turn and is not muted THE speaker SHALL start a voice turn.
+WHEN someone says "Hey Jarvis" while the speaker has a gateway, runs no voice turn and is not muted THE speaker SHALL start a voice turn.
 
-- GIVEN a ready speaker WHEN someone says "Okay Nabu" THEN a voice turn starts and the gateway is told of it
-- GIVEN a ready speaker WHEN someone talks without saying "Okay Nabu" THEN no voice turn starts
-- GIVEN a speaker with no gateway WHEN someone says "Okay Nabu" THEN no voice turn starts
+- GIVEN a ready speaker WHEN someone says "Hey Jarvis" THEN a voice turn starts and the gateway is told of it
+- GIVEN a ready speaker WHEN someone talks without saying "Hey Jarvis" THEN no voice turn starts
+- GIVEN a speaker with no gateway WHEN someone says "Hey Jarvis" THEN no voice turn starts
 
 ### SPK-B2 Only a voice turn of the wake word carries what the microphones hear
 
 WHEN someone speaks while no voice turn of the wake word is recording THE speaker SHALL send none of that sound off the device.
 
-- GIVEN a ready speaker with a gateway WHEN people talk without saying "Okay Nabu" THEN no audio leaves the speaker
+- GIVEN a ready speaker with a gateway WHEN people talk without saying "Hey Jarvis" THEN no audio leaves the speaker
 - GIVEN a voice turn that `speak` started WHEN someone talks during it THEN the gateway receives silence only
 
 ### SPK-B3 A voice turn of the wake word sends the speech
 
 WHEN a voice turn of the wake word starts THE speaker SHALL send the gateway what its unmuted microphones then hear, until the recording ends, as 16 kHz, 16 bit, mono audio on the connection the gateway opened.
 
-- GIVEN a voice turn started by "Okay Nabu" WHEN someone then asks a question THEN the gateway receives the audio of the question
+- GIVEN a voice turn started by "Hey Jarvis" WHEN someone then asks a question THEN the gateway receives the audio of the question
 
 ### SPK-B4 The gateway ends the recording
 
@@ -73,17 +73,17 @@ WHEN the gateway stays connected but, for 30 seconds from the start of a voice t
 
 ### SPK-B9 The wake word silences what is playing
 
-WHEN someone says "Okay Nabu" while the speaker, not muted, plays speech of the gateway THE speaker SHALL play no more of the speech of that voice turn.
+WHEN someone says "Hey Jarvis" while the speaker, not muted, plays speech of the gateway THE speaker SHALL play no more of the speech of that voice turn.
 
-- GIVEN an answer is playing WHEN someone says "Okay Nabu" THEN the speaker falls silent
-- GIVEN an answer that "Okay Nabu" has stopped WHEN the gateway sends more of it before the new voice turn starts THEN nothing of it is heard
-- GIVEN a muted speaker playing an answer WHEN someone says "Okay Nabu" THEN the answer plays on
+- GIVEN an answer is playing WHEN someone says "Hey Jarvis" THEN the speaker falls silent
+- GIVEN an answer that "Hey Jarvis" has stopped WHEN the gateway sends more of it before the new voice turn starts THEN nothing of it is heard
+- GIVEN a muted speaker playing an answer WHEN someone says "Hey Jarvis" THEN the answer plays on
 
 ### SPK-B10 An interruption is reported to the gateway
 
 WHEN the wake word stops a playback THE speaker SHALL fire its event `barge_in` with the event type `wake_word`.
 
-- GIVEN a gateway that follows the events of the speaker WHEN someone says "Okay Nabu" during an answer THEN the gateway receives `barge_in` with `wake_word`
+- GIVEN a gateway that follows the events of the speaker WHEN someone says "Hey Jarvis" during an answer THEN the gateway receives `barge_in` with `wake_word`
 
 ### SPK-B11 An interruption starts a new voice turn
 
@@ -139,7 +139,7 @@ WHEN a muted speaker on a Wi-Fi network with a gateway plays no speech THE speak
 
 WHEN an unmuted speaker on a Wi-Fi network with a gateway records a voice turn of the wake word and plays no speech THE speaker SHALL show listening.
 
-- GIVEN a ready speaker WHEN someone says "Okay Nabu" THEN the ring shows listening
+- GIVEN a ready speaker WHEN someone says "Hey Jarvis" THEN the ring shows listening
 
 ### SPK-B20 Thinking
 
@@ -162,9 +162,9 @@ WHEN the mute button is pressed THE speaker SHALL switch its microphones between
 
 ### SPK-B23 A muted speaker takes no wake word
 
-WHEN someone says "Okay Nabu" while the microphones are muted THE speaker SHALL start no voice turn.
+WHEN someone says "Hey Jarvis" while the microphones are muted THE speaker SHALL start no voice turn.
 
-- GIVEN a muted speaker with a gateway WHEN someone says "Okay Nabu" THEN no voice turn starts
+- GIVEN a muted speaker with a gateway WHEN someone says "Hey Jarvis" THEN no voice turn starts
 
 ### SPK-B24 Muted microphones send nothing
 
@@ -194,7 +194,7 @@ WHEN the speaker restarts THE speaker SHALL play at the volume it had before.
 
 ## Acceptance criteria
 
-- SPK-AC1 (SPK-B1): Saying "Okay Nabu" to a ready speaker makes the gateway receive the start of a voice turn, and talk without it starts none
+- SPK-AC1 (SPK-B1): Saying "Hey Jarvis" to a ready speaker makes the gateway receive the start of a voice turn, and talk without it starts none
 - SPK-AC2 (SPK-B2): While people talk near a ready speaker without the wake word, no audio reaches a connected client
 - SPK-AC3 (SPK-B3): After the wake word the gateway receives 16 kHz, 16 bit, mono audio of what is then said
 - SPK-AC4 (SPK-B4): After the gateway ends the recording the speaker sends it no further audio of that voice turn
@@ -202,7 +202,7 @@ WHEN the speaker restarts THE speaker SHALL play at the volume it had before.
 - SPK-AC6 (SPK-B6): After the gateway ends a voice turn that has no answer the speaker plays nothing and takes the next wake word
 - SPK-AC7 (SPK-B7): Dropping the connection during a voice turn leaves the speaker silent and showing no gateway
 - SPK-AC8 (SPK-B8): With a connected gateway that sends nothing, the speaker is ready again 30 seconds after the wake word, after the end of the recording, or after the last speech of an answer that broke off, and a playing answer is not cut short
-- SPK-AC9 (SPK-B9): "Okay Nabu" said during an answer stops the sound, and does not while the speaker is muted
+- SPK-AC9 (SPK-B9): "Hey Jarvis" said during an answer stops the sound, and does not while the speaker is muted
 - SPK-AC10 (SPK-B10): The gateway receives the event `barge_in` with type `wake_word` when the wake word stops a playback
 - SPK-AC11 (SPK-B11): After an interruption one new voice turn starts, when the gateway ends the old one and otherwise 2 seconds after the wake word
 - SPK-AC12 (SPK-B12): Calling `speak` on a ready speaker starts a voice turn with the phrase `say`, and speech then sent is heard
@@ -216,10 +216,10 @@ WHEN the speaker restarts THE speaker SHALL play at the volume it had before.
 - SPK-AC20 (SPK-B20): From the end of the recording until the answer starts, and between an interruption and the new voice turn, an unmuted speaker shows thinking
 - SPK-AC21 (SPK-B21): An unmuted speaker with a gateway and no voice turn shows ready
 - SPK-AC22 (SPK-B22): Each press of the mute button switches between muted and unmuted
-- SPK-AC23 (SPK-B23): A muted speaker starts no voice turn on "Okay Nabu"
+- SPK-AC23 (SPK-B23): A muted speaker starts no voice turn on "Hey Jarvis"
 - SPK-AC24 (SPK-B24): Once mute is pressed, during a voice turn or not, no sound of the microphones reaches the gateway
 - SPK-AC25 (SPK-B5): Speech the gateway sends to a muted speaker is heard
 - SPK-AC26 (SPK-B25): A muted speaker is muted after a restart, after a power cut and after a voice turn started by `speak`
 - SPK-AC27 (SPK-B26): Each volume button moves the volume one step and no further than its limit
 - SPK-AC28 (SPK-B27): The volume after a restart is the volume before it
-- SPK-AC29 (SPK-B9): After "Okay Nabu" has stopped an answer, speech that the gateway sends before the new voice turn starts is not heard
+- SPK-AC29 (SPK-B9): After "Hey Jarvis" has stopped an answer, speech that the gateway sends before the new voice turn starts is not heard
