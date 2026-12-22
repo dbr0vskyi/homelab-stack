@@ -143,7 +143,7 @@ def test_a_turn_tells_the_time_of_the_set_zone(
     claude, _ = turn(agent.default_tools(Settings()), use("current_date_and_time", {}))
 
     names = [tool["name"] for tool in claude.requests[0]["tools"]]
-    assert names == ["current_date_and_time", "tram_departures"]
+    assert names == ["current_date_and_time", "tram_departures", "weather"]
     assert claude.results(1)[0]["content"] == expected
 
 

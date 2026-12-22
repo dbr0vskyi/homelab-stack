@@ -7,6 +7,7 @@ expect, so that a changed case is noticed.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import timedelta
 
 import pytest
 
@@ -15,8 +16,12 @@ from homespeaker.agent import COULD_NOT_FINISH
 from homespeaker.evaluation.cases import Case, MaxWords, ToolCallExpected, load_cases
 from homespeaker.evaluation.checks import check
 from homespeaker.evaluation.interface import AgentResult, ToolCall
+from homespeaker.fixed_trams import FIXED_NOW
+from homespeaker.fixed_weather import fixed_weather
 from homespeaker.trams.stops import UnknownStopError, find_stop
+from homespeaker.trams.timetable import WARSAW
 from homespeaker.trams.tool import tram_departures_tool
+from homespeaker.weather.forecast import UnknownPlaceError
 from tests.conftest import REPO_ROOT
 
 GOLDEN_PATH = REPO_ROOT / "evals" / "golden.yaml"
@@ -130,7 +135,7 @@ def _passes(case: Case, answer: str, calls: Iterable[ToolCall]) -> bool:
     return all(check(item, result) is None for item in case.expect)
 
 
-# AEV-AC14, AC 9, AC 10
+# AEV-AC14, AC 9, AC 10; AC 11 of weather-tool: the file stays as it is.
 def test_the_golden_case_file_holds_20_cases() -> None:
     assert len(load_cases(GOLDEN_PATH)) == 20
 
@@ -260,6 +265,50 @@ def test_the_case_file_says_who_may_change_it() -> None:
 # AEV-AC20, AC 9
 def test_the_questions_are_the_invented_ones(cases: dict[str, Case]) -> None:
     assert {case_id: case.question for case_id, case in cases.items()} == QUESTIONS
+
+
+# AEV-AC20, AC 9 of weather-tool
+@pytest.mark.parametrize(
+    ("asked", "name", "country"),
+    [
+        ("gdansk", "Gdańsk", "Poland"),
+        ("WARSAW", "Warsaw", "Poland"),
+        ("Paris", "Paris", "France"),
+        (" berlin ", "Berlin", "Germany"),
+    ],
+)
+def test_the_fixed_weather_knows_four_public_places(asked: str, name: str, country: str) -> None:
+    place = fixed_weather(asked).place
+
+    assert place is not None
+    assert (place.name, place.country) == (name, country)
+    assert place.region
+
+
+# AEV-AC20
+def test_the_fixed_weather_knows_the_home_and_no_other_place() -> None:
+    assert fixed_weather(None).place is None
+    assert fixed_weather("  ").place is None
+    with pytest.raises(UnknownPlaceError):
+        fixed_weather("Atlantis")
+
+
+# AEV-B17: the fixed week has something to tell about.
+def test_the_fixed_weather_has_rain_on_tuesday_and_an_unlike_saturday() -> None:
+    hours = fixed_weather(None).hours
+    local = {hour.start.astimezone(WARSAW): hour for hour in hours}
+
+    assert any(
+        (hour.rain_chance or 0) >= 50
+        for at, hour in local.items()
+        if at.date() == FIXED_NOW.date() and 12 <= at.hour < 18
+    )
+    week = [FIXED_NOW.date() + timedelta(days=ahead) for ahead in range(1, 8)]
+    conditions = {
+        day: {hour.code for at, hour in local.items() if at.date() == day} for day in week
+    }
+    unlike = [day for day in week if list(conditions.values()).count(conditions[day]) == 1]
+    assert [day.strftime("%A") for day in unlike] == ["Saturday"]
 
 
 # AEV-AC20, AC 9
