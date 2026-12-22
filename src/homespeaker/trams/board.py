@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
 from homespeaker.settings import Settings
@@ -40,6 +40,8 @@ class DepartureBoard:
     departures: tuple[Departure, ...]
     live_data_unavailable: bool
     timetable_may_be_out_of_date: bool
+    # Whether the live feed was used, why not, and how long it took: for the log.
+    live_feed_report: str = field(default="", compare=False)
 
 
 def utc_now() -> datetime:
@@ -77,7 +79,7 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
     # Read the clock again: the first query of a day spends a while in load(),
     # downloading, and the departures count from the time after that.
     now = utc_now()
-    feed = fetch_live(now)
+    feed, report = fetch_live(now)
 
     # Yesterday's trips run past 24:00, and the 60 minutes may reach tomorrow.
     today = now.astimezone(WARSAW).date()
@@ -116,6 +118,7 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
         departures=tuple(departure for _, departure in found),
         live_data_unavailable=feed is None,
         timetable_may_be_out_of_date=timetable.may_be_out_of_date,
+        live_feed_report=report,
     )
 
 
