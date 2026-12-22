@@ -1,7 +1,7 @@
 ---
 task: m2-eval-harness
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/evaluation.spec.md, docs/specs/dev-checks.spec.md]
 ---
 
@@ -106,12 +106,12 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R1, R2 | `tests/test_eval_cases.py` | EVAL-AC1, EVAL-AC2, EVAL-AC3, EVAL-AC4, EVAL-AC12 | New file; each test commented with its spec id and task criterion (`# EVAL-AC1, AC 1`; `# EVAL-AC4, AC 4`). Write invented YAML to `tmp_path` and call `load_cases`: two cases load as two; one case with one item of each kind has six expectations; an item naming two kinds, or none, is refused; an unknown field, a repeated id and an empty or missing `expect` each raise `CaseFileError` naming the case (by id, else `case number <n>`) and the problem, with a recording fake answer function that is never called; `matches: '('` is refused. Also refused: an empty `cases` list, a key written twice in one mapping, an unquoted date as an argument value, `no_tool_call: false`, `max_words: 0`, `runs: 0`, a YAML syntax error and a non-UTF-8 file; a missing file raises `OSError` | |
-| 1.2 | chore | R1 | `pyproject.toml` | | Add `pydantic>=2.14.4` to `dependencies` and move `pyyaml>=6.0.5` from the `dev` group to `dependencies`; `types-pyyaml` stays in `dev` | |
-| 1.3 | chore | R1 | `uv.lock` | | Update with `uv lock` so the `homespeaker` entry lists `pydantic` and `pyyaml` as runtime dependencies and `pyyaml` leaves the `dev` group | |
-| 1.4 | code | R1 | `src/homespeaker/evaluation/__init__.py` | | New subpackage holding a docstring only; callers import from the modules | |
-| 1.5 | code | R2, R3, R4 | `src/homespeaker/evaluation/folding.py` | | New `strip_polish_marks(text: str) -> str` (NFC, then a `str.maketrans` table of the nine Polish letters in both cases) and `fold(text: str) -> str` (`strip_polish_marks(text).casefold()`) | |
-| 1.6 | code | R1, R2 | `src/homespeaker/evaluation/cases.py` | | New module as section 0 "Case file" says: frozen strict pydantic models with `extra="forbid"` (`CaseFile`, `Case`, the six expectation models and their tagged union with a callable `Discriminator` that also accepts a model instance), `Matches` compiling the pattern and its stripped form, `CaseFileError(ValueError)` and `load_cases(path) -> list[Case]` (UTF-8 read, `safe_load`, repeated-key walk over `yaml.compose`, validation, repeated ids), one message line per problem with the case label and field path | |
+| 1.1 | test | R1, R2 | `tests/test_eval_cases.py` | EVAL-AC1, EVAL-AC2, EVAL-AC3, EVAL-AC4, EVAL-AC12 | New file; each test commented with its spec id and task criterion (`# EVAL-AC1, AC 1`; `# EVAL-AC4, AC 4`). Write invented YAML to `tmp_path` and call `load_cases`: two cases load as two; one case with one item of each kind has six expectations; an item naming two kinds, or none, is refused; an unknown field, a repeated id and an empty or missing `expect` each raise `CaseFileError` naming the case (by id, else `case number <n>`) and the problem, with a recording fake answer function that is never called; `matches: '('` is refused. Also refused: an empty `cases` list, a key written twice in one mapping, an unquoted date as an argument value, `no_tool_call: false`, `max_words: 0`, `runs: 0`, a YAML syntax error and a non-UTF-8 file; a missing file raises `OSError` | ✓ 2026-12-22 |
+| 1.2 | chore | R1 | `pyproject.toml` | | Add `pydantic>=2.14.4` to `dependencies` and move `pyyaml>=6.0.5` from the `dev` group to `dependencies`; `types-pyyaml` stays in `dev` | ✓ 2026-12-22 |
+| 1.3 | chore | R1 | `uv.lock` | | Update with `uv lock` so the `homespeaker` entry lists `pydantic` and `pyyaml` as runtime dependencies and `pyyaml` leaves the `dev` group | ✓ 2026-12-22 |
+| 1.4 | code | R1 | `src/homespeaker/evaluation/__init__.py` | | New subpackage holding a docstring only; callers import from the modules | ✓ 2026-12-22 |
+| 1.5 | code | R2, R3, R4 | `src/homespeaker/evaluation/folding.py` | | New `strip_polish_marks(text: str) -> str` (NFC, then a `str.maketrans` table of the nine Polish letters in both cases) and `fold(text: str) -> str` (`strip_polish_marks(text).casefold()`) | ✓ 2026-12-22 |
+| 1.6 | code | R1, R2 | `src/homespeaker/evaluation/cases.py` | | New module as section 0 "Case file" says: frozen strict pydantic models with `extra="forbid"` (`CaseFile`, `Case`, the six expectation models and their tagged union with a callable `Discriminator` that also accepts a model instance), `Matches` compiling the pattern and its stripped form, `CaseFileError(ValueError)` and `load_cases(path) -> list[Case]` (UTF-8 read, `safe_load`, repeated-key walk over `yaml.compose`, validation, repeated ids), one message line per problem with the case label and field path | ✓ 2026-12-22 |
 
 ### Phase 2: Checks and runs
 
