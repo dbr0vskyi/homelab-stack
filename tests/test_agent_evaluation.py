@@ -74,12 +74,12 @@ def test_each_case_takes_its_runs_in_turns_with_the_set_model(
     assert {request["model"] for request in claude.requests} == {MODEL}
 
 
-# AEV-AC7, AEV-AC10, AC 6
 @pytest.mark.parametrize(
     ("last", "code", "verdict"),
     [("bye", EXIT_OK, "PASS part"), ("no", EXIT_FAILED, "FAIL part")],
     ids=["all pass", "one fails"],
 )
+# AEV-AC7, AEV-AC10, AC 6
 def test_the_report_is_printed_and_written_and_gives_the_exit_code(
     folder: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -111,8 +111,8 @@ def test_a_rejected_key_still_runs_every_case(
     assert "the Claude API rejected the key" in capsys.readouterr().out
 
 
-# AEV-AC7, AEV-AC10, AC 6
 @pytest.mark.parametrize("fault", ["no case file", "broken case file", "no reports folder"])
+# AEV-AC7, AEV-AC10, AC 6
 def test_a_file_that_cannot_be_used_exits_2_with_no_run(
     folder: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -136,10 +136,10 @@ def test_a_file_that_cannot_be_used_exits_2_with_no_run(
     assert claude.requests == []
 
 
-# AEV-AC10, AC 6
 @pytest.mark.parametrize(
     ("last", "code"), [("bye", EXIT_OK), ("no", EXIT_FAILED)], ids=["pass", "fail"]
 )
+# AEV-AC10, AC 6
 def test_a_report_that_cannot_be_written_keeps_the_verdict(
     folder: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -263,8 +263,8 @@ def test_compare_with_the_latest_report_reads_the_earlier_run(
     assert "Newly failing: part" in capsys.readouterr().out.splitlines()
 
 
-# AEV-AC9, AC 7
 @pytest.mark.parametrize("content", [None, "not a report"], ids=["missing", "not a report"])
+# AEV-AC9, AC 7
 def test_an_unreadable_earlier_report_exits_2_with_no_run(
     folder: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -315,12 +315,12 @@ def test_every_run_sends_one_trace_marked_as_an_evaluation(
     }
 
 
-# AEV-AC13, AC 12
 @pytest.mark.parametrize(
     "keys",
     [{}, {"LANGFUSE_PUBLIC_KEY": PUBLIC_KEY}, {"LANGFUSE_SECRET_KEY": SECRET_KEY}],
     ids=["no key", "public only", "secret only"],
 )
+# AEV-AC13, AC 12
 def test_nothing_is_sent_without_both_langfuse_keys(
     folder: Path, monkeypatch: pytest.MonkeyPatch, keys: dict[str, str]
 ) -> None:
