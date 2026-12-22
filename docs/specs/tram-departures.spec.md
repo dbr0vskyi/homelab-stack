@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The departure board tells when the next trams leave a Kraków stop, from ZTP Kraków's public tram timetable and live feed, with live times where the city publishes them and a notice where they cannot be had. A person asks it with the `homespeaker trams next` command, and a program with a typed Python function.
+The departure board tells when the next trams leave a Kraków stop, from ZTP Kraków's public tram timetable and live feed, with live times where the city publishes them and a notice where they cannot be had. A person asks it with the `homespeaker trams next` command, and a program with a typed Python function. A usable feed is a live feed that has arrived in full, can be read and carries a timestamp of its own; its age is judged after it is taken (TRAM-B18). The match share of two texts is their Ratcliff/Obershelp similarity, from 0 to 1: twice their matching characters, found as the longest common run and then likewise on each side of it, divided by the characters of both.
 
 ## Depends on
 
@@ -14,6 +14,7 @@ The departure board tells when the next trams leave a Kraków stop, from ZTP Kra
 ## Does not own
 
 - The `SPEAKER_DATA_DIR` setting, how it is read and its default: `settings.spec.md`
+- What the agent's tram tool answers when a name selects no stop: `tram-departures-tool.spec.md`
 
 ## Behaviours
 
@@ -45,6 +46,21 @@ WHEN an asked name is no stop's whole name and is contained in no stop name or i
 - GIVEN a stop `Łagiewniki` and no stop name that contains `lagiewnicki` WHEN `lagiewnicki` is asked for THEN the command exits 2 and `Łagiewniki` is among the names printed
 - GIVEN stops `Mistrzejowice` and `Turowicza` and no stop name that contains or is similar to `bronowice` WHEN `bronowice` is asked for THEN the command exits 2, says that no stop has a similar name and prints no stop name
 - GIVEN more than 5 stop names that contain `plac` WHEN `plac` is asked for THEN the 5 closest to it are printed, not the first 5 of the alphabet
+
+### TRAM-B40 Likeness compares a whole name and its parts
+
+WHEN no stop name contains an asked name THE departure board SHALL take as a stop name's likeness to it the highest match share of the asked name with the whole stop name or with a run of as many of its words as the asked name has, compared with and without spaces, reading `w` as `v` and ignoring case and Polish diacritics (TRAM-B2).
+
+- GIVEN a stop `Wierzbowa` WHEN `vierzbova` is asked for THEN its likeness is 1
+- GIVEN a stop `Stara Olszyna` WHEN `olszina` is asked for THEN its likeness is that of the word `Olszyna`, 6/7
+- GIVEN a stop `Brzezina` WHEN `bre zina` is asked for THEN its likeness is that of the two without spaces, 14/15
+
+### TRAM-B41 A similar name has a likeness of 0.7 or more
+
+WHEN no stop name contains an asked name THE departure board SHALL count a stop name as similar to the asked name (TRAM-B4) exactly when its likeness (TRAM-B40) is 0.7 or more.
+
+- GIVEN a stop name at a likeness of 0.7 WHEN the name is asked for THEN that stop name is offered
+- GIVEN every stop name at a likeness below 0.7 WHEN the name is asked for THEN the command says that no stop has a similar name
 
 ### TRAM-B5 Departures come from the next 60 minutes
 
@@ -255,6 +271,13 @@ WHEN a timetable download is held back as TRAM-B36 says THE departure board SHAL
 - GIVEN a copy from yesterday and a download that failed 5 minutes ago WHEN departures are asked for THEN yesterday's copy answers and the timetable may be out of date
 - GIVEN an empty data folder and a download that failed 5 minutes ago WHEN `homespeaker trams next` runs THEN it says the timetable is not available and exits 1
 
+### TRAM-B42 A replaced timetable is never read half written
+
+WHEN one run of `homespeaker` replaces the cached timetable while another reads it or downloads it into the same `SPEAKER_DATA_DIR` folder (CFG-B2) THE departure board SHALL give each read a complete timetable, the earlier one or the new one.
+
+- GIVEN a copy from yesterday and two runs that ask for departures at the same moment WHEN both download THEN both answer from a complete timetable
+- GIVEN a query that reads yesterday's copy WHEN another run finishes its download THEN the query reads a complete timetable
+
 ### TRAM-B31 A query on a cached timetable ends within 500 milliseconds
 
 WHEN `homespeaker trams next` runs after an earlier run has answered from today's timetable THE command SHALL finish in under 500 milliseconds on a developer's machine, not counting the time it waits for the live feed.
@@ -269,11 +292,26 @@ WHEN the repository's `README.md` is read THE repository SHALL name ZTP Kraków 
 
 ### TRAM-B33 A live feed that stalls or arrives broken is requested again
 
-WHEN a request for the live feed has brought no usable feed after 1 second, or has failed, THE departure board SHALL request the feed again, up to 3 requests, and use the first usable answer that arrives within the 3 seconds of TRAM-B18.
+WHEN no usable feed has arrived 0.4 seconds after the latest request for the live feed was sent THE departure board SHALL request the feed again, up to 3 requests in all.
 
-- GIVEN a first request that stalls and a second that is answered WHEN departures are asked for THEN they are live
+- GIVEN a first request that stalls and a second that is answered WHEN departures are asked for THEN the second is sent 0.4 seconds after the first and they are live
+- GIVEN a first request that brings a usable feed 0.3 seconds after it was sent WHEN departures are asked for THEN the feed is requested once
+- GIVEN a usable feed stamped 6 minutes ago that the first request brings at once WHEN departures are asked for THEN the feed is requested once (TRAM-B18)
+
+### TRAM-B38 The first usable feed is used
+
+WHEN requests of TRAM-B33 bring a usable feed within the 3 seconds of TRAM-B18 THE departure board SHALL use the one that arrives first, whichever request brought it.
+
+- GIVEN a first request that is answered after 2 seconds and two later ones that stall WHEN departures are asked for THEN the feed of the first is used
 - GIVEN a first answer that is empty and a second that is whole WHEN departures are asked for THEN they are live
-- GIVEN one request that is answered after 2 seconds WHEN the later ones stall THEN its feed is used
+
+### TRAM-B39 A failed request is followed 0.3 seconds later
+
+WHEN a request for the live feed ends without a usable feed while no other request for it is unanswered THE departure board SHALL send the next request, while TRAM-B33 allows one, 0.3 seconds after that failure, or when TRAM-B33 has it due if that comes first.
+
+- GIVEN a first request that is refused at once WHEN departures are asked for THEN the second is sent 0.3 seconds after the refusal
+- GIVEN a first request that is refused 0.2 seconds after it was sent WHEN departures are asked for THEN the second is sent 0.4 seconds after the first
+- GIVEN a first request still unanswered and a second that is refused at once WHEN departures are asked for THEN the third is sent 0.4 seconds after the second
 
 ## Acceptance criteria
 
@@ -316,10 +354,19 @@ WHEN a request for the live feed has brought no usable feed after 1 second, or h
 - TRAM-AC37 (TRAM-B31): A run on a timetable already used today ends within 500 milliseconds, the wait for the live feed left out
 - TRAM-AC38 (TRAM-B32): `README.md` names ZTP Kraków as the source of the data
 - TRAM-AC39 (TRAM-B4): Of more than 5 stop names that contain the text, the 5 closest to it are printed
-- TRAM-AC40 (TRAM-B33): When the first request for the live feed stalls or brings an empty body, a second one makes the departures live
-- TRAM-AC41 (TRAM-B33): A live feed that takes 2 seconds to arrive is used
+- TRAM-AC40 (TRAM-B33, TRAM-B38): When the first request for the live feed stalls or brings an empty body, a second one makes the departures live
+- TRAM-AC41 (TRAM-B38): A live feed that takes 2 seconds to arrive is used
 - TRAM-AC42 (TRAM-B34): A download that has not arrived in full 30 seconds after its request is given up as failed, with a cached copy and without one
 - TRAM-AC43 (TRAM-B35): With a copy cached, a download that sends nothing for 5 seconds is given up as failed, and one that sends a part every 4 seconds goes on
 - TRAM-AC44 (TRAM-B36): For 10 minutes after a failed download no run of `homespeaker` requests the timetable, and the first query after them does
 - TRAM-AC45 (TRAM-B37): In those 10 minutes a query answers from an earlier copy as one that may be out of date, or says the timetable is not available when none is cached
 - TRAM-AC46 (TRAM-B4): A name that no stop name contains or is similar to makes the command exit 2 and say that no stop has a similar name, with no stop name
+- TRAM-AC47 (TRAM-B33): With a first request for the live feed that stalls, a second is sent 0.4 seconds after it
+- TRAM-AC48 (TRAM-B33): With a first request that brings a usable feed within 0.4 seconds, the feed is requested once
+- TRAM-AC49 (TRAM-B33): With requests that all stall or fail, the live feed is requested 3 times and no more
+- TRAM-AC50 (TRAM-B39): After a request fails with no other unanswered, the next is sent 0.3 seconds later, or 0.4 seconds after the latest request when that is sooner
+- TRAM-AC51 (TRAM-B39): A request that fails while an earlier one is unanswered leaves the next one due 0.4 seconds after the latest request
+- TRAM-AC52 (TRAM-B40): A name that no stop name contains, and that reads as a stop's name once spaces are left out and `w` is read as `v`, makes the command offer that stop
+- TRAM-AC53 (TRAM-B40): A one-word name that no stop name contains, with a match share of 0.7 or more with one word of a stop name and less than 0.7 with the whole name, makes the command offer that stop
+- TRAM-AC54 (TRAM-B41, TRAM-B4): With no stop name that contains the asked name, a stop name at a likeness below 0.7 to it is never offered, and one at 0.7 or more is offered when no more than 5 reach 0.7
+- TRAM-AC55 (TRAM-B42): While two runs download the timetable into one data folder, every read of it sees a complete timetable

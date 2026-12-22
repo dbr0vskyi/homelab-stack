@@ -10,6 +10,7 @@ behaves is checked by the operator after flashing.
 from __future__ import annotations
 
 import re
+import subprocess
 from typing import Any
 
 import pytest
@@ -274,20 +275,44 @@ def sound_format(entry: dict[str, Any]) -> tuple[int, int, int]:
     return entry["sample_rate"], entry["bits_per_sample"], entry["num_channels"]
 
 
-# SPK-AC1
-def test_the_wake_word_is_okay_nabu_detected_on_the_speaker() -> None:
+# SPK-AC1, AC 1, AC 3
+def test_the_wake_word_is_hey_jarvis_detected_on_the_speaker() -> None:
     config = speaker()
     wake = config["micro_wake_word"]
-    assert [m["model"] for m in wake["models"]] == ["okay_nabu"]
+    assert [m["model"] for m in wake["models"]] == ["hey_jarvis"]
     assert wake["stop_after_detection"] is False
     assert "micro_wake_word.start" in keys(config["esphome"]["on_boot"])
+    # The model's licence asks for this credit in the header.
+    assert "# - Wake word model hey_jarvis: Apache-2.0" in CONFIG.read_text(encoding="utf-8")
 
 
-# SPK-AC1, AC 2
+# AC 3
+def test_nothing_names_the_old_wake_word() -> None:
+    # In parts, so that this file does not name it itself. The company of that name may stand.
+    old = re.compile("okay[ _-]?" + "nabu", re.IGNORECASE)
+    # Only what git tracks: build output and secrets stay out of the search.
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "firmware", "tests", "src"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split("\0")[:-1]  # each path ends with a NUL, so the last item is empty
+    assert "firmware/speaker.yaml" in tracked  # or an empty search would pass
+    naming = [
+        path
+        for path in tracked
+        if old.search(path)
+        or old.search((REPO_ROOT / path).read_text(encoding="utf-8", errors="replace"))
+    ]
+    assert naming == []
+
+
+# SPK-AC1, AC 1, AC 2
 def test_the_wake_word_on_a_ready_speaker_starts_a_turn() -> None:
     device = Device()
     device.wake_word()
-    assert device.starts() == ["Okay Nabu"]
+    assert device.starts() == ["Hey Jarvis"]
     assert device.flags["turn_recording"]
     assert not device.flags["turn_is_say"]
 
@@ -497,7 +522,7 @@ def interrupted(**state: bool) -> Device:
     return device
 
 
-# SPK-AC9
+# SPK-AC9, AC 1
 def test_the_wake_word_silences_an_answer_first() -> None:
     log = interrupted().log
     assert log[0] == ("script.execute", "interrupt")
@@ -531,7 +556,7 @@ def test_one_new_turn_starts_when_the_gateway_ends_the_old_one() -> None:
     wait = device.log.index(("wait", "1800ms"))
     assert device.log[wait + 1 : wait + 3] == [("speaker.stop", "loudspeaker"), ("delay", "10ms")]
     assert "on_event" not in str(device.log)  # the gateway ended it
-    assert device.starts() == ["Okay Nabu"]
+    assert device.starts() == ["Hey Jarvis"]
 
 
 # SPK-AC11
@@ -548,7 +573,7 @@ def test_a_silent_gateway_is_not_waited_for() -> None:
     assert "VOICE_ASSISTANT_TTS_STREAM_END" in code
     assert "VOICE_ASSISTANT_RUN_END" in code
     assert "on_event" in code
-    assert device.starts() == ["Okay Nabu"]
+    assert device.starts() == ["Hey Jarvis"]
 
 
 # SPK-AC11
@@ -572,7 +597,7 @@ def test_the_amplifier_stays_off_until_the_next_answer(gateway_ends_turn: bool) 
     # Off before the first wait, or the old turn's speech is heard while waiting.
     off = device.log.index(("switch.turn_off", "amplifier"))
     assert off < device.log.index(("wait", "1800ms"))
-    assert device.starts() == ["Okay Nabu"]
+    assert device.starts() == ["Hey Jarvis"]
     assert ("switch.turn_on", "amplifier") not in device.log
 
     device.run(device.config["voice_assistant"]["on_tts_stream_start"])

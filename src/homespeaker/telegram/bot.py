@@ -1,0 +1,272 @@
+"""The bot's program: it carries messages between Telegram and the home's agent.
+
+It uses python-telegram-bot. An `Application` fetches the messages and gives each
+to the first handler whose filter it passes, so the order in `add_handlers` matters.
+The bot only makes requests to Telegram; nothing connects to it (TGB-B4).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import sys
+from collections.abc import AsyncIterator
+from typing import Any
+
+from telegram import Bot, Message, Update
+from telegram.constants import ChatAction, MessageLimit, PollingLimit
+from telegram.error import BadRequest, ChatMigrated, Forbidden, InvalidToken, TelegramError
+from telegram.ext import Application, ApplicationBuilder, ContextTypes, MessageHandler, filters
+
+from homespeaker import outbox
+from homespeaker.agent_evaluation import PRICES
+from homespeaker.clock import utc_now
+from homespeaker.journal import Journal
+from homespeaker.settings import Settings
+from homespeaker.telegram.brain import Brain, Incoming, voice_agent
+from homespeaker.telegram.watch import Watch
+
+SOURCE = "Telegram"
+GREETING = "Hi! Write to me as you would talk to the speaker, for example about the next tram."
+TEXT_ONLY = "I can only read text messages for now."
+REJECTED = "Telegram rejected the token in TELEGRAM_BOT_TOKEN."
+
+# How long Telegram holds a request open while there is no message.
+_POLL_SECONDS = 50
+# Telegram sends nothing but new messages: no edits, no group events.
+_UPDATES = ["message"]
+_TYPING_SECONDS = 4.0
+_OUTBOX_SECONDS = 1.0
+_RETRY_SECONDS = 30.0
+
+logger = logging.getLogger(__name__)
+
+# The library's type has six parameters, for data this bot does not keep.
+type App = Application[Any, Any, Any, Any, Any, Any]
+
+
+class Chat:
+    """Passes the messages of the approved accounts to the brain, and its answers back."""
+
+    def __init__(self, settings: Settings, brain: Brain, journal: Journal) -> None:
+        self._accounts = settings.telegram_accounts
+        self._brain = brain
+        self._journal = journal
+        # One question at a time in each chat, so that answers come in order.
+        self._turns = {account: asyncio.Lock() for account in self._accounts}
+
+    def add_handlers(self, app: App) -> None:
+        approved = filters.ChatType.PRIVATE & filters.User(self._accounts)
+        app.add_handler(MessageHandler(approved & filters.COMMAND, self.greet))
+        app.add_handler(MessageHandler(approved & filters.TEXT, self.answer))
+        app.add_handler(MessageHandler(approved, self.refuse))
+        app.add_handler(MessageHandler(filters.ALL, self.ignore))
+        app.add_error_handler(self.log_error)
+
+    async def greet(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
+        await _message(update).reply_text(GREETING)
+
+    async def refuse(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
+        await _message(update).reply_text(TEXT_ONLY)
+
+    async def ignore(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
+        """Say nothing, so that a stranger does not learn whether anybody is there."""
+        logger.info("Ignored a message from an account or a group that is not approved")
+
+    async def answer(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
+        message = _message(update)
+        # In a private chat the chat's number is the account's.
+        async with self._turns[message.chat_id]:
+            async with _typing(message):
+                reply = await self._brain(
+                    Incoming(message.text or "", _conversation(message.chat_id), "telegram")
+                )
+            try:
+                for part in _parts(reply.text):
+                    await message.reply_text(part)
+            finally:
+                stage, cause = reply.failure or (None, None)
+                await asyncio.to_thread(
+                    self._journal.record,
+                    SOURCE,
+                    reply.model_calls,
+                    failed_stage=stage,
+                    cause=cause,
+                )
+
+    async def log_error(self, _: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+        # The type only: a message could quote what was written (TGB-B12).
+        logger.warning("Telegram: %s", type(context.error).__name__)
+
+
+def _conversation(account: int) -> str:
+    """What the agent and the outbox call the chat of an account."""
+    return f"telegram-{account}"
+
+
+def _parts(text: str) -> list[str]:
+    """The text in pieces that Telegram takes as one message each.
+
+    A piece of white space only is left out: Telegram refuses it as empty.
+    """
+    size = int(MessageLimit.MAX_TEXT_LENGTH)
+    pieces = (text[start : start + size] for start in range(0, len(text), size))
+    return [piece for piece in pieces if piece.strip()]
+
+
+@contextlib.asynccontextmanager
+async def _typing(message: Message) -> AsyncIterator[None]:
+    """Show in the chat that the bot is at work. Telegram shows it for 5 seconds."""
+
+    async def show() -> None:
+        while True:
+            with contextlib.suppress(TelegramError):  # only a sign
+                await message.reply_chat_action(ChatAction.TYPING)
+            await asyncio.sleep(_TYPING_SECONDS)
+
+    showing = asyncio.create_task(show())
+    try:
+        yield
+    finally:
+        showing.cancel()
+
+
+async def deliver(settings: Settings, bot: Bot, held: dict[int, float]) -> None:
+    """Send what waits in the outbox (TGB-B18).
+
+    A message that Telegram refuses for good is dropped (OUT-B10). One that cannot
+    be sent for the moment stays, and `held` notes for its chat's account number the
+    event loop's time of the next try (OUT-B12).
+    """
+    loop = asyncio.get_running_loop()
+    began = loop.time()
+    chats = {_conversation(account): account for account in settings.telegram_accounts}
+    for file, message in outbox.waiting(settings):
+        if message.conversation is None:
+            account: int | None = settings.telegram_accounts[0]
+        else:
+            account = chats.get(message.conversation)
+        if account is None:
+            logger.warning("A message in the outbox is for a chat that is not approved")
+            file.unlink(missing_ok=True)
+            continue
+        # The chat waits, and so do its later messages, to keep their order (OUT-B6).
+        if held.get(account, began) > began:
+            continue
+        try:
+            for part in _parts(message.text):
+                await bot.send_message(account, part)
+        # Before `TelegramError`: these are kinds of it. The library raises
+        # `ChatMigrated` for a 400 that names the chat's new number.
+        except (Forbidden, BadRequest, ChatMigrated) as error:
+            file.unlink(missing_ok=True)
+            logger.warning(
+                "Telegram refused a message of the outbox, which is dropped: %s",
+                type(error).__name__,
+            )
+        except TelegramError as error:
+            held[account] = loop.time() + _RETRY_SECONDS
+            logger.warning("A message is not delivered yet: %s", type(error).__name__)
+        else:
+            file.unlink(missing_ok=True)
+
+
+async def _deliver_always(settings: Settings, bot: Bot) -> None:
+    """Look into the outbox again and again, keeping which chats wait for a next try."""
+    held: dict[int, float] = {}
+    while True:
+        wait = _OUTBOX_SECONDS
+        try:
+            await deliver(settings, bot, held)
+        except OSError as error:  # a file of the outbox cannot be read or removed
+            logger.warning("A message is not delivered yet: %s", type(error).__name__)
+            wait = _RETRY_SECONDS
+        await asyncio.sleep(wait)
+
+
+def _message(update: Update) -> Message:
+    assert update.message is not None  # noqa: S101 (`_UPDATES` asks for nothing else)
+    return update.message
+
+
+def _builder(settings: Settings) -> ApplicationBuilder[Any, Any, Any, Any, Any, Any]:
+    """The library's builder with the bot's token. Tests add a fake Telegram."""
+    assert settings.telegram_bot_token is not None  # noqa: S101 (the command checks it)
+    return ApplicationBuilder().token(settings.telegram_bot_token.get_secret_value())
+
+
+def build(settings: Settings) -> App:
+    """The bot, ready to run."""
+    journal = Journal(settings)
+    background: list[asyncio.Task[None]] = []
+
+    async def start(app: App) -> None:
+        async def send(text: str) -> None:
+            # Alerts are for the owner, the first account of the list (TGB-B7).
+            await app.bot.send_message(settings.telegram_accounts[0], text)
+
+        background.append(asyncio.create_task(Watch(settings, journal, send, now=utc_now).run()))
+        background.append(asyncio.create_task(_deliver_always(settings, app.bot)))
+
+    async def stop(_: App) -> None:
+        for task in background:
+            task.cancel()
+        await asyncio.gather(*background, return_exceptions=True)
+
+    # `concurrent_updates`: a long answer in one chat does not hold up the others.
+    app = _builder(settings).concurrent_updates(True).post_init(start).post_stop(stop).build()
+    Chat(settings, voice_agent(settings), journal).add_handlers(app)
+    return app
+
+
+def run(settings: Settings) -> int:
+    """Run the bot until SIGTERM or SIGINT, and return the exit code."""
+    if settings.llm_model not in PRICES:
+        logger.warning(
+            "The price of %s is not known: its calls count as costing nothing", settings.llm_model
+        )
+    # The library takes the current event loop and closes it at the end.
+    asyncio.set_event_loop(asyncio.new_event_loop())
+    try:
+        # -1: at the start, too, a network that is away is waited for.
+        build(settings).run_polling(
+            timeout=_POLL_SECONDS, bootstrap_retries=-1, allowed_updates=_UPDATES
+        )
+    except InvalidToken:
+        print(REJECTED, file=sys.stderr)
+        return 1
+    return 0
+
+
+def list_accounts(settings: Settings) -> int:
+    """Print the number and first name of each account that wrote to the bot lately.
+
+    Telegram keeps a message for a day, until a running bot has fetched it.
+    """
+
+    async def fetch() -> tuple[Update, ...]:
+        bot: Bot = _builder(settings).build().bot
+        async with bot:
+            return await bot.get_updates(allowed_updates=_UPDATES)
+
+    try:
+        updates = asyncio.run(fetch())
+    except InvalidToken:
+        print(REJECTED, file=sys.stderr)
+        return 1
+    except TelegramError as error:
+        print(f"Telegram cannot be asked: {type(error).__name__}", file=sys.stderr)
+        return 1
+    users = {update.effective_user for update in updates if update.effective_user}
+    for user in sorted(users, key=lambda user: user.id):
+        print(f"{user.id}  {user.first_name}")
+    if len(updates) == PollingLimit.MAX_LIMIT:  # as many as one request gives
+        print(
+            "The list may miss accounts that wrote later: Telegram gives at most 100 waiting "
+            "messages. They leave it once the bot has fetched them, or after a day; then have "
+            "the missing account write again and, with the bot stopped, list again."
+        )
+    if not users:
+        print("Nobody wrote to the bot in the last day. Send it a message and try again.")
+    return 0

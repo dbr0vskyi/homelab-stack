@@ -1,4 +1,4 @@
-"""The tram departures tool of the agent (text-agent.spec.md, AGT-B28 to AGT-B33).
+"""The tram departures tool of the agent (tram-departures-tool.spec.md).
 
 The feeds are fake and the model is scripted, so each test reads what the model
 would be given.
@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import urllib.error
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from homespeaker import agent, cli
 from homespeaker.settings import Settings
 from homespeaker.trams.board import Departure, DepartureBoard
 from homespeaker.trams.live import LIVE_URL
+from homespeaker.trams.stops import find_stop
 from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
 from homespeaker.trams.tool import tram_departures_tool
 from tests.fake_feeds import FakeWeb, LiveStop, LiveTrip, Reply, live_feed, timetable_zip
@@ -28,6 +30,17 @@ from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 NOW = datetime(2026, 12, 22, 10, 0, tzinfo=WARSAW)
 DOWN = Reply(error=urllib.error.URLError("down"))
 NO_TRAM = "No tram leaves in the next 60 minutes."
+NO_SUCH_STOP = (
+    "No tram stop in the current timetable has this name or a similar one. "
+    "The timetable holds only stops that trams serve now, so do not try another name."
+)
+INSTRUCTION = (
+    "No stop has the name asked for. These are the departures of the stop with the "
+    "closest name. Name that stop in the answer. If it is clearly another place, say "
+    "instead that no tram stop has the name asked for."
+)
+# What a result holds beside the departures only when another stop was taken.
+CLOSEST_STOP_FIELDS = {"name_asked_for", "stop_used", "instruction"}
 STOP_NAMES = [
     "Rondo Mogilskie",
     "Wawel",
@@ -244,15 +257,145 @@ def test_a_name_that_selects_no_stop_gives_the_names_of_trams_next(
 
     assert not failed
     assert result["stop_names"] == printed
+    assert "departures" not in result
     assert len(json.dumps(result)) > 200  # a failed result would have been cut here
 
 
 def test_a_name_like_no_stop_is_said_in_words(world: World) -> None:
-    # AGT-AC30
+    # TTOOL-AC6, AC 4
     result, failed = ask_tool(stop="Hogwarts")
 
     assert not failed
-    assert result == {"message": "The timetable has no stop with this name or a similar one."}
+    assert result == {"message": NO_SUCH_STOP}
+
+
+def test_a_misheard_name_gets_the_departures_of_the_closest_stop(world: World) -> None:
+    # TTOOL-AC1, TTOOL-AC4, AC 2
+    exact, _ = ask_tool(stop="Rondo Mogilskie", line="6")
+
+    result, failed = ask_tool(stop="Rondo Mogilska", line="6")
+
+    assert not failed
+    assert [departure["line"] for departure in result["departures"]] == ["6"]
+    assert result == {
+        **exact,
+        "name_asked_for": "Rondo Mogilska",
+        "stop_used": "Rondo Mogilskie",
+        "instruction": INSTRUCTION,
+    }
+
+
+def test_a_closest_stop_with_no_tram_is_named_and_logged_without_names(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    # TTOOL-AC4, AC 2; AGT-AC38, AC 7
+    caplog.set_level(logging.INFO)
+
+    result, failed = ask_tool(stop="Vavel")
+
+    assert not failed
+    assert result["departures"] == []
+    assert result["message"] == NO_TRAM
+    assert result["name_asked_for"] == "Vavel"
+    assert result["stop_used"] == "Wawel"
+    assert result["instruction"] == INSTRUCTION
+    [line] = [r.getMessage() for r in caplog.records if r.name == "homespeaker.trams.tool"]
+    assert line.startswith("Live tram feed used")
+    assert "Vavel" not in line
+    assert "Wawel" not in line
+
+
+@pytest.mark.parametrize("asked", ["Rondo Mogilskie", "mogil"], ids=["whole name", "a part"])
+def test_a_stop_that_the_name_selects_is_not_said_to_be_taken(world: World, asked: str) -> None:
+    # TTOOL-AC5, AC 5
+    result, failed = ask_tool(stop=asked)
+
+    assert not failed
+    assert result["departures"]
+    assert not CLOSEST_STOP_FIELDS & set(result)
+
+
+def test_trams_next_takes_no_closest_stop(world: World, capsys: pytest.CaptureFixture[str]) -> None:
+    # TRAM-AC6, AC 6
+    assert cli.main(["trams", "next", "Vavel"]) == cli.EXIT_UNKNOWN_STOP
+
+    printed = capsys.readouterr()
+    assert [line.strip() for line in printed.err.splitlines()[1:]] == ["Wawel"]
+    assert printed.out == ""
+
+
+def tool_over(*names: str) -> Callable[..., dict[str, object]]:
+    """The tool over invented stops, from which no tram leaves."""
+
+    def departures(stop: str, line: str | None) -> DepartureBoard:
+        find_stop(stop, [(name, name) for name in names])
+        return DepartureBoard((), False, False)
+
+    return tram_departures_tool(departures)
+
+
+@pytest.mark.parametrize(
+    ("asked", "names", "taken"),
+    [
+        ("abcdefghxy", ["Abcdefghkl", "Abcdefgklm"], "Abcdefghkl"),  # 0.8 and 0.7
+        ("abcdefghij", ["Abcdefghik", "Abcdefghkl"], "Abcdefghik"),  # 0.9 and 0.8
+        ("Vola", ["Wola"], "Wola"),  # 4 letters
+    ],
+    ids=["a likeness of 0.8", "0.1 ahead", "4 letters"],
+)
+def test_the_clearly_closest_stop_is_taken(asked: str, names: list[str], taken: str) -> None:
+    # TTOOL-AC1, AC 2
+    result = tool_over(*names)(asked)
+
+    assert result["stop_used"] == taken
+    assert result["departures"] == []
+
+
+@pytest.mark.parametrize(
+    ("asked", "names", "offered"),
+    [
+        ("Brama nr 6", ["Brama nr 4", "Brama nr 5"], ["Brama nr 4", "Brama nr 5"]),
+        ("abcdefgxyz", ["Abcdefgklm"], ["Abcdefgklm"]),  # 0.7
+        ("Vis", ["Wis"], ["Wis"]),
+        ("Vis 4", ["Wis 4"], ["Wis 4"]),  # 3 letters
+        ("olszyn", ["Olszyna", "Olszynianka"], ["Olszyna", "Olszynianka"]),
+        # The name of a place, like two stop names at 0.824 and 0.8.
+        ("Olszanka", ["Olszanica", "Olszyna"], ["Olszanica", "Olszyna"]),
+        (
+            "Rondo Molynskie",
+            ["Rondo Mogilskie", "Rondo Młyńskie"],
+            ["Rondo Młyńskie", "Rondo Mogilskie"],  # 0.966 and 0.867
+        ),
+    ],
+    ids=[
+        "between two",
+        "not close enough",
+        "3 letters",
+        "and a digit",
+        "in several names",
+        "a place that is no stop",
+        "less than 0.1 ahead",
+    ],
+)
+def test_without_a_clearly_closest_stop_the_names_are_given(
+    asked: str, names: list[str], offered: list[str]
+) -> None:
+    # TTOOL-AC2, TTOOL-AC3, AC 3
+    result = tool_over(*names)(asked)
+
+    assert set(result) == {"message", "stop_names"}
+    assert result["stop_names"] == offered
+    assert "Ask which of these stops is meant" in str(result["message"])
+
+
+def test_the_description_says_what_to_do_with_each_kind_of_result() -> None:
+    # TTOOL-B2, TTOOL-B3, AGT-B31. The agent's instructions say that a result is data, so
+    # what the model is to do stands in the tool's description too.
+    said = " ".join((tool_over("Wawel").__doc__ or "").split())
+
+    assert "name the stop_used stop in the answer" in said
+    assert "ask which of them is meant, and do not choose one yourself" in said
+    assert "do not call this tool with another name" in said
 
 
 def test_no_timetable_is_said_in_words(world: World) -> None:

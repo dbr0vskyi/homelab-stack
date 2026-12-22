@@ -14,12 +14,19 @@ _ALIKE = 0.7
 
 
 class UnknownStopError(Exception):
-    """A name that selects no stop, with up to 5 stop names to choose from, or none."""
+    """A name that selects no stop, with up to 5 stop names to choose from, or none.
 
-    def __init__(self, asked: str, stop_names: Sequence[str]) -> None:
+    `likenesses` holds how alike each of `stop_names` is to the name, in the same
+    order. It is empty when the names are those that contain the name.
+    """
+
+    def __init__(
+        self, asked: str, stop_names: Sequence[str], likenesses: Sequence[float] = ()
+    ) -> None:
         super().__init__(f"unknown stop: {asked!r}")
         self.asked = asked
         self.stop_names = tuple(stop_names)
+        self.likenesses = tuple(likenesses)
 
 
 def fold(name: str) -> str:
@@ -70,10 +77,12 @@ def find_stop(asked: str, stops: Iterable[tuple[str, str]]) -> list[str]:
         return (-difflib.SequenceMatcher(None, key, wanted).ratio(), key)
 
     suggested = sorted(containing, key=closest_first)
+    likenesses: list[float] = []
     if not containing:
         alike = {key: _likeness(wanted, key) for key in platforms}
         suggested = sorted(
             (key for key in platforms if alike[key] >= _ALIKE),
             key=lambda key: (-alike[key], closest_first(key)),
         )
-    raise UnknownStopError(asked, [names[key] for key in suggested[:SUGGESTIONS]])
+        likenesses = [alike[key] for key in suggested[:SUGGESTIONS]]
+    raise UnknownStopError(asked, [names[key] for key in suggested[:SUGGESTIONS]], likenesses)
