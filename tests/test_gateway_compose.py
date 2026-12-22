@@ -1,17 +1,26 @@
-"""The gateway's Compose service and image, read from the files (voice-gateway.spec.md).
+"""The gateway's Compose service and image (voice-gateway.spec.md).
 
 AC 11: the service has its own profile, a memory limit, no published port, a
-health check, a user that is not root and its models in a named volume.
+health check, a user that is not root and its models in a named volume. All but
+the health check are read from the files; the check's command is run.
 """
 
 from __future__ import annotations
 
+import asyncio
+import subprocess
+import sys
+import threading
 from fnmatch import fnmatch
 from typing import Any
 
 import yaml
 
+from homespeaker.gateway import control
 from tests.conftest import REPO_ROOT
+from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
+
+__all__ = ["fakes", "gateway_env"]  # fixtures
 
 
 def compose() -> dict[str, Any]:
@@ -35,41 +44,69 @@ def instructions(dockerfile: str) -> list[list[str]]:
     return [line.split() for line in text.splitlines() if line.strip() and line[0] != "#"]
 
 
-# GATE-AC14, AC 11
-def test_the_gateway_has_a_profile_of_its_own() -> None:
+# GATE-AC14, GATE-AC15, GATE-AC16, GATE-AC17, GATE-AC19, AC 11
+def test_the_gateway_service_is_bounded_closed_and_keeps_its_models() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
-    own = set(services.pop("gateway")["profiles"])
+    others = [service for name, service in services.items() if name != "gateway"]
+
+    own = set(gateway()["profiles"])
     assert own
-    assert not any(own & set(other.get("profiles", [])) for other in services.values())
-
-
-# GATE-AC15, GATE-AC16, AC 11
-def test_the_gateway_has_a_memory_limit_and_publishes_no_port() -> None:
+    assert not any(own & set(other.get("profiles", [])) for other in others)
     assert gateway()["deploy"]["resources"]["limits"]["memory"]
     assert "ports" not in gateway()
+    assert gateway()["healthcheck"]["test"]
 
-
-# GATE-AC17, AC 11
-def test_the_gateway_image_does_not_run_as_root() -> None:
-    build = gateway()["build"]
-    users = [words[1] for words in instructions(build["dockerfile"]) if words[0] == "USER"]
+    dockerfile = gateway()["build"]["dockerfile"]
+    users = [words[1] for words in instructions(dockerfile) if words[0] == "USER"]
     assert users
     assert users[-1].split(":")[0] not in {"root", "0"}
     assert str(gateway().get("user", "1000")).split(":")[0] not in {"root", "0"}
 
-
-# GATE-AC18, AC 11
-def test_the_health_check_asks_the_running_gateway() -> None:
-    assert "homespeaker.gateway.health" in gateway()["healthcheck"]["test"]
-
-
-# GATE-AC19, AC 11
-def test_the_models_are_in_a_named_volume() -> None:
     data_dir = environment()["SPEAKER_DATA_DIR"]
     mounts = {item.split(":")[1]: item.split(":")[0] for item in gateway()["volumes"]}
     volume = compose()["volumes"][mounts[data_dir]]
     assert volume["external"] is True
     assert volume["name"] == "homelab_gateway_data"
+
+
+# GATE-AC18, AC 11
+def test_the_services_health_check_follows_the_models_and_the_process(fakes: Fakes) -> None:
+    command = gateway()["healthcheck"]["test"]
+    assert command[:2] == ["CMD", "python"]
+    loaded = threading.Event()
+    fakes.load_gate = lambda: loaded.wait(20)
+    fakes.device.on = False
+
+    def check() -> int:
+        """Run what Docker runs, with this environment's Python."""
+        return subprocess.run([sys.executable, *command[2:]], check=False, timeout=30).returncode
+
+    async def run() -> None:
+        async with running_gateway(fakes, connected=False):
+            try:
+                assert await asyncio.to_thread(check) != 0  # the models are loading
+            finally:
+                loaded.set()
+            async with asyncio.timeout(20):
+                # Loaded, and no device.
+                while await asyncio.to_thread(check) != 0:
+                    await asyncio.sleep(0.05)
+
+        # A process that hangs: its socket is open and it never answers.
+        release = asyncio.Event()
+
+        async def hang(message: dict[str, object]) -> str:
+            await release.wait()
+            return "ready"
+
+        server = await control.serve(hang)
+        try:
+            assert await asyncio.to_thread(check) != 0
+        finally:
+            release.set()
+            await server.close()
+
+    asyncio.run(run())
 
 
 # Only the gateway's own settings reach its container, never all of `.env`.

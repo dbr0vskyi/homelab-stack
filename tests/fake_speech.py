@@ -1,17 +1,28 @@
 """Stand-ins for the speech models, so that no test needs a model or a sound device.
 
 "Speech" is loud samples: `speech()` makes them, `silence()` and `noise()` do not.
+
+`fake_faster_whisper`, `fetched_models` and `write_fake_piper` stand in one level
+lower, for the engine and the Piper program, so that a test can run the code that
+loads and drives them.
 """
 
 from __future__ import annotations
 
 import asyncio
 import sys
+import types
 from array import array
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence, Sized
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
+import pytest
+
+from homespeaker.settings import Language
 from homespeaker.voice.detector import Hearing
+from homespeaker.voice.models import WHISPER, voice_for
 
 RATE = 16_000
 # A sample this loud or louder is speech; noise stays well below it.
@@ -144,8 +155,54 @@ for line in sys.stdin:
 """
 
 
-def write_fake_piper(folder: Path, *, rate: int = RATE) -> list[str]:
-    """Write the fake command line into `folder` and return the command that runs it."""
-    script = folder / "fake_piper.py"
+def write_fake_piper(folder: Path, *, rate: int = RATE, name: str = "fake_piper") -> list[str]:
+    """Write the fake command line into `folder` and return the command that runs it.
+
+    With `name="piper_tts"` in the working directory, it is also what the program's
+    own command, `python -m piper_tts`, runs.
+    """
+    script = folder / f"{name}.py"
     script.write_text(_FAKE_PIPER, encoding="utf-8")
     return [sys.executable, str(script), "--rate", str(rate)]
+
+
+@dataclass
+class Segment:
+    text: str
+
+
+@dataclass
+class FakeWhisper:
+    """What the fake engine was given, and what it writes."""
+
+    text: str = " When is the next tram from Salwator?"
+    builds: int = 0  # how often a model was loaded
+    built: dict[str, Any] = field(default_factory=dict)
+    asked: dict[str, Any] = field(default_factory=dict)
+    samples: int = 0
+
+
+def fake_faster_whisper(monkeypatch: pytest.MonkeyPatch) -> FakeWhisper:
+    """Put a fake `faster_whisper` in place of the engine."""
+    state = FakeWhisper()
+
+    class WhisperModel:
+        def __init__(self, path: str, **options: object) -> None:
+            state.builds += 1
+            state.built = {"path": path, **options}
+
+        def transcribe(self, audio: Sized, **options: object) -> tuple[Iterator[Segment], None]:
+            state.asked = options
+            state.samples = len(audio)
+            return iter([Segment(state.text)]), None
+
+    module = types.ModuleType("faster_whisper")
+    module.WhisperModel = WhisperModel  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", module)
+    return state
+
+
+def fetched_models(data_dir: Path) -> None:
+    """Make the models' folders: a folder that is there counts as fetched."""
+    for model in (WHISPER, voice_for(Language.EN)):
+        (data_dir / "models" / f"{model.name}-{model.version}").mkdir(parents=True)

@@ -19,7 +19,7 @@ from homespeaker.settings import Settings
 from homespeaker.voice import check
 from tests.fake_speech import FakeSynthesizer, FakeTranscriber, noise
 from tests.test_agent import API_KEY, FakeClaude, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, refused
+from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes, refused
 
 QUESTION = "What time is it?"
 RECORDING = noise(1.0)
@@ -123,6 +123,8 @@ def test_the_audio_stays_in_memory_and_off_the_network(
     spans = voice.exported.get_finished_spans()
     assert len({span.context.trace_id for span in spans if span.context}) == 1
     assert sorted(span.name for span in spans) == sorted(["turn", "model-call", *STAGES])
+    [turn] = [span for span in spans if span.name == "turn"]
+    assert attributes(turn)["langfuse.trace.input"] == QUESTION
     assert not [s for s in spans if piece.hex() in s.to_json() or "\\u00" in s.to_json()]
 
 
@@ -210,4 +212,5 @@ def test_a_failed_stage_is_one_line_and_traced_once_the_agent_was_asked(
     ran = [] if stage == "speech-to-text" else STAGES[: STAGES.index(stage) + 1]
     spans = voice.exported.get_finished_spans()
     assert sorted(span.name for span in spans if span.name in STAGES) == sorted(ran)
-    assert [span.name for span in spans].count("turn") == bool(ran)
+    traced = [attributes(span) for span in spans if span.name == "turn"]
+    assert [turn["langfuse.trace.input"] for turn in traced] == ([QUESTION] if ran else [])

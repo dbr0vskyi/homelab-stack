@@ -8,9 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from homespeaker import cli
+from homespeaker import agent, cli
 from homespeaker.gateway import say
 from tests.fake_device import SPOKEN, tone, wait_until
+from tests.test_agent import FakeClaude
 from tests.test_gateway_command import (
     CountingDevice,
     Fakes,
@@ -70,11 +71,15 @@ def test_say_goes_through_a_running_gateway(fakes: Fakes, alone: Alone) -> None:
 
 
 def test_say_connects_by_itself_without_a_gateway(
-    alone: Alone, capsys: pytest.CaptureFixture[str]
+    alone: Alone, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # GATE-AC10, AC 10
+    claude = FakeClaude()
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+
     assert cli.main(["say", TEXT]) == cli.EXIT_OK
 
+    assert claude.requests == []
     assert alone.device.sent_audio == tone(TEXT)
     assert alone.device.events[-1] == "RUN_END"
     assert alone.device.connections == 1

@@ -19,7 +19,7 @@ from homespeaker.settings import MASK, LogLevel, Settings
 FAKE_KEY = "sk-ant-test-0000000000000000"  # gitleaks:allow (fake value for tests)
 
 
-# CFG-AC8 (CFG-B8), AC 12
+# CFG-AC8 (CFG-B8)
 @pytest.mark.parametrize("configured", list(LogLevel))
 def test_the_log_level_picks_the_lines_of_the_program_and_its_libraries(
     capsys: pytest.CaptureFixture[str], configured: LogLevel

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import sys
 from array import array
 from collections.abc import Awaitable, Callable
@@ -14,10 +15,12 @@ from pathlib import Path
 
 import pytest
 
-from homespeaker.settings import Language
-from homespeaker.voice import models
+from homespeaker.gateway import service
+from homespeaker.settings import Settings
 from homespeaker.voice.text_to_speech import PiperError, PiperSynthesizer
-from tests.fake_speech import write_fake_piper
+from tests.fake_device import SPOKEN, served, wait_until
+from tests.fake_speech import fake_faster_whisper, fetched_models, write_fake_piper
+from tests.test_agent import API_KEY, FakeClaude, words
 
 
 def run[T](
@@ -60,7 +63,7 @@ def starts(tmp_path: Path) -> list[str]:
     return (tmp_path / "starts.txt").read_text(encoding="utf-8").splitlines()
 
 
-# TURN-AC23, TURN-AC17
+# TURN-AC23
 def test_one_process_of_its_own_speaks_several_answers_with_the_english_voice(
     tmp_path: Path,
 ) -> None:
@@ -70,13 +73,58 @@ def test_one_process_of_its_own_speaks_several_answers_with_the_english_voice(
     audio = run(tmp_path, use)
 
     assert lengths_spoken(audio) == [len("First."), len("Second one.")]
-    assert len(starts(tmp_path)) == 1
-    assert starts(tmp_path)[0].endswith("en_US-ryan-low.onnx")
-    assert "en_US" in models.voice_for(Language.EN).name
+    [started] = starts(tmp_path)
+    assert int(started.split(" ", 1)[0]) != os.getpid()
+    assert started.endswith("en_US-ryan-low.onnx")
     assert not {"piper", "piper_tts"} & set(sys.modules)
 
 
-# TURN-AC7, AC 3
+# TURN-AC7, TURN-AC10, TURN-AC17, TURN-AC23, AC 3
+def test_a_turn_speaks_english_from_a_piper_process_sentence_by_sentence(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    monkeypatch.setenv("SPEAKER_LANGUAGE", "en")
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
+    engine = fake_faster_whisper(monkeypatch)
+    fetched_models(clean_env / "data")
+    # What `python -m piper_tts` runs from this folder.
+    write_fake_piper(clean_env, name="piper_tts")
+    claude = FakeClaude(words("It is noon. The slow tram comes."))
+
+    async def run() -> None:
+        loaded = service.load_models(Settings())
+        try:
+            async with served(
+                claude, transcriber=loaded.transcriber, synthesizer=loaded.synthesizer
+            ) as (device, _service):
+                await device.wake()
+                await device.send_speech(SPOKEN)
+                await wait_until(lambda: device.received)
+
+                # The apology, made at start, and the first sentence: the second
+                # one, which takes half a second, has not been turned into speech.
+                assert len(device.received) == 3_200
+                assert lines(clean_env)[1:] in (
+                    ["It is noon."],
+                    ["It is noon.", "The slow tram comes."],
+                )
+
+                await device.turns_ended()
+                assert len(device.received) == 2 * 3_200
+                assert device.dropped == b""
+        finally:
+            await loaded.synthesizer.close()
+
+    asyncio.run(run())
+
+    assert engine.asked["language"] == "en"
+    [started] = starts(clean_env)
+    assert int(started.split(" ", 1)[0]) != os.getpid()
+    assert Path(started.split(" ", 1)[1]).name.startswith("en_US-")
+    assert not {"piper", "piper_tts"} & set(sys.modules)
+
+
 def test_the_first_sentences_audio_comes_before_the_second_is_given_to_piper(
     tmp_path: Path,
 ) -> None:
@@ -93,7 +141,6 @@ def test_the_first_sentences_audio_comes_before_the_second_is_given_to_piper(
     assert at_the_end == ["It is Tuesday.", "The slow tram comes."]
 
 
-# TURN-AC7
 def test_an_answer_is_split_at_sentence_ends_and_line_breaks_become_spaces(
     tmp_path: Path,
 ) -> None:
@@ -106,7 +153,6 @@ def test_an_answer_is_split_at_sentence_ends_and_line_breaks_become_spaces(
     assert len(audio) == 3
 
 
-# TURN-AC10
 def test_audio_of_a_voice_with_another_rate_is_resampled(tmp_path: Path) -> None:
     audio = run(tmp_path, lambda synthesizer: say(synthesizer, "Hello."), rate=22_050)
 
