@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 
+import httpx2
 import pytest
 
 from homespeaker.agent_evaluation import PRICES
@@ -26,6 +27,7 @@ from homespeaker.records import ToolCall
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
 from tests.fake_claude_brain import (
+    Block,
     Body,
     Brain,
     FakeClaude,
@@ -45,6 +47,8 @@ from tests.fake_claude_brain import (
     use,
 )
 from tests.fake_feeds import FakeWeb, live_feed, timetable_zip
+
+AT_LIMIT = "A limit was reached, so this answer may be incomplete."
 
 
 @pytest.fixture
@@ -136,7 +140,7 @@ def test_a_summary_counts_among_the_twelve_requests(claude: FakeClaude, tmp_path
     billed = [call.input_tokens for call in replies[0].model_calls]
     assert len(billed) == 12
     assert billed.count(777) == 1
-    assert replies[0].text == "Closing words of text."
+    assert replies[0].text == f"Closing words of text.\n\n{AT_LIMIT}"
 
 
 # BLIM-AC4, BLIM-AC5, BLIM-AC11, BLIM-AC12, BLIM-AC16
@@ -526,6 +530,189 @@ def test_a_web_call_left_open_counts_as_one_more_use(claude: FakeClaude, tmp_pat
     usage = {"input_tokens": 100, "output_tokens": 4_000}
     assert not closes_after(reply(search(), found(), stop="pause_turn", usage=usage))
     assert closes_after(reply(search(), stop="pause_turn", usage=usage))
+
+
+def open_call(name: str) -> Block:
+    """A search or a page read that a reply asked for and has no result of yet."""
+    return {"type": "server_tool_use", "id": "srvtoolu_9", "name": name, "input": {}}
+
+
+def assert_closing_behind_an_open_call(body: Body, output: int) -> None:
+    assert closing(body)
+    assert body["max_tokens"] == output
+    assert "could not be checked" not in str(body["messages"][-1]["content"])
+
+
+# BLIM-AC17, BLIM-AC16
+def test_behind_an_open_search_beside_our_own_call_only_its_result_is_sent(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if closing(body):
+            return reply("From what I have.")
+        if len(claude.bodies) < 4:
+            return keeps_asking(body)
+        return reply(search("9"), use("current_date_and_time", call="9"))
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        assert await home.voice("Go on.") == "From what I have."
+
+    run(tmp_path, steps)
+
+    last = claude.bodies[-1]
+    assert_closing_behind_an_open_call(last, 2_000)
+    assert last["messages"][-1]["role"] == "user"
+    assert [block["type"] for block in last["messages"][-1]["content"]] == ["tool_result"]
+
+
+# BLIM-AC17, BLIM-AC16
+def test_a_paused_voice_reply_with_an_open_search_is_closed_with_nothing_added(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if closing(body):
+            return reply("From what I have.")
+        if len(claude.bodies) < 4:
+            return keeps_asking(body)
+        return reply(search("9"), stop="pause_turn")
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        assert await home.voice("Go on.") == "From what I have."
+
+    run(tmp_path, steps)
+
+    last = claude.bodies[-1]
+    assert_closing_behind_an_open_call(last, 2_000)
+    assert last["messages"][-1]["role"] == "assistant"
+    assert last["messages"][-1]["content"][-1]["type"] == "server_tool_use"
+
+
+# BLIM-AC17, BLIM-AC16
+def test_a_paused_research_reply_with_an_open_page_read_is_closed_with_nothing_added(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) != "research":
+            return reply("Done.") if tool_results(body) else reply(task())
+        if closing(body):
+            return reply("The report.")
+        if len(claude.of("research")) < 5:
+            return keeps_asking(body)
+        return reply(open_call("web_fetch"), stop="pause_turn")
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        assert await home.text("Research.") == "Done."
+
+    run(tmp_path, steps)
+
+    last = claude.of("research")[-1]
+    assert_closing_behind_an_open_call(last, 4_000)
+    assert last["messages"][-1]["role"] == "assistant"
+    assert last["messages"][-1]["content"][-1]["name"] == "web_fetch"
+    assert "The report." in sent(claude.bodies[-1])
+
+
+@pytest.mark.parametrize(
+    ("behind", "status"),
+    [
+        ([{"role": "user", "content": [{"type": "text", "text": "Answer now."}]}], 400),
+        ([{"role": "user", "content": "Answer now."}], 400),
+        ([{"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t"}]}], 200),
+        ([], 200),
+    ],
+    ids=["text block", "user message", "tool result", "nothing"],
+)
+# BLIM-AC17
+def test_the_stand_in_refuses_our_words_behind_an_open_web_call(
+    claude: FakeClaude, behind: list[Body], status: int
+) -> None:
+    messages = [{"role": "assistant", "content": [open_call("web_search")]}, *behind]
+    body = {"messages": messages, "tool_choice": {"type": "none"}}
+
+    async def post() -> int:
+        async with httpx2.AsyncClient() as client:
+            answer = await client.post("https://api.anthropic.com/v1/messages", json=body)
+            return answer.status_code
+
+    assert asyncio.run(post()) == status
+
+
+def handled(service: BrainService, text: str, source: Source = Source.TELEGRAM) -> Awaitable[Reply]:
+    return service.handle(Request(Incoming(text, "chat-1", source)))
+
+
+# BLIM-AC18
+def test_the_reply_of_a_closing_request_says_that_a_limit_was_reached(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    replies: list[Reply] = []
+
+    async def steps(home: Brain) -> None:
+        claude.script = keeps_asking
+        service = BrainService(home.assistant)
+        replies.append(await handled(service, "Go on."))
+        claude.script = lambda body: reply("Again.")
+        replies.append(await handled(service, "Next."))
+        await service.close()
+
+    run(tmp_path, steps)
+
+    assert replies[0].text == f"Closing words of text.\n\n{AT_LIMIT}"
+    assert replies[0].spoken == ""
+    assert replies[1].text == "Again."
+    assert "limit was reached" not in sent(claude.bodies[-1])
+
+
+@pytest.mark.parametrize(
+    ("words", "spoken"),
+    [("It is soon", "It is soon."), ("Is it soon?", "Is it soon?"), ("Soon!", "Soon!")],
+)
+# BLIM-AC18
+def test_by_voice_both_parts_of_a_closing_answer_say_so(
+    claude: FakeClaude, tmp_path: Path, words: str, spoken: str
+) -> None:
+    claude.script = lambda body: reply(f"{words}\n\nThe full answer.")
+    replies: list[Reply] = []
+
+    async def steps(home: Brain) -> None:
+        # With less than 30 seconds in all, the first request is a closing one.
+        service = BrainService(home.assistant, voice_seconds=20)
+        replies.append(await handled(service, "When?", Source.VOICE))
+        await service.close()
+
+    run(tmp_path, steps)
+
+    assert replies[0].spoken == f"{spoken} {AT_LIMIT}"
+    assert replies[0].text == f"The full answer.\n\n{AT_LIMIT}"
+
+
+# BLIM-AC18
+def test_a_reply_whose_researcher_alone_closed_does_not_say_so(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            return keeps_asking(body)
+        return reply("Done.") if tool_results(body) else reply(task())
+
+    claude.script = script
+    replies: list[Reply] = []
+
+    async def steps(home: Brain) -> None:
+        service = BrainService(home.assistant)
+        replies.append(await handled(service, "Research."))
+        await service.close()
+
+    run(tmp_path, steps)
+
+    assert closing(claude.of("research")[-1])
+    assert replies[0].text == "Done."
 
 
 # The most a request can cost assumes a cache write of the 5-minute lifetime.

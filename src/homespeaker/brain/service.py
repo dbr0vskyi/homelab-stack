@@ -51,6 +51,7 @@ TOO_LATE = "Sorry, I could not finish that in time."
 NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
 WORKING_ON_IT = "I'm looking into it. I'll send you the answer on Telegram."
 VOICE_BUSY = "I'm still working on an earlier question. Please ask again in a moment."
+AT_LIMIT = "A limit was reached, so this answer may be incomplete."
 
 logger = logging.getLogger(__name__)
 
@@ -271,10 +272,19 @@ class BrainService:
             text = COULD_NOT_FINISH if could_not_finish else COULD_NOT_ANSWER
             failure = Failure(STAGE, kind or "CancelledError")
             return Reply(text=text, spoken=text, failure=failure, model_calls=calls)
+        # The code says that a limit was reached, not the model: it is added to
+        # the reply alone, so the memory and the trace keep the model's words.
+        at_limit = run.recorder.answered_at_limit
+        note = f"\n\n{AT_LIMIT}" if at_limit else ""
         if run.incoming.source is not Source.VOICE:
-            return Reply(text=answer, model_calls=calls)
+            return Reply(text=answer + note, model_calls=calls)
         spoken, _, full = answer.partition("\n\n")
-        return Reply(text=full.strip() or spoken, spoken=spoken.strip(), model_calls=calls)
+        text = (full.strip() or spoken) + note
+        spoken = spoken.strip()
+        if at_limit:
+            stop = "" if spoken.endswith((".", "!", "?")) else "."
+            spoken = f"{spoken}{stop} {AT_LIMIT}"
+        return Reply(text=text, spoken=spoken, model_calls=calls)
 
     async def _send_late(self, run: _Run, text: str) -> None:
         """Send the result of a run that nobody waits for any more."""

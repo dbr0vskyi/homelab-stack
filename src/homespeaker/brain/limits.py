@@ -389,7 +389,10 @@ class LimitMiddleware(AgentMiddleware):
         settings.setdefault("cache_control", {"type": "ephemeral"})
         changes: dict[str, Any] = {}
         if closing:
-            messages = [*messages, HumanMessage(_CLOSE_REPORT if task else _CLOSE)]
+            # A web use that a reply left open still runs, and until its result
+            # has come the API takes no message of ours behind it (BLIM-B9).
+            if not searches and not pages:
+                messages = [*messages, HumanMessage(_CLOSE_REPORT if task else _CLOSE)]
             own = most_cost(
                 limits.price,
                 count_input(request.system_message, messages, tools),
@@ -433,6 +436,8 @@ class LimitMiddleware(AgentMiddleware):
             limits.report_tokens = 0
         if closing:
             self._check_closing_reply(reply, task)
+            if task is None:  # the answer of the run, not a researcher's report
+                limits.recorder.answered_at_limit = True
         return response
 
     def _check_closing_reply(self, reply: AIMessage, task: _ResearchTask | None) -> None:

@@ -176,8 +176,34 @@ def billed_most(body: Body, answer: Body) -> Body:
     return {**answer, "usage": usage}
 
 
+def text_behind_an_open_web_call(body: Body) -> bool:
+    """Whether the real API would refuse the body: it takes no words of ours there.
+
+    A search or a page read without its result still has to run. Until its result
+    has come, only results of our own tools may follow it, whatever `tool_choice`
+    says.
+    """
+    open_calls: set[str] = set()
+    for message in body["messages"]:
+        content = message["content"]
+        blocks = content if isinstance(content, list) else [{"type": "text"}]
+        if message["role"] == "user":
+            if open_calls and any(block["type"] != "tool_result" for block in blocks):
+                return True
+            continue
+        for block in blocks:
+            if block["type"] == "server_tool_use":
+                open_calls.add(block["id"])
+            elif "tool_use_id" in block:
+                open_calls.discard(block["tool_use_id"])
+    return False
+
+
 class FakeClaude:
-    """Answers every request of the brain by its script and keeps the bodies."""
+    """Answers every request of the brain by its script and keeps the bodies.
+
+    What the real API would refuse for an open web call, it refuses too.
+    """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.bodies: list[Body] = []
@@ -189,6 +215,9 @@ class FakeClaude:
         async def handle(transport: object, request: httpx2.Request) -> httpx2.Response:
             body = json.loads(request.content)
             self.bodies.append(body)
+            if text_behind_an_open_web_call(body):
+                error = {"type": "invalid_request_error", "message": "a web call is still open"}
+                return httpx2.Response(400, json={"type": "error", "error": error}, request=request)
             self.under_way += 1
             self.most_under_way = max(self.most_under_way, self.under_way)
             try:
