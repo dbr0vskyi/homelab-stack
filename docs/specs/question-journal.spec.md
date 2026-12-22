@@ -92,3 +92,4 @@ WHEN an entry is being written to the journal THE program SHALL go on handling o
 - JRN-AC5 (JRN-B5): Entries that two processes add at once are all readable
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one
 - JRN-AC7 (JRN-B7): A journal write held for 10 seconds does not delay the answer to another chat
+- JRN-AC8 (JRN-B7): A journal write of the voice gateway held for 10 seconds does not delay the next spoken turn, which is answered before the write ends

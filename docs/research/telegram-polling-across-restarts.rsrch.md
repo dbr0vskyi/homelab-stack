@@ -36,6 +36,10 @@ The Bot API gives an edit as `edited_message`, apart from `message`, and `allowe
 
 The Bot API says of the `limit` of `getUpdates`: "Values between 1-100 are accepted. Defaults to 100." Without an `offset` the updates start with the earliest unconfirmed one. A higher `offset` reaches later ones and confirms those below it (F3). A negative `offset` counts from the newest end, and then "All previous updates will be forgotten". The limit counts updates of every kind that waits: `allowed_updates` "doesn't affect updates created before the call to getUpdates", so edits and other kinds can be among them until the bot has first asked for `message` only. `list_accounts` makes one request with neither `offset` nor `limit` (`src/homespeaker/telegram/bot.py`, lines 222-225).
 
+### F6 A stop by SIGTERM waits for the answers under way `supported`
+
+On `SIGINT`, `SIGTERM` or `SIGABRT` the library ends `run_polling` and then, in this order, stops the updater, stops the application, runs `post_stop` and shuts the bot down (`Application`, `__run`). Stopping the application handles the updates still in its queue and then waits for the tasks of the concurrent updates (`await asyncio.gather(*self.__create_task_tasks, return_exceptions=True)`), with no time limit of its own. A handler that works on an answer therefore sends it and adds its journal entry before `post_stop` cancels the bot's background tasks, those of the alerts and the outbox (`src/homespeaker/telegram/bot.py`, lines 77-96 and 186-194). This was read, not run.
+
 ## Conclusions
 
 1. A bot that starts answers the messages written while it was stopped, as far as Telegram still holds them, at most 24 hours (F1).
@@ -43,8 +47,8 @@ The Bot API says of the `limit` of `getUpdates`: "Values between 1-100 are accep
 3. A question whose message was fetched before the bot stopped is not handed to the bot after the next start, so an answer that was not sent is not made a second time (F3). The exception is a bot that dies between a fetch and the request after it.
 4. The bot is not given the edits of messages (F4).
 5. A program that leaves every waiting message for the bot can read the 100 oldest waiting updates and no more; an account that wrote only after them is not among what it reads (F3, F5).
+6. A bot that is told to stop by SIGTERM finishes the answers under way, and the questions queued behind them, before it ends, unless it is killed first (F6).
 
 ## Open questions
 
-- Whether a stop by SIGTERM waits for an answer that is under way was not read.
 - What a running bot does when its token is revoked was not read.
