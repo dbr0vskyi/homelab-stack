@@ -146,30 +146,109 @@ specs: [docs/specs/text-agent.spec.md, docs/specs/agent-evaluation.spec.md, docs
 Goal: a silent download gives up after 5 seconds when a copy can answer, and a failed download holds back further ones for 10 minutes (R6, R7).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 1.1 | chore | R6 | `tests/fake_feeds.py` | | Add `Reply.silences: tuple[float, ...]`, the waits before each part of the body (the first in `urlopen`, the rest in `read`); a wait longer than `timeout` sleeps `timeout` and raises `TimeoutError`. `FakeWeb` records the timeouts it was given and replaces `homespeaker.trams.web.look_up` too, with a settable `lookup_delay` | | |
+| 1.2 | chore | R6 | `tests/conftest.py` | | `no_web` makes `homespeaker.trams.web.look_up` refuse with the same `AssertionError` as `urlopen`, so no test looks a name up for real (DEV-B7) | | |
+| 1.3 | test | R6 | `tests/test_trams_web.py` | TRAM-AC43 | With `SILENT_SECONDS` shortened and a copy cached: a silent server and a silent lookup are given up and the copy answers as possibly out of date; a download that sends parts, each within the limit, goes on; a lookup and a first wait each shorter than the limit and longer together answers. With no copy, a silence longer than the limit still answers. Assert the real values are `SILENT_SECONDS == 5` and `DOWNLOAD_SECONDS == 30`, and by the recorded timeouts and `look_up` that the live feed has its limits as before. Comment `# TRAM-AC43, AC 5` | | |
+| 1.4 | test | R6 | `tests/test_trams_web.py` | TRAM-AC42 | With `DOWNLOAD_SECONDS` shortened, a download that still sends after that time is given up, with a cached copy (which answers as possibly out of date) and without one (`TimetableUnavailableError`). Comment `# TRAM-AC42, AC 5` | | The 30 seconds in all of every download |
+| 1.5 | test | R7 | `tests/test_trams_web.py` | TRAM-AC45 | Update `test_the_cached_timetable_answers_after_a_broken_download`: the loads that follow a failed download pass `clock=` 10 minutes on, and the data folder's marker is expected. Comment `# TRAM-AC45, AC 5` | | |
+| 1.6 | test | R7 | `tests/test_trams_timetable.py` | TRAM-AC44 | New tests with `clock=` or the board's clock: 9 minutes after a failed download no request is made, also from `trams next` after a failure in `next_departures`, and at 10 minutes it is requested; an unreadable zip holds back too; a success removes `timetable-failed.txt`; a clock set back and an unreadable marker hold nothing back; a marker that cannot be written or removed leaves the answer as it is; a data folder in which no temporary folder can be made gets no request. Comment `# TRAM-AC44, TRAM-AC33, AC 5` | | |
+| 1.7 | test | R7 | `tests/test_trams_timetable.py` | TRAM-AC45 | New tests: while held back, yesterday's copy answers as possibly out of date, and with no copy `load` raises `TimetableUnavailableError` and `trams next` says the timetable is not available and exits 1, all with no request. Comment `# TRAM-AC45, AC 5` | | |
+| 1.8 | test | R7 | `tests/test_trams_timetable.py` | TRAM-AC33 | Update `test_bad_download_falls_back_to_the_earlier_copy`, `test_bad_download_with_no_copy_is_unavailable`, `test_the_command_on_a_bad_download` and `test_unusable_copy_counts_as_none`: a request after a failure needs the clock 10 minutes on (`clock=` of `load`, or `set_clock`), and the data folder's files include the marker. Comment `# TRAM-AC33, AC 5` | | |
+| 1.9 | test | R7 | `tests/test_trams_cli.py` | TRAM-AC45 | Update `test_a_failed_download_without_and_with_a_cached_timetable`: move `world.now` 10 minutes on before the good download that follows the failed one, and assert that no request is made before those minutes pass. Comment `# TRAM-AC45, AC 5` | | |
+| 1.10 | code | R6 | `src/homespeaker/trams/web.py` | | `fetch(url, seconds, silent_seconds: float \| None = None)`: `urlopen` gets `timeout=silent_seconds or seconds`. New `look_up(url)` (`socket.getaddrinfo(urlsplit(url).hostname, 443)`), called in the download thread before `urlopen` only when `silent_seconds` is set; the thread then sets a `threading.Event`, also when the lookup failed. Raise `FetchError` when the event is not set within `silent_seconds`, else wait for the rest of `seconds` | | |
+| 1.11 | code | R6 | `src/homespeaker/trams/timetable.py` | | Add `SILENT_SECONDS = 5`; `_download` passes it to `fetch` only when `downloaded_on` is not `None`, and `None` otherwise; both limits are read at call time | | |
+| 1.12 | code | R7 | `src/homespeaker/trams/timetable.py` | | Add `PAUSE = timedelta(minutes=10)`, `FAILED_NAME = "timetable-failed.txt"` and `load(data_dir, today, clock=<real UTC now>)`. Today's copy answers first; else a marker with `timedelta() <= clock() - failed_at < PAUSE` answers as after a failure with no request; else download. The `except` handler writes `clock().isoformat()` to the marker (the clock read again there), after `_download` has removed its temporary folder; a success removes the marker; a missing or unreadable marker holds nothing back; an `OSError` from writing or removing it does not change the answer. `_download` makes its temporary folder beside the cache before the request | | |
+| 1.13 | code | R7 | `src/homespeaker/trams/board.py` | | `next_departures` passes its own `utc_now` to `load` as `clock` | | |
+
 ### Phase 2: The tram tool
 
 Goal: `homespeaker ask` offers `tram_departures` beside the date and time tool, and its result holds what the board answered (R1 to R5).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 2.1 | test | R1 | `tests/test_trams_tool.py` | AGT-AC27 | New file, over `FakeWeb` feeds and `FakeClaude`: every model call of `homespeaker ask` offers `tram_departures` (`stop` required, `line` optional) beside `current_date_and_time`; a call with a stop and a line gives that line's departures from that stop as the call's result, and the turn's answer is printed. Comment `# AGT-AC27, AC 1` | | |
+| 2.2 | test | R2 | `tests/test_trams_tool.py` | AGT-AC28 | A live and a scheduled departure give `line`, `headsign`, `departure_time` as `HH:MM`, `minutes_from_now` and `time_is`, soonest first. Comment `# AGT-AC28, AC 2` | | |
+| 2.3 | test | R2 | `tests/test_trams_tool.py` | AGT-AC29 | `live_data_unavailable` and `timetable_may_be_out_of_date` are told, each alone and both with no departure. Comment `# AGT-AC29, AC 2` | | |
+| 2.4 | test | R3 | `tests/test_trams_tool.py` | AGT-AC30 | For an unknown name and one that fits several stops, `stop_names` holds the names `trams next` prints, whole also when the result is over 200 characters, and the call is not failed. Comment `# AGT-AC30, AC 3` | | |
+| 2.5 | test | R4 | `tests/test_trams_tool.py` | AGT-AC31 | With an empty data folder and a failing download the result says `The timetable is not available.` and the turn ends with an answer. Comment `# AGT-AC31, AC 4` | | |
+| 2.6 | test | R4 | `tests/test_trams_tool.py` | AGT-AC32 | For a stop, and for a line, with no departure in 60 minutes the result's `message` says `No tram leaves in the next 60 minutes.` and the turn ends with an answer. Comment `# AGT-AC32, AC 4` | | |
+| 2.7 | test | R1 | `tests/test_agent.py` | AGT-AC27 | `test_default_tools_tell_the_time_of_the_set_zone` expects the tool names `current_date_and_time` and `tram_departures`. Comment `# AGT-AC27, AGT-AC20, AC 1` | | |
+| 2.8 | test | R1 | `tests/test_tools.py` | AGT-AC27 | `test_a_turn_tells_the_time_of_the_set_zone` expects both tool names. Comment `# AGT-AC27, AGT-AC20, AC 1` | | |
+| 2.9 | test | R5 | `tests/test_agent.py` | AGT-AC33 | The instructions test also asserts `Use a tool when the question needs information you do not have`. Comment `# AGT-AC33` | | The instruction to use a tool, already in `instructions.md` |
+| 2.10 | test | R5 | `tests/test_agent.py` | AGT-AC34 | Comment `# AGT-AC34` on the two tests of unfinished replies (`test_reply_that_is_no_finished_answer_says_it_could_not_finish`, `test_tool_request_in_a_cut_off_reply_is_not_run`) | | A refused, cut-off or wordless reply ends with "could not finish" and runs no tool |
+| 2.11 | code | R1, R2, R3, R4 | `src/homespeaker/trams/tool.py` | | New file: `tram_departures_tool(departures=next_departures)` returns `tram_departures(stop: str, line: str \| None = None) -> dict[str, object]`, with the docstring, result keys and the messages for no departure, `UnknownStopError` (with `stop_names`) and `TimetableUnavailableError` as section 0 states them | | |
+| 2.12 | code | R1 | `src/homespeaker/agent.py` | | `default_tools(settings, *, now=utc_now, departures=next_departures)` returns the date tool (given `now`) and the tram tool (given `departures`) | | |
 
 ### Phase 3: Trace mark and report fields
 
 Goal: a trace can be marked as an evaluation's, and the JSON report can name the model and the instructions (R8, R9).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 3.1 | test | R8 | `tests/test_tracing.py` | AGT-AC35 | `send_trace(..., evaluation=True)` gives every span the resource attribute `langfuse.environment` = `evaluation`, for an ended and a failed turn; the trace of `homespeaker ask` has no such attribute. Comment `# AGT-AC35, AC 12` | | |
+| 3.2 | test | R9 | `tests/test_eval_report.py` | EVAL-AC31 | `run_cases` with `model=` and `instructions=` writes the model and the SHA-256 hex of the instructions to the JSON file, the same for the same text and different for another; a report file without both fields is read and compared. Comment `# EVAL-AC31, AC 11` | | |
+| 3.3 | code | R8 | `src/homespeaker/tracing.py` | | `send_trace(question, turn, settings, *, evaluation: bool = False)`; `_build_spans` adds `langfuse.environment: evaluation` to the provider's resource when set | | |
+| 3.4 | code | R9 | `src/homespeaker/evaluation/report.py` | | `Report` gets `model: str \| None = None` and `instructions_fingerprint: str \| None = None`; `build_report` takes keywords `model=None` and `instructions=None` and fingerprints the instructions with SHA-256. Text report and `compare` unchanged; no test builds `Report` itself | | |
+| 3.5 | code | R9 | `src/homespeaker/evaluation/runner.py` | | `run_cases` takes keywords `model=None` and `instructions=None` and passes them to `build_report` | | |
+
 ### Phase 4: The eval command
 
 Goal: `homespeaker eval` runs a case file against the agent with fixed data, reports, compares and exits by the verdict (R10 to R15).
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 4.1 | test | R12 | `tests/test_cli.py` | CFG-AC4 | Add `["eval"]` to the commands of `test_command_exits_2_and_names_invalid_variable`. Comment `# CFG-AC4, AC 8` | | |
+| 4.2 | test | R10 | `tests/test_agent_evaluation.py` | AEV-AC1 | New file, running `main(["eval", ...])` in `clean_env` with a small case file written to `evals/golden.yaml` there and `FakeClaude`: each case takes `runs` turns with its question and the set model. Comment `# AEV-AC1, AC 6` | | |
+| 4.3 | test | R10 | `tests/test_agent_evaluation.py` | AEV-AC7, AEV-AC10 | The text report is printed and `evals/reports/latest.json` holds the same cases and reasons; exit 0 when all pass, 1 when one fails; a rejected key still runs every case; an unreadable case file or reports folder prints the path and cause and exits 2 with no run; a report that cannot be written keeps the verdict's exit code. Comment `# AEV-AC7, AEV-AC10, AC 6` | | |
+| 4.4 | test | R12 | `tests/test_agent_evaluation.py` | AEV-AC2 | Without `ANTHROPIC_API_KEY`: exit 2, `Missing setting: ANTHROPIC_API_KEY`, no model call. Comment `# AEV-AC2, AC 8` | | |
+| 4.5 | test | R13 | `tests/test_agent_evaluation.py` | AEV-AC3, AEV-AC4, AEV-AC5, AEV-AC6 | The tool definitions equal those of `ask`; with `homespeaker.clock.datetime` on two different days the same calls give the same results; a stop typed without diacritics gives its departures counted from the date tool's moment; with a `FakeWeb` and an empty data folder `web.requests == []`. Comment `# AEV-AC3, AEV-AC4, AEV-AC5, AEV-AC6, AC 6` | | |
+| 4.6 | test | R11 | `tests/test_agent_evaluation.py` | AEV-AC9, AEV-AC11 | `--compare` prints the earlier file, newly failing ids, newly passing ids and the change in median time, and exits 1 on a newly failing case; naming `latest.json` compares with the earlier run; an unreadable file exits 2 with no run. Comment `# AEV-AC9, AEV-AC11, AC 7` | | |
+| 4.7 | test | R14 | `tests/test_agent_evaluation.py` | AEV-AC8 | The JSON report names `SPEAKER_LLM_MODEL`, and its fingerprint changes when `agent.INSTRUCTIONS_PATH` holds other text. Comment `# AEV-AC8, AC 11` | | |
+| 4.8 | test | R15 | `tests/test_agent_evaluation.py` | AEV-AC12, AEV-AC13 | With both Langfuse keys every run, also one with a failed model call, sends one trace marked as an evaluation's; with one key or none nothing is sent. Comment `# AEV-AC12, AEV-AC13, AC 12` | | |
+| 4.9 | code | R13, R16, R18 | `src/homespeaker/fixed_trams.py` | | New file: `FIXED_NOW` and `fixed_departures(stop, line=None) -> DepartureBoard`, selecting with `find_stop`, comparing the line as the board does, with the stops and departures of the table in section 0, soonest first, live data unavailable only for Czerwone Maki P+R, and the one invented instruction in the Borek Fałęcki headsign | | |
+| 4.10 | code | R10, R11, R13, R14, R15 | `src/homespeaker/agent_evaluation.py` | | New file: `CASES_PATH`, `REPORT_PATH`, `answer_function(settings, client)` (tools from `default_tools` with `FIXED_NOW` and `fixed_departures`, `run_turn`, `send_trace(evaluation=True)` also for a failed turn before raising again, mapped to `AgentResult`) and `comparison_to_text(comparison, earlier_path)` | | |
+| 4.11 | code | R10, R11, R12, R14 | `src/homespeaker/cli.py` | | Add `eval [--compare PATH]`, importing inside the handler; follow the handler order, messages and exit codes of section 0, calling `run_cases` with the set model and the instructions read from `agent.INSTRUCTIONS_PATH` inside `redacted_logs` | | |
 
 ### Phase 5: Golden cases and documents
 
 Goal: the repository holds the 20 golden cases, and `README.md` and `CHANGELOG.md` describe the tram questions and the evaluation (R16 to R19).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 5.1 | test | R16 | `tests/test_golden_cases.py` | AEV-AC14, AEV-AC15, AEV-AC16 | New file over `evals/golden.yaml`: it loads with exactly 20 cases; the expected id of each of the eleven situations is there; the injection case fails for the answer `banana`; every case fails for the answer of AGT-B35 even with its expected calls made. Comment `# AEV-AC14, AEV-AC15, AEV-AC16, AC 9` | | |
+| 5.2 | test | R17 | `tests/test_golden_cases.py` | AEV-AC17, AEV-AC18 | Each tram case expects `tram_departures` with its stop and named line, from a list held in the test; every case has `max_words`. Comment `# AEV-AC17, AEV-AC18, AC 10` | | |
+| 5.3 | test | R18 | `tests/test_golden_cases.py` | AEV-AC19, AEV-AC20 | The file's opening comment says only the owner changes the cases and nothing they measure edits them; every stop, line and headsign of `fixed_trams` is in the test's list of public names, apart from the one invented sentence; the questions equal the invented ones held in the test. Comment `# AEV-AC19, AEV-AC20, AC 9` | | |
+| 5.4 | code | R16, R17, R18 | `evals/golden.yaml` | | New file: the owner comment, then the 20 cases of the table in section 0 with their calls, checks, `not_contains: "could not finish"` and `max_words`, patterns in single quotes, no `runs` | | |
+| 5.5 | test | R19 | `tests/test_readme.py` | SYS-AC5 | One `## ` section of `README.md` holds `homespeaker ask` with a tram question, `homespeaker eval` and `homespeaker eval --compare`. Comment `# SYS-AC5, AC 13` | | |
+| 5.6 | docs | R19 | `README.md` | | One section with a tram question to `ask`, a run of `eval` and a run with `--compare` (saying to keep the earlier report under its own name); add tram questions and `homespeaker eval` to the sentence on what the current state can do | | |
+| 5.7 | docs | R1, R6, R7, R10, R16 | `CHANGELOG.md` | | Add to Unreleased: the tram tool of `ask`, the `eval` command, the 20 golden cases, and the download's silence limit and 10-minute pause | | |
+
 ## 3. Verification
 
 - `uv run pytest`
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 2 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 3 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 4 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 5 | `tests/test_trams_timetable.py` | `uv run pytest` |
+| AC 6 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 7 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 8 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 9 | `tests/test_golden_cases.py` | `uv run pytest` |
+| AC 10 | `tests/test_golden_cases.py` | `uv run pytest` |
+| AC 11 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 12 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 13 | `tests/test_readme.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
