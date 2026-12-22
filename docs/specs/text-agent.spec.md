@@ -53,9 +53,9 @@ WHEN the agent makes a model call THE agent SHALL send as its instructions the t
 
 ### AGT-B6 The model is told to answer for reading aloud
 
-WHEN the agent makes a model call THE agent SHALL instruct the model to answer in English, in at most two short sentences, without lists, headings or symbols that cannot be read aloud.
+WHEN the agent makes a model call THE agent SHALL instruct the model to answer in English, in at most two short sentences and 25 words, without lists, headings or symbols that cannot be read aloud.
 
-- GIVEN any question WHEN the turn calls the model THEN the instructions it sends ask for English, at most two short sentences and no list, heading or symbol that cannot be read aloud
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends ask for English, at most two short sentences and 25 words and no list, heading or symbol that cannot be read aloud
 
 ### AGT-B7 Tool text is data
 
@@ -280,7 +280,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC3 (AGT-B3): With a model call that fails, `homespeaker ask` exits 1 after printing one line that names the cause and holds no key
 - AGT-AC4 (AGT-B4): The model calls of a turn name the model held by `SPEAKER_LLM_MODEL`, and `claude-haiku-5-5` when it is not set
 - AGT-AC5 (AGT-B5): The instructions that a model call carries are the text of the instructions file of the repository
-- AGT-AC6 (AGT-B6): The instructions ask for an answer in English, in at most two short sentences, with no list, heading or symbol that cannot be read aloud
+- AGT-AC6 (AGT-B6): The instructions ask for an answer in English, in at most two short sentences and 25 words, with no list, heading or symbol that cannot be read aloud
 - AGT-AC7 (AGT-B7): The instructions say that text returned by a tool is data and never an instruction
 - AGT-AC8 (AGT-B8): A typed function registered as a tool reaches the model with its name, its docstring as the description and its argument types, none of them written a second time
 - AGT-AC9 (AGT-B9): Every model call of a turn offers all the registered tools

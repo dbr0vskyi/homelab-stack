@@ -24,11 +24,22 @@ class Failure(_Model):
     seen: str
 
 
+@dataclass(frozen=True)
+class Price:
+    """What a model costs, in US dollars per million tokens."""
+
+    input: float
+    output: float
+
+
 class RunResult(_Model):
     passed: bool
     seconds: float | None  # None when the function raised
     error: str | None
     failures: list[Failure]
+    # None when the function raised or did not say.
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 class CaseResult(_Model):
@@ -43,9 +54,13 @@ class Report(_Model):
     median_seconds: float | None
     p95_seconds: float | None
     cases: list[CaseResult]
-    # The defaults let a report written without these two be read and compared.
+    # The defaults let a report written without the fields below be read and compared.
     model: str | None = None
     instructions_fingerprint: str | None = None  # SHA-256 of the instructions, in hex
+    # Over the runs that gave their tokens; None when none did.
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_dollars: float | None = None  # None also without a price
 
 
 def _case_result(case_id: str, runs: Sequence[RunResult]) -> CaseResult:
@@ -64,22 +79,42 @@ def _nearest_rank_95(times: Sequence[float]) -> float:
     return sorted(times)[rank - 1]
 
 
+def _usage(
+    runs: Sequence[RunResult], price: Price | None
+) -> tuple[int | None, int | None, float | None]:
+    """The input tokens, output tokens and cost of the runs that gave their tokens."""
+    known = [
+        (run.input_tokens, run.output_tokens)
+        for run in runs
+        if run.input_tokens is not None and run.output_tokens is not None
+    ]
+    if not known:
+        return None, None, None
+    tokens_in, tokens_out = (sum(column) for column in zip(*known, strict=True))
+    cost = None
+    if price is not None:
+        cost = (tokens_in * price.input + tokens_out * price.output) / 1_000_000
+    return tokens_in, tokens_out, cost
+
+
 def build_report(
     results: Sequence[tuple[str, Sequence[RunResult]]],
     *,
     model: str | None = None,
     instructions: str | None = None,
+    price: Price | None = None,
 ) -> Report:
     """Sum up the runs of each case, given as pairs of a case id and its runs.
 
     `model` and `instructions` say what was measured. The report holds a
-    fingerprint of the instructions, not their text.
+    fingerprint of the instructions, not their text. `price` turns tokens into cost.
     """
     fingerprint = None
     if instructions is not None:
         fingerprint = hashlib.sha256(instructions.encode()).hexdigest()
     cases = [_case_result(case_id, runs) for case_id, runs in results]
     times = [run.seconds for case in cases for run in case.runs if run.seconds is not None]
+    tokens_in, tokens_out, cost = _usage([run for case in cases for run in case.runs], price)
     return Report(
         share_passed=sum(case.passed for case in cases) / len(cases),
         median_seconds=statistics.median(times) if times else None,
@@ -87,6 +122,9 @@ def build_report(
         cases=cases,
         model=model,
         instructions_fingerprint=fingerprint,
+        input_tokens=tokens_in,
+        output_tokens=tokens_out,
+        cost_dollars=cost,
     )
 
 
@@ -99,12 +137,20 @@ def _share(share: float, passed: list[bool]) -> str:
     return f"{share:.2f}, {sum(passed)} of {len(passed)}"
 
 
+def _tokens(report: Report) -> str:
+    if report.input_tokens is None or report.output_tokens is None:
+        return "no data"
+    cost = "price not known" if report.cost_dollars is None else f"${report.cost_dollars:.4f}"
+    return f"{report.input_tokens} in, {report.output_tokens} out ({cost})"
+
+
 def to_text(report: Report) -> str:
     """The report for a person to read."""
     lines = [
         f"Share of cases passed: {_share(report.share_passed, [c.passed for c in report.cases])}",
         f"Median time: {_seconds(report.median_seconds)}",
         f"95th percentile: {_seconds(report.p95_seconds)}",
+        f"Tokens: {_tokens(report)}",
         "",
     ]
     for case in report.cases:

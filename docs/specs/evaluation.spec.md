@@ -220,6 +220,14 @@ WHEN the caller asks to run an empty list of cases THE harness SHALL refuse it w
 
 - GIVEN a caller that filters the loaded cases down to none WHEN it runs them THEN it gets that error and no report
 
+### EVAL-B32 The report gives the tokens and their cost
+
+WHEN a report is made THE harness SHALL give the sum of the input tokens and the sum of the output tokens of the runs whose result states them and, when the caller gives the model's price, their cost in US dollars; in a report without a run that states them, each is given as not known.
+
+- GIVEN two runs of 1,000 input and 100 output tokens each and a price of $0.10 and $0.50 per million WHEN the report is made THEN it gives 2,000 and 200 tokens and a cost of $0.0003
+- GIVEN no price WHEN the report is made THEN it gives the tokens and no cost
+- GIVEN a report file from before the tokens were given WHEN it is read for a comparison THEN it is accepted
+
 ### EVAL-B28 The repository holds a sample case file
 
 WHEN the sample case file is read THE repository SHALL hold in it at least three cases that together use every kind of expectation that EVAL-B2 lists.
@@ -266,3 +274,4 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 - EVAL-AC29 (EVAL-B29): The page on adding a case gives the steps to add one and says why code checks tool calls
 - EVAL-AC30 (EVAL-B30): Running an empty list of cases raises an error that says there is no case to run
 - EVAL-AC31 (EVAL-B31): The JSON report made with a stated model and instructions holds that model's name and a fingerprint that is the same for the same instructions and different for instructions that differ
+- EVAL-AC32 (EVAL-B32): The text report and the JSON file give the sums of the runs' input and output tokens and, with a price, their cost, and a report without them can still be read
