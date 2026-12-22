@@ -25,6 +25,7 @@ The plan's commands are `make check` and `uv run pytest`. What the phases' own t
 - Phase 3: `tests/test_weather_tool.py`, `tests/test_agent.py`, `tests/test_tools.py`, `tests/test_trams_tool.py`, `tests/test_agent_evaluation.py` and `tests/test_golden_cases.py`: 186 passed; ruff check, ruff format check and mypy clean.
 - Phase 4: `tests/test_readme.py`: the new tests failed first, then 4 passed.
 - After the review of the tests: `tests/test_weather_forecast.py`, `tests/test_weather_tool.py` and `tests/test_settings.py`: 150 passed. With the zone setting ignored in `agent.py` for one run, the three FCST-AC4 cases failed; `agent.py` was then restored.
+- After the half-hour rule went into the spec: `tests/test_weather_tool.py`: 60 passed, the new test included without a change to the source of the tool.
 
 ## Deviations
 
@@ -33,12 +34,12 @@ The plan's commands are `make check` and `uv run pytest`. What the phases' own t
 - Phase 3: the completed marks were written in two plan edits, not one, because row 3.11 has a Guard cell.
 - Row 3.12: `fixed_weather` cuts its days and its rainy afternoon in `Europe/Warsaw`, the fixed clock's zone, because UTC days spilled the snowy Saturday into Sunday.
 
+- On the operator's decision, `weather-forecast-tool.spec.md` states how an hour that runs across midnight, 06:00 or 18:00 counts, in a zone that is not a whole number of hours off UTC: new WTOOL-B17 and WTOOL-AC16, WTOOL-B13 and its scenario reworded to build on it, and the time zone added to the `settings.spec.md` row under Depends on. No plan row names the spec. The test is `tests/test_weather_tool.py::test_an_hour_belongs_to_the_time_in_which_it_starts`, in `Asia/Kolkata`; what the tool does is unchanged.
+- WTOOL-B17 counts one hour to two dates, as the code does: between 00:00 and 00:30 in `Asia/Kolkata`, the running hour began at 23:30 the date before and is still part of the rest of today.
+- In `weather-forecast.spec.md`, the definition of an hour now says "one full hour of UTC" instead of "one full clock hour", which did not hold in such a zone.
+- The two docstrings of `src/homespeaker/redaction.py` now name the home's position beside the keys. No plan row names the file.
+
 No row is left unmarked.
-
-## Not changed
-
-- `src/homespeaker/redaction.py` has a docstring that says "key", although it also masks the home's position. No row names the file, so it was left as it is.
-- In a zone that is half an hour off UTC, such as `Asia/Kolkata`, the hours start at :30, so "today" and "tonight" can run 30 minutes past midnight or 06:00. The code follows the plan's rule (an hour belongs to the window in which it starts). No spec scenario covers such a zone; whether it should be handled is open.
 
 ## Specs outside the plan
 

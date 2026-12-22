@@ -8,7 +8,7 @@ The weather forecast tool is what the text agent offers the model for questions 
 
 - `text-agent.spec.md`: the agent, its model calls and turns and how a tool is offered
 - `weather-forecast.spec.md`: the weather, the places, what the place search finds, the time limit and when the weather is not available
-- `settings.spec.md`: the home's position
+- `settings.spec.md`: the home's position and the time zone
 
 ## Does not own
 
@@ -63,6 +63,13 @@ WHEN the weather tool is asked for now THE tool SHALL give the temperature in de
 
 - GIVEN 14:20 and a chance of rain of 70 percent from 14:00 to 15:00 WHEN the model asks for now THEN the result holds that chance and no weather of a later hour
 
+### WTOOL-B17 An hour belongs to the time in which it starts
+
+WHEN an hour starts before a midnight, 06:00 or 18:00 of `SPEAKER_TIMEZONE` (CFG-B2) and ends after it THE tool SHALL count it as an hour from before that moment, and while it is the running hour also as one of the rest of today.
+
+- GIVEN `SPEAKER_TIMEZONE=Asia/Kolkata`, where hours start at half past, WHEN the model asks for tonight at 12:00 THEN the result holds 18:30 to 06:30, with the hour that starts at 05:30 and without the one that starts at 17:30
+- GIVEN `SPEAKER_TIMEZONE=Asia/Kolkata` and 00:10 WHEN the model asks for the rest of today THEN the result starts with the running hour, from 23:30 on the date before
+
 ### WTOOL-B8 The rest of today ends at midnight
 
 WHEN the weather tool is asked for the rest of today THE tool SHALL give the weather from the time of the request to the midnight that ends the day.
@@ -97,9 +104,9 @@ WHEN the weather tool answers for the week THE tool SHALL say in the result whic
 
 ### WTOOL-B13 Only the time asked for is given
 
-WHEN the weather tool gives weather THE tool SHALL put in the result no weather of an hour or a date outside the time asked for.
+WHEN the weather tool gives weather THE tool SHALL put in the result no weather of an hour or a date outside the time asked for, each hour belonging where WTOOL-B17 counts it.
 
-- GIVEN a turn in which the model asks for tonight WHEN the result is read THEN it holds no weather of an hour before 18:00 or after 06:00
+- GIVEN a turn in which the model asks for tonight WHEN the result is read THEN it holds no weather of an hour that starts before 18:00 or at 06:00 or later
 
 ### WTOOL-B14 A stretch of hours is summed up
 
@@ -138,3 +145,4 @@ WHEN the forecast reports that the weather is not available (FCST-B7) THE tool S
 - WTOOL-AC13 (WTOOL-B14): For each stretch of hours reported as one, the result holds the lowest and highest temperature, the highest chance of rain, the highest wind speed and the conditions of the highest weather code
 - WTOOL-AC14 (WTOOL-B15): An hour with a chance of 50 percent is named as one of likely rain, and one with 49 percent is not
 - WTOOL-AC15 (WTOOL-B16): With a weather service that fails or does not answer, the tool call ends within 3 seconds with a result that says that the weather is not available, and the turn ends with an answer
+- WTOOL-AC16 (WTOOL-B17, WTOOL-B13): In a zone that is not a whole number of hours off UTC, an hour that runs across midnight, 06:00 or 18:00 is given for the time before that moment and not for the time after it, and the running hour is given for the rest of today also when it started on the date before
