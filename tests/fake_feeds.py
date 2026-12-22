@@ -1,0 +1,111 @@
+"""Fake tram feeds built in the tests, and a fake web that serves them (DEV-B7).
+
+Every value here is made up. Dates are strings in the GTFS form `YYYYMMDD`.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import time
+import urllib.request
+import zipfile
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import pytest
+
+WEEKDAY_COLUMNS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+Stop = tuple[str, str]  # stop_id, stop_name
+Route = tuple[str, str]  # route_id, route_short_name
+Trip = tuple[str, str, str, str]  # trip_id, route_id, service_id, trip_headsign
+StopTime = tuple[str, str, str, str, int]  # trip_id, arrival, departure, stop_id, sequence
+Calendar = tuple[str, str, str, str]  # service_id, "1111100" from Monday, start, end
+CalendarDate = tuple[str, str, int]  # service_id, date, exception_type
+
+
+def timetable_zip(
+    *,
+    stops: Sequence[Stop] = (),
+    routes: Sequence[Route] = (),
+    trips: Sequence[Trip] = (),
+    stop_times: Sequence[StopTime] = (),
+    calendar: Sequence[Calendar] | None = (),
+    calendar_dates: Sequence[CalendarDate] | None = (),
+) -> bytes:
+    """A GTFS Schedule zip. `None` for a calendar file leaves that file out."""
+    files: dict[str, tuple[Sequence[str], Sequence[Sequence[object]]]] = {
+        "stops.txt": (("stop_id", "stop_name"), stops),
+        "routes.txt": (("route_id", "route_short_name"), routes),
+        "trips.txt": (("trip_id", "route_id", "service_id", "trip_headsign"), trips),
+        "stop_times.txt": (
+            ("trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"),
+            stop_times,
+        ),
+    }
+    if calendar is not None:
+        files["calendar.txt"] = (
+            ("service_id", *WEEKDAY_COLUMNS, "start_date", "end_date"),
+            [(service, *weekdays, start, end) for service, weekdays, start, end in calendar],
+        )
+    if calendar_dates is not None:
+        files["calendar_dates.txt"] = (("service_id", "date", "exception_type"), calendar_dates)
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, (header, rows) in files.items():
+            text = io.StringIO()
+            writer = csv.writer(text)
+            writer.writerow(header)
+            writer.writerows(rows)
+            # With a byte order mark, as some GTFS publishers write it.
+            archive.writestr(name, text.getvalue().encode("utf-8-sig"))
+    return buffer.getvalue()
+
+
+@dataclass(frozen=True)
+class Reply:
+    """How the fake web answers one URL, when plain bytes are not enough."""
+
+    body: bytes = b""
+    error: Exception | None = None
+    delay: float = 0.0
+    on_read: bool = False  # the delay and the error happen in read(), not in urlopen()
+
+
+class _Response(io.BytesIO):
+    def __init__(self, reply: Reply) -> None:
+        super().__init__(reply.body)
+        self._reply = reply
+
+    def read(self, size: int | None = -1) -> bytes:
+        if self._reply.on_read:
+            _play(self._reply)
+        return super().read(size)
+
+
+def _play(reply: Reply) -> None:
+    time.sleep(reply.delay)
+    if reply.error is not None:
+        raise reply.error
+
+
+class FakeWeb:
+    """Replaces `urllib.request.urlopen`: URL to bytes or `Reply`, requests recorded."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.answers: dict[str, bytes | Reply] = {}
+        self.requests: list[str] = []
+        monkeypatch.setattr(urllib.request, "urlopen", self._urlopen)
+
+    def _urlopen(self, url: str, timeout: float | None = None) -> io.BytesIO:
+        self.requests.append(url)
+        if url not in self.answers:
+            msg = f"a test gave no fake feed for {url}"
+            raise AssertionError(msg)
+        answer = self.answers[url]
+        reply = answer if isinstance(answer, Reply) else Reply(body=answer)
+        if not reply.on_read:
+            _play(reply)
+        return _Response(reply)
