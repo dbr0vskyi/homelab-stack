@@ -368,7 +368,6 @@ def test_the_most_cost_is_that_of_the_decision_record() -> None:
     assert most_cost(price, 47_000, 2_000) == pytest.approx(0.1375)
 
 
-# BLIM-AC9
 def test_the_cost_kept_for_the_closing_requests_is_that_of_the_decision_record() -> None:
     price = PRICES["claude-sonnet-5-6"]
     research = closing_after_cost(
