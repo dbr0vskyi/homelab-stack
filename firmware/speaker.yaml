@@ -19,6 +19,7 @@ esphome:
   friendly_name: Home speaker
   includes:
     - forget_stream.h
+    - usb_after_flashing.h
   on_boot:
     priority: -100 # after every component is set up
     then:
