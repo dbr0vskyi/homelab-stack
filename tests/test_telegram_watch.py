@@ -1,4 +1,4 @@
-"""The alerts of telegram-bot.spec.md, with a clock that the test moves."""
+"""The alerts of owner-alerts.spec.md, with a clock that the test moves."""
 
 from __future__ import annotations
 

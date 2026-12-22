@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 import yaml
 
+from homespeaker import agent
 from homespeaker.gateway import control
 from homespeaker.settings import Settings
 from tests.conftest import REPO_ROOT
@@ -178,6 +179,15 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
         "LANGFUSE_SECRET_KEY",
     }
     assert not any("TELEGRAM_BOT_TOKEN" in str(other) for other in others)
+
+
+# TGB-AC43, AC 4
+def test_a_stop_of_the_telegram_service_leaves_time_for_an_answer() -> None:
+    period = str(compose()["services"]["telegram"]["stop_grace_period"])
+    assert period.endswith("s")
+    tries = agent.MAX_RETRIES + 1
+    model_calls = agent.MAX_TOOL_ROUNDS + 1  # one more than the rounds: the answer itself
+    assert float(period.removesuffix("s")) >= agent.TRY_TIMEOUT_SECONDS * tries * model_calls
 
 
 # TGB-AC36, AC 12

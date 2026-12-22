@@ -1,4 +1,4 @@
-"""The outbox, as the programs that write first see it (telegram-bot.spec.md)."""
+"""The outbox, as the programs that write first see it (outbox.spec.md)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,18 @@ from homespeaker import outbox
 from homespeaker.settings import Settings
 
 pytestmark = pytest.mark.usefixtures("clean_env")
+
+
+# AC 5
+def test_the_tests_name_the_specs_that_own_their_behaviours() -> None:
+    owners = {
+        "test_journal.py": "question-journal.spec.md",
+        "test_outbox.py": "outbox.spec.md",
+        "test_telegram_watch.py": "owner-alerts.spec.md",
+    }
+    for name, spec in owners.items():
+        first_line = (Path(__file__).parent / name).read_text(encoding="utf-8").splitlines()[0]
+        assert spec in first_line
 
 
 # OUT-B9
