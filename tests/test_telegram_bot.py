@@ -66,6 +66,8 @@ class FakeTelegram(BaseRequest):
         self.updates = list(updates)
         self.token_works = token_works
         self.send_failures = 0
+        self.failing_sends: set[int] = set()  # the sends to refuse, counted from 1
+        self.send_attempts = 0
         self.network_failures = 0  # the first requests that do not reach Telegram
         self.typing_works = True
         self.on_send: Callable[[int], None] = lambda chat: None
@@ -116,10 +118,14 @@ class FakeTelegram(BaseRequest):
                 if self.idle == 5:
                     os.kill(os.getpid(), signal.SIGTERM)
         elif name == "sendMessage":
-            if self.send_failures:
-                self.send_failures -= 1
+            self.send_attempts += 1
+            if self.send_failures or self.send_attempts in self.failing_sends:
+                self.send_failures = max(self.send_failures - 1, 0)
                 self.calls.pop()
                 return 500, b'{"ok": false, "error_code": 500, "description": "no"}'
+            if not data["text"].strip():  # as Telegram does
+                self.calls.pop()
+                return 400, b'{"ok": false, "error_code": 400, "description": "text is empty"}'
             result = {"message_id": 9, "date": 0, "chat": {"id": 1, "type": "private"}, "text": "x"}
             self.on_send(int(data["chat_id"]))
         elif name == "sendChatAction" and not self.typing_works:
@@ -321,7 +327,7 @@ def test_the_accounts_that_wrote_are_listed(
     assert telegram.sent == []
 
 
-# TGB-AC16
+# TGB-AC16, OUT-AC8, OUT-AC9
 def test_messages_of_the_outbox_arrive_once_in_order(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -335,16 +341,70 @@ def test_messages_of_the_outbox_arrive_once_in_order(
     assert telegram.sent == [(OWNER, "Your research is ready."), (1002, "Dinner is ready.")]
     assert list(outbox.waiting(Settings())) == []
     assert str(STRANGER) not in caplog.text
+    warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
+    assert len(warnings) == 1  # the message for a chat that is not approved
 
 
 # TGB-AC17
 def test_a_message_that_was_not_sent_is_sent_later(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(bot, "_RETRY_SECONDS", 0.01)
     outbox.send(Settings(), "Hello.")
+    cut_off = FakeTelegram()
+    cut_off.send_failures = 100
+    assert run(monkeypatch, cut_off, FakeClaude()) == 0
+    assert cut_off.sent == []
+    assert [message.text for _, message in outbox.waiting(Settings())] == ["Hello."]
+
     telegram = FakeTelegram()
     telegram.send_failures = 2
     assert run(monkeypatch, telegram, FakeClaude()) == 0
     assert telegram.sent == [(OWNER, "Hello.")]
+    assert list(outbox.waiting(Settings())) == []
+
+
+# OUT-AC6
+def test_a_message_that_cannot_be_sent_holds_back_the_later_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(bot, "_RETRY_SECONDS", 0.01)
+    outbox.send(Settings(), "First.")
+    outbox.send(Settings(), "Second.")
+    telegram = FakeTelegram()
+    telegram.failing_sends = {1, 2}
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert telegram.sent == [(OWNER, "First."), (OWNER, "Second.")]
+
+
+# TGB-AC22, TGB-B23
+def test_a_long_message_sends_no_blank_piece(monkeypatch: pytest.MonkeyPatch) -> None:
+    long = "a" * 4096
+    outbox.send(Settings(), long + "\n")
+    outbox.send(Settings(), "After.")
+    telegram = FakeTelegram()
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert telegram.sent == [(OWNER, long), (OWNER, "After.")]
+    assert list(outbox.waiting(Settings())) == []
+
+
+# TGB-AC22
+def test_a_long_outbox_message_arrives_whole(monkeypatch: pytest.MonkeyPatch) -> None:
+    long = "a" * 4096 + "b"
+    outbox.send(Settings(), long)
+    telegram = FakeTelegram()
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert len(telegram.sent) == 2
+    assert "".join(part for _, part in telegram.sent) == long
+
+
+# OUT-AC7
+def test_a_partly_sent_message_is_sent_whole_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bot, "_RETRY_SECONDS", 0.01)
+    first, second = "a" * 4096, "b"
+    outbox.send(Settings(), first + second)
+    telegram = FakeTelegram()
+    telegram.failing_sends = {2}
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert telegram.sent == [(OWNER, first), (OWNER, first), (OWNER, second)]
 
 
 def answering(monkeypatch: pytest.MonkeyPatch, brain: Brain) -> None:

@@ -106,9 +106,13 @@ def _conversation(account: int) -> str:
 
 
 def _parts(text: str) -> list[str]:
-    """The text in pieces that Telegram takes as one message each."""
+    """The text in pieces that Telegram takes as one message each.
+
+    A piece of white space only is left out: Telegram refuses it as empty.
+    """
     size = int(MessageLimit.MAX_TEXT_LENGTH)
-    return [text[start : start + size] for start in range(0, len(text), size)]
+    pieces = (text[start : start + size] for start in range(0, len(text), size))
+    return [piece for piece in pieces if piece.strip()]
 
 
 @contextlib.asynccontextmanager
