@@ -245,23 +245,29 @@ BAD_DOWNLOADS: dict[str, bytes | Reply] = {
 }
 
 
+def after(minutes: float) -> Callable[[], datetime]:
+    """A clock that shows `minutes` past `NOW`."""
+    return lambda: NOW + timedelta(minutes=minutes)
+
+
 @pytest.mark.parametrize("bad", BAD_DOWNLOADS.values(), ids=BAD_DOWNLOADS.keys())
 # TRAM-B29: the earlier copy answers, is kept, and may be out of date.
+# TRAM-AC33, AC 5
 def test_bad_download_falls_back_to_the_earlier_copy(
     web: FakeWeb, folder: Path, bad: bytes | Reply
 ) -> None:
     load(folder, YESTERDAY)
     web.answers[TIMETABLE_URL] = bad
 
-    timetable = load(folder, TODAY)
+    timetable = load(folder, TODAY, clock=after(0))
 
     assert timetable.may_be_out_of_date
     assert "Bronowice" in stop_names(timetable)
-    assert files(folder) == ["trams.sqlite3"]
+    assert files(folder) == ["timetable-failed.txt", "trams.sqlite3"]
 
-    # TRAM-B27: a download that failed earlier today is requested again.
+    # TRAM-B27: 10 minutes after the failure it is requested again.
     web.answers[TIMETABLE_URL] = archive()
-    assert not load(folder, TODAY).may_be_out_of_date
+    assert not load(folder, TODAY, clock=after(10)).may_be_out_of_date
     assert len(web.requests) == 3
 
 
@@ -275,7 +281,7 @@ def test_bad_download_with_no_copy_is_unavailable(
     with pytest.raises(TimetableUnavailableError):
         load(folder, TODAY)
 
-    assert files(folder) == []
+    assert files(folder) == ["timetable-failed.txt"]  # TRAM-AC33, AC 5
 
 
 @pytest.mark.parametrize("bad", BAD_DOWNLOADS.values(), ids=BAD_DOWNLOADS.keys())
@@ -291,7 +297,7 @@ def test_the_command_on_a_bad_download(
     assert trams_next(capsys) == (EXIT_NO_TIMETABLE, [], NOT_AVAILABLE)
 
     web.answers[TIMETABLE_URL] = archive()
-    load(folder, YESTERDAY)
+    load(folder, YESTERDAY, clock=after(10))  # TRAM-AC33, AC 5
     web.answers[TIMETABLE_URL] = bad
 
     assert trams_next(capsys) == (
@@ -325,10 +331,134 @@ def test_unusable_copy_counts_as_none(
 
     assert trams_next(capsys) == (EXIT_NO_TIMETABLE, [], NOT_AVAILABLE)
     with pytest.raises(TimetableUnavailableError):
-        load(folder, TODAY)
+        load(folder, TODAY, clock=after(10))  # TRAM-AC33, AC 5
 
     web.answers[TIMETABLE_URL] = archive()
-    assert "Bronowice" in stop_names(load(folder, TODAY))
+    assert "Bronowice" in stop_names(load(folder, TODAY, clock=after(20)))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [BAD_DOWNLOADS["failing"], BAD_DOWNLOADS["not-a-zip"]],
+    ids=["failing", "not-a-zip"],
+)
+# TRAM-AC44, TRAM-AC33, AC 5: no request for 10 minutes, then one.
+def test_a_failed_download_holds_back_further_ones(
+    web: FakeWeb, folder: Path, bad: bytes | Reply
+) -> None:
+    load(folder, YESTERDAY)
+    web.answers[TIMETABLE_URL] = bad
+    load(folder, TODAY, clock=after(0))
+    web.answers[TIMETABLE_URL] = archive()
+
+    assert load(folder, TODAY, clock=after(9)).may_be_out_of_date
+    assert len(web.requests) == 2
+
+    assert not load(folder, TODAY, clock=after(10)).may_be_out_of_date
+    assert len(web.requests) == 3
+    assert files(folder) == ["trams.sqlite3"]  # a success ends the record
+
+
+# TRAM-AC44, AC 5: one record for the function and the command.
+def test_the_command_is_held_back_by_a_failure_in_the_function(
+    web: FakeWeb,
+    set_clock: Callable[[datetime], None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    web.answers[TIMETABLE_URL] = BAD_DOWNLOADS["failing"]
+    with pytest.raises(TimetableUnavailableError):
+        next_departures("Rondo Mogilskie")
+    web.answers[TIMETABLE_URL] = archive()
+
+    set_clock(NOW + timedelta(minutes=9))
+    assert trams_next(capsys) == (EXIT_NO_TIMETABLE, [], NOT_AVAILABLE)
+    assert web.requests.count(TIMETABLE_URL) == 1
+
+    set_clock(NOW + timedelta(minutes=10))
+    assert trams_next(capsys)[0] == EXIT_OK
+    assert web.requests.count(TIMETABLE_URL) == 2
+
+
+@pytest.mark.parametrize(
+    ("record", "minutes"),
+    [
+        (None, -1),
+        (b"garbage", 1),
+        (b"\xff\xfe", 1),
+        (b"2026-12-22T01:00:00", 1),
+    ],
+    ids=["clock-set-back", "not-a-time", "not-text", "no-time-zone"],
+)
+# TRAM-AC44, AC 5: these hold nothing back.
+def test_a_record_that_cannot_be_trusted_holds_nothing_back(
+    web: FakeWeb, folder: Path, record: bytes | None, minutes: int
+) -> None:
+    web.answers[TIMETABLE_URL] = BAD_DOWNLOADS["failing"]
+    with pytest.raises(TimetableUnavailableError):
+        load(folder, TODAY, clock=after(0))
+    if record is not None:
+        (folder / "timetable-failed.txt").write_bytes(record)
+    web.answers[TIMETABLE_URL] = archive()
+
+    assert not load(folder, TODAY, clock=after(minutes)).may_be_out_of_date
+
+
+# TRAM-AC44, AC 5: the answer does not depend on the record.
+def test_a_record_that_cannot_be_written_or_removed_changes_no_answer(
+    web: FakeWeb, folder: Path
+) -> None:
+    load(folder, YESTERDAY)
+    (folder / "timetable-failed.txt").mkdir()  # no file can be written or removed here
+
+    web.answers[TIMETABLE_URL] = BAD_DOWNLOADS["failing"]
+    assert load(folder, TODAY).may_be_out_of_date
+    web.answers[TIMETABLE_URL] = archive()
+    assert not load(folder, TODAY).may_be_out_of_date
+
+
+# TRAM-AC44, AC 5: a download whose failure could not be recorded is not made.
+def test_a_folder_that_takes_no_new_file_gets_no_request(web: FakeWeb, folder: Path) -> None:
+    load(folder, YESTERDAY)
+    folder.chmod(0o500)
+    try:
+        timetable = load(folder, TODAY)
+    finally:
+        folder.chmod(0o700)
+
+    assert timetable.may_be_out_of_date
+    assert len(web.requests) == 1
+
+
+# TRAM-AC45, AC 5: held back with an earlier copy.
+def test_a_held_back_download_answers_from_the_earlier_copy(web: FakeWeb, folder: Path) -> None:
+    load(folder, YESTERDAY)
+    web.answers[TIMETABLE_URL] = BAD_DOWNLOADS["failing"]
+    load(folder, TODAY, clock=after(0))
+
+    timetable = load(folder, TODAY, clock=after(5))
+
+    assert timetable.may_be_out_of_date
+    assert "Bronowice" in stop_names(timetable)
+    assert len(web.requests) == 2
+
+
+# TRAM-AC45, AC 5: held back with no copy.
+def test_a_held_back_download_with_no_copy_is_unavailable(
+    web: FakeWeb,
+    folder: Path,
+    set_clock: Callable[[datetime], None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    web.answers[TIMETABLE_URL] = BAD_DOWNLOADS["failing"]
+    with pytest.raises(TimetableUnavailableError):
+        load(folder, TODAY, clock=after(0))
+    web.answers[TIMETABLE_URL] = archive()
+    set_clock(NOW + timedelta(minutes=5))
+
+    with pytest.raises(TimetableUnavailableError):
+        load(folder, TODAY, clock=after(5))
+    assert trams_next(capsys) == (EXIT_NO_TIMETABLE, [], NOT_AVAILABLE)
+    assert len(web.requests) == 1
 
 
 def test_folder_that_cannot_be_made_is_unavailable(web: FakeWeb, tmp_path: Path) -> None:
