@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- For a stop name that is like no stop in the timetable, the tram command and the agent's tool say so instead of naming unrelated stops
 - The voice gateway comes first on a busy processor, through a systemd slice of its own (`config/systemd/speaker.slice`)
 - Examples and test questions use one set of well-known places
 - The agent answers in at most 25 words, and says in one short sentence when it has no live tram times
