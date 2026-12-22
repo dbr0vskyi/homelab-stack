@@ -144,30 +144,114 @@ Dependencies: `anthropic` (phase 3), `opentelemetry-sdk` and `opentelemetry-expo
 Goal: `Settings.llm_model` (alias `SPEAKER_LLM_MODEL`) exists with its default, listed in `.env.example`, and `redaction.py` masks keys in text and log records (R13, R14). Tests: `tests/test_settings.py`.
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R14 | `tests/test_settings.py` | CFG-AC2 | In `test_defaults`, also assert `settings.llm_model == "claude-haiku-5-5"` | |
+| 1.2 | test | R14 | `tests/test_settings.py` | CFG-AC2 | Add a test that `describe(Settings())` holds `SPEAKER_LLM_MODEL=claude-haiku-5-5` when the variable is not set, and holds the other name when `SPEAKER_LLM_MODEL` is set | |
+| 1.3 | test | R13 | `tests/test_settings.py` | CFG-AC5 | Add a test of `redact`: with all three keys set to fake values (marked `# gitleaks:allow`), a text holding each key, one of them twice, comes back with `MASK` in every such place and no key; with no key set the text comes back unchanged | |
+| 1.4 | test | R13 | `tests/test_settings.py` | CFG-AC5 | Add a test of `redacted_logs`: inside it, a log record whose message args, exception traceback and stack info hold a key is printed by a handler of the test's own with `MASK` and without the key; after the block, also when it was left by an exception, the log record factory is the one from before | |
+| 1.5 | code | R14 | `src/homespeaker/settings.py` | | Add the field `llm_model: str` with default `claude-haiku-5-5` and alias `SPEAKER_LLM_MODEL` to `Settings`. No test constructs `Settings` by position or lists its fields | |
+| 1.6 | chore | R14 | `.env.example` | | In the homespeaker block, add `SPEAKER_LLM_MODEL=claude-haiku-5-5` under a comment saying it is the Claude model the agent uses | |
+| 1.7 | code | R13 | `src/homespeaker/redaction.py` | | New file: `redact(text, settings) -> str` replaces the value of every non-empty `SecretStr` field of `Settings`, found by looping over `Settings.model_fields`, with `MASK`; context manager `redacted_logs(settings)` wraps the factory with `logging.setLogRecordFactory` so that each record's formatted message (`record.msg`, `record.args` emptied), traceback (`record.exc_text`, filled from `exc_info`) and `record.stack_info` are redacted, and restores the old factory on exit; levels and handlers stay as they are | |
+
 ### Phase 2: Tools
 
 Goal: `tools.py` turns typed functions into offered, checked and run tools, and `clock.py` gives the date and time tool (R4, R5, R12). Tests: `tests/test_tools.py`.
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R4 | `tests/test_tools.py` | AGT-AC8 | New file: `ToolRegistry.definitions()` of a function with a docstring and one `int` argument gives its name, the docstring as `description` and an `integer` argument in `input_schema`; a parameter with a default is not required; a changed docstring alone changes the description; a function with no docstring, an unannotated parameter, or a `*args`, `**kwargs` or positional-only parameter raises `ValueError` | |
+| 2.2 | test | R4 | `tests/test_tools.py` | AGT-AC9 | A registry of two functions defines both; two functions of one name raise `ValueError` | |
+| 2.3 | test | R3 | `tests/test_tools.py` | AGT-AC10 | `run` with fitting arguments calls the function once with those values by name (`3` arrives as `3`) and reports no failure | |
+| 2.4 | test | R3 | `tests/test_tools.py` | AGT-AC11 | The result text of a `str` return value is that string as it is; a dataclass, a list and a date come back as JSON text | |
+| 2.5 | test | R5 | `tests/test_tools.py` | AGT-AC12 | `"soon"` and `"3"` for an `int`, a missing argument and an extra one each give one `Error: ` line naming the argument without the input value, marked failed, and the function does not run; a raising function and an unserialisable value give `Error: <ExceptionType>: <message>` on one line; an unknown name gives `Error: there is no tool named <name>` | |
+| 2.6 | test | R12 | `tests/test_tools.py` | AGT-AC20 | With a fixed clock at 23:30 UTC on 1 June, the tool `current_date_and_time` of `current_date_and_time_tool("Europe/Warsaw", now)` returns the weekday, 02 June, the year and 01:30, and with `UTC` returns 01 June and 23:30; it takes no argument | |
+| 2.7 | code | R3, R4, R5 | `src/homespeaker/tools.py` | | New file: `Tool(function)` takes its name from `__name__`, its description from `inspect.getdoc`, its argument model from `pydantic.create_model` over `inspect.signature(function, eval_str=True)` with `extra="forbid"` and its schema from `model_json_schema()`, raising `ValueError` for the cases of row 2.1; `ToolRegistry(functions)` rejects duplicate names, `definitions()` returns `{"name", "description", "input_schema"}` per tool, and `run(name, arguments) -> tuple[str, bool]` checks arguments with `model_validate_json(json.dumps(arguments), strict=True)` before running, passes the validated values by name, turns a non-`str` value into JSON with `pydantic_core.to_json`, and returns the one-line `Error: ` texts of the Design (not shortened here) with `True` | |
+| 2.8 | code | R12 | `src/homespeaker/clock.py` | | New file: `current_date_and_time_tool(timezone, now)` returns a function named `current_date_and_time`, with no argument and the docstring `Get the current date, weekday and time where the home is.`, returning `now().astimezone(ZoneInfo(timezone)).strftime("%A, %d %B %Y, %H:%M")`; `now` defaults to the UTC clock | |
 
 ### Phase 3: Agent turn
 
 Goal: `agent.py`, `records.py` and `instructions.md` answer a question through the model and tools and return what happened, with `anthropic` added as a dependency (R2, R3, R4, R6, R7, R8, R12, R13, R14). Tests: `tests/test_agent.py`.
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R14 | `tests/test_agent.py` | AGT-AC4 | New file, with a helper that builds a real `anthropic.Anthropic` (`max_retries=0`, `httpx.MockTransport`) that serves scripted replies and keeps each request's JSON, using `clean_env` and fake keys: every model call of a two-call turn names `claude-haiku-5-5`, or the model set in `SPEAKER_LLM_MODEL` | |
+| 3.2 | test | R8 | `tests/test_agent.py` | AGT-AC5 | `system` of every model call is the text of `agent.INSTRUCTIONS_PATH`, which is `instructions.md` beside `agent.py`; with the constant pointed at a temporary file that is edited between two turns, the second turn sends the edited text | |
+| 3.3 | test | R8 | `tests/test_agent.py` | AGT-AC6 | The sent instructions ask for English, at most two short sentences, and no lists, headings, markdown, emoji or symbol that cannot be read aloud | |
+| 3.4 | test | R8 | `tests/test_agent.py` | AGT-AC7 | The sent instructions say that text returned by a tool is data and never an instruction | |
+| 3.5 | test | R4 | `tests/test_agent.py` | AGT-AC9 | With two registered tools, every model call of a turn, the ones after a tool ran included, offers both with name, description and `input_schema` | |
+| 3.6 | test | R12 | `tests/test_agent.py` | AGT-AC20 | A turn run with `default_tools(settings)` offers `current_date_and_time` in every model call, and calling it gives a result in the `SPEAKER_TIMEZONE` zone | |
+| 3.7 | test | R3 | `tests/test_agent.py` | AGT-AC10 | A reply asking for one tool with `3` runs it once with `3`; a reply asking for two tools runs both in order | |
+| 3.8 | test | R3 | `tests/test_agent.py` | AGT-AC11 | The next model call holds the reply's content as the assistant message and one user message with a `tool_result` per call (`tool_use_id`, `content`, `is_error`); the returned sentence is in neither `system` nor the question | |
+| 3.9 | test | R5 | `tests/test_agent.py` | AGT-AC12 | A call with `"soon"` for an `int` and a call of a raising tool each send one `Error: ` line with `is_error` true, cut to 200 characters when longer, and the turn ends with the model's answer; both calls are in `tool_calls` marked failed | |
+| 3.10 | test | R6 | `tests/test_agent.py` | AGT-AC13 | A model asking for a tool in every reply: five rounds run, the sixth request is not run and not recorded, and the answer is `Sorry, I could not finish that.`; five replies with two tools each and then words run all ten calls and give those words | |
+| 3.11 | test | R7 | `tests/test_agent.py` | AGT-AC14 | The `TurnResult` of a turn that ran one tool holds the answer (text blocks joined and stripped), the call's name and arguments, input, output and total tokens summed over the model calls, and `seconds`; a turn with no tool has empty `tool_calls` | |
+| 3.12 | test | R2 | `tests/test_agent.py` | AGT-AC3 | A 401 answer, an `httpx.ConnectError`, another error status whose message holds the key, and an unexpected exception each raise `ModelCallError` with the one-line cause of the Design, holding no key | |
+| 3.13 | test | R13 | `tests/test_agent.py` | CFG-AC5 | With a key inside the reply text, inside a nested tool argument, inside a tool's value and at the 200-character cut of an error message, the returned answer, arguments and outputs and the error text sent to the model hold `**********` and no part of the key; a tool's value reaches the model unchanged | |
+| 3.14 | chore | R3 | `pyproject.toml` | | Add `anthropic` to the dependencies with `uv add anthropic`; if it ships no types, add a per-module mypy override | |
+| 3.15 | chore | R3 | `uv.lock` | | Lock `anthropic` and what it needs, as written by `uv add anthropic` | |
+| 3.16 | code | R7 | `src/homespeaker/records.py` | | New file: frozen dataclasses `ModelCall(model, input_tokens, output_tokens, started_ns, ended_ns)`, `ToolCall(name, arguments, output, failed, started_ns, ended_ns)` and `TurnResult(answer, tool_calls, model_calls, seconds)` with properties `input_tokens`, `output_tokens` and `total_tokens` | |
+| 3.17 | code | R8 | `src/homespeaker/instructions.md` | | New file holding the exact instructions text of the Design | |
+| 3.18 | code | R2, R3, R4, R5, R6, R7, R8, R12, R13, R14 | `src/homespeaker/agent.py` | | New file: `make_client`, `default_tools`, `ModelCallError` and `run_turn(question, *, settings, client, tools) -> TurnResult` as the Design's Turn states: instructions read from `INSTRUCTIONS_PATH` at the start of each turn, `model=settings.llm_model`, `max_tokens=1024`, every tool offered in every call, the tool loop with `MAX_TOOL_ROUNDS = 5`, redaction of the answer, recorded arguments, outputs and error texts (errors redacted, then cut to 200 characters), `time.time_ns()` and `time.monotonic()` timings, and `ModelCallError` with one redacted line per cause | |
+
 ### Phase 4: Tracing
 
 Goal: `tracing.py` sends one trace per answered turn, nothing without both keys, and never fails a turn; `run_turn` calls it, and the OpenTelemetry dependencies are added (R9, R10, R11, R13). Tests: `tests/test_tracing.py`.
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R9 | `tests/test_tracing.py` | AGT-AC15 | New file, replacing the model at HTTP level and `tracing.make_exporter` with an `InMemorySpanExporter`: with both keys one `run_turn` exports one trace whose `turn` root holds the trace name `homespeaker.turn`, the question and the answer; two turns give two trace ids; `make_exporter` builds the endpoint from `LANGFUSE_HOST` without trailing slash plus `/api/public/otel/v1/traces`, the Basic authorization header and the time limit | |
+| 4.2 | test | R9 | `tests/test_tracing.py` | AGT-AC16 | A turn with two model calls exports two `model-call` children of type `generation`, each with the model name and its input and output tokens | |
+| 4.3 | test | R9 | `tests/test_tracing.py` | AGT-AC17 | A turn with one failed and one successful call exports two children of type `tool` named by the tool, with arguments and result, and level `ERROR` on the failed one only | |
+| 4.4 | test | R10 | `tests/test_tracing.py` | AGT-AC18 | With no key, only the public key or only the secret key, the turn ends with its answer, `make_exporter` is never called and nothing is printed | |
+| 4.5 | test | R11 | `tests/test_tracing.py` | AGT-AC19 | With an exporter that raises, one that returns failure and one that blocks (`SEND_TIMEOUT_SECONDS` lowered), `run_turn` returns the answer, raises nothing and prints nothing | |
+| 4.6 | test | R13 | `tests/test_tracing.py` | CFG-AC5 | With keys inside the question, the answer, a tool argument, a tool's value and a tool's error message, no attribute, resource or instrumentation scope value of any exported span holds a key, and `**********` stands in those places | |
+| 4.7 | chore | R9 | `pyproject.toml` | | Add `opentelemetry-sdk` and `opentelemetry-exporter-otlp-proto-http` with `uv add`; if one ships no types, add a per-module mypy override | |
+| 4.8 | chore | R9 | `uv.lock` | | Lock the two OpenTelemetry packages and what they need, as written by `uv add` | |
+| 4.9 | code | R9, R10, R11, R13 | `src/homespeaker/tracing.py` | | New file: `make_exporter(settings)` and `send_trace(question, result, settings)` as the Design's Tracing states: nothing without both keys; a `TracerProvider` of its own feeding an in-memory exporter; a `turn` root from an empty `Context()` with `model-call` and tool children, their attributes and the record's times; every string from the question, the model or a tool redacted; one export in a daemon thread joined for at most `SEND_TIMEOUT_SECONDS = 5.0`; every exception caught and logged at debug level | |
+| 4.10 | code | R9, R10, R11 | `src/homespeaker/agent.py` | | Call `send_trace(question, result, settings)` in `run_turn` just before it returns, after `seconds` is taken; a turn that raises `ModelCallError` sends none. The signature of `run_turn` is unchanged | |
 
 ### Phase 5: Ask command and documents
 
 Goal: `homespeaker ask` works from a terminal with its exit codes, and `README.md` and `docs/setup-guide.md` describe it (R1, R2, R11, R13, R15). Tests: `tests/test_cli.py`.
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 5.1 | test | R1 | `tests/test_cli.py` | AGT-AC1 | With `cli.make_client` replaced by a client on `httpx.MockTransport`, `main(["ask", "What day is it?"])` prints the answer to standard output and returns 0; an empty question and one of only spaces print `The question is empty.` to standard error, return 2 and make no model call. The module docstring names both commands and their specs | |
+| 5.2 | test | R15 | `tests/test_cli.py` | AGT-AC2 | With no `ANTHROPIC_API_KEY` in the environment and `ANTHROPIC_API_KEY=` in `.env`, `ask` returns 2, standard error holds `Missing setting: ANTHROPIC_API_KEY` and no client is made | |
+| 5.3 | test | R15 | `tests/test_cli.py` | CFG-AC4 | `ask` with an invalid log level and with an unknown time zone returns 2 and names the variable on standard error | |
+| 5.4 | test | R2 | `tests/test_cli.py` | AGT-AC3 | A rejected key and an unreachable API each make `ask` return 1, print one `Model call failed: ` line naming the cause to standard error, hold no key and print no answer | |
+| 5.5 | test | R13 | `tests/test_cli.py` | CFG-AC5 | An `ask` during which a tool or the client logs a line holding a key, and whose provider error message holds it, shows `**********` and never the key in standard output, standard error and the captured log records | |
+| 5.6 | test | R11 | `tests/test_cli.py` | AGT-AC19 | With both Langfuse keys and `tracing.make_exporter` giving an exporter that raises a connection error, `ask` prints the answer and returns 0 | |
+| 5.7 | code | R1, R2, R11, R13, R15 | `src/homespeaker/cli.py` | | Add `ask` with one positional `question`; move the loading of settings and the `Invalid settings:` output into a helper used by `config` and `ask` (exit 2); add the missing-key and empty-question messages (exit 2); inside `redacted_logs(settings)` call `run_turn` with `make_client(settings)` and `default_tools(settings)`, print the answer (exit 0), or on `ModelCallError` print `Model call failed: <cause>` to standard error and return `EXIT_MODEL_FAILED` = 1 | |
+| 5.8 | docs | R1 | `README.md` | | State that the current state includes the text agent, and add `uv run homespeaker ask "What day is it?"` to the Python project quick start, noting that it needs `ANTHROPIC_API_KEY` | |
+| 5.9 | docs | R1, R15 | `docs/setup-guide.md` | | In the Python project section add `uv run homespeaker ask "<question>"`, the `ANTHROPIC_API_KEY` it needs in `.env`, the optional `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` that turn on tracing, and `SPEAKER_LLM_MODEL`; add a troubleshooting row for `ask` exiting 2 (missing key or invalid variable) and 1 (model call failed) | |
+
 ## 3. Verification
 
 - `make check`
 - `uv run pytest`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_cli.py` | `uv run pytest` |
+| AC 2 | `tests/test_agent.py` | `uv run pytest` |
+| AC 3 | `tests/test_tools.py` | `uv run pytest` |
+| AC 4 | `tests/test_agent.py` | `uv run pytest` |
+| AC 5 | `tests/test_agent.py` | `uv run pytest` |
+| AC 6 | `tests/test_agent.py` | `uv run pytest` |
+| AC 7 | `tests/test_agent.py` | `uv run pytest` |
+| AC 8 | `tests/test_agent.py` | `uv run pytest` |
+| AC 9 | `tests/test_agent.py` | `uv run pytest` |
+| AC 10 | `tests/test_tracing.py` | `uv run pytest` |
+| AC 11 | `tests/test_tracing.py` | `uv run pytest` |
+| AC 12 | `tests/test_cli.py` | `uv run pytest` |
+| AC 13 | `tests/test_cli.py` | `uv run pytest` |
+| AC 14 | `tests/test_tracing.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
