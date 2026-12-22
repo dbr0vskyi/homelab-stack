@@ -213,16 +213,16 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 4.1 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC14 | `docs/speaker-guide.md` gives `read-flash 0 0x1000000` with the size check of 16777216 bytes before the first `esphome upload` and the first `write-flash` | | |
-| 4.2 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC15 | The guide gives `write-flash 0 speaker-flash.bin` | | |
-| 4.3 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC16 | The guide gives `esphome compile` and `esphome upload --device` with a serial port | | |
-| 4.4 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC17 | The guide gives `esphome upload` with `--device homespeaker.local` | | |
-| 4.5 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC18 | The guide gives `esphome logs` | | |
-| 4.6 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | Every `esphome` and `esptool` command of the guide runs through `uv run --project firmware --locked` | | |
-| 4.7 | docs | R13 | `docs/speaker-guide.md` | | New guide in the order under Guide: set up the secrets file (new key, warning about the example's public key, `SPEAKER_API_KEY` and `SPEAKER_HOST`); save the flash, keeping the copy outside the repository; build, flash over USB, update over the air, read logs, restore; another network with Improv Serial and its limits; buttons, ring looks, the 30 seconds after which a hung gateway is given up, credits and the board checks; that an Intel Mac cannot build the firmware; every command through `uv run --project firmware --locked` | | |
-| 4.8 | docs | R13, R5 | `README.md` | | Line 6: the current state names the speaker's firmware; line 63: `make firmware-check` and CI running it; the layout lists `firmware/`; the documentation list links the speaker guide | | |
-| 4.9 | docs | R5 | `CLAUDE.md` | | Line 17 no longer calls `make check` everything CI runs, and the command list gains `make firmware-check` | | |
-| 4.10 | docs | R1, R5, R13 | `CHANGELOG.md` | | The Unreleased `Added` list gains the speaker's firmware, `make firmware-check` in CI and the speaker guide | | |
+| 4.1 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC14 | `docs/speaker-guide.md` gives `read-flash 0 0x1000000` with the size check of 16777216 bytes before the first `esphome upload` and the first `write-flash` | ✓ 2026-12-22 | |
+| 4.2 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC15 | The guide gives `write-flash 0 speaker-flash.bin` | ✓ 2026-12-22 | |
+| 4.3 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC16 | The guide gives `esphome compile` and `esphome upload --device` with a serial port | ✓ 2026-12-22 | |
+| 4.4 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC17 | The guide gives `esphome upload` with `--device homespeaker.local` | ✓ 2026-12-22 | |
+| 4.5 | test | R13 | `tests/test_speaker_setup.py` | SPS-AC18 | The guide gives `esphome logs` | ✓ 2026-12-22 | |
+| 4.6 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | Every `esphome` and `esptool` command of the guide runs through `uv run --project firmware --locked` | ✓ 2026-12-22 | |
+| 4.7 | docs | R13 | `docs/speaker-guide.md` | | New guide in the order under Guide: set up the secrets file (new key, warning about the example's public key, `SPEAKER_API_KEY` and `SPEAKER_HOST`); save the flash, keeping the copy outside the repository; build, flash over USB, update over the air, read logs, restore; another network with Improv Serial and its limits; buttons, ring looks, the 30 seconds after which a hung gateway is given up, credits and the board checks; that an Intel Mac cannot build the firmware; every command through `uv run --project firmware --locked` | ✓ 2026-12-22 | |
+| 4.8 | docs | R13, R5 | `README.md` | | Line 6: the current state names the speaker's firmware; line 63: `make firmware-check` and CI running it; the layout lists `firmware/`; the documentation list links the speaker guide | ✓ 2026-12-22 | |
+| 4.9 | docs | R5 | `CLAUDE.md` | | Line 17 no longer calls `make check` everything CI runs, and the command list gains `make firmware-check` | ✓ 2026-12-22 | |
+| 4.10 | docs | R1, R5, R13 | `CHANGELOG.md` | | The Unreleased `Added` list gains the speaker's firmware, `make firmware-check` in CI and the speaker guide | ✓ 2026-12-22 | |
 
 ## 3. Verification
 
