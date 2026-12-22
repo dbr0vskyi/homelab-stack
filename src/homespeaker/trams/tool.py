@@ -31,6 +31,12 @@ INSTRUCTION = (
     "closest name. Name that stop in the answer. If it is clearly another place, say "
     "instead that no tram stop has the name asked for."
 )
+# Told only that no single stop has the name, the model chose a name of the list itself
+# in 7 of 10 tries with a list of one, and never when told to ask.
+WHICH_STOP = (
+    "No single stop has the name asked for. Ask which of these stops is meant, "
+    "and do not choose one yourself:"
+)
 # Final on purpose: told only that there is no such stop, the model tried other names.
 NO_SUCH_STOP = (
     "No tram stop in the current timetable has this name or a similar one. "
@@ -58,8 +64,9 @@ def tram_departures_tool(
         A result with stop_used is for another stop, because no stop has the name
         asked for: name the stop_used stop in the answer, or, when the name asked
         for is clearly another place, say instead that no tram stop has it. When
-        a result says that no tram stop has the name or a similar one, do not call
-        this tool with another name.
+        a result holds stop_names instead of departures, ask which of them is
+        meant, and do not choose one yourself. When a result says that no tram stop
+        has the name or a similar one, do not call this tool with another name.
         """
         taken: dict[str, object] = {}  # what to say when another stop is answered for
         try:
@@ -120,7 +127,7 @@ def _no_single_stop(stop_names: Sequence[str]) -> dict[str, object]:
     if not stop_names:
         return {"message": NO_SUCH_STOP}
     return {
-        "message": "No single stop has the name asked for. Stop names that match or are closest:",
+        "message": WHICH_STOP,
         "stop_names": list(stop_names),
     }
 

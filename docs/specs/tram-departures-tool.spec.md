@@ -47,10 +47,11 @@ WHEN the tram departures tool answers for a stop THE agent SHALL log one line at
 
 ### AGT-B31 The tram departures tool offers stop names for a name that selects none
 
-WHEN the tram departures tool is asked for a name for which `homespeaker trams next` would print stop names (TRAM-B4) and in place of which no stop is taken (TTOOL-B1) THE agent SHALL give the model, in that call's result, those up to 5 stop names and no departures.
+WHEN the tram departures tool is asked for a name for which `homespeaker trams next` would print stop names (TRAM-B4) and in place of which no stop is taken (TTOOL-B1) THE agent SHALL give the model, in that call's result, those up to 5 stop names, no departures and the instruction to ask which of these stops is meant and to choose none itself.
 
 - GIVEN a name that two stop names contain and none equals WHEN the model asks the tool for it THEN the result holds both names and no departure
 - GIVEN a name that no stop name contains, with two stop names at likenesses of 0.86 and 0.81 to it WHEN the model asks the tool for it THEN the result holds both names and no departure
+- GIVEN a name with one similar stop name that is not clearly the closest WHEN the agent answers THEN it asks whether that stop is meant and gives no departure
 - GIVEN a name of 3 letters and a digit that no stop name contains and one stop name is similar to WHEN the model asks the tool for it THEN the result holds that stop name and no departure
 
 ### TTOOL-B1 The tool answers for the clearly closest stop
@@ -94,7 +95,7 @@ WHEN no departure that the tram departures tool is asked for leaves in the next 
 - AGT-AC28 (AGT-B29): The tram departures tool's result holds for each of the 5 soonest departures and for the last one the line, the headsign, the departure time, the minutes from now and live or scheduled, and for every other one its minutes from now under its line and headsign
 - AGT-AC29 (AGT-B30): The tram departures tool's result tells whether the live data was unavailable and whether the timetable may be out of date
 - AGT-AC38 (AGT-B39): The tram departures tool logs one INFO line that says whether the live feed was used, and why when it was not, and that names neither the stop nor the line
-- AGT-AC30 (AGT-B31): For a name that fits several stops, and for a name with similar stop names and no stop taken in its place, the tool's result holds the stop names that `homespeaker trams next` would print and no departure
+- AGT-AC30 (AGT-B31): For a name that fits several stops, and for a name with similar stop names and no stop taken in its place, the tool's result holds the stop names that `homespeaker trams next` would print, no departure and the instruction to ask which one is meant
 - TTOOL-AC1 (TTOOL-B1): For a name of at least 4 letters that no stop name contains, with one stop at a likeness of at least 0.8 and at least 0.1 above every other, the tool's result holds that stop's departures, of the line asked for when one is given
 - TTOOL-AC2 (TTOOL-B1, AGT-B31): A misspelling between two stop names, a name of a place that is no stop but like some stop names, and a name of fewer than 4 letters like a stop name each give those stop names and no departure
 - TTOOL-AC3 (TTOOL-B1, AGT-B31): A name that several stop names contain gives their names and no departure, also when one of them is the closest to it

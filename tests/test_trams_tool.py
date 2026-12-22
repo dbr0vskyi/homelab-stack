@@ -385,6 +385,17 @@ def test_without_a_clearly_closest_stop_the_names_are_given(
 
     assert set(result) == {"message", "stop_names"}
     assert result["stop_names"] == offered
+    assert "Ask which of these stops is meant" in str(result["message"])
+
+
+def test_the_description_says_what_to_do_with_each_kind_of_result() -> None:
+    # TTOOL-B2, TTOOL-B3, AGT-B31. The agent's instructions say that a result is data, so
+    # what the model is to do stands in the tool's description too.
+    said = " ".join((tool_over("Wawel").__doc__ or "").split())
+
+    assert "name the stop_used stop in the answer" in said
+    assert "ask which of them is meant, and do not choose one yourself" in said
+    assert "do not call this tool with another name" in said
 
 
 def test_no_timetable_is_said_in_words(world: World) -> None:
