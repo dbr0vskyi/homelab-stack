@@ -129,7 +129,7 @@ def _passes(case: Case, answer: str, calls: Iterable[ToolCall]) -> bool:
     return all(check(item, result) is None for item in case.expect)
 
 
-# AEV-AC14, AC 9
+# AEV-AC14, AC 9, AC 10
 def test_the_golden_case_file_holds_20_cases() -> None:
     assert len(load_cases(GOLDEN_PATH)) == 20
 

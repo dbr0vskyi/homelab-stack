@@ -22,10 +22,11 @@ The agent evaluation measures the text agent on the repository's golden cases wi
 
 ### AEV-B1 The eval command runs the golden cases against the agent
 
-WHEN `homespeaker eval` runs THE command SHALL run every golden case as often as the case says (EVAL-B14), each run being one turn of the text agent with the case's question.
+WHEN `homespeaker eval` runs THE command SHALL run every golden case as often as the case says (EVAL-B14), each run being one turn of the text agent that is given the case's question and its earlier exchanges (EVAL-B33, AGT-B40).
 
 - GIVEN a golden case with `runs: 2` WHEN `homespeaker eval` runs THEN the agent takes two turns with its question
 - GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN `homespeaker eval` runs THEN the model calls of every run name that model (AGT-B4)
+- GIVEN a golden case that lists an earlier exchange WHEN `homespeaker eval` runs it THEN the model calls of its turn hold that exchange before the question
 
 ### AEV-B2 Evaluating needs the Claude API key
 
@@ -142,7 +143,7 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 
 ## Acceptance criteria
 
-- AEV-AC1 (AEV-B1): With a model that answers in words, `homespeaker eval` takes as many turns for each golden case as the case's `runs`, with its question and the model of `SPEAKER_LLM_MODEL`
+- AEV-AC1 (AEV-B1): With a model that answers in words, `homespeaker eval` takes as many turns for each golden case as the case's `runs`, with its question, its earlier exchanges and the model of `SPEAKER_LLM_MODEL`
 - AEV-AC2 (AEV-B2): Without `ANTHROPIC_API_KEY`, `homespeaker eval` exits 2, prints the name `ANTHROPIC_API_KEY` and makes no model call
 - AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers tools with the same names, descriptions and argument types as a model call of `homespeaker ask`
 - AEV-AC4 (AEV-B4): Two evaluations on different days give the same result to tool calls that have the same name and arguments
