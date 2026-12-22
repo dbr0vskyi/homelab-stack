@@ -1,7 +1,7 @@
 ---
 task: short-term-memory
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/conversation-memory.spec.md, docs/specs/text-agent.spec.md, docs/specs/voice-turn.spec.md, docs/specs/evaluation.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 
@@ -85,8 +85,8 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R3, R4, R5 | `tests/test_conversation.py` | CONV-AC1, CONV-AC2, CONV-AC3, CONV-AC4, CONV-AC5, CONV-AC6, CONV-AC7, AC 7, AC 8 | New file, one test or more for each criterion, each with a comment that holds its `CONV-AC<n>` (the test of emptying and independence also `AC 8`, those of files, logs and printing also `AC 7`): the two names of an exchange; a new conversation is empty and five adds give the last four, oldest first; with a quiet time of 300 and `SteppingClock().monotonic` of `tests/test_agent.py` as `clock`, adds at 0 and 200 seconds are both given at 500, none at 501, and an add at 501 gives that one only; `clear` empties and a later add is given; adding to and clearing one of two conversations leaves the other; with `caplog` at INFO and an empty working directory, adding and reading writes no file and no line quotes a text; `repr` and `str` of an exchange and of a conversation hold no part of the question or the answer | |
-| 1.2 | code | R3, R4, R5 | `src/homespeaker/conversation.py` | | New module with a docstring naming `conversation-memory.spec.md`: `MAX_EXCHANGES = 4`; a frozen dataclass `Exchange` with `question: str = field(repr=False)` and `answer: str = field(repr=False)`; `Conversation(quiet_seconds: float, *, clock: Callable[[], float] = time.monotonic)` holding a `deque[Exchange]` with `maxlen=MAX_EXCHANGES` and the clock value of the last `add`; `add(exchange: Exchange) -> None`, `exchanges() -> tuple[Exchange, ...]` (oldest first) and `clear() -> None`; `add` and `exchanges` first empty the deque when `clock() - last_add > quiet_seconds`; no `__repr__`, no logging, no file, no lock; every function annotated | |
+| 1.1 | test | R3, R4, R5 | `tests/test_conversation.py` | CONV-AC1, CONV-AC2, CONV-AC3, CONV-AC4, CONV-AC5, CONV-AC6, CONV-AC7, AC 7, AC 8 | New file, one test or more for each criterion, each with a comment that holds its `CONV-AC<n>` (the test of emptying and independence also `AC 8`, those of files, logs and printing also `AC 7`): the two names of an exchange; a new conversation is empty and five adds give the last four, oldest first; with a quiet time of 300 and `SteppingClock().monotonic` of `tests/test_agent.py` as `clock`, adds at 0 and 200 seconds are both given at 500, none at 501, and an add at 501 gives that one only; `clear` empties and a later add is given; adding to and clearing one of two conversations leaves the other; with `caplog` at INFO and an empty working directory, adding and reading writes no file and no line quotes a text; `repr` and `str` of an exchange and of a conversation hold no part of the question or the answer | ✓ 2026-12-22 |
+| 1.2 | code | R3, R4, R5 | `src/homespeaker/conversation.py` | | New module with a docstring naming `conversation-memory.spec.md`: `MAX_EXCHANGES = 4`; a frozen dataclass `Exchange` with `question: str = field(repr=False)` and `answer: str = field(repr=False)`; `Conversation(quiet_seconds: float, *, clock: Callable[[], float] = time.monotonic)` holding a `deque[Exchange]` with `maxlen=MAX_EXCHANGES` and the clock value of the last `add`; `add(exchange: Exchange) -> None`, `exchanges() -> tuple[Exchange, ...]` (oldest first) and `clear() -> None`; `add` and `exchanges` first empty the deque when `clock() - last_add > quiet_seconds`; no `__repr__`, no logging, no file, no lock; every function annotated | ✓ 2026-12-22 |
 
 ### Phase 2: The agent takes earlier exchanges
 
