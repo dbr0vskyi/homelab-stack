@@ -128,7 +128,7 @@ Weight: light
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
 | 1.1 | test | R1, R2, R3, R4 | `tests/esphome_yaml.py` | SPS-AC3 | New typed helper for the configuration tests: a `yaml.SafeLoader` subclass that keeps `!secret` and `!lambda` as tagged values, and a function that loads a file with it | ✓ 2026-12-22 | |
-| 1.2 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | New file: `firmware/pyproject.toml` pins exactly `esphome==2026.12.2` and Python `==3.13.*`, `firmware/.python-version` is `3.13`, `firmware/uv.lock` locks esphome 2026.12.2, and `scripts/firmware-check.sh` runs `uv run --project <firmware> --locked esphome` | | |
+| 1.2 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC1 | New file: `firmware/pyproject.toml` pins exactly `esphome==2026.12.2` and Python `==3.13.*`, `firmware/.python-version` is `3.13`, `firmware/uv.lock` locks esphome 2026.12.2, and `scripts/firmware-check.sh` runs `uv run --project <firmware> --locked esphome` | ✓ 2026-12-22 | |
 | 1.3 | test | R1 | `tests/test_speaker_setup.py` | SPS-AC2 | The configuration names what the compile needs for the board: `esp32-s3-devkitc-1`, variant `esp32s3`, `flash_size: 16MB`, framework `esp-idf`, `psram` `octal` at `80MHz`, `logger` on `USB_SERIAL_JTAG`, `i2c` on SDA 11 and SCL 10 | ✓ 2026-12-22 | |
 | 1.4 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC3 | `wifi` `ssid` and `password`, `api` `encryption.key` and the `ota` `password` are `!secret` tags naming `wifi_ssid`, `wifi_password`, `api_encryption_key` and `ota_password`, with no literal value for any, and the example holds every name the configuration reads | ✓ 2026-12-22 | |
 | 1.5 | test | R2 | `tests/test_speaker_setup.py` | SPS-AC4 | `git check-ignore` reports `firmware/secrets.yaml` and a path under `firmware/.esphome/` as ignored | ✓ 2026-12-22 | |
@@ -143,7 +143,7 @@ Weight: light
 | 1.14 | test | R4 | `tests/test_speaker_setup.py` | SPS-AC9 | `wifi` has no `ap`, and there is no `captive_portal` and no `esp32_improv` | ✓ 2026-12-22 | |
 | 1.15 | code | R1 | `firmware/pyproject.toml` | | New project `homespeaker-firmware`, `requires-python = "==3.13.*"`, `dependencies = ["esphome==2026.12.2"]`, no build system | ✓ 2026-12-22 | |
 | 1.16 | chore | R1 | `firmware/.python-version` | | `3.13`, so uv does not take the root's 3.14 | ✓ 2026-12-22 | |
-| 1.17 | chore | R1 | `firmware/uv.lock` | | Written by `uv lock --project firmware` only, never by hand | | |
+| 1.17 | chore | R1 | `firmware/uv.lock` | | Written by `uv lock --project firmware` only, never by hand | ✓ 2026-12-22 | |
 | 1.18 | code | R2 | `firmware/.gitignore` | | Ignore `/.esphome/` and `/secrets.yaml` | ✓ 2026-12-22 | |
 | 1.19 | code | R2 | `firmware/secrets.example.yaml` | | `wifi_ssid: "your_wifi_name"`, `wifi_password: "change_me_wifi_password"`, `ota_password: "change_me_ota_password"`, `api_encryption_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="`, with a comment that says to copy the file to `secrets.yaml` | ✓ 2026-12-22 | |
 | 1.20 | code | R1, R2, R3, R4 | `firmware/speaker.yaml` | | New configuration as under Board and access: host name `homespeaker`, friendly name `Home speaker`, `esp32`, `psram`, `logger`, `i2c` with `scan: true`, `wifi` by `!secret` with no `ap`, `improv_serial:`, `api` with the key by `!secret` and `reboot_timeout: 15min`, `ota` with the password by `!secret`, and `tca9555` at 0x20 with the `gpio` switch `amplifier` on pin 8 (`restore_mode: ALWAYS_ON`, `internal: true`); pins 6 and 7 are never configured | ✓ 2026-12-22 | |
@@ -152,7 +152,7 @@ Weight: light
 | 1.23 | code | R5 | `scripts/firmware-check.sh` | | New script: `set -euo pipefail`; find `firmware/` from the script's own path; `mktemp -d` with a `trap` that removes it; copy `speaker.yaml`, and the example as `secrets.yaml`, into it; `uv run --project <firmware> --locked esphome config <copy>/speaker.yaml` | ✓ 2026-12-22 | |
 | 1.24 | code | R5 | `Makefile` | | Add the target `firmware-check` (also in `.PHONY`), apart from `check`, running `bash scripts/firmware-check.sh`; rewrite the comment on lines 1-2 so it says CI runs `make check` and `make firmware-check` | ✓ 2026-12-22 | |
 | 1.25 | code | R5 | `.github/workflows/ci.yml` | | Add a job `firmware` with the same pinned checkout and setup-uv steps as `check`, then `make firmware-check` | ✓ 2026-12-22 | |
-| 1.26 | chore | R1 | `.pre-commit-config.yaml` | | Give `check-yaml` `exclude: ^firmware/speaker\.yaml$`, since it refuses `!secret` and `!lambda` | | |
+| 1.26 | chore | R1 | `.pre-commit-config.yaml` | | Give `check-yaml` `exclude: ^firmware/speaker\.yaml$`, since it refuses `!secret` and `!lambda` | ✓ 2026-12-22 | |
 
 ### Phase 2: Voice turns
 
