@@ -75,7 +75,7 @@ def test_the_description_follows_the_docstring() -> None:
     assert after == {**before, "description": "Ring twice."}
 
 
-# AGT-AC8
+# AGT-B8
 @pytest.mark.parametrize("function", [undocumented, unannotated, any_number, any_name, by_position])
 def test_a_function_that_cannot_describe_itself_is_refused(
     function: Callable[..., object],
@@ -90,7 +90,7 @@ def test_every_registered_tool_is_defined() -> None:
     assert [definition["name"] for definition in definitions] == ["set_timer", "say_hello"]
 
 
-# AGT-AC9
+# AGT-B9
 def test_two_tools_of_one_name_are_refused() -> None:
     with pytest.raises(ValueError, match="say_hello"):
         ToolRegistry([say_hello, say_hello])
@@ -168,7 +168,7 @@ def test_a_raising_tool_gives_one_line_of_error() -> None:
     assert result == ("Error: RuntimeError: no signal from the sensor", True)
 
 
-# AGT-AC12
+# AGT-B12
 def test_a_value_that_has_no_json_form_gives_an_error() -> None:
     def give() -> object:
         """Give a value."""
@@ -180,7 +180,7 @@ def test_a_value_that_has_no_json_form_gives_an_error() -> None:
     assert "\n" not in text
 
 
-# AGT-AC12
+# AGT-B12
 def test_an_unknown_name_gives_an_error() -> None:
     result = ToolRegistry([say_hello]).run("open_door", {})
     assert result == ("Error: there is no tool named open_door", True)

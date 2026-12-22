@@ -284,7 +284,7 @@ def test_sixth_request_for_tools_ends_the_turn(clean_env: Path) -> None:
 
 
 def test_five_rounds_of_two_calls_still_give_the_answer(clean_env: Path) -> None:
-    # AGT-AC13
+    # AGT-B13
     two_calls = asks(use("say_hello", {}, "a"), use("say_hello", {}, "b"))
     claude = FakeClaude(*[two_calls] * 5, words("All done."))
     result = run(claude, say_hello)

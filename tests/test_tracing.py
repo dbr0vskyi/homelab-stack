@@ -97,7 +97,7 @@ def test_each_turn_is_one_trace_with_question_and_answer(
 def test_exporter_sends_to_the_langfuse_host_with_the_keys(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, langfuse_keys: None
 ) -> None:
-    # AGT-AC15
+    # AGT-B15
     monkeypatch.setenv("LANGFUSE_HOST", "https://langfuse.example.test/base/")
     given: dict[str, Any] = {}
 
