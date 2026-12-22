@@ -88,4 +88,4 @@ Run any script without arguments to see all options.
 | Certificate warnings | `./scripts/setup.sh ssl` with MagicDNS enabled |
 | `homespeaker config` exits 2 | The output names the invalid variable; fix it in `.env` |
 | `homespeaker ask` exits 2 | The output names the missing key or the invalid variable; fix it in `.env`. It also exits 2 for an empty question |
-| `homespeaker ask` exits 1 | The model call failed; the printed line names the cause, such as a rejected key or no connection |
+| `homespeaker ask` exits 1 | The model call failed; the printed line names the cause, such as a rejected key or no connection. An API that stays silent for 15 seconds is tried once more, then counts as no connection |

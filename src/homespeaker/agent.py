@@ -22,6 +22,10 @@ from homespeaker.tracing import send_trace
 
 INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
 MAX_TOKENS = 1024
+# AGT-B21: the longest silence from the API, not the longest reply. One number
+# limits each step apart: connecting, sending, and every wait for more bytes.
+TRY_TIMEOUT_SECONDS = 15.0
+MAX_RETRIES = 1  # AGT-B22: one retry gets over a short network fault
 MAX_TOOL_ROUNDS = 5  # AGT-B13
 MAX_ERROR_LENGTH = 200
 COULD_NOT_FINISH = "Sorry, I could not finish that."
@@ -32,9 +36,16 @@ class ModelCallError(Exception):
 
 
 def make_client(settings: Settings) -> anthropic.Anthropic:
-    """Build the Claude API client, with the SDK's own retries and time limit."""
+    """Build the Claude API client, with limits short enough for someone who waits.
+
+    The SDK's own limits are 10 minutes and two retries.
+    """
     key = settings.anthropic_api_key
-    return anthropic.Anthropic(api_key=key.get_secret_value() if key else None)
+    return anthropic.Anthropic(
+        api_key=key.get_secret_value() if key else None,
+        timeout=TRY_TIMEOUT_SECONDS,
+        max_retries=MAX_RETRIES,
+    )
 
 
 def default_tools(settings: Settings) -> ToolRegistry:
