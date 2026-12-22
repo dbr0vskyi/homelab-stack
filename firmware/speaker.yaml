@@ -8,7 +8,7 @@
 #   (https://github.com/esphome/micro-wake-word-models)
 # - Echo canceller aec_speexdsp: MIT, copyright (c) 2026 matt123p, with parts of
 #   SpeexDSP and Kiss FFT under a BSD licence
-#   (https://github.com/matt123p/esphome-aec, the fork pinned below)
+#   (https://github.com/matt123p/esphome-aec; a fork of it is pinned below)
 # - The settings of the echo canceller and of the two codecs follow
 #   https://github.com/MichalZaniewicz/esphome-waveshare-esp32-s3-audio-va
 #   at commit 5adbf06d2e0e98156b01039ba4e132e5b64394fa (MIT), which measured them

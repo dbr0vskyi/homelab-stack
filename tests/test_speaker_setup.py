@@ -95,7 +95,7 @@ def test_the_configuration_is_for_the_board() -> None:
     assert (config["i2c"]["sda"], config["i2c"]["scl"]) == (11, 10)
 
 
-# SPS-AC3, AC 8
+# SPS-AC3, SPS-AC10, AC 8
 def test_the_four_secrets_are_references_the_example_fills() -> None:
     config = speaker()
     assert config["wifi"]["ssid"] == Tagged("!secret", "wifi_ssid")
@@ -126,11 +126,6 @@ def test_the_example_holds_placeholders_only() -> None:
         assert value.startswith(("your_", "change_me")), name
 
 
-# SPS-AC10
-def test_the_api_is_encrypted() -> None:
-    assert speaker()["api"]["encryption"]["key"]
-
-
 # SPS-AC11
 def test_the_only_update_over_the_air_needs_the_password() -> None:
     (ota,) = speaker()["ota"]
@@ -151,7 +146,7 @@ def test_the_speaker_restarts_after_15_minutes_without_a_client() -> None:
     assert speaker()["api"]["reboot_timeout"] == "15min"
 
 
-# SPS-AC6, SPS-AC8: one network, from the secrets, and no setting or lambda of
+# SPS-AC6, SPS-AC7, SPS-AC8: one network, from the secrets, and no setting or lambda of
 # its own, so ESPHome alone keeps a network given over USB.
 def test_wifi_holds_only_the_network_of_the_secrets() -> None:
     config = speaker()
@@ -159,12 +154,7 @@ def test_wifi_holds_only_the_network_of_the_secrets() -> None:
         "ssid": Tagged("!secret", "wifi_ssid"),
         "password": Tagged("!secret", "wifi_password"),
     }
-    assert "improv_serial" in config
-
-
-# SPS-AC7
-def test_another_network_can_be_given_over_usb() -> None:
-    config = speaker()
+    # Another network comes in over the USB port, which the logger opens.
     assert "improv_serial" in config
     assert config["logger"]["hardware_uart"] == "USB_SERIAL_JTAG"
 
