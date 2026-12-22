@@ -112,6 +112,9 @@ class Turn:
         self.heard: StageTime | None = None
         self.agent: asyncio.Task[stages.Answered] | None = None
         self.speech_times: list[StageTime] = []
+        # Read now, as the question is being asked: the time it takes to speak and
+        # transcribe it does not count towards the quiet time (TURN-B30).
+        self.earlier = parts.conversation.exchanges()
         # What `remember` needs: the finished answer, and that some of it was sent.
         self._answer: str | None = None
         self._audio_sent = False
@@ -380,7 +383,7 @@ class _AgentStage(_Stage):
             frame.text,
             settings=turn.parts.settings,
             client=turn.parts.client,
-            earlier=turn.parts.conversation.exchanges(),
+            earlier=turn.earlier,
         )
         # Shielded: the agent goes on when the turn ends, and is traced.
         answered = await asyncio.shield(turn.agent)
