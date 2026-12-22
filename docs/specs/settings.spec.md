@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the language, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values.
+The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the Telegram bot's token and accounts, the amounts for spending alerts, the language, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values.
 
 ## Behaviours
 
@@ -18,7 +18,7 @@ WHEN `homespeaker` reads its settings THE settings SHALL take each value from th
 
 ### CFG-B2 The settings and their defaults
 
-WHEN a setting is not given THE settings SHALL use its default: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `SPEAKER_HOST`, `SPEAKER_API_KEY` and `SPEAKER_PLACE_NAMES` not set, `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
+WHEN a setting is not given THE settings SHALL use its default: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `SPEAKER_HOST`, `SPEAKER_API_KEY`, `SPEAKER_PLACE_NAMES`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ACCOUNTS` not set, `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
 
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com` and `ANTHROPIC_API_KEY` is not set
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_DATA_DIR` is the folder `.local/share/homespeaker` in the user's home folder

@@ -1,0 +1,142 @@
+"""What each question cost and what failed, kept for the Telegram bot's alerts.
+
+The voice gateway and the Telegram bot are two processes. Each adds one line of
+JSON per question to a file in the data folder that both share, and the bot reads
+it for its daily summary and its spending alerts (telegram-bot.spec.md). A line
+holds a time, the model's name with its tokens, and the stage and kind of a
+failure: never a word of a question or an answer (TGB-B12).
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from collections.abc import Callable, Sequence
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, ValidationError
+
+from homespeaker.clock import utc_now
+from homespeaker.records import ModelCall
+from homespeaker.settings import Settings
+
+FOLDER = "journal"
+# A file is about one month. Nothing reads further back than the month before.
+MONTHS_KEPT = 3
+# Some 25,000 questions: no real month reaches it, a program gone wrong might.
+MAX_FILE_BYTES = 5_000_000
+
+logger = logging.getLogger(__name__)
+
+
+class Usage(BaseModel):
+    """The tokens of one model call."""
+
+    model_config = ConfigDict(frozen=True)
+
+    model: str
+    input_tokens: int
+    output_tokens: int
+
+
+class Entry(BaseModel):
+    """One question: where it was asked, what it used and, if it failed, why."""
+
+    model_config = ConfigDict(frozen=True)
+
+    at: AwareDatetime
+    source: str
+    usage: tuple[Usage, ...] = ()
+    # The stage that failed and the kind of failure, such as "TimeoutError".
+    failed_stage: str | None = None
+    cause: str | None = None
+
+
+class Journal:
+    """The journal in the data folder. Dates and months are those of the home's time zone."""
+
+    def __init__(self, settings: Settings, *, now: Callable[[], datetime] = utc_now) -> None:
+        self._folder = settings.data_dir / FOLDER
+        self._zone = ZoneInfo(settings.timezone)
+        self._now = now
+        self._warned = False
+
+    def record(
+        self,
+        source: str,
+        model_calls: Sequence[ModelCall] = (),
+        *,
+        failed_stage: str | None = None,
+        cause: str | None = None,
+    ) -> None:
+        """Add one question. It blocks on the disk, and never raises.
+
+        A caller on an event loop runs it in a thread.
+        """
+        entry = Entry(
+            at=self._now(),
+            source=source,
+            usage=tuple(
+                Usage(
+                    model=call.model,
+                    input_tokens=call.input_tokens,
+                    output_tokens=call.output_tokens,
+                )
+                for call in model_calls
+            ),
+            failed_stage=failed_stage,
+            cause=cause,
+        )
+        try:
+            self._append(entry)
+        except OSError as error:
+            if not self._warned:
+                self._warned = True
+                logger.warning("The journal cannot be written: %s", type(error).__name__)
+
+    def read(self, first: date, last: date) -> list[Entry]:
+        """The questions of the days `first` to `last`, both included, in the order written."""
+        entries: list[Entry] = []
+        for month in sorted({_month(first), _month(last)}):
+            try:
+                lines = self._file(month).read_text(encoding="utf-8").splitlines()
+            except FileNotFoundError:
+                continue
+            for line in lines:
+                try:
+                    entry = Entry.model_validate_json(line)
+                except ValidationError:  # cut short by a full disk or a power cut
+                    continue
+                if first <= entry.at.astimezone(self._zone).date() <= last:
+                    entries.append(entry)
+        return entries
+
+    def _append(self, entry: Entry) -> None:
+        file = self._file(_month(entry.at.astimezone(self._zone).date()))
+        if not file.exists():
+            self._folder.mkdir(parents=True, exist_ok=True)
+            self._remove_old()
+        elif file.stat().st_size > MAX_FILE_BYTES:
+            msg = "the journal is full"
+            raise OSError(msg)
+        # O_APPEND and one write: lines of two processes never mix.
+        line = f"{entry.model_dump_json(exclude_none=True)}\n".encode()
+        descriptor = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            os.write(descriptor, line)
+        finally:
+            os.close(descriptor)
+
+    def _remove_old(self) -> None:
+        # The names sort by date. One less is kept: a new file is about to be added.
+        for file in sorted(self._folder.glob("????-??.jsonl"))[: -(MONTHS_KEPT - 1)]:
+            file.unlink(missing_ok=True)
+
+    def _file(self, month: str) -> Path:
+        return self._folder / f"{month}.jsonl"
+
+
+def _month(day: date) -> str:
+    return day.strftime("%Y-%m")
