@@ -141,6 +141,8 @@ class Settings(BaseSettings):
     log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
     llm_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_LLM_MODEL")
+    # The smart agent's model (`homespeaker brain`).
+    brain_model: str = Field(default="claude-sonnet-5-6", alias="SPEAKER_BRAIN_MODEL")
     # Where downloaded data is kept. pydantic skips validators for defaults
     # unless asked, and the default's `~` needs expanding too.
     data_dir: UserPath = Field(

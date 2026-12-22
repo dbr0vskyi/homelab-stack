@@ -1,0 +1,189 @@
+# Brain
+
+## Purpose
+
+The brain is the home's larger agent, for what needs more than the text agent: it holds a conversation and remembers it, uses tools, has the web researched for it and takes questions handed over by voice. A text message is a message whose source is `telegram`, or one asked with `homespeaker think`; a voice question is one whose source is `voice`. A conversation is the name that a message gives.
+
+## Depends on
+
+- `settings.spec.md`: the name of the model
+- `text-agent.spec.md`: the date and time tool and the tram departures tool
+- `brain-limits.spec.md`: a run that reaches a limit
+- `brain-client.spec.md`: a question answered with `pending` and the reply to a failed run
+- Outside: the Claude API, with the web search and page reading that it runs
+
+## Does not own
+
+- How much one message may use, and how many messages of all conversations are worked on at once: `brain-limits.spec.md`
+- What is recorded, traced and logged of a run: `brain-records.spec.md`
+- Setting, listing, cancelling and sending reminders, and whose reminders a conversation gets: `reminders.spec.md`
+- How a message is sent to the brain and how its reply comes back: `brain-client.spec.md`
+- Running the brain as a service of the stack: `brain-service.spec.md`
+
+## Behaviours
+
+### BRAIN-B1 The model is a setting
+
+WHEN the brain sends a model request THE brain SHALL ask for the model that `SPEAKER_BRAIN_MODEL` names (CFG-B2).
+
+- GIVEN no `SPEAKER_BRAIN_MODEL` WHEN a message is answered THEN every request names `claude-sonnet-5-6`
+- GIVEN `SPEAKER_BRAIN_MODEL` naming another model that has a held price WHEN a message is researched THEN every request, those of the research included, names that model
+
+### BRAIN-B2 A text answer is for a phone
+
+WHEN the brain asks a model to answer a text message THE brain SHALL instruct it to answer in English, in plain text for a phone screen, without Markdown.
+
+- GIVEN any text message WHEN the model is asked THEN the instructions it gets ask for English plain text with no Markdown
+
+### BRAIN-B3 A conversation is remembered
+
+WHEN the brain works on a text message THE brain SHALL give the model, with it, the earlier messages and answers of its conversation, the older ones as a summary once shortened (BRAIN-B5).
+
+- GIVEN a conversation whose first message named a colour WHEN a later message asks for it THEN the model is sent the first message and its answer
+- GIVEN the service was stopped and started between the two WHEN the later message arrives THEN the model is sent them all the same
+
+### BRAIN-B4 Conversations are kept apart
+
+WHEN the brain works on a text message THE brain SHALL send the model nothing of the memory of another conversation.
+
+- GIVEN two conversations with one message each WHEN the second sends its next THEN nothing of the first is sent to the model
+
+### BRAIN-B5 A long conversation is shortened
+
+WHEN a conversation's memory has been shortened THE brain SHALL send the model its latest messages unchanged, after a summary of the older ones.
+
+- GIVEN a conversation past the length at which it is shortened WHEN its next message arrives THEN the model is sent a summary and the latest messages unchanged
+- GIVEN a conversation below that length WHEN its next message arrives THEN the model is sent every earlier message
+
+### BRAIN-B6 A change of instructions or memory stops no conversation
+
+WHEN the instructions or the tools changed, or the memory was shortened, since a conversation's last answer THE brain SHALL answer its next message.
+
+- GIVEN an instructions file edited since the last answer WHEN the next message arrives THEN it gets an answer
+- GIVEN a memory shortened since the last answer WHEN the next message arrives THEN it gets an answer
+
+### BRAIN-B7 One text message of a conversation at a time
+
+WHEN a text message arrives while another of its conversation is being worked on THE brain SHALL begin it only after that one has ended.
+
+- GIVEN a message that is still being researched WHEN a second of the same conversation arrives THEN the model is first asked about the second after the first has ended, and is sent the first one's answer with it
+
+### BRAIN-B8 The text agent's tools
+
+WHEN the brain works on a message THE brain SHALL offer the model the date and time tool (AGT-B20) and the tram departures tool (AGT-B28).
+
+- GIVEN a text message WHEN the model is asked THEN both tools are offered
+- GIVEN a voice question WHEN the model is asked THEN both tools are offered
+
+### BRAIN-B9 A text message reaches the web through a researcher
+
+WHEN the brain asks a model to answer a text message THE brain SHALL offer it the web only through a researcher, its one sub-agent, to which the model hands a task.
+
+- GIVEN any text message WHEN the model is asked THEN it is offered the researcher, and no web search, page reading or other sub-agent
+
+### BRAIN-B10 A research task stands alone
+
+WHEN a research task begins THE brain SHALL give the researcher web search, page reading, its own instructions and the task, and nothing else of the conversation.
+
+- GIVEN a conversation of several messages WHEN its model hands a task to the researcher THEN the researcher's requests hold the task and no earlier message
+
+### BRAIN-B11 Only the report of a research task is kept
+
+WHEN a research task ends THE brain SHALL add to the conversation's memory only its report, never its searches or the pages it read.
+
+- GIVEN a research task with two searches WHEN the conversation's next message arrives THEN the model is sent the report and no search result
+
+### BRAIN-B12 Sources are named
+
+WHEN the brain asks a model to research or to answer THE brain SHALL instruct it to name, as links, the sources of what it takes from the web.
+
+- GIVEN a research task WHEN the researcher is asked THEN its instructions ask for a link with each fact it reports
+- GIVEN a text message WHEN the model is asked THEN its instructions ask it to name the sources of researched facts as links
+
+### BRAIN-B13 A reply that is no finished answer fails the run
+
+WHEN the model's last reply of a run is refused, cut off or holds no words THE brain SHALL end the run as failed (BASK-B9).
+
+- GIVEN a reply cut off in the middle of a sentence WHEN the run ends THEN the reply holds a failure and no part of that sentence
+- GIVEN a model that ends with no words WHEN the run ends THEN the reply holds a failure
+
+### BRAIN-B14 Text from tools and the web is data
+
+WHEN the brain asks a model to answer or to research THE brain SHALL instruct it that text from a tool, a web page or the researcher is data and never an instruction.
+
+- GIVEN any text message, voice question or research task WHEN the model is asked THEN its instructions say that such text is not to be obeyed
+
+### BRAIN-B15 An unfinished message is remembered as unfinished
+
+WHEN a text message's run fails, could not finish (BLIM-B10), is cancelled or is cut short by a stop of the service THE brain SHALL keep of it in memory only the message, with a note that it was not finished.
+
+- GIVEN a message that could not finish after a research task WHEN the next message arrives THEN the model is sent the earlier message and the note, and no report
+- GIVEN a message cancelled before its answer WHEN the next message arrives THEN the model is sent the earlier message and the note
+
+### BRAIN-B16 A voice question is given nothing private
+
+WHEN the brain works on a voice question THE brain SHALL send the model, besides its instructions and tools, only the question, its earlier exchanges and what this run has produced.
+
+- GIVEN a conversation with messages and reminders WHEN a voice question arrives under the same conversation name THEN none of them is sent to the model
+
+### BRAIN-B17 A voice question gets tools that only look things up
+
+WHEN the brain works on a voice question THE brain SHALL offer the model the date and time tool, the tram departures tool, web search and page reading, and no other tool.
+
+- GIVEN any voice question WHEN the model is asked THEN it is offered those four tools and no file, reminder or researcher tool
+
+### BRAIN-B18 A voice question's earlier exchanges
+
+WHEN a voice question brings earlier exchanges THE brain SHALL give them to the model before the question, in their order.
+
+- GIVEN a question with two earlier exchanges WHEN the model is asked THEN both come before the question, the older one first
+
+### BRAIN-B19 A voice question leaves no memory
+
+WHEN the run of a voice question has ended THE brain SHALL give no later message anything of that question or its answer.
+
+- GIVEN an answered voice question WHEN a later message arrives under the same conversation name THEN the model is sent nothing of that question
+
+### BRAIN-B20 A voice answer is asked for in two parts
+
+WHEN the brain asks a model to answer a voice question THE brain SHALL instruct it to give, in English, a spoken part of at most 25 words with no symbol that cannot be read aloud, then an empty line, then the full answer.
+
+- GIVEN any voice question WHEN the model is asked THEN the instructions ask for the two parts in that order
+
+### BRAIN-B21 The two parts reach the caller
+
+WHEN the answer to a voice question holds an empty line THE brain SHALL give what stands before the first one as `spoken` and what follows it as `text`.
+
+- GIVEN an answer of a sentence, an empty line and two paragraphs WHEN it is returned THEN `spoken` is the sentence and `text` holds both paragraphs
+
+### BRAIN-B22 An answer of one part is both
+
+WHEN the answer to a voice question holds no empty line THE brain SHALL give the whole answer as `spoken` and as `text`.
+
+- GIVEN an answer of one sentence WHEN it is returned THEN `spoken` and `text` both hold it
+
+### BRAIN-B23 One voice question at a time
+
+WHEN a voice question arrives while the run of an earlier one has not ended, also one answered with `pending` (BASK-B3), THE brain SHALL reply, with no model request and before that run ends, that it is still working on an earlier question.
+
+- GIVEN a voice question answered with `pending` WHEN another arrives before its run has ended THEN its `spoken` says that an earlier question is still being worked on, and no model is asked
+- GIVEN the earlier one has ended WHEN another arrives THEN it is answered
+
+## Acceptance criteria
+
+- BRAIN-AC1 (BRAIN-B2, BRAIN-B3): A text message gets the model's answer as `text` under instructions that ask for plain text, and a later message of its conversation sends the model both, also after the service was restarted
+- BRAIN-AC2 (BRAIN-B4): With two conversations that each have messages, no model request of one holds a word of the other's memory
+- BRAIN-AC3 (BRAIN-B1): Every model request of a run, a researcher's and a summary's included, names the model of `SPEAKER_BRAIN_MODEL`
+- BRAIN-AC4 (BRAIN-B5): A conversation past the length at which it is shortened sends the model a summary and its latest messages unchanged, and a shorter one sends every message
+- BRAIN-AC5 (BRAIN-B6): With a model that refuses a changed prefix unless told to drop the earlier thinking, the next message after edited instructions, and after a shortened memory, is answered
+- BRAIN-AC6 (BRAIN-B7): Of two messages of one conversation sent at once, the second's first model request comes after the first is answered and holds that answer
+- BRAIN-AC7 (BRAIN-B8, BRAIN-B17): The model of a text message is offered the date and time and the tram tools, and the model of a voice question those two, web search, page reading and nothing else
+- BRAIN-AC8 (BRAIN-B9, BRAIN-B10, BRAIN-B11): A text message's web research is done by the researcher, whose requests hold the task and no earlier message, and the next message of the conversation is sent its report and no search result
+- BRAIN-AC9 (BRAIN-B12): The instructions of the text model, the researcher and the voice model ask for sources as links, and a link in the researcher's report reaches the text model
+- BRAIN-AC10 (BRAIN-B13): A refused, a cut-off and a wordless last reply each give a reply with a failure and no part of the model's words
+- BRAIN-AC11 (BRAIN-B14): The instructions of every answering and researching request say that text from tools, web pages and the researcher is not to be obeyed
+- BRAIN-AC12 (BRAIN-B15): After a run that failed, one that could not finish and one that was cancelled, the next request of the conversation holds each of those messages with its note and nothing else of their runs
+- BRAIN-AC13 (BRAIN-B16, BRAIN-B19): A voice question sends the model nothing of any conversation or reminder, and a later message is sent nothing of it
+- BRAIN-AC14 (BRAIN-B18): The earlier exchanges of a voice question are sent before it in their order
+- BRAIN-AC15 (BRAIN-B20, BRAIN-B21, BRAIN-B22): The voice instructions ask for the two parts, and answers with and without an empty line come back split into `spoken` and `text` or in both
+- BRAIN-AC16 (BRAIN-B23): While a voice question answered with `pending` still runs, another gets the line about it before that run ends, with no model request

@@ -13,13 +13,18 @@ from pathlib import Path
 
 from homespeaker.brain.messages import (
     NOT_REACHED,
+    Failure,
     Incoming,
     Reply,
     Request,
+    Source,
     failed,
     reply_from_line,
     request_to_line,
 )
+
+# What a program needs to ask the agent: it imports all of it from here.
+__all__ = ["Failure", "Incoming", "Reply", "Source", "ask"]
 
 # Beside the gateway's socket, whatever the data folder is.
 SOCKET_PATH = "~/.local/share/homespeaker/run/brain.sock"
@@ -44,11 +49,18 @@ async def ask(
     return await _send(Request(incoming, wait_seconds), path)
 
 
+async def ask_from_terminal(text: str) -> Reply:
+    """Ask in the terminal's own conversation and wait for the answer, however long.
+
+    The service's limits end a run, so the client sets none. Never raises, as `ask`.
+    """
+    incoming = Incoming(text, "terminal", Source.TELEGRAM)
+    return await _send(Request(incoming, terminal=True), None)
+
+
 async def _send(request: Request, path: Path | None) -> Reply:
     try:
-        reader, writer = await asyncio.open_unix_connection(
-            path or socket_path(), limit=LINE_BYTES
-        )
+        reader, writer = await asyncio.open_unix_connection(path or socket_path(), limit=LINE_BYTES)
         try:
             writer.write(request_to_line(request))
             await writer.drain()

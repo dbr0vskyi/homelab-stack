@@ -25,20 +25,25 @@ from homespeaker.settings import Settings
 FOLDER = "journal"
 # A file is about one month. Nothing reads further back than the month before.
 MONTHS_KEPT = 3
-# Some 25,000 questions: no real month reaches it, a program gone wrong might.
+# Some 20,000 questions: no real month reaches it, a program gone wrong might.
 MAX_FILE_BYTES = 5_000_000
 
 logger = logging.getLogger(__name__)
 
 
 class Usage(BaseModel):
-    """The tokens of one model call."""
+    """What one model call is billed for, as `records.ModelCall` names it."""
 
     model_config = ConfigDict(frozen=True)
 
     model: str
     input_tokens: int
     output_tokens: int
+    # The defaults let a line written without these be read.
+    cache_read_tokens: int = 0
+    cache_write_5m_tokens: int = 0
+    cache_write_1h_tokens: int = 0
+    web_searches: int = 0
 
 
 class Entry(BaseModel):
@@ -83,6 +88,10 @@ class Journal:
                     model=call.model,
                     input_tokens=call.input_tokens,
                     output_tokens=call.output_tokens,
+                    cache_read_tokens=call.cache_read_tokens,
+                    cache_write_5m_tokens=call.cache_write_5m_tokens,
+                    cache_write_1h_tokens=call.cache_write_1h_tokens,
+                    web_searches=call.web_searches,
                 )
                 for call in model_calls
             ),
