@@ -479,7 +479,7 @@ def test_the_amplifier_stays_off_until_the_old_turn_is_over(gateway_ends_turn: b
     assert amplifier_on < log.index(("script.execute", "start_wake_turn"))
 
 
-# SPK-AC9: without the echo canceller the wake word is not heard over an answer.
+# A commit, not a branch, so that a build does not change by itself.
 def test_the_echo_canceller_is_pinned_to_a_commit() -> None:
     (source,) = speaker()["external_components"]
     assert "aec_speexdsp" in source["components"]
