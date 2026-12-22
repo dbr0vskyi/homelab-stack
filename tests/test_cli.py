@@ -38,8 +38,10 @@ def answer_with(monkeypatch: pytest.MonkeyPatch, claude: FakeClaude) -> None:
     monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
 
 
-# CFG-AC4
-@pytest.mark.parametrize("command", [["config"], ["ask", "What day is it?"]], ids=["config", "ask"])
+# CFG-AC4, AC 8
+@pytest.mark.parametrize(
+    "command", [["config"], ["ask", "What day is it?"], ["eval"]], ids=["config", "ask", "eval"]
+)
 @pytest.mark.parametrize(
     ("variable", "value"),
     [("SPEAKER_LOG_LEVEL", "LOUD"), ("SPEAKER_TIMEZONE", "Mars/Olympus")],

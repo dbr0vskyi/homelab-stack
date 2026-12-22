@@ -1,0 +1,333 @@
+"""Tests for `homespeaker eval` (agent-evaluation.spec.md, AEV-B1 to AEV-B11).
+
+The model is replaced by replacing `agent.make_client`, and each test writes a
+small case file of its own where the command looks for the golden cases.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, tzinfo
+from pathlib import Path
+from typing import Any
+
+# The SDK is built on `httpx2`, the successor of `httpx`.
+import httpx2 as httpx
+import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from homespeaker import agent, tracing
+from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
+from tests.fake_feeds import FakeWeb
+from tests.test_agent import API_KEY, FakeClaude, Reply, asks, use, words
+from tests.test_tracing import PUBLIC_KEY, SECRET_KEY
+
+EXIT_FAILED = 1
+MODEL = "claude-test-model"
+CASES = """\
+cases:
+  - id: greet
+    question: Say hello.
+    runs: 2
+    expect:
+      - contains: hello
+  - id: part
+    question: Say goodbye.
+    expect:
+      - contains: bye
+"""
+# Replies with which the three runs of `CASES` all pass.
+PASSING = (words("hello"), words("hello"), words("bye"))
+
+
+@pytest.fixture
+def folder(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A working directory with a key, a model and the small case file."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    monkeypatch.setenv("SPEAKER_LLM_MODEL", MODEL)
+    (clean_env / "evals").mkdir()
+    (clean_env / "evals" / "golden.yaml").write_text(CASES, encoding="utf-8")
+    return clean_env
+
+
+def answer_with(monkeypatch: pytest.MonkeyPatch, *replies: Reply) -> FakeClaude:
+    """Make the next command talk to a fake model that gives these replies."""
+    claude = FakeClaude(*replies)
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+    return claude
+
+
+def report_in(folder: Path) -> dict[str, Any]:
+    path = folder / "evals" / "reports" / "latest.json"
+    report: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return report
+
+
+# AEV-AC1, AC 6
+def test_each_case_takes_its_runs_in_turns_with_the_set_model(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude = answer_with(monkeypatch, *PASSING)
+    main(["eval"])
+    asked = [request["messages"][0]["content"] for request in claude.requests]
+    assert asked == ["Say hello.", "Say hello.", "Say goodbye."]
+    assert {request["model"] for request in claude.requests} == {MODEL}
+
+
+# AEV-AC7, AEV-AC10, AC 6
+@pytest.mark.parametrize(
+    ("last", "code", "verdict"),
+    [("bye", EXIT_OK, "PASS part"), ("no", EXIT_FAILED, "FAIL part")],
+    ids=["all pass", "one fails"],
+)
+def test_the_report_is_printed_and_written_and_gives_the_exit_code(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    last: str,
+    code: int,
+    verdict: str,
+) -> None:
+    answer_with(monkeypatch, words("hello"), words("hello"), words(last))
+    assert main(["eval"]) == code
+    out = capsys.readouterr().out
+    assert verdict in out
+    cases = report_in(folder)["cases"]
+    assert [case["id"] for case in cases] == ["greet", "part"]
+    assert cases[1]["passed"] is (code == EXIT_OK)
+    for failure in cases[1]["runs"][0]["failures"]:
+        assert f"expected: {failure['expected']}" in out
+        assert f"seen: {failure['seen']}" in out
+
+
+# AEV-AC10, AC 6
+def test_a_rejected_key_still_runs_every_case(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    refused = httpx.Response(401, json={"type": "error", "error": {"message": "no"}})
+    claude = answer_with(monkeypatch, refused, refused, refused)
+    assert main(["eval"]) == EXIT_FAILED
+    assert len(claude.requests) == 3
+    assert "the Claude API rejected the key" in capsys.readouterr().out
+
+
+# AEV-AC7, AEV-AC10, AC 6
+@pytest.mark.parametrize("fault", ["no case file", "broken case file", "no reports folder"])
+def test_a_file_that_cannot_be_used_exits_2_with_no_run(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fault: str,
+) -> None:
+    cases = folder / "evals" / "golden.yaml"
+    named = "evals/golden.yaml"
+    if fault == "no case file":
+        cases.unlink()
+    elif fault == "broken case file":
+        cases.write_text("cases: []\n", encoding="utf-8")
+    else:
+        (folder / "evals" / "reports").write_text("in the way", encoding="utf-8")
+        named = "evals/reports"
+    claude = answer_with(monkeypatch)
+    assert main(["eval"]) == EXIT_BAD_SETTINGS
+    captured = capsys.readouterr()
+    assert named in captured.err
+    assert captured.out == ""
+    assert claude.requests == []
+
+
+# AEV-AC10, AC 6
+@pytest.mark.parametrize(
+    ("last", "code"), [("bye", EXIT_OK), ("no", EXIT_FAILED)], ids=["pass", "fail"]
+)
+def test_a_report_that_cannot_be_written_keeps_the_verdict(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    last: str,
+    code: int,
+) -> None:
+    # A folder where the file should be.
+    (folder / "evals" / "reports" / "latest.json").mkdir(parents=True)
+    answer_with(monkeypatch, words("hello"), words("hello"), words(last))
+    assert main(["eval"]) == code
+    captured = capsys.readouterr()
+    assert "greet" in captured.out
+    assert "evals/reports/latest.json" in captured.err
+
+
+# AEV-AC2, AC 8
+def test_eval_without_the_api_key_exits_2_and_runs_no_case(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    claude = answer_with(monkeypatch)
+    assert main(["eval"]) == EXIT_BAD_SETTINGS
+    assert "Missing setting: ANTHROPIC_API_KEY" in capsys.readouterr().err
+    assert claude.requests == []
+
+
+def evaluate_tools(monkeypatch: pytest.MonkeyPatch, *calls: dict[str, Any]) -> list[str]:
+    """Run one evaluation whose first run calls these tools. Return their results."""
+    claude = answer_with(monkeypatch, asks(*calls), *PASSING)
+    main(["eval"])
+    return [result["content"] for result in claude.results(1)]
+
+
+# AEV-AC3, AC 6
+def test_eval_offers_the_tools_of_ask(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = answer_with(monkeypatch, words())
+    main(["ask", "What day is it?"])
+    evaluated = answer_with(monkeypatch, *PASSING)
+    main(["eval"])
+    assert evaluated.requests[0]["tools"] == asked.requests[0]["tools"]
+
+
+def set_today(monkeypatch: pytest.MonkeyPatch, day: int) -> None:
+    """Make the real clock say a day of June 2030."""
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Clock:
+            return cls(2030, 6, day, 8, 0, tzinfo=UTC)
+
+    monkeypatch.setattr("homespeaker.clock.datetime", Clock)
+
+
+# AEV-AC4, AEV-AC5, AC 6
+def test_tools_answer_from_one_fixed_moment_and_fixed_tram_data(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = (
+        use("current_date_and_time", {}, "toolu_1"),
+        use("tram_departures", {"stop": "lagiewniki"}, "toolu_2"),
+    )
+    set_today(monkeypatch, 1)
+    first = evaluate_tools(monkeypatch, *calls)
+    set_today(monkeypatch, 2)
+    assert evaluate_tools(monkeypatch, *calls) == first
+
+    assert first[0] == "Tuesday, 10 March 2026, 12:00"
+    departure = json.loads(first[1])["departures"][0]
+    assert (departure["line"], departure["departure_time"], departure["minutes_from_now"]) == (
+        "8",
+        "12:06",
+        6,
+    )
+
+
+# AEV-AC6, AC 6
+def test_eval_requests_no_tram_data(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(folder / "data"))
+    web = FakeWeb(monkeypatch)
+    results = evaluate_tools(monkeypatch, use("tram_departures", {"stop": "Salwator"}))
+    assert json.loads(results[0])["departures"]
+    assert web.requests == []
+
+
+# AEV-AC9, AEV-AC11, AC 7
+def test_compare_prints_what_changed_and_fails_on_a_newly_failing_case(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answer_with(monkeypatch, words("hello"), words("hello"), words("no"))
+    main(["eval"])
+    earlier = folder / "earlier.json"
+    report = report_in(folder) | {"median_seconds": 100.0}
+    earlier.write_text(json.dumps(report), encoding="utf-8")
+    capsys.readouterr()
+
+    answer_with(monkeypatch, words("no"), words("no"), words("bye"))
+    assert main(["eval", "--compare", "earlier.json"]) == EXIT_FAILED
+    lines = capsys.readouterr().out.splitlines()
+    assert "Compared with earlier.json:" in lines
+    assert "Newly failing: greet" in lines
+    assert "Newly passing: part" in lines
+    assert any(line.startswith("Change in median time: -") for line in lines)
+
+
+# AEV-AC9, AEV-AC11, AC 7
+def test_compare_with_the_latest_report_reads_the_earlier_run(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command = ["eval", "--compare", "evals/reports/latest.json"]
+    answer_with(monkeypatch, *PASSING)
+    main(["eval"])
+    capsys.readouterr()
+
+    answer_with(monkeypatch, *PASSING)
+    assert main(command) == EXIT_OK
+    assert "Newly failing: none" in capsys.readouterr().out.splitlines()
+
+    answer_with(monkeypatch, words("hello"), words("hello"), words("no"))
+    assert main(command) == EXIT_FAILED
+    assert "Newly failing: part" in capsys.readouterr().out.splitlines()
+
+
+# AEV-AC9, AC 7
+@pytest.mark.parametrize("content", [None, "not a report"], ids=["missing", "not a report"])
+def test_an_unreadable_earlier_report_exits_2_with_no_run(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str | None,
+) -> None:
+    if content is not None:
+        (folder / "earlier.json").write_text(content, encoding="utf-8")
+    claude = answer_with(monkeypatch)
+    assert main(["eval", "--compare", "earlier.json"]) == EXIT_BAD_SETTINGS
+    assert "earlier.json" in capsys.readouterr().err
+    assert claude.requests == []
+    assert not (folder / "evals" / "reports" / "latest.json").exists()
+
+
+# AEV-AC8, AC 11
+def test_the_report_names_the_model_and_fingerprints_the_instructions(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fingerprints = []
+    for number, instructions in enumerate(["Be brief.", "Be very brief."]):
+        path = folder / f"instructions-{number}.md"
+        path.write_text(instructions, encoding="utf-8")
+        monkeypatch.setattr(agent, "INSTRUCTIONS_PATH", path)
+        answer_with(monkeypatch, *PASSING)
+        main(["eval"])
+        report = report_in(folder)
+        assert report["model"] == MODEL
+        fingerprints.append(report["instructions_fingerprint"])
+    assert None not in fingerprints
+    assert fingerprints[0] != fingerprints[1]
+
+
+# AEV-AC12, AC 12
+def test_every_run_sends_one_trace_marked_as_an_evaluation(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    exporter = InMemorySpanExporter()
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    answer_with(monkeypatch, words("hello"), httpx.ConnectError("no route"), words("bye"))
+    main(["eval"])
+    spans = exporter.get_finished_spans()
+    assert len([span for span in spans if span.name == "turn"]) == 3
+    assert {span.resource.attributes.get("langfuse.environment") for span in spans} == {
+        "evaluation"
+    }
+
+
+# AEV-AC13, AC 12
+@pytest.mark.parametrize(
+    "keys",
+    [{}, {"LANGFUSE_PUBLIC_KEY": PUBLIC_KEY}, {"LANGFUSE_SECRET_KEY": SECRET_KEY}],
+    ids=["no key", "public only", "secret only"],
+)
+def test_nothing_is_sent_without_both_langfuse_keys(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, keys: dict[str, str]
+) -> None:
+    for name, value in keys.items():
+        monkeypatch.setenv(name, value)
+    exporter = InMemorySpanExporter()
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    answer_with(monkeypatch, *PASSING)
+    assert main(["eval"]) == EXIT_OK
+    assert exporter.get_finished_spans() == ()
