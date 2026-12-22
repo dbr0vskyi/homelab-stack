@@ -7,7 +7,7 @@ A spoken turn turns a question said to the home speaker into an answer spoken on
 ## Depends on
 
 - `text-agent.spec.md`: the answer to a transcript, its trace and the times of its stages
-- `settings.spec.md`: the language and the log level
+- `settings.spec.md`: the language, the log level and how the list of place names is read
 - Outside: the device, which speaks ESPHome's native API
 - Outside: a speech detector, a speech-to-text engine and Piper, which turns text into speech
 - Outside: the Claude API and Langfuse, which the text agent calls
@@ -129,7 +129,7 @@ WHEN `homespeaker` turns a recording into a transcript with a speech-to-text tha
 
 - GIVEN a name in the list WHEN the gateway or `voice-check` transcribes a recording THEN that name is among the hints that speech-to-text receives
 - GIVEN a name added to the list WHEN the gateway is started and a recording is transcribed THEN the added name is among the hints
-- GIVEN `SPEAKER_PLACE_NAMES` holding two names separated by a comma WHEN a recording is transcribed THEN both are among the hints, each without the spaces around it
+- GIVEN `SPEAKER_PLACE_NAMES` listing two names (CFG-B9) WHEN a recording is transcribed THEN both are among the hints
 
 ### TURN-B17 Speech is handled in the language the settings name
 

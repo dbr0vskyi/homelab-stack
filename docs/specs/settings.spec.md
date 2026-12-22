@@ -69,7 +69,7 @@ WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exact
 
 ### CFG-B9 Lists are separated by commas
 
-WHEN the settings read `TELEGRAM_ACCOUNTS`, `SPEAKER_SPEND_ALERTS` or `SPEAKER_PLACE_NAMES` THE settings SHALL take as its items the parts between commas, without the spaces around a part and without empty parts.
+WHEN the settings read `TELEGRAM_ACCOUNTS`, `SPEAKER_SPEND_ALERTS` or `SPEAKER_PLACE_NAMES` THE settings SHALL take as the items of the value the parts between its commas, without the spaces around a part and without empty parts.
 
 - GIVEN `TELEGRAM_ACCOUNTS=100, 200,` WHEN the settings are read THEN the accounts are 100 and 200
 - GIVEN `SPEAKER_SPEND_ALERTS=,` WHEN the settings are read THEN it holds no amount

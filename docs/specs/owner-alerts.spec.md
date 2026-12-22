@@ -37,17 +37,17 @@ WHEN the speaker is connected after the owner was told that it is down THE bot S
 
 ### TGB-B9 The errors of a day are told the next morning
 
-WHEN it is 9:00 or later in the time zone of `SPEAKER_TIMEZONE` and the journal holds questions of the day before that failed THE bot SHALL send the owner, once that day, how many failed and how often each stage failed for each cause.
+WHEN it is 9:00 or later in the time zone of `SPEAKER_TIMEZONE` and the journal holds failed questions of the day before THE bot SHALL send the owner, once a day, how many of the questions of the day before failed, counted by where they were asked, stage and kind of failure.
 
-- GIVEN 3 failed questions out of 20 yesterday WHEN it is 9:00 THEN one message says 3 of 20 and names the stages and causes
+- GIVEN 3 failed questions out of 20 yesterday WHEN it is 9:00 THEN one message says 3 of 20 and names where they were asked, the stages and the kinds
 - GIVEN no failed question yesterday WHEN it is 9:00 THEN nothing is sent
 
 ### TGB-B10 The owner is told that the cost passed an amount
 
-WHEN the cost of the journal's model calls (JRN-B1) in the current calendar month of the time zone of `SPEAKER_TIMEZONE` reaches an amount of `SPEAKER_SPEND_ALERTS` (CFG-B2) THE bot SHALL tell the owner once in that month.
+WHEN the cost of the current calendar month by the time zone of `SPEAKER_TIMEZONE`, worked out from the tokens of the journal's model calls (JRN-B1), reaches one or more amounts of `SPEAKER_SPEND_ALERTS` (CFG-B2) that are above every amount already told for that month THE bot SHALL tell the owner in one message about the highest of them, leaving the lower ones untold for the rest of that month.
 
-- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 5 dollars and then to 6 THEN one message is sent
-- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 11 dollars between two checks THEN one message is sent, about 10
+- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 5 dollars and then to 6 THEN one message is sent, about 5
+- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 11 dollars while the bot is stopped THEN one message is sent when it starts, about 10, and none about 5 later
 - GIVEN an amount told for January and `SPEAKER_TIMEZONE=Europe/Warsaw` WHEN a call at 23:30 UTC on 31 January takes the cost of February past that amount THEN it is told for February
 
 ### ALR-B1 A model with no known price costs nothing
@@ -58,7 +58,7 @@ WHEN the cost of a month is worked out THE bot SHALL count as costing nothing ea
 
 ### ALR-B2 A start with an unpriced model is warned about
 
-WHEN `homespeaker telegram` starts while the repository holds no price for the model of `SPEAKER_LLM_MODEL` THE bot SHALL log a warning that names that model.
+WHEN `homespeaker telegram` starts without `--list-accounts` while the repository holds no price for the model of `SPEAKER_LLM_MODEL` THE bot SHALL log a warning that names that model.
 
 - GIVEN `SPEAKER_LLM_MODEL` set to a model with no price WHEN the bot starts THEN one warning names it
 - GIVEN the default model WHEN the bot starts THEN no such warning is logged
@@ -81,8 +81,8 @@ WHEN one kind of alert cannot be made or sent THE bot SHALL send the other kinds
 ## Acceptance criteria
 
 - TGB-AC7 (TGB-B7, TGB-B8): An outage of 3 minutes or more gives one message, also across a restart, and one when it ends, and a shorter one gives none
-- TGB-AC8 (TGB-B9): After 9:00 one message counts yesterday's failed questions by stage and cause, and a day without any gives none
-- TGB-AC9 (TGB-B10): Each amount is told at most once a month, and only the highest of several passed at once
+- TGB-AC8 (TGB-B9): From 9:00 one message says how many of yesterday's questions failed, by where they were asked, stage and kind of failure, and a day without any gives none
+- TGB-AC9 (TGB-B10): Each amount is told at most once a month, and of several reached at once only the highest is told, the lower ones not later that month either
 - ALR-AC1 (TGB-B10): A call made after midnight in the home's time zone counts in the new month
 - ALR-AC2 (ALR-B1): Tokens of a model with no price add nothing to the month's cost
 - ALR-AC3 (ALR-B2): A start with a model that has no price logs one warning that names it

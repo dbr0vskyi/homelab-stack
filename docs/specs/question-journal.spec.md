@@ -20,14 +20,14 @@ The journal is the record of the questions asked of the voice gateway and of the
 
 ### JRN-B1 An entry holds no words
 
-WHEN a question is added to the journal THE journal SHALL keep of it only the time, the source, the model and tokens of each model call and, for a failed one, the stage and the kind of the failure.
+WHEN a question is added to the journal THE journal SHALL keep of it only the time, where it was asked, the model and tokens of each model call and, for a failed one, the stage and the kind of the failure.
 
 - GIVEN a question that fails with a message of a provider WHEN its entry is read THEN it holds the stage and the kind, and nothing of that message
 - GIVEN an answered question of an approved account WHEN its entry is read THEN it holds no word of the question or the answer and no account number
 
 ### JRN-B2 A spoken turn adds one entry
 
-WHEN a spoken turn that asked the agent, or that failed (TURN-B12), has ended THE gateway SHALL add one entry to the journal with the source `speaker`.
+WHEN a spoken turn that asked the agent, or that failed (TURN-B12), has ended THE gateway SHALL add one entry to the journal as a question asked of the speaker.
 
 - GIVEN a turn that is answered WHEN it has ended THEN the journal holds one more entry, with its model call
 - GIVEN a speech-to-text that fails WHEN the turn has ended THEN one entry names that stage and holds no model call
@@ -35,7 +35,7 @@ WHEN a spoken turn that asked the agent, or that failed (TURN-B12), has ended TH
 
 ### JRN-B3 A question asked of the bot adds one entry
 
-WHEN the agent has replied to a question that the bot asked it (TGB-B24) THE bot SHALL add one entry to the journal with the source `Telegram`, whether or not the reply can be sent.
+WHEN the agent has replied to a question that the bot asked it (TGB-B24) THE bot SHALL add one entry to the journal as a question asked on Telegram, whether or not the reply can be sent.
 
 - GIVEN an answered question of an approved account WHEN the answer is sent THEN one entry holds the model calls of the reply
 - GIVEN a reply that names a failure WHEN the bot has answered THEN the entry holds its stage and kind
@@ -87,7 +87,7 @@ WHEN an entry is being written to the journal THE program SHALL go on handling o
 - TGB-AC15 (JRN-B2): A spoken turn, answered or failed, adds one entry to the journal
 - JRN-AC1 (JRN-B1): After an answered and a failed question the journal holds no word of a question or an answer, no account number and no message of an error
 - JRN-AC2 (JRN-B2): A turn that hears no speech adds no entry
-- JRN-AC3 (JRN-B3): Each question the bot asks the agent adds one entry with the source `Telegram`, and a command, a photo and a stranger's message add none
+- JRN-AC3 (JRN-B3): Each question the bot asks the agent adds one entry as asked on Telegram, and a command, a photo and a stranger's message add none
 - JRN-AC4 (JRN-B4): A run of `homespeaker ask` adds no entry
 - JRN-AC5 (JRN-B5): Entries that two processes add at once are all readable
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one

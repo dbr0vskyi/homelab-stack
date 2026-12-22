@@ -52,7 +52,7 @@ WHEN the bot starts while Telegram still holds a text that an approved account s
 
 ### TGB-B2 An approved account gets the agent's answer
 
-WHEN an approved account sends the bot a text in a private chat THE bot SHALL answer it there with the agent's answer.
+WHEN an approved account sends the bot, in a private chat, a text that is not a command THE bot SHALL answer it there with the agent's answer.
 
 - GIVEN an approved account WHEN it asks a question THEN the agent is asked that question once and its answer arrives in that chat
 - GIVEN an agent that takes several minutes WHEN it answers THEN the answer arrives in that chat
@@ -77,11 +77,12 @@ WHEN the agent's reply also holds its model calls, or the stage and kind of a fa
 
 - GIVEN a reply that holds an apology, the stage `agent` and a kind of failure WHEN the bot answers THEN the chat gets the apology only
 
-### TGB-B26 Each question is answered on its own
+### TGB-B26 The bot keeps no memory of a chat
 
-WHEN an approved account sends a text THE bot SHALL have it answered from that text alone, with nothing of the chat's earlier messages.
+WHEN an approved account sends a text THE bot SHALL give the agent nothing of the chat's earlier messages.
 
-- GIVEN a chat whose last question named a stop WHEN the account then writes `and the next one?` THEN the model is asked that text alone
+- GIVEN a chat whose last question named a stop WHEN the account then writes `and the next one?` THEN the agent is given that text, and nothing of the earlier question or its answer
+- GIVEN the agent of `homespeaker ask` answering for the bot WHEN the same two texts come THEN the model is asked the second without the first
 
 ### TGB-B27 The chat shows that an answer is being made
 
@@ -107,10 +108,10 @@ WHEN the trace of a question is being sent THE bot SHALL send that question's an
 
 ### TGB-B30 An answer that did not arrive is not sent later
 
-WHEN an answer, or a part of it, has not reached the chat because Telegram did not take it or the bot stopped first THE bot SHALL not send it at a later time.
+WHEN an answer, or a part of it, has not reached the chat because Telegram did not take it, or because the bot stopped after it had asked Telegram for messages newer than the question, THE bot SHALL not send it at a later time.
 
 - GIVEN a Telegram that does not take an answer WHEN the account asks its next question THEN only that question's answer arrives
-- GIVEN a bot that is killed while a question is under way WHEN it is restarted THEN it does not answer that question
+- GIVEN a bot that has asked Telegram for newer messages and is still working out an answer WHEN it is killed and restarted THEN it does not answer that question
 
 ### TGB-B3 Nobody else gets anything
 
@@ -146,9 +147,10 @@ WHEN an approved account sends a command, or a message that is not text, THE bot
 
 ### TGB-B11 What could not be sent is tried again
 
-WHEN an alert or a message of the outbox cannot be sent THE bot SHALL try again at most one minute later.
+WHEN an alert or a message of the outbox cannot be sent THE bot SHALL keep trying to send it, at most one minute apart, for as long as it is due.
 
-- GIVEN a Telegram that cannot be reached for ten minutes WHEN it can be reached THEN an alert that was due in that time arrives once
+- GIVEN a speaker that stays away and a Telegram that cannot be reached for ten minutes WHEN Telegram can be reached THEN the message that the speaker is down arrives once
+- GIVEN a speaker that was away and is back before Telegram can be reached WHEN Telegram can be reached THEN nothing about that outage is sent
 
 ### TGB-B12 The log holds no words and no accounts
 
@@ -172,11 +174,16 @@ WHEN `homespeaker telegram --list-accounts` runs THE command SHALL print the num
 - GIVEN one account that has just written to a new bot WHEN the command runs THEN it prints that account's number and exits 0
 - GIVEN two messages of an account that is not approved WHEN the command runs THEN that account is listed once
 
-### TGB-B32 Listing needs only the token
+### TGB-B32 Listing needs no account and no Claude key
 
-WHEN `homespeaker telegram --list-accounts` runs while `TELEGRAM_BOT_TOKEN` is not set THE command SHALL exit with code 2 and print the name `TELEGRAM_BOT_TOKEN`.
+WHEN `homespeaker telegram --list-accounts` runs while `TELEGRAM_ACCOUNTS` or `ANTHROPIC_API_KEY` is not set THE command SHALL list the accounts as it does with both set.
 
 - GIVEN the token set and neither accounts nor a Claude key WHEN the command runs THEN it lists the accounts and exits 0
+
+### TGB-B36 Listing needs the token
+
+WHEN `homespeaker telegram --list-accounts` runs while `TELEGRAM_BOT_TOKEN` is not set (CFG-B2) THE command SHALL exit with code 2 and print the name `TELEGRAM_BOT_TOKEN`.
+
 - GIVEN no token WHEN the command runs THEN it exits 2 and makes no request
 
 ### TGB-B33 Listing says when nobody wrote
@@ -194,7 +201,7 @@ WHEN `homespeaker telegram --list-accounts` cannot get the messages from Telegra
 
 ### TGB-B35 The setup guide explains the bot
 
-WHEN the setup guide is read THE repository SHALL give in it the steps to create the bot, to find the numbers of the accounts to approve and to start the bot.
+WHEN the setup guide is read THE repository SHALL give in it the steps to create the bot, to find, while the bot is not running, the numbers of the accounts to approve, and to start the bot.
 
 - GIVEN `docs/setup-guide.md` WHEN its part on the Telegram bot is read THEN it says how to get a token from @BotFather, how to list the numbers with `--list-accounts` while the bot is not running, and how to set `TELEGRAM_ACCOUNTS` and start the bot
 
@@ -237,7 +244,8 @@ WHEN the Compose file is read THE `telegram` service SHALL have a profile that n
 - TGB-AC30 (TGB-B31): An edited message gets no reply and causes no model call
 - TGB-AC31 (TGB-B12): A stranger's message, a dropped message of the outbox and one that cannot be sent leave no log line at INFO or higher with their words or an account's number
 - TGB-AC32 (TGB-B15): An account that wrote twice, approved or not, is listed once
-- TGB-AC33 (TGB-B32): `--list-accounts` with the token set and no accounts and no Claude key lists accounts, and without the token exits 2 and names it
+- TGB-AC33 (TGB-B32): `--list-accounts` with the token set and neither accounts nor a Claude key lists the accounts and exits 0
 - TGB-AC34 (TGB-B33): With no message waiting, `--list-accounts` says that nobody wrote and exits 0
 - TGB-AC35 (TGB-B34): With a Telegram that cannot be reached, `--list-accounts` exits 1 and names the kind of error
 - TGB-AC36 (TGB-B35): The setup guide shows how to create the bot, list the account numbers and start the bot
+- TGB-AC37 (TGB-B36): `--list-accounts` without the token exits 2 and names `TELEGRAM_BOT_TOKEN`
