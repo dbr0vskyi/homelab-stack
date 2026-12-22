@@ -536,31 +536,32 @@ ANSWER = ("stream_open", "speech_playing")
 RECORDING = ("turn_recording",)
 
 
+# A speaker's situation, and the one state the ring then shows.
+RING_CASES: list[tuple[dict[str, Any], str]] = [
+    # SPK-AC15: speaking comes first
+    ({"turn": True, "flags": ANSWER}, "speaking"),
+    ({"turn": True, "flags": ANSWER, "muted": True, "wifi": False}, "speaking"),
+    # SPK-AC16
+    ({"wifi": False, "connected": False, "muted": True}, "no_wifi"),
+    # SPK-AC17: a log reader is not a gateway, so `connected` stays false
+    ({"connected": False, "muted": True}, "no_gateway"),
+    # SPK-AC18
+    ({"muted": True}, "muted"),
+    ({"muted": True, "turn": True, "flags": RECORDING}, "muted"),
+    ({"muted": True, "turn": True}, "muted"),  # ahead of thinking too
+    # SPK-AC19
+    ({"turn": True, "flags": RECORDING}, "listening"),
+    # SPK-AC20: recording over, a `say` turn, or after an interruption
+    ({"turn": True}, "thinking"),
+    ({"turn": True, "flags": ("turn_recording", "turn_is_say")}, "thinking"),
+    ({"turn": True, "flags": RECORDING, "interrupting": True}, "thinking"),
+    # SPK-AC21
+    ({}, "ready"),
+]
+
+
 # SPK-AC15, SPK-AC16, SPK-AC17, SPK-AC18, SPK-AC19, SPK-AC20, SPK-AC21, AC 5
-@pytest.mark.parametrize(
-    ("state", "expected"),
-    [
-        # SPK-AC15: speaking comes first
-        ({"turn": True, "flags": ANSWER}, "speaking"),
-        ({"turn": True, "flags": ANSWER, "muted": True, "wifi": False}, "speaking"),
-        # SPK-AC16
-        ({"wifi": False, "connected": False, "muted": True}, "no_wifi"),
-        # SPK-AC17: a log reader is not a gateway, so `connected` stays false
-        ({"connected": False, "muted": True}, "no_gateway"),
-        # SPK-AC18
-        ({"muted": True}, "muted"),
-        ({"muted": True, "turn": True, "flags": RECORDING}, "muted"),
-        ({"muted": True, "turn": True}, "muted"),  # ahead of thinking too
-        # SPK-AC19
-        ({"turn": True, "flags": RECORDING}, "listening"),
-        # SPK-AC20: recording over, a `say` turn, or after an interruption
-        ({"turn": True}, "thinking"),
-        ({"turn": True, "flags": ("turn_recording", "turn_is_say")}, "thinking"),
-        ({"turn": True, "flags": RECORDING, "interrupting": True}, "thinking"),
-        # SPK-AC21
-        ({}, "ready"),
-    ],
-)
+@pytest.mark.parametrize(("state", "expected"), RING_CASES)
 def test_the_ring_shows_the_first_state_that_holds(state: dict[str, Any], expected: str) -> None:
     device = Device(**state)
     device.tick()
