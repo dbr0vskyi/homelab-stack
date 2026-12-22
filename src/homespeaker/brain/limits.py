@@ -349,6 +349,9 @@ class LimitMiddleware(AgentMiddleware):
 
         settings: dict[str, Any] = {**request.model_settings}
         settings["max_tokens"] = bounds.closing_tokens if closing else bounds.output_tokens
+        # The largest cost assumes a cache write of 5 minutes (no `ttl`). The
+        # library marks its own requests; this covers one that it did not.
+        settings.setdefault("cache_control", {"type": "ephemeral"})
         changes: dict[str, Any] = {}
         if closing:
             messages = [*messages, HumanMessage(_CLOSE_REPORT if task else _CLOSE)]
