@@ -30,7 +30,10 @@ STOP_NAMES = [
 
 
 class World:
-    """The fake feeds and clock of one test: two trams leave `Rondo Mogilskie`."""
+    """The fake feeds and clock of one test.
+
+    Two trams leave `Rondo Mogilskie` and one leaves `Łagiewniki`.
+    """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.web = FakeWeb(monkeypatch)
@@ -39,12 +42,18 @@ class World:
         self.web.answers[TIMETABLE_URL] = timetable_zip(
             stops=[(str(number), name) for number, name in enumerate(STOP_NAMES)],
             routes=[("6", "6"), ("14", "14")],
-            trips=[("late", "6", "daily", "Salwator"), ("soon", "14", "daily", "Bronowice")],
+            trips=[
+                ("late", "6", "daily", "Salwator"),
+                ("soon", "14", "daily", "Bronowice"),
+                ("other", "6", "daily", "Salwator"),
+            ],
             stop_times=[
                 ("late", "10:09:00", "10:09:00", "0", 1),
                 ("late", "10:30:00", "10:30:00", "1", 2),
                 ("soon", "10:02:00", "10:02:00", "0", 1),
                 ("soon", "10:30:00", "10:30:00", "5", 2),
+                ("other", "10:07:00", "10:07:00", "4", 1),
+                ("other", "10:30:00", "10:30:00", "1", 2),
             ],
             calendar=[("daily", "1111111", "20260101", "20271231")],
         )
@@ -100,7 +109,7 @@ def test_a_name_without_diacritics_selects_the_stop(
     code, lines, _ = run(capsys, asked)
 
     assert code == EXIT_OK
-    assert lines == [NO_DEPARTURE]  # no tram of the fake timetable calls there
+    assert lines == ["  6  Salwator  7 min  scheduled"]  # the tram of `Łagiewniki`
 
 
 # TRAM-AC5, AC 4

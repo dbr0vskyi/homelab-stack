@@ -360,12 +360,16 @@ def test_cancelled_trips(
     assert board.live_data_unavailable is unavailable
 
 
+# A trip update that would make the departure of `t1` live, were its feed used.
+LATE = [LiveTrip("t1", [LiveStop("a1", departure_delay=60)])]
+
+
 @pytest.mark.parametrize(
     "answer",
     [
-        Reply(body=b"", delay=3.5),
+        Reply(body=live_feed(LATE, timestamp=NOW), delay=3.5),
         Reply(body=b"\xff\xff\xff not a feed"),
-        Reply(body=live_feed(timestamp=NOW - timedelta(minutes=6))),
+        Reply(body=live_feed(LATE, timestamp=NOW - timedelta(minutes=6))),
     ],
     ids=["slow", "unreadable", "6 minutes old"],
 )

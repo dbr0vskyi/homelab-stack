@@ -324,4 +324,9 @@ def _seconds(text: str) -> int | None:
     if not text or text.isspace():
         return None
     hours, minutes, seconds = text.split(":")
+    # No trip runs for weeks. A huge number would be stored, and only fail when a
+    # query turns it into a date: refuse it here, while the old copy is still kept.
+    if int(hours) >= 1000:
+        msg = "the timetable has a time out of range"
+        raise ValueError(msg)
     return int(hours) * 3600 + int(minutes) * 60 + int(seconds)
