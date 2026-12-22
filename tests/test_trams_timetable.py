@@ -623,6 +623,7 @@ def test_instant_on_a_clock_change_date(day: date, utc_hour: int) -> None:
     assert departs.astimezone(WARSAW).hour == 5
 
 
+# TRAM-AC47, TRAM-B38
 def test_two_refreshes_at_once_never_show_a_half_written_file(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -644,7 +645,13 @@ def test_two_refreshes_at_once_never_show_a_half_written_file(
         reads = 0
         while not done.is_set():
             copy = Timetable(data_dir / FILE_NAME, may_be_out_of_date=False)
-            assert len(copy.trip_calls(["t1", "t2"])) == 4
+            calls = copy.trip_calls(["t1", "t2"])
+            assert [(c.trip_id, c.stop_sequence) for c in calls] == [
+                ("t1", 1),
+                ("t1", 2),
+                ("t2", 1),
+                ("t2", 2),
+            ]
             reads += 1
         return reads
 
