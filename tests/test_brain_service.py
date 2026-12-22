@@ -334,8 +334,8 @@ def test_a_text_message_has_300_seconds_and_a_voice_question_120(
     assert ("could not finish" in result.text) is not answered
 
 
-# BLIM-AC6, BLIM-AC7, AC 8
 @pytest.mark.parametrize("voice", [False, True])
+# BLIM-AC6, BLIM-AC7, AC 8
 def test_a_run_ends_at_its_time_and_waiting_is_not_counted(
     claude: FakeClaude, gate: Gate, tmp_path: Path, voice: bool
 ) -> None:
@@ -442,8 +442,8 @@ def test_memory_and_reminders_survive_a_new_service_in_a_private_folder(claude: 
     assert stat.S_IMODE(folder.stat().st_mode) == 0o700
 
 
-# BASK-AC3, AC 4
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
+# BASK-AC3, AC 4
 def test_a_slow_run_is_pending_and_its_text_goes_to_the_outbox(
     claude: FakeClaude,
     gate: Gate,
@@ -551,8 +551,8 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
     assert "tool_use" not in later
 
 
-# BASK-AC6, AC 4
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
+# BASK-AC6, AC 4
 def test_a_stop_says_where_the_result_was_due_that_the_work_was_not_finished(
     claude: FakeClaude,
     gate: Gate,
