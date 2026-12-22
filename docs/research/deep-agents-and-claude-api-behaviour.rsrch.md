@@ -14,13 +14,11 @@ The brain, the home's larger agent, keeps a conversation's memory, shortens it, 
 | Server tools | docs | https://platform.claude.com/docs/en/agents-and-tools/tool-use/server-tools |
 | deepagents 0.7.55: `graph.py`, `middleware/summarization.py`, `middleware/filesystem.py`, `profiles/harness/harness_profiles.py` | code | https://github.com/langchain-ai/deepagents/tree/deepagents==0.7.55/libs/deepagents/deepagents |
 | langchain-anthropic 1.9.3, pause turn middleware | code | https://github.com/langchain-ai/langchain/blob/langchain-anthropic==1.9.3/libs/partners/anthropic/langchain_anthropic/middleware/pause_turn.py |
-| langsmith, tracing switch | code | https://github.com/langchain-ai/langsmith-sdk/blob/main/python/langsmith/utils.py |
+| langsmith 0.18.2, tracing switch (`utils.py`) | code | https://github.com/langchain-ai/langsmith-sdk/blob/main/python/langsmith/utils.py |
 | langchain 1.7.1, model and tool call limits | code | https://github.com/langchain-ai/langchain/tree/langchain==1.7.1/libs/langchain_v1/langchain/agents/middleware |
 | aiosqlite 0.22.1 | code | https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py |
 | LangGraph SQLite checkpointer 3.2.0 | code | https://github.com/langchain-ai/langgraph/blob/checkpointsqlite==3.2.0/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/aio.py |
 | Token counting | docs | https://platform.claude.com/docs/en/build-with-claude/token-counting |
-| The draft | code | `src/homespeaker/brain/assistant.py` |
-
 ## Key findings
 
 ### F1 A changed prefix fails a request that holds thinking blocks `supported`
@@ -45,8 +43,7 @@ A `HarnessProfile` registered for a provider or model can disable it. The regist
 
 ### F6 Every Deep Agent and sub-agent gets file tools `supported`
 
-`ls`, `read_file`, `write_file`, `edit_file`, `delete`, `glob` and `grep`, over files kept in the agent's state. The middleware cannot be excluded; a profile's `excluded_tools` hides tools. The draft's agent for voice is built with `create_deep_agent` and excludes none (`src/homespeaker/brain/assistant.py`, lines 220-229).
-
+`ls`, `read_file`, `write_file`, `edit_file`, `delete`, `glob` and `grep`, over files kept in the agent's state. The middleware cannot be excluded; a profile's `excluded_tools` hides tools.
 ### F7 The web tools run through code execution unless called directly `confirmed`
 
 From version `20260209` on, `web_search` and `web_fetch` default `allowed_callers` to code execution, which the API then provisions; `["direct"]` calls them without it.
@@ -61,7 +58,7 @@ A response with `stop_reason` `pause_turn` is sent back unchanged. `AnthropicPau
 
 ### F10 LangSmith tracing follows the first switch that is set `supported`
 
-The order is `LANGSMITH_TRACING_V2`, `LANGCHAIN_TRACING_V2`, `LANGSMITH_TRACING`, `LANGCHAIN_TRACING`, and only `true` turns it on. The draft sets the second and third to `false` (`src/homespeaker/brain/assistant.py`, lines 252-255), so an inherited `LANGSMITH_TRACING_V2=true` still traces.
+The order is `LANGSMITH_TRACING_V2`, `LANGCHAIN_TRACING_V2`, `LANGSMITH_TRACING`, `LANGCHAIN_TRACING`, and only `true` turns it on. Setting a later switch to `false` leaves an earlier one in force, so an inherited `LANGSMITH_TRACING_V2=true` traces unless that switch is set to `false` itself.
 
 ### F11 A DEBUG log of the SQLite driver shows query parameters `inferred`
 
