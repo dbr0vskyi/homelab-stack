@@ -31,7 +31,7 @@ What the test runs of the phases and of this session showed. Both commands of th
 - Phase 2: `tests/test_trams_web.py`, `tests/test_trams_timetable.py` and `tests/test_trams_stops.py` passed, 51 tests.
 - Phase 3: `tests/test_trams_live.py` and `tests/test_trams_board.py` passed, 69 tests.
 - Phase 4: `tests/test_trams_cli.py`, `tests/test_trams_speed.py` and `tests/test_readme.py` passed, 17 tests.
-- This step: `tests/test_trams_cli.py` passed with the test added for AC 3, and `tests/test_trams_cli.py` and `tests/test_trams_board.py` were run again after the criterion comments moved.
+- The code step: `tests/test_trams_cli.py` passed with the test added for AC 3, and `tests/test_trams_cli.py` and `tests/test_trams_board.py` were run again after the criterion comments moved. After the retagging, `tests/test_settings.py`, `tests/test_trams_live.py` and `tests/test_trams_web.py` passed, 53 tests.
 
 ## Specs outside the plan's front matter
 
@@ -40,6 +40,8 @@ What the test runs of the phases and of this session showed. Both commands of th
 ## Deviations
 
 - In `tests/test_trams_cli.py` and `tests/test_trams_board.py`, the criterion comments of seven parametrized tests (AC 2, 6, 7, 12, 13, 14, 16) moved from above the decorator into the test body: the gate did not find them above a decorator of several lines. No test changed what it asserts.
+- Row 1.1 marks each new test `# CFG-AC2, AC 8`. The tests of `~` expansion and of a relative path now carry `# CFG-B2, AC 8`: CFG-AC2 is about defaults and they set a value. The test of the default keeps `CFG-AC2`.
+- Rows 2.2 and 3.2: unit tests that assert less than a criterion states now carry its behaviour id (TRAM-B29, TRAM-B18, TRAM-B17). So that each row's file still carries TRAM-AC35, TRAM-AC23 and TRAM-AC22, `tests/test_trams_web.py` gained a `load` test of the fallback and a `next_departures` test of a slow live body, and `tests/test_trams_live.py` gained a `next_departures` test of cancelled and deleted trips.
 - `tests/test_trams_cli.py` (row 4.1, already marked) gained `test_a_name_without_diacritics_selects_the_stop` in this session: AC 3 was tested only at `find_stop`, not through the command or the function.
 - `board.py` calls `trip_calls` only for trips with a live update; the others need only their calls at the stop, and the result is the same (phase 3).
 - `live.py` exposes `run_date` and `apply_update` as the public matching functions (phase 3).

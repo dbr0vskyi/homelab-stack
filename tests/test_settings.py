@@ -61,7 +61,7 @@ def test_data_dir_defaults_to_a_folder_in_the_home_folder(clean_env: Path, env_f
     assert Settings().data_dir == Path.home() / ".local" / "share" / "homespeaker"
 
 
-# CFG-AC2, AC 8
+# CFG-B2, AC 8
 def test_data_dir_expands_the_home_folder(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEAKER_DATA_DIR", "~/x")
     settings = Settings()
@@ -69,7 +69,7 @@ def test_data_dir_expands_the_home_folder(clean_env: Path, monkeypatch: pytest.M
     assert f"SPEAKER_DATA_DIR={Path.home() / 'x'}" in describe(settings)
 
 
-# CFG-AC2, AC 8
+# CFG-B2, AC 8
 def test_relative_data_dir_stays_relative(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEAKER_DATA_DIR", "cache/trams")
     assert Settings().data_dir == Path("cache/trams")
