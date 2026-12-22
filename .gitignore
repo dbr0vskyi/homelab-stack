@@ -81,6 +81,9 @@ recordings/
 # Private data: personal facts, memory exports, eval audio
 private/
 
+# Evaluation reports: they hold answers and error texts
+evals/reports/
+
 # Debugging
 debug_*
 

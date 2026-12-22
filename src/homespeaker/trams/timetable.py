@@ -1,0 +1,333 @@
+"""The tram timetable: downloaded once a day and kept as one SQLite file.
+
+The timetable holds far too many stop times to parse on every query, so a
+download is turned into a database once, and queries read it through indexes.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import lzma
+import sqlite3
+import tempfile
+import zipfile
+import zlib
+from collections.abc import Iterable, Iterator
+from compression import zstd
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from homespeaker.trams.web import FetchError, fetch
+
+TIMETABLE_URL = "https://gtfs.ztp.krakow.pl/GTFS_KRK_T.zip"
+DOWNLOAD_SECONDS = 30
+WARSAW = ZoneInfo("Europe/Warsaw")
+# Raise this when the tables change, so that an older program's file is rebuilt.
+SCHEMA = 1
+FILE_NAME = "trams.sqlite3"
+
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+_TABLES = """
+CREATE TABLE meta (schema INTEGER NOT NULL, downloaded_on TEXT NOT NULL);
+CREATE TABLE stops (stop_id TEXT NOT NULL PRIMARY KEY, stop_name TEXT NOT NULL);
+CREATE TABLE trips (
+    trip_id TEXT NOT NULL PRIMARY KEY,
+    service_id TEXT NOT NULL,
+    line TEXT NOT NULL,
+    headsign TEXT NOT NULL,
+    last_sequence INTEGER
+);
+CREATE TABLE stop_times (
+    trip_id TEXT NOT NULL,
+    stop_id TEXT NOT NULL,
+    stop_sequence INTEGER NOT NULL,
+    arrival INTEGER,
+    departure INTEGER
+);
+CREATE TABLE calendar (
+    service_id TEXT NOT NULL,
+    weekdays TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL
+);
+CREATE TABLE calendar_dates (
+    service_id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    exception_type INTEGER NOT NULL
+);
+"""
+
+# Made after the rows are in: that is faster than updating them row by row.
+_INDEXES = """
+CREATE INDEX stop_times_by_stop ON stop_times (stop_id);
+CREATE INDEX stop_times_by_trip ON stop_times (trip_id, stop_sequence);
+"""
+
+
+class TimetableUnavailableError(Exception):
+    """No timetable is cached and none could be downloaded."""
+
+
+@dataclass(frozen=True)
+class Call:
+    """One stop time of a trip, with what the timetable says about the trip."""
+
+    trip_id: str
+    stop_id: str
+    stop_sequence: int
+    arrival: int | None  # seconds from the start of the service date, see instant()
+    departure: int | None
+    service_id: str
+    line: str
+    headsign: str
+    last_sequence: int  # of the trip's last call
+
+
+@dataclass(frozen=True)
+class Timetable:
+    """A cached timetable file and the questions it answers."""
+
+    path: Path
+    may_be_out_of_date: bool
+
+    def stops(self) -> list[tuple[str, str]]:
+        """`(stop_id, stop_name)` of every platform."""
+        return [(row[0], row[1]) for row in self._rows("SELECT stop_id, stop_name FROM stops")]
+
+    def active_services(self, day: date) -> set[str]:
+        """The services that run on `day`, by `calendar` and `calendar_dates` together."""
+        stamp = _stamp(day)
+        rows = self._rows(
+            """
+            SELECT service_id FROM calendar
+                WHERE substr(weekdays, ?, 1) = '1' AND ? BETWEEN start_date AND end_date
+            UNION
+            SELECT service_id FROM calendar_dates WHERE date = ? AND exception_type = 1
+            EXCEPT
+            SELECT service_id FROM calendar_dates WHERE date = ? AND exception_type = 2
+            """,
+            # substr() counts from 1, and so does isoweekday(): Monday is 1.
+            (day.isoweekday(), stamp, stamp, stamp),
+        )
+        return {row[0] for row in rows}
+
+    def calls_at(self, stop_ids: Iterable[str], service_ids: Iterable[str]) -> list[Call]:
+        """The calls at any of the platforms by trips of any of the services."""
+        rows = self._rows(
+            """
+            SELECT s.trip_id, s.stop_id, s.stop_sequence, s.arrival, s.departure,
+                   t.service_id, t.line, t.headsign, t.last_sequence
+            FROM stop_times AS s JOIN trips AS t ON t.trip_id = s.trip_id
+            WHERE s.stop_id IN (SELECT value FROM json_each(?))
+              AND t.service_id IN (SELECT value FROM json_each(?))
+            """,
+            # A list goes in as one JSON parameter, so no SQL is built from strings.
+            (json.dumps(list(stop_ids)), json.dumps(list(service_ids))),
+        )
+        return [Call(*row) for row in rows]
+
+    def trip_calls(self, trip_ids: Iterable[str]) -> list[Call]:
+        """Every call of the trips, each trip's calls in the order it makes them."""
+        rows = self._rows(
+            """
+            SELECT s.trip_id, s.stop_id, s.stop_sequence, s.arrival, s.departure,
+                   t.service_id, t.line, t.headsign, t.last_sequence
+            FROM stop_times AS s JOIN trips AS t ON t.trip_id = s.trip_id
+            WHERE s.trip_id IN (SELECT value FROM json_each(?))
+            ORDER BY s.trip_id, s.stop_sequence
+            """,
+            (json.dumps(list(trip_ids)),),
+        )
+        return [Call(*row) for row in rows]
+
+    def _rows(self, query: str, parameters: tuple[object, ...] = ()) -> list[tuple[Any, ...]]:
+        # `with` on a connection only commits; closing() is what closes it.
+        with closing(sqlite3.connect(self.path)) as database:
+            return database.execute(query, parameters).fetchall()
+
+
+def load(data_dir: Path, today: date) -> Timetable:
+    """Today's timetable, downloaded when the cached one is from another date.
+
+    When the download fails, an earlier copy answers, marked as one that may be
+    out of date. With no usable copy: `TimetableUnavailableError`.
+    """
+    path = data_dir / FILE_NAME
+    downloaded_on = _downloaded_on(path)
+    if downloaded_on == today:
+        return Timetable(path, may_be_out_of_date=False)
+    try:
+        _download(path, today)
+    # Every way a download or its reading can fail, named one by one: catching
+    # `Exception` would also hide mistakes in this program.
+    except (
+        FetchError,
+        OSError,  # also a damaged bzip2 file in the zip
+        zipfile.BadZipFile,
+        zlib.error,  # damaged deflate data
+        lzma.LZMAError,
+        zstd.ZstdError,
+        EOFError,
+        KeyError,
+        TypeError,
+        ValueError,
+        # An encrypted file in the zip; its subclass NotImplementedError is what
+        # an unsupported compression method raises.
+        RuntimeError,
+        OverflowError,  # a number too large for SQLite
+        csv.Error,
+        sqlite3.Error,
+    ) as error:
+        if downloaded_on is None:
+            msg = "the timetable is not available"
+            raise TimetableUnavailableError(msg) from error
+        return Timetable(path, may_be_out_of_date=True)
+    return Timetable(path, may_be_out_of_date=False)
+
+
+def instant(day: date, seconds: int) -> datetime:
+    """The moment, in UTC, of a timetable time of the service date `day`.
+
+    GTFS counts times from "noon minus 12 hours", which is midnight except on
+    the dates the clocks change. The sum is done in UTC because Python adds
+    wall-clock time to a time that has a zone such as Europe/Warsaw.
+    """
+    noon = datetime.combine(day, time(12), tzinfo=WARSAW)
+    return noon.astimezone(UTC) - timedelta(hours=12) + timedelta(seconds=seconds)
+
+
+def _stamp(day: date) -> str:
+    """A date as GTFS writes it."""
+    return day.strftime("%Y%m%d")
+
+
+def _downloaded_on(path: Path) -> date | None:
+    """The date the file was downloaded, or `None` when it is not a usable copy."""
+    if not path.is_file():
+        return None
+    try:
+        with closing(sqlite3.connect(path)) as database:
+            row = database.execute("SELECT schema, downloaded_on FROM meta").fetchone()
+        if row is None or row[0] != SCHEMA:
+            return None
+        return date.fromisoformat(row[1])
+    except sqlite3.Error, TypeError, ValueError:  # no brackets needed since Python 3.14
+        return None
+
+
+def _download(path: Path, today: date) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    archive = fetch(TIMETABLE_URL, DOWNLOAD_SECONDS)
+    # Built aside, then moved over the old file in one step: nothing half-written
+    # is ever read, and two queries at once cannot mix their files.
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        built = Path(folder) / path.name
+        _build(archive, built, today)
+        built.replace(path)
+
+
+def _build(archive: bytes, path: Path, today: date) -> None:
+    """Turn the downloaded zip into a database at `path`, one row at a time."""
+    with (
+        zipfile.ZipFile(io.BytesIO(archive)) as feed,
+        closing(sqlite3.connect(path)) as database,
+        database,  # commits at the end of the block
+    ):
+        database.executescript(_TABLES)
+        database.execute("INSERT INTO meta VALUES (?, ?)", (SCHEMA, today.isoformat()))
+        database.executemany(
+            "INSERT INTO stops VALUES (?, ?)",
+            ((row["stop_id"], row["stop_name"]) for row in _read(feed, "stops.txt")),
+        )
+        lines = {row["route_id"]: row["route_short_name"] for row in _read(feed, "routes.txt")}
+        database.executemany(
+            "INSERT INTO trips VALUES (?, ?, ?, ?, NULL)",
+            (
+                (row["trip_id"], row["service_id"], lines[row["route_id"]], row["trip_headsign"])
+                for row in _read(feed, "trips.txt")
+            ),
+        )
+        database.executemany(
+            "INSERT INTO stop_times VALUES (?, ?, ?, ?, ?)",
+            (
+                (
+                    row["trip_id"],
+                    row["stop_id"],
+                    int(row["stop_sequence"]),
+                    _seconds(row["arrival_time"]),
+                    _seconds(row["departure_time"]),
+                )
+                for row in _read(feed, "stop_times.txt")
+            ),
+        )
+        _build_calendars(feed, database)
+        database.executescript(_INDEXES)
+        database.execute(
+            "UPDATE trips SET last_sequence = "
+            "(SELECT max(stop_sequence) FROM stop_times WHERE stop_times.trip_id = trips.trip_id)"
+        )
+        for count in (
+            "SELECT count(*) FROM stops",
+            "SELECT count(*) FROM trips",
+            "SELECT count(*) FROM stop_times",
+            "SELECT (SELECT count(*) FROM calendar) + (SELECT count(*) FROM calendar_dates)",
+        ):
+            if database.execute(count).fetchone()[0] == 0:
+                msg = "the timetable has no stop, trip, stop time or service"
+                raise ValueError(msg)
+
+
+def _build_calendars(feed: zipfile.ZipFile, database: sqlite3.Connection) -> None:
+    """A feed may describe its service dates with either calendar file, or both."""
+    names = feed.namelist()
+    if "calendar.txt" not in names and "calendar_dates.txt" not in names:
+        msg = "the timetable has no calendar"
+        raise ValueError(msg)
+    if "calendar.txt" in names:
+        database.executemany(
+            "INSERT INTO calendar VALUES (?, ?, ?, ?)",
+            (
+                (
+                    row["service_id"],
+                    "".join(row[weekday] for weekday in _WEEKDAYS),
+                    row["start_date"],
+                    row["end_date"],
+                )
+                for row in _read(feed, "calendar.txt")
+            ),
+        )
+    if "calendar_dates.txt" in names:
+        database.executemany(
+            "INSERT INTO calendar_dates VALUES (?, ?, ?)",
+            (
+                (row["service_id"], row["date"], int(row["exception_type"]))
+                for row in _read(feed, "calendar_dates.txt")
+            ),
+        )
+
+
+def _read(feed: zipfile.ZipFile, name: str) -> Iterator[dict[str, str]]:
+    """The rows of one CSV file of the zip, read as they are asked for."""
+    # utf-8-sig drops the byte order mark that some publishers write.
+    with feed.open(name) as raw, io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text:
+        yield from csv.DictReader(text)
+
+
+def _seconds(text: str) -> int | None:
+    """`H:MM:SS` as seconds; hours go past 23. An empty time is `None`."""
+    if not text or text.isspace():
+        return None
+    hours, minutes, seconds = text.split(":")
+    # No trip runs for weeks. A huge number would be stored, and only fail when a
+    # query turns it into a date: refuse it here, while the old copy is still kept.
+    if int(hours) >= 1000:
+        msg = "the timetable has a time out of range"
+        raise ValueError(msg)
+    return int(hours) * 3600 + int(minutes) * 60 + int(seconds)

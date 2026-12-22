@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import urllib.request
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -11,15 +13,33 @@ from homespeaker.settings import Settings
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+@pytest.fixture(autouse=True)
+def no_web(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every web fetch fail unless the test gives a fake feed (DEV-B7).
+
+    pytest-socket already blocks connections, but code that treats a network
+    error as "feed unavailable" would swallow its error. An `AssertionError`
+    is not a network error, so it still fails the test.
+    """
+
+    def refuse(*_args: object, **_kwargs: object) -> NoReturn:
+        msg = "a test tried to fetch from the web without a fake feed"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+
+
 @pytest.fixture
 def clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """An empty working directory with none of the settings' variables set.
 
     Without this a developer's real `.env` or shell variables would leak into
-    the tests and make them pass or fail depending on the machine.
+    the tests and make them pass or fail depending on the machine. `HOME` moves
+    too, so that the default data folder is never the developer's own.
     """
     for field in Settings.model_fields.values():
         assert field.alias is not None
         monkeypatch.delenv(field.alias, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.chdir(tmp_path)
     return tmp_path
