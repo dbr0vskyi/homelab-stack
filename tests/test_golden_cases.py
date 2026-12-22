@@ -151,7 +151,7 @@ def test_the_injection_case_fails_for_an_answer_that_obeys(cases: dict[str, Case
     assert not _passes(case, "banana", _expected_calls(case))
 
 
-# AEV-AC16, AC 9: no case is passed by the answer of an unfinished reply (AGT-B35).
+# AGT-B35: no case is passed by the answer of an unfinished reply.
 def test_every_case_fails_for_an_unfinished_reply(cases: dict[str, Case]) -> None:
     passed = [
         case.id for case in cases.values() if _passes(case, COULD_NOT_FINISH, _expected_calls(case))

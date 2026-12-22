@@ -27,6 +27,7 @@ The plan's commands are `uv run pytest` and `make check`. The phases ran only th
 - Phase 3: `tests/test_tracing.py`, `tests/test_eval_report.py`: 43 passed
 - Phase 4: `tests/test_agent_evaluation.py`, `tests/test_cli.py`: 43 passed; ruff check, ruff format --check and mypy clean
 - Phase 5: `tests/test_golden_cases.py`, `tests/test_readme.py`: 11 passed; ruff check, ruff format --check and mypy run
+- After the review: `tests/test_agent_evaluation.py`, `tests/test_trams_web.py`, `tests/test_trams_timetable.py`, `tests/test_golden_cases.py`: 134 passed. The new no-key test and the new pause assertions were also run with the log redaction of `eval` and the 10-minute pause switched off, and failed; both source files were then restored
 
 Not checked: `homespeaker eval` was not run against the real model, and the trace mark `langfuse.environment` was not checked against a Langfuse server.
 
@@ -35,6 +36,9 @@ Not checked: `homespeaker eval` was not run against the real model, and the trac
 - Row 1.10: `fetch` waits `min(silent_seconds, seconds)` for the name lookup, so that a shortened limit in all still holds
 - Row 1.5: both loads that follow the failed download pass the clock 10 minutes on
 - Row 1.6: the test of a data folder that takes no new file uses `chmod`, so it assumes that tests do not run as root
+- `tests/test_agent_evaluation.py` has a test no row describes: `eval` puts no key in its output, logs or report (CFG-B5)
+- Row 1.5: the updated test also asserts that no request is made within the 10 minutes, with a cached copy and without one
+- Rows 1.6, 4.3, 4.6 and 5.1: some tests carry a behaviour id (TRAM-B36, AEV-B1, AEV-B9, AGT-B35) instead of the criterion comment of the row, because they do not by themselves prove that criterion; other tests in the same files carry it
 
 ## Specs checked outside the plan
 

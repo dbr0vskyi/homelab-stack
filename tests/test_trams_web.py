@@ -75,8 +75,8 @@ def test_the_cached_timetable_answers_after_a_broken_download(
     reply: Reply,
 ) -> None:
     # TRAM-AC35, AC 15: without a cached timetable, then with one.
-    # TRAM-AC45, AC 5: the failed download is recorded, so what follows it is
-    # 10 minutes later.
+    # TRAM-AC45, AC 5: the failed download is recorded. Until 10 minutes later
+    # no request is made, though the download would now succeed.
     data = clean_env / "data"
     monkeypatch.setenv("SPEAKER_DATA_DIR", str(data))
     monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: NOW)
@@ -85,11 +85,14 @@ def test_the_cached_timetable_answers_after_a_broken_download(
     assert main(["trams", "next", "Rondo Mogilskie"]) == 1
     assert capsys.readouterr().err == "The timetable is not available.\n"
     assert (data / "timetable-failed.txt").is_file()
+    web.answers[TIMETABLE_URL] = TIMETABLE
+    assert main(["trams", "next", "Rondo Mogilskie"]) == 1
+    assert capsys.readouterr().err == "The timetable is not available.\n"
+    assert web.requests.count(TIMETABLE_URL) == 1
 
     def later() -> datetime:
         return NOW + timedelta(minutes=10)
 
-    web.answers[TIMETABLE_URL] = TIMETABLE
     load(data, TODAY - timedelta(days=1), clock=later)
     web.answers[TIMETABLE_URL] = reply
 
@@ -97,6 +100,10 @@ def test_the_cached_timetable_answers_after_a_broken_download(
 
     assert timetable.may_be_out_of_date
     assert ("a", "Rondo Mogilskie") in timetable.stops()
+    web.answers[TIMETABLE_URL] = TIMETABLE
+    assert load(data, TODAY, clock=later).may_be_out_of_date
+    assert web.requests.count(TIMETABLE_URL) == 3
+    web.answers[TIMETABLE_URL] = reply
     assert main(["trams", "next", "Rondo Mogilskie"]) == 0
     assert capsys.readouterr().out.splitlines() == [
         "  4  Bronowice  5 min  scheduled",

@@ -7,6 +7,7 @@ small case file of its own where the command looks for the golden cases.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from homespeaker import agent, tracing
 from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
+from homespeaker.settings import MASK
 from tests.fake_feeds import FakeWeb
 from tests.test_agent import API_KEY, FakeClaude, Reply, asks, use, words
 from tests.test_tracing import PUBLIC_KEY, SECRET_KEY
@@ -112,7 +114,7 @@ def test_a_rejected_key_still_runs_every_case(
 
 
 @pytest.mark.parametrize("fault", ["no case file", "broken case file", "no reports folder"])
-# AEV-AC7, AEV-AC10, AC 6
+# AEV-B1: without its cases and a place for the report, nothing is run.
 def test_a_file_that_cannot_be_used_exits_2_with_no_run(
     folder: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -165,6 +167,28 @@ def test_eval_without_the_api_key_exits_2_and_runs_no_case(
     assert main(["eval"]) == EXIT_BAD_SETTINGS
     assert "Missing setting: ANTHROPIC_API_KEY" in capsys.readouterr().err
     assert claude.requests == []
+
+
+# CFG-B5: a provider's error and a library's log line may both hold the key.
+def test_eval_shows_no_key_in_its_output_logs_or_report(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    refused = httpx.Response(500, json={"type": "error", "error": {"message": f"bad {API_KEY}"}})
+    claude = answer_with(monkeypatch, refused, refused, refused)
+    # Logged while the model call runs, as the SDK or a library under it would.
+    claude.on_call = lambda: logging.getLogger("a.library").warning("calling with %s", API_KEY)
+
+    assert main(["eval"]) == EXIT_FAILED
+
+    captured = capsys.readouterr()
+    report = (folder / "evals" / "reports" / "latest.json").read_text(encoding="utf-8")
+    assert MASK in captured.out
+    assert MASK in report
+    assert f"calling with {MASK}" in caplog.messages
+    assert API_KEY not in captured.out + captured.err + caplog.text + report
 
 
 def evaluate_tools(monkeypatch: pytest.MonkeyPatch, *calls: dict[str, Any]) -> list[str]:
@@ -264,7 +288,7 @@ def test_compare_with_the_latest_report_reads_the_earlier_run(
 
 
 @pytest.mark.parametrize("content", [None, "not a report"], ids=["missing", "not a report"])
-# AEV-AC9, AC 7
+# AEV-B9: with no earlier report there is nothing to compare with.
 def test_an_unreadable_earlier_report_exits_2_with_no_run(
     folder: Path,
     monkeypatch: pytest.MonkeyPatch,
