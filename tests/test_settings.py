@@ -63,6 +63,9 @@ def test_defaults() -> None:
     assert settings.speaker_host is None
     assert settings.speaker_api_key is None
     assert settings.language == "en"
+    assert settings.telegram_bot_token is None
+    assert settings.telegram_accounts == ()
+    assert settings.spend_alerts == (5.0, 10.0, 20.0)
 
 
 # CFG-AC2
@@ -100,6 +103,30 @@ def test_a_secret_file_gives_a_value_that_env_and_environment_do_not(
     assert settings.langfuse_public_key.get_secret_value() == "from-env"
     assert settings.langfuse_secret_key is None  # an empty file
     assert FAKE_KEY not in "\n".join(describe(settings))
+
+
+# CFG-AC10
+@pytest.mark.parametrize(
+    ("accounts", "amounts", "numbers", "dollars"),
+    [
+        (" 1001 , ,1002, ", " 5 ,, 10 ", (1001, 1002), (5.0, 10.0)),
+        (",,,", " , ", (), ()),
+    ],
+    ids=["spaces and empty parts", "commas only"],
+)
+def test_lists_are_separated_by_commas(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    accounts: str,
+    amounts: str,
+    numbers: tuple[int, ...],
+    dollars: tuple[float, ...],
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", accounts)
+    monkeypatch.setenv("SPEAKER_SPEND_ALERTS", amounts)
+    settings = Settings()
+    assert settings.telegram_accounts == numbers
+    assert settings.spend_alerts == dollars
 
 
 @pytest.mark.parametrize("env_file", ["", "SPEAKER_DATA_DIR=\n"], ids=["not set", "empty"])
