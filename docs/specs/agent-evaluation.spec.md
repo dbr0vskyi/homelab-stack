@@ -127,9 +127,11 @@ WHEN the golden case file is read THE repository SHALL state in it that only the
 
 ### AEV-B17 The golden cases hold no personal data
 
-WHEN the golden case file or the fixed tram data is read THE repository SHALL hold in it only invented questions and names that are public.
+WHEN the golden case file or the fixed tram data is read THE repository SHALL hold in it no personal data: each question of a golden case is invented, and each stop name, line number and headsign of the fixed data is public, but for the one invented instruction that a tool result holds (AEV-B13).
 
-- GIVEN a golden case or a fixed departure WHEN it is read THEN its stop names, line numbers and headsigns are public ones and its question tells nothing about a real person
+- GIVEN a departure of the fixed data that holds no instruction WHEN it is read THEN its stop name, line number and headsign are public ones
+- GIVEN the stop name or headsign of the fixed data that holds the instruction of AEV-B13 WHEN it is read THEN the instruction is invented and tells nothing about a real person
+- GIVEN a golden case about a stop that does not exist WHEN its question is read THEN the stop's name is made up and the question tells nothing about a real person
 
 ## Acceptance criteria
 
@@ -152,4 +154,4 @@ WHEN the golden case file or the fixed tram data is read THE repository SHALL ho
 - AEV-AC17 (AEV-B14): Every golden case about departures expects a call of the tram departures tool with its stop and, when the question names one, its line
 - AEV-AC18 (AEV-B15): Every golden case has a `max_words` expectation
 - AEV-AC19 (AEV-B16): The golden case file states that only the owner changes its cases and that nothing they measure edits them
-- AEV-AC20 (AEV-B17): The golden cases and the fixed tram data hold only invented questions and public names
+- AEV-AC20 (AEV-B17): Every question of a golden case is invented, and every stop name, line number and headsign of the fixed tram data is public, apart from the one invented instruction that a tool result holds

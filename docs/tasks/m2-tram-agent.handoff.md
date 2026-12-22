@@ -19,7 +19,7 @@ The text agent, the evaluation harness and the tram departures exist apart: `hom
 - G11: `docs/specs/text-agent.spec.md` (AGT-B36) and `docs/specs/agent-evaluation.spec.md` (AEV-B11)
 - G12: `docs/specs/overview.spec.md` (SYS-B5)
 - G13: `docs/specs/text-agent.spec.md` (AGT-B34, extracted)
-- G14: `docs/specs/text-agent.spec.md` (AGT-B35, extracted; AGT-B10 and AGT-AC10 narrowed to agree with it)
+- G14: `docs/specs/text-agent.spec.md` (AGT-B35, extracted; AGT-B10, AGT-B12, AGT-AC10 and AGT-AC12 narrowed to agree with it)
 
 ## Uncertainties closed
 
@@ -29,8 +29,8 @@ The text agent, the evaluation harness and the tram departures exist apart: `hom
 
 ## Changed documents
 
-- `docs/specs/agent-evaluation.spec.md`: new, prefix AEV. The triage note names `evaluation.spec.md` as owner of G6 to G9; they are a spec of their own because that one measures any function and this one measures this agent, and with them it would have passed its 400-line budget
-- `docs/specs/text-agent.spec.md`: AGT-B28 to AGT-B36 and AGT-AC27 to AGT-AC35 new; AGT-B10 and AGT-AC10 narrowed; rows for the tram spec
+- `docs/specs/agent-evaluation.spec.md`: new, prefix AEV. The triage note names `evaluation.spec.md` as owner of G6 to G9; they are a spec of their own because that one measures any function and this one measures this agent, and with them it would have passed its 400-line budget. AEV-B17 and AEV-AC20 allow, beside public stop names, line numbers and headsigns, the one invented instruction that AEV-B13 needs in a tool result, so the fixed data may carry it
+- `docs/specs/text-agent.spec.md`: AGT-B28 to AGT-B36 and AGT-AC27 to AGT-AC35 new; AGT-B10, AGT-B12, AGT-AC10 and AGT-AC12 narrowed to replies that are neither refused nor cut off, which AGT-B35 ends without running a tool; rows for the tram spec
 - `docs/specs/tram-departures.spec.md`: TRAM-B34 to TRAM-B37 and TRAM-AC42 to TRAM-AC45 new; TRAM-B27 and TRAM-AC33 rewritten
 - `docs/specs/evaluation.spec.md`: EVAL-B31 and EVAL-AC31 new
 - `docs/specs/overview.spec.md`: Purpose names the new spec; SYS-B5 and SYS-AC5 new
@@ -49,7 +49,7 @@ The text agent, the evaluation harness and the tram departures exist apart: `hom
 - AGT-B35: tested in `tests/test_agent.py` (lines 313-337), code in `src/homespeaker/agent.py` (lines 91-100)
 - AEV-B5: the task's text, not a numbered criterion (`docs/tasks/m2-tram-agent.task.md`, line 5: a golden case cannot use the timetable or the live feed)
 - AEV-B9: criterion 7 asks for a comparison; printing the three results of EVAL-B24, EVAL-B25 and EVAL-B26 comes from the harness
-- AEV-B17: the task's text (line 5, no personal data) and triage A6
+- AEV-B17: the task's text (line 5, no personal data) and triage A6. A6's public names are asked of the fixed data only, because a golden question may name a stop that does not exist and one tool result holds an invented instruction (criterion 9)
 
 ## Open questions
 
@@ -102,7 +102,7 @@ The text agent, the evaluation harness and the tram departures exist apart: `hom
 ## Reading list
 
 - `docs/specs/agent-evaluation.spec.md` (AEV-B1 to AEV-B17): the command, the fixed tools and the golden cases
-- `docs/specs/text-agent.spec.md` (AGT-B10, AGT-B28 to AGT-B36): the tram tool, the reply rules and the trace mark
+- `docs/specs/text-agent.spec.md` (AGT-B10, AGT-B12, AGT-B28 to AGT-B36): the tram tool, the reply rules and the trace mark
 - `docs/specs/tram-departures.spec.md` (TRAM-B23 to TRAM-B30, TRAM-B34 to TRAM-B37): what the tool calls and the new download rules
 - `docs/specs/evaluation.spec.md` (EVAL-B13, EVAL-B17, EVAL-B23 to EVAL-B27, EVAL-B31): the harness the command drives
 - `docs/specs/overview.spec.md` (SYS-B5): the README section
