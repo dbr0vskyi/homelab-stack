@@ -39,10 +39,11 @@ WHEN a stop name is asked for THE departure board SHALL select the stop whose wh
 
 ### TRAM-B4 A name that selects no stop is refused with stop names
 
-WHEN an asked name is no stop's whole name and is contained in no stop name or in several THE `homespeaker trams next` command SHALL exit with code 2 and print up to 5 stop names: those that contain it when any does, else those closest to it.
+WHEN an asked name is no stop's whole name and is contained in no stop name or in several THE `homespeaker trams next` command SHALL exit with code 2 and print the up to 5 stop names closest to it, taken from those that contain it when any does.
 
 - GIVEN stops `Dworzec Główny Tunel` and `Dworzec Główny Zachód` and none named `Dworzec Główny` WHEN `dworzec glowny` is asked for THEN the command exits 2 and prints both names
 - GIVEN a stop `Łagiewniki` and no stop name that contains `lagiewnicki` WHEN `lagiewnicki` is asked for THEN the command exits 2 and `Łagiewniki` is among the names printed
+- GIVEN more than 5 stop names that contain `plac` WHEN `plac` is asked for THEN the 5 closest to it are printed, not the first 5 of the alphabet
 
 ### TRAM-B5 Departures come from the next 60 minutes
 
@@ -234,6 +235,14 @@ WHEN the repository's `README.md` is read THE repository SHALL name ZTP Kraków 
 
 - GIVEN `README.md` WHEN it is read THEN it names ZTP Kraków as the source of the timetable and the live feed
 
+### TRAM-B33 A live feed that stalls or arrives broken is requested again
+
+WHEN a request for the live feed has brought no usable feed after 1 second, or has failed, THE departure board SHALL request the feed again, up to 3 requests, and use the first usable answer that arrives within the 3 seconds of TRAM-B18.
+
+- GIVEN a first request that stalls and a second that is answered WHEN departures are asked for THEN they are live
+- GIVEN a first answer that is empty and a second that is whole WHEN departures are asked for THEN they are live
+- GIVEN one request that is answered after 2 seconds WHEN the later ones stall THEN its feed is used
+
 ## Acceptance criteria
 
 - TRAM-AC1 (TRAM-B1): A stop's departures include those of every platform with its name
@@ -274,3 +283,6 @@ WHEN the repository's `README.md` is read THE repository SHALL name ZTP Kraków 
 - TRAM-AC36 (TRAM-B30): With no cached timetable and a failed download the command says the timetable is not available and exits 1
 - TRAM-AC37 (TRAM-B31): A run on a timetable already used today ends within 500 milliseconds, the wait for the live feed left out
 - TRAM-AC38 (TRAM-B32): `README.md` names ZTP Kraków as the source of the data
+- TRAM-AC39 (TRAM-B4): Of more than 5 stop names that contain the text, the 5 closest to it are printed
+- TRAM-AC40 (TRAM-B33): When the first request for the live feed stalls or brings an empty body, a second one makes the departures live
+- TRAM-AC41 (TRAM-B33): A live feed that takes 2 seconds to arrive is used

@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import http.client
+import queue
 import threading
+import time
 import urllib.request
+from collections.abc import Callable
+
+TRIES = 3
+NEXT_TRY_SECONDS = 1.0  # a request still unanswered after this gets company
+PAUSE_SECONDS = 0.3  # between a failed request and the next one
 
 
 class FetchError(Exception):
-    """A URL could not be fetched in the time allowed."""
+    """A URL brought nothing usable in the time allowed."""
 
 
 def fetch(url: str, seconds: float) -> bytes:
@@ -45,3 +52,43 @@ def fetch(url: str, seconds: float) -> bytes:
             raise FetchError(msg) from errors[0]
         raise errors[0]
     return bodies[0]
+
+
+def fetch_usable[T](url: str, seconds: float, read: Callable[[bytes], T]) -> T:
+    """What `read` makes of the body at `url`, asked for up to 3 times in `seconds`.
+
+    `read` raises `FetchError` for a body it cannot use. A server that writes a
+    file over the old one can answer with a stalled or an empty body, while the
+    next request gets a whole one. A slow request is left running beside the next
+    one, because it may still be the first to bring a usable body.
+    """
+    outcomes: queue.SimpleQueue[tuple[T] | BaseException] = queue.SimpleQueue()
+    deadline = time.monotonic() + seconds
+
+    def attempt() -> None:
+        try:
+            outcomes.put((read(fetch(url, deadline - time.monotonic())),))
+        except BaseException as error:  # handed to the caller below
+            outcomes.put(error)
+
+    started = failed = 0
+    next_start = time.monotonic()
+    while (now := time.monotonic()) < deadline:
+        if started < TRIES and now >= next_start:
+            threading.Thread(target=attempt, daemon=True).start()
+            started += 1
+            next_start = now + NEXT_TRY_SECONDS
+        until = min(next_start, deadline) if started < TRIES else deadline
+        try:
+            outcome = outcomes.get(timeout=max(0.0, until - time.monotonic()))
+        except queue.Empty:
+            continue
+        if isinstance(outcome, tuple):
+            return outcome[0]
+        failed += 1
+        if failed == TRIES or not isinstance(outcome, FetchError):
+            raise outcome
+        if failed == started:
+            next_start = min(next_start, time.monotonic() + PAUSE_SECONDS)
+    msg = f"{url} brought nothing usable within {seconds} seconds"
+    raise FetchError(msg)

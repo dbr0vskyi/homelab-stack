@@ -69,16 +69,25 @@ def test_text_in_several_names_is_refused_with_them() -> None:
     assert refused("dworzec glowny") == ("Dworzec Główny Tunel", "Dworzec Główny Zachód")
 
 
-def test_at_most_five_containing_names_in_folded_order() -> None:
-    names = ["Plac Żółty", "Plac Cichy", "Plac Łąkowy", "Plac Ładny", "Plac Dobry", "Plac Zacny"]
+# TRAM-AC39, AC 4: the long names come first in the alphabet and are not the closest.
+def test_the_five_closest_of_the_containing_names_are_given() -> None:
+    names = [
+        "Plac Bohaterów Getta",
+        "Plac Centralny im. R.Reagana",
+        "Plac Żółty",
+        "Plac Cichy",
+        "Plac Ładny",
+        "Plac Dobry",
+        "Plac Zacny",
+    ]
     stops = [(str(number), name) for number, name in enumerate(names)]
 
     assert refused("plac", stops) == (
         "Plac Cichy",
         "Plac Dobry",
         "Plac Ładny",
-        "Plac Łąkowy",
         "Plac Zacny",
+        "Plac Żółty",
     )
 
 

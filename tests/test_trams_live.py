@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import http.client
+import time
 import urllib.error
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -99,6 +101,27 @@ def test_an_unusable_feed_is_unavailable(web: FakeWeb, answer: bytes | Reply) ->
     web.answers[LIVE_URL] = answer
 
     assert fetch_live(NOW) is None
+
+
+# TRAM-AC41: a new request does not end the ones before it.
+def test_a_slow_first_answer_is_still_used(web: FakeWeb) -> None:
+    web.answers[LIVE_URL] = [
+        Reply(body=live_feed(timestamp=NOW), delay=2),
+        Reply(body=b"late", delay=5),
+    ]
+
+    assert fetch_live(NOW) is not None
+
+
+# TRAM-B33: no more than 3 requests, and no waiting once all have failed.
+def test_a_feed_that_cannot_be_reached_is_given_up_early(web: FakeWeb) -> None:
+    web.answers[LIVE_URL] = Reply(error=urllib.error.URLError("down"))
+    started = time.monotonic()
+
+    assert fetch_live(NOW) is None
+
+    assert web.requests == [LIVE_URL] * 3
+    assert time.monotonic() - started < 2
 
 
 @pytest.mark.parametrize("age", [timedelta(minutes=4), timedelta(minutes=-2)])
@@ -200,6 +223,31 @@ def test_departures_follow_the_live_feed_when_it_can_be_used(
         last,
     ]
     assert board.live_data_unavailable is unavailable
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        Reply(body=b"late", delay=5, on_read=True),
+        b"",
+        Reply(error=http.client.IncompleteRead(b"half"), on_read=True),
+    ],
+    ids=["stalls", "empty", "cut short"],
+)
+# TRAM-AC40: ZTP writes the feed over the old one, and a request can meet a half-written file.
+def test_a_second_request_replaces_a_broken_first_one(
+    board_web: FakeWeb, first: bytes | Reply
+) -> None:
+    board_web.answers[LIVE_URL] = [
+        first,
+        late_by_2_minutes(),
+    ]
+
+    board = next_departures("Rondo Mogilskie")
+
+    assert not board.live_data_unavailable
+    assert (board.departures[-1].minutes_from_now, board.departures[-1].live) == (17, True)
+    assert board_web.requests.count(LIVE_URL) == 2
 
 
 # TRAM-B13: the run the update names.

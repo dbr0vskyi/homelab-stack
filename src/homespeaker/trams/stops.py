@@ -31,8 +31,8 @@ def find_stop(asked: str, stops: Iterable[tuple[str, str]]) -> list[str]:
 
     `stops` are `(stop_id, stop_name)` pairs. The stop whose whole name is
     `asked` wins, else the only stop whose name contains it. Otherwise
-    `UnknownStopError` holds the names that contain it or, when none does, the
-    closest ones.
+    `UnknownStopError` holds the closest names, taken from those that contain it
+    when any does.
     """
     platforms: dict[str, list[str]] = {}
     names: dict[str, str] = {}  # folded name to the name to show
@@ -44,11 +44,12 @@ def find_stop(asked: str, stops: Iterable[tuple[str, str]]) -> list[str]:
     wanted = fold(asked)
     if wanted in platforms:
         return platforms[wanted]
-    containing = sorted(key for key in platforms if wanted in key)
+    containing = [key for key in platforms if wanted in key]
     if len(containing) == 1:
         return platforms[containing[0]]
-    # cutoff=0.0: always suggest something, however far from what was typed.
-    suggested = containing or difflib.get_close_matches(
-        wanted, platforms, n=SUGGESTIONS, cutoff=0.0
-    )
-    raise UnknownStopError(asked, [names[key] for key in suggested[:SUGGESTIONS]])
+
+    def closest_first(key: str) -> tuple[float, str]:
+        return (-difflib.SequenceMatcher(None, key, wanted).ratio(), key)
+
+    suggested = sorted(containing or platforms, key=closest_first)[:SUGGESTIONS]
+    raise UnknownStopError(asked, [names[key] for key in suggested])
