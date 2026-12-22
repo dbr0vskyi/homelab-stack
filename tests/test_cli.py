@@ -62,6 +62,24 @@ def test_command_exits_2_and_names_invalid_variable(
     assert variable in capsys.readouterr().err
 
 
+# CFG-AC11
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [("TELEGRAM_ACCOUNTS", "abc"), ("SPEAKER_SPEND_ALERTS", "0")],
+    ids=["account not a number", "amount of 0"],
+)
+@pytest.mark.usefixtures("clean_env")
+def test_config_names_the_variable_of_an_invalid_list_item(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(variable, value)
+    assert main(["config"]) == EXIT_BAD_SETTINGS
+    assert variable in capsys.readouterr().err
+
+
 # CFG-AC5
 @pytest.mark.usefixtures("clean_env")
 def test_failed_config_does_not_print_secret(

@@ -131,7 +131,7 @@ uv run pytest -m real_models
    ```
 
 3. Put the number in `.env` as `TELEGRAM_ACCOUNTS`. More accounts follow after commas; each has to write to the bot first. The first account gets the alerts. Everybody else gets no answer.
-4. Set `ENABLE_TELEGRAM=true` in `.env` and start it:
+4. The bot also needs `ANTHROPIC_API_KEY` in `.env`, as `ask` does. Set `ENABLE_TELEGRAM=true` in `.env` and start it:
 
    ```bash
    ./scripts/setup.sh volumes

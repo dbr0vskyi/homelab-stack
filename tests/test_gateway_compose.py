@@ -171,6 +171,85 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
     # The journal and the control socket are where the gateway has them.
     mounts = {item.split(":")[1]: item.split(":")[0] for item in telegram["volumes"]}
     assert mounts == {item.split(":")[1]: item.split(":")[0] for item in gateway()["volumes"]}
+    assert set(telegram["secrets"]) == {
+        "TELEGRAM_BOT_TOKEN",
+        "ANTHROPIC_API_KEY",
+        "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY",
+    }
+    assert not any("TELEGRAM_BOT_TOKEN" in str(other) for other in others)
+
+
+# TGB-AC36
+def test_the_setup_guide_gives_the_steps_to_run_the_bot() -> None:
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+    part = guide.split("\n## The Telegram bot\n")[1].split("\n## ")[0]
+    for step in (
+        "@BotFather",
+        "TELEGRAM_BOT_TOKEN",
+        "--list-accounts",
+        "not running",
+        "TELEGRAM_ACCOUNTS",
+        "docker compose --profile telegram up -d telegram",
+    ):
+        assert step in part
+
+
+def run_setup(folder: Path, env_file: str, *commands: str) -> list[str]:
+    """Run `scripts/setup.sh` beside `env_file` and return what Docker was asked to do."""
+    (folder / ".env").write_text(env_file, encoding="utf-8")
+    docker = folder / "bin" / "docker"  # records what it is asked to do
+    docker.parent.mkdir()
+    docker.write_text('#!/bin/sh\necho "$@" >> "$HOME/docker.log"\n', encoding="utf-8")
+    docker.chmod(0o755)
+
+    for command in commands:
+        subprocess.run(
+            ["bash", str(REPO_ROOT / "scripts" / "setup.sh"), command],
+            cwd=folder,
+            env={"HOME": str(folder), "PATH": f"{docker.parent}{os.pathsep}{os.defpath}"},
+            check=True,
+            timeout=30,
+        )
+
+    return (folder / "docker.log").read_text(encoding="utf-8").splitlines()
+
+
+def env_with_telegram(enabled: str) -> str:
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+    return example.replace("ENABLE_TELEGRAM=false", f"ENABLE_TELEGRAM={enabled}")
+
+
+# SYS-AC8
+def test_setup_creates_the_storage_of_an_enabled_bot(tmp_path: Path) -> None:
+    env_file = env_with_telegram("true")
+    assert "ENABLE_GATEWAY=false" in env_file
+
+    calls = run_setup(tmp_path, env_file, "volumes")
+
+    assert "volume create homelab_gateway_data" in calls
+    assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir()
+
+
+# SYS-AC9
+@pytest.mark.parametrize("enabled", ["true", "false"])
+def test_setup_starts_the_bot_only_when_it_is_enabled(tmp_path: Path, enabled: str) -> None:
+    calls = run_setup(tmp_path, env_with_telegram(enabled), "services")
+
+    assert ("compose up -d --force-recreate telegram" in calls) is (enabled == "true")
+
+
+# SYS-AC10
+def test_setup_completes_the_secret_lines_of_an_enabled_bot(tmp_path: Path) -> None:
+    env_file = env_with_telegram("true")
+    for line in ("LANGFUSE_SECRET_KEY=\n", "TELEGRAM_BOT_TOKEN=\n"):
+        env_file = env_file.replace(line, "")
+    env_file = env_file.rstrip("\n")
+
+    run_setup(tmp_path, env_file, "volumes")
+
+    after = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert after == f"{env_file}\nLANGFUSE_SECRET_KEY=\nTELEGRAM_BOT_TOKEN=\n"
 
 
 # The setup guide sets `ENABLE_GATEWAY` in `.env`, then runs these commands.
@@ -182,22 +261,9 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
     env_file = example.replace("ENABLE_GATEWAY=false", f"ENABLE_GATEWAY={enabled}")
     # An older `.env`, without a secret's name and without a last line end.
     env_file = env_file.replace("LANGFUSE_SECRET_KEY=\n", "").rstrip("\n")
-    (tmp_path / ".env").write_text(env_file, encoding="utf-8")
-    docker = tmp_path / "bin" / "docker"  # records what it is asked to do
-    docker.parent.mkdir()
-    docker.write_text('#!/bin/sh\necho "$@" >> "$HOME/docker.log"\n', encoding="utf-8")
-    docker.chmod(0o755)
 
-    for command in ("volumes", "services"):
-        subprocess.run(
-            ["bash", str(REPO_ROOT / "scripts" / "setup.sh"), command],
-            cwd=tmp_path,
-            env={"HOME": str(tmp_path), "PATH": f"{docker.parent}{os.pathsep}{os.defpath}"},
-            check=True,
-            timeout=30,
-        )
+    calls = run_setup(tmp_path, env_file, "volumes", "services")
 
-    calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
     wanted = enabled == "true"
     assert ("volume create homelab_gateway_data" in calls) is wanted
     assert ("compose up -d --force-recreate gateway" in calls) is wanted

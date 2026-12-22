@@ -12,7 +12,7 @@ The bot asks Telegram for its messages with python-telegram-bot, version 22.8 (`
 | python-telegram-bot 22.8, `Application` | code | <https://github.com/python-telegram-bot/python-telegram-bot/blob/v22.8/src/telegram/ext/_application.py> |
 | python-telegram-bot 22.8, `Updater` | code | <https://github.com/python-telegram-bot/python-telegram-bot/blob/v22.8/src/telegram/ext/_updater.py> |
 | python-telegram-bot 22.8, retry loop | code | <https://github.com/python-telegram-bot/python-telegram-bot/blob/v22.8/src/telegram/ext/_utils/networkloop.py> |
-| The bot's call of the library | code | `src/homespeaker/telegram/bot.py`, lines 38 and 193-207 |
+| The bot's call of the library | code | `src/homespeaker/telegram/bot.py`, `_UPDATES` and `run` |
 
 ## Key findings
 

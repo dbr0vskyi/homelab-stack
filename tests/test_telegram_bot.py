@@ -315,7 +315,7 @@ def test_a_rejected_token_ends_the_program_without_showing_it(
     assert TOKEN not in shown + caplog.text
 
 
-# TGB-AC14
+# TGB-AC14, TGB-AC33
 def test_the_accounts_that_wrote_are_listed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -324,7 +324,48 @@ def test_the_accounts_that_wrote_are_listed(
     telegram = FakeTelegram(update(1, text="Hi"), update(2, text="Hi"))
     assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
     assert capsys.readouterr().out == f"{OWNER}  {NAME}\n"
-    assert telegram.sent == []
+    # Nothing is shown in any chat: no message and no typing sign.
+    assert {name for name, _ in telegram.calls} <= {"getMe", "getUpdates"}
+
+
+# TGB-AC32
+def test_each_account_that_wrote_is_listed_once(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    telegram = FakeTelegram(
+        update(1, STRANGER, text="Hi"), update(2, STRANGER, text="Hi"), update(3, text="Hi")
+    )
+    assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
+    assert capsys.readouterr().out == f"{OWNER}  {NAME}\n{STRANGER}  {NAME}\n"
+
+
+# TGB-AC34
+def test_listing_says_when_nobody_wrote(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(monkeypatch, FakeTelegram(), FakeClaude(), "--list-accounts") == 0
+    assert "Nobody wrote to the bot in the last day" in capsys.readouterr().out
+
+
+# TGB-AC35
+def test_listing_fails_when_telegram_cannot_be_asked(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    telegram = FakeTelegram()
+    telegram.network_failures = 100
+    assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 1
+    assert "Telegram cannot be asked: NetworkError\n" in capsys.readouterr().err
+
+
+# TGB-AC37
+def test_listing_needs_the_token(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN")
+    telegram = FakeTelegram()
+    assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == cli.EXIT_BAD_SETTINGS
+    assert "TELEGRAM_BOT_TOKEN" in capsys.readouterr().err
+    assert telegram.calls == []
 
 
 # TGB-AC16, OUT-AC8, OUT-AC9
