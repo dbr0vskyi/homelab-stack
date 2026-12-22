@@ -1,0 +1,31 @@
+"""Running cases against the function under test (EVAL-B13 to EVAL-B18)."""
+
+from collections.abc import Sequence
+
+from homespeaker.evaluation.cases import Case
+from homespeaker.evaluation.checks import check
+from homespeaker.evaluation.interface import AnswerFunction
+from homespeaker.evaluation.report import Report, RunResult, build_report
+
+
+def _run(case: Case, answer: AnswerFunction) -> RunResult:
+    try:
+        result = answer(case.question)
+    # Any error of the function fails this run only. KeyboardInterrupt and
+    # SystemExit are not subclasses of Exception, so they still stop everything.
+    except Exception as error:
+        message = f"{type(error).__name__}: {error}"
+        return RunResult(passed=False, seconds=None, error=message, failures=[])
+    checked = (check(expectation, result) for expectation in case.expect)
+    failures = [failure for failure in checked if failure is not None]
+    return RunResult(passed=not failures, seconds=result.seconds, error=None, failures=failures)
+
+
+def run_cases(cases: Sequence[Case], answer: AnswerFunction) -> Report:
+    """Run the cases one after another, each as often as it says."""
+    if not cases:
+        msg = "there is no case to run"
+        raise ValueError(msg)
+    return build_report(
+        [(case.id, [_run(case, answer) for _ in range(case.runs)]) for case in cases]
+    )
