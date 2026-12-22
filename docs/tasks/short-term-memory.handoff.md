@@ -47,6 +47,7 @@ Every question to the agent stands alone, so a follow-up such as "and the one af
 - TURN-B20 (answers): extracted from the code, tested in `tests/test_gateway_privacy.py` (lines 68-90) and read in `src/homespeaker/gateway/turn.py` (lines 346 and 371); criterion 7 asks the same of what a conversation holds
 - CONV-B1: asked by the task's text (`docs/tasks/short-term-memory.task.md`, line 5), not by a criterion
 - TURN-B30 (one conversation across connections and whatever conversation id the device sends): A4 and A5 of the triage note; `src/homespeaker/gateway/service.py` (lines 101-124) does not use the id today
+- TURN-B32 (a turn started on a wake word ends the earlier one as a reported wake word does): read in `src/homespeaker/gateway/service.py` (lines 101-124 and 137-140) and `firmware/speaker.yaml` (lines 340-360, 394-405 and 449-501), where the speaker reports `barge_in` and then starts a turn on its wake word
 - TURN-B33 (a `say` turn is no exchange): A3 of the triage note; a `say` turn finishes through the same service (`src/homespeaker/gateway/service.py`, lines 112-124 and 192-196)
 
 ## Open questions
@@ -64,7 +65,7 @@ Every question to the agent stands alone, so a follow-up such as "and the one af
 - A quiet time of zero or less, and one conversation used from two threads: no criterion asks about either
 - The agent runs in a thread while the conversation changes on the event loop: whether it gets a copy, so that an add or an emptying does not change a turn under way
 - A turn cut short has to be added before the next turn reads the conversation, although `settle` runs later (`src/homespeaker/gateway/service.py`, lines 108-124 and 187-196)
-- `Turn.end` takes only `close`, not why the turn ends (`src/homespeaker/gateway/turn.py`, lines 140-148). A wake word reaches the gateway as `barge_in`, and could also as a start request that carries the wake word phrase while a turn is under way
+- `Turn.end` takes only `close`, not why the turn ends (`src/homespeaker/gateway/turn.py`, lines 140-148). A wake word reaches the gateway as `barge_in`, and also as a start request that carries the wake word phrase while a turn is under way. TURN-B32 counts both, so `handle_start` has to tell a start on a wake word from a `say` start when it ends the earlier turn (`src/homespeaker/gateway/service.py`, lines 101-124)
 - The apology is sent through the same pacer and stream as the answer and must not count as answer audio (`src/homespeaker/gateway/turn.py`, lines 181-189 and 261-264)
 - A send that fails on a lost connection is swallowed, so it still counts as sent until the loss is reported (`src/homespeaker/gateway/turn.py`, lines 292-296)
 - A shielded agent call outlives its turn (`src/homespeaker/gateway/turn.py`, lines 363-366): its answer was never sent and is never added
@@ -92,6 +93,7 @@ Every question to the agent stands alone, so a follow-up such as "and the one af
 
 ## Reading list
 
+- `docs/tasks/short-term-memory.task.md` (lines 5-7): the new module's path and two type names, the argument of `run_turn`, and the gateway files that other work changes
 - `docs/specs/conversation-memory.spec.md` (CONV-B1 to CONV-B7, CONV-AC1 to CONV-AC7): the new module's behaviours
 - `docs/specs/text-agent.spec.md` (AGT-B40 to AGT-B42, AGT-AC39 to AGT-AC41): the agent's messages and instructions
 - `docs/specs/voice-turn.spec.md` (TURN-B20, TURN-B30 to TURN-B33, TURN-AC20, TURN-AC30 to TURN-AC34): the gateway's part
