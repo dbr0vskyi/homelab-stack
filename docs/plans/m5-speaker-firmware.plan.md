@@ -187,22 +187,22 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 3.1 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC14 | `show_state` has one `light.turn_on` for each of the seven states, and no two have the same colour and effect | | |
-| 3.2 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC15 | The state computation tests `speech_playing` first and gives speaking (solid green), muted or not | | |
-| 3.3 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC16 | Second in order, not `wifi.connected` gives no Wi-Fi (red, slow pulse), ahead of muted | | |
-| 3.4 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC17 | Third, not `voice_assistant.connected` gives no gateway (orange, slow pulse), which a log reader does not change | | |
-| 3.5 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC18 | Fourth, the mute switch on gives muted (solid red), ahead of listening and thinking | | |
-| 3.6 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC19 | Fifth, a running turn with `turn_recording`, not `turn_is_say` and `interrupt` not running gives listening (solid blue) | | |
-| 3.7 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC20 | Sixth, any other running turn gives thinking (purple, fast pulse) | | |
-| 3.8 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC21 | Last, otherwise gives ready (dim white), and the ring is `esp32_rmt_led_strip` on GPIO38 with 7 LEDs, updated by the 100 ms interval on a change of state | | |
-| 3.9 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC22 | Key1, expander pin 9, inverted with `delayed_on: 20ms`, toggles `mic_muted`, and either change of the switch runs `apply_mute` | | |
-| 3.10 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC23 | The wake word handler starts no turn while `mic_muted` is on | | |
-| 3.11 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC24 | `apply_mute` runs `microphone.mute` whenever `mic_muted` is on, in a turn or not, and nothing else unmutes the microphone | | |
-| 3.12 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC26 | `mic_muted` has `restore_mode: RESTORE_DEFAULT_OFF`, `preferences` has `flash_write_interval: 0s`, boot at priority -100 runs `apply_mute` before `micro_wake_word.start`, and the end of a turn runs `apply_mute` | | |
-| 3.13 | test | R12 | `tests/test_speaker_voice.py` | SPK-AC27 | `volume_step` goes from 1 to 10 in steps of 1 with `initial_value: 6`, a change sets `speaker.volume_set` to 0.50 + 0.03 × step, and Key2 (pin 10) decrements and Key3 (pin 11) increments with `cycle: false` | | |
-| 3.14 | test | R12 | `tests/test_speaker_voice.py` | SPK-AC28 | `volume_step` has `restore_value: true`, `preferences` writes at once, and boot sets the volume from it | | |
-| 3.15 | code | R10 | `firmware/speaker.yaml` | | Ring as under Ring, buttons, volume: `esp32_rmt_led_strip` on GPIO38, 7 LEDs, `WS2812`, `GRB`, `internal: true`, with `pulse` effects; the 100 ms interval computes the state by the table, first match wins, and on a change runs the script `show_state` with one `light.turn_on` per state | | |
-| 3.16 | code | R11, R12 | `firmware/speaker.yaml` | | The internal template number `volume_step` (1 to 10, step 1, `initial_value: 6`, `restore_value: true`, on value `speaker.volume_set`); `mic_muted` runs `apply_mute` on either change; the three internal buttons on expander pins 9 to 11 (inverted, `delayed_on: 20ms`) for mute, volume down and volume up with `cycle: false`; on boot at priority -100 `apply_mute`, set the volume, then `micro_wake_word.start`; `preferences: flash_write_interval: 0s` | | |
+| 3.1 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC14 | `show_state` has one `light.turn_on` for each of the seven states, and no two have the same colour and effect | ✓ 2026-12-22 | |
+| 3.2 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC15 | The state computation tests `speech_playing` first and gives speaking (solid green), muted or not | ✓ 2026-12-22 | |
+| 3.3 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC16 | Second in order, not `wifi.connected` gives no Wi-Fi (red, slow pulse), ahead of muted | ✓ 2026-12-22 | |
+| 3.4 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC17 | Third, not `voice_assistant.connected` gives no gateway (orange, slow pulse), which a log reader does not change | ✓ 2026-12-22 | |
+| 3.5 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC18 | Fourth, the mute switch on gives muted (solid red), ahead of listening and thinking | ✓ 2026-12-22 | |
+| 3.6 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC19 | Fifth, a running turn with `turn_recording`, not `turn_is_say` and `interrupt` not running gives listening (solid blue) | ✓ 2026-12-22 | |
+| 3.7 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC20 | Sixth, any other running turn gives thinking (purple, fast pulse) | ✓ 2026-12-22 | |
+| 3.8 | test | R10 | `tests/test_speaker_voice.py` | SPK-AC21 | Last, otherwise gives ready (dim white), and the ring is `esp32_rmt_led_strip` on GPIO38 with 7 LEDs, updated by the 100 ms interval on a change of state | ✓ 2026-12-22 | |
+| 3.9 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC22 | Key1, expander pin 9, inverted with `delayed_on: 20ms`, toggles `mic_muted`, and either change of the switch runs `apply_mute` | ✓ 2026-12-22 | |
+| 3.10 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC23 | The wake word handler starts no turn while `mic_muted` is on | ✓ 2026-12-22 | |
+| 3.11 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC24 | `apply_mute` runs `microphone.mute` whenever `mic_muted` is on, in a turn or not, and nothing else unmutes the microphone | ✓ 2026-12-22 | |
+| 3.12 | test | R11 | `tests/test_speaker_voice.py` | SPK-AC26 | `mic_muted` has `restore_mode: RESTORE_DEFAULT_OFF`, `preferences` has `flash_write_interval: 0s`, boot at priority -100 runs `apply_mute` before `micro_wake_word.start`, and the end of a turn runs `apply_mute` | ✓ 2026-12-22 | |
+| 3.13 | test | R12 | `tests/test_speaker_voice.py` | SPK-AC27 | `volume_step` goes from 1 to 10 in steps of 1 with `initial_value: 6`, a change sets `speaker.volume_set` to 0.50 + 0.03 × step, and Key2 (pin 10) decrements and Key3 (pin 11) increments with `cycle: false` | ✓ 2026-12-22 | |
+| 3.14 | test | R12 | `tests/test_speaker_voice.py` | SPK-AC28 | `volume_step` has `restore_value: true`, `preferences` writes at once, and boot sets the volume from it | ✓ 2026-12-22 | |
+| 3.15 | code | R10 | `firmware/speaker.yaml` | | Ring as under Ring, buttons, volume: `esp32_rmt_led_strip` on GPIO38, 7 LEDs, `WS2812`, `GRB`, `internal: true`, with `pulse` effects; the 100 ms interval computes the state by the table, first match wins, and on a change runs the script `show_state` with one `light.turn_on` per state | ✓ 2026-12-22 | |
+| 3.16 | code | R11, R12 | `firmware/speaker.yaml` | | The internal template number `volume_step` (1 to 10, step 1, `initial_value: 6`, `restore_value: true`, on value `speaker.volume_set`); `mic_muted` runs `apply_mute` on either change; the three internal buttons on expander pins 9 to 11 (inverted, `delayed_on: 20ms`) for mute, volume down and volume up with `cycle: false`; on boot at priority -100 `apply_mute`, set the volume, then `micro_wake_word.start`; `preferences: flash_write_interval: 0s` | ✓ 2026-12-22 | |
 
 ### Phase 4: Guide and documents
 
