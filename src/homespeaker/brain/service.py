@@ -18,6 +18,7 @@ from collections import defaultdict
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -303,18 +304,19 @@ class BrainService:
             await self._send_reminder(reminder)
 
     async def _send_reminder(self, reminder: Reminder) -> None:
+        send = partial(
+            outbox.send,
+            self._settings,
+            f"Reminder: {reminder.text}",
+            conversation=reminder.conversation,
+        )
         try:
-            await asyncio.to_thread(
-                outbox.send,
-                self._settings,
-                f"Reminder: {reminder.text}",
-                conversation=reminder.conversation,
-            )
+            store = self._assistant.reminders
+            if not await asyncio.to_thread(store.send_if_due, reminder.number, send):
+                return  # cancelled since it was read
         except OSError as error:  # kept, and tried again at the next check
             logger.warning("A reminder cannot be sent yet: %s", type(error).__name__)
             return
-        # Marked only now: a crash in between repeats a reminder but never loses one.
-        await asyncio.to_thread(self._assistant.reminders.mark_sent, reminder.number)
         # In the background: the conversation may be busy for minutes. This task asks
         # for the conversation's lock before any later message does.
         self._keep(self._remember(reminder))
@@ -351,7 +353,8 @@ class BrainService:
         if tasks:
             await asyncio.wait(tasks, timeout=grace)
         for run in list(self._runs):
-            if not run.settled:
+            # One already given up is lost or answered to its caller: not the stop's to record.
+            if not run.settled and not run.given_up:
                 run.stopped = True
                 run.give_up()
         while left := [run.task for run in self._runs if run.task is not None]:

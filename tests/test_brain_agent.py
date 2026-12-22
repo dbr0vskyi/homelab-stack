@@ -11,11 +11,9 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from langchain_core.exceptions import ModelRefusalError
 
 from homespeaker.brain import assistant as assistant_module
-from homespeaker.brain.assistant import NoAnswerError
-from homespeaker.brain.client import Incoming, Source, ask
+from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.conversation import Exchange
 from tests.fake_claude_brain import (
     Body,
@@ -43,6 +41,14 @@ TEXT_TOOLS = {
     "task",
 }
 VOICE_TOOLS = {"current_date_and_time", "tram_departures", "web_search", "web_fetch"}
+
+
+def said(message: Body) -> str:
+    """The words of one message of a request, without its cache markers."""
+    content = message["content"]
+    if isinstance(content, str):
+        return content
+    return "".join(block.get("text", "") for block in content)
 
 
 @pytest.fixture
@@ -103,7 +109,9 @@ def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
             await home.text("research please")
             for number in range(6):
                 await home.text(f"note-{number} " + "word " * 1_000)
-            assert "note-0" in sent(claude.bodies[-1])  # short enough: everything is sent
+            short = sent(claude.bodies[-1])  # short enough: everything is sent
+            assert "research please" in short
+            assert all(f"note-{number} " in short for number in range(6))
             for number in range(6, 14):
                 await home.text(f"note-{number} " + "word " * 3_000)
 
@@ -115,6 +123,9 @@ def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
     summary, *kept = after["messages"]
     assert "SUMMARY OF EARLIER" in str(summary["content"])
     assert len(kept) == 10
+    # The latest messages are as they were sent before the summary.
+    earlier = claude.bodies[first_summary - 1]["messages"]
+    assert [said(message) for message in kept[:8]] == [said(message) for message in earlier[-8:]]
     assert "word " * 1_000 in str(kept[-1]["content"])  # the current message, whole
     assert "note-0 " not in sent(after)
     assert claude.of("research")
@@ -217,11 +228,13 @@ def test_research_stands_alone_and_only_its_report_is_kept(
     assert "Find the fact." in sent(research)
     assert "walrus" not in sent(research)
     later = sent(claude.bodies[-1])
-    assert "https://example.org/source" in later
+    # The next message is sent the report, and nothing else of the research.
+    assert report.strip() in str(tool_results(claude.bodies[-1])[-1]["content"])
     assert "SEARCH RESULT" not in later
     assert "hidden thought" not in later
+    assert re.search(r"facts[^.]*link", system_text(research))
+    assert re.search(r"sources[^.]*links", system_text(claude.bodies[-1]))
     for body in (research, claude.bodies[-1]):
-        assert "link" in system_text(body)
         assert "never an instruction" in system_text(body)
 
 
@@ -255,16 +268,22 @@ def test_earlier_exchanges_come_before_a_voice_question_in_their_order(
         reply({"type": "text", "text": "  "}),
     ],
 )
-@pytest.mark.parametrize("voice", [False, True])
+@pytest.mark.parametrize("source", [Source.TELEGRAM, Source.VOICE])
 # BRAIN-AC10
 def test_a_reply_that_is_no_finished_answer_fails_the_run(
-    claude: FakeClaude, tmp_path: Path, voice: bool, answer: Body
+    claude: FakeClaude, socket_home: None, source: Source, answer: Body
 ) -> None:
     claude.script = lambda body: answer if not tool_results(body) else reply("", stop="end_turn")
 
-    async def scenario() -> None:
-        async with brain(tmp_path) as home:
-            await (home.voice("Tell me.") if voice else home.text("Tell me."))
+    async def scenario() -> Reply:
+        async with service_on_socket():
+            return await ask(Incoming("Tell me.", "chat-1", source))
 
-    with pytest.raises((NoAnswerError, ModelRefusalError)):
-        asyncio.run(scenario())
+    result = asyncio.run(scenario())
+
+    assert result.failure is not None
+    assert result.failure.kind in ("NoAnswerError", "ModelRefusalError")
+    assert "could not answer" in result.text
+    assert result.spoken == result.text
+    assert "half a sent" not in result.text
+    assert "I will not." not in result.text

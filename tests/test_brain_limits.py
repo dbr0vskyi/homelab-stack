@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import tempfile
 from collections.abc import Awaitable, Callable, Iterator
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,8 @@ from homespeaker.brain.messages import Request
 from homespeaker.brain.service import BrainService
 from homespeaker.costs import calls_cost
 from homespeaker.records import ToolCall
+from homespeaker.trams.live import LIVE_URL
+from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
 from tests.fake_claude_brain import (
     Body,
     Brain,
@@ -35,6 +38,7 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
+from tests.fake_feeds import FakeWeb, live_feed, timetable_zip
 
 
 @pytest.fixture
@@ -126,6 +130,7 @@ def test_a_summary_counts_among_the_twelve_requests(claude: FakeClaude, tmp_path
     billed = [call.input_tokens for call in replies[0].model_calls]
     assert len(billed) == 12
     assert billed.count(777) == 1
+    assert replies[0].text == "Closing words of text."
 
 
 # BLIM-AC4, BLIM-AC5, BLIM-AC11, BLIM-AC12, BLIM-AC16
@@ -218,7 +223,6 @@ def test_a_fourth_research_task_does_not_run(claude: FakeClaude, tmp_path: Path)
     assert "Task 3" in str(recorded[-1].arguments)
 
 
-# BLIM-AC9
 def test_a_task_that_not_even_a_closing_request_fits_is_refused(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -286,6 +290,7 @@ def test_a_paused_closing_reply_is_not_continued(claude: FakeClaude, tmp_path: P
     run(tmp_path, steps)
 
     assert len(claude.of("research")) == 6
+    assert closing(claude.of("research")[-1])
     assert "No report" in str(tool_results(claude.bodies[-1])[0]["content"])
 
 
@@ -316,19 +321,29 @@ def test_a_closing_request_without_an_answer_could_not_finish(
     assert result.failure is not None
     assert result.failure.kind == "limit"
     assert "could not finish" in result.text
+    assert not any(words in result.text for words in ("Half a", "No.", "So far"))
     assert result.spoken == result.text
 
 
 # BLIM-AC7
 def test_a_run_that_no_closing_request_fits_could_not_finish(
-    claude: FakeClaude, tmp_path: Path
+    claude: FakeClaude, socket_home: None
 ) -> None:
     dear = {"input_tokens": 100, "output_tokens": 100_000}
-    claude.script = lambda body: reply(use("current_date_and_time"), usage=dear)
+    claude.script = lambda body: reply("Half an answer", use("current_date_and_time"), usage=dear)
 
-    with pytest.raises(LimitReached):
-        run(tmp_path, lambda home: home.voice("Go on."))
+    async def scenario() -> Reply:
+        async with service_on_socket():
+            return await ask(Incoming("Go on.", "chat-1", Source.VOICE))
+
+    result = asyncio.run(scenario())
+
     assert len(claude.bodies) == 1
+    assert result.failure is not None
+    assert result.failure.kind == "limit"
+    assert "could not finish" in result.text
+    assert "Half an answer" not in result.text
+    assert result.spoken == result.text
 
 
 def test_the_most_cost_is_that_of_the_decision_record() -> None:
@@ -372,9 +387,26 @@ def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
     assert claude.most_under_way == 1
 
 
+@pytest.fixture
+def trams(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A fake timetable: at 10:00 one tram leaves `Rondo Mogilskie`, at 10:15."""
+    now = datetime(2026, 12, 22, 10, 0, tzinfo=WARSAW)
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
+    monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: now)
+    web = FakeWeb(monkeypatch)
+    web.answers[TIMETABLE_URL] = timetable_zip(
+        stops=[("a", "Rondo Mogilskie"), ("b", "Bronowice")],
+        routes=[("4", "4")],
+        trips=[("t1", "4", "daily", "Bronowice")],
+        stop_times=[("t1", "10:15:00", "10:15:00", "a", 1), ("t1", "11:00:00", "11:00:00", "b", 2)],
+        calendar=[("daily", "1111111", "20260101", "20271231")],
+    )
+    web.answers[LIVE_URL] = live_feed([], timestamp=now)
+
+
 # BLIM-AC9
 def test_a_voice_question_that_searched_twice_still_gets_the_trams(
-    claude: FakeClaude, tmp_path: Path
+    claude: FakeClaude, trams: None, tmp_path: Path
 ) -> None:
     def script(body: Body) -> Body:
         if tool_results(body):
@@ -384,7 +416,7 @@ def test_a_voice_question_that_searched_twice_still_gets_the_trams(
             found("1"),
             search("2"),
             found("2"),
-            use("tram_departures", {"stop": "Example Stop"}),
+            use("tram_departures", {"stop": "Rondo Mogilskie"}),
         )
         usage = {
             "input_tokens": 9_000,
@@ -399,7 +431,8 @@ def test_a_voice_question_that_searched_twice_still_gets_the_trams(
         assert await home.voice("Find it, then the tram.") == "The tram comes soon."
 
     run(tmp_path, steps)
-    assert len(tool_results(claude.bodies[-1])) == 1
+    (times,) = tool_results(claude.bodies[-1])
+    assert "10:15" in str(times["content"])
 
 
 # BLIM-AC10
@@ -456,7 +489,6 @@ def test_research_tasks_handed_out_at_once_never_overlap(
     assert claude.most_under_way == 1
 
 
-# BLIM-AC9
 def test_a_web_call_left_open_counts_as_one_more_use(claude: FakeClaude, tmp_path: Path) -> None:
     # 0.34 dollars less what was spent leaves room for a further request, but
     # not for one that may still run a search: that one has to close.

@@ -229,7 +229,7 @@ def billed(body: Body) -> Body:
     return {**researched(body), "usage": usage}
 
 
-# BREC-AC1, BREC-AC2, BREC-AC3, AC 15
+# BREC-AC1, BREC-AC3, AC 15
 def test_a_waited_reply_holds_every_call_and_is_not_journalled(
     home: Path, claude: FakeClaude
 ) -> None:

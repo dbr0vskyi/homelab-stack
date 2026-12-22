@@ -6,6 +6,7 @@ import asyncio
 import json
 import shutil
 import tempfile
+import threading
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,6 +16,7 @@ import pytest
 from homespeaker import outbox
 from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Request, Source
+from homespeaker.brain.reminders import ReminderStore
 from homespeaker.brain.service import BrainService
 from homespeaker.settings import Settings
 from tests.fake_claude_brain import (
@@ -177,6 +179,45 @@ def test_due_reminders_reach_the_outbox_within_10_seconds(claude: FakeClaude) ->
     asyncio.run(scenario())
 
     assert left() == [("Reminder: Passed.", "chat-1"), ("Reminder: While running.", "chat-2")]
+
+
+def test_a_reminder_that_is_being_sent_is_not_reported_as_cancelled(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    send = outbox.send
+    sending, go_on = threading.Event(), threading.Event()
+
+    def held(settings: Settings, text: str, *, conversation: str | None = None) -> None:
+        sending.set()
+        go_on.wait(5)
+        send(settings, text, conversation=conversation)
+
+    async def steps(home: Brain, running: BrainService) -> None:
+        number = home.assistant.reminders.add("chat-1", SOON, datetime.now(UTC))
+        monkeypatch.setattr(outbox, "send", held)
+        claude.script = calls("cancel_reminder", number=number)
+        due = asyncio.create_task(running.send_due_reminders(datetime.now(UTC)))
+        await asyncio.to_thread(sending.wait, 5)
+        cancelling = asyncio.create_task(say(running, "Cancel it."))
+        await asyncio.sleep(0.5)  # the cancel arrives while the reminder is being sent
+        go_on.set()
+        await asyncio.gather(due, cancelling)
+        assert "no reminder" in last_result(claude)
+
+    with_service(tmp_path, steps)
+
+    assert left() == [(f"Reminder: {SOON}", "chat-1")]
+
+
+def test_a_reminder_cancelled_after_it_was_read_as_due_is_not_sent(tmp_path: Path) -> None:
+    store = ReminderStore(tmp_path / "reminders.sqlite")
+    store.add("chat-1", SOON, datetime.now(UTC))
+    [read] = store.due(datetime.now(UTC))
+    store.remove("chat-1", read.number)
+    told: list[str] = []
+
+    assert store.send_if_due(read.number, lambda: told.append(SOON)) is False
+    assert told == []
 
 
 # REM-AC5

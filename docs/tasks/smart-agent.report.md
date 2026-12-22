@@ -51,7 +51,20 @@ The fourth visit fixed the review's two findings and two smaller remarks. `tests
 
 The fifth visit changed comment lines in tests only: a criterion id was removed from each test that does not assert that criterion's result. These are the five the review named (BASK-AC8, BLIM-AC9, BRAIN-AC12, BLIM-AC1, BLIM-AC2) and two more of the same kind in `tests/test_brain_limits.py`: BLIM-AC16 on the paused closing reply and BLIM-AC9 on the arithmetic of the largest cost. Every one of these criteria is still carried by another test. The three files touched, `tests/test_brain_client.py`, `tests/test_brain_limits.py` and `tests/test_brain_service.py`, gave 72 passed.
 
+The sixth visit fixed the review's finding on test ids and acted on its notes.
+
+- Test ids removed from tests that did not show the whole of their criterion: TGB-AC19 and BREC-AC2 (the two named), BLIM-AC9 from two tests of single steps of the sum, BRAIN-AC12 from the test of a stopped run. Every one of these is still carried by another test.
+- Tests strengthened to assert their criterion: BRAIN-AC10, BLIM-AC7, BASK-AC7 and AC 9 now assert the reply that `ask` returns; BLIM-AC9's voice question asserts the tram times from a fake timetable; BRAIN-AC4, BRAIN-AC8, BRAIN-AC9, BLIM-AC1 and BLIM-AC3 assert more of theirs.
+- Fixed, each with a test seen to fail first: a stop could record a voice question that its caller also records; a reminder being sent could be reported as cancelled, or one cancelled after it was read as due could still be sent.
+- The voice instructions no longer let the model leave out the full answer (BRAIN-B20).
+
+`tests/test_brain_service.py`, `tests/test_reminders.py`, `tests/test_brain_limits.py`, `tests/test_brain_agent.py`, `tests/test_brain_records.py` and `tests/test_costs.py` gave 109 passed; `ruff check`, `ruff format --check` and `mypy` were clean.
+
 ## Deviations
+
+Sixth visit:
+
+- A cancel that arrives while its reminder is being sent waits for the sending to end and then answers that there is no such reminder. `ReminderStore` gained `send_if_due` for this.
 
 Fourth visit:
 
