@@ -109,9 +109,7 @@ def set_all_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # CFG-AC5
-def test_redact_masks_every_key_in_a_text(
-    clean_env: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_redact_masks_every_key_in_a_text(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     text = f"{FAKE_KEY} {FAKE_PUBLIC_KEY}, {FAKE_SECRET_KEY} and again {FAKE_KEY}"
     assert redact(text, Settings()) == text
     set_all_keys(monkeypatch)
