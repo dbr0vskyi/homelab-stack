@@ -48,7 +48,6 @@ def entry(*calls: ModelCall) -> Entry:
     return Entry(at=datetime(2026, 12, 22, 12, 0, tzinfo=UTC), source="speaker", usage=usage)
 
 
-# TGB-AC19, AC 15
 @pytest.mark.parametrize(
     ("made", "dollars"),
     [
@@ -72,6 +71,7 @@ def entry(*calls: ModelCall) -> Entry:
     ],
     ids=["cache read", "5-minute write", "1-hour write", "output", "searches", "all at once"],
 )
+# TGB-AC19, AC 15
 def test_each_billed_number_is_counted_once_at_its_own_price(
     made: ModelCall, dollars: float
 ) -> None:

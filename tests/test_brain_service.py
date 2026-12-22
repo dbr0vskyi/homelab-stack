@@ -196,7 +196,6 @@ def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, gate: Ga
     assert "otter" not in sent(later)
 
 
-# BRAIN-AC15
 @pytest.mark.parametrize(
     ("answer", "spoken", "text"),
     [
@@ -204,6 +203,7 @@ def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, gate: Ga
         ("Just one sentence.", "Just one sentence.", "Just one sentence."),
     ],
 )
+# BRAIN-AC15
 def test_a_voice_answer_is_split_at_the_first_empty_line(
     claude: FakeClaude, tmp_path: Path, answer: str, spoken: str, text: str
 ) -> None:
@@ -516,7 +516,6 @@ def refused() -> httpx2.Response:
     return httpx2.Response(400, json={"type": "error", "error": {"message": "secret cause"}})
 
 
-# BASK-AC7, BRAIN-AC10, BRAIN-AC12, AC 9
 @pytest.mark.parametrize(
     "answer",
     [
@@ -527,6 +526,7 @@ def refused() -> httpx2.Response:
     ],
     ids=["failed model", "refused", "cut off", "wordless"],
 )
+# BASK-AC7, BRAIN-AC10, BRAIN-AC12, AC 9
 def test_a_failed_run_is_a_reply_without_the_error_or_the_models_words(
     claude: FakeClaude, tmp_path: Path, answer: Body | httpx2.Response
 ) -> None:

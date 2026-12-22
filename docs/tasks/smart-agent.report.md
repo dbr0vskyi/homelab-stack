@@ -43,7 +43,9 @@ The phases' own test runs showed:
 - Phase 4: `tests/test_brain_service.py`, `tests/test_reminders.py`, `tests/test_brain_records.py`, `tests/test_tracing.py`: 63 passed. Ruff and mypy clean.
 - Phase 5: `tests/test_stack.py`, `tests/test_gateway_compose.py`, `tests/test_brain_compose.py`, `tests/test_brain_memory.py`: 22 passed. Ruff and mypy clean.
 
-After the test changes of this visit, the nine test files with changed tests gave 121 passed and 1 failed. The failure was a mistake in the new test code of `tests/test_reminders.py`; after the fix that file gave 6 passed. `ruff check`, `ruff format --check` and `mypy` were clean.
+After the test changes of the second visit, the nine test files with changed tests gave 121 passed and 1 failed. The failure was a mistake in the new test code of `tests/test_reminders.py`; after the fix that file gave 6 passed. `ruff check`, `ruff format --check` and `mypy` were clean.
+
+The third visit moved the id comments of this task's parametrized tests from above the decorators to directly above `def`, because the check did not read the ids of AC 8 and AC 12 above a decorator of several lines. No test or source code changed otherwise. The six test files touched gave 99 passed; `ruff check tests` and `ruff format --check` were clean.
 
 ## Deviations
 
