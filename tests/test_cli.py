@@ -6,10 +6,13 @@ needs a real key or the network.
 
 from __future__ import annotations
 
+import email.message
 import io
 import logging
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +26,7 @@ from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_MODEL_FAILED, EXIT_OK, main
 from homespeaker.settings import MASK, NOT_SET, Settings
 from homespeaker.tools import ToolRegistry
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, RaisingExporter
-
-FAKE_SECRET = "sk-lf-test-1111111111111111"  # gitleaks:allow (fake value for tests)
+from tests.test_tracing import PHOENIX_KEY
 
 
 @pytest.fixture
@@ -85,22 +86,23 @@ def test_config_names_the_variable_of_an_invalid_list_item(
 def test_failed_config_does_not_print_secret(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", FAKE_SECRET)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     monkeypatch.setenv("SPEAKER_LOG_LEVEL", "LOUD")
     assert main(["config"]) == EXIT_BAD_SETTINGS
     captured = capsys.readouterr()
-    assert FAKE_SECRET not in captured.out + captured.err
+    assert PHOENIX_KEY not in captured.out + captured.err
     assert "LOUD" not in captured.err  # no input value is echoed at all
 
 
 # CFG-AC6
 def test_config_prints_masked_settings(clean_env: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    (clean_env / ".env").write_text(f"LANGFUSE_PUBLIC_KEY={FAKE_SECRET}\n", encoding="utf-8")
+    (clean_env / ".env").write_text(f"PHOENIX_API_KEY={PHOENIX_KEY}\n", encoding="utf-8")
     assert main(["config"]) == EXIT_OK
     out = capsys.readouterr().out.splitlines()
-    assert f"LANGFUSE_PUBLIC_KEY={MASK}" in out
-    assert f"LANGFUSE_SECRET_KEY={NOT_SET}" in out
-    assert FAKE_SECRET not in "\n".join(out)
+    assert f"PHOENIX_API_KEY={MASK}" in out
+    assert "PHOENIX_URL=http://127.0.0.1:6006" in out
+    assert f"SPEAKER_API_KEY={NOT_SET}" in out
+    assert PHOENIX_KEY not in "\n".join(out)
 
 
 # AGT-AC1, AC 1
@@ -238,30 +240,50 @@ def test_ask_shows_no_key_in_its_output_or_logs(
     assert API_KEY not in captured.out + captured.err + caplog.text
 
 
-# AGT-AC19, AC 12
+# AGT-AC19, AGT-B19, AC 5
+@pytest.mark.parametrize(
+    "error",
+    [
+        urllib.error.URLError(ConnectionRefusedError("no route to Phoenix")),
+        urllib.error.HTTPError(
+            "http://127.0.0.1:6006/v1/traces", 401, "no", email.message.Message(), None
+        ),
+    ],
+    ids=["unreachable", "refused key"],
+)
+@pytest.mark.parametrize(
+    ("reply", "code", "output"),
+    [
+        (words("It is Tuesday."), EXIT_OK, ("It is Tuesday.\n", "")),
+        (
+            httpx.ConnectError("no route"),
+            EXIT_MODEL_FAILED,
+            ("", "Model call failed: the Claude API cannot be reached\n"),
+        ),
+    ],
+    ids=["answer", "failed call"],
+)
 @pytest.mark.usefixtures("api_key")
-def test_ask_prints_the_answer_when_langfuse_cannot_be_reached(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_ask_ends_as_ever_when_phoenix_does_not_take_the_trace(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+    reply: dict[str, Any] | Exception,
+    code: int,
+    output: tuple[str, str],
 ) -> None:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
-    monkeypatch.setattr(tracing, "make_exporter", lambda settings: RaisingExporter())
-    answer_with(monkeypatch, FakeClaude(words("It is Tuesday.")))
-    assert main(["ask", "What day is it?"]) == EXIT_OK
-    assert capsys.readouterr().out == "It is Tuesday.\n"
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    requested: list[object] = []
 
+    def fail(request: object, **_kwargs: object) -> None:
+        requested.append(request)
+        raise error
 
-# AGT-B19
-@pytest.mark.usefixtures("api_key")
-def test_ask_exits_1_when_the_model_call_fails_and_langfuse_cannot_be_reached(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
-    monkeypatch.setattr(tracing, "make_exporter", lambda settings: RaisingExporter())
-    answer_with(monkeypatch, FakeClaude(httpx.ConnectError("no route")))
-    assert main(["ask", "What day is it?"]) == EXIT_MODEL_FAILED
-    assert capsys.readouterr() == ("", "Model call failed: the Claude API cannot be reached\n")
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    answer_with(monkeypatch, FakeClaude(reply))
+    assert main(["ask", "What day is it?"]) == code
+    assert capsys.readouterr() == output
+    assert requested  # the trace was tried
 
 
 # AGT-AC23
@@ -284,8 +306,7 @@ def test_ask_has_written_and_flushed_its_line_when_sending_starts(
     stream: str,
     line: str,
 ) -> None:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     answer_with(monkeypatch, FakeClaude(reply))
     # Like a pipe or a file: text stays in the wrapper until it is flushed, and
     # only then reaches `arrived`.

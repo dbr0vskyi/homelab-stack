@@ -56,7 +56,7 @@ def voice_agent(settings: Settings) -> Brain:
 
     async def answer(message: Incoming) -> Reply:
         turn = (await stages.answer(message.text, settings=settings, client=client)).turn
-        # Beside the answer: nobody should wait for Langfuse.
+        # Beside the answer: nobody should wait for Phoenix.
         trace = asyncio.create_task(
             asyncio.to_thread(tracing.send_trace, message.text, turn, settings)
         )
