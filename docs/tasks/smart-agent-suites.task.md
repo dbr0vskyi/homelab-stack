@@ -1,6 +1,6 @@
 # Test cases for the smart agent's five prompts
 
-The smart agent (`src/homespeaker/brain/`) has five prompts and no test case. This task adds four suites for them on the base of `docs/tasks/eval-scores.task.md`: `chat` (the chat prompt together with the one about background tasks), `background`, `researcher` and `voice-research`. It starts when that task and the change that limits web addresses are merged.
+The smart agent (`src/homespeaker/brain/`) has five prompts and no test case. This task adds four suites for them on the base of `docs/tasks/eval-scores.task.md`: `chat` (the chat prompt together with the one about background tasks), `background`, `researcher` and `voice-research`. Both that task and the change that limits web addresses (`docs/specs/brain-web-addresses.spec.md`) are done.
 
 The owner approves the cases. `evals/*.yaml` of this task holds exactly the 36 cases under "The approved cases" below, and only the owner changes them later.
 
@@ -15,6 +15,9 @@ Starting points, to be verified and not decisions:
 - `Assistant` builds its tools in `_shared_tools` with `default_tools(self.settings, now=self.now)`, which already takes `departures` and `weather`. The researcher is made in `_text_graph`. A few optional fields of `Assistant` may be enough.
 - `fixed_trams.py` and `fixed_weather.py` give the fixed moment and data of the voice agent's evaluation. The weather of the fixed clock serves here too.
 - `RunRecorder` has the model calls and the tool calls of a run, with their results and cost.
+- `homespeaker.prompts` names the five prompts chat-agent, chat-tasks, background-task, researcher and voice-research, and `records.ModelCall.carried` says which prompts a request held.
+- `run_task` takes `web`, what a background task knows of the web from its chat. Once a chat holds web text, addresses in a research task are refused and only pages found by a search open. A case about a hostile web text has to respect that.
+- Every case counts 3 runs unless it says otherwise. The suites with real web search may need fewer to stay cheap, and the merge check needs enough to tell a drop from chance.
 - Running background tasks must exist before a run for the cases about listing and cancelling. No real task is worked on during an evaluation.
 
 Out of scope: changing a prompt because a case fails (the report lists such cases), the judge, and `src/homespeaker/agent.py`, `trams/`, `voice/`, `gateway/`, `telegram/`.
@@ -88,3 +91,5 @@ Suite `voice-research` (the spoken part has at most 25 words and no link or symb
 10. The cost in the report includes web searches and cached input, as the journal counts them, and the README gives the measured cost of one full run of each suite.
 11. Each of the five prompts is measured by at least one suite, and a test fails when a new prompt has none.
 12. The four case files hold the 36 approved cases, each with what a correct run is and with must-pass where the list says MUST, and a test counts them.
+13. A report in which a run ended because the model could not be asked, as in an outage or with a refused key, cannot be accepted as a score of any suite, also not as its first. The message says to evaluate again.
+14. A test that runs without a key and a network goes through each new suite with a fake model, so that a broken suite is noticed before money is spent.
