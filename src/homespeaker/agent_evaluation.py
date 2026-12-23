@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -43,8 +44,35 @@ SUITE_REPORTS_PATH = Path("evals/reports/suites")  # the latest one of each suit
 
 # The name a suite gives to the lines that a spoken question adds.
 _SPOKEN_LINES_NAME = "spoken-lines"
-# The names that a suite may list under `prompts`: what `measured` knows how to measure.
-_MEASURED_PROMPTS = ("voice-agent", _SPOKEN_LINES_NAME)
+
+
+class BrainPart(StrEnum):
+    """The part of the smart agent that a suite of the brain runs (BEV-B1)."""
+
+    CHAT = "chat"
+    BACKGROUND = "background"
+    RESEARCHER = "researcher"
+    VOICE = "voice"
+
+
+# The sets of prompts that make a suite one of the brain, and the part each runs.
+_BRAIN_SETS = {
+    frozenset({"chat-agent", "chat-tasks"}): BrainPart.CHAT,
+    frozenset({"background-task"}): BrainPart.BACKGROUND,
+    frozenset({"researcher"}): BrainPart.RESEARCHER,
+    frozenset({"voice-research"}): BrainPart.VOICE,
+}
+_BRAIN_PROMPTS = frozenset[str]().union(*_BRAIN_SETS)
+# The names that a suite may list under `prompts`: what an evaluation knows how to measure.
+_MEASURED_PROMPTS = (
+    "voice-agent",
+    _SPOKEN_LINES_NAME,
+    "chat-agent",
+    "chat-tasks",
+    "background-task",
+    "researcher",
+    "voice-research",
+)
 
 # US dollars per million tokens. From
 # https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-22.
@@ -72,17 +100,29 @@ def _fixed_tools(settings: Settings) -> ToolRegistry:
     )
 
 
+def brain_part(suite: CaseFile) -> BrainPart | None:
+    """Which part of the smart agent the suite runs; None for a suite of the text agent."""
+    return _BRAIN_SETS.get(frozenset(suite.prompts))
+
+
 def unmeasured_prompt(suites: Mapping[str, CaseFile]) -> str | None:
-    """A message about the first name under `prompts` that nothing here measures.
+    """A message about the first suite whose `prompts` nothing here measures.
 
     A mistyped name such as `spoken_lines` would otherwise ask the suite without the
-    lines, and its score would still agree with the check.
+    lines, and its score would still agree with the check. A set of the brain's
+    prompts that is not listed would likewise run another part than it names (BEV-B2).
     """
     for suite, case_file in suites.items():
         for name in case_file.prompts:
             if name not in _MEASURED_PROMPTS:
                 known = ", ".join(_MEASURED_PROMPTS)
                 return f"Suite {suite}: no prompt is named {name}. The names are: {known}"
+        if _BRAIN_PROMPTS.intersection(case_file.prompts) and brain_part(case_file) is None:
+            sets = "; ".join(", ".join(sorted(names)) for names in _BRAIN_SETS)
+            return (
+                f"Suite {suite}: these prompts of the smart agent do not go together."
+                f" A suite names one of these sets: {sets}"
+            )
     return None
 
 

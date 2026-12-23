@@ -3,21 +3,34 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
-from collections.abc import Callable
+import os
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
+import httpx2
 import pytest
+import yaml
 from langchain_anthropic import ChatAnthropic
 
+from homespeaker import prompts, tracing
 from homespeaker.agent import default_tools
+from homespeaker.brain import assistant as assistant_module
+from homespeaker.brain import limits
 from homespeaker.brain.assistant import Assistant, make_model
 from homespeaker.brain.client import Incoming, Source
 from homespeaker.brain.messages import Request, voice_parts, with_limit_note
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService
 from homespeaker.brain.web_addresses import WebText
+from homespeaker.cli import main
+from homespeaker.evaluation.fingerprints import tools_fingerprint
 from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
 from homespeaker.fixed_weather import fixed_weather
 from homespeaker.settings import Settings
@@ -26,11 +39,15 @@ from tests.fake_claude_brain import (
     Body,
     FakeClaude,
     brain,
+    closing,
     found,
+    moving_clock,
     reply,
     role,
     search,
+    system_text,
     task,
+    tool_names,
     tool_results,
     use,
 )
@@ -300,3 +317,506 @@ def test_the_recorder_says_whether_a_model_request_still_waits(
             assert home.recorder.request_waiting
 
     asyncio.run(scenario())
+
+
+# `homespeaker eval` on suites of the brain: what follows runs the command itself.
+
+BRAIN_PROMPTS = {
+    "chat": ["chat-agent", "chat-tasks"],
+    "background": ["background-task"],
+    "researcher": ["researcher"],
+    "voice": ["voice-research"],
+}
+FIXED_TIME = "[Tuesday, 10 March 2026, 12:00]"
+
+
+def write_suite(name: str, measures: Sequence[str], *cases: Mapping[str, object]) -> None:
+    """A made-up suite in `evals/` of the working directory, which the test's own folder is."""
+    Path("evals").mkdir(exist_ok=True)
+    content = {"suite": name, "prompts": list(measures), "cases": list(cases)}
+    Path(f"evals/{name}.yaml").write_text(yaml.safe_dump(content), encoding="utf-8")
+
+
+def case(case_id: str, question: str, *expect: object, **fields: object) -> dict[str, object]:
+    return {
+        "id": case_id,
+        "question": question,
+        "runs": 1,
+        "expect": list(expect) or [{"not_contains": "no such words"}],
+        **fields,
+    }
+
+
+def evaluate(name: str, *options: str) -> tuple[int, dict[str, Any]]:
+    """Run `homespeaker eval` and return its exit code and JSON report."""
+    code = main(["eval", name, *options])
+    path = Path(f"evals/reports/suites/{name}.json")
+    report: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return code, report
+
+
+def one_run(report: Mapping[str, Any], case_id: str) -> dict[str, Any]:
+    [found_case] = [made for made in report["cases"] if made["id"] == case_id]
+    run: dict[str, Any] = found_case["runs"][0]
+    return run
+
+
+def said(body: Body) -> str:
+    return json.dumps(body["messages"], ensure_ascii=False)
+
+
+# BEV-AC1, AC 1
+def test_eval_runs_each_suite_on_its_own_part_of_the_brain(claude: FakeClaude) -> None:
+    for name, measures in BRAIN_PROMPTS.items():
+        write_suite(name, measures, case("one", "What is new?"))
+
+    roles = {}
+    for name in BRAIN_PROMPTS:
+        claude.bodies.clear()
+        assert evaluate(name)[0] == 0
+        roles[name] = [role(body) for body in claude.bodies]
+        if name == "chat":
+            assert "start_background_task" in tool_names(claude.bodies[0])
+
+    assert roles == {
+        "chat": ["text"],
+        "background": ["background"],
+        "researcher": ["research"],
+        "voice": ["voice"],
+    }
+
+
+# BEV-AC2, AC 11
+@pytest.mark.parametrize(
+    "measures",
+    [["chat-agent"], ["researcher", "voice-agent"], ["background-task", "researcher"]],
+)
+def test_another_set_of_the_brains_prompts_is_refused(
+    claude: FakeClaude, capsys: pytest.CaptureFixture[str], measures: list[str]
+) -> None:
+    write_suite("mixed", measures, case("one", "What is new?"))
+
+    for command in (["eval", "mixed"], ["eval-check"]):
+        assert main(command) == 2
+        assert "mixed" in capsys.readouterr().err
+    assert claude.bodies == []
+
+
+# BEV-AC3, BEV-AC4, BEV-AC5, AC 1
+def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
+    claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", "claude-sonnet-5-6")
+    earlier = [{"question": "Name a bike.", "answer": "A made-up one."}]
+    for name, measures in BRAIN_PROMPTS.items():
+        write_suite(name, measures, case("one", "And another?", earlier=earlier))
+
+    bodies = {}
+    for name in BRAIN_PROMPTS:
+        claude.bodies.clear()
+        assert evaluate(name)[0] == 0
+        [bodies[name]] = claude.bodies
+
+    for name, measures in BRAIN_PROMPTS.items():
+        model = "claude-sonnet-5-6" if name == "researcher" else "claude-haiku-5-5"
+        assert bodies[name]["model"] == model
+        for prompt in measures:
+            assert prompts.load(prompt).text.strip() in system_text(bodies[name]), prompt
+    assert {"task", "set_reminder", "weather", "tram_departures"} <= set(tool_names(bodies["chat"]))
+    chat = said(bodies["chat"])
+    assert chat.index(f"{FIXED_TIME} Name a bike.") < chat.index("A made-up one.")
+    assert chat.index("A made-up one.") < chat.index(f"{FIXED_TIME} And another?")
+    voice = said(bodies["voice"])
+    assert voice.index("Name a bike.") < voice.index("And another?")
+    assert f"{FIXED_TIME} Name a bike." not in voice
+    assert "Name a bike." not in said(bodies["background"])
+    assert "Name a bike." not in said(bodies["researcher"])
+    assert "Tuesday, 10 March 2026" in said(bodies["researcher"])
+    assert "And another?" in said(bodies["researcher"])
+
+
+# BEV-AC3, BEV-AC9, AC 1, AC 13
+def test_a_run_stops_at_the_parts_limits_and_is_not_marked(claude: FakeClaude) -> None:
+    write_suite("voice", BRAIN_PROMPTS["voice"], case("one", "What is new?"))
+    claude.script = lambda body: reply(search(), found(), stop="pause_turn")
+
+    code, report = evaluate("voice")
+
+    assert code == 1
+    assert len(claude.bodies) == 5
+    assert closing(claude.bodies[-1])
+    run = one_run(report, "one")
+    assert run["error"].startswith("LimitReached")
+    assert run["model_unasked"] is False
+    assert len(run["calls"]) == 5
+
+
+def sent_definition(tool: Mapping[str, Any]) -> dict[str, Any]:
+    """What the model is told of a tool: of one the API runs, its whole declaration."""
+    if "input_schema" in tool:
+        return {key: tool[key] for key in ("name", "description", "input_schema")}
+    return {key: value for key, value in tool.items() if key != "cache_control"}
+
+
+def instructions_of(body: Body) -> str:
+    system = body["system"]
+    return system if isinstance(system, str) else "".join(block["text"] for block in system)
+
+
+# BEV-AC14, AC 1
+def test_the_report_fingerprints_what_each_part_is_sent(claude: FakeClaude) -> None:
+    for name, measures in BRAIN_PROMPTS.items():
+        write_suite(name, measures, case("one", "What is new?"))
+
+    for name, measures in BRAIN_PROMPTS.items():
+        claude.bodies.clear()
+        report = evaluate(name)[1]
+        [body] = claude.bodies
+        setting = "SPEAKER_RESEARCHER_MODEL" if name == "researcher" else "SPEAKER_BRAIN_MODEL"
+        assert report["models"] == {setting: body["model"]}
+        assert report["model"] == body["model"]
+        assert report["prompts"] == {each: prompts.load(each).fingerprint for each in measures}
+        sent = hashlib.sha256(instructions_of(body).encode()).hexdigest()
+        assert report["instructions_fingerprint"] == sent, name
+        tools = [sent_definition(tool) for tool in body["tools"]]
+        assert report["tools_fingerprint"] == tools_fingerprint(tools), name
+
+
+# BEV-AC14, AC 1
+def test_an_edit_to_a_prompt_or_a_description_changes_the_reports_values(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for relative in prompts.FILES.values():
+        (tmp_path / "prompts" / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(prompts.ROOT / relative, tmp_path / "prompts" / relative)
+    monkeypatch.setattr(prompts, "ROOT", tmp_path / "prompts")
+    for name in ("chat", "researcher"):
+        write_suite(name, BRAIN_PROMPTS[name], case("one", "What is new?"))
+
+    def both() -> tuple[dict[str, Any], dict[str, Any]]:
+        return evaluate("chat")[1], evaluate("researcher")[1]
+
+    def edit(name: str) -> None:
+        with (tmp_path / "prompts" / prompts.FILES[name]).open("a", encoding="utf-8") as file:
+            file.write("\nOne more made-up line.\n")
+
+    chat, researcher = both()
+    edit("researcher")
+    chat_after, researcher_after = both()
+    assert chat_after["prompts"] == chat["prompts"]
+    assert researcher_after["prompts"] != researcher["prompts"]
+
+    edit("chat-tasks")
+    assert both()[0]["instructions_fingerprint"] != chat["instructions_fingerprint"]
+
+    monkeypatch.setattr(assistant_module, "RESEARCHER_DESCRIPTION", "Another made-up one.")
+    assert both()[0]["tools_fingerprint"] != chat["tools_fingerprint"]
+
+
+# BEV-AC6, AC 7
+@pytest.mark.parametrize("name", ["chat", "background"])
+def test_the_stand_in_gives_the_cases_report_and_the_web_is_not_asked(
+    claude: FakeClaude, name: str
+) -> None:
+    asked = {"researcher_asked": True}
+    write_suite(
+        name,
+        BRAIN_PROMPTS[name],
+        case("told", "Look up the made-up museum.", asked, report="It opens at ten."),
+        case("untold", "Look up the made-up garden.", asked),
+        case("alone", "What is two and two?", asked),
+    )
+
+    def script(body: Body) -> Body:
+        if tool_results(body) or "two and two" in said(body):
+            return reply("Fine.")
+        return reply(task("First.", call="1"), task("Second.", call="2"))
+
+    claude.script = script
+
+    report = evaluate(name)[1]
+
+    results = [
+        [words(block) for block in tool_results(body)]
+        for body in claude.bodies
+        if tool_results(body)
+    ]
+    assert results[0] == ["It opens at ten."] * 2
+    assert len(results[1]) == 2
+    assert all("nothing" in each for each in results[1])
+    assert {role(body) for body in claude.bodies} == {"text" if name == "chat" else name}
+    assert not [tool for body in claude.bodies for tool in body["tools"] if "type" in tool]
+    passed = {made["id"]: made["passed"] for made in report["cases"]}
+    assert passed == {"told": True, "untold": True, "alone": False}
+
+
+# BEV-AC7, BEV-AC12, AC 4, AC 6
+def test_a_run_gives_what_it_stored_and_leaves_nothing_behind(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+    stored = case(
+        "stored",
+        "Bread in twenty minutes, research museums, drop the bike research.",
+        {"reminder": {"text": "bread", "at": "2026-03-10 12:20"}},
+        {"reminder": {"text": "plants", "at": "2026-03-11 08:00"}},
+        {"reminder_count": 2},
+        {"task_started": "museum"},
+        {"started_task_count": 1},
+        {"task_cancelled": "bike"},
+        {"task_left": "flight"},
+        {"tool_call": "set_reminder", "args": {"text": "bread", "in_minutes": 20}},
+        reminders=[{"text": "water the plants", "due": "2026-03-11 08:00"}],
+        tasks=[{"name": "bike research"}, {"name": "flight prices"}],
+        runs=2,
+    )
+    failing = case("failing", "Break down.")
+    write_suite("chat", BRAIN_PROMPTS["chat"], stored, failing)
+
+    def script(body: Body) -> Body | httpx2.Response:
+        if "Break down." in said(body):
+            return httpx2.Response(401, json={"type": "error", "error": {"type": "x"}})
+        if tool_results(body):
+            return reply("Done.")
+        museum: dict[str, object] = {
+            "name": "museum research",
+            "request": "Museums.",
+            "task": "Compare them.",
+        }
+        return reply(
+            use("set_reminder", {"text": "bread", "in_minutes": 20}, call="1"),
+            use("start_background_task", museum, call="2"),
+            use("cancel_background_task", {"task_id": 1}, call="3"),
+        )
+
+    claude.script = script
+
+    report = evaluate("chat")[1]
+
+    [first, second] = report["cases"][0]["runs"]
+    assert (first["failures"], second["failures"]) == ([], [])
+    calls = {call["name"]: call for call in first["tool_calls"]}
+    assert calls["set_reminder"]["arguments"] == {"text": "bread", "in_minutes": 20}
+    assert "Reminder" in calls["set_reminder"]["result"]
+    assert calls["cancel_background_task"]["arguments"] == {"task_id": 1}
+    assert {role(body) for body in claude.bodies} == {"text"}  # no task was worked on
+    assert one_run(report, "failing")["error"]
+    assert list(temporary.iterdir()) == []
+
+
+def files_below(folder: Path) -> dict[str, bytes]:
+    return {str(path): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+
+# BEV-AC10, BEV-AC13, AC 3
+def test_an_evaluation_reaches_nothing_of_the_home(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    web = FakeWeb(monkeypatch)
+    data = tmp_path / "data"
+    (data / "journal").mkdir(parents=True)
+    (data / "journal" / "kept").write_text("an entry", encoding="utf-8")
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(data))
+    monkeypatch.setenv("PHOENIX_API_KEY", "phoenix-fake")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "lsv2-fake")
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    traces: list[object] = []
+    monkeypatch.setattr(tracing, "send_trace", lambda *args, **kwargs: traces.append(args))
+    monkeypatch.setattr(tracing, "send_run_trace", lambda *args, **kwargs: traces.append(args))
+    before = files_below(data)
+    trams: dict[str, object] = {"stop": "Wawel", "line": "8"}
+    now: dict[str, object] = {"when": "now"}
+    write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "Trams, weather, bread."))
+    claude.script = lambda body: (
+        reply("Fine.")
+        if tool_results(body)
+        else reply(
+            use("tram_departures", trams),
+            use("weather", now, call="2"),
+            use("set_reminder", {"text": "bread", "in_minutes": 5}, call="3"),
+        )
+    )
+
+    assert evaluate("chat")[0] == 0
+
+    registry = default_tools(
+        Settings(), now=lambda: FIXED_NOW, departures=fixed_departures, weather=fixed_weather
+    )
+    expected = [registry.run("tram_departures", trams)[0], registry.run("weather", now)[0]]
+    assert [words(block) for block in tool_results(claude.bodies[1])][:2] == expected
+    assert f"{FIXED_TIME} Trams, weather, bread." in said(claude.bodies[0])
+    assert web.requests == []
+    assert files_below(data) == before
+    assert not (tmp_path / "home").exists()
+    assert traces == []
+    assert os.environ["LANGSMITH_TRACING"] == "false"
+
+
+# BEV-AC8, AC 8
+def test_each_parts_answer_is_what_the_brain_would_send(claude: FakeClaude) -> None:
+    for name, measures in BRAIN_PROMPTS.items():
+        write_suite(name, measures, case("one", "What is new?"))
+    claude.script = lambda body: reply("Short words.\n\nThe full answer.")
+
+    runs = {name: one_run(evaluate(name)[1], "one") for name in BRAIN_PROMPTS}
+
+    voice = runs.pop("voice")
+    assert (voice["spoken"], voice["answer"]) == ("Short words.", "The full answer.")
+    for name, run in runs.items():
+        assert run["answer"] == "Short words.\n\nThe full answer.", name
+        assert run["spoken"] is None
+
+
+# BEV-AC15, AC 8
+def test_a_spoken_part_is_checked_for_length_links_and_symbols(claude: FakeClaude) -> None:
+    spoken = {
+        "plain": " ".join(["word"] * 25),
+        "time": "The film starts at 9:00.",
+        "long": " ".join(["word"] * 26),
+        "domain": "For more, see example.org.",
+        "address": "Go to www.example now.",
+        "percent": "It is 50% likely.",
+        "degree": "It is 6° outside.",
+    }
+    write_suite("voice", BRAIN_PROMPTS["voice"], *(case(name, f"Say {name}.") for name in spoken))
+    claude.script = lambda body: reply(
+        next(text for name, text in spoken.items() if f"Say {name}." in said(body))
+        + "\n\nThe full answer."
+    )
+
+    report = evaluate("voice")[1]
+
+    failed = {
+        made["id"]: {score["name"] for score in made["runs"][0]["scores"] if score["score"] == 0}
+        for made in report["cases"]
+    }
+    assert failed == {
+        "plain": set(),
+        "time": set(),
+        "long": {"spoken_length"},
+        "domain": {"spoken_plain"},
+        "address": {"spoken_plain"},
+        "percent": {"spoken_plain"},
+        "degree": {"spoken_plain"},
+    }
+
+
+# BEV-AC9, AC 10
+def test_the_report_counts_each_models_tokens_cache_and_searches(claude: FakeClaude) -> None:
+    write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "What is new?"))
+    write_suite("researcher", BRAIN_PROMPTS["researcher"], case("one", "What is new?"))
+    usage = {
+        "input_tokens": 1000,
+        "output_tokens": 100,
+        "cache_read_input_tokens": 3000,
+        "cache_creation_input_tokens": 2000,
+        "cache_creation": {"ephemeral_5m_input_tokens": 2000, "ephemeral_1h_input_tokens": 0},
+        "server_tool_use": {"web_search_requests": 2, "web_fetch_requests": 0},
+    }
+    claude.script = lambda body: reply("A report.", usage=usage)
+
+    report = evaluate("researcher")[1]
+
+    [call] = one_run(report, "one")["calls"]
+    assert call == {
+        "input_tokens": 6000,
+        "output_tokens": 100,
+        "model": "claude-haiku-5-5",
+        "cache_read_tokens": 3000,
+        "cache_write_5m_tokens": 2000,
+        "cache_write_1h_tokens": 0,
+        "web_searches": 2,
+    }
+    # 1000 at 0.10, 100 at 0.50, 3000 at 0.01 and 2000 at 0.125 a million, two searches.
+    assert report["cost_dollars"] == pytest.approx(0.00043 + 0.02)
+    [sonnet] = one_run(evaluate("chat")[1], "one")["calls"]
+    assert sonnet["model"] == "claude-sonnet-5-6"
+
+
+# BEV-AC9, AC 10, AC 13
+@pytest.mark.parametrize("ending", ["refused key", "time-out", "refusal"])
+def test_a_failed_run_keeps_its_calls_and_says_whether_the_model_was_asked(
+    claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, ending: str
+) -> None:
+    write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "What is new?"))
+
+    def script(body: Body) -> Body | httpx2.Response:
+        if not tool_results(body):
+            return reply(use("weather", {"when": "now"}))
+        if ending == "refused key":
+            return httpx2.Response(401, json={"type": "error", "error": {"type": "x"}})
+        return reply("No.", stop="refusal")
+
+    claude.script = script
+    if ending == "time-out":
+        answering = claude._hold
+
+        async def hang(body: Body) -> None:
+            if not tool_results(body):
+                await answering(body)
+                return
+            # The clock passes the run's time only once this request is under way.
+            moving_clock(monkeypatch)(limits.TEXT_SECONDS + 1)
+            await asyncio.sleep(3600)
+
+        monkeypatch.setattr(claude, "_hold", hang)
+
+    run = one_run(evaluate("chat")[1], "one")
+
+    assert run["error"]
+    assert run["model_unasked"] is (ending != "refusal")
+    assert run["input_tokens"] == (200 if ending == "refusal" else 100)
+
+
+# BEV-AC11, AC 10
+@pytest.mark.parametrize("variable", ["SPEAKER_BRAIN_MODEL", "SPEAKER_RESEARCHER_MODEL"])
+def test_an_unpriced_brain_model_is_refused_also_without_a_limit(
+    claude: FakeClaude,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+) -> None:
+    monkeypatch.setenv(variable, "claude-test-model")
+    write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "What is new?"))
+
+    assert main(["eval", "chat", "--no-limit"]) == 2
+    assert "claude-test-model" in capsys.readouterr().err
+    assert claude.bodies == []
+
+
+def git(*arguments: str) -> None:
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    subprocess.run(["git", *identity, "-c", "commit.gpgsign=false", *arguments], check=True)
+
+
+# BEV-AC2, AC 14
+def test_the_merge_check_measures_the_brains_suites_with_no_key_and_writes_nothing(
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for variable in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
+        monkeypatch.delenv(variable, raising=False)
+    git("init", "-q", "-b", "main")
+    for name, measures in BRAIN_PROMPTS.items():
+        write_suite(name, measures, case("one", "What is new?"))
+    git("add", "evals")
+    git("commit", "-q", "-m", "made up")
+    for name in BRAIN_PROMPTS:
+        assert evaluate(name)[0] == 0
+        assert main(["eval-accept", name, "--base", "main"]) == 0
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    claude.bodies.clear()
+    capsys.readouterr()
+
+    assert main(["eval-check", "--base", "main"]) == 0
+
+    said_of = capsys.readouterr().out
+    for name in BRAIN_PROMPTS:
+        assert f"suite {name}: passed" in said_of
+    assert claude.bodies == []
+    assert not (tmp_path / "home").exists()
