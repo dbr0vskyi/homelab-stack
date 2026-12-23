@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
+import anthropic
 import pytest
 from pydantic import SecretStr
 
@@ -230,6 +231,45 @@ def test_a_technical_failure_gets_an_issue_after_three_cases(
     run(*(case(days_ago=days) for days in days_ago))
 
     assert github.states() == [(AGENT, "open")] * opened
+
+
+@pytest.mark.parametrize(
+    ("stage", "kind"),
+    [
+        # A failed run of the smart agent.
+        ("brain", "limit"),
+        ("brain", "NoAnswerError"),
+        ("brain", "NoPrice"),
+        ("brain", anthropic.RateLimitError.__name__),
+        ("brain", anthropic.InternalServerError.__name__),
+        ("brain", anthropic.AuthenticationError.__name__),
+        # The smart agent is not reached, or closes the connection with no reply.
+        ("connection", "FileNotFoundError"),
+        ("connection", "ConnectionRefusedError"),
+        ("connection", "ValidationError"),
+    ],
+)
+# ISS-AC5, AC 8
+def test_a_failure_of_the_smart_agent_is_named(github: FakeGitHub, stage: str, kind: str) -> None:
+    run(*(case(stage=stage, kind=kind) for _ in range(3)))
+
+    assert github.states() == [(f"Technical failure: {stage}, {kind}", "open")]
+    [sent] = github.sent("POST")
+    assert f"Stage: {stage}" in sent["body"]
+    assert f"Kind of failure: {kind}" in sent["body"]
+
+
+# ISS-AC5, AC 8
+def test_each_failure_of_the_smart_agent_gets_its_own_issue(github: FakeGitHub) -> None:
+    run(
+        *(case(stage="brain", kind="limit") for _ in range(3)),
+        *(case(stage="connection", kind="ConnectionRefusedError") for _ in range(3)),
+    )
+
+    assert sorted(github.states()) == [
+        ("Technical failure: brain, limit", "open"),
+        ("Technical failure: connection, ConnectionRefusedError", "open"),
+    ]
 
 
 @pytest.mark.parametrize(
