@@ -363,7 +363,7 @@ def rename_suite() -> None:
 
 
 @pytest.mark.parametrize("remove", [remove_case_file, remove_suite_key, rename_suite])
-# SCORE-B25, SCORE-AC23, SCORE-B18, SCORE-B19, SCORE-AC17, SCORE-AC18, AC 13, AC 15, AC 17
+# SCORE-B25, SCORE-AC23, SCORE-B18, SCORE-B19, SCORE-AC17, SCORE-AC18, AC 17
 def test_a_scored_suite_that_is_gone_fails_until_the_removal_is_merged(
     remove: Callable[[], None], capsys: pytest.CaptureFixture[str]
 ) -> None:

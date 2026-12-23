@@ -2,9 +2,13 @@
 
 import ast
 import re
+import shutil
 from pathlib import Path
 
-from homespeaker.cli import build_parser
+import pytest
+
+from homespeaker import agent, prompts
+from homespeaker.cli import build_parser, main
 from homespeaker.evaluation.cases import (
     Case,
     Contains,
@@ -16,7 +20,10 @@ from homespeaker.evaluation.cases import (
     ToolCallExpected,
     load_cases,
 )
+from homespeaker.hand_over_tool import INSTRUCTION_LINE
 from tests.conftest import REPO_ROOT
+from tests.test_agent import API_KEY, FakeClaude, words
+from tests.test_agent_evaluation import SPEECH_LINE
 
 
 def _section(page: str, heading: str) -> str:
@@ -56,12 +63,37 @@ def _words(text: str) -> str:
     return " ".join(text.split()).lower()
 
 
-# AEV-AC31, AC 24
+# AEV-AC31
 def test_page_says_how_to_run_the_misheard_cases() -> None:
     section = _section(_page(), "Run the misheard cases")
 
     assert "uv run homespeaker eval misheard" in section
     assert "lines of a spoken question" in _words(section)
+
+
+# AC 24
+def test_the_command_of_the_page_asks_the_misheard_questions_as_spoken_ones(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    section = _section(_page(), "Run the misheard cases")
+    [command, *_] = re.findall(r"uv run homespeaker (eval misheard)", section)
+    # The suite that the repository ships, run where its report harms nothing.
+    suite = REPO_ROOT / "evals" / "misheard.yaml"
+    (clean_env / "evals").mkdir()
+    shutil.copy(suite, clean_env / "evals")
+    cases = load_cases(suite)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    # More answers than the runs need: what the model says does not matter here.
+    claude = FakeClaude(*[words("hello")] * 10 * len(cases))
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+
+    main(command.split())
+
+    assert {request["messages"][-1]["content"] for request in claude.requests} == {
+        case.question for case in cases
+    }
+    spoken = prompts.load("voice-agent").text + f"{SPEECH_LINE}\n{INSTRUCTION_LINE}\n"
+    assert {request["system"] for request in claude.requests} == {spoken}
 
 
 # EVAL-AC44, AC 22
@@ -107,7 +139,7 @@ def test_page_leads_from_an_edited_prompt_to_a_merged_pull_request() -> None:
     assert "merge" in _words(steps.rsplit("uv run homespeaker eval-check", 1)[1])
 
 
-# EVAL-AC29, AC 22
+# EVAL-AC29
 # The table of case fields names every field a case may have.
 def test_page_names_every_field_of_a_case() -> None:
     steps = _section(_page(), "Add a case")
