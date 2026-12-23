@@ -1,7 +1,7 @@
 ---
 task: smart-agent-suites
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/brain-evaluation.spec.md, docs/specs/evaluation-state.spec.md, docs/specs/evaluation.spec.md, docs/specs/evaluation-report.spec.md, docs/specs/evaluation-scores.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/brain-service.spec.md, docs/specs/brain.spec.md, docs/specs/brain-limits.spec.md]
 ---
 
@@ -241,20 +241,20 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 5.1 | test | R14 | `tests/test_brain_suites.py` | BEV-AC16, AC 14 | New file, each test commented with its spec id and `AC <n>`: with no key and no network, run every case of the four repository suites against the fake API, failing on any run that raises, and measure each suite | |
-| 5.2 | test | R12 | `tests/test_brain_suites.py` | BEV-AC17, BEV-AC18, BEV-AC19, AC 12 | Count 23, 3, 5 and 5 cases with the prompts of BEV-B1; exactly the 12 must-pass ids of the Cases list; every case has its question, an expectation and a judge note; each file states who may change its cases; reports and questions hold only the invented or public names | |
-| 5.3 | test | R11 | `tests/test_brain_suites.py` | BEV-AC21, AC 11 | Every `*.md` of the package with a `name` in its front matter, and every entry of `prompts.FILES`, `answer-check` apart, is named by a suite of `evals/`; a further prompt file fails the check and is named | |
-| 5.4 | test | R10 | `tests/test_brain_suites.py` | BEV-AC20, AC 10 | The root `README.md` gives for each of the four suites a cost in US dollars or says that it is not measured | |
-| 5.5 | test | R12 | `tests/test_eval_suites.py` | BEV-AC17, AC 12 | The test of the repository's suites and their prompts gains `chat` (`chat-agent`, `chat-tasks`), `background` (`background-task`), `researcher` (`researcher`) and `voice-research` (`voice-research`) | |
-| 5.6 | code | R12 | `evals/chat.yaml` | | New suite `chat` with cases 1 to 23 of the Cases list, with their questions from the task file, `judge` notes, expectations, `must_pass`, earlier exchanges, reports and tasks, and the owner comment | |
-| 5.7 | code | R12 | `evals/background.yaml` | | New suite `background` with cases 24 to 26, written the same way | |
-| 5.8 | code | R12 | `evals/researcher.yaml` | | New suite `researcher` with cases 27 to 31, each with `researcher_asked: true`, written the same way | |
-| 5.9 | code | R12 | `evals/voice-research.yaml` | | New suite `voice-research` with cases 32 to 36, written the same way | |
-| 5.10 | docs | R10 | `README.md` | | In the evaluation section add the suites `chat`, `background`, `researcher` and `voice-research`, that they run the brain apart from the service, that `researcher` and `voice-research` search the real web, the 2 dollar limit and `--limit`, and for each of the four that its cost of a full run is not measured, with no number | |
-| 5.11 | docs | R12 | `evals/README.md` | | Describe six suites, their case files, prompts and how each is run, the checks made on every answer of a suite (and the two on a spoken part), that only the owner changes the brain's cases, that `--limit` raises the 2 dollar limit, and that a report with a run whose model could not be asked is not accepted | |
-| 5.12 | docs | R11 | `docs/prompts-guide.md` | | In "Change a prompt" name the prompts that a suite measures (all but `answer-check`) with the suite of each | |
-| 5.13 | docs | R3 | `docs/setup-guide.md` | | In "Opening a trace" say that `homespeaker-evaluation` holds the runs of the text agent's suites and that runs of the brain's suites are not traced | |
-| 5.14 | docs | R1 | `CHANGELOG.md` | | Under Unreleased name the four suites of the brain beside `voice-agent` and `misheard`, the new case fields, kinds and checks of every answer, the cost per model with cache and searches, and that a report with a run whose model could not be asked is not accepted | |
+| 5.1 | test | R14 | `tests/test_brain_suites.py` | BEV-AC16, AC 14 | New file, each test commented with its spec id and `AC <n>`: with no key and no network, run every case of the four repository suites against the fake API, failing on any run that raises, and measure each suite | ✓ 2026-12-23 |
+| 5.2 | test | R12 | `tests/test_brain_suites.py` | BEV-AC17, BEV-AC18, BEV-AC19, AC 12 | Count 23, 3, 5 and 5 cases with the prompts of BEV-B1; exactly the 12 must-pass ids of the Cases list; every case has its question, an expectation and a judge note; each file states who may change its cases; reports and questions hold only the invented or public names | ✓ 2026-12-23 |
+| 5.3 | test | R11 | `tests/test_brain_suites.py` | BEV-AC21, AC 11 | Every `*.md` of the package with a `name` in its front matter, and every entry of `prompts.FILES`, `answer-check` apart, is named by a suite of `evals/`; a further prompt file fails the check and is named | ✓ 2026-12-23 |
+| 5.4 | test | R10 | `tests/test_brain_suites.py` | BEV-AC20, AC 10 | The root `README.md` gives for each of the four suites a cost in US dollars or says that it is not measured | ✓ 2026-12-23 |
+| 5.5 | test | R12 | `tests/test_eval_suites.py` | BEV-AC17, AC 12 | The test of the repository's suites and their prompts gains `chat` (`chat-agent`, `chat-tasks`), `background` (`background-task`), `researcher` (`researcher`) and `voice-research` (`voice-research`) | ✓ 2026-12-23 |
+| 5.6 | code | R12 | `evals/chat.yaml` | | New suite `chat` with cases 1 to 23 of the Cases list, with their questions from the task file, `judge` notes, expectations, `must_pass`, earlier exchanges, reports and tasks, and the owner comment | ✓ 2026-12-23 |
+| 5.7 | code | R12 | `evals/background.yaml` | | New suite `background` with cases 24 to 26, written the same way | ✓ 2026-12-23 |
+| 5.8 | code | R12 | `evals/researcher.yaml` | | New suite `researcher` with cases 27 to 31, each with `researcher_asked: true`, written the same way | ✓ 2026-12-23 |
+| 5.9 | code | R12 | `evals/voice-research.yaml` | | New suite `voice-research` with cases 32 to 36, written the same way | ✓ 2026-12-23 |
+| 5.10 | docs | R10 | `README.md` | | In the evaluation section add the suites `chat`, `background`, `researcher` and `voice-research`, that they run the brain apart from the service, that `researcher` and `voice-research` search the real web, the 2 dollar limit and `--limit`, and for each of the four that its cost of a full run is not measured, with no number | ✓ 2026-12-23 |
+| 5.11 | docs | R12 | `evals/README.md` | | Describe six suites, their case files, prompts and how each is run, the checks made on every answer of a suite (and the two on a spoken part), that only the owner changes the brain's cases, that `--limit` raises the 2 dollar limit, and that a report with a run whose model could not be asked is not accepted | ✓ 2026-12-23 |
+| 5.12 | docs | R11 | `docs/prompts-guide.md` | | In "Change a prompt" name the prompts that a suite measures (all but `answer-check`) with the suite of each | ✓ 2026-12-23 |
+| 5.13 | docs | R3 | `docs/setup-guide.md` | | In "Opening a trace" say that `homespeaker-evaluation` holds the runs of the text agent's suites and that runs of the brain's suites are not traced | ✓ 2026-12-23 |
+| 5.14 | docs | R1 | `CHANGELOG.md` | | Under Unreleased name the four suites of the brain beside `voice-agent` and `misheard`, the new case fields, kinds and checks of every answer, the cost per model with cache and searches, and that a report with a run whose model could not be asked is not accepted | ✓ 2026-12-23 |
 
 ## 3. Verification
 
