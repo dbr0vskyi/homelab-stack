@@ -1,7 +1,7 @@
 ---
 task: voice-manners
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/text-agent-instructions.spec.md, docs/specs/weather-forecast.spec.md, docs/specs/weather-forecast-tool.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 

@@ -545,8 +545,7 @@ BROKEN_FORECASTS: dict[str, bytes | Reply] = {
     "text chance": encode(_hourly("precipitation_probability", ["90"] * 240)),
     "text feels-like of an hour": encode(_hourly("apparent_temperature", ["4.0"] * 240)),
     "text feels-like now": encode(
-        forecast_body()
-        | {"current": forecast_body()["current"] | {"apparent_temperature": "4.0"}},
+        forecast_body() | {"current": forecast_body()["current"] | {"apparent_temperature": "4.0"}},
     ),
     "short feels-like list": encode(_hourly("apparent_temperature", [4.0] * 239)),
 }
