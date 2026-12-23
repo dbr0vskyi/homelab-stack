@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How other programs of the home, and the owner at a terminal, ask the brain and get its reply: through the client of the `homespeaker` package, which reaches the running service over a Unix socket, and through `homespeaker think`.
+How other programs of the home, and the owner at a terminal, ask the brain and get its reply: through the client of the `homespeaker` package, which reaches the running service over a Unix socket, and through `homespeaker think`. A program that gives `wait_seconds` is held for at most that and 15 seconds more. One that gives none waits as long as the connection is open, because a text message waits for the earlier ones of its conversation, whose number has no bound, so that no fixed time covers every good answer: a person at a terminal can stop the command, and a program that must not wait for ever gives `wait_seconds`.
 
 ## Depends on
 
@@ -19,6 +19,7 @@ How other programs of the home, and the owner at a terminal, ask the brain and g
 - What the brain does with a message: `brain.spec.md`
 - How much a message may use, and how many messages of all conversations are worked on at once: `brain-limits.spec.md`
 - What a background task sends its chat when its run ends, whether that is tried again, and whether the task is begun again: `brain-tasks.spec.md`
+- Who journals a question that the client gave up (BASK-B23): `brain-records.spec.md`
 - What a reply holds of model and tool calls: `brain-records.spec.md`
 - Which exchange of a chat a reply holds: `brain.spec.md`
 - Running the service, and what its client loads: `brain-service.spec.md`
@@ -80,6 +81,21 @@ WHEN a program cancels its message, or loses its connection, before it was told 
 
 - GIVEN a program that cancels after one second WHEN the run is at work THEN it stops and no further model request is sent
 - GIVEN a program that ends while it waits WHEN the connection is lost THEN the run stops
+
+### BASK-B23 The client gives up after the wait and 15 seconds
+
+WHEN a program that sent a message with `wait_seconds` has no reply 15 seconds after that wait, counted from its call, THE client SHALL close the connection and return the reply of a brain that cannot be reached (BASK-B8), with a failure of stage `connection` and kind `TimeoutError`.
+
+- GIVEN a service that accepts the connection and never answers WHEN a message with `wait_seconds` of 10 has been out for 25 seconds THEN the program gets that reply, with no text of an error, and the connection is closed
+- GIVEN a service that does not take the request, or sends only a part of the reply's line, WHEN the same time has passed THEN the program gets the same
+- GIVEN `wait_seconds` of 10 and a reply that arrives 20 seconds after the call WHEN it arrives THEN the program gets it as it was sent
+
+### BASK-B24 Without a wait the client sets no limit
+
+WHEN a program sends a message with no `wait_seconds` THE client SHALL wait for the reply for as long as the connection is open.
+
+- GIVEN a text message that waits for an earlier one of its conversation WHEN minutes have passed THEN its client still waits
+- GIVEN a service that accepts the connection and never answers WHEN minutes have passed since `homespeaker think` asked THEN the command still waits
 
 ### BASK-B7 An orderly stop is told to whoever waits for a result
 
@@ -199,3 +215,6 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 - BASK-AC15 (BASK-B18): A stop that cuts short a text message or a `think` question whose caller still waits gives it the sentence that it could not finish, with each reminder and task the run changed, a failure of stage `brain` and kind `CancelledError`, the run's model calls and no text of an error
 - BASK-AC18 (BASK-B21): A run whose tool calls would not fit in one line of the client gives the program its answer with no failure
 - BASK-AC19 (BASK-B22): A reply with no tool calls and no previous exchange, and one with parts that the client does not know, are each read with their `text` and no failure
+- BASK-AC20 (BASK-B23): With `wait_seconds` and a service that accepts the connection and never answers, does not take the request or sends only a part of a line, the client returns within `wait_seconds` and 15 seconds the text of a brain that cannot be reached, with a failure of stage `connection` and kind `TimeoutError` and no text of an error, and closes the connection
+- BASK-AC21 (BASK-B23): A reply that arrives after `wait_seconds` and within 15 seconds more is returned as it is
+- BASK-AC22 (BASK-B24): Without `wait_seconds`, and for `homespeaker think`, the client waits for the reply as long as the connection is open

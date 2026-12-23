@@ -13,6 +13,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from homespeaker import agent, cli, prompts, tracing
 from homespeaker.brain.recorder import RunRecorder
+from homespeaker.brain.web_addresses import WebText
 from homespeaker.gateway.turn import APOLOGY
 from homespeaker.settings import Settings
 from tests.fake_claude_brain import FakeClaude as FakeBrainClaude
@@ -295,7 +296,9 @@ def test_without_the_researcher_prompt_only_a_voice_question_is_answered(
             deadline = asyncio.get_running_loop().time() + 60
             recorder = RunRecorder(home.assistant.settings)
             with pytest.raises(FileNotFoundError):
-                await home.assistant.run_task(QUESTION, recorder, deadline=deadline)
+                await home.assistant.run_task(
+                    QUESTION, recorder, deadline=deadline, web=WebText(QUESTION)
+                )
             assert claude.bodies == []
             assert await home.voice(QUESTION) == "It is noon."
 

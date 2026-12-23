@@ -236,8 +236,8 @@ def test_both_answering_models_are_told_to_give_the_complete_address_of_a_page(
 
     line = (
         "- When you know the address of an official page that should hold the answer, give it "
-        "to the researcher in full, beginning with https://. It can open an address that your "
-        "task gives, and searches when the page is not there."
+        "to the researcher in full, beginning with https://. It opens that address where it "
+        "can, and searches where it cannot or the page is not there."
     )
     assert line in system_text(claude.of("text")[0])
     assert line in system_text(claude.of("background")[0])
