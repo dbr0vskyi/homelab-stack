@@ -84,7 +84,7 @@ def seen(caplog: pytest.LogCaptureFixture, count: int) -> Callable[[], bool]:
     return lambda: len(lines(caplog)) >= count
 
 
-# CASE-AC3, AC 1; JRN-AC10
+# CASE-AC3, AC 1; JRN-AC13
 def test_an_answer_that_telegram_does_not_take_is_a_case(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

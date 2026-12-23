@@ -10,12 +10,12 @@ Nothing tells which questions the home left without a useful answer, so nobody k
 - G2: `docs/specs/case-store.spec.md` (STORE-B1 to STORE-B9); turning it off is also CASE-B1, CASE-B6 and ISS-B1
 - G5: `docs/specs/ability-issues.spec.md` (ISS-B1 to ISS-B13) and `docs/research/github-issues-api.rsrch.md`
 - G6: `docs/specs/owner-alerts.spec.md` (ALR-B3, ALR-B5, ALR-B6, ALR-B7)
-- G7: `docs/specs/question-journal.spec.md` (JRN-B8) and `docs/specs/owner-alerts.spec.md` (TGB-B9, TGB-B10)
+- G7: `docs/specs/question-journal.spec.md` (JRN-B11) and `docs/specs/owner-alerts.spec.md` (TGB-B9, TGB-B10)
 - G9: `docs/specs/telegram-bot.spec.md` (TGB-B16, TGB-AC4)
-- G10: `docs/specs/settings.spec.md` (CFG-B11, CFG-B12)
+- G10: `docs/specs/settings.spec.md` (CFG-B13, CFG-B14)
 - G11: `docs/specs/case-check-evaluation.spec.md` (CEV-B1 to CEV-B5)
 - G12: `docs/specs/case-store.spec.md` (STORE-B10) and `docs/specs/ability-issues.spec.md` (ISS-B13)
-- G13: `docs/specs/question-journal.spec.md` (JRN-B9) for what the journal does today; the cases' stage and kind are CASE-B2 and CASE-B3
+- G13: `docs/specs/question-journal.spec.md` (JRN-B12) for what the journal does today; the cases' stage and kind are CASE-B2 and CASE-B3
 
 ## Uncertainties closed
 
@@ -41,10 +41,10 @@ Nothing tells which questions the home left without a useful answer, so nobody k
 - `docs/specs/ability-issues.spec.md`: new
 - `docs/specs/case-check-evaluation.spec.md`: new
 - `docs/research/github-issues-api.rsrch.md`: new
-- `docs/specs/question-journal.spec.md`: JRN-B8 and JRN-B9 added; entries of checks in the Purpose, JRN-B2 and the criteria
+- `docs/specs/question-journal.spec.md`: JRN-B11 and JRN-B12 added; entries of checks in the Purpose, JRN-B2 and the criteria
 - `docs/specs/owner-alerts.spec.md`: ALR-B5 to ALR-B7 added; TGB-B9, TGB-B10, ALR-B3 changed
 - `docs/specs/telegram-bot.spec.md`: TGB-B16 and TGB-AC4 name five keys
-- `docs/specs/settings.spec.md`: CFG-B11 and CFG-B12 added, a scenario in CFG-B6, CFG-AC2 changed
+- `docs/specs/settings.spec.md`: CFG-B13 and CFG-B14 added, a scenario in CFG-B6, CFG-AC2 changed
 - `docs/specs/text-agent.spec.md`: AGT-B14 and AGT-AC14 give the result of each tool call
 - `docs/specs/overview.spec.md`: the Purpose names the four new specs
 
@@ -57,21 +57,21 @@ Nothing tells which questions the home left without a useful answer, so nobody k
 - U11: default taken b) every question has its line
 - U12: default taken a) no message for a link alone
 - U19: default taken a) Telegram questions are checked without an earlier exchange
-- The settings are `SPEAKER_CASE_DAYS` and `GITHUB_ISSUES_TOKEN`: the settings spec lists every setting by name (CFG-B2, CFG-B12). Not `GITHUB_TOKEN`, which developer shells often export
+- The settings are `SPEAKER_CASE_DAYS` and `GITHUB_ISSUES_TOKEN`: the settings spec lists every setting by name (CFG-B2, CFG-B14). Not `GITHUB_TOKEN`, which developer shells often export
 - A failed turn without words, such as a failed speech-to-text, is a case: criterion 1 ranks above the task body's "no words were heard is not a case by rule", read as: silence alone is no failure
-- The journal keeps no stage for an unfinished or undelivered answer, so the daily error summary stays as it is (JRN-B9)
+- The journal keeps no stage for an unfinished or undelivered answer, so the daily error summary stays as it is (JRN-B12)
 
 ## Inferred behaviours
 
 - AGT-B14: tested in `tests/test_agent.py` (lines 507-536) and read in `src/homespeaker/agent.py` (lines 133-156)
-- JRN-B9: tested in `tests/test_telegram_bot.py` (lines 306-329) and read in `src/homespeaker/agent.py` (lines 116-125), `src/homespeaker/gateway/turn.py` (lines 192-204) and `src/homespeaker/telegram/brain.py` (lines 65-69)
+- JRN-B12: tested in `tests/test_telegram_bot.py` (lines 306-329) and read in `src/homespeaker/agent.py` (lines 116-125), `src/homespeaker/gateway/turn.py` (lines 192-204) and `src/homespeaker/telegram/brain.py` (lines 65-69)
 - CASE-B4: task line 18, the real questions are kept to be looked at
 - CASE-B7, CASE-B8: the proposal of the task (lines 5 and 12) and the half answers of criterion 13
 - CASE-B15, CASE-B16, CASE-B17: task line 20, with U6, U7 and U8
 - CASE-B21: triage assumption A1 and JRN-B4
 - CASE-B23: the default of U11
 - CASE-B25: AGT-B15 and TURN-B21 trace turns alone
-- CFG-B11: as CFG-B10 treats a value of the wrong kind
+- CFG-B13: as CFG-B10 treats a value of the wrong kind
 - STORE-B5: the default of U9
 - ISS-B9, ISS-B10: `docs/research/github-issues-api.rsrch.md` (conclusions 1 and 2, F9)
 - CEV-B5: as JRN-B4 keeps other commands out of the journal
@@ -121,10 +121,10 @@ Nothing tells which questions the home left without a useful answer, so nobody k
 - `docs/specs/case-store.spec.md` (STORE-B1 to STORE-B10): the files and the command
 - `docs/specs/ability-issues.spec.md` (ISS-B1 to ISS-B13): the daily run
 - `docs/specs/case-check-evaluation.spec.md` (CEV-B1 to CEV-B5): the check cases and their report
-- `docs/specs/question-journal.spec.md` (JRN-B1, JRN-B8, JRN-B9): the entry of a check
+- `docs/specs/question-journal.spec.md` (JRN-B1, JRN-B11, JRN-B12): the entry of a check
 - `docs/specs/owner-alerts.spec.md` (TGB-B9, TGB-B10, ALR-B3, ALR-B5 to ALR-B7): the owner's messages
 - `docs/specs/telegram-bot.spec.md` (TGB-B16, TGB-B39 to TGB-B41): the bot's keys and its stop
-- `docs/specs/settings.spec.md` (CFG-B2, CFG-B5, CFG-B11, CFG-B12): the new settings and masking
+- `docs/specs/settings.spec.md` (CFG-B2, CFG-B5, CFG-B13, CFG-B14): the new settings and masking
 - `docs/specs/text-agent.spec.md` (AGT-B7, AGT-B14): tool results
 - `docs/research/github-issues-api.rsrch.md` (F1 to F9): what the issue calls and the token can do
 - `docs/research/telegram-polling-across-restarts.rsrch.md` (F6): what a stop of the bot waits for

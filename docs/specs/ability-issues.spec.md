@@ -22,7 +22,7 @@ The running Telegram bot turns cases into GitHub issues of the repository that h
 
 ### ISS-B1 One run each day
 
-WHEN the bot runs with `GITHUB_ISSUES_TOKEN` set and `SPEAKER_CASE_DAYS` (CFG-B12) above 0 THE bot SHALL make one run on each calendar day of `SPEAKER_TIMEZONE` that opens and reopens the issues the kept cases call for.
+WHEN the bot runs with `GITHUB_ISSUES_TOKEN` set and `SPEAKER_CASE_DAYS` (CFG-B14) above 0 THE bot SHALL make one run on each calendar day of `SPEAKER_TIMEZONE` that opens and reopens the issues the kept cases call for.
 
 - GIVEN a kept case that misses `weather` and no issue for it WHEN the day's run has ended THEN the repository holds an issue for `weather`
 - GIVEN `SPEAKER_CASE_DAYS=0` WHEN a day passes THEN no issue is opened or reopened

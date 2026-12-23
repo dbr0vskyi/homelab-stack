@@ -50,7 +50,7 @@ def test_what_is_recorded_is_read_for_its_day_in_the_homes_time_zone() -> None:
     assert (second.source, second.usage, second.failed_stage) == ("Telegram", (), "agent")
 
 
-# JRN-AC9, AC 12
+# JRN-AC12, AC 12
 @pytest.mark.usefixtures("clean_env")
 def test_only_the_entry_of_a_check_is_marked_as_one() -> None:
     journal().record("speaker", [CALL], check=True)

@@ -52,7 +52,7 @@ def test_log_level_ignores_case(clean_env: Path, monkeypatch: pytest.MonkeyPatch
 @pytest.mark.parametrize(
     ("days", "exit_code"), [("-1", EXIT_BAD_SETTINGS), ("1.5", EXIT_BAD_SETTINGS), ("0", 0)]
 )
-# CFG-AC12, AC 5
+# CFG-AC14, AC 5
 def test_case_days_is_a_whole_number_that_is_not_negative(
     clean_env: Path,
     monkeypatch: pytest.MonkeyPatch,

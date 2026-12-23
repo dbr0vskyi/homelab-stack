@@ -82,14 +82,14 @@ WHEN an item of `TELEGRAM_ACCOUNTS` is not a whole number, or an item of `SPEAKE
 - GIVEN `TELEGRAM_ACCOUNTS=100,abc` WHEN `homespeaker config` runs THEN it exits 2 and the output names `TELEGRAM_ACCOUNTS`
 - GIVEN `SPEAKER_SPEND_ALERTS=5,0` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_SPEND_ALERTS`
 
-### CFG-B11 The days cases are kept are a whole number
+### CFG-B13 The days cases are kept are a whole number
 
 WHEN `SPEAKER_CASE_DAYS` holds a value that is not a whole number of 0 or more THE settings SHALL count the value as not valid (CFG-B4).
 
 - GIVEN `SPEAKER_CASE_DAYS=-1` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_CASE_DAYS`
 - GIVEN `SPEAKER_CASE_DAYS=0` WHEN `homespeaker config` runs THEN it exits 0
 
-### CFG-B12 The settings for unanswered questions and their defaults
+### CFG-B14 The settings for unanswered questions and their defaults
 
 WHEN a setting for unanswered questions is not given THE settings SHALL use its default: `GITHUB_ISSUES_TOKEN` not set, `SPEAKER_CASE_DAYS` `30`.
 
@@ -98,7 +98,7 @@ WHEN a setting for unanswered questions is not given THE settings SHALL use its 
 ## Acceptance criteria
 
 - CFG-AC1 (CFG-B1): A value in the environment wins over the same variable in `.env`, and a value in `.env` wins over the default
-- CFG-AC2 (CFG-B2, CFG-B12): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2 or CFG-B12
+- CFG-AC2 (CFG-B2, CFG-B14): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2 or CFG-B14
 - CFG-AC3 (CFG-B3): Reading the settings from a `.env` that holds variables of the Compose stack succeeds
 - CFG-AC4 (CFG-B4): Every `homespeaker` command that reads the settings exits 2 and names the variable for an invalid log level and for an unknown time zone
 - CFG-AC5 (CFG-B5): With keys set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds a key's value, also when a provider's error message holds one
@@ -108,4 +108,4 @@ WHEN a setting for unanswered questions is not given THE settings SHALL use its 
 - CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set
 - CFG-AC10 (CFG-B9): A list setting with spaces around its items and an empty part holds the items without them, and one of commas only holds none
 - CFG-AC11 (CFG-B10): A `homespeaker` command that reads the settings exits 2 and names the variable for an account that is not a whole number and for an amount of 0
-- CFG-AC12 (CFG-B11): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_CASE_DAYS` for a negative number and for a number that is not whole, and accepts 0
+- CFG-AC14 (CFG-B13): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_CASE_DAYS` for a negative number and for a number that is not whole, and accepts 0

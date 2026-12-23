@@ -330,7 +330,7 @@ def test_the_model_is_told_what_counts_as_answered(caplog: pytest.LogCaptureFixt
         assert named in system
 
 
-# CASE-AC9, AC 3; JRN-AC9, AC 12
+# CASE-AC9, AC 3; JRN-AC12, AC 12
 def test_an_answered_question_leaves_no_case_and_a_journal_entry_of_a_check(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
