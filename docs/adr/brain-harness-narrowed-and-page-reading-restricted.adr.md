@@ -13,7 +13,7 @@ The brain, the home's larger agent, needs a loop of model and tool calls, a memo
 - The brain builds its agents with `create_deep_agent`, the general-purpose sub-agent off, the file tools hidden and a long chat summarized from 30,000 tokens (`src/homespeaker/brain/assistant.py`), where the library waits for 85 percent of the context window (`docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`, F3).
 - By default the harness moves a large result or message into a file and points the model to `read_file` (`docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`, F17).
 - Costs are worked out from prices held in the code, for both default models, cache prices included (`src/homespeaker/agent_evaluation.py`).
-- Page reading is declared with nothing about addresses (`src/homespeaker/brain/assistant.py`), so it opens an address of any user message, a research task's text included (`docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`, F24).
+- Before this decision, page reading was declared with nothing about addresses (`src/homespeaker/brain/assistant.py`), so it opened an address of any user message, a research task's text included (`docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`, F24).
 - The API can refuse the addresses of user messages or keep page reading to named hosts, and the library passes both settings on (`docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`, F26 to F28).
 - The API has no limit on what a search adds, leaves PDF files whole and refuses to count tokens with the web tools (`docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`, F15 and F16).
 
