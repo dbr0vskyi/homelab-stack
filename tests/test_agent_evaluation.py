@@ -22,9 +22,10 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import agent, tracing
+from homespeaker import agent, prompts, tracing
 from homespeaker.brain.client import Reply as BrainReply
 from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
+from homespeaker.hand_over_tool import INSTRUCTION_LINE
 from homespeaker.settings import MASK
 from tests.fake_feeds import FakeWeb
 from tests.test_agent import API_KEY, FakeClaude, Reply, asks, message, text, use, words
@@ -247,6 +248,17 @@ Use it when the answer needs information that you do not surely know or that may
 Do not use it for what your other tools answer, for general knowledge, advice, ideas, sums or small talk, nor for doing something, such as music, lights, timers, reminders, messages, mail or a calendar: it cannot do that either.
 It is slow and costly. Its answer is given to the person directly."""  # noqa: E501
 
+# The line on speech recognition, as TURN-B40 quotes it.
+SPEECH_LINE = (
+    "The question was written down by speech recognition, which often puts a wrong word"
+    " that sounds alike. When its words do not fit together, or name a thing that people"
+    " do not speak of, take the everyday question that sounds the same: 'set the tie burr'"
+    " is 'set the timer', 'a bed thyme story' is 'a bedtime story'. Answer that question"
+    " without a word about the mistake. When you cannot tell what was meant, ask back in"
+    " one short question. Take a question that makes sense just as it is written. Give a"
+    " tool the name of a stop or place as it was heard, however odd it is."
+)
+
 
 # AEV-AC3, AC 11
 def test_eval_offers_the_tools_of_ask_and_the_hand_over(
@@ -300,6 +312,80 @@ cases:
     assert (report["input_tokens"], report["output_tokens"]) == (3000, 400)
 
 
+# AEV-AC29, AC 2. Every run without `--cases` here shows that the golden cases are
+# the default.
+def test_eval_runs_the_cases_of_the_named_file_and_no_golden_case(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (folder / "other.yaml").write_text(
+        """\
+cases:
+  - id: other
+    question: Say thanks.
+    expect:
+      - contains: thanks
+""",
+        encoding="utf-8",
+    )
+    claude = answer_with(monkeypatch, words("thanks"))
+
+    assert main(["eval", "--cases", "other.yaml"]) == EXIT_OK
+
+    assert [request["messages"][0]["content"] for request in claude.requests] == ["Say thanks."]
+    assert [case["id"] for case in report_in(folder)["cases"]] == ["other"]
+
+
+@pytest.mark.parametrize("content", [None, "cases: []\n"], ids=["missing", "broken"])
+# AEV-AC29, AC 2
+def test_a_named_case_file_that_cannot_be_loaded_exits_2_with_no_run(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str | None,
+) -> None:
+    if content is not None:
+        (folder / "other.yaml").write_text(content, encoding="utf-8")
+    claude = answer_with(monkeypatch)
+
+    assert main(["eval", "--cases", "other.yaml"]) == EXIT_BAD_SETTINGS
+
+    assert "other.yaml" in capsys.readouterr().err
+    assert claude.requests == []
+    assert not (folder / "evals" / "reports" / "latest.json").exists()
+
+
+@pytest.mark.parametrize("named", [False, True], ids=["golden cases", "another case file"])
+# AEV-AC30, AC 2
+def test_eval_with_spoken_sends_the_instructions_of_a_spoken_question(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, named: bool
+) -> None:
+    command = ["eval", "--spoken"]
+    if named:
+        (folder / "other.yaml").write_text(CASES, encoding="utf-8")
+        (folder / "evals" / "golden.yaml").unlink()
+        command += ["--cases", "other.yaml"]
+    claude = answer_with(monkeypatch, *PASSING)
+
+    assert main(command) == EXIT_OK
+
+    # As the gateway sends for a spoken question that is no follow-up.
+    spoken = prompts.load("voice-agent").text + f"{SPEECH_LINE}\n{INSTRUCTION_LINE}\n"
+    assert [request["system"] for request in claude.requests] == [spoken] * 3
+
+
+# AEV-AC8, AC 2
+def test_the_fingerprint_covers_the_lines_of_a_spoken_question(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fingerprints = []
+    for command in (["eval"], ["eval", "--spoken"]):
+        answer_with(monkeypatch, *PASSING)
+        main(command)
+        fingerprints.append(report_in(folder)["instructions_fingerprint"])
+    assert None not in fingerprints
+    assert fingerprints[0] != fingerprints[1]
+
+
 # AEV-AC26, AEV-AC27, AC 11
 def test_eval_sends_the_instructions_of_ask_and_asks_no_brain(
     folder: Path, monkeypatch: pytest.MonkeyPatch
@@ -317,6 +403,7 @@ def test_eval_sends_the_instructions_of_ask_and_asks_no_brain(
     system = evaluated.requests[0]["system"]
     assert system == asked.requests[0]["system"]
     assert "ask_smart_agent" not in system
+    assert "speech recognition" not in system
     assert brain.requests == []
 
 
@@ -450,22 +537,24 @@ def test_an_unreadable_earlier_report_exits_2_with_no_run(
     assert not (folder / "evals" / "reports" / "latest.json").exists()
 
 
-# AEV-AC8, AC 11
+# AEV-AC8, AC 11, AC 7
 def test_the_report_names_the_model_and_fingerprints_the_instructions(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    files = [("first", "Be brief."), ("other", "Be brief."), ("first", "Be very brief.")]
     fingerprints = []
-    for number, instructions in enumerate(["Be brief.", "Be very brief."]):
+    for number, (purpose, instructions) in enumerate(files):
         path = folder / f"instructions-{number}.md"
-        path.write_text(instructions, encoding="utf-8")
-        monkeypatch.setattr(agent, "INSTRUCTIONS_PATH", path)
+        path.write_text(f"---\npurpose: {purpose}\n---\n{instructions}", encoding="utf-8")
+        monkeypatch.setitem(prompts.FILES, "voice-agent", str(path))
         answer_with(monkeypatch, *PASSING)
         main(["eval"])
         report = report_in(folder)
         assert report["model"] == MODEL
         fingerprints.append(report["instructions_fingerprint"])
-    assert None not in fingerprints
-    assert fingerprints[0] != fingerprints[1]
+        assert report["instructions_fingerprint"].startswith(prompts.load("voice-agent").version)
+    brief, same_text, very_brief = fingerprints
+    assert brief == same_text != very_brief
 
 
 # AEV-AC21
@@ -506,6 +595,7 @@ def test_the_report_counts_a_long_call_alone_at_the_long_prices(
 
 # AEV-AC12, AC 4
 # TRACE-AC1, AC 3
+# TRACE-AC10, AC 3
 def test_every_run_sends_one_trace_to_the_evaluations_project(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -523,6 +613,9 @@ def test_every_run_sends_one_trace_to_the_evaluations_project(
     assert {span.resource.attributes["openinference.project.name"] for span in spans} == {
         "homespeaker-evaluation"
     }
+    # Each is a trace of its own, in no session.
+    assert [span.parent for span in turns] == [None] * 3
+    assert not [span for span in spans if "session.id" in (span.attributes or {})]
 
 
 # AEV-AC13, AC 3

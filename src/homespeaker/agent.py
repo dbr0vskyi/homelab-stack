@@ -11,24 +11,32 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 from datetime import datetime
-from pathlib import Path
 from typing import cast
 
 import anthropic
 from anthropic.types import Message, MessageParam, ToolParam, ToolResultBlockParam
 
+from homespeaker import prompts
 from homespeaker.clock import current_date_and_time_tool, utc_now
 from homespeaker.conversation import Exchange
-from homespeaker.records import FailedModelCall, FailedTurn, ModelCall, ToolCall, TurnResult
+from homespeaker.hand_over_tool import INSTRUCTION_LINE
+from homespeaker.records import (
+    Carried,
+    FailedModelCall,
+    FailedTurn,
+    ModelCall,
+    ToolCall,
+    TurnResult,
+)
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
+from homespeaker.spoken_lines import SPEECH_RECOGNITION_LINE
 from homespeaker.tools import ToolRegistry
 from homespeaker.trams.board import DepartureBoard, next_departures
 from homespeaker.trams.tool import tram_departures_tool
 from homespeaker.weather.forecast import WeatherSource, open_meteo_weather
 from homespeaker.weather.tool import weather_tool
 
-INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
 # The model's thinking counts too: for a long departure board alone it took up to 865.
 MAX_TOKENS = 4096
 # AGT-B21: the longest silence from the API, not the longest reply. One number
@@ -51,6 +59,11 @@ FOLLOW_UP_INSTRUCTIONS = (
     "When it is not meant for you, or you cannot tell, write only the word SILENT and "
     "call no tool.\n"
 )
+# The names a trace gives the lines that a caller adds (TRACE-B15).
+_LINE_NAMES = {
+    SPEECH_RECOGNITION_LINE: prompts.SPEECH_RECOGNITION,
+    INSTRUCTION_LINE: prompts.HAND_OVER,
+}
 
 
 class ModelCallError(Exception):
@@ -96,6 +109,25 @@ def default_tools(
     )
 
 
+def read_instructions(lines: Sequence[str] = ()) -> str:
+    """The voice agent's prompt, followed by each of `lines` on a line of its own (AGT-B5)."""
+    instructions, _ = _instructions(lines)
+    return instructions
+
+
+def _instructions(lines: Sequence[str]) -> tuple[str, list[Carried]]:
+    """The instructions, and what they hold, in their order, for the trace.
+
+    The prompt is read on every call, so an edit takes effect without a restart.
+    """
+    prompt = prompts.load("voice-agent")
+    carried = [prompt.carried]
+    carried += [
+        prompts.added_line(_LINE_NAMES[line], line) for line in lines if line in _LINE_NAMES
+    ]
+    return prompt.text + "".join(f"{line}\n" for line in lines), carried
+
+
 def run_turn(
     question: str,
     *,
@@ -124,11 +156,10 @@ def run_turn(
     Raises `ModelCallError` when a model call fails.
     """
     started = time.monotonic()
-    # Read on every turn, so an edit takes effect without a restart (AGT-B5).
-    instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
-    instructions += "".join(f"{line}\n" for line in lines)
+    instructions, carried = _instructions(lines)
     if follow_up:
         instructions += FOLLOW_UP_INSTRUCTIONS
+        carried.append(prompts.added_line(prompts.FOLLOW_UP, FOLLOW_UP_INSTRUCTIONS))
     if hand_over:
         tools = tools.with_tool(hand_over)
     handed_over = False
@@ -142,7 +173,7 @@ def run_turn(
     rounds = 0
 
     while True:
-        called = _call_model(client, settings, instructions, messages, tools)
+        called = _call_model(client, settings, instructions, tuple(carried), messages, tools)
         if isinstance(called, FailedModelCall):
             raise ModelCallError(
                 FailedTurn(
@@ -218,6 +249,7 @@ def _call_model(
     client: anthropic.Anthropic,
     settings: Settings,
     instructions: str,
+    carried: tuple[Carried, ...],
     messages: list[MessageParam],
     tools: ToolRegistry,
 ) -> tuple[Message, ModelCall] | FailedModelCall:
@@ -239,6 +271,7 @@ def _call_model(
             cause=" ".join(redact(_cause(error), settings).split()),
             started_ns=started,
             ended_ns=time.time_ns(),
+            carried=carried,
         )
     record = ModelCall(
         model=settings.llm_model,
@@ -246,6 +279,7 @@ def _call_model(
         output_tokens=reply.usage.output_tokens,
         started_ns=started,
         ended_ns=time.time_ns(),
+        carried=carried,
     )
     return reply, record
 

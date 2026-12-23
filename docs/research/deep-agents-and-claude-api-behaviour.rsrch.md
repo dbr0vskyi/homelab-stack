@@ -25,6 +25,9 @@ The brain, the home's larger agent, keeps a conversation's memory, shortens it, 
 | httpx 0.28.1: `_transports/asgi.py` | code | https://github.com/encode/httpx/blob/0.28.1/httpx/_transports/asgi.py |
 | What the project locks | code | `uv.lock` |
 | A trial of page reads against the API | other | reported to this note, 2026-12-23 |
+| langchain-anthropic 1.9.3, chat model (`chat_models.py`) | code | https://github.com/langchain-ai/langchain/blob/langchain-anthropic==1.9.3/libs/partners/anthropic/langchain_anthropic/chat_models.py |
+| A run of the installed langchain-anthropic 1.9.3 | other | reported to this note, 2026-12-23 |
+| A trial of `url_sources` against the API, `claude-haiku-5-5` | other | reported to this note, 2026-12-23 |
 
 ## Key findings
 
@@ -127,6 +130,30 @@ The web fetch page: addresses in user messages, in results of the program's own 
 
 In `graph.py` of deepagents 0.7.55 a sub-agent's model is `spec.get("model", model)`, and the middleware every sub-agent starts with holds `create_summarization_middleware(subagent_model, backend)`.
 
+### F26 The library passes a web tool's declaration on as it is `confirmed`
+
+In langchain-anthropic 1.9.3, `bind_tools` leaves a tool of the API's own, one whose `type` begins with a prefix of `_BUILTIN_TOOL_PREFIXES` (`web_fetch_` among them), as the dictionary it was given. A run of the installed library agreed: `bind_tools` and the request payload kept a `web_fetch_20260318` dictionary with `url_sources` and `allowed_domains` unchanged.
+
+### F27 `url_sources` names where page reading may take an address from `confirmed`
+
+The web fetch page: `url_sources` has the keys `user_input` (`all` or `none`), `client_tool_results` and `server_tool_results` (`all`, `none`, `only` or `except`), each `all` when it is not set, and it goes with `web_fetch_20250910`, `20260209`, `20260309` and `20260318`. A read of an address that stands only in an excluded source is refused with `url_not_in_prior_context`. Both models that the brain's settings use by default, `claude-sonnet-5-6` and `claude-haiku-5-5`, are in the page's list of supported models. In the trial, under `{"user_input": {"type": "none"}}` an address of the user message was refused with that code, and an address that a search of the same request found was opened.
+
+### F28 `allowed_domains` keeps page reading to named hosts and their subdomains `supported`
+
+The server tools page: an entry is a domain without a scheme; it includes the subdomains; a subdomain as entry covers only itself; web fetch matches the domain alone, so an entry with a path never matches; a domain takes no wildcard; `allowed_domains` and `blocked_domains` cannot stand together; an entry in a wrong form fails the request with 400; the list must lie within the organisation's own. The page advises ASCII entries, against look-alike characters.
+
+### F29 A paused reply is continued with the same tools `supported`
+
+The server tools page: a request that continues after `pause_turn` must include the same tools.
+
+### F30 The two pages say nothing of some forms of an address `supported`
+
+The web fetch page and the server tools page say nothing of what `allowed_domains` does with a redirect from an allowed host to another, with a port, a user part, capital letters or an internationalised name, how many entries it takes, or what an empty list does.
+
+### F31 A summary is held as a user message of the library's own `supported`
+
+`middleware/summarization.py` of deepagents 0.7.55 leaves `state["messages"]` as it is and holds beside it, in `_summarization_event`, the index up to which it summarized and the summary. The summary is a `HumanMessage` marked `lc_source: summarization`.
+
 ## Conclusions
 
 1. Without `drop_block`, or without removing earlier thinking, an edited instructions file or a changed tool list fails every later message of a conversation (F1, F2). The library's own summary already leaves the kept thinking out (F3).
@@ -141,9 +168,14 @@ In `graph.py` of deepagents 0.7.55 a sub-agent's model is `spec.get("model", mod
 10. At the locked versions, Deep Agents' asynchronous sub-agents do not work in the brain's process as it is: they need a server that speaks the Agent Protocol, either the LangGraph API server that hosts the process or one reached by a `url` (F20 to F22).
 11. A refused page read uses up one of the reads of its turn, so the number of reads bounds the refused ones too, and only the model's instructions can prevent the refusals (F23, F24).
 12. A sub-agent can be given a model of its own, and a summary that Deep Agents makes for it asks that model (F25).
+13. A request can close page reading to the addresses of user messages, or keep it to named hosts, without code of the brain's that reads the pages' addresses: both are keys of the tool's declaration, which the library passes on (F26 to F28).
+14. The declaration that a task's first request holds has to stand in its continuations (F29).
+15. In a conversation's memory a user message is not always the person's, since a summary is one, and the person's summarized messages are still held as they were (F31, F3).
 
 ## Open questions
 
+- Whether `url_sources` and `allowed_domains` in one declaration hold as each does alone was not tried against the API.
+- What page reading does with a redirect from an allowed host to another one is not stated and was not tried (F30).
 - Whether a call with `http://` is accepted like one with `https://` was not tried (F24).
 - Summarizing a conversation with `drop_block` was not tried against the real API. It needs a key.
 - The per-turn count of F8 was not tried against the real API.

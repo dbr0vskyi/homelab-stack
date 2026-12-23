@@ -409,6 +409,9 @@ micro_wake_word:
   microphone: mic
   models:
     - model: hey_jarvis
+      # Under the model's own 0.97, which misses the phrase too often.
+      # Measurements: docs/research/wake-word-cutoff.rsrch.md
+      probability_cutoff: 0.90
   stop_after_detection: false # keeps listening, so it can stop an answer
   on_wake_word_detected:
     then:

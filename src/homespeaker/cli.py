@@ -21,6 +21,7 @@ EXIT_EVALUATION_FAILED = 1
 EXIT_NO_TIMETABLE = 1
 EXIT_SAY_FAILED = 1
 EXIT_THINK_FAILED = 1
+EXIT_UNREADABLE_PROMPT = 1
 EXIT_BAD_SETTINGS = 2  # also wrong arguments, as argparse uses 2 for those
 EXIT_UNKNOWN_STOP = 2
 EXIT_UNKNOWN_CASE = 2  # no group or no case of that name
@@ -49,6 +50,38 @@ def _config(_: argparse.Namespace) -> int:
     for line in describe(settings):
         print(line)
     return EXIT_OK
+
+
+def _prompts(_: argparse.Namespace) -> int:
+    """`homespeaker prompts`: list each prompt with its version and model."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker import prompts
+
+    # No key is checked: nothing is asked of a model (PRM-B16).
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    # The model that each setting of a model holds now, by the variable's name.
+    models: dict[str, str] = {
+        info.alias: getattr(settings, name)
+        for name, info in Settings.model_fields.items()
+        if info.alias in prompts.MODEL_SETTINGS
+    }
+    exit_code = EXIT_OK
+    for name in prompts.FILES:
+        print(name)
+        try:
+            prompt = prompts.load(name)
+        except OSError, UnicodeDecodeError:
+            print("  cannot be read")
+            exit_code = EXIT_UNREADABLE_PROMPT
+            continue
+        facts = prompt.metadata
+        print(f"  version: {prompt.version}")
+        print(f"  purpose: {facts.purpose or 'not set'}")
+        print(f"  used_by: {facts.used_by or 'not set'}")
+        print(f"  model: {models.get(facts.model_setting or '', 'not set')}")
+    return exit_code
 
 
 def _ask(args: argparse.Namespace) -> int:
@@ -92,7 +125,7 @@ def _ask(args: argparse.Namespace) -> int:
 
 def _eval(args: argparse.Namespace) -> int:
     # Imported here for the same reason as in `_ask` (TRAM-B31).
-    from homespeaker.agent import INSTRUCTIONS_PATH, make_client
+    from homespeaker.agent import make_client, read_instructions
     from homespeaker.agent_evaluation import (
         CASES_PATH,
         PRICES,
@@ -103,6 +136,7 @@ def _eval(args: argparse.Namespace) -> int:
     from homespeaker.evaluation.cases import CaseFileError, load_cases
     from homespeaker.evaluation.report import compare, passes, read_report, to_text, write_report
     from homespeaker.evaluation.runner import run_cases
+    from homespeaker.spoken_lines import SPOKEN_LINES
 
     settings = _load_settings()
     if settings is None:
@@ -126,24 +160,25 @@ def _eval(args: argparse.Namespace) -> int:
         except (OSError, UnicodeDecodeError) as error:
             print(f"Cannot read the report {earlier_path}: {error}", file=sys.stderr)
             return EXIT_BAD_SETTINGS
+    cases_path: Path = CASES_PATH if args.cases is None else args.cases
     try:
-        cases = load_cases(CASES_PATH)
+        cases = load_cases(cases_path)
     except (OSError, CaseFileError) as error:
-        print(f"Cannot load the case file {CASES_PATH}: {error}", file=sys.stderr)
+        print(f"Cannot load the case file {cases_path}: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
     try:
         REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:
         print(f"Cannot make the reports folder {REPORT_PATH.parent}: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
-    instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    lines = SPOKEN_LINES if args.spoken else ()
 
     with redacted_logs(settings):
         report = run_cases(
             cases,
-            answer_function(settings, make_client(settings)),
+            answer_function(settings, make_client(settings), lines),
             model=settings.llm_model,
-            instructions=instructions,
+            instructions=read_instructions(lines),
             price=PRICES.get(settings.llm_model),
         )
     print(to_text(report), end="")
@@ -395,6 +430,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     config = commands.add_parser("config", help="show the settings, secrets masked")
     config.set_defaults(handler=_config)
+    listing = commands.add_parser("prompts", help="list the prompts and their versions")
+    listing.set_defaults(handler=_prompts)
     ask = commands.add_parser("ask", help="answer a question with the text agent")
     ask.add_argument("question", help="the question, in quotes")
     ask.set_defaults(handler=_ask)
@@ -403,7 +440,15 @@ def build_parser() -> argparse.ArgumentParser:
     think = commands.add_parser("think", help="ask the running smart agent")
     think.add_argument("question", help="the question, in quotes")
     think.set_defaults(handler=_think)
-    evaluate = commands.add_parser("eval", help="measure the text agent on the golden cases")
+    evaluate = commands.add_parser(
+        "eval", help="measure the text agent on a file of cases, the golden cases by default"
+    )
+    evaluate.add_argument(
+        "--cases", type=Path, metavar="PATH", help="run the cases of this file instead"
+    )
+    evaluate.add_argument(
+        "--spoken", action="store_true", help="add the instruction lines of a spoken question"
+    )
     evaluate.add_argument(
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )

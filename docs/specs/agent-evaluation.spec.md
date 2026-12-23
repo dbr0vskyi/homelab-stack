@@ -2,14 +2,19 @@
 
 ## Purpose
 
-The agent evaluation measures the text agent on the repository's golden cases with the real model, so that the owner can tell whether a change to the instructions, the model or a tool made the agent better or worse. The `homespeaker eval` command runs it. The golden cases are the measure: only the owner changes them, and every evaluation gives the agent the same clock, the same tram data and the same weather.
+The agent evaluation measures the text agent on a file of cases with the real model, the repository's golden cases unless another file is named, so that the owner can tell whether a change to the instructions, the model or a tool made the agent better or worse. The `homespeaker eval` command runs it, with the instructions of `homespeaker ask` or, when asked, with those of a spoken question. The golden cases are the measure: only the owner changes them, and every evaluation gives the agent the same clock, the same tram data and the same weather.
 
 ## Depends on
 
 - `evaluation.spec.md`: the case file, the checks, the report, the comparison and the verdict
-- `text-agent.spec.md`: the turn, its tools, its model, its instructions, the hand-over tool that ends a turn and its traces
+- `text-agent.spec.md`: the turn, its tools, its model, the hand-over tool that ends a turn and its traces
+- `text-agent-instructions.spec.md`: the instructions of a turn
+- `prompts.spec.md`: a prompt's fingerprint and version
+- `agent-traces.spec.md`: what a trace names of a turn's prompts
 - `voice-hand-over.spec.md`: the hand-over tool of the voice gateway and its line for the instructions
+- `voice-turn.spec.md`: the line on speech recognition of a spoken question
 - `tram-departures.spec.md`: what the departure board answers and what it requests
+- `stop-names.spec.md`: how a stop name is matched
 - `tram-departures-tool.spec.md`: what the tram departures tool gives for a line that never stops at a stop
 - `weather-forecast.spec.md`: what the weather forecast answers and what it requests
 - `settings.spec.md`: `ANTHROPIC_API_KEY`, the model's name and the home's position
@@ -24,13 +29,13 @@ The agent evaluation measures the text agent on the repository's golden cases wi
 
 ## Behaviours
 
-### AEV-B1 The eval command runs the golden cases against the agent
+### AEV-B1 The eval command runs a case file against the agent
 
-WHEN `homespeaker eval` runs THE command SHALL run every golden case as often as the case says (EVAL-B14), each run being one turn of the text agent that is given the case's question and its earlier exchanges (EVAL-B33, AGT-B40).
+WHEN `homespeaker eval` runs THE command SHALL run every case of one case file, the golden case file unless the caller names another, as often as the case says (EVAL-B14), each run being one turn of the text agent that is given the case's question and its earlier exchanges (EVAL-B33, AGT-B40).
 
-- GIVEN a golden case with `runs: 2` WHEN `homespeaker eval` runs THEN the agent takes two turns with its question
-- GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN `homespeaker eval` runs THEN the model calls of every run name that model (AGT-B4)
-- GIVEN a golden case that lists an earlier exchange WHEN `homespeaker eval` runs it THEN the model calls of its turn hold that exchange before the question
+- GIVEN a case with `runs: 2` and `SPEAKER_LLM_MODEL` naming a model WHEN `homespeaker eval` runs THEN the agent takes two turns with its question, with model calls that name that model (AGT-B4)
+- GIVEN a case that lists an earlier exchange WHEN `homespeaker eval` runs it THEN the model calls of its turn hold that exchange before the question
+- GIVEN another case file WHEN `homespeaker eval` is given it THEN the cases of that file run and no golden case does
 
 ### AEV-B2 Evaluating needs the Claude API key
 
@@ -47,9 +52,22 @@ WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the
 
 ### AEV-B22 An evaluated agent has the instructions of ask
 
-WHEN a turn of `homespeaker eval` calls the model THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5).
+WHEN a turn of `homespeaker eval` calls the model, unless the caller asked for the lines of a spoken question (AEV-B24), THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5, TURN-B40).
 
-- GIVEN a case WHEN `homespeaker eval` runs it THEN the instructions of its model calls do not name `ask_smart_agent`
+- GIVEN a case and no such request WHEN `homespeaker eval` runs it THEN the instructions of its model calls name no `ask_smart_agent` and hold no line on speech recognition
+
+### AEV-B24 The lines of a spoken question can be added
+
+WHEN the caller of `homespeaker eval` asks for the lines of a spoken question THE command SHALL send in every turn the instructions that the voice gateway gives the agent for a spoken question that is no follow-up: those of `homespeaker ask` with the lines of HAND-B5 and TURN-B40.
+
+- GIVEN that request WHEN `homespeaker eval` runs a case THEN the instructions of its model calls hold both lines and no follow-up instruction (AGT-B60)
+- GIVEN another case file and that request WHEN `homespeaker eval` runs THEN each case of that file runs with both lines
+
+### AEV-B25 The page on case files says how to run the misheard cases
+
+WHEN `evals/README.md` is read THE repository SHALL give in it the `homespeaker eval` command that runs the cases of `evals/misheard.yaml` with the lines of a spoken question.
+
+- GIVEN a person who reads `evals/README.md` WHEN they look for how to run `evals/misheard.yaml` THEN they find a command that names that file and asks for the lines of a spoken question
 
 ### AEV-B4 An evaluated tool answers from fixed data
 
@@ -89,22 +107,24 @@ WHEN a run of `homespeaker eval` ends at the hand-over tool THE command SHALL gi
 
 ### AEV-B6 The report is printed
 
-WHEN every golden case of `homespeaker eval` has run THE command SHALL print the report as text (EVAL-B23).
+WHEN every case of `homespeaker eval` has run THE command SHALL print the report as text (EVAL-B23).
 
 - GIVEN an evaluation in which one case failed WHEN the command ends THEN the printed report names that case and why it failed
 
 ### AEV-B7 The report is written to a file
 
-WHEN every golden case of `homespeaker eval` has run THE command SHALL write the report as a JSON file (EVAL-B23).
+WHEN every case of `homespeaker eval` has run THE command SHALL write the report as a JSON file (EVAL-B23).
 
 - GIVEN an evaluation in which one case failed WHEN the command ends THEN a JSON file holds that case and why it failed
 
 ### AEV-B8 The JSON report says what was measured
 
-WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what was measured (EVAL-B31): the model that `SPEAKER_LLM_MODEL` names and a fingerprint of the instructions that the agent sends (AGT-B5).
+WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what was measured (EVAL-B31): the model that `SPEAKER_LLM_MODEL` names and, as the fingerprint of the instructions that the agent sends (AGT-B5), the fingerprint of the prompt `voice-agent` (PRM-B7) or, with the lines of a spoken question (AEV-B24), that of the prompt's text followed by those lines.
 
 - GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN the JSON report is read THEN it names that model
-- GIVEN an edit to the instructions file between two evaluations WHEN their JSON reports are read THEN their fingerprints differ
+- GIVEN an edit to the prompt's text between two evaluations WHEN their JSON reports are read THEN their fingerprints differ, and an edit to its front matter alone leaves them alike
+- GIVEN an evaluation with the lines of a spoken question and one without WHEN their JSON reports are read THEN their fingerprints differ
+- GIVEN a report made without those lines and the trace of a turn of the same text WHEN both are read THEN the fingerprint begins with the version of `voice-agent` that the trace names (TRACE-B19)
 
 ### AEV-B9 A comparison with an earlier report is printed
 
@@ -184,10 +204,13 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 
 ## Acceptance criteria
 
-- AEV-AC1 (AEV-B1): With a model that answers in words, `homespeaker eval` takes as many turns for each golden case as the case's `runs`, with its question, its earlier exchanges and the model of `SPEAKER_LLM_MODEL`
+- AEV-AC1 (AEV-B1): With a model that answers in words, `homespeaker eval` takes as many turns for each case of its case file as the case's `runs`, with its question, its earlier exchanges and the model of `SPEAKER_LLM_MODEL`
+- AEV-AC29 (AEV-B1): `homespeaker eval` given no case file runs the golden cases, and given another file runs that file's cases in their place
 - AEV-AC2 (AEV-B2): Without `ANTHROPIC_API_KEY`, `homespeaker eval` exits 2, prints the name `ANTHROPIC_API_KEY` and makes no model call
 - AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers the tools of `homespeaker ask` and `ask_smart_agent`, each with the names, descriptions and argument types that `ask` and the voice gateway give them
-- AEV-AC26 (AEV-B22): The instructions of a model call of `homespeaker eval` are those of `homespeaker ask`
+- AEV-AC26 (AEV-B22): Without a request for the lines of a spoken question, the instructions of a model call of `homespeaker eval` are those of `homespeaker ask`
+- AEV-AC30 (AEV-B24): With that request, the instructions of a model call of `homespeaker eval` are those that the voice gateway gives the agent for a spoken question that is no follow-up
+- AEV-AC31 (AEV-B25): `evals/README.md` gives the command that runs `evals/misheard.yaml` with the lines of a spoken question
 - AEV-AC27 (AEV-B23): An evaluation in which a case hands its question over sends nothing to a brain
 - AEV-AC25 (AEV-B21): A run that ends at the hand-over reaches the harness as handed over with an empty answer, and one that ends with an answer as not handed over
 - AEV-AC4 (AEV-B4): Two evaluations on different days give the same result to tool calls that have the same name and arguments
@@ -196,7 +219,7 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
 - AEV-AC23 (AEV-B19): During `homespeaker eval` a line with no fixed departure at the stop is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
 - AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
-- AEV-AC8 (AEV-B8): The JSON report of `homespeaker eval` names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes when the instructions file changes
+- AEV-AC8 (AEV-B8): The JSON report of `homespeaker eval` names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes with the text of the prompt `voice-agent`, not with its front matter; it is the prompt's own, which begins with the version a trace of that text names, and another one with the lines of a spoken question
 - AEV-AC9 (AEV-B9): With `--compare`, `homespeaker eval` prints the newly failing cases, the newly passing cases and the change in median time
 - AEV-AC10 (AEV-B10): `homespeaker eval` exits 0 when every case passes and 1 when one fails
 - AEV-AC11 (AEV-B10): With `--compare`, a case that newly fails makes `homespeaker eval` exit 1

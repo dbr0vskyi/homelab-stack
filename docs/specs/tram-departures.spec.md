@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The departure board tells when the next trams leave a Kraków stop, from ZTP Kraków's public tram timetable and live feed, with live times where the city publishes them and a notice where they cannot be had. A person asks it with the `homespeaker trams next` command, and a program with a typed Python function. A usable feed is a live feed that has arrived in full, can be read and carries a timestamp of its own; its age is judged after it is taken (TRAM-B18). The match share of two texts is their Ratcliff/Obershelp similarity, from 0 to 1: twice their matching characters, found as the longest common run and then likewise on each side of it, divided by the characters of both.
+The departure board tells when the next trams leave a Kraków stop, from ZTP Kraków's public tram timetable and live feed, with live times where the city publishes them and a notice where they cannot be had. A person asks it with the `homespeaker trams next` command, and a program with a typed Python function. A usable feed is a live feed that has arrived in full, can be read and carries a timestamp of its own; its age is judged after it is taken (TRAM-B18).
 
 ## Depends on
 
@@ -14,6 +14,7 @@ The departure board tells when the next trams leave a Kraków stop, from ZTP Kra
 ## Does not own
 
 - How the timetable is downloaded, kept and replaced, and when a copy may be out of date: `tram-timetable.spec.md`
+- Which stop a name selects, how alike two names are and which stop names are offered for a name that selects none: `stop-names.spec.md`
 - What the agent's tram tool answers when a name selects no stop: `tram-departures-tool.spec.md`
 
 ## Behaviours
@@ -23,44 +24,6 @@ The departure board tells when the next trams leave a Kraków stop, from ZTP Kra
 WHEN departures are listed for a stop THE departure board SHALL draw them from every platform that carries the stop's name.
 
 - GIVEN two platforms named `Rondo Mogilskie`, one served by line 4 and the other by line 10 WHEN the stop is asked for THEN departures of both lines are listed
-
-### TRAM-B2 Case and Polish diacritics do not matter in a stop name
-
-WHEN a stop name is asked for THE departure board SHALL match it against the timetable's stop names without regard to letter case or Polish diacritics.
-
-- GIVEN a stop named `Łagiewniki` WHEN `lagiewniki` is asked for THEN the stop is `Łagiewniki`
-- GIVEN a stop named `Mały Płaszów` WHEN `MALY PLASZOW` is asked for THEN the stop is `Mały Płaszów`
-
-### TRAM-B3 A whole name wins, else the only name holding the text
-
-WHEN a stop name is asked for THE departure board SHALL select the stop whose whole name it is or, when it is no stop's whole name, the only stop whose name contains it.
-
-- GIVEN stops `Bronowice` and `Bronowice Małe` WHEN `bronowice` is asked for THEN only `Bronowice` is selected
-- GIVEN `Czerwone Maki P+R` is the only stop name that contains `maki` WHEN `maki` is asked for THEN that stop is selected
-
-### TRAM-B4 A name that selects no stop is refused with stop names
-
-WHEN an asked name is no stop's whole name and is contained in no stop name or in several THE `homespeaker trams next` command SHALL exit with code 2 and print the up to 5 stop names closest to it, taken from those that contain it when any does, else from those similar to it, or say that no stop has a similar name.
-
-- GIVEN stops `Dworzec Główny Tunel` and `Dworzec Główny Zachód` and none named `Dworzec Główny` WHEN `dworzec glowny` is asked for THEN the command exits 2 and prints both names
-- GIVEN a stop `Łagiewniki` and no stop name that contains `lagiewnicki` WHEN `lagiewnicki` is asked for THEN the command exits 2 and `Łagiewniki` is among the names printed
-- GIVEN stops `Mistrzejowice` and `Turowicza` and no stop name that contains or is similar to `bronowice` WHEN `bronowice` is asked for THEN the command exits 2, says that no stop has a similar name and prints no stop name
-- GIVEN more than 5 stop names that contain `plac` WHEN `plac` is asked for THEN the 5 closest to it are printed, not the first 5 of the alphabet
-
-### TRAM-B40 Likeness compares a whole name and its parts
-
-WHEN no stop name contains an asked name THE departure board SHALL take as a stop name's likeness to it the highest match share of the asked name with the whole stop name or with a run of as many of its words as the asked name has, compared with and without spaces, reading `w` as `v` and ignoring case and Polish diacritics (TRAM-B2).
-
-- GIVEN a stop `Wierzbowa` WHEN `vierzbova` is asked for THEN its likeness is 1
-- GIVEN a stop `Stara Olszyna` WHEN `olszina` is asked for THEN its likeness is that of the word `Olszyna`, 6/7
-- GIVEN a stop `Brzezina` WHEN `bre zina` is asked for THEN its likeness is that of the two without spaces, 14/15
-
-### TRAM-B41 A similar name has a likeness of 0.7 or more
-
-WHEN no stop name contains an asked name THE departure board SHALL count a stop name as similar to the asked name (TRAM-B4) exactly when its likeness (TRAM-B40) is 0.7 or more.
-
-- GIVEN a stop name at a likeness of 0.7 WHEN the name is asked for THEN that stop name is offered
-- GIVEN every stop name at a likeness below 0.7 WHEN the name is asked for THEN the command says that no stop has a similar name
 
 ### TRAM-B5 Departures come from the next 60 minutes
 
@@ -286,11 +249,6 @@ WHEN a request for the live feed ends without a usable feed while no other reque
 ## Acceptance criteria
 
 - TRAM-AC1 (TRAM-B1): A stop's departures include those of every platform with its name
-- TRAM-AC2 (TRAM-B2): A name typed in lower case without Polish diacritics selects a stop whose name has capitals and diacritics
-- TRAM-AC3 (TRAM-B3): A whole stop name selects that stop alone, though a longer stop name contains it
-- TRAM-AC4 (TRAM-B3): A text that only one stop name contains selects that stop
-- TRAM-AC5 (TRAM-B4): A text that is part of two stop names and the whole of none makes the command exit 2 and print both names
-- TRAM-AC6 (TRAM-B4): A misspelled name that no stop name contains makes the command exit 2 and print at most 5 stop names, the misspelled stop's name among them
 - TRAM-AC7 (TRAM-B5): A departure 59 minutes away is listed, and one 61 minutes away and one a minute gone are not
 - TRAM-AC8 (TRAM-B5): Shortly before midnight, a departure of the next date's service within 60 minutes is listed
 - TRAM-AC9 (TRAM-B6): Departures are listed in order of the time they leave, the soonest first
@@ -320,19 +278,14 @@ WHEN a request for the live feed ends without a usable feed while no other reque
 - TRAM-AC36 (TRAM-B30): With no cached timetable and a failed download the command says the timetable is not available and exits 1
 - TRAM-AC37 (TRAM-B31): A run on a timetable already used today ends within 500 milliseconds, the wait for the live feed left out
 - TRAM-AC38 (TRAM-B32): `README.md` names ZTP Kraków as the source of the data
-- TRAM-AC39 (TRAM-B4): Of more than 5 stop names that contain the text, the 5 closest to it are printed
 - TRAM-AC40 (TRAM-B33, TRAM-B38): When the first request for the live feed stalls or brings an empty body, a second one makes the departures live
 - TRAM-AC41 (TRAM-B38): A live feed that takes 2 seconds to arrive is used
 - TRAM-AC45 (TRAM-B37): In those 10 minutes a query answers from an earlier copy as one that may be out of date, or says the timetable is not available when none is cached
-- TRAM-AC46 (TRAM-B4): A name that no stop name contains or is similar to makes the command exit 2 and say that no stop has a similar name, with no stop name
 - TRAM-AC47 (TRAM-B33): With a first request for the live feed that stalls, a second is sent 0.4 seconds after it
 - TRAM-AC48 (TRAM-B33): With a first request that brings a usable feed within 0.4 seconds, the feed is requested once
 - TRAM-AC49 (TRAM-B33): With requests that all stall or fail, the live feed is requested 3 times and no more
 - TRAM-AC50 (TRAM-B39): After a request fails with no other unanswered, the next is sent 0.3 seconds later, or 0.4 seconds after the latest request when that is sooner
 - TRAM-AC51 (TRAM-B39): A request that fails while an earlier one is unanswered leaves the next one due 0.4 seconds after the latest request
-- TRAM-AC52 (TRAM-B40): A name that no stop name contains, and that reads as a stop's name once spaces are left out and `w` is read as `v`, makes the command offer that stop
-- TRAM-AC53 (TRAM-B40): A one-word name that no stop name contains, with a match share of 0.7 or more with one word of a stop name and less than 0.7 with the whole name, makes the command offer that stop
-- TRAM-AC54 (TRAM-B41, TRAM-B4): With no stop name that contains the asked name, a stop name at a likeness below 0.7 to it is never offered, and one at 0.7 or more is offered when no more than 5 reach 0.7
 - TRAM-AC56 (TRAM-B43): A line given in another letter case or with spaces around it lists that line's departures, and one that differs from a line number by a leading zero lists none of that line's
 - TRAM-AC57 (TRAM-B44): The function says that a line never stops at the stop, with the stop's name from the timetable, for a number no trip has and for a line no trip of which calls there, and not for one that calls there only on other dates, only later than 60 minutes from now or only as a trip's last call
 - TRAM-AC58 (TRAM-B45): For a line that never stops at the stop, the function's result holds, separately from that line's own departures, the same departures as a call for the stop with no line

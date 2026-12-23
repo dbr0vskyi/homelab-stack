@@ -85,11 +85,11 @@ WHEN one kind of alert cannot be made or sent THE bot SHALL send the other kinds
 
 ### ALR-B5 Cases are told once a day
 
-WHEN cases have been kept since the last message about cases, with `SPEAKER_CASE_DAYS` above 0, THE bot SHALL send the owner one message about them, at most one on each calendar day of `SPEAKER_TIMEZONE`, that says how many there are of each missing ability (CASE-B12) and, of those without one, of each stage and kind of failure (CASE-B1).
+WHEN the bot is first running at 9:00 or later on a calendar day of `SPEAKER_TIMEZONE`, and cases have been kept by then since the last message about cases, with `SPEAKER_CASE_DAYS` above 0, THE bot SHALL send the owner one message about them that says how many there are of each missing ability (CASE-B12) and, of those without one, of each stage and kind of failure (CASE-B1).
 
-- GIVEN two cases that miss `weather` and one that failed at the agent since the last message WHEN the day's message is sent THEN it says `weather` 2 and that stage and kind 1
-- GIVEN no case since the last message WHEN a day passes THEN no message about cases is sent
-- GIVEN a case kept an hour after today's message WHEN the day goes on THEN no second message is sent today, and the next day's counts that case
+- GIVEN two cases that miss `weather` and one that failed at the agent, all kept before 9:00 WHEN 9:00 comes THEN one message, none sent before, says `weather` 2 and that stage and kind 1
+- GIVEN a bot that ran at 9:00 with no case since the last message, or that has sent today's message about cases, WHEN a case is kept later that day and the bot is restarted THEN no message counts it before the next day's
+- GIVEN a bot that did not run from 9:00 to 14:00 and a case kept since the last message WHEN it is started at 14:00 THEN the message is sent
 
 ### ALR-B6 The message links the issues
 
@@ -122,7 +122,8 @@ WHEN the setup guide is read THE repository SHALL say in it that the cost of the
 - ALR-AC5 (ALR-B4): With one alert's sending failing, another that is due is sent in the same check
 - ALR-AC6 (TGB-B7): A restart less than 3 minutes into an outage starts the count of 3 minutes over
 - ALR-AC7 (TGB-B10): The cost of the checks' model calls counts towards the amounts
-- ALR-AC8 (ALR-B5): A day with cases kept since the last message gives one message that counts them by missing ability and by stage and kind, and a day without gives none
+- ALR-AC8 (ALR-B5): When the bot is first running at 9:00 or later on a day, one message counts the cases kept since the last message by missing ability and by stage and kind, and with no such case none is sent
+- ALR-AC14 (ALR-B5): No message about cases is sent before 9:00 of `SPEAKER_TIMEZONE`, and a case kept after that day's message, or after the bot has run at 9:00 or later with no new case, is counted no earlier than the next day
 - ALR-AC9 (ALR-B6): The message about cases holds the link of each issue opened or reopened since the last one, and a link alone sends no message
 - ALR-AC10 (ALR-B7): The message about cases holds the explanation of each case of `other` that it counts
 - ALR-AC12 (TGB-B10): A call with cache reads, cache writes of both lifetimes, more than 100,000 input tokens and web searches adds to the month's cost what JRN-B9 and JRN-B16 count for it, its searches included

@@ -197,12 +197,15 @@ def test_a_failure_beside_an_unanswered_request_brings_no_pause(
         Reply(error=urllib.error.URLError("down")),
         live_feed(timestamp=NOW),
     ]
+    # 1 s in place of 0.4 s: a pause would send the third 0.3 s after the second, too
+    # close to 0.4 s to tell apart on a busy machine. TRAM-AC47 checks the 0.4 s.
+    monkeypatch.setattr("homespeaker.trams.web.NEXT_TRY_SECONDS", 1.0)
     times = request_times(web, monkeypatch)
 
     assert fetch_live(NOW)[0] is not None
 
     _, second, third = times
-    assert 0.38 < third - second < 0.55
+    assert 0.65 < third - second < 1.35
 
 
 @pytest.mark.parametrize("age", [timedelta(minutes=4), timedelta(minutes=-2)])

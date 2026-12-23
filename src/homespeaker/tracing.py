@@ -12,10 +12,13 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import secrets
 import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from http.client import HTTPMessage
 from typing import IO
 
@@ -26,9 +29,11 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from opentelemetry.trace import Status, StatusCode
+from opentelemetry.sdk.trace.id_generator import RandomIdGenerator
+from opentelemetry.trace import NonRecordingSpan, SpanContext, Status, StatusCode, TraceFlags
 from opentelemetry.util.types import AttributeValue
 
+from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.records import (
     AskedFrom,
     FailedModelCall,
@@ -44,6 +49,63 @@ from homespeaker.settings import Settings
 SEND_TIMEOUT_SECONDS = 5.0  # AGT-B25
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class TraceContext:
+    """A place in a trace, which a caller names so that a run can be put below it."""
+
+    trace_id: int
+    span_id: int
+
+    def traceparent(self) -> str:
+        """The place in the W3C form, always marked as sampled."""
+        return f"00-{self.trace_id:032x}-{self.span_id:016x}-01"
+
+
+def new_trace_context() -> TraceContext:
+    """Draw the ids of a trace and of one entry in it, before the trace is built."""
+    ids = RandomIdGenerator()
+    return TraceContext(ids.generate_trace_id(), ids.generate_span_id())
+
+
+def read_trace_context(text: str | None) -> TraceContext | None:
+    """Read what a caller sent; `None` for anything that is not a usable trace context.
+
+    OpenTelemetry's own reader is not used: it also takes other versions and
+    surrounding blanks (BREC-B33).
+    """
+    found = re.fullmatch(r"00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}", text or "")
+    if found is None:
+        return None
+    context = TraceContext(int(found[1], 16), int(found[2], 16))
+    # An id of zeros only names nothing.
+    return context if context.trace_id and context.span_id else None
+
+
+def new_session_name() -> str:
+    """A random name for a spoken conversation (TRACE-B12)."""
+    return secrets.token_hex(16)
+
+
+def read_session_name(text: str | None) -> str | None:
+    """`text` if it has the form of a session name, else `None`."""
+    return text if text is not None and re.fullmatch(r"[0-9a-f]{32}", text) else None
+
+
+class _ChosenIds(RandomIdGenerator):
+    """Give a trace its chosen id, and one of its entries the other chosen id."""
+
+    def __init__(self, context: TraceContext) -> None:
+        self._trace_id = context.trace_id
+        self.next_span_id: int | None = None  # used once, by the next entry started
+
+    def generate_trace_id(self) -> int:
+        return self._trace_id
+
+    def generate_span_id(self) -> int:
+        chosen, self.next_span_id = self.next_span_id, None
+        return super().generate_span_id() if chosen is None else chosen
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -118,12 +180,17 @@ def send_trace(
     evaluation: bool = False,
     stages: Sequence[StageTime] = (),
     source: AskedFrom = AskedFrom.TERMINAL,
+    session: str | None = None,
+    context: TraceContext | None = None,
 ) -> None:
     """Send the trace of one ended turn, if the Phoenix key is set.
 
     With `evaluation`, the trace goes to the evaluations' project (AGT-B36) and
     its source is the evaluation, whatever `source` says.
     `stages` are the times of the caller's own stages (AGT-B37).
+    `session` names the spoken conversation of the turn (TRACE-B8). `context`
+    holds the ids the brain was already given: the trace takes its trace id, and
+    the entry of the hand-over its entry id (TRACE-B6).
     Waits for at most `SEND_TIMEOUT_SECONDS` and never raises.
     """
     model_calls: list[ModelCall | FailedModelCall] = [*turn.model_calls]
@@ -147,6 +214,8 @@ def send_trace(
             source=AskedFrom.EVALUATION if evaluation else source,
             evaluation=evaluation,
             stages=stages,
+            session=session,
+            context=context,
         ),
     )
 
@@ -163,12 +232,15 @@ def send_run_trace(
     source: AskedFrom,
     failure: str = "",
     answered_at_limit: bool = False,
+    session: str | None = None,
+    below: TraceContext | None = None,
 ) -> None:
     """Send the trace of one run of the brain, if the Phoenix key is set.
 
     A run may have failed, been cancelled or sent no request at all, so its times
     are given, and `answer` is `None` when it has none; `failure` then says at
-    which stage and in which way it ended (BREC-B9). Never raises.
+    which stage and in which way it ended (BREC-B9). With `below`, the run is
+    part of that trace, below that entry (TRACE-B6). Never raises.
     """
     _send(
         settings,
@@ -184,6 +256,8 @@ def send_run_trace(
             of_run=True,
             failure=failure,
             answered_at_limit=answered_at_limit,
+            session=session,
+            below=below,
         ),
     )
 
@@ -247,6 +321,19 @@ def _log_not_sent(reason: str) -> None:
     logger.debug("The trace was not sent: %s", reason)
 
 
+def _prompts_of(calls: Sequence[ModelCall | FailedModelCall]) -> dict[str, str]:
+    """Each prompt that a request carried, with its version or versions (TRACE-B19)."""
+    versions: dict[str, list[str]] = {}
+    for call in calls:
+        for item in call.carried:
+            if item.added_line:  # a line that code adds is no prompt
+                continue
+            held = versions.setdefault(item.name, [])
+            if item.version not in held:
+                held.append(item.version)
+    return {name: ",".join(held) for name, held in versions.items()}
+
+
 def _build_spans(
     question: str,
     settings: Settings,
@@ -262,6 +349,9 @@ def _build_spans(
     answered_at_limit: bool = False,
     evaluation: bool = False,
     stages: Sequence[StageTime] = (),
+    session: str | None = None,
+    context: TraceContext | None = None,
+    below: TraceContext | None = None,
 ) -> tuple[ReadableSpan, ...]:
     """Turn the record of a turn or a run into finished spans, with no key in them."""
     # Imported here: `costs` imports `agent_evaluation`, which imports this module.
@@ -274,7 +364,10 @@ def _build_spans(
         "openinference.project.name": "homespeaker-evaluation" if evaluation else "homespeaker",
     }
     # A provider of its own: the global one is left for whoever else wants it.
-    provider = TracerProvider(resource=Resource.create(resource), shutdown_on_exit=False)
+    ids = None if context is None else _ChosenIds(context)
+    provider = TracerProvider(
+        resource=Resource.create(resource), shutdown_on_exit=False, id_generator=ids
+    )
     provider.add_span_processor(SimpleSpanProcessor(finished))
     tracer = provider.get_tracer("homespeaker")
 
@@ -288,14 +381,28 @@ def _build_spans(
     replied = [call for call in model_calls if isinstance(call, ModelCall)]
     # Phoenix shows each key of `metadata`, a JSON object, and filters by it.
     metadata: dict[str, object] = {"source": source, "cost_usd": calls_cost(replied)}
+    metadata["prompts"] = _prompts_of(model_calls)
     if of_run:
         metadata["web_searches"] = sum(call.web_searches for call in replied)
     if answered_at_limit:
         metadata["answered_at_limit"] = True
     root_attributes["metadata"] = json.dumps(metadata)
-    # An empty context has no parent span, so each turn is a trace of its own.
+    if session is not None:
+        root_attributes["session.id"] = session
+    # An empty context has no parent span, so the turn or run is a trace of its own.
+    parent = Context()
+    if below is not None:
+        # A stand-in for the caller's entry, which the caller sends itself. Marked
+        # as sampled here, so that the sampler never drops the run.
+        caller = SpanContext(
+            below.trace_id,
+            below.span_id,
+            is_remote=True,
+            trace_flags=TraceFlags(TraceFlags.SAMPLED),
+        )
+        parent = trace.set_span_in_context(NonRecordingSpan(caller), Context())
     root = tracer.start_span(
-        "turn", context=Context(), start_time=started_ns, attributes=root_attributes
+        "turn", context=parent, start_time=started_ns, attributes=root_attributes
     )
     below_root = trace.set_span_in_context(root, Context())
 
@@ -327,9 +434,25 @@ def _build_spans(
             span.set_status(Status(StatusCode.ERROR))
         return span
 
+    # The call that handed the question over, whose entry id the brain was given.
+    hand_over = next(
+        (
+            call
+            for call in tool_calls
+            if call.name == ask_smart_agent.__name__ and not call.failed and not call.task_id
+        ),
+        None,
+    )
+
     # A span must exist before another can lie below it, so the calls of no
     # research task, the `task` calls among them, are started first.
-    outer = [(call, start_tool_span(call, below_root)) for call in tool_calls if not call.task_id]
+    outer: list[tuple[ToolCall, trace.Span]] = []
+    for call in tool_calls:
+        if call.task_id:
+            continue
+        if ids is not None and context is not None and call is hand_over:
+            ids.next_span_id = context.span_id
+        outer.append((call, start_tool_span(call, below_root)))
     # Refused calls and the light agent's have no id. They are no research task, and
     # under the key "" every call of no task would be put below one of them.
     below_task = {
@@ -344,6 +467,11 @@ def _build_spans(
             "llm.model_name": model_call.model,
             "llm.provider": "anthropic",
         }
+        if model_call.carried:  # in the order of the request (TRACE-B14)
+            call_attributes["prompt.id"] = ",".join(item.name for item in model_call.carried)
+            call_attributes["llm.prompt_template.version"] = ",".join(
+                item.version for item in model_call.carried
+            )
         if not isinstance(model_call, FailedModelCall):
             call_attributes |= {
                 "llm.token_count.prompt": model_call.input_tokens,
@@ -375,8 +503,8 @@ def _build_spans(
         span.end(end_time=tool_call.ended_ns)
     for tool_call in tool_calls:
         if tool_call.task_id:
-            below = below_task.get(tool_call.task_id, below_root)
-            start_tool_span(tool_call, below).end(end_time=tool_call.ended_ns)
+            below_its_task = below_task.get(tool_call.task_id, below_root)
+            start_tool_span(tool_call, below_its_task).end(end_time=tool_call.ended_ns)
 
     if answer is None:
         # Only then has the whole failed (AGT-B45, BREC-B9): a run of the brain
