@@ -151,7 +151,7 @@ WHEN a turn ends with an answer THE agent SHALL give the calling program the ans
 
 ### AGT-B15 Each turn is one trace
 
-WHEN the calling program has the agent trace an ended turn while `PHOENIX_API_KEY` is set THE agent SHALL send to the Phoenix at `PHOENIX_URL`, with that key, one trace whose entry for the turn holds the question and, for a turn that ended with an answer, the answer.
+WHEN the calling program has the agent trace an ended turn while `PHOENIX_API_KEY` is set THE agent SHALL send to the Phoenix at `PHOENIX_URL`, with that key, one trace in which the turn's entry, above all other entries, holds the question and, for a turn that ended with an answer, the answer.
 
 - GIVEN the key set WHEN `homespeaker ask "What day is it?"` runs THEN one trace holding that question and the answer is sent to `PHOENIX_URL`, with the key as its bearer key
 - GIVEN the key set and a turn with two model calls WHEN it is traced THEN both calls lie below the turn's entry in one trace
@@ -159,7 +159,7 @@ WHEN the calling program has the agent trace an ended turn while `PHOENIX_API_KE
 
 ### AGT-B16 A trace shows each model call
 
-WHEN the agent traces a turn THE agent SHALL put in the trace one entry for each model call that got a reply, with the model's name, `anthropic` as its provider and the input, output and total tokens of that call.
+WHEN the agent traces a turn THE agent SHALL put in the trace one entry for each model call that got a reply, with the model's name, `anthropic` as its provider and the input, output and total tokens of that call, under the names from which Phoenix works out a cost.
 
 - GIVEN a turn that called the model twice WHEN its trace is read THEN it holds two model call entries, each with the model's name, the provider and its tokens
 - GIVEN the default model, for which Phoenix holds a price, WHEN the trace of an answered turn is read in Phoenix THEN each of those entries shows a cost
@@ -270,22 +270,21 @@ WHEN the agent traces a turn THE agent SHALL mark each entry with its kind: the 
 
 WHEN the agent traces a turn in which a tool call failed (AGT-B12) THE agent SHALL mark that call's entry as an error.
 
-- GIVEN one failed and one successful tool call in a turn WHEN its trace is read THEN only the failed call's entry is an error
-- GIVEN a turn that got an answer after a failed tool call WHEN its trace is read THEN the turn's entry is not an error
+- GIVEN one failed and one successful tool call in a turn WHEN its trace is read THEN the failed call's entry is an error and the other call's entry is not
 
 ### AGT-B45 A turn that ended in a failed model call shows as failed
 
 WHEN the agent traces a turn that ended in a failed model call THE agent SHALL mark the turn's entry as an error, with the cause (CFG-B5).
 
 - GIVEN a turn whose first or later model call failed WHEN its trace is read THEN the turn's entry is an error with the cause and no key in it
-- GIVEN a turn that ended with an answer WHEN its trace is read THEN the turn's entry is no error
+- GIVEN a turn that ended with an answer, also after a failed tool call, WHEN its trace is read THEN the turn's entry is no error
 
 ### AGT-B46 Each entry of a trace has its times
 
 WHEN the agent traces a turn THE agent SHALL give each entry the time at which what it shows began and the time at which it ended.
 
 - GIVEN a tool call that took two seconds WHEN its turn is traced THEN its entry begins and ends two seconds apart
-- GIVEN a stage that began before the first model call and one that ended after the last WHEN the turn is traced THEN the turn's entry spans them all
+- GIVEN a stage that began before the first model call and one that ended after the last WHEN the turn is traced THEN the turn's entry begins with the first stage and ends with the second
 
 ### AGT-B47 An undelivered trace is explained at DEBUG
 
@@ -340,7 +339,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC40 (AGT-B41): The instructions say that earlier questions and answers serve only to understand a question that refers to them, and that a question with its own stop or line, or about something else, stands on its own
 - AGT-AC41 (AGT-B42): The instructions say to call the tram departures tool for every question about trams and never to repeat a time from an earlier answer
 - AGT-AC43 (AGT-B43): In a trace, the turn's entry is marked `AGENT`, each model call `LLM`, each tool call `TOOL` and each stage `CHAIN`, as OpenInference names the kinds
-- AGT-AC44 (AGT-B44): In the trace of an answered turn with a failed tool call, that call's entry has the error status and the turn's entry has not
+- AGT-AC44 (AGT-B44, AGT-B45): In the trace of an answered turn with a failed tool call, that call's entry has the error status and the turn's entry has not
 - AGT-AC45 (AGT-B45): In the trace of a turn that ended in a failed model call, the turn's entry has the error status with the cause, which holds no key
 - AGT-AC46 (AGT-B46): Each entry of a trace has the start and end time of what it shows, and the turn's entry runs from the earliest start to the latest end
 - AGT-AC47 (AGT-B47): With a Phoenix that cannot be reached, one that refuses the key and one that never answers, a DEBUG log line says why and holds neither a key nor a word of the question

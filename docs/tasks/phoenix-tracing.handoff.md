@@ -15,7 +15,7 @@ The agent's turns are traced to Langfuse, whose keys nobody has set. The task mo
 - G11: `docs/specs/settings.spec.md` (CFG-B1, CFG-B2, CFG-B5, CFG-B6)
 - G13: `docs/specs/voice-gateway.spec.md` (GATE-B20) and `docs/specs/telegram-bot.spec.md` (TGB-B16)
 - G14: `docs/specs/overview.spec.md` (SYS-B1, SYS-AC1)
-- G15: `docs/specs/trace-store.spec.md` (TRC-B1 to TRC-B19), resting on `docs/research/phoenix-limits-keys-and-cost.rsrch.md`
+- G15: `docs/specs/trace-store.spec.md` (TRC-B1 to TRC-B19 and TRC-B22), resting on `docs/research/phoenix-limits-keys-and-cost.rsrch.md`
 - G17: `docs/specs/overview.spec.md` (SYS-B10 to SYS-B15)
 - G19: `docs/specs/trace-store.spec.md` (TRC-B20, TRC-B21)
 - G20: `docs/adr/phoenix-replaces-langfuse.adr.md` and `docs/adr/phoenix-reads-its-keys-from-secret-files.adr.md`
@@ -69,7 +69,7 @@ The agent's turns are traced to Langfuse, whose keys nobody has set. The task mo
 - TRC-B6: `docs/tasks/phoenix-tracing.task.md` (lines 10, 12)
 - TRC-B12: `docs/tasks/phoenix-tracing.task.md` (line 14)
 - TRC-B14: the triage note's assumption A1 and research note F11
-- TRC-B15, that a new password is asked for: research note F17
+- TRC-B22: research note F17
 - TRC-B16, that the deletion is weekly: research note F3
 
 ## Open questions
@@ -84,7 +84,7 @@ The agent's turns are traced to Langfuse, whose keys nobody has set. The task mo
 - U12: the exporter's own log lines on a failed send; today the 5-second limit logs nothing and a failed export gives no reason (`src/homespeaker/tracing.py`, lines 72-89), where AGT-B47 asks for one
 - U13: how "no telemetry" and "no internet request of its own" are checked: by the settings in the Compose file, with a check on the Pi if wanted
 - U14: whether backup and removal take in `homelab_phoenix_data`; the reset of `scripts/manage.sh` (lines 121-140) removes the Postgres volume and `.env`, not this one, so setup then writes new values while Phoenix keeps the old password and data
-- Upgrade: an `.env` without a `PHOENIX_API_KEY` line stops Compose from starting the gateway or the bot until `setup.sh volumes` has added it
+- Upgrade: an `.env` without a `PHOENIX_API_KEY` line stops Compose from starting the gateway or the bot until `setup.sh volumes` has added it, and without a line for any of its three secrets it does not start `phoenix` either (`docs/adr/gateway-keys-as-compose-secrets.adr.md`, lines 13 to 14)
 - Upgrade: the update of `scripts/manage.sh` (lines 101-108) recreates no service that has a profile, so it does not put a new Phoenix version in place; what a newer version does to a kept database was not read
 - Switching off: an emptied `PHOENIX_API_KEY` stops sending until `setup.sh volumes` fills it again (SYS-B12); with the key set and Phoenix stopped, each send is tried and fails
 - Empty value: a `.env` edited by hand can hand Phoenix an empty first password, which it takes as `admin` (research note F7) against TRC-B15: whether the start-up step refuses an empty value
@@ -125,7 +125,7 @@ The agent's turns are traced to Langfuse, whose keys nobody has set. The task mo
 
 ## Reading list
 
-- `docs/specs/trace-store.spec.md` (TRC-B1 to TRC-B21, TRC-AC1 to TRC-AC20): the service, its settings and the guide
+- `docs/specs/trace-store.spec.md` (TRC-B1 to TRC-B22, TRC-AC1 to TRC-AC21): the service, its settings and the guide
 - `docs/specs/text-agent.spec.md` (AGT-B15 to AGT-B19, AGT-B23 to AGT-B27, AGT-B36, AGT-B43 to AGT-B48): what a trace holds and how it is sent
 - `docs/specs/overview.spec.md` (SYS-B1, SYS-B10 to SYS-B15): the service list and what setup makes
 - `docs/specs/settings.spec.md` (CFG-B1, CFG-B2): the two settings

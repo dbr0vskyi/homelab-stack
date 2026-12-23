@@ -109,7 +109,7 @@ WHEN the trace of a question is being sent THE bot SHALL send that question's an
 
 ### TGB-B42 A trace does not say who asked
 
-WHEN the bot has a question traced (TGB-B28) THE bot SHALL put into that trace no account number, no name of an account or a chat and no conversation (TGB-B24).
+WHEN the bot has a question traced (TGB-B28) THE bot SHALL add to that trace no account number, no name of an account or a chat and no conversation (TGB-B24).
 
 - GIVEN the account 987654321 WHEN it asks a question that names no one THEN its trace holds neither `987654321`, `telegram-987654321` nor the account's first name
 - GIVEN a question whose words hold a number WHEN it is traced THEN the trace holds those words as they were written
