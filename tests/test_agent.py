@@ -258,6 +258,32 @@ def test_a_hand_over_that_fails_or_is_cut_off_does_not_end_as_handed_over(
     assert result.tool_calls == ()
 
 
+def test_a_failed_call_beside_or_of_the_hand_over(clean_env: Path) -> None:
+    # AGT-AC45, AGT-AC12, AC 2
+    # Another tool that fails does not keep the hand-over from ending the turn.
+    claude = FakeClaude(asks(use("pass_on", {}, "a"), use("broken", {}, "b")))
+    result = run(claude, broken, hand_over=pass_on)
+    assert len(claude.requests) == 1
+    assert (result.answer, result.handed_over) == ("", True)
+    assert [(call.name, call.failed) for call in result.tool_calls] == [
+        ("pass_on", False),
+        ("broken", True),
+    ]
+
+    # A hand-over that raises did not hand over, so the model answers itself.
+    def unreachable() -> str:
+        """Pass the question on."""
+        raise RuntimeError("no one is there\nat all")
+
+    claude = FakeClaude(asks(use("unreachable", {})), words("I do not know."))
+    result = run(claude, hand_over=unreachable)
+    (sent,) = claude.results(1)
+    assert sent["is_error"] is True
+    assert sent["content"].startswith("Error: ")
+    assert "\n" not in sent["content"]
+    assert (result.answer, result.handed_over) == ("I do not know.", False)
+
+
 def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env: Path) -> None:
     # AGT-AC6, AGT-AC7, AC 8, AC 9
     # AGT-AC33
