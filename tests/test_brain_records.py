@@ -14,11 +14,13 @@ import urllib.error
 from collections.abc import AsyncIterator, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from email.message import Message
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
@@ -44,6 +46,7 @@ from homespeaker.costs import calls_cost, entries_cost
 from homespeaker.journal import Entry, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
+from homespeaker.telegram.watch import Watch
 from homespeaker.tools import ToolRegistry
 from tests.fake_claude_brain import (
     Block,
@@ -65,12 +68,14 @@ from tests.fake_claude_brain import (
 )
 from tests.test_brain_service import killed_with_tasks
 from tests.test_brain_tasks import (
+    Disk,
     Gate,
     about,
     blocked,
     cancel,
     chat_and_tasks,
     has_result,
+    of_task,
     sending,
     settled,
     start,
@@ -1745,6 +1750,166 @@ def test_a_start_adds_the_entry_that_a_stop_could_not_write(
                 else:
                     assert (len(entry.usage), entry.cause) == (0, "OperationalError")
                     assert entry.failed_stage == "brain"
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("fail_from", ["before the task ends", "after its end is kept"])
+# BREC-B10, BREC-B31, BTASK-B27, AC 7
+def test_a_stop_while_the_kept_tasks_take_no_write_leaves_one_entry_of_a_task(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_from: str
+) -> None:
+    claude.script = chat_and_tasks
+    gate, disk, tried = Gate(monkeypatch), Disk(monkeypatch), sending(monkeypatch)
+
+    async def scenario() -> None:
+        work = gate.hold(of_task())
+        async with brain(tmp_path) as home_:
+            running = BrainService(home_.assistant)
+            await running.handle(asked("start:boats"))
+            await until(lambda: gate.of(of_task()))
+            if fail_from == "before the task ends":
+                disk.takes = "reads"
+                work.set()
+                await until(lambda: tried)
+            else:  # the journal takes nothing until the kept tasks have stopped taking writes
+                folder = blocked("journal")
+                work.set()
+                await until(lambda: tried)
+                disk.takes = "reads"
+                folder.unlink()
+            await running.close(grace=1)
+            # The journal takes entries, so it has this one, whatever the kept tasks take.
+            [written] = journal()
+            assert (written.source, len(written.usage)) == ("Telegram", 1)
+            disk.takes = "everything"
+            running = BrainService(home_.assistant)
+            await running.recover_tasks()
+            await running.close()
+            assert journal() == [written]
+
+    asyncio.run(scenario())
+
+
+# BREC-B4, BREC-B10, AC 7
+def test_a_task_that_could_not_begin_is_journalled_once_where_its_mark_was_not_kept(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_: object) -> bool:
+        msg = "database or disk is full"
+        raise sqlite3.OperationalError(msg)
+
+    claude.script = chat_and_tasks
+    tried = sending(monkeypatch)
+    # The message cannot be left, so the task is still kept when the service starts again.
+    out = blocked("outbox")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home_:
+            running = BrainService(home_.assistant)
+            with monkeypatch.context() as disk:
+                # The kept tasks take the end, but neither the start nor the entry's mark.
+                disk.setattr(TaskStore, "begin", full)
+                disk.setattr(TaskStore, "mark_journalled", full)
+                await running.handle(asked("start:boats"))
+                await until(lambda: tried)
+                await running.close(grace=1)
+            [written] = journal()
+            assert (written.cause, written.failed_stage) == ("OperationalError", "brain")
+            out.unlink()
+            running = BrainService(home_.assistant)
+            await running.recover_tasks()
+            await running.close()
+            assert journal() == [written]
+
+    asyncio.run(scenario())
+
+
+# TGB-B9
+def test_a_failed_task_journalled_after_the_morning_summary_is_told_the_next_morning(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "background":
+            return reply("half", stop="max_tokens")  # no answer, so the task fails
+        return chat_and_tasks(body)
+
+    claude.script = script
+    gate = Gate(monkeypatch)
+    zone = ZoneInfo(Settings().timezone)
+    today = datetime.now(zone).date()
+    clock = [datetime(today.year, today.month, today.day, 9, tzinfo=zone)]
+    began = clock[0] - timedelta(hours=9, minutes=1)  # a minute before the day began
+    sent: list[str] = []
+
+    async def send(text: str) -> None:
+        sent.append(text)
+
+    async def scenario() -> None:
+        watch = Watch(Settings(), Journal(Settings()), send, now=lambda: clock[0])
+        work = gate.hold(of_task())
+        async with brain(tmp_path) as home_:
+            running = BrainService(replace(home_.assistant, now=lambda: began))
+            await running.handle(asked("start:boats"))
+            await until(lambda: gate.of(of_task()))
+            await watch.check()  # 9:00, and the task is still at work
+            work.set()
+            await settled()
+            await running.close()
+        [entry] = journal()
+        clock[0] = entry.at.astimezone(zone).replace(hour=9, minute=0) + timedelta(days=1)
+        await watch.check()
+
+    asyncio.run(scenario())
+
+    assert sent == ["Yesterday 1 of 1 questions failed:\n• Telegram, brain: NoAnswerError (1x)"]
+
+
+# TGB-B10, BREC-B10, AC 7
+def test_a_task_journalled_in_the_month_after_it_began_counts_there_and_only_once(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "background":  # 2 dollars of input
+            usage = {"input_tokens": 1_000_000, "output_tokens": 20}
+            return reply("All about boats.", usage=usage)
+        return chat_and_tasks(body)
+
+    def full(*_: object) -> None:
+        msg = "database or disk is full"
+        raise sqlite3.OperationalError(msg)
+
+    claude.script = script
+    monkeypatch.setenv("SPEAKER_SPEND_ALERTS", "1")
+    zone = ZoneInfo(Settings().timezone)
+    month = datetime.now(zone).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    began = month - timedelta(minutes=1)  # before midnight at the end of a month
+    tried = sending(monkeypatch)
+    # The message cannot be left, so the task is still kept when the service starts again.
+    out = blocked("outbox")
+    sent: list[str] = []
+
+    async def send(text: str) -> None:
+        sent.append(text)
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home_:
+            running = BrainService(replace(home_.assistant, now=lambda: began))
+            with monkeypatch.context() as disk:
+                disk.setattr(TaskStore, "mark_journalled", full)
+                await running.handle(asked("start:boats"))
+                await until(lambda: tried)
+                await running.close(grace=1)
+            watch = Watch(Settings(), Journal(Settings()), send, now=lambda: datetime.now(UTC))
+            await watch.check()
+            [message] = sent
+            assert "$2.00 this month" in message
+            [written] = journal()
+            out.unlink()
+            running = BrainService(home_.assistant)  # a start in the new month
+            await running.recover_tasks()
+            await running.close()
+            assert journal() == [written]
 
     asyncio.run(scenario())
 

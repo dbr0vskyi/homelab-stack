@@ -223,19 +223,26 @@ class TaskStore:
         return [ModelCall(**json.loads(row["call"])) for row in rows]
 
     def end(
-        self, number: int, message: str, failed: str | None, note: TaskNote | None = None
+        self,
+        number: int,
+        message: str,
+        failed: str | None,
+        *,
+        started: datetime | None = None,
+        note: TaskNote | None = None,
     ) -> bool:
         """End an open task with the message to send. Say whether it was open.
 
+        `started` is kept for a task whose start the file did not take; a kept start stays.
         A `note` is kept in the same transaction, and only for a task that was open:
         a cancelled one gets none.
         """
         with closing(self._connect()) as db, db:
             ended = (
                 db.execute(
-                    "UPDATE tasks SET state = 'ended', message = ?, failed = ?"  # noqa: S608
-                    f" WHERE number = ? AND {_OPEN}",
-                    (message, failed, number),
+                    "UPDATE tasks SET state = 'ended', message = ?, failed = ?,"  # noqa: S608
+                    f" started = COALESCE(started, ?) WHERE number = ? AND {_OPEN}",
+                    (message, failed, None if started is None else started.timestamp(), number),
                 ).rowcount
                 > 0
             )

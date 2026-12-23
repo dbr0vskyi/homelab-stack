@@ -61,6 +61,9 @@ class Entry(BaseModel):
     # True for the model call that checks an answer: it costs money, but it is
     # not a question of its own.
     check: bool | None = None
+    # Of a background task only: when its turn came. With the source it tells
+    # whether the task's entry is there already.
+    task_began: AwareDatetime | None = None
 
 
 class Journal:
@@ -80,12 +83,17 @@ class Journal:
         failed_stage: str | None = None,
         cause: str | None = None,
         check: bool = False,
+        task_began: datetime | None = None,
     ) -> bool:
         """Add one question, or one check of an answer. It blocks on the disk, and never raises.
 
         A caller on an event loop runs it in a thread. `False` says that the write failed and
         may be tried again. `True` says that nothing is left to try: the entry is written, or
         its month's file is full.
+
+        The entry of a background task gives when the task's turn came, as `task_began`.
+        Nothing is added where the journal already holds an entry of this source and such
+        a time, so a task that is tried again, also after a restart, is recorded once.
         """
         entry = Entry(
             at=self._now(),
@@ -105,9 +113,10 @@ class Journal:
             failed_stage=failed_stage,
             cause=cause,
             check=True if check else None,  # None is left out of the line
+            task_began=task_began,
         )
         try:
-            if self._append(entry):
+            if (task_began is not None and self._holds(source, task_began)) or self._append(entry):
                 return True
         except OSError as error:
             self._warn(error)
@@ -123,20 +132,41 @@ class Journal:
 
     def read(self, first: date, last: date) -> list[Entry]:
         """The questions of the days `first` to `last`, both included, in the order written."""
+        return [
+            entry
+            for month in sorted({_month(first), _month(last)})
+            for entry in self._entries(self._file(month))
+            if first <= entry.at.astimezone(self._zone).date() <= last
+        ]
+
+    def _entries(self, file: Path) -> list[Entry]:
+        """The entries of one month's file, in the order written; none where there is no file."""
+        try:
+            # A damaged byte, as of a failing card, harms only its own line.
+            lines = file.read_text(encoding="utf-8", errors="replace").splitlines()
+        except FileNotFoundError:
+            return []
         entries: list[Entry] = []
-        for month in sorted({_month(first), _month(last)}):
+        for line in lines:
             try:
-                lines = self._file(month).read_text(encoding="utf-8").splitlines()
-            except FileNotFoundError:
+                entries.append(Entry.model_validate_json(line))
+            except ValidationError:  # cut short by a full disk or a power cut
                 continue
-            for line in lines:
-                try:
-                    entry = Entry.model_validate_json(line)
-                except ValidationError:  # cut short by a full disk or a power cut
-                    continue
-                if first <= entry.at.astimezone(self._zone).date() <= last:
-                    entries.append(entry)
         return entries
+
+    def _holds(self, source: str, task_began: datetime) -> bool:
+        """Whether the entry of a task is in a kept month, from that of `task_began` on.
+
+        It may have been written in a later month than the task began.
+        """
+        first = _month(task_began.astimezone(self._zone).date())
+        # The names sort by date.
+        return any(
+            (entry.source, entry.task_began) == (source, task_began)
+            for file in self._folder.glob("????-??.jsonl")
+            if file.stem >= first
+            for entry in self._entries(file)
+        )
 
     def _append(self, entry: Entry) -> bool:
         """Write the line of `entry`. `False` where its month's file is full."""
