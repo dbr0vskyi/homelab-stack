@@ -168,20 +168,21 @@ Weight: light
 
 ## 3. Verification
 
+- `uv run pytest`
 - `make check`
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_prompts.py` | `make check` |
-| AC 2 | `tests/test_prompts_sent.py` | `make check` |
-| AC 3 | `tests/test_prompts.py` | `make check` |
-| AC 4 | `tests/test_prompt_traces.py` | `make check` |
-| AC 5 | `tests/test_prompt_traces.py` | `make check` |
-| AC 6 | `tests/test_prompt_traces.py` | `make check` |
-| AC 7 | `tests/test_agent_evaluation.py` | `make check` |
-| AC 8 | `tests/test_prompts.py` | `make check` |
-| AC 9 | `tests/test_prompts.py` | `make check` |
-| AC 10 | `tests/test_prompts_guide.py` | `make check` |
+| AC 1 | `tests/test_prompts.py` | `uv run pytest` |
+| AC 2 | `tests/test_prompts_sent.py` | `uv run pytest` |
+| AC 3 | `tests/test_prompts.py` | `uv run pytest` |
+| AC 4 | `tests/test_prompt_traces.py` | `uv run pytest` |
+| AC 5 | `tests/test_prompt_traces.py` | `uv run pytest` |
+| AC 6 | `tests/test_prompt_traces.py` | `uv run pytest` |
+| AC 7 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 8 | `tests/test_prompts.py` | `uv run pytest` |
+| AC 9 | `tests/test_prompts.py` | `uv run pytest` |
+| AC 10 | `tests/test_prompts_guide.py` | `uv run pytest` |
 | AC 11 | `tests/test_prompts.py` | `make check` |
 
 ## 4. Docs to update
