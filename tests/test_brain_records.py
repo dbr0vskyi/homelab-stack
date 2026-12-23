@@ -426,6 +426,12 @@ def test_a_tool_call_that_the_brain_refuses_is_in_the_trace_as_failed(
     asked_at = min(span.end_time or 0 for span in refused if span.name == "model-call")
     assert all((span.start_time or 0) >= asked_at for span in failed_spans(refused))
     assert [span.name for span in failed_spans(no_room)] == ["task"]
+    # BREC-AC12: a refused call takes no request of the model below it. Only the
+    # requests of the tasks that ran lie below a tool call.
+    ran = {id_of(s) for s in refused if s.name == "task" and s not in failed_spans(refused)}
+    below_run = [s for s in of_kind(refused, "LLM") if parent_of(s) not in ran]
+    assert [parent_of(s) for s in below_run] == [id_of(the_run(refused))] * 2
+    assert {parent_of(s) for s in of_kind(no_room, "LLM")} == {id_of(the_run(no_room))}
 
 
 def failed_spans(spans: list[ReadableSpan]) -> list[ReadableSpan]:

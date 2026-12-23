@@ -228,6 +228,12 @@ def test_each_tool_call_is_an_entry_with_input_and_output(
     assert failed.status.description is None
     others = [span for span in exported.get_finished_spans() if span is not failed]
     assert {span.status.status_code for span in others} == {StatusCode.UNSET}
+    # The light agent has no research task: every call lies directly below the turn.
+    [root] = spans_named(exported, "turn")
+    assert root.context is not None
+    calls_of_turn = [span for span in exported.get_finished_spans() if span is not root]
+    assert len(calls_of_turn) == 4
+    assert {span.parent.span_id for span in calls_of_turn if span.parent} == {root.context.span_id}
 
 
 def refused(text: str) -> httpx.Response:
