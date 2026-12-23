@@ -347,7 +347,8 @@ def test_a_journal_held_locked_holds_no_message_back(
 
         asyncio.run(scenario())
 
-    assert len(brain_tasks.left()) == 1  # the task's message
+    # One message, and it is the answer, not the word that the task could not be done.
+    assert brain_tasks.left() == [(brain_tasks.about("boats"), "chat-1")]
     warnings = [
         record.getMessage()
         for record in caplog.records
