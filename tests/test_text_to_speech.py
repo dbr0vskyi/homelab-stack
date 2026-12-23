@@ -102,12 +102,13 @@ def test_a_turn_speaks_english_from_a_piper_process_sentence_by_sentence(
                 await device.send_speech(SPOKEN)
                 await wait_until(lambda: device.received)
 
-                # The apology, made at start, and the first sentence: the second
-                # one, which takes half a second, has not been turned into speech.
+                # After the apology and `Let me check.`, made at start, comes the
+                # first sentence: the second one, which takes half a second, has
+                # not been turned into speech.
                 assert len(device.received) == 3_200
                 assert lines(clean_env)[1:] in (
-                    ["It is noon."],
-                    ["It is noon.", "The slow tram comes."],
+                    ["Let me check.", "It is noon."],
+                    ["Let me check.", "It is noon.", "The slow tram comes."],
                 )
 
                 await device.turns_ended()
