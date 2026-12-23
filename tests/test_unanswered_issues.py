@@ -29,6 +29,7 @@ from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import WayIn, issues
 from homespeaker.unanswered.cases import Ability, Case, Cause
 from homespeaker.unanswered.store import CaseStore
+from tests.conftest import REPO_ROOT
 
 TOKEN = "github-fake-token-for-tests"  # gitleaks:allow (fake value for tests)
 BOT = "home-bot"
@@ -428,3 +429,17 @@ def test_with_no_kept_days_nothing_goes_to_github(
 
     assert github.requests == []
     assert bot.sent == []
+
+
+# ISS-AC11, AC 14
+def test_the_setup_guide_says_how_to_make_the_token() -> None:
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+    bot_part = guide.split("\n## The Telegram bot\n")[1].split("\n## ")[0]
+
+    for named in (
+        "fine-grained",
+        "this repository only",
+        "Issues: Read and write",
+        "GITHUB_ISSUES_TOKEN",
+    ):
+        assert named in bot_part
