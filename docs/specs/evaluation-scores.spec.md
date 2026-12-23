@@ -148,6 +148,19 @@ WHEN a suite has no score file THE check SHALL list the suite, and fail for it e
 - GIVEN a suite without a score file in the repository and on the base branch WHEN the check runs THEN it lists the suite and passes on it
 - GIVEN a suite whose score file the base branch holds and the repository does not WHEN the check runs THEN it fails for that suite
 
+### SCORE-B25 A score whose suite is gone
+
+WHEN a score file in the repository or on the base branch is of a suite that no case file in the repository names THE check SHALL fail for that suite, name it and list the cases of its score.
+
+- GIVEN a pull request that removes the case file of a suite with a score on the base branch WHEN the check runs THEN it fails and lists that suite's cases
+- GIVEN a suite with a score that is renamed WHEN the check runs THEN it fails for the old name
+
+### SCORE-B26 A check that finds no suite is no pass
+
+WHEN the merge check finds no suite to judge, because it is started in a folder that is not the root of the repository or no case file names one, THE check SHALL exit with code 2 and say that it found no suite.
+
+- GIVEN a stale score WHEN the check is started in the folder `src` of the repository THEN it exits 2 and says that it found no suite
+
 ### SCORE-B20 What cannot be read is no pass
 
 WHEN the base branch or a score file that the merge check or the accepting of a score needs cannot be read THE command SHALL exit with code 2, writing nothing, and name what it cannot read.
@@ -205,3 +218,5 @@ WHEN `evals/README.md` is read THE repository SHALL give in it the steps from an
 - SCORE-AC20 (SCORE-B21): The check exits 1 when it fails for a suite and 0 when it fails for none
 - SCORE-AC21 (SCORE-B23): `evals/README.md` explains must-pass cases and what the merge check can and cannot see, with links to sources
 - SCORE-AC22 (SCORE-B24): `evals/README.md` gives the steps from an edited prompt to a merged pull request
+- SCORE-AC23 (SCORE-B25): A score, here or on the base branch, of a suite that no case file names fails the check, which names the suite and lists its cases
+- SCORE-AC24 (SCORE-B26): The check started in a subfolder of the repository, or where no case file names a suite, exits 2 and says that it found no suite
