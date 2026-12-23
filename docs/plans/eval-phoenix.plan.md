@@ -91,30 +91,85 @@ specs: [docs/specs/evaluation-in-phoenix.spec.md, docs/specs/agent-evaluation.sp
 Goal: a module of its own sends one request to the named host only and gives back the answer's body and the wording of a failure; traces are sent through it and nothing about them changes (R1, R12).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R1, R12 | `tests/test_evaluation_in_phoenix.py` | AGT-AC48 | New file. Through a replaced `socket.create_connection` (a fake socket as `FakeSocket` of `tests/test_tracing.py`), `phoenix_http.send_once` returns the body of a 200 answer; for a redirect (301, 302, 303, 307, 308, to another host and to the same one) with `HTTP_PROXY` set to a third host it raises `HTTPError` after one connection to the host and port of the request only; `failure_reason` gives its fixed texts for redirect, 401, 507, unreachable and time-out, none holding the key or the answer's body. Invented data, `.example` hosts | |
+| 1.2 | code | R1, R12 | `src/homespeaker/phoenix_http.py` | | New module: `send_once(request: urllib.request.Request, *, timeout: float) -> bytes` with the opener of `tracing.post_once` (empty `ProxyHandler`, `_NoRedirect`), returning the answer's body; `failure_reason(error: Exception) -> str` is `tracing._reason` with the same texts | |
+| 1.3 | code | R1, R12 | `src/homespeaker/tracing.py` | | `post_once` keeps its name, signature and `None` result and calls `phoenix_http.send_once`; `_NoRedirect` and `_reason` are removed and `failure_reason` is used in their place, with the imports that become unused removed. No test pins the removed names; `tests/test_tracing.py` and `tests/test_cli.py` replace `post_once` and stay unchanged | |
+
 ### Phase 2: A report's cases become a dataset
 
 Goal: given a suite and a sendable report, Phoenix holds the suite's dataset as the case file has it; a report that may not be sent, or a missing key, makes no request; a failed request ends in one reason without the key; every body is masked (R3, R4, R10, R11, R12).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R3, R4 | `tests/fake_phoenix.py` | PHX-AC3 | New fake that replaces `send_once` in the sending module and records every request: `POST /v1/datasets/upload?sync=true` with action `update` keeps datasets by name, a new version only when the examples change, and examples with `id` and `node_id`; `GET /v1/datasets/{id}/examples`; `{"data": ...}` envelopes as research F1 to F9 say. It can refuse with a given status (401, 507), raise a time-out, `URLError` or a bare `OSError`, and answer with a body that does not fit | |
+| 2.2 | test | R3, R4 | `tests/test_evaluation_in_phoenix.py` | PHX-AC3 | With reports from `run_cases`, a made-up suite and a fake answer function: a first `send_report` leaves one dataset named for the suite with one example per case in file order (`question`, `earlier`, `expect`, `case_id`, id), also for a case without a run (stopped at the limit). Also (PHX-AC4) a second report of unchanged cases adds no dataset, example or version; (PHX-AC5) a changed, added and removed case changes the same example, adds one, leaves one out | |
+| 2.3 | test | R11 | `tests/test_evaluation_in_phoenix.py` | PHX-AC17 | `send_report` raises `NotSentError` with one line and makes no request for a report that names another suite or none, holds no or another cases fingerprint, or holds a case id the suite does not have; also for no report file (the line names `uv run homespeaker eval <name>`) and for a file that is no report (without the error's text). Also (PHX-AC18) without `PHOENIX_API_KEY` the line names the variable and no request is made | |
+| 2.4 | test | R10, R12 | `tests/test_evaluation_in_phoenix.py` | PHX-AC19 | A refused key, full storage, time-out, unreachable Phoenix, redirect, bare `OSError` or `http.client.HTTPException` ("Phoenix gave no answer") and an answer that does not fit each raise `PhoenixError` with one line that holds no key, address or answer body, and no further request follows. Also (CFG-AC5) a secret setting's value in a case question, in a key of an expectation's `args` or elsewhere in an uploaded body arrives as `**********`; each request has `Authorization: Bearer`, the URL without a doubled `/` and a 30 second time-out | |
+| 2.5 | code | R3, R4, R10, R11, R12 | `src/homespeaker/evaluation_in_phoenix.py` | | New module: `NotSentError`, `PhoenixError`, `REQUEST_TIMEOUT_SECONDS = 30.0`, `send_report(name, suite, path, settings) -> None` with steps 1 to 5 of Sending module (key; `read_report`; suite name, `cases_fingerprint` and case ids; dataset upload with `update`; examples giving `node_id`, a missing one being `PhoenixError`), and the one request helper of Requests (masking of every string and key with `redact`, percent-encoded ids, pydantic models of answers, every error turned into `PhoenixError(...) from None`) | |
 
 ### Phase 3: A report becomes an experiment
 
 Goal: the dataset has one experiment of the report with every run and score, and sending again, after a full or a broken sending or with added scores, leaves everything once (R5, R6, R7, R8, R9, R10).
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R5, R7, R8, R9 | `tests/fake_phoenix.py` | PHX-AC15 | Add experiments that copy the examples of the latest version, listed in pages with `next_cursor`; `POST` of an experiment; runs listed in pages, one per experiment, example and number (409 otherwise); `POST /v1/experiment_evaluations` keeping one per run and name (updated); 507 when full; a switch that breaks off after a given number of requests | |
+| 3.2 | test | R5 | `tests/test_evaluation_in_phoenix.py` | PHX-AC7 | Two reports of one suite with equal prompts and models that differ in an answer or time give two experiments. Also (PHX-AC14) a report with added `LLM` and `HUMAN` scores, and a copy of a report under another name, reach the same experiment, also when it is found on a later page of the list and when the first run without scores gets its first score | |
+| 3.3 | test | R6 | `tests/test_evaluation_in_phoenix.py` | PHX-AC8 | The experiment's name is `<suite>: <prompt> <12 digits>, ...` in the order of `prompts`, the suite alone without prompts. Also (PHX-AC9) its metadata holds `prompts`, `models`, `cost_usd` (`null` when not known), `share_passed`, `stopped_at_limit` and `report`; the upload carries no `version_id` | |
+| 3.4 | test | R7 | `tests/test_evaluation_in_phoenix.py` | PHX-AC10 | Every run of every case is a run on the case's example `node_id`, numbered from 1, with `output` (`null` when none), `error` only when it raised, `start_time` 00:00 UTC of `made_on` (1970-01-01 without a date) and `end_time` that plus `seconds` (0 when none); a case without a run has none. Also (PHX-AC11) `repetitions` is the largest number of runs of a case, and 1 for a report without a run | |
+| 3.5 | test | R8 | `tests/test_evaluation_in_phoenix.py` | PHX-AC12 | Each score is an evaluation with name, `annotator_kind`, the run's `end_time` as both times, `result` with score (0 kept), label and explanation (`{}` when none, also a null score) and metadata. Also (PHX-AC13) two `contains` scores give `contains` and `contains 2`, a `CODE` and a `HUMAN` score of one name stay apart, and an added score literally called `contains 2` moves the number up without renaming one already sent | |
+| 3.6 | test | R9 | `tests/test_evaluation_in_phoenix.py` | PHX-AC15 | A sending broken off after each kind of request (experiment made, some runs, some evaluations) and sent again, and a full sending repeated, leave one dataset, one experiment and each run and evaluation once; no held run is posted again; a changed added score replaces its evaluation; runs listed over several pages are all found | |
+| 3.7 | test | R4 | `tests/test_evaluation_in_phoenix.py` | PHX-AC6 | After a case was changed and one removed and a new report sent, the earlier experiment holds the examples, runs and evaluations that it held | |
+| 3.8 | test | R10 | `tests/test_evaluation_in_phoenix.py` | PHX-AC22 | A secret setting's value in a run's answer, its error and a score's explanation is stored as `**********`; the report file is unchanged and sending it again adds no experiment, as the identity is computed before masking | |
+| 3.9 | code | R5, R6, R7, R8, R9, R10 | `src/homespeaker/evaluation_in_phoenix.py` | | Add steps 6 to 9 of Sending module and the Values: identity (`CODE` scores only, `exclude_defaults=True`, sorted compact JSON, SHA-256, before masking), experiment found by `metadata.report` over all pages or created with name, metadata and `repetitions`, held runs by (`dataset_example_id`, `repetition_number`) over all pages, runs posted only when not held, every evaluation posted each time with the names and results of Values; all through the masking request helper | |
+
 ### Phase 4: The commands
 
 Goal: `homespeaker eval-send` and `homespeaker eval --send` send a report, print one line for each failure and leave files and the verdict as they are (R1, R2, R11, R12).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R1 | `tests/test_evaluation_in_phoenix.py` | PHX-AC1 | `cli.main(["eval-send", suite])` in a temporary folder with a made-up `evals/` case file sends the suite's kept report to the host of `PHOENIX_URL` only, prints nothing and exits 0. Also (PHX-AC2) `--report` sends the named report and not the latest | |
+| 4.2 | test | R11, R12 | `tests/test_evaluation_in_phoenix.py` | PHX-AC16 | `eval-send` with a name of no suite of `evals/`, also one a case file outside `evals/` names, exits 2, prints every suite's name and makes no request. A `NotSentError`, bad settings or bad suites exit 2; a `PhoenixError` exits 1; each prints `Not sent to Phoenix: <message>` on stderr without the key | |
+| 4.3 | test | R12 | `tests/test_evaluation_in_phoenix.py` | PHX-AC20 | After a sending that succeeded and after one that failed, the report file, the case files and the score files in `evals/scores/` hold the bytes they held | |
+| 4.4 | test | R2 | `tests/test_evaluation_in_phoenix.py` | AEV-AC46 | With a faked model, `eval --send` sends the report it wrote and exits with the verdict's code (0 and 1), also when the sending fails or the report does not allow it; without `--send` no request to the fake is made; when the suite's report file cannot be written it prints `Not sent to Phoenix: the report was not written.` and sends nothing | |
+| 4.5 | code | R1, R2, R11, R12 | `src/homespeaker/cli.py` | | Add the `eval-send <suite> [--report PATH]` command and `eval --send`, sharing one helper that finds the suites, refuses an unknown one with `_unknown_suite`, calls `send_report` inside `redacted_logs` and prints `Not sent to Phoenix: <message>`; `EXIT_NOT_SENT = 1` for `PhoenixError`, 2 for `NotSentError`, settings or suites. `eval --send` calls it after both report files are written, ignores its result and, when the suite's file could not be written, prints that the report was not written. Imports stay inside the handlers; no test pins the handler signatures | |
 
 ### Phase 5: The pages
 
 Goal: the owner reads in `evals/README.md` how to send a report and compare two prompt versions, and the changelog names the new command and option (R13).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 5.1 | test | R13 | `tests/test_evaluation_in_phoenix.py` | PHX-AC21 | A section of its own of `evals/README.md` explains dataset and experiment and names `PHOENIX_URL`, `PHOENIX_API_KEY`, `uv run homespeaker eval-send`, `--report`, `eval --send`, `Datasets & Experiments`, `Experiments` and `Compare`; the commands it gives parse with `build_parser` | |
+| 5.2 | docs | R13 | `evals/README.md` | | Add a section at the end, with no command added under the existing headings: what a dataset and an experiment are (research F11); `PHOENIX_URL` and `PHOENIX_API_KEY`; `uv run homespeaker eval-send <suite>`, `--report` and `eval --send`; only the repository's suites, unchanged since the report; the side menu `Datasets & Experiments`, the suite's dataset, its `Experiments` tab, tick two experiments and `Compare` (the oldest ticked one is the base and its cases are listed; a selector picks the run number). No address or device name | |
+| 5.3 | docs | R13 | `CHANGELOG.md` | | Under Unreleased, Added: `homespeaker eval-send` and `homespeaker eval --send` send a saved evaluation report to Phoenix as a dataset and an experiment | |
+
 ## 3. Verification
 
 - `make check`
 - `uv run pytest tests/test_evaluation_in_phoenix.py`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 2 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 3 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 4 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 5 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 6 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 7 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 8 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 9 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 10 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 11 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
+| AC 12 | `tests/test_evaluation_in_phoenix.py` | `uv run pytest tests/test_evaluation_in_phoenix.py` |
 
 ## 4. Docs to update
 
