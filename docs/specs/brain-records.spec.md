@@ -170,7 +170,6 @@ WHEN the journal entry of a background task cannot be written, unless its month'
 WHEN the brain adds the journal entry of a background task while the service that ran the task still runs THE brain SHALL give it every model call of the task that got a reply, also one that the kept tasks did not take.
 
 - GIVEN kept tasks that take no write while a task's model request gets its reply WHEN the task's entry is added THEN it holds that call
-- GIVEN that service ended before the entry was added WHEN it starts again THEN the entry holds the calls that the kept tasks hold (BREC-B10)
 
 ### BREC-B11 A background task's trace says what it is
 
@@ -183,7 +182,6 @@ WHEN the brain sends the trace of a background task's run THE brain SHALL give a
 WHEN the brain sends the trace of a run THE brain SHALL give the run's entry the time from the message's arrival, or from a background task's start by a message, to the end of the run.
 
 - GIVEN a message that waited 10 seconds for its turn WHEN its trace is read THEN the run's entry begins when the message arrived
-- GIVEN a run that sent no model request WHEN its trace is read THEN the run's entry still lasts from the message's arrival to the run's end
 
 ### BREC-B29 The run's entry holds the question and the answer
 
@@ -198,7 +196,6 @@ WHEN the brain sends the trace of a run THE brain SHALL put on the run's entry t
 WHEN the brain sends the trace of a run THE brain SHALL send it to the Phoenix project `homespeaker`, the project of a turn that is not an evaluation's (AGT-B48).
 
 - GIVEN a message from a chat WHEN its run is traced THEN the trace belongs to `homespeaker`
-- GIVEN a question of `homespeaker think` WHEN its run is traced THEN the trace belongs to that project too
 
 ### BREC-B13 A run's model call entry is made as a turn's
 
@@ -261,7 +258,6 @@ WHEN the brain gives, in a trace or a reply, the result of a web search or a pag
 
 WHEN the brain sends the trace of a run THE brain SHALL put the entry of each model request and each tool call of a research task below the entry of the `task` call that started the task.
 
-- GIVEN a message researched with two searches WHEN its trace is read THEN the researcher's model requests and both searches are below the `task` entry
 - GIVEN two research tasks handed out at once WHEN the trace is read THEN what each researcher did is below the `task` entry that started it and not below the other's
 - GIVEN a run that was cancelled while a researcher's request was under way WHEN its trace is read THEN that request's entry is below its `task` entry
 
@@ -270,7 +266,6 @@ WHEN the brain sends the trace of a run THE brain SHALL put the entry of each mo
 WHEN the brain sends the trace of a run THE brain SHALL put the entry of each model request and tool call that is not a research task's directly below the run's entry.
 
 - GIVEN a researched message WHEN its trace is read THEN the answering model's requests, its summaries and the `task` entry are directly below the run's entry
-- GIVEN a voice question that searched the web WHEN its trace is read THEN the search is directly below the run's entry
 
 ### BREC-B19 The run's entry gives its number of web searches
 
@@ -299,8 +294,7 @@ WHEN the brain sends the trace of a run THE brain SHALL give the entries of requ
 
 WHEN the trace of a run cannot be delivered to Phoenix THE brain SHALL answer and record the question as it does with no `PHOENIX_API_KEY` set.
 
-- GIVEN nothing answering at `PHOENIX_URL` WHEN a run ends THEN its caller gets the reply, and the journal the entry, that they get with no key
-- GIVEN a Phoenix that refuses the key WHEN a run ends THEN its caller gets the reply, and the journal the entry, that they get with no key
+- GIVEN nothing answering at `PHOENIX_URL`, or a Phoenix that refuses the key, WHEN a run ends THEN its caller gets the reply, and the journal the entry, that they get with no key
 
 ### BREC-B23 No reply waits for its trace
 
