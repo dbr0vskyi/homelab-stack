@@ -1,6 +1,6 @@
 """The instruction lines of a spoken question (voice-turn.spec.md, TURN-B40).
 
-The gateway and `homespeaker eval --spoken` both send these, so that what is
+The gateway and `homespeaker eval misheard` both send these, so that what is
 measured is what the speaker does.
 """
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import cast
 
@@ -197,6 +198,7 @@ def run_turn(
         rounds += 1
 
         results: list[ToolResultBlockParam] = []
+        first_of_reply = len(tool_calls)
         for block in reply.content:
             if block.type != "tool_use":
                 continue
@@ -231,6 +233,10 @@ def run_turn(
                 handed_over = True
         # Only now, so that every other call of this reply has run too.
         if handed_over:
+            # The turn ends here, so no model call gets the results of this reply.
+            tool_calls[first_of_reply:] = [
+                replace(call, sent=False) for call in tool_calls[first_of_reply:]
+            ]
             answer = ""
             break
         messages.append({"role": "assistant", "content": reply.content})
