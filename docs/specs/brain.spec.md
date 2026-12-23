@@ -133,7 +133,7 @@ WHEN the brain works on a voice question THE brain SHALL send the model, besides
 
 WHEN the brain works on a voice question THE brain SHALL offer the model the date and time tool, the tram departures tool, the weather tool, web search and page reading, and no other tool.
 
-- GIVEN any voice question WHEN the model is asked THEN it is offered those four tools and no file, reminder or researcher tool
+- GIVEN any voice question WHEN the model is asked THEN it is offered those five tools and no file, reminder or researcher tool
 
 ### BRAIN-B18 A voice question's earlier exchanges
 
