@@ -5,8 +5,11 @@ from __future__ import annotations
 import argparse
 import math
 import sys
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
+from contextlib import AbstractContextManager, nullcontext
+from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
@@ -15,6 +18,10 @@ from homespeaker.records import FailedTurn, TurnResult
 from homespeaker.redaction import redacted_logs
 from homespeaker.settings import Settings, describe
 from homespeaker.trams import TimetableUnavailableError, UnknownStopError, next_departures
+
+if TYPE_CHECKING:  # for the types alone: `eval` imports these when it runs (TRAM-B31)
+    from homespeaker.evaluation.interface import AnswerFunction, WithBefore
+    from homespeaker.evaluation.report import Report
 
 EXIT_OK = 0
 EXIT_MODEL_FAILED = 1
@@ -133,6 +140,7 @@ def _eval(args: argparse.Namespace) -> int:
         REPORT_PATH,
         SUITES_PATH,
         answer_function,
+        brain_part,
         comparison_to_text,
         measured,
         suite_report_path,
@@ -184,16 +192,29 @@ def _eval(args: argparse.Namespace) -> int:
         _unknown_suite(name, suites)
         return EXIT_BAD_SETTINGS
     suite = suites[name]
-    price = PRICES.get(settings.llm_model)
+    part = brain_part(suite)  # None for a suite of the text agent
     limit: float | None = None if args.no_limit else args.limit
-    # Without a price no cost can be counted, so the limit would never be reached.
-    if price is None and limit is not None:
-        print(
-            f"The price of {settings.llm_model} is not known, so the cost cannot be limited."
-            " Use --no-limit to run without a limit.",
-            file=sys.stderr,
-        )
-        return EXIT_BAD_SETTINGS
+    if part is None:
+        model = settings.llm_model
+        # Without a price no cost can be counted, so the limit would never be reached.
+        if model not in PRICES and limit is not None:
+            print(
+                f"The price of {model} is not known, so the cost cannot be limited."
+                " Use --no-limit to run without a limit.",
+                file=sys.stderr,
+            )
+            return EXIT_BAD_SETTINGS
+    else:
+        # The smart agent never asks a model without a price, also without a limit (BEV-B15).
+        for used in (settings.brain_model, settings.researcher_model):
+            if used not in PRICES:
+                print(
+                    f"The price of {used} is not known, so the smart agent is not run.",
+                    file=sys.stderr,
+                )
+                return EXIT_BAD_SETTINGS
+    run_suite: partial[Report]  # `run_cases` with all but what is read below
+    answering: Callable[[], AbstractContextManager[AnswerFunction | WithBefore]]
     try:
         score = read_score(score_path(name))
     except ScoreFileError as error:
@@ -201,9 +222,43 @@ def _eval(args: argparse.Namespace) -> int:
         return EXIT_BAD_SETTINGS
     # Before the earlier report is removed: with no prompt, nothing is run (PRM-B9).
     try:
-        measure = measured(suite, settings)
+        if part is None:
+            measure = measured(suite, settings)
+            run_suite = partial(
+                run_cases,
+                suite.cases,
+                model=settings.llm_model,
+                instructions=read_instructions(measure.lines),
+                price=PRICES.get(settings.llm_model),
+                prompts=measure.prompts,
+                models=measure.models,
+                tools=measure.tools,
+            )
+            # A lambda, so that the client is made where the logs are redacted.
+            answering = lambda: nullcontext(  # noqa: E731
+                answer_function(settings, make_client(settings), measure.lines)
+            )
+        else:
+            # Imported here: only a suite of the brain loads LangChain and Deep Agents.
+            from homespeaker.brain import evaluation
+
+            brain_measure = evaluation.measured(part, suite, settings)
+            [model] = brain_measure.models.values()
+            run_suite = partial(
+                run_cases,
+                suite.cases,
+                model=model,
+                instructions=brain_measure.instructions,
+                price=PRICES[model],
+                prices=PRICES,
+                checks=evaluation.answer_checks(part),
+                prompts=brain_measure.prompts,
+                models=brain_measure.models,
+                tools=brain_measure.tools,
+            )
+            answering = partial(evaluation.answer_function, part, settings)
     except (OSError, UnicodeDecodeError) as error:
-        _unreadable_voice_prompt(error)
+        _unreadable_prompt(error, suite.prompts if part else ["voice-agent"])
         return EXIT_BAD_SETTINGS
     suite_path = suite_report_path(name)
     try:
@@ -214,17 +269,10 @@ def _eval(args: argparse.Namespace) -> int:
         print(f"Cannot prepare the report {suite_path}: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
 
-    with redacted_logs(settings):
-        report = run_cases(
-            suite.cases,
-            answer_function(settings, make_client(settings), measure.lines),
-            model=settings.llm_model,
-            instructions=read_instructions(measure.lines),
-            price=price,
+    with redacted_logs(settings), answering() as answer:
+        report = run_suite(
+            answer,
             suite=name,
-            prompts=measure.prompts,
-            models=measure.models,
-            tools=measure.tools,
             accepted=None if score is None else accepted_shares(score),
             limit_dollars=limit,
         )
@@ -278,8 +326,13 @@ def _eval_accept(args: argparse.Namespace) -> int:
 def _eval_check(args: argparse.Namespace) -> int:
     """`homespeaker eval-check`: the merge check of the score files. It writes nothing."""
     # Imported here for the same reason as in `_ask` (TRAM-B31).
-    from homespeaker.agent_evaluation import SUITES_PATH, measured, unmeasured_prompt
-    from homespeaker.evaluation.merge_check import check_gone_suites, check_suite
+    from homespeaker.agent_evaluation import (
+        SUITES_PATH,
+        brain_part,
+        measured,
+        unmeasured_prompt,
+    )
+    from homespeaker.evaluation.merge_check import Measurement, check_gone_suites, check_suite
     from homespeaker.evaluation.scores import CannotReadError
     from homespeaker.evaluation.suites import SuiteError, find_suites
 
@@ -304,10 +357,18 @@ def _eval_check(args: argparse.Namespace) -> int:
         )
     failed = False
     for name, suite in suites.items():
+        part = brain_part(suite)
+        measure: Measurement
         try:
-            measure = measured(suite, settings)
+            if part is None:
+                measure = measured(suite, settings)
+            else:
+                # Imported here: only a suite of the brain loads LangChain and Deep Agents.
+                from homespeaker.brain import evaluation
+
+                measure = evaluation.measured(part, suite, settings)
         except (OSError, UnicodeDecodeError) as error:
-            _unreadable_voice_prompt(error)
+            _unreadable_prompt(error, suite.prompts if part else ["voice-agent"])
             return EXIT_BAD_SETTINGS
         try:
             verdict = check_suite(name, suite, measure, base=args.base)
@@ -336,13 +397,14 @@ def _unknown_suite(name: str, suites: Collection[str]) -> None:
     print(f"Unknown suite: {name}. The suites are: {known}", file=sys.stderr)
 
 
-def _unreadable_voice_prompt(error: Exception) -> None:
-    """Say that a suite cannot be measured. The prompt is the only file that measuring reads."""
+def _unreadable_prompt(error: Exception, names: Sequence[str]) -> None:
+    """Say that a suite cannot be measured. Prompts are the only files that measuring reads."""
     # Imported here for the same reason as in `_ask` (TRAM-B31).
     from homespeaker import prompts
 
-    file = prompts.FILES["voice-agent"]
-    print(f"Cannot read the prompt voice-agent ({file}): {error}", file=sys.stderr)
+    listed = ", ".join(f"{name} ({prompts.FILES[name]})" for name in names)
+    word = "prompt" if len(names) == 1 else "prompts"
+    print(f"Cannot read the {word} {listed}: {error}", file=sys.stderr)
 
 
 def _case_eval(_: argparse.Namespace) -> int:

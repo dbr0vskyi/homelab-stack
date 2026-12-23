@@ -363,13 +363,15 @@ def test_without_a_wait_the_client_waits_for_hours(
     assert result == Reply(text="Late, but here.")
 
 
-# Every command but `brain`, with what it imports when it runs.
+# Every command that may not load the agent's libraries, with what it imports when it
+# runs. `brain` loads them, and so may `eval` and `eval-check` for a suite of the brain.
 EVERY_OTHER_PROGRAM = """
 import sys
 
 from homespeaker import cli
 
 assert cli.main(["think", "hello"]) == 1
+assert cli.main(["eval-accept", "no-such-suite"]) == 2
 
 import homespeaker.agent
 import homespeaker.agent_evaluation
@@ -395,7 +397,7 @@ print("loaded:", [name for name in libraries if name in sys.modules])
 """
 
 
-# BSVC-AC6, AC 13
+# BSVC-AC6, AC 13, AC 14
 def test_no_other_program_loads_the_agents_libraries() -> None:
     # A process of its own: the tests of the agent load the libraries into this one.
     done = subprocess.run(
