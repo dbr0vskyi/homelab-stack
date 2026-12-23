@@ -131,8 +131,13 @@ class Case(_Model):
     question: str
     # The oldest first.
     earlier: list[EarlierExchange] = Field(default_factory=list)
+    # In a file that names a suite, `load_case_file` makes this 3 when it is not written.
     runs: int = Field(default=1, ge=1)
     expect: list[Expectation] = Field(min_length=1)
+    # How the case counts and what a judge should know; no check of a run reads these.
+    must_pass: bool = False
+    covers: str | None = None
+    judge: list[str] = Field(default_factory=list)
 
     @field_validator("expect")
     @classmethod
@@ -146,6 +151,18 @@ class Case(_Model):
 
 class CaseFile(_Model):
     cases: list[Case] = Field(min_length=1)
+    suite: str | None = None
+    # The names of the prompts that the cases measure.
+    prompts: list[str] = Field(default_factory=list)
+
+
+# How often a case of a suite runs when it does not say.
+_SUITE_RUNS = 3
+
+
+def kind_of(expectation: Expectation) -> str:
+    """The kind of an expectation, as the case file writes it: `contains`, `tool_call`, ..."""
+    return str(_kind(expectation))
 
 
 type _Location = tuple[int | str, ...]
@@ -275,6 +292,11 @@ def _repeated_ids(data: object) -> list[tuple[_Location, str]]:
 
 
 def load_cases(path: Path) -> list[Case]:
+    """The cases of a case file, as `load_case_file` gives them."""
+    return load_case_file(path).cases
+
+
+def load_case_file(path: Path) -> CaseFile:
     """Read a case file; raise CaseFileError before any case can be run."""
     try:
         text = path.read_text(encoding="utf-8")
@@ -303,9 +325,9 @@ def load_cases(path: Path) -> list[Case]:
     cases_twice = any(location == ("cases",) for location, _ in repeated)
     named = None if cases_twice else data
     problems = [_line(named, location, problem) for location, problem in repeated]
-    cases: list[Case] = []
+    case_file: CaseFile | None = None
     try:
-        cases = CaseFile.model_validate(data).cases
+        case_file = CaseFile.model_validate(data)
     except ValidationError as error:
         problems += [
             _line(data, _without_tag(detail["loc"]), detail["msg"]) for detail in error.errors()
@@ -313,6 +335,14 @@ def load_cases(path: Path) -> list[Case]:
 
     problems += [_line(data, location, problem) for location, problem in _repeated_ids(data)]
 
-    if problems:
+    # A file that did not validate has a problem line, so the second test never decides alone.
+    if problems or case_file is None:
         raise CaseFileError("\n".join(problems))
-    return cases
+    if case_file.suite is None:
+        return case_file
+    # `model_fields_set` holds the fields that the file wrote, so a written `runs: 1` stays.
+    cases = [
+        case if "runs" in case.model_fields_set else case.model_copy(update={"runs": _SUITE_RUNS})
+        for case in case_file.cases
+    ]
+    return case_file.model_copy(update={"cases": cases})

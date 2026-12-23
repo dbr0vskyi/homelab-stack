@@ -6,6 +6,8 @@
 # (src/homespeaker/fixed_trams.py). The format is described in evals/README.md.
 # Every case refuses "could not finish", the answer of a reply that was not
 # finished.
+suite: voice-agent
+prompts: [voice-agent]
 cases:
   # A line and a stop.
   - id: "line-wawel"
