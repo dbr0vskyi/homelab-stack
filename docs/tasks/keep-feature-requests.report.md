@@ -30,6 +30,7 @@ The full commands run once in the preview after this report, and again in the ga
 
 ## Notes
 
+- After the review, this visit changed only `tests/test_unanswered_requests.py` and this report. It removed or corrected criterion ids on four tests that did not assert what the criterion states, and the FREQ-AC16 test now also checks that the setup guide says a request is kept until the owner deletes it.
 - The real-model measurement (`uv run homespeaker case-eval`) was not run. The plan leaves it to the operator, and the pull request should say so.
 - Rows 1.1 to 1.3 and 3.4 were marked in a visit that found their tests and code already present, so their tests were not seen to fail in that visit.
 - The change to `evals/case-checks.yaml` only adds lines, so no existing check case or expected verdict changed.

@@ -191,7 +191,7 @@ def test_a_further_one_for_an_ability_is_known_and_kept(data_dir: Path) -> None:
     assert len(listed()) == 2
 
 
-# FREQ-AC4, AC 2
+# FREQ-AC3, AC 2
 def test_a_deleted_feature_request_no_longer_counts(data_dir: Path) -> None:
     noted()
     (request,) = listed()
@@ -279,7 +279,7 @@ def test_blank_and_unknown_values_are_refused(
     assert listed() == []
 
 
-# FREQ-AC5, AC 2
+# AC 2
 def test_a_character_that_cannot_be_written_is_failed(data_dir: Path) -> None:
     assert noted(title="\ud800") is State.FAILED
     assert listed() == []
@@ -401,7 +401,7 @@ def test_deleting_all_feature_requests_keeps_the_cases(data_dir: Path) -> None:
     assert len(case_files(data_dir)) == 1
 
 
-# FREQ-AC14, AC 6
+# AC 6
 @pytest.mark.parametrize("request_id", ["20260101-000000-00000000", "../x"])
 def test_an_unknown_feature_request_is_refused(
     data_dir: Path, capsys: pytest.CaptureFixture[str], request_id: str
@@ -418,7 +418,6 @@ def test_an_unknown_feature_request_is_refused(
     assert (data_dir / "x.json").exists()
 
 
-# FREQ-AC13, AC 6
 def test_the_help_of_the_command_names_feature_requests(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -488,6 +487,7 @@ def test_the_setup_guide_says_how_long_a_feature_request_stays() -> None:
     for named in (
         "data folder",
         "`feature-requests/`",
+        "until you delete it",
         "No number of days deletes",
         "With `SPEAKER_CASE_DAYS=0` they are still kept, told to you and given issues",
     ):
