@@ -2,7 +2,11 @@
 
 ## Purpose
 
-The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the home's position, the Telegram bot's token and accounts, the amounts for spending alerts, the language, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values. A secret setting is one that holds a key or a token, or `SPEAKER_HOME_POSITION`, which holds the home's position.
+The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the home's position, the Telegram bot's token and accounts, the token for the GitHub issues, for how many days unanswered questions are kept, the amounts for spending alerts, the language, how the speaker listens again after an answer, the address and key of the trace store and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values. A secret setting is one that holds a key or a token, or `SPEAKER_HOME_POSITION`, which holds the home's position.
+
+## Depends on
+
+- `follow-up-turn.spec.md`: when a follow-up turn counts as meant for the speaker
 
 ## Behaviours
 
@@ -14,13 +18,13 @@ WHEN `homespeaker` reads its settings THE settings SHALL take each value from th
 - GIVEN `SPEAKER_LOG_LEVEL=WARNING` in `.env` only WHEN the settings are read THEN the log level is `WARNING`
 - GIVEN neither WHEN the settings are read THEN the log level is `INFO`
 - GIVEN a key in `/run/secrets/ANTHROPIC_API_KEY` only WHEN the settings are read THEN that key is set
-- GIVEN an empty file `/run/secrets/LANGFUSE_SECRET_KEY` WHEN the settings are read THEN `LANGFUSE_SECRET_KEY` is not set
+- GIVEN an empty file `/run/secrets/PHOENIX_API_KEY` WHEN the settings are read THEN `PHOENIX_API_KEY` is not set
 
 ### CFG-B2 The settings and their defaults
 
-WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
+WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `PHOENIX_URL` `http://127.0.0.1:6006`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_RESEARCHER_MODEL` `claude-haiku-5-5`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
 
-- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6` and `ANTHROPIC_API_KEY` is not set
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `PHOENIX_URL` is `http://127.0.0.1:6006`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6`, `SPEAKER_RESEARCHER_MODEL` is `claude-haiku-5-5` and `ANTHROPIC_API_KEY` is not set
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_DATA_DIR` is the folder `.local/share/homespeaker` in the user's home folder
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_LANGUAGE` is `en`, and `SPEAKER_HOST` and `SPEAKER_API_KEY` are not set
 
@@ -43,15 +47,16 @@ WHEN a setting holds a value that is not valid for it THE `homespeaker` command 
 WHEN output, a log line, an error message or a trace of `homespeaker` would hold the value of a secret setting THE `homespeaker` program SHALL put `**********` in place of that value.
 
 - GIVEN `ANTHROPIC_API_KEY` and `SPEAKER_HOME_POSITION` set WHEN the settings object is printed THEN the output holds `**********` for each and neither value
-- GIVEN `LANGFUSE_SECRET_KEY` set and `SPEAKER_LOG_LEVEL` invalid WHEN `homespeaker config` runs THEN the output does not hold the secret key
+- GIVEN `PHOENIX_API_KEY` set and `SPEAKER_LOG_LEVEL` invalid WHEN `homespeaker config` runs THEN the output does not hold that key
 - GIVEN a key set and a provider's error message that holds it WHEN that message is printed or traced THEN `**********` stands where the key was
 
 ### CFG-B6 The config command shows every setting
 
 WHEN `homespeaker config` runs with valid settings THE command SHALL print one line per setting with its variable name and its value, a secret setting shown as `**********` when set and as `not set` when not, and exit 0.
 
-- GIVEN `ANTHROPIC_API_KEY` set and `LANGFUSE_SECRET_KEY` not set WHEN `homespeaker config` runs THEN the lines read `ANTHROPIC_API_KEY=**********` and `LANGFUSE_SECRET_KEY=not set`
+- GIVEN `ANTHROPIC_API_KEY` set and `PHOENIX_API_KEY` not set WHEN `homespeaker config` runs THEN the lines read `ANTHROPIC_API_KEY=**********` and `PHOENIX_API_KEY=not set`
 - GIVEN `SPEAKER_HOME_POSITION` set WHEN `homespeaker config` runs THEN its line reads `SPEAKER_HOME_POSITION=**********`
+- GIVEN `GITHUB_ISSUES_TOKEN` set WHEN `homespeaker config` runs THEN its line reads `GITHUB_ISSUES_TOKEN=**********`
 
 ### CFG-B7 English is the only language
 
@@ -62,11 +67,11 @@ WHEN `SPEAKER_LANGUAGE` holds a value other than `en` THE settings SHALL count t
 
 ### CFG-B8 The log level picks the log lines
 
-WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher.
+WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher, save that a DEBUG line logged in the agent's turn on a follow-up question, whatever it holds, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13).
 
-- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a library logs a debug line THEN the line is written
-- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line THEN the line is not written
-- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs a warning THEN the line is written
+- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line and a warning THEN only the warning is written
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a follow-up question gets a finished answer in words THEN a debug line that a library logged in the agent's turn on it is written
+- GIVEN the same level WHEN a follow-up question is answered with the word of silence THEN a debug line that quotes nothing and that a library logged in the agent's turn on it is not written
 
 ### CFG-B9 Lists are separated by commas
 
@@ -97,18 +102,55 @@ WHEN the settings refuse the value of `SPEAKER_HOME_POSITION` (CFG-B11) THE `hom
 - GIVEN `SPEAKER_HOME_POSITION=91,13.41` WHEN `homespeaker config` runs THEN what it prints holds neither `91` nor `13.41`
 - GIVEN the same value WHEN a program reads the settings and prints the error that they raise THEN it holds neither number
 
+### CFG-B13 The days cases are kept are a whole number
+
+WHEN `SPEAKER_CASE_DAYS` holds a value that is not a whole number of 0 or more THE settings SHALL count the value as not valid (CFG-B4).
+
+- GIVEN `SPEAKER_CASE_DAYS=-1` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_CASE_DAYS`
+- GIVEN `SPEAKER_CASE_DAYS=0` WHEN `homespeaker config` runs THEN it exits 0
+
+### CFG-B14 The settings for unanswered questions and their defaults
+
+WHEN a setting for unanswered questions is not given THE settings SHALL use its default: `GITHUB_ISSUES_TOKEN` not set, `SPEAKER_CASE_DAYS` `30`.
+
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `GITHUB_ISSUES_TOKEN` is not set and `SPEAKER_CASE_DAYS` is 30
+
+### CFG-B15 The follow-up settings have defaults
+
+WHEN a follow-up setting is not given THE settings SHALL use its default: `SPEAKER_FOLLOW_UP_SECONDS` `5`, `SPEAKER_FOLLOW_UP_PAUSE_MS` `300`, `SPEAKER_FOLLOW_UP_TURNS` `8`.
+
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN the three are 5, 300 and 8
+
+### CFG-B16 A follow-up setting has a range
+
+WHEN `SPEAKER_FOLLOW_UP_SECONDS` is not a whole number from 0 to 15, `SPEAKER_FOLLOW_UP_PAUSE_MS` is not one from 0 to 5000, or `SPEAKER_FOLLOW_UP_TURNS` is not one from 0 to 20, THE settings SHALL count the value as not valid (CFG-B4).
+
+- GIVEN `SPEAKER_FOLLOW_UP_SECONDS=16` WHEN `homespeaker config` runs THEN it exits 2 and the output names it, and with `15` it exits 0
+- GIVEN `SPEAKER_FOLLOW_UP_PAUSE_MS=5001` WHEN `homespeaker config` runs THEN it exits 2 and the output names it
+- GIVEN `SPEAKER_FOLLOW_UP_TURNS=2.5` WHEN `homespeaker config` runs THEN it exits 2 and the output names it
+
+### CFG-B17 The documents say what each model of the smart agent does
+
+WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in it which work of the smart agent the models of `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` do, with the default of each.
+
+- GIVEN `.env.example` WHEN it is read THEN it has a line `SPEAKER_RESEARCHER_MODEL=claude-haiku-5-5` under a comment that says the smart agent's researcher uses that model
+- GIVEN the setup guide WHEN its part on the smart agent is read THEN it says that the researcher uses the model of `SPEAKER_RESEARCHER_MODEL`, `claude-haiku-5-5` by default
+
 ## Acceptance criteria
 
 - CFG-AC1 (CFG-B1): A value in the environment wins over the same variable in `.env`, and a value in `.env` wins over the default
-- CFG-AC2 (CFG-B2): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2
+- CFG-AC2 (CFG-B2, CFG-B14, CFG-B15): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2, CFG-B14 or CFG-B15
 - CFG-AC3 (CFG-B3): Reading the settings from a `.env` that holds variables of the Compose stack succeeds
 - CFG-AC4 (CFG-B4): Every `homespeaker` command that reads the settings exits 2 and names the variable for an invalid log level and for an unknown time zone
 - CFG-AC5 (CFG-B5): With the secret settings set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds one of their values, also when a provider's error message holds one
 - CFG-AC6 (CFG-B6): `homespeaker config` exits 0 and prints `**********` for a set secret setting and `not set` for a missing one
 - CFG-AC7 (CFG-B7): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_LANGUAGE` when it holds anything but `en`
-- CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not
+- CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not, save that a DEBUG line logged in the agent's turn on a follow-up question, one that quotes nothing included, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13)
 - CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set
 - CFG-AC10 (CFG-B9): A list setting with spaces around its items and an empty part holds the items without them, and one of commas only holds none
 - CFG-AC11 (CFG-B10): A `homespeaker` command that reads the settings exits 2 and names the variable for an account that is not a whole number and for an amount of 0
 - CFG-AC12 (CFG-B11): `homespeaker config` exits 0 for a position, and exits 2 and names `SPEAKER_HOME_POSITION` for a value that is none
 - CFG-AC13 (CFG-B12): For a refused `SPEAKER_HOME_POSITION`, neither the command's output nor the error that reading the settings raises holds any part of the value
+- CFG-AC14 (CFG-B13): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_CASE_DAYS` for a negative number and for a number that is not whole, and accepts 0
+- CFG-AC15 (CFG-B16): A `homespeaker` command that reads the settings exits 2 and names the variable for a follow-up setting outside its range or not a whole number, and takes each end of its range
+- CFG-AC16 (CFG-B17): `.env.example` and the setup guide each say what the models of `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` are used for, with their defaults

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 from collections.abc import Sequence
 from pathlib import Path
@@ -12,16 +13,18 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
 from homespeaker import agent, tracing
+from homespeaker.hand_over_tool import ask_smart_agent
+from homespeaker.records import AskedFrom, FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
 from tests.fake_device import QUESTION, SPOKEN, LabelledVoice, gateway, tone, wait_until
 from tests.fake_speech import FakeTranscriber, silence, speech
 from tests.test_agent import API_KEY, FakeClaude, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, refused
+from tests.test_tracing import PHOENIX_KEY, refused
 
 STAGES = ["speech-to-text", "agent", "text-to-speech"]
 
 
-class Langfuse(SpanExporter):
+class Phoenix(SpanExporter):
     """Keeps what it is sent. While `held` is clear, sending does not return."""
 
     def __init__(self) -> None:
@@ -43,11 +46,10 @@ def hold(release: threading.Event) -> None:
 
 
 @pytest.fixture
-def langfuse(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Langfuse:
+def phoenix(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Phoenix:
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
-    exporter = Langfuse()
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    exporter = Phoenix()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     return exporter
 
@@ -63,9 +65,10 @@ def langfuse(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Langfuse:
     ],
 )
 def test_a_turn_that_asked_the_agent_is_traced_once(
-    langfuse: Langfuse, ending: str, stages: list[str], outcome: str
+    phoenix: Phoenix, ending: str, stages: list[str], outcome: str
 ) -> None:
     # TURN-AC21, AC 2
+    # TRACE-AC1, AC 3, AC 7: the question was spoken.
     reply = refused("overloaded") if ending == "failed" else words("It is noon.")
     claude = FakeClaude(reply)
     release = threading.Event()
@@ -85,27 +88,30 @@ def test_a_turn_that_asked_the_agent_is_traced_once(
                 rig.device.barge_in()
             await rig.device.turns_ended()
             release.set()
-            await wait_until(lambda: langfuse.spans)
+            await wait_until(lambda: phoenix.spans)
 
     asyncio.run(run())
 
-    [turn] = langfuse.named("turn")
-    assert [span.name for span in langfuse.spans if span.name in STAGES] == stages
+    [turn] = phoenix.named("turn")
+    assert [span.name for span in phoenix.spans if span.name in STAGES] == stages
     assert QUESTION in turn.to_json()
+    assert json.loads(str((turn.attributes or {})["metadata"]))["source"] == "voice"
     # The answer is on the turn's span, a failed call's cause on the call's.
-    assert any(outcome in span.to_json() for span in langfuse.spans)
+    assert any(outcome in span.to_json() for span in phoenix.spans)
     # The agent had all its tools, and no span holds audio.
     [request] = claude.requests
-    assert request["tools"] == agent.default_tools(Settings()).definitions()
+    # HAND-AC1: the gateway's agent is also offered the hand-over.
+    tools = agent.default_tools(Settings()).with_tool(ask_smart_agent)
+    assert request["tools"] == tools.definitions()
     audio = speech(0.002).hex()
-    assert not [s for s in langfuse.spans if audio in s.to_json() or "\\u00" in s.to_json()]
+    assert not [s for s in phoenix.spans if audio in s.to_json() or "\\u00" in s.to_json()]
 
 
 @pytest.mark.parametrize(
     ("audio", "transcript"), [(silence(6), QUESTION), (SPOKEN, "")], ids=["no speech", "no words"]
 )
 def test_a_turn_without_words_sends_nothing(
-    langfuse: Langfuse, audio: bytes, transcript: str
+    phoenix: Phoenix, audio: bytes, transcript: str
 ) -> None:
     # TURN-AC22
     async def run() -> None:
@@ -115,21 +121,61 @@ def test_a_turn_without_words_sends_nothing(
 
     asyncio.run(run())
 
-    assert langfuse.spans == []
+    assert phoenix.spans == []
 
 
-def test_the_next_turn_does_not_wait_for_a_trace_to_be_sent(langfuse: Langfuse) -> None:
+def test_without_the_phoenix_key_a_question_is_answered_and_nothing_is_sent(
+    phoenix: Phoenix, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # AC 3
+    monkeypatch.delenv("PHOENIX_API_KEY")
+    send_trace = tracing.send_trace
+    traced = threading.Event()
+
+    def send_and_tell(
+        question: str,
+        turn: TurnResult | FailedTurn,
+        settings: Settings,
+        *,
+        stages: Sequence[StageTime],
+        source: AskedFrom,
+    ) -> None:
+        send_trace(question, turn, settings, stages=stages, source=source)
+        traced.set()
+
+    # So that the test knows when the gateway is done with the turn's trace.
+    monkeypatch.setattr(tracing, "send_trace", send_and_tell)
+
+    async def run() -> None:
+        async with gateway(FakeClaude(words("It is noon."))) as rig:
+            await rig.ask()
+            await rig.device.turns_ended()
+            await wait_until(traced.is_set)
+            assert bytes(rig.device.received) == tone("It is noon.")
+
+    asyncio.run(run())
+
+    assert phoenix.spans == []
+
+
+def test_the_next_turn_does_not_wait_for_a_trace_to_be_sent(
+    phoenix: Phoenix, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # TURN-AC39, AC 5
+    # Longer than the hold, so that a turn that waited for its trace would see it sent.
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 60.0)
+
     async def run() -> None:
         async with gateway(FakeClaude(words("One."), words("Two."))) as rig:
-            langfuse.held.clear()
+            phoenix.held.clear()
             await rig.ask()
             await rig.device.turns_ended()
             await rig.ask()
             await rig.device.turns_ended(2)
             assert bytes(rig.device.received) == tone("One.") + tone("Two.")
-            assert langfuse.spans == []
-            langfuse.held.set()
+            assert phoenix.spans == []
+            phoenix.held.set()
 
     asyncio.run(run())
 
-    assert len(langfuse.named("turn")) == 2
+    assert len(phoenix.named("turn")) == 2

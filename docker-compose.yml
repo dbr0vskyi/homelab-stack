@@ -237,6 +237,62 @@ services:
     profiles:
       - watchtower
 
+  # Phoenix (Optional) - the trace store: what each question did and what it cost
+  phoenix:
+    image: arizephoenix/phoenix:version-23.2.0-nonroot
+    container_name: homelab-phoenix
+    restart: unless-stopped
+    networks:
+      - homelab
+    profiles:
+      - tracing
+    # The host's loopback only: the owner's devices reach it through Tailscale Serve.
+    ports:
+      - "127.0.0.1:6006:6006"
+    environment:
+      - TZ=${TIMEZONE:-Europe/Warsaw}
+      - PHOENIX_WORKING_DIR=/home/nonroot
+      - PHOENIX_ENABLE_AUTH=true
+      - PHOENIX_ENABLE_MCP_SERVER=false
+      - PHOENIX_ALLOWED_SANDBOX_PROVIDERS=NONE
+      - PHOENIX_DISABLE_AGENT_ASSISTANT=true
+      - PHOENIX_TELEMETRY_ENABLED=false
+      - PHOENIX_ALLOW_EXTERNAL_RESOURCES=false
+      - PHOENIX_DEFAULT_RETENTION_POLICY_DAYS=30
+      # The Pi does not enforce the memory limit: bound the entries that wait.
+      - PHOENIX_MAX_SPANS_QUEUE_SIZE=2000
+      # New traces are refused when the database holds more than 2 GiB.
+      - PHOENIX_DATABASE_ALLOCATED_STORAGE_CAPACITY_GIBIBYTES=2
+      - PHOENIX_DATABASE_USAGE_INSERTION_BLOCKING_THRESHOLD_PERCENTAGE=100
+    # Given as files; the start-up program hands them to Phoenix.
+    secrets:
+      - PHOENIX_SECRET
+      - PHOENIX_API_KEY
+      - PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD
+    volumes:
+      - phoenix_data:/home/nonroot
+      - ./config/phoenix/start.py:/opt/homelab/start.py:ro
+    # The image's entry point is Python.
+    command: ["/opt/homelab/start.py"]
+    labels:
+      - com.centurylinklabs.watchtower.enable=false
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+    healthcheck:
+      # The image has no shell, curl or wget.
+      test:
+        - CMD
+        - /usr/bin/python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6006/healthz', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
   # Voice gateway (Optional) - the home speaker's speech-to-text, agent and voice
   gateway:
     build:
@@ -256,16 +312,20 @@ services:
       - SPEAKER_HOST=${SPEAKER_HOST:-}
       - SPEAKER_LANGUAGE=${SPEAKER_LANGUAGE:-}
       - SPEAKER_PLACE_NAMES=${SPEAKER_PLACE_NAMES:-}
+      - SPEAKER_FOLLOW_UP_SECONDS=${SPEAKER_FOLLOW_UP_SECONDS:-}
+      - SPEAKER_FOLLOW_UP_PAUSE_MS=${SPEAKER_FOLLOW_UP_PAUSE_MS:-}
+      - SPEAKER_FOLLOW_UP_TURNS=${SPEAKER_FOLLOW_UP_TURNS:-}
       - SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_DATA_DIR=/data
-      - LANGFUSE_HOST=${LANGFUSE_HOST:-}
+      - SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}
+      # Empty means the default, the host's loopback, where Phoenix is published.
+      - PHOENIX_URL=${PHOENIX_URL:-}
     secrets:
       - ANTHROPIC_API_KEY
       - SPEAKER_API_KEY
-      - LANGFUSE_PUBLIC_KEY
-      - LANGFUSE_SECRET_KEY
+      - PHOENIX_API_KEY
       # The home's position, for the weather: from Open-Meteo, place names from
       # GeoNames, each CC BY 4.0.
       - SPEAKER_HOME_POSITION
@@ -317,14 +377,15 @@ services:
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_DATA_DIR=/data
-      - LANGFUSE_HOST=${LANGFUSE_HOST:-}
+      - SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}
+      - PHOENIX_URL=${PHOENIX_URL:-http://phoenix:6006}
     secrets:
       - TELEGRAM_BOT_TOKEN
       - ANTHROPIC_API_KEY
-      - LANGFUSE_PUBLIC_KEY
-      - LANGFUSE_SECRET_KEY
+      - PHOENIX_API_KEY
       # The bot's agent tells the weather too, as the gateway's does.
       - SPEAKER_HOME_POSITION
+      - GITHUB_ISSUES_TOKEN
     # Time to send an answer under way and journal it, above the 180 seconds of
     # silence that the model calls of one turn may take.
     stop_grace_period: 300s
@@ -346,7 +407,7 @@ services:
     command: ["homespeaker", "brain"]
     container_name: homelab-brain
     restart: unless-stopped
-    # Only makes requests, to Claude, Langfuse, the city's tram data and
+    # Only makes requests, to Claude, Phoenix, the city's tram data and
     # Open-Meteo: no port.
     networks:
       - homelab
@@ -356,14 +417,14 @@ services:
       - TZ=${TIMEZONE:-Europe/Warsaw}
       - TELEGRAM_ACCOUNTS=${TELEGRAM_ACCOUNTS:-}
       - SPEAKER_BRAIN_MODEL=${SPEAKER_BRAIN_MODEL:-}
+      - SPEAKER_RESEARCHER_MODEL=${SPEAKER_RESEARCHER_MODEL:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
       - SPEAKER_DATA_DIR=/data
-      - LANGFUSE_HOST=${LANGFUSE_HOST:-}
+      - PHOENIX_URL=${PHOENIX_URL:-http://phoenix:6006}
     secrets:
       - ANTHROPIC_API_KEY
-      - LANGFUSE_PUBLIC_KEY
-      - LANGFUSE_SECRET_KEY
+      - PHOENIX_API_KEY
       - SPEAKER_HOME_POSITION
     # A stop gives the runs under way 10 seconds, then ends each one.
     stop_grace_period: 45s
@@ -375,11 +436,12 @@ services:
     deploy:
       resources:
         limits:
-          # Twice the measured peak, rounded up to a multiple of 64M: 268M on an
-          # arm64 Mac, not the Pi, with three researched messages at once against
-          # a fake API (tests/test_brain_memory.py).
+          # Twice the measured peak, rounded up to a multiple of 64M: 278M on an
+          # arm64 Mac, not the Pi, with seven runs at once against a fake API:
+          # three researched messages, two background tasks and two voice
+          # questions (tests/test_brain_memory.py).
           # Not enforced on a Pi that boots with `cgroup_disable=memory`: there the
-          # three runs at once are what bounds the memory.
+          # numbers of runs at once are what bounds the memory.
           memory: 576M
     healthcheck:
       test: ["CMD", "python", "-m", "homespeaker.brain.client"]
@@ -397,12 +459,16 @@ secrets:
     environment: SPEAKER_API_KEY
   TELEGRAM_BOT_TOKEN:
     environment: TELEGRAM_BOT_TOKEN
-  LANGFUSE_PUBLIC_KEY:
-    environment: LANGFUSE_PUBLIC_KEY
-  LANGFUSE_SECRET_KEY:
-    environment: LANGFUSE_SECRET_KEY
+  PHOENIX_API_KEY:
+    environment: PHOENIX_API_KEY
+  PHOENIX_SECRET:
+    environment: PHOENIX_SECRET
+  PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD:
+    environment: PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD
   SPEAKER_HOME_POSITION:
     environment: SPEAKER_HOME_POSITION
+  GITHUB_ISSUES_TOKEN:
+    environment: GITHUB_ISSUES_TOKEN
 
 volumes:
   postgres_data:
@@ -422,6 +488,9 @@ volumes:
     external: true
   gateway_data:
     name: homelab_gateway_data
+    external: true
+  phoenix_data:
+    name: homelab_phoenix_data
     external: true
 
 networks:

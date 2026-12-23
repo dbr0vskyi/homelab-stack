@@ -28,7 +28,7 @@ from homespeaker.weather.forecast import Current, Hour, Place, PlaceWeather
 from homespeaker.weather.tool import weather_tool
 from tests.fake_feeds import FakeWeb, Reply
 from tests.test_agent import FakeClaude, asks, use, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY
+from tests.test_tracing import PHOENIX_KEY
 from tests.test_weather_forecast import (
     encode,
     forecast_body,
@@ -504,8 +504,7 @@ def test_no_result_trace_or_log_holds_the_position(  # FCST-AC2, FCST-AC3, AC 5
 ) -> None:
     monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.5163,13.3777")
     monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     caplog.set_level(logging.DEBUG)

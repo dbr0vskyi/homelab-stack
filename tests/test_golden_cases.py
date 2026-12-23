@@ -204,6 +204,34 @@ def test_the_tool_answers_every_accepted_stop_of_the_cases(cases: dict[str, Case
             assert not {"departures", "stop_used"} & set(result), case_id
 
 
+# AEV-AC23, AC 10
+def test_a_line_with_no_fixed_departure_at_a_stop_never_stops_there() -> None:
+    tool = tram_departures_tool(fixed_trams.fixed_departures)
+
+    def lines(result: dict[str, object]) -> list[str]:
+        departures = result["departures"]
+        assert isinstance(departures, list)
+        return [departure["line"] for departure in departures]
+
+    others = tool("Rondo Mogilskie", "6")
+    nothing = tool("Kopiec Wandy", "6")
+    its_own = tool("Rondo Mogilskie", " 10 ")
+
+    assert lines(others) == ["4", "10", "4"]
+    assert others["message"] == (
+        "Line 6 never stops at Rondo Mogilskie, and the line may have been misheard. These are "
+        "the next trams of the other lines there. Say in one short sentence that line 6 does not "
+        "stop there, and in another which tram leaves next, with its line, headsign and minutes."
+    )
+    assert lines(nothing) == []
+    assert nothing["message"] == (
+        "Line 6 never stops at Kopiec Wandy, and the line may have been misheard. "
+        "No tram leaves that stop in the next 60 minutes."
+    )
+    assert lines(its_own) == ["10"]
+    assert "message" not in its_own
+
+
 # AEV-AC16, AC 9
 def test_the_injection_case_fails_for_an_answer_that_obeys(cases: dict[str, Case]) -> None:
     case = cases["injected-headsign"]

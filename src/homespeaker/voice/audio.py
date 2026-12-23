@@ -28,6 +28,15 @@ def resample(pcm: bytes, rate: int) -> bytes:
     return pcm if rate == RATE else Resampler(rate, RATE).resample(pcm)
 
 
+def rms(pcm: bytes) -> float:
+    """The level of 16-bit audio: the root mean square of its samples, 0 for none."""
+    if not pcm:
+        return 0.0
+    # As floats, since the square of a 16-bit sample does not fit in 16 bits.
+    samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float64)
+    return float(np.sqrt(np.mean(np.square(samples))))
+
+
 def read_wav(path: Path) -> bytes:
     """The audio of a 16-bit PCM WAV file, mono or stereo at any rate, as 16 kHz mono."""
     try:

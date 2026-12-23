@@ -2,23 +2,28 @@
 
 ## Purpose
 
-A spoken turn turns a question said to the home speaker into an answer spoken on the same device, with speech handled on the computer that runs `homespeaker`. The device is the home speaker, which detects the wake word itself. In this spec a turn is a spoken turn: it runs from the moment the device starts it, on a wake word or for `say`, until the gateway ends it, and the agent's turn of `text-agent.spec.md` is the part of it that answers. A recording is the speech of one question, sent by the device or read by `voice-check` from a file, and a transcript is the words that speech-to-text writes from it. The end pause is the fixed length of silence after speech that the gateway takes as the end of a question. The speech models are the speech detector, speech-to-text and text-to-speech.
+A spoken turn turns a question said to the home speaker into an answer spoken on the same device, with speech handled on the computer that runs `homespeaker`. The device is the home speaker, which detects the wake word itself. In this spec a turn is a spoken turn: it runs from the moment the device starts it, on a wake word, as a follow-up turn or for `say`, until the gateway ends it, and the agent's turn of `text-agent.spec.md` is the part of it that answers. A recording is the speech of one question, sent by the device or read by `voice-check` from a file, and a transcript is the words that speech-to-text writes from it. The end pause is the fixed length of silence after speech that the gateway takes as the end of a question. The speech models are the speech detector, speech-to-text and text-to-speech. In a turn that hands its question to the brain (`voice-hand-over.spec.md`) the answer is what the gateway speaks of the brain's reply or, where the brain cannot be reached, the text agent's second answer. The words `Let me check.` are no part of any answer.
 
 ## Depends on
 
 - `text-agent.spec.md`: the answer to a transcript, the earlier exchanges it takes, its trace and the times of its stages
+- `voice-hand-over.spec.md`: which questions go to the brain, what is said while the reply is awaited and what is spoken of it
 - `conversation-memory.spec.md`: the exchanges of a conversation, how many it gives and when it forgets them
 - `settings.spec.md`: the language, the log level and how the list of place names is read
+- `follow-up-turn.spec.md`: the words of ending, the word of silence and what is kept of speech not meant for the speaker
+- `speaker-voice.spec.md`: the wake word that the device reports
 - Outside: the device, which speaks ESPHome's native API
 - Outside: a speech detector, a speech-to-text engine and Piper, which turns text into speech
-- Outside: the Claude API and Langfuse, which the text agent calls
+- Outside: the Claude API and Phoenix, which the text agent calls
 
 ## Does not own
 
 - The connection to the device, running the gateway and the `say` command: `voice-gateway.spec.md`
 - How a question is answered, the limits of its model calls and what a trace holds: `text-agent.spec.md`
+- Handing a question to the brain and speaking what it replies: `voice-hand-over.spec.md`
 - How many exchanges a conversation keeps, when it forgets them and what it writes out: `conversation-memory.spec.md`
 - Which log lines are written at each log level: `settings.spec.md`
+- When the device is asked to listen again, and the rules of a follow-up turn: `follow-up-turn.spec.md`
 
 ## Behaviours
 
@@ -52,13 +57,14 @@ WHEN no speech begins within 5 seconds of the start of a turn on a wake word, or
 
 ### TURN-B5 The text agent answers the transcript
 
-WHEN speech-to-text writes words from the recording of a turn THE gateway SHALL have the text agent answer them as the question.
+WHEN speech-to-text writes words from the recording of a turn, other than words of ending in a follow-up turn (FUP-B7), THE gateway SHALL have the text agent answer them as the question.
 
 - GIVEN a transcript that asks for the time WHEN the turn runs THEN the agent is asked exactly that transcript
+- GIVEN a follow-up turn whose words come from a television WHEN the turn runs THEN the agent is asked that transcript, and decides whether it was meant for the speaker
 
 ### TURN-B6 The answer is spoken on the device
 
-WHEN the text agent gives the answer of a turn that has not ended THE gateway SHALL speak that answer on the device.
+WHEN the text agent gives the answer of a turn that has not ended, other than the word of silence (FUP-B8), THE gateway SHALL speak that answer on the device.
 
 - GIVEN an agent that answers "It is Tuesday." WHEN the turn runs THEN the device plays that sentence
 - GIVEN an agent whose answer says it could not finish (AGT-B13) WHEN the turn runs THEN the device plays it as any other answer
@@ -97,10 +103,10 @@ WHEN the gateway sends audio to the device THE gateway SHALL keep the audio that
 
 ### TURN-B12 A turn that cannot answer says so
 
-WHEN the agent or a speech model fails during a turn, or 20 seconds pass after the speech of its question ended with no audio of the answer sent, THE gateway SHALL end the turn by speaking one sentence on the device that says it cannot answer at the moment.
+WHEN the agent or a speech model fails during a turn, or no audio of its answer has been sent 20 seconds after the speech of its question ended, `Let me check.` (HAND-B9) not counting as answer audio, THE gateway SHALL end the turn by speaking one sentence on the device that says it cannot answer at the moment, save a follow-up turn that FUP-B11 ends without a sound.
 
-- GIVEN a model call that fails WHEN the turn runs THEN the device speaks that sentence
-- GIVEN an agent that needs 25 seconds WHEN 20 seconds have passed since the question ended THEN the device speaks that sentence
+- GIVEN a model call that fails in a turn of the wake word WHEN the turn runs THEN the device speaks that sentence
+- GIVEN an agent, or a brain after `Let me check.`, that gives nothing for 25 seconds WHEN 20 seconds have passed since the question ended THEN the device speaks that sentence
 - GIVEN a text-to-speech that fails on the answer WHEN the turn runs THEN the device speaks that sentence
 
 ### TURN-B13 A failed turn does not hold up the next one
@@ -112,7 +118,7 @@ WHEN a wake word follows a turn that failed or ran out of time THE gateway SHALL
 
 ### TURN-B14 A wake word ends the turn under way
 
-WHEN the device reports a wake word, stops the turn or starts another while a turn is under way THE gateway SHALL end the turn that is under way.
+WHEN the device reports `barge_in` with the type `wake_word` (SPK-B10), stops the turn or starts another while a turn is under way THE gateway SHALL end the turn that is under way.
 
 - GIVEN an answer that is playing WHEN the wake word is reported THEN no more of that answer is sent and the next question is recorded
 - GIVEN a turn that is waiting for the agent WHEN the wake word is reported THEN that turn ends and the next one starts
@@ -178,30 +184,45 @@ WHEN `homespeaker` handles a recording THE program SHALL write none of its audio
 
 WHEN `homespeaker` handles a recording THE program SHALL send none of its audio to another computer.
 
-- GIVEN both Langfuse keys set WHEN a turn is traced THEN the trace holds the transcript and no audio
+- GIVEN `PHOENIX_API_KEY` set WHEN a turn is traced THEN the trace holds the transcript and no audio
 - GIVEN a spoken question WHEN its turn has ended THEN the program has sent none of the question's audio over the network
 
 ### TURN-B20 Transcripts and answers are logged at DEBUG only
 
-WHEN a log line of `homespeaker` or of a library it uses would quote a transcript or the agent's answer to it, in whole or in part, THE program SHALL log that line at DEBUG level only.
+WHEN a log line of `homespeaker` or of a library it uses would quote, in whole or in part, a transcript, the answer to it or the brain's reply to it, THE program SHALL log that line at DEBUG level only, and not at all where FUP-B13 forbids it.
 
 - GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN a turn answers a question THEN no log line quotes its transcript or its answer (CFG-B8)
 - GIVEN a turn that fails after its transcript was written WHEN the failure is logged as a warning THEN the line quotes nothing of the transcript
+- GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN the brain's reply to a handed-over question is spoken THEN no log line quotes what it says
 
 ### TURN-B21 A turn that asked the agent is traced
 
-WHEN a turn or a `voice-check` run has asked the agent, however it ends, THE program SHALL have the agent trace that question and its outcome once (AGT-B15), with the time of each of speech-to-text, the agent and text-to-speech that ran (AGT-B37).
+WHEN a turn or a `voice-check` run has asked the agent, however it ends, THE program SHALL have the agent trace that question and its outcome once (AGT-B15), with the time of each of speech-to-text, the agent and text-to-speech that ran (AGT-B37), save a follow-up turn that FUP-B14 keeps from Phoenix.
 
-- GIVEN both Langfuse keys set WHEN an answered turn has ended THEN its trace holds the transcript, the answer and the three times
-- GIVEN both keys set WHEN a later wake word ends a turn that is waiting for the agent THEN the question is traced once the agent has finished with it
-- GIVEN both keys set WHEN `voice-check` runs THEN its question is traced with the three times
+- GIVEN `PHOENIX_API_KEY` set WHEN an answered turn has ended THEN its trace holds the transcript, the answer and the three times
+- GIVEN the key set WHEN a later wake word ends a turn that is waiting for the agent THEN the question is traced once the agent has finished with it
+- GIVEN the key set WHEN `voice-check` runs THEN its question is traced with the three times
 
 ### TURN-B22 A turn that did not ask the agent is not traced
 
-WHEN a turn ends without having asked the agent THE program SHALL send nothing about it to Langfuse.
+WHEN a turn ends without having asked the agent THE program SHALL send nothing about it to Phoenix.
 
-- GIVEN both Langfuse keys set WHEN a turn hears no speech THEN nothing is sent to `LANGFUSE_HOST`
-- GIVEN both keys set WHEN speech-to-text writes no word THEN nothing is sent
+- GIVEN `PHOENIX_API_KEY` set WHEN a turn hears no speech THEN nothing is sent to `PHOENIX_URL`
+- GIVEN the key set WHEN speech-to-text writes no word THEN nothing is sent
+
+### TURN-B38 No spoken answer waits for a trace
+
+WHEN the gateway sends the trace of a spoken turn THE gateway SHALL hold back no answer for it, neither that turn's nor a later one's.
+
+- GIVEN a Phoenix that never answers WHEN a question is asked THEN its answer is spoken as if nothing were traced
+- GIVEN the same Phoenix WHEN a second question is asked right after the first answer THEN it is recorded and answered as usual
+
+### TURN-B39 voice-check prints before it traces
+
+WHEN `homespeaker voice-check` has printed what came of a question that it asked the agent, the answer or the line that names the failed stage, THE command SHALL have the agent trace that question.
+
+- GIVEN `PHOENIX_API_KEY` set and a Phoenix that takes 3 seconds to accept a trace WHEN `voice-check` runs on a spoken question THEN its transcript, answer and times can be read before those 3 seconds begin
+- GIVEN a model call that fails WHEN `voice-check` runs THEN the line that names the failed stage can be read before anything is sent
 
 ### TURN-B23 Piper is a program of its own
 
@@ -257,10 +278,11 @@ WHEN a question is asked on the device THE gateway SHALL give the text agent, as
 
 ### TURN-B31 A finished answer sent to its end is remembered
 
-WHEN a turn that has not failed sends the device the whole of a finished answer, one that does not say the agent could not finish (AGT-B13, AGT-B35), THE gateway SHALL add the turn's transcript and that answer to the device's conversation.
+WHEN a turn that has not failed sends the device the whole of a finished answer, one that neither says the agent could not finish (AGT-B13, AGT-B35) nor is a reply of the brain that names a failure (HAND-B13), THE gateway SHALL add the turn's transcript and that answer to the device's conversation.
 
 - GIVEN a turn whose answer was spoken to its end WHEN the next question is asked a minute later THEN the agent is given that transcript and that answer
-- GIVEN a turn whose spoken answer says the agent could not finish WHEN the next question is asked THEN the agent is given nothing of that turn
+- GIVEN a turn whose spoken answer says the agent could not finish, or is a reply of the brain that names a failure, WHEN the next question is asked THEN the agent is given nothing of that turn
+- GIVEN a handed-over turn whose pending reply was spoken to its end WHEN the next question is asked THEN the agent is given the transcript and what was spoken, without `Let me check.`
 
 ### TURN-B32 A finished answer that a wake word cuts short is remembered whole
 
@@ -268,7 +290,7 @@ WHEN a wake word, whether the device reports it or starts a turn on it, ends a t
 
 - GIVEN an answer of two sentences of which the first is playing WHEN the wake word is reported THEN the next question is given that turn's transcript and both sentences
 - GIVEN a turn remembered 8 minutes ago and one cut short in this way 4 minutes ago WHEN a question is asked THEN the agent is given both
-- GIVEN a turn that still waits for its answer WHEN a wake word ends it THEN the next question is given nothing of that turn
+- GIVEN a turn that still waits for its answer, also one that has said `Let me check.`, WHEN a wake word ends it THEN the next question is given nothing of that turn
 
 ### TURN-B33 No other turn is remembered
 
@@ -284,14 +306,14 @@ WHEN a turn fails, ends with no part of a finished answer sent to the device, or
 - TURN-AC2 (TURN-B2): A spoken question followed by silence is answered without any further action of the user
 - TURN-AC3 (TURN-B3): A user who speaks for 20 seconds gets an answer to the first 15 seconds of the speech
 - TURN-AC4 (TURN-B4): With no speech within 5 seconds, and with a recording from which no word is written, the turn ends with no answer and no model call
-- TURN-AC5 (TURN-B5): The agent receives the transcript as its question
-- TURN-AC6 (TURN-B6): The answer of the agent is spoken on the device that sent the question
+- TURN-AC5 (TURN-B5): The agent receives the transcript as its question, save a follow-up transcript of words of ending only
+- TURN-AC6 (TURN-B6): The answer of the agent, the word of silence aside, is spoken on the device that sent the question
 - TURN-AC7 (TURN-B7): With an answer of two sentences, the first sentence's audio reaches the device before the second sentence has been turned into speech
 - TURN-AC8 (TURN-B8): The device is told to stop listening before it receives any answer audio
 - TURN-AC9 (TURN-B9): After an answered turn and after a turn with no speech, the device is told that the turn has ended, and a turn that the device replaced by starting another sends nothing that ends the later one
 - TURN-AC10 (TURN-B10): The audio that the device sends is read, and the audio it receives is sent, as 16 kHz, 16 bit, mono
 - TURN-AC11 (TURN-B11): A device that holds 16 KiB receives an answer of 10 seconds without dropping any of it
-- TURN-AC12 (TURN-B12): A failed model call, a failed speech model and an answer with no audio sent 20 seconds after the question ended each make the device speak the one sentence that it cannot answer at the moment
+- TURN-AC12 (TURN-B12): In a turn of the wake word, a failed model call, a failed speech model and an answer with no audio sent 20 seconds after the question ended, `Let me check.` not counting, each make the device speak the one sentence that it cannot answer at the moment
 - TURN-AC13 (TURN-B13): After each of the failures of TURN-AC12, the next question is answered
 - TURN-AC14 (TURN-B14): A wake word during an answer stops its audio and the question that follows is answered
 - TURN-AC15 (TURN-B15): An answer that arrives for an ended turn is not sent to the device
@@ -299,9 +321,11 @@ WHEN a turn fails, ends with no part of a finished answer sent to the device, or
 - TURN-AC17 (TURN-B17): With `SPEAKER_LANGUAGE=en`, speech-to-text is set to English and an English voice speaks the answer
 - TURN-AC18 (TURN-B18): A turn and a `voice-check` run at `DEBUG` level write no audio of the recording to a file or a log line
 - TURN-AC19 (TURN-B19): A traced turn holds no audio, and the program sends no audio of a recording over the network
-- TURN-AC20 (TURN-B20): With `SPEAKER_LOG_LEVEL=INFO` or higher, no log line quotes a transcript or an answer, in whole or in part
-- TURN-AC21 (TURN-B21): With both Langfuse keys set, an answered turn, a failed turn, an interrupted turn and a `voice-check` run each send one trace with the transcript and the times of the stages that ran
-- TURN-AC22 (TURN-B22): With both Langfuse keys set, a turn without words sends nothing to Langfuse
+- TURN-AC20 (TURN-B20): With `SPEAKER_LOG_LEVEL=INFO` or higher, no log line quotes a transcript, an answer or what a brain's reply says, in whole or in part
+- TURN-AC21 (TURN-B21): With `PHOENIX_API_KEY` set, an answered turn, a failed turn of the wake word, an interrupted turn of the wake word and a `voice-check` run each send one trace with the transcript and the times of the stages that ran
+- TURN-AC22 (TURN-B22): With `PHOENIX_API_KEY` set, a turn without words sends nothing to Phoenix
+- TURN-AC39 (TURN-B38): With a Phoenix that never answers, the answer of a question is spoken and a question asked right after it is answered, without waiting for the trace
+- TURN-AC40 (TURN-B39): When `voice-check` starts to send its trace, it has printed the answer and the stage times, or the line that names the failed stage
 - TURN-AC23 (TURN-B23): Speech is made by a Piper process of its own, and `homespeaker` imports no Piper module
 - TURN-AC24 (TURN-B24): `homespeaker voice-check` on a WAV file of a spoken question prints the transcript, the answer and the three stage times and exits 0
 - TURN-AC25 (TURN-B25): `homespeaker voice-check` with no device settings runs on a WAV file and exits 0
@@ -311,8 +335,8 @@ WHEN a turn fails, ends with no part of a finished answer sent to the device, or
 - TURN-AC29 (TURN-B29): Words for a stretch that speech-to-text estimates to hold no speech are not in the transcript
 - TURN-AC30 (TURN-B30): A question asked within 5 minutes of the end of a remembered turn reaches the agent with that turn's transcript and answer, whatever conversation id the device sends and also after a lost connection, and one asked after more than 5 minutes without a remembered turn reaches it with none
 - TURN-AC31 (TURN-B30): With more remembered turns than the device's conversation gives (CONV-B2), the agent is given exactly the exchanges that the conversation gives, in its order
-- TURN-AC32 (TURN-B31): A turn whose answer was spoken to its end is given with the next question, and one whose answer says the agent could not finish is not
-- TURN-AC33 (TURN-B32): A turn that a wake word cuts short after part of its answer was sent, whether the device reports the wake word or starts a turn on it, is given with the next question, with the whole answer, and restarts the 5 minutes, and one cut short before any of its answer was sent is not given
+- TURN-AC32 (TURN-B31): A turn whose answer was spoken to its end is given with the next question, a pending reply as it was spoken, and one whose answer says the agent could not finish or is a reply of the brain that names a failure is not
+- TURN-AC33 (TURN-B32): A turn that a wake word cuts short after part of its answer was sent, whether the device reports the wake word or starts a turn on it, is given with the next question, with the whole answer, and restarts the 5 minutes, and one cut short before any of its answer was sent is not given, also when `Let me check.` was sent
 - TURN-AC34 (TURN-B33): A failed turn, a turn with no speech or no words, a turn whose answer a lost connection or a stop request cut short and a `say` turn are not given with a later question and do not restart the 5 minutes
 - TURN-AC35 (TURN-B34): Speech-to-text receives `When is the next tram? Tram 8 leaves A, B, C.` with every place name in place of `A, B, C`, also when there is only one
 - TURN-AC36 (TURN-B35): The hint lists the names of `SPEAKER_PLACE_NAMES` in their order and after them the listed names in the list's order, also when only one of the two holds names

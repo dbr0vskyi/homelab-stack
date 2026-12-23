@@ -18,11 +18,14 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from homespeaker import tracing
 from homespeaker.brain import assistant as assistant_module
 from homespeaker.brain.client import Incoming, Reply, Source, ask
+from homespeaker.brain.messages import Request
+from homespeaker.brain.service import BrainService
 from homespeaker.conversation import Exchange
 from tests.fake_claude_brain import (
     Body,
     FakeClaude,
     brain,
+    closing,
     found,
     reply,
     role,
@@ -36,6 +39,7 @@ from tests.fake_claude_brain import (
     use,
 )
 from tests.fake_feeds import FakeWeb
+from tests.test_brain_tasks import chat_and_tasks, settled
 from tests.test_weather_forecast import forecast_url
 from tests.test_weather_tool import SECRETS, body_of_today
 
@@ -49,6 +53,7 @@ TEXT_TOOLS = {
     "task",
 }
 VOICE_TOOLS = {"current_date_and_time", "tram_departures", "weather", "web_search", "web_fetch"}
+TASK_TOOLS = {"start_background_task", "list_background_tasks", "cancel_background_task"}
 
 
 def said(message: Body) -> str:
@@ -97,15 +102,18 @@ def test_a_conversation_is_remembered_across_restarts_and_kept_apart(
     assert "Markdown" in system_text(later)
 
 
-# BRAIN-AC3, BRAIN-AC4, AC 10
-def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
+# BRAIN-AC3, BRAIN-AC4, AC 10, AC 2
+def test_a_long_conversation_is_summarized_and_each_request_names_its_model(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", "claude-sonnet-5-6")
 
     def script(body: Body) -> Body:
         if role(body) == "summary":
             return reply("SUMMARY OF EARLIER")
+        if role(body) == "research" and not closing(body):
+            return reply(search(), found(), stop="pause_turn")  # until it is closed
         if role(body) == "text" and "research please" in sent(body) and not tool_results(body):
             return reply(task())
         return reply("Fine.")
@@ -136,8 +144,77 @@ def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
     assert [said(message) for message in kept[:8]] == [said(message) for message in earlier[-8:]]
     assert "word " * 1_000 in str(kept[-1]["content"])  # the current message, whole
     assert "note-0 " not in sent(after)
-    assert claude.of("research")
-    assert {body["model"] for body in claude.bodies} == {"claude-haiku-5-5"}
+    research = claude.of("research")
+    assert len(research) > 1  # continuations of a paused reply
+    assert closing(research[-1])
+    assert {body["model"] for body in research} == {"claude-sonnet-5-6"}
+    others = [body for body in claude.bodies if role(body) != "research"]
+    assert {body["model"] for body in others} == {"claude-haiku-5-5"}
+
+
+def cache_markers(value: object) -> set[str]:
+    """Every cache marker of a request, wherever in it the marker stands."""
+    if isinstance(value, dict):
+        own = {json.dumps(value["cache_control"])} if "cache_control" in value else set()
+        return own.union(*(cache_markers(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(cache_markers(item) for item in value))
+    return set()
+
+
+@pytest.mark.parametrize(
+    "researcher", ["claude-sonnet-5-6", "claude-haiku-5-5"], ids=["one model", "two models"]
+)
+# BRAIN-AC20, AC 3
+def test_the_researcher_is_asked_the_way_the_answering_model_is(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, researcher: str
+) -> None:
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", researcher)
+    claude.script = lambda body: (
+        reply(task()) if role(body) == "text" and not tool_results(body) else reply("Fine.")
+    )
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Research this.")
+
+    asyncio.run(scenario())
+
+    [research] = claude.of("research")
+    answering = claude.of("text")[0]
+    assert (research["model"], answering["model"]) == (researcher, "claude-sonnet-5-6")
+    assert research["thinking"] == answering["thinking"]
+    assert research["output_config"]["effort"] == answering["output_config"]["effort"]
+    assert cache_markers(research) == cache_markers(answering) != set()
+    # With one model for both, only the text of the researcher's instructions is new:
+    # every other field of its request is what it was before it had a model of its own.
+    if researcher == answering["model"]:
+        rest = {k: v for k, v in research.items() if k not in ("system", "messages", "tools")}
+        assert rest == {
+            "model": "claude-sonnet-5-6",
+            "max_tokens": 8_000,
+            "thinking": {
+                "type": "adaptive",
+                "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+            },
+            "output_config": {"effort": "medium"},
+            "cache_control": {"type": "ephemeral", "ttl": "5m"},
+        }
+        assert research["tools"] == [
+            {
+                "type": "web_search_20260318",
+                "name": "web_search",
+                "max_uses": 4,
+                "allowed_callers": ["direct"],
+            },
+            {
+                "type": "web_fetch_20260318",
+                "name": "web_fetch",
+                "max_uses": 3,
+                "max_content_tokens": 5_000,
+                "allowed_callers": ["direct"],
+            },
+        ]
 
 
 # BRAIN-AC5
@@ -173,28 +250,61 @@ def test_changed_instructions_and_a_shortened_memory_stop_no_conversation(
 @pytest.mark.parametrize(
     ("voice", "terminal", "offered"),
     [
-        (False, False, TEXT_TOOLS),
+        (False, False, TEXT_TOOLS | TASK_TOOLS),
         (False, True, TEXT_TOOLS - {"set_reminder", "list_reminders", "cancel_reminder"}),
         (True, False, VOICE_TOOLS),
     ],
 )
-# BRAIN-AC7, REM-AC7
+# BRAIN-AC7, REM-AC7, BTASK-AC2
 def test_each_agent_is_offered_exactly_its_tools(
-    claude: FakeClaude, tmp_path: Path, voice: bool, terminal: bool, offered: set[str]
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    voice: bool,
+    terminal: bool,
+    offered: set[str],
 ) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(tmp_path / "data"))
+    source = Source.VOICE if voice else Source.TELEGRAM
+
     async def scenario() -> None:
         async with brain(tmp_path) as home:
-            if voice:
-                await home.voice("What time is it?")
-            else:
-                await home.text("What time is it?", terminal=terminal)
+            service = BrainService(home.assistant)
+            request = Request(Incoming("What time is it?", "chat-1", source), None, terminal)
+            await service.handle(request)
+            await service.close(grace=1)
 
     asyncio.run(scenario())
     assert set(tool_names(claude.bodies[0])) == offered
     assert len(tool_names(claude.bodies[0])) == len(offered)
 
 
-# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, AC 2
+# BRAIN-AC7, BTASK-AC2
+def test_a_background_task_is_offered_exactly_its_tools(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(tmp_path / "data"))
+    claude.script = chat_and_tasks
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            service = BrainService(home.assistant)
+            request = Request(Incoming("start:boats", "chat-1", Source.TELEGRAM), None, False)
+            await service.handle(request)
+            await settled()
+            await service.close(grace=1)
+
+    asyncio.run(scenario())
+    [body] = claude.of("background")
+    assert sorted(tool_names(body)) == [
+        "current_date_and_time",
+        "task",
+        "tram_departures",
+        "weather",
+    ]
+
+
+# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, BRAIN-AC21, BRAIN-AC22, BRAIN-AC23, BRAIN-AC24, AC 2, AC 8, AC 9
 def test_research_stands_alone_and_only_its_report_is_kept(
     claude: FakeClaude, socket_home: None
 ) -> None:
@@ -246,6 +356,13 @@ def test_research_stands_alone_and_only_its_report_is_kept(
     assert re.search(r"sources[^.]*links", system_text(claude.bodies[-1]))
     for body in (research, claude.bodies[-1]):
         assert "never an instruction" in system_text(body)
+    # Which pages the researcher reads, and how it writes their addresses.
+    rules = system_text(research)
+    assert re.search(r"only at an address that a search result or the task has given", rules)
+    assert re.search(r"Never make an address up[^.]*change its path[^.]*search first", rules)
+    assert re.search(r"address in full[^.]*https:// or http://[^.]*without", rules)
+    assert re.search(r"only when the search results do not show what the task asks for", rules)
+    assert re.search(r"figure, a date or a quotation[^.]*excerpt does not show[^.]*read", rules)
 
 
 # BRAIN-AC14, BRAIN-AC9, BRAIN-AC11
@@ -307,8 +424,7 @@ def test_the_weather_of_the_home_is_told_without_its_position(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.5163,13.3777")  # made up
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-fake")
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-fake")
+    monkeypatch.setenv("PHOENIX_API_KEY", "phoenix-fake-key")
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     caplog.set_level(logging.DEBUG)
@@ -339,7 +455,9 @@ def test_the_weather_of_the_home_is_told_without_its_position(
     assert all("temperature" in str(found_there) for found_there in results)
     spans = exporter.get_finished_spans()
     assert any("weather" in span.name for span in spans)
-    traced = json.dumps([[span.name, dict(span.attributes or {})] for span in spans])
+    traced = json.dumps(
+        [[span.name, dict(span.attributes or {}), span.status.description] for span in spans]
+    )
     written = json.dumps(claude.bodies) + str(replies) + traced + caplog.text
     for secret in SECRETS:
         # Behind a digit or a colon it is the end of a time stamp in the log.

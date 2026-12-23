@@ -6,14 +6,14 @@ The departure board tells when the next trams leave a Kraków stop, from ZTP Kra
 
 ## Depends on
 
-- `settings.spec.md`: the data folder that `SPEAKER_DATA_DIR` names (CFG-B2)
+- `tram-timetable.spec.md`: the cached copy of the timetable that answers, and the downloads that fail or are held back
 - Outside: ZTP Kraków's tram timetable, `https://gtfs.ztp.krakow.pl/GTFS_KRK_T.zip`, in the GTFS Schedule format
 - Outside: ZTP Kraków's tram live feed, `https://gtfs.ztp.krakow.pl/TripUpdates_T.pb`, in the GTFS-Realtime format
 - Outside: the system clock
 
 ## Does not own
 
-- The `SPEAKER_DATA_DIR` setting, how it is read and its default: `settings.spec.md`
+- How the timetable is downloaded, kept and replaced, and when a copy may be out of date: `tram-timetable.spec.md`
 - What the agent's tram tool answers when a name selects no stop: `tram-departures-tool.spec.md`
 
 ## Behaviours
@@ -82,6 +82,13 @@ WHEN a line is given with the stop, as `--line` on the command line, THE departu
 
 - GIVEN a stop served by lines 1 and 6 WHEN `homespeaker trams next bronowice --line 6` runs THEN only departures of line 6 are printed
 - GIVEN a line with no departure at the stop WHEN that line is given THEN the command prints that there is no departure and exits 0
+
+### TRAM-B43 A line number is compared without case and outer spaces
+
+WHEN a line is given with a stop THE departure board SHALL take as that line every line number of the timetable that equals the given text without regard to letter case and to the spaces around either.
+
+- GIVEN a line `L5` that leaves the stop WHEN ` l5 ` is given THEN the departures of line `L5` are listed
+- GIVEN a line `7` that leaves the stop and no line `07` WHEN `07` is given THEN no departure of line `7` is listed
 
 ### TRAM-B8 Only services active on the date run
 
@@ -213,27 +220,20 @@ WHEN the Python function is called while no timetable is cached and none can be 
 
 - GIVEN an empty data folder and a failing download WHEN the function is called THEN it raises the no-timetable error
 
-### TRAM-B27 The first query of a day downloads the timetable
+### TRAM-B44 A line that no trip brings to a stop never stops there
 
-WHEN departures are asked for, no timetable downloaded on the current Europe/Warsaw date is cached and no download is held back (TRAM-B36) THE departure board SHALL download the timetable into the folder that `SPEAKER_DATA_DIR` names (CFG-B2).
+WHEN the Python function is called for a stop and a line (TRAM-B43) of which no trip calls at any platform of the stop on any date that the timetable covers, a trip's last call included, THE function SHALL say in its result, and in no other, that the line never stops at the stop, naming the stop as the timetable writes it.
 
-- GIVEN an empty data folder WHEN departures are asked for THEN the timetable is requested and kept in that folder
-- GIVEN a timetable downloaded yesterday WHEN departures are asked for today THEN the timetable is requested
-- GIVEN a download that failed an hour ago, on the same date WHEN departures are asked for THEN the timetable is requested
+- GIVEN a line that calls at a stop only at weekends WHEN the function is called for them on a Tuesday THEN it returns no departure and does not say that the line never stops there
+- GIVEN a line whose every trip that calls at a stop ends there WHEN the function is called for them THEN it does not say that the line never stops there
+- GIVEN a line number that no trip has WHEN the function is called for `lagiewniki` and that line THEN it says that the line never stops at `Łagiewniki`
 
-### TRAM-B28 A timetable downloaded today is not requested again
+### TRAM-B45 A line that never stops there brings the other lines' departures
 
-WHEN departures are asked for and a timetable downloaded on the current Europe/Warsaw date is cached THE departure board SHALL answer from it without requesting the timetable.
+WHEN the Python function says that a line never stops at a stop (TRAM-B44) THE function SHALL give in its result, separately from that line's own departures, which are none, those it returns for the stop with no line given (TRAM-B23).
 
-- GIVEN a download made at 00:05 today WHEN departures are asked for at 23:55 THEN no request for the timetable is made
-
-### TRAM-B29 A failed download falls back to the cached timetable
-
-WHEN a timetable download fails, or brings a file that cannot be read as a timetable, and an earlier download is cached THE departure board SHALL answer from that copy as one that may be out of date.
-
-- GIVEN a copy from yesterday and a download that fails WHEN departures are asked for THEN yesterday's copy answers and the timetable may be out of date
-- GIVEN a copy from yesterday and a download that brings a file cut short WHEN departures are asked for THEN yesterday's copy answers and is kept
-- GIVEN a copy from yesterday and a download whose calendar files list no service WHEN departures are asked for THEN yesterday's copy answers and is kept
+- GIVEN departures of lines `1` and `2` from a stop, one of them live, WHEN the function is called for the stop and line `9`, which never stops there, THEN it gives both, the soonest first, each live or scheduled as without a line
+- GIVEN a stop with no departure in the next 60 minutes WHEN the function is called for it and a line that never stops there THEN it gives no departure of any line and says that the line never stops there
 
 ### TRAM-B30 Without any timetable the command fails
 
@@ -241,42 +241,12 @@ WHEN a timetable download fails, or brings a file that cannot be read as a timet
 
 - GIVEN an empty data folder and a download that fails WHEN the command runs THEN it says the timetable is not available and exits 1
 
-### TRAM-B34 A download has 30 seconds in all
-
-WHEN a timetable download has not arrived in full 30 seconds after its request THE departure board SHALL treat that download as failed.
-
-- GIVEN a download that has arrived in full after 29 seconds WHEN departures are asked for THEN the downloaded timetable answers
-- GIVEN a copy from yesterday and a download that still sends after 30 seconds WHEN those seconds have passed THEN yesterday's copy answers as one that may be out of date
-- GIVEN an empty data folder and a server that sends nothing WHEN 30 seconds have passed THEN `homespeaker trams next` says the timetable is not available
-
-### TRAM-B35 A silent download ends after 5 seconds when a copy can answer
-
-WHEN a timetable download receives nothing for 5 seconds while an earlier download is cached THE departure board SHALL treat that download as failed.
-
-- GIVEN a copy from yesterday and a server that sends nothing WHEN 5 seconds have passed THEN yesterday's copy answers as one that may be out of date
-- GIVEN a copy from yesterday and a download that sends a part every 4 seconds WHEN it arrives in full 20 seconds after its request THEN it replaces the copy
-- GIVEN an empty data folder and a server that sends nothing for 6 seconds and then the whole file WHEN it arrives THEN it answers the query
-
-### TRAM-B36 A failed download pauses further ones
-
-WHEN departures are asked for less than 10 minutes after a download into the `SPEAKER_DATA_DIR` folder failed or brought a file that cannot be read as a timetable, in whichever run of `homespeaker`, THE departure board SHALL not request the timetable.
-
-- GIVEN a download that failed 9 minutes ago in a program that called the Python function WHEN `homespeaker trams next` runs THEN no request for the timetable is made
-- GIVEN a download that failed 10 minutes ago WHEN departures are asked for THEN the timetable is requested
-
 ### TRAM-B37 A held-back download answers as a failed one
 
 WHEN a timetable download is held back as TRAM-B36 says THE departure board SHALL answer as it does after a failed download (TRAM-B26, TRAM-B29, TRAM-B30).
 
 - GIVEN a copy from yesterday and a download that failed 5 minutes ago WHEN departures are asked for THEN yesterday's copy answers and the timetable may be out of date
 - GIVEN an empty data folder and a download that failed 5 minutes ago WHEN `homespeaker trams next` runs THEN it says the timetable is not available and exits 1
-
-### TRAM-B42 A replaced timetable is never read half written
-
-WHEN one run of `homespeaker` replaces the cached timetable while another reads it or downloads it into the same `SPEAKER_DATA_DIR` folder (CFG-B2) THE departure board SHALL give each read a complete timetable, the earlier one or the new one.
-
-- GIVEN a copy from yesterday and two runs that ask for departures at the same moment WHEN both download THEN both answer from a complete timetable
-- GIVEN a query that reads yesterday's copy WHEN another run finishes its download THEN the query reads a complete timetable
 
 ### TRAM-B31 A query on a cached timetable ends within 500 milliseconds
 
@@ -347,18 +317,12 @@ WHEN a request for the live feed ends without a usable feed while no other reque
 - TRAM-AC30 (TRAM-B24): The function's result tells whether the live data was unavailable and whether the timetable may be out of date
 - TRAM-AC31 (TRAM-B25): For a name that selects no stop the function raises an error holding the stop names the command would print
 - TRAM-AC32 (TRAM-B26): With no cached timetable and a failing download the function raises its no-timetable error
-- TRAM-AC33 (TRAM-B27): A query with no download from today, and no failed download in the last 10 minutes, requests the timetable and keeps it in the `SPEAKER_DATA_DIR` folder
-- TRAM-AC34 (TRAM-B28): A second query on the same Warsaw date makes no request for the timetable
-- TRAM-AC35 (TRAM-B29): When the download fails or brings a file that is not a readable timetable, the cached one answers as one that may be out of date
 - TRAM-AC36 (TRAM-B30): With no cached timetable and a failed download the command says the timetable is not available and exits 1
 - TRAM-AC37 (TRAM-B31): A run on a timetable already used today ends within 500 milliseconds, the wait for the live feed left out
 - TRAM-AC38 (TRAM-B32): `README.md` names ZTP Kraków as the source of the data
 - TRAM-AC39 (TRAM-B4): Of more than 5 stop names that contain the text, the 5 closest to it are printed
 - TRAM-AC40 (TRAM-B33, TRAM-B38): When the first request for the live feed stalls or brings an empty body, a second one makes the departures live
 - TRAM-AC41 (TRAM-B38): A live feed that takes 2 seconds to arrive is used
-- TRAM-AC42 (TRAM-B34): A download that has not arrived in full 30 seconds after its request is given up as failed, with a cached copy and without one
-- TRAM-AC43 (TRAM-B35): With a copy cached, a download that sends nothing for 5 seconds is given up as failed, and one that sends a part every 4 seconds goes on
-- TRAM-AC44 (TRAM-B36): For 10 minutes after a failed download no run of `homespeaker` requests the timetable, and the first query after them does
 - TRAM-AC45 (TRAM-B37): In those 10 minutes a query answers from an earlier copy as one that may be out of date, or says the timetable is not available when none is cached
 - TRAM-AC46 (TRAM-B4): A name that no stop name contains or is similar to makes the command exit 2 and say that no stop has a similar name, with no stop name
 - TRAM-AC47 (TRAM-B33): With a first request for the live feed that stalls, a second is sent 0.4 seconds after it
@@ -369,4 +333,6 @@ WHEN a request for the live feed ends without a usable feed while no other reque
 - TRAM-AC52 (TRAM-B40): A name that no stop name contains, and that reads as a stop's name once spaces are left out and `w` is read as `v`, makes the command offer that stop
 - TRAM-AC53 (TRAM-B40): A one-word name that no stop name contains, with a match share of 0.7 or more with one word of a stop name and less than 0.7 with the whole name, makes the command offer that stop
 - TRAM-AC54 (TRAM-B41, TRAM-B4): With no stop name that contains the asked name, a stop name at a likeness below 0.7 to it is never offered, and one at 0.7 or more is offered when no more than 5 reach 0.7
-- TRAM-AC55 (TRAM-B42): While two runs download the timetable into one data folder, every read of it sees a complete timetable
+- TRAM-AC56 (TRAM-B43): A line given in another letter case or with spaces around it lists that line's departures, and one that differs from a line number by a leading zero lists none of that line's
+- TRAM-AC57 (TRAM-B44): The function says that a line never stops at the stop, with the stop's name from the timetable, for a number no trip has and for a line no trip of which calls there, and not for one that calls there only on other dates, only later than 60 minutes from now or only as a trip's last call
+- TRAM-AC58 (TRAM-B45): For a line that never stops at the stop, the function's result holds, separately from that line's own departures, the same departures as a call for the stop with no line

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -25,9 +27,11 @@ from homespeaker.brain.client import ask, socket_path
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.reminders import ReminderStore
 from homespeaker.brain.service import BrainService, run
+from homespeaker.brain.tasks import Task, TaskStore
 from homespeaker.conversation import Exchange
 from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
+from tests.conftest import REPO_ROOT
 from tests.fake_claude_brain import (
     Body,
     FakeClaude,
@@ -45,9 +49,14 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
+from tests.test_brain_tasks import about, calling, chat_and_tasks, of_task, told
+
+NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
 
 NOTE = "(This message was not finished.)"
 FAKE_KEY = "sk-ant-fake"
+# Only tools that look things up, and so no reminders.
+VOICE_TOOLS = {"current_date_and_time", "tram_departures", "weather", "web_search", "web_fetch"}
 
 
 @pytest.fixture(autouse=True)
@@ -155,29 +164,49 @@ async def outbox_holds(number: int, seconds: float = 10) -> None:
             await asyncio.sleep(0.01)
 
 
-# BRAIN-AC6
-def test_two_messages_of_one_conversation_run_in_order(
+async def arrives(running: BrainService, request: Request) -> asyncio.Task[Reply]:
+    """Send a request and return once the service has queued its run."""
+    queued = asyncio.Event()
+    asking = asyncio.create_task(running.handle(request))
+    # The loop takes its callbacks in order: `handle` has started the run before this one.
+    asyncio.get_running_loop().call_soon(queued.set)
+    await queued.wait()
+    return asking
+
+
+# BRAIN-AC6, AC 2
+def test_three_messages_of_one_conversation_run_in_order(
     claude: FakeClaude, gate: Gate, tmp_path: Path
 ) -> None:
-    claude.script = lambda body: reply(
-        "Second answer." if holding("second")(body) else "First answer."
-    )
+    def script(body: Body) -> Body:
+        for word in ("third", "second", "first"):
+            if holding(word)(body):
+                return reply(f"The {word} answer.")
+        return reply("Elsewhere.")
+
+    claude.script = script
 
     async def scenario() -> None:
         async with service(tmp_path) as running:
             gate.hold = holding("first")
-            first = asyncio.create_task(running.handle(asked("first question")))
-            second = asyncio.create_task(running.handle(asked("second question")))
+            first = await arrives(running, asked("first question"))
             await gate.requests(1)
-            await asyncio.sleep(0.2)
-            assert len(gate.asked) == 1
+            second = await arrives(running, asked("second question"))
+            third = await arrives(running, asked("third question"))
+            # A whole run of another chat: whatever did not wait has asked its model by now.
+            await running.handle(asked("another chat", "chat-2"))
+            assert len(gate.asked) == 2
             gate.open()
-            assert (await first).text == "First answer."
-            assert (await second).text == "Second answer."
+            replies = [(await asking).text for asking in (first, second, third)]
+            assert replies == ["The first answer.", "The second answer.", "The third answer."]
 
     asyncio.run(scenario())
 
-    assert "First answer." in sent(gate.asked[1])
+    second_request, third_request = gate.asked[2:]
+    assert "second question" in json.dumps(second_request["messages"][-1])
+    assert "The first answer." in sent(second_request)
+    assert "third question" in json.dumps(third_request["messages"][-1])
+    assert "The second answer." in sent(third_request)
 
 
 # BRAIN-AC13, AC 7
@@ -190,31 +219,28 @@ def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, gate: Ga
             kept.add("chat-1", "Feed the heron", datetime.now(UTC) + timedelta(days=1))
             claude.script = lambda body: reply("Noon.\n\nIt is exactly noon.")
             gate.hold = holding("otter")
-            otter = Incoming("spoken otter question", "chat-1", Source.VOICE)
-            first = asyncio.create_task(ask(otter))
-            await gate.requests(2)
+            otters = []
+            for words in ("spoken otter question", "second otter question"):
+                asking = ask(Incoming(words, "chat-1", Source.VOICE))
+                otters.append(asyncio.create_task(asking))
+            await gate.requests(3)
             busy = await ask(Incoming("another question", "chat-1", Source.VOICE))
             assert busy.spoken == busy.text
             assert "earlier question" in busy.spoken
             gate.open()
-            answer = await first
-            assert (answer.spoken, answer.text) == ("Noon.", "It is exactly noon.")
+            for answer in await asyncio.gather(*otters):
+                assert (answer.spoken, answer.text) == ("Noon.", "It is exactly noon.")
             await ask(Incoming("And again?", "chat-1", Source.TELEGRAM))
 
     asyncio.run(scenario())
 
-    _, voice, later = claude.bodies
-    # Only tools that look things up, and so no reminders.
-    assert set(tool_names(voice)) == {
-        "current_date_and_time",
-        "tram_departures",
-        "weather",
-        "web_search",
-        "web_fetch",
-    }
-    assert "25 words" in system_text(voice)
-    assert "teal" not in sent(voice)
-    assert "heron" not in sent(voice)
+    _, *voices, later = claude.bodies
+    assert len(voices) == 2
+    for voice in voices:
+        assert set(tool_names(voice)) == VOICE_TOOLS
+        assert "25 words" in system_text(voice)
+        assert "teal" not in sent(voice)
+        assert "heron" not in sent(voice)
     assert "otter" not in sent(later)
 
 
@@ -243,63 +269,96 @@ def test_a_voice_answer_is_split_at_the_first_empty_line(
     assert re.search(asked_for, system_text(claude.bodies[0]), re.DOTALL)
 
 
-# BRAIN-AC16
-def test_a_second_voice_question_is_turned_away_while_the_first_still_runs(
+# BRAIN-AC16, AC 10
+def test_two_voice_questions_run_and_a_third_is_turned_away(
     claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
 
     async def scenario() -> None:
         async with service(tmp_path) as running:
-            gate.hold = holding("first")
+            gate.hold = holding("first", "second")
             first = await running.handle(asked("first", voice=True, wait=0.05))
             assert first.pending
             await gate.requests(1)
-            busy = await running.handle(asked("second", voice=True))
+            second = asyncio.create_task(running.handle(asked("second", voice=True)))
+            await gate.requests(2)
+            busy = await running.handle(asked("third", voice=True))
             assert busy.spoken == busy.text
             assert "earlier question" in busy.spoken
-            assert len(gate.asked) == 1
+            assert len(gate.asked) == 2
             gate.open()
+            assert (await second).failure is None
             await outbox_holds(1)
-            assert (await running.handle(asked("third", voice=True))).failure is None
+            assert (await running.handle(asked("fourth", voice=True))).failure is None
 
     asyncio.run(scenario())
 
 
-# Nobody is set as the owner, so a voice question is given up on when its wait ends (BRAIN-B23).
-def test_a_voice_question_given_up_while_it_waits_for_a_place_no_longer_counts(
+# BRAIN-AC16, AC 10
+def test_two_voice_questions_are_worked_on_beside_three_text_messages(
     claude: FakeClaude, gate: Gate, tmp_path: Path
 ) -> None:
     async def scenario() -> None:
         async with service(tmp_path) as running:
-            gate.hold = holding("question")
+            gate.hold = holding("written", "spoken")
             texts = [
-                asyncio.create_task(running.handle(asked(f"question {n}", f"chat-{n}")))
+                asyncio.create_task(running.handle(asked(f"written {n}", f"chat-{n}")))
                 for n in range(3)
             ]
             await gate.requests(3)
-            late = await running.handle(asked("too late", voice=True, wait=0.05))
-            assert "in time" in late.spoken
-            gone = asyncio.create_task(running.handle(asked("gone", voice=True)))
-            await asyncio.sleep(0.2)
-            assert not gone.done()  # not turned away: it waits for a place
+            voices = [
+                asyncio.create_task(running.handle(asked(f"spoken {n}", voice=True)))
+                for n in range(2)
+            ]
+            await gate.requests(5)
+            for body in gate.asked[3:]:
+                assert holding("spoken")(body)
+                assert set(tool_names(body)) == VOICE_TOOLS
+            gate.open()
+            await asyncio.gather(*texts, *voices)
+
+    asyncio.run(scenario())
+
+
+# Nobody is set as the owner, so each voice question's caller is the only one who waits for it.
+# BRAIN-AC16, AC 10
+def test_a_voice_question_given_up_by_its_caller_no_longer_counts(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            gate.hold = holding("written", "spoken")
+            texts = [
+                asyncio.create_task(running.handle(asked(f"written {n}", f"chat-{n}")))
+                for n in range(3)
+            ]
+            await gate.requests(3)
+            kept = asyncio.create_task(running.handle(asked("spoken, kept", voice=True)))
+            gone = asyncio.create_task(running.handle(asked("spoken, gone", voice=True)))
+            await gate.requests(5)  # neither waits for a place of the text messages
             gone.cancel()
             await asyncio.gather(gone, return_exceptions=True)
-            # It stops waiting at once: its end is journalled while all places are taken.
             async with asyncio.timeout(10):
                 while not journal():
                     await asyncio.sleep(0.01)
-            last = asyncio.create_task(running.handle(asked("still wanted", voice=True)))
-            await asyncio.sleep(0.2)
-            assert not last.done()
+                # The run ends a moment after its entry is written. Turning away takes
+                # no wait, so a question that is still running after one turn was taken.
+                while True:
+                    third = asyncio.create_task(running.handle(asked("spoken, third", voice=True)))
+                    await asyncio.sleep(0)
+                    if not third.done():
+                        break
+                    await asyncio.sleep(0.01)
+            await gate.requests(6)
             gate.open()
-            assert (await last).failure is None
+            assert (await third).failure is None
+            assert (await kept).failure is None
             await asyncio.gather(*texts)
 
     asyncio.run(scenario())
 
     assert [entry.source for entry in journal()] == ["speaker"]
-    assert len(gate.asked) == 4  # nothing was asked about the two that were given up
 
 
 @pytest.mark.parametrize(
@@ -398,11 +457,12 @@ def test_three_of_four_messages_run_and_the_fourth_begins_when_one_ends(
     asyncio.run(scenario())
 
 
-# BLIM-AC15
+@pytest.mark.parametrize("variable", ["SPEAKER_BRAIN_MODEL", "SPEAKER_RESEARCHER_MODEL"])
+# BLIM-AC15, AC 7
 def test_a_model_without_a_price_is_not_asked_and_reminders_are_still_sent(
-    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variable: str
 ) -> None:
-    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-unpriced-1")
+    monkeypatch.setenv(variable, "claude-unpriced-1")
 
     async def scenario() -> Reply:
         async with brain(tmp_path) as home:
@@ -423,7 +483,7 @@ def test_a_model_without_a_price_is_not_asked_and_reminders_are_still_sent(
     assert left() == [("Reminder: Water the plants.", "chat-1")]
 
 
-# BSVC-AC4, AC 1, AC 12
+# BSVC-AC4, AC 1, AC 11, AC 12
 def test_memory_and_reminders_survive_a_new_service_in_a_private_folder(claude: FakeClaude) -> None:
     due = "2099-01-31T08:30:00"
 
@@ -455,6 +515,7 @@ def test_memory_and_reminders_survive_a_new_service_in_a_private_folder(claude: 
     assert "Call." not in json.dumps(tool_results(claude.bodies[-1]))
     folder = Settings().data_dir / "brain"
     assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+    assert (folder / "tasks.sqlite").is_file()  # BSVC-AC4, AC 11: the kept tasks too
 
 
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
@@ -840,9 +901,19 @@ def test_brain_without_a_key_exits_2_and_names_it(capsys: pytest.CaptureFixture[
     assert "ANTHROPIC_API_KEY" in capsys.readouterr().err
 
 
-def test_a_second_brain_exits_1(claude: FakeClaude) -> None:
+# BASK-AC11, AC 8
+def test_a_second_brain_exits_1_and_takes_over_nothing(claude: FakeClaude) -> None:
     async def other(request: Request) -> Reply:
         return Reply(text="ready")
+
+    # What the first one keeps: a task at work.
+    folder = Settings().data_dir / "brain"
+    folder.mkdir(parents=True)
+    store = TaskStore(folder / "tasks.sqlite")
+    number = store.add("chat-1", "boats", "tell me about boats", "find out about boats")
+    assert number is not None
+    assert store.begin(number, datetime.now(UTC))
+    kept_before: list[Task] = store.all()
 
     loop = asyncio.new_event_loop()
     thread = threading.Thread(target=loop.run_forever)
@@ -851,10 +922,290 @@ def test_a_second_brain_exits_1(claude: FakeClaude) -> None:
         listening = asyncio.run_coroutine_threadsafe(server.serve(other, socket_path()), loop)
         first = listening.result(timeout=5)
 
-        assert cli.main(["brain"]) == 1
+        # The lock the first one holds while it writes: the second must not take
+        # the file it cannot read for a damaged one.
+        with contextlib.closing(sqlite3.connect(folder / "tasks.sqlite")) as writing:
+            writing.execute("BEGIN EXCLUSIVE")
+            assert cli.main(["brain"]) == 1
+        assert store.all() == kept_before
+        assert left() == []
 
         loop.call_soon_threadsafe(first.close)
     finally:
         loop.call_soon_threadsafe(loop.stop)
         thread.join()
         loop.close()
+
+
+def not_finished(name: str, conversation: str = "chat-1") -> tuple[str, str]:
+    return about(name, NOT_FINISHED), conversation
+
+
+def hold_tasks(gate: Gate) -> None:
+    """Hold every request of a task and every message with the word `slow`."""
+    gate.hold = lambda body: of_task()(body) or holding("slow")(body)
+
+
+async def tasks_at_work(gate: Gate, number: int) -> None:
+    async with asyncio.timeout(10):
+        while len([body for body in gate.asked if of_task()(body)]) < number:
+            await asyncio.sleep(0.01)
+
+
+# BASK-AC6, AC 8
+def test_a_stop_tells_of_a_pending_run_and_of_each_task_once(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    claude.script = chat_and_tasks
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            hold_tasks(gate)
+            await running.handle(asked("start:alpha start:beta"))
+            await running.handle(asked("start:gamma", "chat-2"))  # it waits
+            await tasks_at_work(gate, 2)
+            assert (await running.handle(asked("slow", "chat-3", wait=0.05))).pending
+            await running.close(grace=0.1)
+            told_at_the_stop = sorted(left())
+            assert [where for _, where in told_at_the_stop] == [
+                "chat-3",
+                "chat-1",
+                "chat-1",
+                "chat-2",
+            ]
+            assert set(told_at_the_stop) >= {
+                not_finished("alpha"),
+                not_finished("beta"),
+                not_finished("gamma", "chat-2"),
+            }
+            assert "not finished" in told_at_the_stop[0][0]
+
+            next_start = BrainService(home.assistant)
+            await next_start.recover_tasks()
+            assert sorted(left()) == told_at_the_stop
+
+    asyncio.run(scenario())
+
+
+# The service is killed with two tasks at work and a third one waiting. Each task has
+# had `REPLIES` replies of its model, and its next request is never answered.
+KILLED_WITH_TASKS = """
+import asyncio, json, os
+import httpx2
+import pytest
+
+from homespeaker.brain.client import Incoming, Source, ask
+from homespeaker.brain.service import run
+from homespeaker.settings import Settings
+from tests.fake_claude_brain import FakeClaude, reply, role, serving, tool_results, use
+from tests.test_brain_tasks import chat_and_tasks
+
+REPLIES = int(os.environ["KILL_AFTER_REPLIES"])
+hanging = []
+
+def script(body):
+    if role(body) == "background":
+        usage = {"input_tokens": 777, "output_tokens": 20}
+        call = str(len(body["messages"]))
+        return reply(use("current_date_and_time", call=call), usage=usage)
+    return chat_and_tasks(body)
+
+async def main():
+    claude = FakeClaude(pytest.MonkeyPatch())
+    claude.script = script
+    answer = httpx2.AsyncHTTPTransport.handle_async_request
+
+    async def handle(transport, request):
+        body = json.loads(request.content)
+        if role(body) == "background" and len(tool_results(body)) == REPLIES:
+            hanging.append(body)
+            await asyncio.sleep(60)
+        return await answer(transport, request)
+
+    httpx2.AsyncHTTPTransport.handle_async_request = handle
+    running = asyncio.create_task(run(Settings()))
+    await serving()
+    await ask(Incoming("start:alpha start:beta", "chat-1", Source.TELEGRAM))
+    await ask(Incoming("start:gamma", "chat-2", Source.TELEGRAM))
+    async with asyncio.timeout(30):
+        while len(hanging) < 2:
+            await asyncio.sleep(0.01)
+    os._exit(7)
+
+asyncio.run(main())
+"""
+
+
+def killed_with_tasks(monkeypatch: pytest.MonkeyPatch, *, replies: int = 0) -> None:
+    monkeypatch.setenv("KILL_AFTER_REPLIES", str(replies))
+    done = subprocess.run(
+        [sys.executable, "-c", KILLED_WITH_TASKS],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=REPO_ROOT,
+    )
+    assert done.returncode == 7, done.stderr
+
+
+async def start_and_stop() -> None:
+    """One start of the service as `homespeaker brain` runs it. Recovery precedes the socket."""
+    async with service_on_socket():
+        pass
+
+
+# BASK-AC11, AC 8
+def test_a_task_lost_in_a_kill_is_told_once_at_the_next_start(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    killed_with_tasks(monkeypatch)
+    assert left() == []
+
+    asyncio.run(start_and_stop())
+    told_after_the_kill = sorted(left())
+    assert told_after_the_kill == [
+        not_finished("alpha"),
+        not_finished("beta"),
+        not_finished("gamma", "chat-2"),
+    ]
+    asyncio.run(start_and_stop())
+    assert sorted(left()) == told_after_the_kill
+
+    # One stopped in order tells of its tasks itself, and leaves none for the next start.
+    claude.script = chat_and_tasks
+
+    async def stopped_in_order() -> None:
+        async with service(tmp_path) as running:
+            hold_tasks(gate)
+            await running.handle(asked("start:delta", "chat-3"))
+            await tasks_at_work(gate, 1)
+            await running.close(grace=0.1)
+
+    asyncio.run(stopped_in_order())
+    told_at_the_stop = sorted(left())
+    assert told_at_the_stop == sorted([*told_after_the_kill, not_finished("delta", "chat-3")])
+    asyncio.run(start_and_stop())
+    assert sorted(left()) == told_at_the_stop
+
+
+@pytest.mark.parametrize("end", ["stop", "kill"])
+# BTASK-AC11, AC 8
+def test_a_task_that_was_cut_off_is_not_begun_again(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    end: str,
+) -> None:
+    claude.script = calling({"working": use("list_background_tasks", call="list")})
+
+    async def stopped_in_order() -> None:
+        async with service(tmp_path) as running:
+            hold_tasks(gate)
+            await running.handle(asked("start:alpha start:beta"))
+            await running.handle(asked("start:gamma"))  # it waits
+            await tasks_at_work(gate, 2)
+            await running.close(grace=0.1)
+
+    if end == "stop":
+        asyncio.run(stopped_in_order())
+    else:
+        killed_with_tasks(monkeypatch)
+    gate.open()
+    before = len(gate.asked)
+
+    async def started_again() -> None:
+        async with service_on_socket():
+            await ask(Incoming("What are you working on?", "chat-1", Source.TELEGRAM))
+
+    asyncio.run(started_again())
+
+    assert not [body for body in gate.asked[before:] if of_task()(body)]
+    assert told(claude.bodies[-1]) == ("[]", False)
+
+
+# BASK-AC12
+def test_a_stop_gives_tasks_the_same_time_to_end(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    asked_for: list[Body] = []  # every request, the held ones too
+    matching: dict[str, Callable[[Body], bool]] = {
+        "alpha": of_task("alpha"),
+        "beta": of_task("beta"),
+        "late": lambda body: "late:" in json.dumps(body["messages"][0]),
+    }
+    released: dict[str, asyncio.Event] = {}
+    answer = httpx2.AsyncHTTPTransport.handle_async_request
+
+    async def held(transport: object, request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        asked_for.append(body)
+        for word, event in released.items():
+            if matching[word](body):
+                await event.wait()
+        return await answer(transport, request)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", held)
+
+    async def scenario() -> None:
+        forward = moving_clock(monkeypatch)
+        released.update({word: asyncio.Event() for word in matching})
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            await running.handle(asked("start:alpha start:beta"))
+            late = await arrives(running, asked("late: start:gamma", "chat-2"))
+            async with asyncio.timeout(10):
+                # Both tasks have a request under way, and so has the late message.
+                while not all(any(map(match, asked_for)) for match in matching.values()):
+                    await asyncio.sleep(0.01)
+            closing = asyncio.create_task(running.close())  # with the grace of a real stop
+            await asyncio.sleep(0)  # the stop has been asked
+            released["late"].set()  # it starts a task during the grace
+            assert (await late).text == "I have started it."
+            forward(5)  # within the 10 seconds
+            await asyncio.sleep(0.1)  # a run whose time is up ends now
+            released["alpha"].set()
+            await outbox_holds(1)
+            assert left() == [(about("alpha"), "chat-1")]
+            forward(6)  # 11 seconds in all: the grace is over
+            async with asyncio.timeout(5):  # so what is left is cut now, not later
+                await closing
+
+    asyncio.run(scenario())
+
+    assert sorted(left()) == sorted(
+        [(about("alpha"), "chat-1"), not_finished("beta"), not_finished("gamma", "chat-2")]
+    )
+    assert not [body for body in asked_for if of_task("gamma")(body)]
+
+
+# BASK-AC13
+def test_what_cannot_be_put_in_the_outbox_is_dropped_with_a_warning(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    claude.script = chat_and_tasks
+    blocked = Settings().data_dir / "outbox"
+    blocked.parent.mkdir(parents=True, exist_ok=True)
+    blocked.write_text("a file where the folder belongs")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            gate.hold = holding("slow")
+            assert (await running.handle(asked("slow", "chat-2", wait=0.05))).pending
+            await running.handle(asked("start:boats"))
+            gate.open()
+            await running.close()
+            blocked.unlink()  # the folder takes files from here on
+            next_start = BrainService(home.assistant)
+            await next_start.recover_tasks()
+            await next_start.close()
+
+    asyncio.run(scenario())
+
+    assert left() == []
+    warnings = [r.getMessage() for r in caplog.records if "cannot be sent" in r.getMessage()]
+    assert len(warnings) == 2
+    assert not [line for line in warnings if "boats" in line or "answer" in line]

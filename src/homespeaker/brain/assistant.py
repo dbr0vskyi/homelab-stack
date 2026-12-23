@@ -45,6 +45,7 @@ from homespeaker.brain import limits
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore, reminder_tools
+from homespeaker.brain.tasks import ChatTasks
 from homespeaker.clock import utc_now
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
@@ -242,10 +243,12 @@ class Assistant:
         *,
         deadline: float | None = None,
         terminal: bool = False,
+        tasks: ChatTasks | None = None,
     ) -> str:
         """Return the answer. Raises when the run fails; `recorder` has what it did.
 
         `deadline` is on the event loop's clock: when the run's time is up.
+        `tasks` are the chat's background tasks, offered to a chat message only.
         """
         voice = incoming.source is Source.VOICE
         if deadline is None:
@@ -257,14 +260,15 @@ class Assistant:
         if voice:
             graph = self._voice_graph(run_limits)
         else:
+            prompt = _read("instructions.md")
+            tools = self._text_tools(incoming.conversation, recorder, terminal=terminal)
+            if tasks is not None and not terminal:  # the terminal has no chat (BTASK-B2)
+                prompt += _read("chat_tasks_instructions.md")
+                tools += tasks.tools()
             # The `task` tool is made inside the graph, so it is not counted here.
             # `LimitMiddleware` counts it before the first request is sent.
-            limits.check_current_message(
-                SystemMessage(_read("instructions.md")),
-                asked,
-                self._text_tools(incoming.conversation, recorder, terminal=terminal),
-            )
-            graph = self._text_graph(incoming.conversation, run_limits, terminal=terminal)
+            limits.check_current_message(SystemMessage(prompt), asked, tools)
+            graph = self._text_graph(run_limits, tools=tools, prompt=prompt, memory=self.memory)
             config["configurable"] = {
                 "thread_id": thread_id(incoming.conversation, terminal=terminal)
             }
@@ -273,6 +277,22 @@ class Assistant:
             messages += [HumanMessage(exchange.question), AIMessage(exchange.answer)]
         messages.append(asked)
         state = await graph.ainvoke({"messages": messages}, config)
+        return redact(_answer(state["messages"]), self.settings)
+
+    async def run_task(self, text: str, recorder: RunRecorder, *, deadline: float) -> str:
+        """Do one background task and return its answer. It fails as `run` does.
+
+        It has no memory: the model is sent the task text and nothing of the chat.
+        """
+        graph = self._text_graph(
+            self._limits(False, recorder, deadline),
+            tools=list(self._shared_tools()),
+            prompt=_read("background_instructions.md"),
+            memory=None,
+        )
+        config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
+        # No time in front: the date tool gives it.
+        state = await graph.ainvoke({"messages": [HumanMessage(text)]}, config)
         return redact(_answer(state["messages"]), self.settings)
 
     async def remember_sent(self, conversation: str, text: str) -> None:
@@ -304,7 +324,10 @@ class Assistant:
     def _memory_graph(self) -> Graph:
         """A graph to read and write memory with. No model is asked through it."""
         run_limits = self._limits(False, RunRecorder(self.settings), 0.0)
-        return self._text_graph("", run_limits)
+        tools = self._text_tools("", run_limits.recorder, terminal=False)
+        return self._text_graph(
+            run_limits, tools=tools, prompt=_read("instructions.md"), memory=self.memory
+        )
 
     def _asked(self, incoming: Incoming) -> HumanMessage:
         """A message as the model gets it: with the time at which it is worked on."""
@@ -315,19 +338,28 @@ class Assistant:
         return limits.RunLimits(
             voice=voice,
             model=self.settings.brain_model,
+            researcher_model=self.settings.researcher_model,
             recorder=recorder,
             deadline=deadline,
         )
 
     def _text_graph(
-        self, conversation: str, run_limits: limits.RunLimits, *, terminal: bool = False
+        self,
+        run_limits: limits.RunLimits,
+        *,
+        tools: list[BaseTool],
+        prompt: str,
+        memory: BaseCheckpointSaver[Any] | None,
     ) -> Graph:
+        """The agent of a text message, and of a background task: one with a researcher."""
         backend = StateBackend()
         researcher: SubAgent = {
             "name": "researcher",
             "description": "Searches the web and reads pages, and reports what it found with "
             "links. Give it one complete task, with today's date.",
             "system_prompt": _read("researcher_instructions.md"),
+            # A model of its own: all but the name is as the answering model has it.
+            "model": self.model.model_copy(update={"model": self.settings.researcher_model}),
             "tools": web_tools(
                 searches=limits.RESEARCH_SEARCHES,
                 pages=limits.RESEARCH_PAGES,
@@ -344,8 +376,8 @@ class Assistant:
         }
         return create_deep_agent(
             model=self.model,
-            tools=self._text_tools(conversation, run_limits.recorder, terminal=terminal),
-            system_prompt=_read("instructions.md"),
+            tools=tools,
+            system_prompt=prompt,
             subagents=[researcher],
             backend=backend,
             middleware=[
@@ -353,7 +385,7 @@ class Assistant:
                 _Summaries(self.model, backend, run_limits),
                 limits.LimitMiddleware(run_limits, "text"),
             ],
-            checkpointer=self.memory,
+            checkpointer=memory,
         )
 
     def _voice_graph(self, run_limits: limits.RunLimits) -> Graph:
@@ -378,6 +410,7 @@ class Assistant:
     def _text_tools(
         self, conversation: str, recorder: RunRecorder, *, terminal: bool
     ) -> list[BaseTool]:
+        """What a text message's model may use, besides the researcher and background tasks."""
         tools = list(self._shared_tools())
         if not terminal:  # the terminal has no chat to send a reminder to (REM-B10)
             reminders = reminder_tools(
@@ -385,7 +418,7 @@ class Assistant:
                 conversation,
                 self.settings.timezone,
                 self.now,
-                changed=recorder.reminder_changes.append,
+                changed=recorder.changes.append,
             )
             tools += langchain_tools(ToolRegistry(reminders), self.settings)
         return tools

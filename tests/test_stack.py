@@ -24,6 +24,7 @@ INFRA_SERVICES = {
     "gateway",
     "telegram",
     "brain",
+    "phoenix",
 }
 
 

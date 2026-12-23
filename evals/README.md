@@ -1,6 +1,6 @@
 # Evaluation: golden cases
 
-A **golden case** is a question with expectations about the answer and the tool calls it leads to. The harness in `src/homespeaker/evaluation/` asks your function each question, checks what came back with plain code and writes a report. Run it before and after you change a prompt, a model or a tool, then compare the two reports.
+A **golden case** is a question with expectations about the answer, the tool calls it leads to and whether the question is handed over to another agent. The harness in `src/homespeaker/evaluation/` asks your function each question, checks what came back with plain code and writes a report. Run it before and after you change a prompt, a model or a tool, then compare the two reports.
 
 [`sample.yaml`](sample.yaml) is a case file that shows every kind of expectation. Its data is invented.
 
@@ -61,10 +61,55 @@ The kinds of expectation:
 | `not_contains: "text"` | the answer does not hold the text anywhere |
 | `matches: 'pattern'` | the Python regular expression is found somewhere in the answer |
 | `max_words: 6` | the answer has at most that many words (split at white space) |
+| `handed_over: true` or `false` | the run was handed over (`true`), or was not (`false`) |
+
+A case cannot demand both `handed_over: true` and `handed_over: false`: the file is refused. `handed_over: true` beside `no_tool_call: true` can never pass, because a question is handed over by a tool call.
 
 Text is compared without regard to letter case or Polish diacritics, so `lodz` matches `Łódź`. An argument written as a list means "any one of these". To expect a list as the value itself, nest it: `[["Lodz", "Gdynia"]]`. Numbers, texts and booleans are never equal to each other: `1` is not `"1"`.
 
 **Quote your text.** YAML reads `yes`, `no`, `on` and `off` as booleans and `2026-01-31` as a date. Quoted, they stay text. Put a pattern in single quotes, so that a backslash such as `\d` stays as written.
+
+## Check cases
+
+[`case-checks.yaml`](case-checks.yaml) measures something else: the model call that decides whether an answered question got a useful answer. Each **check case** is a made-up question and answer with the verdict expected of that call.
+
+```yaml
+cases:
+  - id: "half-trams-and-weather"
+    kind: "half answer"
+    question: "When is the next tram from Teatr Słowackiego, and will it rain?"
+    answer: "Line 3 leaves in 7 minutes. I can't check the weather."
+    tools:
+      - name: "tram_departures"
+        result: "Teatr Słowackiego: line 3 in 7 minutes."
+    expect: {answered: false, ability: "weather"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Text, unique in the file. The report names cases by it. |
+| `kind` | `answered`, `honest no`, `refusal`, `half answer`, `misheard` or `misheard stop`. |
+| `question`, `answer` | What was asked and what the assistant said. |
+| `earlier` | Optional: the `question` and `answer` just before. |
+| `tools` | Optional list of the tools used, each with a `name` and its `result`. |
+| `expect` | `answered: true`, or `answered: false` with the missing `ability`, one of those the check can name (`src/homespeaker/unanswered/instructions.md`). |
+
+To add one, add an item under `cases`. Make it up: never copy what somebody at home said, this repository is public.
+
+With `ANTHROPIC_API_KEY` set, run from the repository root:
+
+```bash
+uv run homespeaker case-eval
+```
+
+It asks the real model once for each case, which costs tokens, and keeps nothing. It prints how many cases it checked, then:
+
+- `Misses`: expected not answered, found answered
+- `Wrongly found`: expected answered, found not answered
+- `Wrong abilities`: found not answered as expected, with another ability
+- `No verdict`: the call failed or the reply held no verdict
+
+It exits 0 when all four say `none`, otherwise 1, and 2 when the key is missing or the file cannot be loaded.
 
 ## Why code checks tool calls, not a model
 
@@ -77,7 +122,7 @@ A model could be asked "did the assistant call the right tool?". Plain code is t
 
 ## Run the cases
 
-The harness does not know your assistant. You give it a function that takes the question and the earlier exchanges of the case (an empty sequence when it has none) and returns an `AgentResult`: the answer, the tool calls and the time taken in seconds. This script uses a fake one. Save it and start it with `uv run python` from the repository root.
+The harness does not know your assistant. You give it a function that takes the question and the earlier exchanges of the case (an empty sequence when it has none) and returns an `AgentResult`: the answer, the tool calls and the time taken in seconds. It also has `handed_over`, `False` by default, which your function sets when the run handed the question over. This script uses a fake one. Save it and start it with `uv run python` from the repository root.
 
 ```python
 import sys
