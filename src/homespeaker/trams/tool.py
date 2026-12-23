@@ -42,6 +42,18 @@ NO_SUCH_STOP = (
     "No tram stop in the current timetable has this name or a similar one. "
     "The timetable holds only stops that trams serve now, so do not try another name."
 )
+# For a line that no trip brings to the stop (TTOOL-B5, TTOOL-B6). In a try made before
+# this was built, the model named the next tram in all of 60 runs with these words.
+NEVER_STOPS = (
+    "Line {line} never stops at {stop}, and the line may have been misheard. These are the "
+    "next trams of the other lines there. Say in one short sentence that line {line} does "
+    "not stop there, and in another which tram leaves next, with its line, headsign and "
+    "minutes."
+)
+NEVER_STOPS_NO_TRAM = (
+    "Line {line} never stops at {stop}, and the line may have been misheard. "
+    "No tram leaves that stop in the next 60 minutes."
+)
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +79,9 @@ def tram_departures_tool(
         a result holds stop_names instead of departures, ask which of them is
         meant, and do not choose one yourself. When a result says that no tram stop
         has the name or a similar one, do not call this tool with another name.
+
+        When a line never stops at the stop, the result's message says so and the
+        departures are those of the other lines.
         """
         taken: dict[str, object] = {}  # what to say when another stop is answered for
         try:
@@ -88,14 +103,20 @@ def tram_departures_tool(
         if board.live_feed_report:
             logger.info("Live tram feed %s", board.live_feed_report)
 
+        never_stops = board.line_never_stops
+        # A line that never stops there has no departure: the other lines' are given.
+        given = board.departures if never_stops is None else never_stops.other_departures
         result: dict[str, object] = {
             **taken,
-            "departures": [_facts(departure) for departure in board.departures[:IN_FULL]],
-            **_later(board.departures[IN_FULL:]),
+            "departures": [_facts(departure) for departure in given[:IN_FULL]],
+            **_later(given[IN_FULL:]),
             "live_data_unavailable": board.live_data_unavailable,
             "timetable_may_be_out_of_date": board.timetable_may_be_out_of_date,
         }
-        if not board.departures:
+        if never_stops is not None:
+            said = NEVER_STOPS if given else NEVER_STOPS_NO_TRAM
+            result["message"] = said.format(line=line, stop=never_stops.stop_name)
+        elif not given:
             result["message"] = (
                 "No tram leaves in the next 60 minutes."
                 if line is None

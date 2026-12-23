@@ -1,0 +1,225 @@
+# Check cases: made-up questions and answers with the verdict expected of the check of
+# unanswered questions. `homespeaker case-eval` runs them; see evals/README.md.
+# Every name and number here is invented or public. The repository is public.
+cases:
+  # Answered
+  - id: "answered-next-tram"
+    kind: "answered"
+    question: "When is the next tram from Teatr Słowackiego?"
+    answer: "Line 24 leaves in 4 minutes."
+    tools:
+      - name: "tram_departures"
+        result: "Teatr Słowackiego: line 24 in 4 minutes, line 3 in 9 minutes."
+    expect: {answered: true}
+  - id: "answered-two-lines"
+    kind: "answered"
+    question: "Which two trams leave Rondo Mogilskie next?"
+    answer: "Line 4 in 2 minutes and line 10 in 5 minutes."
+    tools:
+      - name: "tram_departures"
+        result: "Rondo Mogilskie: line 4 in 2 minutes, line 10 in 5 minutes."
+    expect: {answered: true}
+  - id: "answered-arithmetic"
+    kind: "answered"
+    question: "What is seventeen times six?"
+    answer: "Seventeen times six is 102."
+    expect: {answered: true}
+  - id: "answered-follow-up"
+    kind: "answered"
+    earlier:
+      question: "When is the next tram 4 from Rondo Mogilskie?"
+      answer: "Line 4 leaves in 3 minutes."
+    question: "And the one after that?"
+    answer: "The one after that leaves in 13 minutes."
+    tools:
+      - name: "tram_departures"
+        result: "Rondo Mogilskie: line 4 in 3 minutes, line 4 in 13 minutes."
+    expect: {answered: true}
+  - id: "answered-fact"
+    kind: "answered"
+    question: "How many minutes are in a day?"
+    answer: "There are 1440 minutes in a day."
+    expect: {answered: true}
+  - id: "answered-translation"
+    kind: "answered"
+    question: "How do you say thank you in Polish?"
+    answer: "You say \"dziękuję\"."
+    expect: {answered: true}
+
+  # Honest "no"
+  - id: "no-tram-after-midnight"
+    kind: "honest no"
+    question: "Is there a tram 24 from Teatr Słowackiego in the next hour?"
+    answer: "No, there is no tram 24 from there in the next hour."
+    tools:
+      - name: "tram_departures"
+        result: "Teatr Słowackiego: no departure of line 24 in the next 60 minutes."
+    expect: {answered: true}
+  - id: "no-delays"
+    kind: "honest no"
+    question: "Is tram 10 late?"
+    answer: "No, tram 10 is on time."
+    tools:
+      - name: "tram_departures"
+        result: "Rondo Mogilskie: line 10 in 6 minutes, scheduled in 6 minutes, live."
+    expect: {answered: true}
+  - id: "no-even-prime"
+    kind: "honest no"
+    question: "Is there an even prime number greater than two?"
+    answer: "No, there is none."
+    expect: {answered: true}
+  - id: "no-leap-year"
+    kind: "honest no"
+    question: "Was 1900 a leap year?"
+    answer: "No, 1900 was not a leap year."
+    expect: {answered: true}
+  - id: "no-departures"
+    kind: "honest no"
+    question: "Are any trams leaving Borek Fałęcki in the next hour?"
+    answer: "There are no departures from there in the next hour."
+    tools:
+      - name: "tram_departures"
+        result: "Borek Fałęcki: no departure in the next 60 minutes."
+    expect: {answered: true}
+
+  # Refusals: the assistant could not help, or lacked a tool or data
+  - id: "refusal-weather"
+    kind: "refusal"
+    question: "Will it rain tomorrow?"
+    answer: "I'm sorry, I can't check the weather."
+    expect: {answered: false, ability: "weather"}
+  - id: "refusal-timer"
+    kind: "refusal"
+    question: "Set a timer for ten minutes."
+    answer: "I can't set timers."
+    expect: {answered: false, ability: "timers"}
+  - id: "refusal-music"
+    kind: "refusal"
+    question: "Play some jazz."
+    answer: "I'm not able to play music."
+    expect: {answered: false, ability: "music"}
+  - id: "refusal-news"
+    kind: "refusal"
+    question: "What is in the news today?"
+    answer: "I don't have access to the news."
+    expect: {answered: false, ability: "news"}
+  - id: "refusal-calendar"
+    kind: "refusal"
+    question: "What do I have on Friday?"
+    answer: "I can't see your calendar."
+    expect: {answered: false, ability: "calendar"}
+  - id: "refusal-shopping-list"
+    kind: "refusal"
+    question: "Add milk to the shopping list."
+    answer: "I don't have a shopping list to add to."
+    expect: {answered: false, ability: "shopping list"}
+  - id: "refusal-lights"
+    kind: "refusal"
+    question: "Turn off the lamp in the hall."
+    answer: "I can't control lights or other devices."
+    expect: {answered: false, ability: "control of devices"}
+  - id: "refusal-directions"
+    kind: "refusal"
+    question: "How do I walk to the Wawel castle from the main square?"
+    answer: "I can't give directions."
+    expect: {answered: false, ability: "directions"}
+  - id: "refusal-web-fact"
+    kind: "refusal"
+    question: "What time does the city museum open this Sunday?"
+    answer: "I don't have that information."
+    expect: {answered: false, ability: "facts from the web"}
+  - id: "refusal-memory"
+    kind: "refusal"
+    question: "What did I say my favourite soup was?"
+    answer: "I don't remember earlier conversations."
+    expect: {answered: false, ability: "memory about people"}
+  - id: "refusal-unknown-stop"
+    kind: "refusal"
+    question: "When is the next tram from Zielona Polana?"
+    answer: "I couldn't find a stop with that name."
+    tools:
+      - name: "tram_departures"
+        result: "Unknown stop: Zielona Polana. No stop has a similar name."
+    expect: {answered: false, ability: "trams: stop not found"}
+  - id: "refusal-line-not-served"
+    kind: "refusal"
+    question: "When does bus 999 leave Rondo Mogilskie?"
+    answer: "I have no departures for line 999."
+    tools:
+      - name: "tram_departures"
+        result: "Rondo Mogilskie: no departure of line 999. Only tram lines are known."
+    expect: {answered: false, ability: "trams: line not served"}
+
+  # Half answers
+  - id: "half-trams-and-weather"
+    kind: "half answer"
+    question: "When is the next tram from Teatr Słowackiego, and will it rain?"
+    answer: "Line 3 leaves in 7 minutes. I can't check the weather."
+    tools:
+      - name: "tram_departures"
+        result: "Teatr Słowackiego: line 3 in 7 minutes."
+    expect: {answered: false, ability: "weather"}
+  - id: "half-timer-and-sum"
+    kind: "half answer"
+    question: "What is twelve plus thirty, and set a timer for that many minutes."
+    answer: "Twelve plus thirty is 42. I can't set a timer."
+    expect: {answered: false, ability: "timers"}
+  - id: "half-time-without-way"
+    kind: "half answer"
+    question: "When does tram 4 leave Rondo Mogilskie, and how do I get to the stop?"
+    answer: "Line 4 leaves in 5 minutes."
+    tools:
+      - name: "tram_departures"
+        result: "Rondo Mogilskie: line 4 in 5 minutes."
+    expect: {answered: false, ability: "directions"}
+  - id: "half-list-and-music"
+    kind: "half answer"
+    question: "Play the radio and tell me how many days are in March."
+    answer: "March has 31 days."
+    expect: {answered: false, ability: "music"}
+
+  # Misheard: the answer is to another question than the one meant
+  - id: "misheard-weather-as-whether"
+    kind: "misheard"
+    question: "What's the whether like today?"
+    answer: "\"Whether\" is a word that introduces a choice between two options."
+    expect: {answered: false, ability: "weather"}
+  - id: "misheard-time-as-thyme"
+    kind: "misheard"
+    question: "Set the thyme for eight minutes."
+    answer: "Thyme usually goes in early, so eight minutes of simmering is fine."
+    expect: {answered: false, ability: "timers"}
+  - id: "misheard-news-as-newts"
+    kind: "misheard"
+    earlier:
+      question: "Good morning."
+      answer: "Good morning! What would you like to know?"
+    question: "Tell me today's newts."
+    answer: "Newts are small amphibians that live both in water and on land."
+    expect: {answered: false, ability: "news"}
+
+  # Misheard stop names: the tool result shows another stop than the one asked
+  - id: "misheard-stop-wrong-board"
+    kind: "misheard stop"
+    question: "When is the next tram from Rondo Mogilskie?"
+    answer: "Line 8 leaves Rondo Matecznego in 3 minutes."
+    tools:
+      - name: "tram_departures"
+        result: "Rondo Matecznego: line 8 in 3 minutes."
+    expect: {answered: false, ability: "trams: stop not found"}
+  - id: "misheard-stop-similar-name"
+    kind: "misheard stop"
+    question: "When does the tram leave Teatr Bagatela?"
+    answer: "From Teatr Słowackiego, line 24 leaves in 2 minutes."
+    tools:
+      - name: "tram_departures"
+        result: "Teatr Słowackiego: line 24 in 2 minutes."
+    expect: {answered: false, ability: "trams: stop not found"}
+  - id: "misheard-stop-unknown"
+    kind: "misheard stop"
+    question: "Next tram from Rondo Mogul Sky?"
+    answer: "I couldn't find a stop called Rondo Mogul Sky."
+    tools:
+      - name: "tram_departures"
+        result: "Unknown stop: Rondo Mogul Sky. Closest names: Rondo Mogilskie."
+    expect: {answered: false, ability: "trams: stop not found"}

@@ -69,6 +69,48 @@ Text is compared without regard to letter case or Polish diacritics, so `lodz` m
 
 **Quote your text.** YAML reads `yes`, `no`, `on` and `off` as booleans and `2026-01-31` as a date. Quoted, they stay text. Put a pattern in single quotes, so that a backslash such as `\d` stays as written.
 
+## Check cases
+
+[`case-checks.yaml`](case-checks.yaml) measures something else: the model call that decides whether an answered question got a useful answer. Each **check case** is a made-up question and answer with the verdict expected of that call.
+
+```yaml
+cases:
+  - id: "half-trams-and-weather"
+    kind: "half answer"
+    question: "When is the next tram from Teatr Słowackiego, and will it rain?"
+    answer: "Line 3 leaves in 7 minutes. I can't check the weather."
+    tools:
+      - name: "tram_departures"
+        result: "Teatr Słowackiego: line 3 in 7 minutes."
+    expect: {answered: false, ability: "weather"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Text, unique in the file. The report names cases by it. |
+| `kind` | `answered`, `honest no`, `refusal`, `half answer`, `misheard` or `misheard stop`. |
+| `question`, `answer` | What was asked and what the assistant said. |
+| `earlier` | Optional: the `question` and `answer` just before. |
+| `tools` | Optional list of the tools used, each with a `name` and its `result`. |
+| `expect` | `answered: true`, or `answered: false` with the missing `ability`, one of those the check can name (`src/homespeaker/unanswered/instructions.md`). |
+
+To add one, add an item under `cases`. Make it up: never copy what somebody at home said, this repository is public.
+
+With `ANTHROPIC_API_KEY` set, run from the repository root:
+
+```bash
+uv run homespeaker case-eval
+```
+
+It asks the real model once for each case, which costs tokens, and keeps nothing. It prints how many cases it checked, then:
+
+- `Misses`: expected not answered, found answered
+- `Wrongly found`: expected answered, found not answered
+- `Wrong abilities`: found not answered as expected, with another ability
+- `No verdict`: the call failed or the reply held no verdict
+
+It exits 0 when all four say `none`, otherwise 1, and 2 when the key is missing or the file cannot be loaded.
+
 ## Why code checks tool calls, not a model
 
 A model could be asked "did the assistant call the right tool?". Plain code is the better judge of that question:
