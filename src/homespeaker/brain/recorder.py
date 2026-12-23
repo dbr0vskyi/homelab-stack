@@ -10,6 +10,7 @@ the parents of a call of a researcher leads to the `task` call that started it.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -223,6 +224,10 @@ class RunRecorder(BaseCallbackHandler):
         self._tool_ended(run_id, str(getattr(output, "content", output)), failed=failed)
 
     def on_tool_error(self, error: BaseException, *, run_id: UUID, **kwargs: object) -> None:
+        # The run's end cut the call off. It stays open, so that `all_tool_calls`
+        # says that it has no result and ends it with the run.
+        if isinstance(error, asyncio.CancelledError):
+            return
         kind = type(error).__name__
         # A refused task has started its tool call, and reads like any call not run.
         self._tool_ended(run_id, "not run" if kind == _REFUSED_TASK else kind, failed=True)

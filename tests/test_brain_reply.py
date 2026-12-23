@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import shutil
 import tempfile
+import threading
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -14,11 +16,10 @@ import pytest
 
 from homespeaker.brain.client import LINE_BYTES, ask
 from homespeaker.brain.messages import Incoming, Reply, Source, reply_to_line
-from homespeaker.brain.reply_parts import sent_calls
 from homespeaker.brain.service import BrainService
 from homespeaker.conversation import Exchange
 from homespeaker.records import ToolCall
-from homespeaker.settings import Settings
+from homespeaker.tools import ToolRegistry
 from tests.fake_claude_brain import (
     Block,
     Body,
@@ -193,6 +194,51 @@ def test_a_research_task_refused_for_money_is_not_run(claude: FakeClaude, tmp_pa
     assert answered.every_tool_call is True
 
 
+# BREC-AC27, AC 1
+@pytest.mark.parametrize("at_work", ["current_date_and_time", "task"])
+def test_a_call_that_the_time_limit_cuts_off_says_that_there_is_no_result(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    at_work: str,
+) -> None:
+    started, release = threading.Event(), threading.Event()
+
+    def tool(registry: object, name: str, arguments: dict[str, object]) -> tuple[str, bool]:
+        started.set()
+        release.wait(10)
+        return "late", False
+
+    monkeypatch.setattr(ToolRegistry, "run", tool)
+    claude.script = lambda body: reply(task() if at_work == "task" else use(at_work))
+    # A research task is at work for as long as its researcher's request is held.
+    gate.hold = lambda body: role(body) == "research"
+
+    async def scenario() -> Reply:
+        forward = moving_clock(monkeypatch)
+        async with service(tmp_path) as running:
+            asking = await arrives(running, asked("slow"))
+            if at_work == "task":
+                await gate.requests(2)
+            else:
+                assert await asyncio.to_thread(started.wait, 10)
+            forward(301)  # over the 300 seconds of a text message
+            answered = await asking
+            release.set()
+            return answered
+
+    answered = asyncio.run(scenario())
+
+    assert answered.failure is not None
+    assert answered.failure.kind == "TimeoutError"
+    assert names(answered) == [at_work]
+    cut_off = the_call(answered, at_work)
+    assert cut_off.output == "no result"
+    assert cut_off.failed is True
+    assert answered.every_tool_call is True
+
+
 # BREC-AC30, AC 1
 def test_an_answer_without_a_tool_says_that_the_empty_list_holds_every_call(
     claude: FakeClaude, tmp_path: Path
@@ -307,17 +353,6 @@ def test_a_long_argument_result_and_memory_text_are_cut_and_short_ones_are_whole
     assert after.earlier == Exchange("second", "Done.")
 
 
-# BREC-AC28, AC 1
-def test_an_argument_that_is_not_text_is_cut_as_its_json_text() -> None:
-    long_list = ["b" * 1500, "c" * 1500]
-    call = ToolCall("a_tool", {"long": long_list, "short": [1, 2]}, "done", False, 0, 1)
-
-    [sent] = sent_calls([call], Settings())
-
-    assert sent.arguments["long"] == ('["' + "b" * 1500 + '","' + "c" * 1500)[:CUT]
-    assert sent.arguments["short"] == [1, 2]
-
-
 # BREC-AC29, AC 1
 def test_no_reply_holds_a_key_or_a_part_of_one(claude: FakeClaude, tmp_path: Path) -> None:
     def script(body: Body) -> Body:
@@ -382,6 +417,27 @@ def test_a_reply_with_more_calls_than_a_line_holds_still_reaches_the_program(
     assert len(searches) == count if all_fit else 0 < len(searches) < count
     # The first calls of the run are the ones kept.
     assert all(call.output.startswith(f"{number} ") for number, call in enumerate(searches))
+
+
+# BRAIN-AC27
+def test_the_model_gets_each_message_with_the_time_of_the_homes_zone(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_TIMEZONE", "Asia/Tokyo")
+    evening_in_utc = datetime(2026, 6, 1, 21, 30, tzinfo=UTC)
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(replace(home.assistant, now=lambda: evening_in_utc))
+            await running.handle(asked("written words"))
+            await running.handle(asked("spoken words", voice=True, wait=30))
+            await running.close()
+
+    asyncio.run(scenario())
+
+    written, spoken = (str(body["messages"][-1]["content"]) for body in claude.bodies)
+    assert "[Tuesday, 02 June 2026, 06:30] written words" in written
+    assert "[Tuesday, 02 June 2026, 06:30] spoken words" in spoken
 
 
 # BRAIN-AC28, AC 2

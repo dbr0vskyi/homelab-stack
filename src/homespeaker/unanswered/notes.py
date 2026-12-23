@@ -37,7 +37,7 @@ class Question:
     question: str | None = field(repr=False)
     answer: str | None = field(repr=False)
     tool_calls: tuple[ToolCall, ...] = field(default=(), repr=False)
-    earlier: Exchange | None = None
+    earlier: Exchange | None = field(default=None, repr=False)
     failure: tuple[str, str] | None = None  # the stage and kind of a failed question
     undelivered: str | None = None  # the type of Telegram's error
     sent: bool = True  # the whole answer reached the person

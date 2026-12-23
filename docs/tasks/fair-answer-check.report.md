@@ -17,7 +17,14 @@
 - `uv run pytest`
 - `make check`
 
-Neither command ran in this session: the preview command failed with `the engine is not installed`, so the gate's run of these commands is the only evidence. `ruff check`, `ruff format --check` and `mypy` on `src/homespeaker/brain/recorder.py` and `tests/test_brain_reply.py`, the files of rows 1.9 and 1.10, found nothing.
+Neither command ran in the visit after the second review: the preview command failed again with `the engine is not installed`, so the gate's run of these commands is the only evidence.
+
+The visit after the second review showed:
+
+- `uv run pytest tests/test_brain_reply.py`: 18 passed
+- The new test of a call that the time limit cuts off failed before the fix for a research task, on the output `CancelledError`. It passed already for a function tool: such a tool runs in a thread, which reports only when it ends, so the call was still open. After the fix both cases passed 10 times in a row
+- The new test of BRAIN-AC27 passed at once: no source changed for it
+- `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy` found nothing after the last change
 
 The phases' own test runs showed:
 
@@ -30,12 +37,21 @@ Rows 1.1 to 1.4, 1.8, 3.4 to 3.7 and 4.1 to 4.3 were marked again after a check 
 
 The AC 6 test in `tests/test_unanswered_eval.py` is support only: it runs `case-eval` on the repository's case file with a fake model. It shows that every case is checked, not how the real model judges them. For AC 6 the operator runs `uv run homespeaker case-eval` 3 times; the criterion holds when `Wrongly found` is `none` and `Misses` names no refusal.
 
-Finding 1 of the review (`docs/tasks/fair-answer-check.review.md`) is what rows 1.9 and 1.10 change. Findings 2 to 7, not blocking, have no plan row and are unchanged.
+## Reviews
+
+The first review's finding 1 is what rows 1.9 and 1.10 change, and its finding 4 is done: `Question.earlier` and `Reply.earlier` are left out of the printed form. Of the second review (`docs/tasks/fair-answer-check.review.md`):
+
+- Finding 1: a tool call that the run's end cuts off stays open in `brain/recorder.py`, so the reply and the trace say `no result`
+- Finding 2: `evals/case-checks.yaml` still names the tool `research` where the program sends `task`. The operator changes it after this run, because another branch changes that file now
+- Finding 3: `tests/test_brain_reply.py` has a test that carries BRAIN-AC27
+- Finding 4: the wider margin of the tram test stays (see Deviations)
+- Finding 5: the reading of an argument that is not text, and its test, are taken out
 
 ## Deviations
 
 - Row 1.3: the line-limit test fills the line with a researcher's 3,000 searches with long results, not with refused tool calls. Thousands of refused calls were expected, though not tried, to pass the run's own limits.
-- Row 1.2: the case of an argument value that is not text calls `reply_parts.sent_calls` directly, on a call built by hand. The recorder always gives arguments as text, so no run produces such a value.
+- Rows 1.2 and 1.7 name an argument value that is not text. Its own reading in `brain/reply_parts.py` and its test are taken out, as the reason of the last visit says: the recorder gives every argument as text, and no spec asks for more.
+- A function tool whose thread ends after its run was cut off, but before the reply is made, would still give its late result in place of `no result`. This needs the tool to end within that short time; no test covers it and it is unchanged.
 - Row 2.2: the words of CHK-AC6 are asserted in the existing test of CASE-AC8.
 - Row 2.1: a message that is not text saying `none` stays proven by the existing test of CASE-AC5.
 - Row 3.3: the case with no brain is asserted in the existing `test_without_a_brain_the_agents_own_answer_is_checked`.
