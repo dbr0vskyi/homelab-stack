@@ -6,19 +6,25 @@ Everything below was measured by the operator with the real model before this ta
 
 ## 1. The prompt
 
-`src/homespeaker/instructions.md` gets four new paragraphs. This wording was tried against five others: keep it word for word, each paragraph on one line. No other line of the prompt changes, and the lines that a program adds for a turn stay as they are.
+`src/homespeaker/instructions.md` gets five new paragraphs. This wording was tried against ten others: keep it word for word, each paragraph on one line. No other line of the prompt changes, and the lines that a program adds for a turn stay as they are.
 
 Right after the paragraph that ends with "ask one short question back.":
 
 > Be friendly, but use no familiar form of address such as "my friend", "buddy" or "dear". In a chat, a little light humour may go with the answer, but make nothing up about the person. Do not joke about bad news, health or safety, nor in answers about trams or facts.
 
-> When the person asks you to choose something that depends on their taste, such as a gift, a film, a book or a dish to cook, and you do not know that taste, ask one short question that names two or three choices, and nothing else. Ask that only once: when an earlier answer of yours was such a question, name one or two things that fit the reply, in one short sentence without a question, even if the reply is short or leaves the choice to you. Any other question gets its answer at once.
+> When the person asks you to choose something that depends on their taste, such as a gift, a film, a book or a dish to cook, and you do not know that taste, ask one short question that names two or three choices, and nothing else. Ask that only once: when an earlier answer of yours was such a question, name one or two things that fit the reply, in one short sentence without a question, even if the reply is short or leaves the choice to you.
+
+Right after the paragraph that ends with "and never repeat a time from an earlier answer.":
+
+> You do not know which stops there are. Call the tram departures tool with the name as you heard it, even when it sounds invented, and only then say that no stop has it.
 
 Right after the paragraph that ends with "and "zero degrees" for 0.":
 
 > When only rain, wind or an umbrella was asked about, leave out the temperature and how it feels.
 
 > Every answer that gives a temperature also says in a few everyday words what that is like for a person, such as "cold enough for gloves", "cool, so take a jacket" or "warm enough for short sleeves". Only when the result holds a feels-like value, say that number as well, such as "two degrees, but it feels like minus three, so take gloves".
+
+The paragraph about the stops is there because the others need it: without it the model said more often that a stop does not exist without asking the tool.
 
 Results, as answers of answers asked for:
 
@@ -27,11 +33,12 @@ Results, as answers of answers asked for:
 | a temperature comes with a few everyday words | 8 of 39 | 78 of 78 |
 | the feels-like value is said when the tool gives it | no such value | 48 of 48 |
 | a feels-like value is said when the tool gives none | 0 of 39 | 0 of 30 |
-| words in a weather answer with a temperature, mean | 15.4 | 19.3 |
-| words in an answer about rain, wind or an umbrella only, mean | 17.2 | 15.4 |
-| a wish that depends on taste gets one question back and no guess | 2 of 15 | 30 of 30 |
-| words in the answer to such a wish, mean | 28.7 | 15.4 |
-| a second question after the reply | not measured | 1 of 48 |
+| words in a weather answer with a temperature, mean | 15.4 | 19.5 |
+| words in an answer about rain, wind or an umbrella only, mean | 17.2 | 14.8 |
+| a wish that depends on taste gets one question back and no guess | 3 of 15 | 30 of 30 |
+| words in the answer to such a wish, mean | 28.7 | 16.0 |
+| a second question after the reply | not measured | 0 of 24 |
+| the tool is asked about a stop that does not exist | 98 of 120 | 120 of 120 |
 
 ## 2. The weather tool
 
@@ -60,7 +67,7 @@ The fixed weather of an evaluation (AEV-B4) gets feels-like values too: 2 degree
 
 ## Acceptance criteria
 
-1. Every model call of the voice agent carries the four paragraphs above, word for word and at the places named, and the rest of the prompt is unchanged.
+1. Every model call of the voice agent carries the five paragraphs above, word for word and at the places named, and the rest of the prompt is unchanged.
 2. Each forecast request asks Open-Meteo for the feels-like temperature of the present moment and of each hour.
 3. Asked for now, the tool's result holds the rounded feels-like value when it differs from the rounded temperature by 3 degrees or more, above or below it, and holds no feels-like value when it differs by 2 or less.
 4. For each stretch of hours reported as one, the result holds the lowest feels-like value only when it differs from the stretch's lowest temperature by 3 degrees or more, and the highest only when it differs from the stretch's highest temperature by 3 degrees or more, each rounded as the temperatures are.
