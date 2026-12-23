@@ -10,6 +10,9 @@ What the brain records of its runs: the model calls with what they are billed fo
 - `telegram-bot.spec.md`: what a log line may hold
 - `brain-client.spec.md`: replies, `pending` and the cancelling of a message
 - `trace-store.spec.md`: the Phoenix that keeps the traces
+- `text-agent.spec.md`: the entries of a turn's trace, their project and the wait for Phoenix
+- `brain-limits.spec.md`: a research task, a closing request and an answer at a limit
+- `settings.spec.md`: how a secret's value is masked
 - Outside: Phoenix
 
 ## Does not own
@@ -20,6 +23,7 @@ What the brain records of its runs: the model calls with what they are billed fo
 - That no log line above DEBUG holds them: `telegram-bot.spec.md`
 - The limits of a run: `brain-limits.spec.md`
 - How the text agent's turns are traced: `text-agent.spec.md`
+- What a trace says of where its question came from, of a call's cached tokens and searches, and of cost: `agent-traces.spec.md`
 
 ## Behaviours
 
@@ -79,10 +83,116 @@ WHEN the brain writes a log line or a trace THE brain SHALL leave the conversati
 
 ### BREC-B9 A run without an answer shows as failed
 
-WHEN the brain sends the trace of a run that has no answer THE brain SHALL mark the run's entry as an error, with the cause of its last failed model request if one failed.
+WHEN the brain sends the trace of a run that has no answer THE brain SHALL mark the run's entry as an error with a text that names the stage and the kind of the failure (BASK-B9), with no word of the question and none of an error's message.
 
-- GIVEN a run that was cancelled or reached a limit before it had an answer WHEN its trace is read THEN the run's entry is an error
+- GIVEN a run that reached a limit before it had an answer WHEN its trace is read THEN the run's entry is an error that names the stage `brain` and the kind `limit`
+- GIVEN a run that was cancelled, or cut short by a stop of the service, WHEN its trace is read THEN the run's entry is an error that names a stage and a kind
 - GIVEN a run that answered although a model request of a research task failed WHEN its trace is read THEN that request's entry is an error and the run's entry is not
+
+### BREC-B10 The run's entry covers the whole run
+
+WHEN the brain sends the trace of a run THE brain SHALL give the run's entry the time from the message's arrival to the end of the run.
+
+- GIVEN a message that waited 10 seconds for its turn WHEN its trace is read THEN the run's entry begins when the message arrived
+- GIVEN a run that sent no model request WHEN it ends THEN its trace holds the run's entry
+
+### BREC-B11 The run's entry holds the question and the answer
+
+WHEN the brain sends the trace of a run THE brain SHALL put on the run's entry the question and, for a run that has one, the answer, with every key in them masked (CFG-B5).
+
+- GIVEN an answered message WHEN its trace is read THEN the run's entry holds the message's words and the answer
+- GIVEN a run that failed WHEN its trace is read THEN the run's entry holds the question and no answer
+- GIVEN an answer given at a limit WHEN its trace is read THEN the run's entry holds the model's words without the sentence of BLIM-B25
+
+### BREC-B12 A run's trace is in the project homespeaker
+
+WHEN the brain sends the trace of a run THE brain SHALL send it to the Phoenix project `homespeaker`, the project of a turn that is not an evaluation's (AGT-B48).
+
+- GIVEN a message from a chat WHEN its run is traced THEN the trace belongs to `homespeaker`
+- GIVEN a question of `homespeaker think` WHEN its run is traced THEN the trace belongs to that project too
+
+### BREC-B13 A run's entries are made as a turn's
+
+WHEN the brain sends the trace of a run THE brain SHALL make the run's entry, its tool call entries and the entries of its model calls that got a reply as AGT-B16, AGT-B17, AGT-B46, AGT-B51 and AGT-B52 make those of a turn.
+
+- GIVEN an answered run in which a tool call failed WHEN its trace is read THEN that call's entry is an error and the run's entry, marked as an agent, is not
+- GIVEN a tool result that holds a key WHEN the trace is read THEN the key is masked in it (CFG-B5)
+- GIVEN a search that the API ran within a model request WHEN the trace is read THEN the search's entry begins when that request was sent
+
+### BREC-B14 A model request without a reply is an error
+
+WHEN a model request of a run has got no reply THE brain SHALL put in the run's trace an entry for it, marked as an error, with the model's name and, as its cause, a kind of failure such as an error's type name, never an error's message.
+
+- GIVEN a Claude API that answers a request with an error WHEN the trace is read THEN that request's entry names the type of the error and holds none of its message
+- GIVEN a run that was cancelled while a request was under way WHEN its trace is read THEN that request's entry is in it as an error
+
+### BREC-B15 A tool call without a result is an error
+
+WHEN a tool call of a run was refused without running a tool, or had no result when the run ended, THE brain SHALL put its entry in the run's trace as a failed call.
+
+- GIVEN a tool that the agent does not have WHEN the model asks for it THEN the entry is an error whose result says that it was not run
+- GIVEN a run that a stop of the service cut short while a tool was at work WHEN its trace is read THEN that tool's entry is an error whose result says that there was none
+- GIVEN a research task that the limits refuse (BLIM-B2) WHEN the trace is read THEN its `task` entry is an error
+
+### BREC-B16 A search or a page read shows addresses, not pages
+
+WHEN the brain sends the trace of a run THE brain SHALL give as the result of a web search or a page read titles and addresses only, without the words of any page.
+
+- GIVEN a search that found two pages WHEN the trace is read THEN its result holds the two titles with their addresses and no words of the pages
+- GIVEN a page that was read WHEN the trace is read THEN its result holds the page's address and not its words
+- GIVEN a search that the API answered with an error WHEN the trace is read THEN its entry is an error and its result holds the error's code
+
+### BREC-B17 A research task's calls lie below it
+
+WHEN the brain sends the trace of a run THE brain SHALL put the entry of each model request and each tool call of a research task below the entry of the `task` call that started the task.
+
+- GIVEN a message researched with two searches WHEN its trace is read THEN the researcher's model requests and both searches are below the `task` entry
+- GIVEN two research tasks handed out at once WHEN the trace is read THEN what each researcher did is below the `task` entry that started it and not below the other's
+- GIVEN a run that was cancelled while a researcher's request was under way WHEN its trace is read THEN that request's entry is below its `task` entry
+
+### BREC-B18 Everything else lies directly below the run
+
+WHEN the brain sends the trace of a run THE brain SHALL put the entry of each model request and tool call that is not a research task's directly below the run's entry.
+
+- GIVEN a researched message WHEN its trace is read THEN the answering model's requests, its summaries and the `task` entry are directly below the run's entry
+- GIVEN a voice question that searched the web WHEN its trace is read THEN the search is directly below the run's entry
+
+### BREC-B19 The run's entry gives its number of web searches
+
+WHEN the brain sends the trace of a run THE brain SHALL give on the run's entry the number of web searches that its model calls ran, 0 when none ran.
+
+- GIVEN a message researched with 2 searches WHEN its trace is read THEN the run's entry shows 2
+- GIVEN a voice question answered without a search WHEN its trace is read THEN the run's entry shows 0
+
+### BREC-B20 An answer at a limit is marked
+
+WHEN the brain sends the trace of a run whose answer is that of a closing request (BLIM-B25) THE brain SHALL mark the run's entry as answered at a limit.
+
+- GIVEN a text message whose twelfth request answers WHEN its trace is read THEN the run's entry carries the mark and is no error
+- GIVEN a run whose researcher reported by a closing request and whose answering model then answered before any limit WHEN its trace is read THEN the run's entry carries no mark
+- GIVEN a run whose closing request gave no words WHEN its trace is read THEN the run's entry is an error (BREC-B9) and carries no mark
+
+### BREC-B21 Summary and closing requests have names of their own
+
+WHEN the brain sends the trace of a run THE brain SHALL give the entries of requests for a summary, of closing requests and of all other model requests three different names.
+
+- GIVEN a long conversation that is summarized before the message is answered WHEN the trace is read THEN the summary's entry has another name than the entry of an ordinary request
+- GIVEN a research task whose sixth request is a closing request WHEN the trace is read THEN that entry has the name of a closing request and the earlier ones that of the others
+- GIVEN a closing request that got no reply WHEN the trace is read THEN its entry has the name of a closing request
+
+### BREC-B22 An undelivered trace changes nothing of the run
+
+WHEN the trace of a run cannot be delivered to Phoenix THE brain SHALL answer and record the question as it does with no `PHOENIX_API_KEY` set.
+
+- GIVEN nothing answering at `PHOENIX_URL` WHEN a run ends THEN its caller gets the reply, and the journal the entry, that they get with no key
+- GIVEN a Phoenix that never answers WHEN 5 seconds have passed THEN the brain gives up the sending (AGT-B25)
+
+### BREC-B23 No reply waits for its trace
+
+WHEN a run ends THE brain SHALL give its reply without waiting for the run's trace to be built or sent.
+
+- GIVEN a Phoenix that never answers WHEN a run ends THEN its caller has the reply before the sending has ended
+- GIVEN a run whose caller was told `pending` (BASK-B3) WHEN it ends THEN its result is left in the outbox without waiting for the trace
 
 ## Acceptance criteria
 
@@ -93,4 +203,12 @@ WHEN the brain sends the trace of a run that has no answer THE brain SHALL mark 
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
-- BREC-AC8 (BREC-B9): In the traces of an answered, a failed and a cancelled run, the run's entry has the error status in the last two only, and a failed model request in an answered run has it on its own entry only
+- BREC-AC8 (BREC-B9): In the traces of an answered, a failed, a cancelled and a stopped run, the run's entry has the error status in the last three only, naming the stage and the kind of the failure and no word of the question, and a failed model request in an answered run has it on its own entry only
+- BREC-AC9 (BREC-B10, BREC-B11, BREC-B12, BREC-B13): The run's entry of a trace is an agent that lasts from the message's arrival to the run's end and holds the question and, for an answered run, the answer, with keys masked, and the trace is in the project `homespeaker`
+- BREC-AC10 (BREC-B13, BREC-B14, BREC-B15): In the trace of a run the model calls and tool calls carry what a turn's carry, and a failed request, a request under way at a cancel, a refused tool call and a tool call without a result are error entries that hold no text of an error's message
+- BREC-AC11 (BREC-B16): The result of a web search in the trace holds titles and addresses, that of a page read its address, and neither holds words of a page
+- BREC-AC12 (BREC-B17, BREC-B18): In the trace of a message with two research tasks worked at once, each task's model requests, searches and page reads are below the `task` entry that started it, and every other model request and tool call is directly below the run's entry
+- BREC-AC13 (BREC-B19): The run's entry of a researched message with 2 searches holds 2, and that of a run without a search holds 0
+- BREC-AC14 (BREC-B20): The run's entry of an answer by a closing request carries the limit mark and no error status, and that of an answer before any limit, also after a researcher's closing request, carries no mark
+- BREC-AC15 (BREC-B21): In the trace of a run with a summary, ordinary requests and a closing request, the entries of the three kinds have three different names, and a researcher's closing request has the name of a closing request
+- BREC-AC16 (BREC-B22, BREC-B23): With a Phoenix that cannot be reached or never answers, a run's reply and journal entry are those of a run without a key, and the reply arrives before the sending has ended
