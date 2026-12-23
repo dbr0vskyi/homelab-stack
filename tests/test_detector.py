@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import random
+import time
 from array import array
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from homespeaker.voice.detector import Recorder, Recording, SileroDetector
+from homespeaker.voice.detector import Hearing, Recorder, Recording, SileroDetector
 from tests.fake_device import QUESTION, served, tone
 from tests.fake_device import LabelledVoice as Voice
 from tests.fake_speech import (
@@ -126,6 +127,163 @@ def test_the_next_recording_starts_clean() -> None:
     record(speech(1) + silence(0.5), recorder, ended=True)
 
     assert record(silence(6), recorder).audio == b""
+
+
+# FUP-AC6, AC 3
+@pytest.mark.parametrize(("no_speech", "after", "recorded"), [(10, 8, True), (2, 3, False)])
+def test_the_wait_for_speech_is_the_one_given(no_speech: int, after: int, recorded: bool) -> None:
+    recorder = Recorder(FakeDetector(), no_speech=no_speech)
+
+    recording = record(silence(after) + speech(1) + silence(2), recorder)
+
+    assert bool(recording.audio) is recorded
+
+
+# FUP-AC6, AC 3
+def test_no_speech_within_a_longer_wait_gives_no_recording() -> None:
+    recorder = Recorder(FakeDetector(), no_speech=10)
+
+    assert record(silence(11) + speech(1) + silence(2), recorder).audio == b""
+
+
+class Clock:
+    """Stands in for `time.monotonic`, which the event loop's timers read too."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.now = 0.0
+        monkeypatch.setattr(time, "monotonic", lambda: self.now)
+
+    async def pass_time(self, seconds: float) -> None:
+        self.now += seconds
+        await settle()
+
+
+async def settle() -> None:
+    """Let the other tasks run until they wait for something."""
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+
+# FUP-AC6, AC 3
+@pytest.mark.parametrize(("audio", "waited"), [(b"", 11.0), (speech(1), 27.0)])
+def test_audio_that_stops_arriving_is_waited_for_in_line_with_the_wait_for_speech(
+    monkeypatch: pytest.MonkeyPatch, audio: bytes, waited: float
+) -> None:
+    clock = Clock(monkeypatch)
+
+    async def run() -> None:
+        recorder = Recorder(FakeDetector(), no_speech=10)
+        recording = asyncio.create_task(recorder.record(queue_of(audio)))
+        await settle()
+        await clock.pass_time(waited - 0.1)
+        assert not recording.done()
+        await clock.pass_time(0.2)
+        assert recording.done()
+        assert bool((await recording).audio) is bool(audio)
+
+    asyncio.run(run())
+
+
+def start_over(
+    recorder: Recorder, before: bytes, after: bytes, *, no_speech: float = 5
+) -> Recording:
+    """Record `before`, start over, then record `after`."""
+
+    async def run() -> Recording:
+        chunks = queue_of(before)
+        recording = asyncio.create_task(recorder.record(chunks))
+        await settle()
+        recorder.start_over(no_speech)
+        chunks.put_nowait(b"")  # wakes the recorder, as the gateway's turn does
+        for start in range(0, len(after), CHUNK):
+            chunks.put_nowait(after[start : start + CHUNK])
+        async with asyncio.timeout(5):
+            return await recording
+
+    return asyncio.run(run())
+
+
+# FUP-AC10
+def test_starting_over_forgets_the_audio_heard_before() -> None:
+    recording = start_over(
+        Recorder(FakeDetector()), speech(1), silence(0.5) + louder(1) + silence(2)
+    )
+
+    assert recording.audio[: len(silence(0.5))] == silence(0.5)
+    assert seconds_of(recording.audio) == pytest.approx(2.5, abs=0.05)
+
+
+# FUP-AC10
+@pytest.mark.parametrize(
+    ("before", "after", "kept"),
+    # 4 s of a 5 s wait had passed; 10 s of speech had been recorded.
+    [(silence(4), silence(4) + speech(1), 3), (speech(10), speech(20), 15)],
+    ids=["the wait for speech", "the 15 seconds"],
+)
+def test_starting_over_starts_the_times_anew(before: bytes, after: bytes, kept: int) -> None:
+    recording = start_over(Recorder(FakeDetector()), before, after + silence(2))
+
+    assert seconds_of(recording.audio) == pytest.approx(kept, abs=0.05)
+
+
+# FUP-AC10
+def test_starting_over_starts_the_guard_anew_with_the_new_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = Clock(monkeypatch)
+
+    async def run() -> None:
+        recorder = Recorder(FakeDetector(), no_speech=2)
+        chunks = queue_of(b"")
+        recording = asyncio.create_task(recorder.record(chunks))
+        await settle()
+        await clock.pass_time(2.5)
+        recorder.start_over(5)
+        chunks.put_nowait(b"")
+        await settle()
+        await clock.pass_time(5.9)
+        assert not recording.done()
+        await clock.pass_time(0.2)
+        assert recording.done()
+
+    asyncio.run(run())
+
+
+# FUP-AC10
+def test_starting_over_right_after_the_detector_has_answered_is_honoured() -> None:
+    class Reports(FakeDetector):
+        """The report arrives while the detector finds that the speech is over."""
+
+        recorder: Recorder
+        reported = False
+
+        async def hear(self, chunk: bytes) -> Hearing:
+            heard = await super().hear(chunk)
+            if heard is Hearing.QUIET and not self.reported:
+                self.reported = True
+                self.recorder.start_over(5)
+            return heard
+
+    detector = Reports()
+    detector.recorder = Recorder(detector)
+    # The speech is over after 1 s of silence, which is heard in whole chunks.
+    first = speech(1.024) + silence(1.024)
+
+    recording = record(first + louder(2) + silence(2), detector.recorder)
+
+    assert peak(recording.audio[:CHUNK]) == peak(louder(1))
+    assert seconds_of(recording.audio) == pytest.approx(3, abs=0.05)
+
+
+# FUP-AC10
+def test_starting_over_after_the_recording_has_ended_changes_nothing() -> None:
+    recorder = Recorder(FakeDetector(), no_speech=2)
+    record(speech(1) + silence(2), recorder)
+
+    recorder.start_over(10)
+
+    assert record(silence(3) + speech(1) + silence(2), recorder).audio == b""
+    assert record(speech(1) + silence(2), recorder).audio != b""
 
 
 def loud_is_speech(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -8,6 +8,7 @@ The journal is the record of the questions asked of the voice gateway, of the Te
 
 - `telegram-bot.spec.md`: the questions that the bot asks the agent
 - `voice-turn.spec.md`: the spoken turns and their failures
+- `follow-up-turn.spec.md`: the follow-up turns that fail without a sound
 - `voice-hand-over.spec.md`: handed-over turns and the brain's replies to them
 - `text-agent.spec.md`: the answer that says the agent could not finish
 - `settings.spec.md`: the data folder and the time zone
@@ -31,7 +32,7 @@ WHEN a question is added to the journal THE journal SHALL keep of it only the ti
 
 ### JRN-B2 A spoken turn adds one entry
 
-WHEN a spoken turn that asked the agent, or that failed (TURN-B12), has ended, unless JRN-B14 leaves it to the brain, THE gateway SHALL add one entry to the journal as a question asked of the speaker.
+WHEN a spoken turn that asked the agent, or that failed (TURN-B12, FUP-B11), has ended, unless JRN-B14 leaves it to the brain, THE gateway SHALL add one entry to the journal as a question asked of the speaker.
 
 - GIVEN a turn that is answered WHEN it has ended THEN the journal holds one more entry of a question, with its model call
 - GIVEN a speech-to-text that fails WHEN the turn has ended THEN one entry names that stage and holds no model call
@@ -162,3 +163,5 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 - JRN-AC11 (JRN-B10): Both default models of the settings have a held price
 - JRN-AC12 (JRN-B11): A check whose call gets a reply adds one entry marked as a check's, with the model and tokens and no word of anybody, and a call without a reply adds none
 - JRN-AC13 (JRN-B12): An answer that says the agent could not finish and an answer that Telegram does not take add no stage and no kind of failure
+- JRN-AC17 (JRN-B2): A follow-up turn that fails without a sound adds one entry that names its stage and kind
+- JRN-AC18 (JRN-B2): A follow-up turn answered with the word of silence adds one entry with the tokens of its model calls

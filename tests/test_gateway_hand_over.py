@@ -124,8 +124,14 @@ def turns(monkeypatch: pytest.MonkeyPatch) -> list[Turn]:
     started: list[Turn] = []
 
     class Kept(Turn):
-        def __init__(self, parts: TurnParts, on_finished: Callable[[Turn], None]) -> None:
-            super().__init__(parts, on_finished)
+        def __init__(
+            self,
+            parts: TurnParts,
+            on_finished: Callable[[Turn], None],
+            *,
+            follow_up: bool = False,
+        ) -> None:
+            super().__init__(parts, on_finished, follow_up=follow_up)
             started.append(self)
 
     monkeypatch.setattr(gateway_service, "Turn", Kept)
