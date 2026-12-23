@@ -94,7 +94,7 @@ WHEN a run of `homespeaker eval` ends THE command SHALL have the agent trace its
 - GIVEN the key set and a run whose model call fails WHEN it ends THEN its trace is sent to that project too (AGT-B27)
 - GIVEN no key WHEN `homespeaker eval` runs THEN nothing is sent to Phoenix (AGT-B18)
 
-### AEV-B19 A run's time leaves out its trace
+### AEV-B20 A run's time leaves out its trace
 
 WHEN `homespeaker eval` reports the time of a run THE command SHALL report the time of the agent's turn alone, without the time it took to send the run's trace.
 
@@ -170,4 +170,4 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC19 (AEV-B16): The golden case file states that only the owner changes its cases and that nothing they measure edits them
 - AEV-AC20 (AEV-B17): Every question of a golden case is invented, and every stop name, line number and headsign of the fixed tram data is public, apart from the one invented instruction that a tool result holds
 - AEV-AC21 (AEV-B18): The report of `homespeaker eval` holds the sums of the tokens of all model calls, with a cost for the default model and none for a model without a held price
-- AEV-AC22 (AEV-B19): With a Phoenix that holds every trace for some seconds, the times that the report of `homespeaker eval` gives do not include them
+- AEV-AC24 (AEV-B20): With a Phoenix that holds every trace for some seconds, the times that the report of `homespeaker eval` gives do not include them
