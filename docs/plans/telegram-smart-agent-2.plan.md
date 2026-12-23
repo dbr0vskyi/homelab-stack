@@ -115,10 +115,10 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 2.1 | test | R4 | `tests/test_telegram_watch.py` | ALR-AC12, TGB-AC9, ALR-AC2, ALR-AC7, AC 4 | Remove the import of `cost` and the ALR-AC11 test. `Home.spend` records `claude-sonnet-5-6` input tokens, 500,000 a dollar; the check's call of the ALR-AC7 test is 50,000 such tokens; the ALR-AC2 test uses that model and count and `homespeaker.costs.entries_cost`. New ALR-AC12 test: one `claude-haiku-5-5` call of 150,000 input tokens (90,000 cache reads, 20,000 five-minute and 10,000 one-hour cache writes), 10,000 output tokens and 1,000 web searches makes the alert `Claude has cost about $10.07 this month. That is past your $10 mark.` It carries `AC 4` | | |
-| 2.2 | test | R4 | `tests/test_telegram_bot.py` | ALR-AC3 | The start warning of an unpriced model names it and says that the tokens of its calls count as costing nothing | | |
-| 2.3 | code | R4 | `src/homespeaker/telegram/watch.py` | | `_check_spending` takes the month's cost from `homespeaker.costs.entries_cost`; remove `cost` and the import of `PRICES` | | |
-| 2.4 | code | R4 | `src/homespeaker/telegram/bot.py` | | The start warning says that the tokens of its calls count as costing nothing; it still names `SPEAKER_LLM_MODEL` only | | |
+| 2.1 | test | R4 | `tests/test_telegram_watch.py` | ALR-AC12, TGB-AC9, ALR-AC2, ALR-AC7, AC 4 | Remove the import of `cost` and the ALR-AC11 test. `Home.spend` records `claude-sonnet-5-6` input tokens, 500,000 a dollar; the check's call of the ALR-AC7 test is 50,000 such tokens; the ALR-AC2 test uses that model and count and `homespeaker.costs.entries_cost`. New ALR-AC12 test: one `claude-haiku-5-5` call of 150,000 input tokens (90,000 cache reads, 20,000 five-minute and 10,000 one-hour cache writes), 10,000 output tokens and 1,000 web searches makes the alert `Claude has cost about $10.07 this month. That is past your $10 mark.` It carries `AC 4` | ✓ 2026-12-23 | |
+| 2.2 | test | R4 | `tests/test_telegram_bot.py` | ALR-AC3 | The start warning of an unpriced model names it and says that the tokens of its calls count as costing nothing | ✓ 2026-12-23 | |
+| 2.3 | code | R4 | `src/homespeaker/telegram/watch.py` | | `_check_spending` takes the month's cost from `homespeaker.costs.entries_cost`; remove `cost` and the import of `PRICES` | ✓ 2026-12-23 | |
+| 2.4 | code | R4 | `src/homespeaker/telegram/bot.py` | | The start warning says that the tokens of its calls count as costing nothing; it still names `SPEAKER_LLM_MODEL` only | ✓ 2026-12-23 | |
 
 ### Phase 3: The service and the texts
 

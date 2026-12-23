@@ -268,11 +268,13 @@ def test_an_unpriced_model_is_warned_about_at_start(
     assert run(monkeypatch, FakeTelegram(), FakeClaude()) == 0
 
     named = [
-        record
+        record.getMessage()
         for record in caplog.records
         if record.levelname == "WARNING" and Settings().llm_model in record.getMessage()
     ]
     assert len(named) == warnings
+    # Only the tokens: the web searches of such a model are still counted (ALR-B1).
+    assert all("the tokens of its calls count as costing nothing" in text for text in named)
 
 
 # TGB-AC2, AC 1

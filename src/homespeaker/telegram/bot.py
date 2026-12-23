@@ -283,7 +283,8 @@ def run(settings: Settings) -> int:
     """Run the bot until SIGTERM or SIGINT, and return the exit code."""
     if settings.llm_model not in PRICES:
         logger.warning(
-            "The price of %s is not known: its calls count as costing nothing", settings.llm_model
+            "The price of %s is not known: the tokens of its calls count as costing nothing",
+            settings.llm_model,
         )
     # The library takes the current event loop and closes it at the end.
     asyncio.set_event_loop(asyncio.new_event_loop())
