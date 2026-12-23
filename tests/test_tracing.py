@@ -122,7 +122,7 @@ def set_timer(minutes: int) -> str:
 def test_each_turn_is_one_trace_with_question_and_answer(
     exported: InMemorySpanExporter,
 ) -> None:
-    # AGT-AC15, AGT-AC43, AC 1
+    # AGT-AC15, AGT-AC51, AC 1
     run(FakeClaude(words("It is noon.")))
 
     spans = exported.get_finished_spans()
@@ -164,7 +164,7 @@ def test_a_turn_returns_before_anything_is_sent(exported: InMemorySpanExporter) 
 def test_each_model_call_is_an_entry_with_model_provider_and_tokens(
     exported: InMemorySpanExporter,
 ) -> None:
-    # AGT-AC16, AGT-B16, AGT-AC42, AGT-AC43, AGT-AC46, AC 1
+    # AGT-AC16, AGT-B16, AGT-AC50, AGT-AC51, AGT-AC46, AC 1
     claude = FakeClaude(
         asks(use("set_timer", {"minutes": 3}), tokens=(10, 5)), words(tokens=(20, 7))
     )
@@ -198,7 +198,7 @@ def test_each_model_call_is_an_entry_with_model_provider_and_tokens(
 def test_each_tool_call_is_an_entry_with_input_and_output(
     exported: InMemorySpanExporter,
 ) -> None:
-    # AGT-AC17, AGT-AC43, AGT-AC44, AC 1, AC 2
+    # AGT-AC17, AGT-AC51, AGT-AC44, AC 1, AC 2
     calls = asks(use("set_timer", {"minutes": "soon"}, "a"), use("set_timer", {"minutes": 3}, "b"))
     run(FakeClaude(calls, words()), set_timer)
 
@@ -300,7 +300,7 @@ def test_only_the_trace_of_an_evaluation_goes_to_its_own_project(
 def test_a_trace_holds_the_times_of_the_stages_it_is_given(
     exported: InMemorySpanExporter,
 ) -> None:
-    # AGT-AC36, AGT-AC43, AGT-AC46, AC 1
+    # AGT-AC36, AGT-AC51, AGT-AC46, AC 1
     settings = Settings()
     claude = FakeClaude(words("It is noon."))
     # With all the agent's tools, as a spoken question is answered.

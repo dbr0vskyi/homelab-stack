@@ -418,7 +418,7 @@ class SlowExporter(SpanExporter):
         return SpanExportResult.SUCCESS
 
 
-# AEV-AC22, AC 5
+# AEV-AC24, AC 5
 def test_the_time_of_a_run_leaves_out_the_sending_of_its_trace(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

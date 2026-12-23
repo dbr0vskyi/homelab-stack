@@ -49,7 +49,7 @@ WHEN the Compose file is read THE `phoenix` service SHALL declare a limit on the
 
 ### TRC-B5 Entries that wait are bounded in number
 
-WHEN 2,000 entries of traces (AGT-B43) that the trace store has accepted wait to be written to its database THE trace store SHALL refuse further traces until fewer wait.
+WHEN 2,000 entries of traces (AGT-B51) that the trace store has accepted wait to be written to its database THE trace store SHALL refuse further traces until fewer wait.
 
 - GIVEN 2,000 entries that wait WHEN a program sends a trace THEN it is refused and not kept
 - GIVEN 1,999 entries that wait WHEN a program sends a trace THEN it is accepted

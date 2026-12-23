@@ -260,13 +260,13 @@ WHEN the calling program has the agent trace a turn and gives the time that a st
 - GIVEN the key set and a calling program that gives the times of two stages WHEN it has the turn traced THEN the trace holds both, each with its stage's name
 - GIVEN the key set WHEN `homespeaker ask "What day is it?"` runs THEN its trace holds no stage time
 
-### AGT-B43 Each entry of a trace has a kind
+### AGT-B51 Each entry of a trace has a kind
 
 WHEN the agent traces a turn THE agent SHALL mark each entry with its kind: the turn's entry as an agent, each model call as a model call, each tool call as a tool and each stage of the calling program as a step.
 
 - GIVEN a turn with a tool call and a stage WHEN its trace is read in Phoenix THEN the entries show as an agent, model calls, a tool and a step
 
-### AGT-B44 A failed tool call is marked as an error
+### AGT-B52 A failed tool call is marked as an error
 
 WHEN the agent traces a turn in which a tool call failed (AGT-B12) THE agent SHALL mark that call's entry as an error.
 
@@ -333,7 +333,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name and arguments of each tool call, the tokens used and the time taken
 - AGT-AC15 (AGT-B15): With `PHOENIX_API_KEY` set, one turn sends to `PHOENIX_URL`, with that key, one trace that holds the question and the answer and, below the turn's entry, every other entry
 - AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call that got a reply, with the model's name, the provider and its input, output and total tokens
-- AGT-AC42 (AGT-B16): With the default model, the entry of each model call that got a reply carries `claude-haiku-5-5` as `llm.model_name`, `anthropic` as `llm.provider` and the call's tokens as `llm.token_count.prompt`, `llm.token_count.completion` and `llm.token_count.total`
+- AGT-AC50 (AGT-B16): With the default model, the entry of each model call that got a reply carries `claude-haiku-5-5` as `llm.model_name`, `anthropic` as `llm.provider` and the call's tokens as `llm.token_count.prompt`, `llm.token_count.completion` and `llm.token_count.total`
 - AGT-AC17 (AGT-B17): The trace of a turn holds one entry for each tool call, with its name, its arguments and its result
 - AGT-AC18 (AGT-B18): Without `PHOENIX_API_KEY`, a turn ends with an answer and nothing is sent to Phoenix
 - AGT-AC19 (AGT-B19): With a Phoenix that cannot be reached or refuses the key, `homespeaker ask` prints the answer and exits 0
@@ -352,8 +352,8 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC39 (AGT-B40): The model calls of a turn given earlier exchanges hold, before the question, each exchange's question and then its answer, oldest first, and a turn given none sends nothing before the question
 - AGT-AC40 (AGT-B41): The instructions say that earlier questions and answers serve only to understand a question that refers to them, and that a question with its own stop or line, or about something else, stands on its own
 - AGT-AC41 (AGT-B42): The instructions say to call the tram departures tool for every question about trams and never to repeat a time from an earlier answer
-- AGT-AC43 (AGT-B43): In a trace, the turn's entry is marked `AGENT`, each model call `LLM`, each tool call `TOOL` and each stage `CHAIN`, as OpenInference names the kinds
-- AGT-AC44 (AGT-B44, AGT-B45): In the trace of an answered turn with a failed tool call, that call's entry has the error status and the turn's entry has not
+- AGT-AC51 (AGT-B51): In a trace, the turn's entry is marked `AGENT`, each model call `LLM`, each tool call `TOOL` and each stage `CHAIN`, as OpenInference names the kinds
+- AGT-AC44 (AGT-B52, AGT-B45): In the trace of an answered turn with a failed tool call, that call's entry has the error status and the turn's entry has not
 - AGT-AC45 (AGT-B45): In the trace of a turn that ended in a failed model call, the turn's entry has the error status with the cause, which holds no key
 - AGT-AC46 (AGT-B46): Each entry of a trace has the start and end time of what it shows, and the turn's entry runs from the earliest start to the latest end
 - AGT-AC47 (AGT-B47): With a Phoenix that cannot be reached, one that refuses the key and one that never answers, a DEBUG log line says why and holds neither a key nor a word of the question

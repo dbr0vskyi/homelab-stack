@@ -7,8 +7,8 @@ The agent's turns were traced to Langfuse, whose keys nobody had set, and the ta
 ## Gaps closed
 
 - G1: `docs/specs/text-agent.spec.md` (AGT-B15, AGT-B18, AGT-B19, AGT-B23 to AGT-B25, AGT-B47, AGT-B49, AGT-B50) and `docs/specs/settings.spec.md` (CFG-B2)
-- G2: `docs/specs/text-agent.spec.md` (AGT-B16, AGT-B17, AGT-B27, AGT-B43 to AGT-B46) and `docs/specs/telegram-bot.spec.md` (TGB-B42)
-- G5: `docs/specs/text-agent.spec.md` (AGT-B36, AGT-B48), `docs/specs/agent-evaluation.spec.md` (AEV-B11, AEV-B19), `docs/specs/telegram-bot.spec.md` (TGB-B28, TGB-B29) and `docs/specs/voice-turn.spec.md` (TURN-B19, TURN-B21, TURN-B22, TURN-B38, TURN-B39)
+- G2: `docs/specs/text-agent.spec.md` (AGT-B16, AGT-B17, AGT-B27, AGT-B45, AGT-B46, AGT-B51, AGT-B52) and `docs/specs/telegram-bot.spec.md` (TGB-B42)
+- G5: `docs/specs/text-agent.spec.md` (AGT-B36, AGT-B48), `docs/specs/agent-evaluation.spec.md` (AEV-B11, AEV-B20), `docs/specs/telegram-bot.spec.md` (TGB-B28, TGB-B29) and `docs/specs/voice-turn.spec.md` (TURN-B19, TURN-B21, TURN-B22, TURN-B38, TURN-B39)
 - G8: no new rule needed: `docs/specs/settings.spec.md` (CFG-B5, CFG-AC5) already keeps keys out of traces
 - G9: no new rule needed: `docs/specs/voice-turn.spec.md` (TURN-B19, TURN-AC19) already keeps audio out of traces
 - G10: no new rule needed: `docs/specs/settings.spec.md` (CFG-B3, CFG-AC3) already ignores a variable that is no setting, so `LANGFUSE_*` lines do no harm
@@ -34,13 +34,13 @@ The agent's turns were traced to Langfuse, whose keys nobody had set, and the ta
 ## Changed documents
 
 - `docs/specs/trace-store.spec.md`: new; in this visit TRC-AC6, AC7, AC8, AC12, AC13 and AC14 restated, TRC-B22 and TRC-AC21 made rules of the setup guide, TRC-AC22 to AC26 and TRC-B23 to B25 added, and a scenario on TRC-B16
-- `docs/specs/text-agent.spec.md`: what a trace holds and how it is sent, for Phoenix; in this visit AGT-B49, AGT-B50, AGT-AC48 and AGT-AC49 added, AGT-AC16 and AGT-AC42 restated
+- `docs/specs/text-agent.spec.md`: what a trace holds and how it is sent, for Phoenix; in this visit AGT-B49, AGT-B50, AGT-AC48 and AGT-AC49 added, AGT-AC16 and AGT-AC50 restated
 - `docs/specs/overview.spec.md`: eleven services, the volume and the values that setup writes
 - `docs/specs/settings.spec.md`: `PHOENIX_URL` and `PHOENIX_API_KEY`
 - `docs/specs/voice-gateway.spec.md`: three keys
 - `docs/specs/telegram-bot.spec.md`: three keys, Phoenix, TGB-B42
 - `docs/specs/voice-turn.spec.md`: Phoenix, TURN-B38, TURN-B39
-- `docs/specs/agent-evaluation.spec.md`: Phoenix, AEV-B19
+- `docs/specs/agent-evaluation.spec.md`: Phoenix, AEV-B20
 - `docs/adr/phoenix-replaces-langfuse.adr.md`: new
 - `docs/adr/phoenix-reads-its-keys-from-secret-files.adr.md`: new
 - `docs/adr/gateway-keys-as-compose-secrets.adr.md`: a `Beside:` line only
@@ -64,7 +64,7 @@ The agent's turns were traced to Langfuse, whose keys nobody had set, and the ta
 
 - AGT-B46: tested: `src/homespeaker/tracing.py` (lines 178-239), `tests/test_tracing.py` (lines 186-192)
 - AGT-B49, AGT-B50: asked by the person at the send-back (review finding 2), in no criterion of the task; read: `src/homespeaker/tracing.py` (line 64) uses `urlopen`, which follows redirects and takes a proxy from the environment
-- AEV-B19: read: `src/homespeaker/agent_evaluation.py` (lines 38-53)
+- AEV-B20: read: `src/homespeaker/agent_evaluation.py` (lines 38-53)
 - TURN-B38 (criterion 5 asks for it too): tested: `tests/test_gateway_tracing.py` (lines 154-174)
 - TURN-B39 (criterion 5 asks for it too): read: `src/homespeaker/voice/check.py` (lines 87-102)
 - SYS-B10, its part for an enabled gateway: tested: `scripts/lib/services.sh` (lines 56-75), `tests/test_setup.py` (lines 138-160)
@@ -84,7 +84,7 @@ The agent's turns were traced to Langfuse, whose keys nobody had set, and the ta
 
 ## Left to the plan
 
-- Restated criteria and the tests that can name them now: TRC-AC6, AC7, AC8, AC12 (the settings), AC13 and AC14 (the start-up program's hand-over), AC22 (an empty secret) and AGT-AC42 (the model-call entries, `tests/test_tracing.py` lines 161-185). A test names a criterion only when it observes all of it; the plan's rows and notes that keep these ids out of the tests no longer apply
+- Restated criteria and the tests that can name them now: TRC-AC6, AC7, AC8, AC12 (the settings), AC13 and AC14 (the start-up program's hand-over), AC22 (an empty secret) and AGT-AC50 (the model-call entries, `tests/test_tracing.py` lines 161-185). A test names a criterion only when it observes all of it; the plan's rows and notes that keep these ids out of the tests no longer apply
 - The running-service results, which no criterion claims, stay in the plan as open checks, each with how to do it: the user of the process (TRC-B8), a trace read after a recreate (TRC-B9), the health check in the image and the writable volume (TRC-B7, TRC-B9), a trace with no key refused (TRC-B13), the key accepted and another refused (TRC-B14), sign-in with the generated password and not `admin` (TRC-B15), a cost on each model call (AGT-B16), the new password asked at first sign-in, which the guide states (TRC-B22), and what a reset leaves (research note F17, F19; TRC-B25)
 - Sending (AGT-B49, AGT-B50): `urlopen` follows a 301, 302 or 303 as a GET that keeps the key, and takes `HTTP_PROXY` and `HTTPS_PROXY`. `tests/conftest.py` refuses `urllib.request.urlopen`, not an opener of one's own, and `tests/test_tracing.py` and `tests/test_cli.py` replace `urlopen`, so another way of sending changes those stand-ins. The DEBUG line for a redirect says why (AGT-B47)
 - Guide (TRC-B22, TRC-B24, TRC-B25): the new password and the 37 days are in it; what a reset leaves is not. A store nobody signed in to before a reset has a first password that went with `.env`, so deleting all traces is the way in
@@ -115,13 +115,13 @@ The agent's turns were traced to Langfuse, whose keys nobody had set, and the ta
 ## Reading list
 
 - `docs/specs/trace-store.spec.md` (TRC-B7 to TRC-B16, TRC-B22 to TRC-B25, TRC-AC1 to TRC-AC26): the restated and new criteria
-- `docs/specs/text-agent.spec.md` (AGT-B16, AGT-B47, AGT-B49, AGT-B50, AGT-AC16, AGT-AC42, AGT-AC48, AGT-AC49): the sending rules and the restated criteria
+- `docs/specs/text-agent.spec.md` (AGT-B16, AGT-B47, AGT-B49, AGT-B50, AGT-AC16, AGT-AC50, AGT-AC48, AGT-AC49): the sending rules and the restated criteria
 - `docs/plans/phoenix-tracing.plan.md` (section 0, "Proven only on the Pi", R15, R17, rows 1.2, 1.5, 4.1 to 4.5 and 5.1): the plan to edit, whose table of unproven criteria and row notes change
 - `docs/tasks/phoenix-tracing.review.md` (findings 1 to 4): what the person asked to settle
 - `docs/research/phoenix-limits-keys-and-cost.rsrch.md` (F3, F15, F17 to F19): weekly deletion, first password, cost names and reset
 - `src/homespeaker/tracing.py` (lines 39-74, 107-143): the sender that must not follow a redirect or take a proxy, and the DEBUG reasons
 - `tests/conftest.py` (lines 18-32): the boundary that tests replace
-- `tests/test_tracing.py` (lines 161-192, 383-546): the model-call test that AGT-AC42 fits and the sender's tests
+- `tests/test_tracing.py` (lines 161-192, 383-546): the model-call test that AGT-AC50 fits and the sender's tests
 - `tests/test_cli.py` (lines 266-286): the other stand-in of the sender
 - `tests/test_trace_store.py` (lines 45-201, 237-310): the tests whose comments name the restated ids, and the guide tests
 - `config/phoenix/start.py` (lines 16-37): the hand-over and the refusal of an empty secret
