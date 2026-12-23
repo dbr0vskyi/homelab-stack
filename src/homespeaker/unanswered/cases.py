@@ -62,6 +62,8 @@ STAGES = frozenset(
         "sending the answer",
         "the pipeline",
         "the deadline",
+        "brain",
+        "connection",
     }
 )
 
@@ -97,6 +99,33 @@ KINDS = frozenset(
         "FileNotFoundError",
         "MemoryError",
         "AssertionError",
+        # Of the smart agent.
+        "limit",
+        "busy",
+        "NoPrice",
+        "NoAnswerError",
+        "CancelledError",
+        "GraphRecursionError",
+        "OperationalError",
+        # Of its socket.
+        "ConnectionRefusedError",
+        "ConnectionResetError",
+        "PermissionError",
+        "ValidationError",
+        # Of the Claude SDK.
+        "AuthenticationError",
+        "PaymentRequiredError",
+        "PermissionDeniedError",
+        "NotFoundError",
+        "BadRequestError",
+        "ContentTooLargeError",
+        "RateLimitError",
+        "APITimeoutError",
+        "APIStatusError",
+        "InternalServerError",
+        "ServiceUnavailableError",
+        "GatewayTimeoutError",
+        "OverloadedError",
     }
 )
 
