@@ -171,7 +171,7 @@ def test_a_summary_counts_among_the_twelve_requests(claude: FakeClaude, tmp_path
     assert replies[0].text == f"Closing words of text.\n\n{AT_LIMIT}"
 
 
-# BLIM-AC4, BLIM-AC5, BLIM-AC11, BLIM-AC12, BLIM-AC16
+# BLIM-AC4, BLIM-AC5, BLIM-AC11, BLIM-AC12, BLIM-AC16, BLIM-AC29
 def test_the_fifth_voice_request_closes(claude: FakeClaude, tmp_path: Path) -> None:
     claude.script = keeps_asking
     answers: list[str] = []
@@ -191,9 +191,11 @@ def test_the_fifth_voice_request_closes(claude: FakeClaude, tmp_path: Path) -> N
     assert web["web_search"]["max_uses"] == 2
     assert web["web_fetch"]["max_uses"] == 2
     assert web["web_fetch"]["max_content_tokens"] == 2_500
+    assert web["web_search"]["allowed_callers"] == ["direct"]
+    assert web["web_fetch"]["allowed_callers"] == ["direct"]
 
 
-# BLIM-AC3, BLIM-AC5, BLIM-AC12
+# BLIM-AC3, BLIM-AC5, BLIM-AC12, BLIM-AC29, AC 2, AC 4
 def test_the_sixth_request_of_a_research_task_closes_and_its_words_are_the_report(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -216,7 +218,9 @@ def test_the_sixth_request_of_a_research_task_closes_and_its_words_are_the_repor
     web = {tool["name"]: tool for tool in research[0]["tools"]}
     assert web["web_search"]["max_uses"] == 4
     assert web["web_fetch"]["max_uses"] == 3
-    assert web["web_fetch"]["max_content_tokens"] == 5_000
+    assert web["web_fetch"]["max_content_tokens"] == 25_000
+    assert web["web_search"]["allowed_callers"] == ["direct"]
+    assert web["web_fetch"]["allowed_callers"] == ["direct"]
     assert all(body["max_tokens"] <= 8_000 for body in claude.bodies)
 
 
@@ -436,16 +440,17 @@ def test_a_run_that_no_closing_request_fits_could_not_finish(
 def test_the_most_cost_is_that_of_the_decision_record() -> None:
     price = PRICES["claude-sonnet-5-6"]
     research = most_cost(
-        price, 50_000, 8_000, searches=4, pages=3, page_tokens=5_000, read_again=0.08
+        price, 50_000, 8_000, searches=4, pages=3, page_tokens=5_000, read_again=0.11
     )
     voice = most_cost(price, 16_000, 4_000, searches=2, pages=2, page_tokens=2_500, read_again=0.03)
-    assert research == pytest.approx(0.4625)
+    assert research == pytest.approx(0.4925)
     assert voice == pytest.approx(0.1925)
     assert most_cost(price, 113_000, 4_000) == pytest.approx(0.3225)
     assert most_cost(price, 47_000, 2_000) == pytest.approx(0.1375)
 
 
-def test_the_cost_kept_for_the_closing_requests_is_that_of_the_decision_record() -> None:
+# BLIM-B12: the sum kept for closing, at the page limit in force
+def test_the_cost_kept_for_the_closing_requests_follows_the_page_limit() -> None:
     price = PRICES["claude-sonnet-5-6"]
     research = closing_after_cost(
         price, 50_000, BOUNDS["research"], searches=4, pages=3, has_tools=False
@@ -456,7 +461,7 @@ def test_the_cost_kept_for_the_closing_requests_is_that_of_the_decision_record()
     answering = answering_closing_after(
         price, last_input=10_000, last_output=1_000, report_tokens=0, tasks_due=1
     )
-    assert research == pytest.approx(0.3225)
+    assert research == pytest.approx(0.4725)
     assert voice == pytest.approx(0.1375)
     assert answering == pytest.approx(0.0925)
 
@@ -467,13 +472,16 @@ SONNET, HAIKU = "claude-sonnet-5-6", "claude-haiku-5-5"
 @pytest.mark.parametrize(
     ("answering", "researcher", "billed", "closes"),
     [
-        # 0.70 dollars spent: room for a research request at Haiku's prices,
-        (SONNET, HAIKU, 350_000, False),
-        # none for one at Sonnet's, whatever the answering model costs.
+        # 0.60 dollars spent: room for a research request at Haiku's prices.
+        (SONNET, HAIKU, 300_000, False),
+        # 0.70 dollars: none for one at Sonnet's, whatever the answering model costs.
         (HAIKU, SONNET, 1_400_000, True),
-        # 0.79 dollars: the answering model's closing request is priced at Sonnet's.
+        # 0.70 dollars: the answering model's closing request is priced at Sonnet's.
         # Priced at Haiku's, the research request would still be sent.
-        (SONNET, HAIKU, 395_000, True),
+        (SONNET, HAIKU, 350_000, True),
+        # 0.13 dollars: no room for a research request at Sonnet's prices, with the
+        # 0.11 dollars that it can read again of pages of 25,000 tokens.
+        (SONNET, SONNET, 66_500, True),
     ],
 )
 # BLIM-AC26, AC 6
@@ -504,6 +512,80 @@ def test_each_request_is_priced_at_the_model_it_goes_to(
 
     (research,) = claude.of("research")
     assert closing(research) is closes
+
+
+def cache_written(tokens: int, output: int) -> Body:
+    """The bill of a request whose whole input was written to the cache."""
+    return {
+        "input_tokens": 0,
+        "output_tokens": output,
+        "cache_creation_input_tokens": tokens,
+        "cache_creation": {
+            "ephemeral_5m_input_tokens": tokens,
+            "ephemeral_1h_input_tokens": 0,
+        },
+    }
+
+
+@pytest.mark.parametrize("answering", [SONNET, HAIKU])
+@pytest.mark.parametrize(
+    ("tasks", "summarized", "left", "closes"),
+    [
+        (1, False, None, False),
+        # The highest case: what is spent and what is kept free come to about 0.96 dollars.
+        (3, True, None, False),
+        (1, False, 50.0, True),
+    ],
+    ids=["one task", "three tasks after a summary", "50 seconds left"],
+)
+# BLIM-AC30, AC 3
+def test_a_first_research_request_on_haiku_is_sent_as_an_ordinary_one(
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    answering: str,
+    tasks: int,
+    summarized: bool,
+    left: float | None,
+    closes: bool,
+) -> None:
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", answering)
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", HAIKU)
+    handed_over = reply(
+        *(task(f"Task {n}", call=str(n)) for n in range(tasks)),
+        usage=cache_written(50_000, 8_000),
+    )
+
+    async def steps(home: Brain) -> None:
+        if summarized:
+            claude.script = lambda body: reply("Fine.")
+            for number in range(6):
+                await home.text(f"note-{number} " + "word " * 3_800)
+            claude.bodies.clear()
+        forward = moving_clock(monkeypatch)
+
+        def script(body: Body) -> Body:
+            if role(body) == "summary":
+                return reply("SUMMARY", usage=cache_written(32_000, 8_000))
+            if role(body) == "research":
+                return reply("A report.")
+            if tool_results(body):
+                return reply("Done.")
+            if left is not None:
+                forward(300 - left)  # of the 300 seconds of a message
+            return handed_over
+
+        claude.script = script
+        # After a summary, a message that brings the request close to 50,000 tokens.
+        words = "word " * 32_000 if summarized else "Research."
+        assert await home.text(words) == "Done."
+
+    run(tmp_path, steps)
+
+    assert bool(claude.of("summary")) is summarized
+    first = claude.of("research")[0]
+    assert closing(first) is closes
+    assert {tool["name"] for tool in first["tools"]} == {"web_search", "web_fetch"}
 
 
 @pytest.mark.parametrize(
@@ -590,7 +672,8 @@ def test_a_web_request_that_the_sum_may_count_as_long_is_not_sent_at_the_edge(
     dollars: float,
 ) -> None:
     # Haiku's web request adds up its passes, so the sum can take the long prices
-    # although the request was estimated below 100,000 tokens.
+    # although the request was estimated below 100,000 tokens. That is so in the
+    # `voice` case only: a research request is now estimated over 100,000 tokens.
     monkeypatch.setenv("SPEAKER_BRAIN_MODEL", HAIKU)
     first = use("current_date_and_time") if voice else task()
     spent = {"input_tokens": billed, "output_tokens": 20}
@@ -1115,7 +1198,7 @@ def test_a_waiting_task_is_not_begun_once_a_stop_is_asked(
 
 
 @pytest.mark.parametrize("researcher", sorted(PRICES))
-# BLIM-AC21, AC 9
+# BLIM-AC21, AC 9, AC 3
 def test_billed_at_the_most_a_message_and_its_two_tasks_stay_within_their_spending(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, researcher: str
 ) -> None:
@@ -1141,6 +1224,10 @@ def test_billed_at_the_most_a_message_and_its_two_tasks_stay_within_their_spendi
     assert len(tasks) == 2
     assert all(0 < spent <= 1.06 for spent in tasks)
     assert sum(tasks) + calls_cost(replies[0].model_calls) <= 3.18
+    # Each task was still answered, by the words of its closing request.
+    answers = [text for text, _ in left()]
+    assert len(answers) == 2
+    assert all("Words." in text for text in answers)
 
 
 # BLIM-AC22, AC 9
