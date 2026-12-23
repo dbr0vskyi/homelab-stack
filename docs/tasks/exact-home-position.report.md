@@ -30,6 +30,7 @@ These are the plan's commands and what the test runs of the phases showed. The g
 - Rows 2.1, 2.4 and 2.5: the terminal cases start a new session led by a small `sh` that prints `stty -a` before the session ends, because macOS takes the terminal away then. A temporarily broken restore failed all nine echo checks.
 - Row 2.4: the case of an unreadable `.env` also asserts that no file is left over.
 - Row 2.7: the `jq`, `tailscale` and `sudo` stand-ins log their calls.
+- Row 2.7 (SYS-AC16): before the second run the test enables the Telegram bot in `.env` and then checks that `postgres`, `telegram` and monitoring are recreated, because `.env.example` enables no optional service. With the start of the Telegram bot temporarily disabled the test failed; with it restored, `tests/test_setup_position.py` showed 56 passed.
 - Row 2.8: the line end after the prompt is printed for a pipe too, not only at a terminal.
 - Rows 2.3 and 2.9: a `.env` with mode `0400` is rewritten and keeps its mode, as these rows say, although the plan's hand-off line on U7 says that an unwritable file stays unchanged.
 

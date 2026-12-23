@@ -682,7 +682,20 @@ def test_setup_without_a_command_still_sets_the_stack_up(tmp_path: Path) -> None
     ):
         assert call in made
 
+    # Again over that `.env`, now with an optional service enabled in it.
+    enabled = env_file.replace(b"\nENABLE_TELEGRAM=false", b"\nENABLE_TELEGRAM=true")
+    assert enabled != env_file
+    (stack / ".env").write_bytes(enabled)
+    (tmp_path / "calls.log").unlink()
+
     status, output = run(tmp_path, None, command=[BASH, str(SETUP)])
 
     assert status == 0, output
-    assert (stack / ".env").read_bytes() == env_file
+    assert (stack / ".env").read_bytes() == enabled
+    made = calls(tmp_path).splitlines()
+    for call in (
+        "docker compose up -d --force-recreate postgres",
+        "docker compose up -d --force-recreate telegram",
+        "docker compose --profile monitoring up -d --force-recreate",
+    ):
+        assert call in made
