@@ -68,6 +68,8 @@ uv run homespeaker voice-check question.wav    # needs ANTHROPIC_API_KEY and the
 docker compose --profile gateway up -d gateway # the gateway itself
 ```
 
+A spoken question that needs current information the agent does not surely have, such as news or opening hours, is handed over to the [smart agent](#smart-agent), the brain, which runs with `--profile brain`. The text of that question then goes to the brain and to web searches. A hand-over with one search costs 3 to 4 cents, against 0.1 cent for a normal question. The sum added up from the journal leaves out the text agent's model calls of a question whose reply was pending, or that was cancelled while the brain worked on it.
+
 See the [Setup Guide](docs/setup-guide.md#the-voice-gateway).
 
 ## Smart agent

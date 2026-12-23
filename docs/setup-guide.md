@@ -61,6 +61,12 @@ uv run homespeaker ask "<question>"
 
 `homespeaker gateway` connects to the speaker, turns speech into text, asks the text agent and speaks the answer. Speech-to-text and the voice run on the machine itself.
 
+A question that needs current information the text agent does not surely have, such as news, opening hours, prices, results or who holds an office now, is handed over to [the smart agent](#the-smart-agent), the brain. The speaker says `Let me check.` and then speaks the brain's reply. Questions about the time, trams, the weather and general knowledge, and wishes to do something, such as setting a timer, stay with the quick text agent.
+
+The text of a handed-over question goes to the brain and to web searches. The brain has to run for this: without it the speaker says `Let me check.` and asks the quick agent twice, the second time for the answer it speaks.
+
+A hand-over with one search costs 3 to 4 cents, against 0.1 cent for a normal question. The sum added up from the journal leaves out the text agent's model calls of a question whose reply was pending, or that was cancelled while the brain worked on it.
+
 ### Settings
 
 Add to `.env`:
@@ -149,7 +155,7 @@ uv run pytest -m real_models
 
 ## The smart agent
 
-`homespeaker brain` is a larger agent, a service of its own. It remembers a conversation, sets reminders and researches on the web. Programs on the same machine ask it over a socket, so it opens no port. The Telegram bot and the voice gateway do not ask it yet: for now you ask it with `homespeaker think`.
+`homespeaker brain` is a larger agent, a service of its own. It remembers a conversation, sets reminders and researches on the web. Programs on the same machine ask it over a socket, so it opens no port. The voice gateway [hands some spoken questions to it](#the-voice-gateway). The Telegram bot does not ask it yet. You can also ask it with `homespeaker think`.
 
 1. Set these in `.env`:
 
