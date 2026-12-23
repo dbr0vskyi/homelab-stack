@@ -1,0 +1,227 @@
+{
+  "suite": "misheard",
+  "prompts": {
+    "voice-agent": "d72702485f8cdce94b78ca67153d110c570cec5e514ff798a3eba37b25e7c769",
+    "spoken-lines": "96181f70213405b886c81aaec5ed971e9c3edaf4b94cba0ce6c53206db4f0fc2"
+  },
+  "cases_fingerprint": "f57eea400e60a1210893873a355b7d6075845c35435edd1e0e2251191c2b55a0",
+  "tools_fingerprint": "e64ac3a792b5277aadc50aabb60221677442a56b3616ee9ae8367c953e4b3da9",
+  "models": {
+    "SPEAKER_LLM_MODEL": "claude-haiku-5-5"
+  },
+  "made_on": "2026-12-23",
+  "cost_dollars": 0.0474684,
+  "reason": null,
+  "cases": [
+    {
+      "id": "misheard-weather-paris",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-weather-whether",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-weather-feather",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-rain-train",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-rain-reign",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-coat",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-tram-trim",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-tram-drum",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-tram-try",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-day",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-time",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-lighthouse",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-capital",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 0
+    },
+    {
+      "id": "misheard-stairs",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-poem",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-umbrella",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 0
+    },
+    {
+      "id": "misheard-rainbow",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "unclear-words",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "unclear-seven",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "unclear-leaving",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-life-paris",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-feather",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-train",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-goat",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-drum",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-reign",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-lighthouse",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-weather",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-tram",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-coat-sum",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-weak",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-way-of-life",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-the-book",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-tree-house",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "correct-trim",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    }
+  ]
+}
