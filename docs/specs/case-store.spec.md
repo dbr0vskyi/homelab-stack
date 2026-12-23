@@ -83,6 +83,13 @@ WHEN the setup guide is read THE repository SHALL say in it that the words of un
 
 - GIVEN `docs/setup-guide.md` WHEN its part on kept questions is read THEN it names the data folder, `SPEAKER_CASE_DAYS` with its default of 30, `homespeaker unanswered` and that 0 turns the keeping off
 
+### STORE-B11 The setup guide serves a home without the bot
+
+WHEN the setup guide is read THE repository SHALL give in it the commands that list, show and delete cases where the voice gateway runs without the Telegram bot.
+
+- GIVEN `docs/setup-guide.md` WHEN its part on kept questions is read THEN it has commands run in the `gateway` service that list the cases, show one group, delete one case and delete all
+- GIVEN an installation with the gateway and no bot WHEN those commands are run THEN they need no `telegram` service
+
 ## Acceptance criteria
 
 - STORE-AC1 (STORE-B1): A case kept by one program is listed by `homespeaker unanswered` on the same data folder
@@ -95,3 +102,4 @@ WHEN the setup guide is read THE repository SHALL say in it that the words of un
 - STORE-AC8 (STORE-B8): Deleting one case leaves the others
 - STORE-AC9 (STORE-B9): Deleting all cases leaves none
 - STORE-AC10 (STORE-B10): The setup guide says that the words of unanswered questions are kept, guests' too, where, for how long, how to delete them and how to turn it off
+- STORE-AC11 (STORE-B11): The setup guide gives commands through the `gateway` service that list the cases, show a group, delete one case and delete all

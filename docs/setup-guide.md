@@ -145,7 +145,7 @@ uv run pytest -m real_models
 
 ## The Telegram bot
 
-`homespeaker telegram` answers text messages with the same agent as the speaker, and tells the owner when the speaker is down, what failed yesterday and when the month's Claude cost passes a set amount. It asks Telegram for messages, so it needs no open port.
+`homespeaker telegram` answers text messages with [the smart agent](#the-smart-agent), which remembers the chat, sets reminders and researches on the web. An answer that takes longer than 60 seconds is announced, and sent when it is ready. The bot also tells the owner when the speaker is down, what failed yesterday and when the month's Claude cost passes a set amount. It asks Telegram for messages, so it needs no open port.
 
 1. In Telegram, send `/newbot` to [@BotFather](https://t.me/BotFather) and pick a name. Put the token in `.env` as `TELEGRAM_BOT_TOKEN`, and nowhere else: whoever has it controls the bot.
 2. Send your new bot any message, then print your account's number. Do this while the bot is not running.
@@ -155,7 +155,7 @@ uv run pytest -m real_models
    ```
 
 3. Put the number in `.env` as `TELEGRAM_ACCOUNTS`. More accounts follow after commas; each has to write to the bot first. The first account gets the alerts. Everybody else gets no answer.
-4. The bot also needs `ANTHROPIC_API_KEY` in `.env`, as `ask` does. With `SPEAKER_HOME_POSITION` it knows the weather at home too. Set `ENABLE_TELEGRAM=true` in `.env` and start it:
+4. The smart agent has to run for the bot to answer: set it up and start it as under [The smart agent](#the-smart-agent). The bot itself needs `ANTHROPIC_API_KEY` in `.env`, for its check of unanswered questions. Set `ENABLE_BRAIN=true` and `ENABLE_TELEGRAM=true` in `.env` and start the bot:
 
    ```bash
    ./scripts/setup.sh volumes
@@ -163,13 +163,13 @@ uv run pytest -m real_models
    docker compose --profile telegram up -d telegram
    ```
 
-`SPEAKER_SPEND_ALERTS` holds the amounts in US dollars, `5,10,20` by default. The cost is worked out from the tokens that the speaker and the bot used; `homespeaker ask`, `eval` and `case-eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
+`SPEAKER_SPEND_ALERTS` holds the amounts of the spending alerts in US dollars, `5,10,20` by default. The cost counts every model call in the journal: those of the speaker, the bot, the smart agent and the checks. It counts web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval` and `case-eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
 
 After an update of the code, run `./scripts/setup.sh volumes`: it adds the names of new secrets to `.env`, and Compose does not start a service while one has no line there.
 
 ### Unanswered questions
 
-The speaker and the bot keep each question that got no useful answer, so that you learn what the home is missing. **What people at home said is kept, guests included:** the words of the question and the answer. A voice message or a photo sent to the bot is kept as its kind only, never its content.
+The speaker, the bot and [the smart agent](#the-smart-agent) keep each question that got no useful answer, so that you learn what the home is missing. **What people at home said is kept, guests included:** the words of the question and the answer. A voice message or a photo sent to the bot is kept as its kind only, never its content.
 
 - **Where:** in the data folder, under `unanswered/`. In the containers the data folder is `/data`, the Docker volume `homelab_gateway_data`, and only the services' user can read the cases.
 - **How long:** `SPEAKER_CASE_DAYS` days, 30 by default. Set it in `.env`; `0` turns the keeping off, makes no check and no issue, and deletes what is kept. After a change, start the services you run again, with the same `up -d` commands as above.
@@ -180,6 +180,15 @@ The speaker and the bot keep each question that got no useful answer, so that yo
   docker compose --profile telegram exec telegram homespeaker unanswered show weather     # one group in full
   docker compose --profile telegram exec telegram homespeaker unanswered delete <id>      # one case
   docker compose --profile telegram exec telegram homespeaker unanswered delete --all
+  ```
+
+  In a home without the bot, the same commands run in the voice gateway:
+
+  ```bash
+  docker compose --profile gateway exec gateway homespeaker unanswered                    # list
+  docker compose --profile gateway exec gateway homespeaker unanswered show weather       # one group in full
+  docker compose --profile gateway exec gateway homespeaker unanswered delete <id>        # one case
+  docker compose --profile gateway exec gateway homespeaker unanswered delete --all
   ```
 
 From 9:00, at most once a day, the bot tells the first account about new cases. With a GitHub token it also opens an issue in this repository for each missing ability, and reopens one that was closed. The repository is public: an issue's title and text come from fixed words only, never from what anyone said. Without the token the cases are kept and you are told all the same.
@@ -195,7 +204,7 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
 
 ## The smart agent
 
-`homespeaker brain` is a larger agent, a service of its own. It remembers a conversation, sets reminders and researches on the web. Programs on the same machine ask it over a socket, so it opens no port. The voice gateway [hands some spoken questions to it](#the-voice-gateway). The Telegram bot does not ask it yet. You can also ask it with `homespeaker think`.
+`homespeaker brain` is a larger agent, a service of its own. It remembers a conversation, sets reminders and researches on the web. Programs on the same machine ask it over a socket, so it opens no port. The voice gateway [hands some spoken questions to it](#the-voice-gateway). [The Telegram bot](#the-telegram-bot) asks it to answer each text message. You can also ask it with `homespeaker think`.
 
 1. Set these in `.env`:
 
@@ -208,6 +217,8 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
    | `ANTHROPIC_API_KEY` | as for `ask` |
    | `PHOENIX_API_KEY` | optional: with it set, each run is [traced](#traces) |
    | `SPEAKER_HOME_POSITION` | optional: the position whose weather is given when no place is named, as for the gateway |
+   | `SPEAKER_CASE_DAYS` | optional: how long [unanswered questions](#unanswered-questions) are kept, 30 days by default; `0` keeps none |
+   | `SPEAKER_LLM_MODEL` | optional: the Claude model that checks whether a late answer was useful, `claude-haiku-5-5` by default, the same setting as for the gateway and the bot |
 
 2. Build and start it:
 
@@ -228,7 +239,7 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
 
 `think` needs no key, keeps a conversation of its own and cannot set reminders. Reminders and late answers reach Telegram through the bot, so they are sent only while the bot runs.
 
-The spending alerts price the input and output tokens of the runs the service records in the journal; they do not count web searches, the prompt cache's own prices or the higher prices of a long Claude Haiku 5.5 prompt yet, so the Claude Console has the exact figure.
+The spending alerts count every model call in the journal: those of the speaker, the bot, this service and the checks. They count web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval` and `case-eval` are not counted, so the Claude Console has the exact figure.
 
 ## Traces
 
@@ -244,15 +255,14 @@ docker version
 docker compose --profile tracing up -d phoenix
 ```
 
-Then recreate the gateway, the bot and the smart agent, those that you run, so that they get the key. After an update of the code, build their images first.
+Then recreate the gateway and the smart agent, those that you run, so that they get the key. After an update of the code, build their images first.
 
 ```bash
 docker compose --profile gateway up -d --force-recreate gateway
-docker compose --profile telegram up -d --force-recreate telegram
 docker compose --profile brain up -d --force-recreate brain
 ```
 
-Compose does not start any of them while the line of one of its secrets is missing from `.env`; `setup.sh volumes` adds the missing lines.
+Compose does not start either of them while the line of one of its secrets is missing from `.env`; `setup.sh volumes` adds the missing lines.
 
 `setup.sh volumes` writes a random value for `PHOENIX_API_KEY`, `PHOENIX_SECRET` and `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` where `.env` has none, and prints none of them. It needs a `.env`, so run `setup.sh env` first on a new machine. Leave `PHOENIX_URL` empty: each program then finds Phoenix by itself.
 
@@ -293,11 +303,11 @@ The store takes the new `PHOENIX_API_KEY` only once `phoenix` is recreated:
 docker compose --profile tracing up -d --force-recreate phoenix
 ```
 
-Then recreate the gateway, the bot and the smart agent as under [Starting Phoenix](#starting-phoenix).
+Then recreate the gateway and the smart agent as under [Starting Phoenix](#starting-phoenix).
 
 ### Changing, updating and stopping
 
-After you change a `PHOENIX_*` value in `.env`, recreate the services that use it: Phoenix with the command below, and the gateway, the bot and the smart agent as above. A new `PHOENIX_SECRET` signs everyone out. If Phoenix rejects a value as too short, empty its line and run `./scripts/setup.sh volumes`, which writes a new one.
+After you change a `PHOENIX_*` value in `.env`, recreate the services that use it: Phoenix with the command below, and the gateway and the smart agent as above. A new `PHOENIX_SECRET` signs everyone out. If Phoenix rejects a value as too short, empty its line and run `./scripts/setup.sh volumes`, which writes a new one.
 
 ```bash
 docker compose --profile tracing up -d --force-recreate phoenix
@@ -311,7 +321,7 @@ To stop Phoenix:
 docker compose --profile tracing stop phoenix
 ```
 
-The programs still try to send while `PHOENIX_API_KEY` is set; answers do not change. To stop sending, empty its line in `.env` and recreate the gateway, the bot and the smart agent. The next `./scripts/setup.sh volumes` fills it with a new value, which a running `phoenix` refuses until it is recreated. Phoenix itself does not start while the value is empty.
+The programs still try to send while `PHOENIX_API_KEY` is set; answers do not change. To stop sending, empty its line in `.env` and recreate the gateway and the smart agent. The next `./scripts/setup.sh volumes` fills it with a new value, which a running `phoenix` refuses until it is recreated. Phoenix itself does not start while the value is empty.
 
 ### Opening it from your own devices
 

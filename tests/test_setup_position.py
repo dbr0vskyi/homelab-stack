@@ -689,7 +689,7 @@ def test_the_help_lists_the_command(tmp_path: Path) -> None:
     assert listed == ["Store the home's position in .env"]
 
 
-# SYS-AC16
+# No criterion: the new command leaves the setup without a command as it was.
 def test_setup_without_a_command_still_sets_the_stack_up(tmp_path: Path) -> None:
     stack = prepare(tmp_path, None)
     for name in (".env.example", "docker-compose.yml"):

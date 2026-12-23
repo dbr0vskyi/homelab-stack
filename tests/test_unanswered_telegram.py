@@ -1,39 +1,44 @@
 """Tests for the bot's noting of questions, as question-cases.spec.md states it.
 
 The bot stops only once a test has seen what it waits for, so that no check is
-dropped by the stop before the test saw its verdict.
+dropped by the stop before the test saw its verdict. The brain is replaced at its
+socket, and the fake Claude answers checks only.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
+import shutil
 import signal
-import time
-from collections.abc import Callable
+import tempfile
+from collections.abc import Callable, Iterator
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
-from telegram.request import RequestData
 
+from homespeaker.brain.client import Reply
+from homespeaker.brain.messages import Request, failed
 from homespeaker.clock import utc_now
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot
 from homespeaker.unanswered import WayIn, store
 from homespeaker.unanswered.cases import Ability, Case, Cause
 from homespeaker.unanswered.store import CaseStore
-from tests.test_agent import API_KEY, asks, use, words
+from tests.test_agent import API_KEY
 from tests.test_telegram_bot import (
     OWNER,
     START,
     STRANGER,
     TOKEN,
+    FakeBrain,
     FakeTelegram,
     run,
     update,
 )
-from tests.test_tracing import refused
 from tests.test_unanswered_gateway import (
     SortingClaude,
     cases,
@@ -51,12 +56,17 @@ LINE = "Question answered:"
 @pytest.fixture(autouse=True)
 def environment(
     clean_env: object, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
+) -> Iterator[None]:
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
     monkeypatch.setenv("TELEGRAM_ACCOUNTS", str(OWNER))
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
     monkeypatch.setenv("SPEAKER_LOG_LEVEL", "INFO")
     caplog.set_level(logging.INFO)
+    # Short enough for a Unix socket, and so that no test reaches a brain of this machine.
+    home = Path(tempfile.mkdtemp(prefix="hs-", dir="/tmp"))
+    monkeypatch.setenv("HOME", str(home))
+    yield
+    shutil.rmtree(home, ignore_errors=True)
 
 
 class Until(FakeTelegram):
@@ -65,19 +75,6 @@ class Until(FakeTelegram):
     def __init__(self, *updates: dict[str, Any], done: Callable[[], object]) -> None:
         super().__init__(*updates)
         self.done = done
-        self.deadline = time.monotonic() + 10
-
-    async def do_request(
-        self,
-        url: str,
-        method: str,
-        request_data: RequestData | None = None,
-        *args: object,
-        **kwargs: object,
-    ) -> tuple[int, bytes]:
-        if url.endswith("/getUpdates") and not self.done() and time.monotonic() < self.deadline:
-            self.idle = 0
-        return await super().do_request(url, method, request_data, *args, **kwargs)
 
 
 def seen(caplog: pytest.LogCaptureFixture, count: int) -> Callable[[], bool]:
@@ -88,11 +85,12 @@ def seen(caplog: pytest.LogCaptureFixture, count: int) -> Callable[[], bool]:
 def test_an_answer_that_telegram_does_not_take_is_a_case(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    claude = SortingClaude(words("tram " * 1000))
+    claude = SortingClaude()
     telegram = Until(update(1, text="Trams?"), done=seen(caplog, 1))
     telegram.failing_sends = {2}
+    brain = FakeBrain("tram " * 1000)
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
 
     [case] = cases()
     assert (case.way_in, case.cause) == (WayIn.TELEGRAM, Cause.NOT_DELIVERED)
@@ -104,17 +102,60 @@ def test_an_answer_that_telegram_does_not_take_is_a_case(
 
 
 # CASE-AC3, AC 1
-def test_a_failed_question_with_an_untaken_apology_is_the_agents_case(
+def test_a_failed_question_with_an_untaken_apology_is_the_brains_case(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    claude = SortingClaude(refused("no"))
     telegram = Until(update(1, text="Trams?"), done=seen(caplog, 1))
     telegram.failing_sends = {1}
+    brain = FakeBrain(failed("Sorry.", "brain", "SomeError"))
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, SortingClaude(), brain=brain) == 0
 
     [case] = cases()
-    assert (case.cause, case.stage, case.answer) == (Cause.FAILED, "agent", None)
+    assert (case.cause, case.stage, case.answer) == (Cause.FAILED, "brain", None)
+
+
+@pytest.mark.parametrize(
+    ("brain", "stage", "kind"),
+    [
+        (FakeBrain(failed("Sorry.", "brain", "limit")), "brain", "limit"),
+        (None, "connection", "FileNotFoundError"),
+    ],
+    ids=["failed run", "no brain"],
+)
+# CASE-AC33, CASE-AC19, AC 8
+def test_a_reply_that_names_a_failure_is_a_case_without_a_check(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    brain: FakeBrain | None,
+    stage: str,
+    kind: str,
+) -> None:
+    claude = SortingClaude()
+    telegram = Until(update(1, text="Trams?"), done=seen(caplog, 1))
+
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
+
+    [case] = cases()
+    assert (case.way_in, case.cause) == (WayIn.TELEGRAM, Cause.FAILED)
+    assert (case.stage, case.kind) == (stage, kind)
+    assert (case.question, case.answer) == ("Trams?", None)
+    assert claude.checks == []
+    assert lines(caplog) == [f"{LINE} no ({Cause.FAILED}); tools: none"]
+
+
+# CASE-AC17, CASE-AC20, AC 8
+def test_a_pending_question_is_no_case_and_its_line_says_pending(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    claude = SortingClaude()
+    telegram = Until(update(1, text="Trams?"), done=seen(caplog, 1))
+
+    assert run(monkeypatch, telegram, claude, brain=FakeBrain(Reply("Later.", pending=True))) == 0
+
+    assert cases() == []
+    assert claude.checks == []
+    assert lines(caplog) == [f"{LINE} pending; tools: none"]
 
 
 @pytest.mark.parametrize("hint_sent", [True, False], ids=["hint sent", "hint not sent"])
@@ -145,39 +186,58 @@ def test_a_message_that_is_not_text_is_a_case_of_its_kind(
         assert "Quagga" not in case.model_dump_json()
 
 
-# CASE-AC6, AC 2; CASE-AC7, AC 2
+# CASE-AC5, AC 6
+def test_a_service_message_gets_the_hint_and_is_no_case(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    pinned = {
+        "message_id": 1,
+        "date": 1_797_000_000,
+        "chat": {"id": OWNER, "type": "private"},
+        "text": "Quagga",
+    }
+    telegram = Until(
+        update(1, pinned_message=pinned),
+        update(2, message_auto_delete_timer_changed={"message_auto_delete_time": 86400}),
+        update(3, voice={"file_id": "a", "file_unique_id": "b", "duration": 1}),
+        update(4, photo=[{"file_id": "c", "file_unique_id": "d", "width": 1, "height": 1}]),
+        done=seen(caplog, 2),
+    )
+
+    assert run(monkeypatch, telegram, SortingClaude()) == 0
+
+    assert telegram.sent == [(OWNER, bot.TEXT_ONLY)] * 4
+    assert sorted(case.message_kind or "" for case in cases()) == ["photo", "voice message"]
+    assert len(lines(caplog)) == 2
+
+
+# CASE-AC6, AC 2; CASE-AC7, CASE-AC19, AC 8
 def test_an_answered_text_is_checked_once_after_it_arrived(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    claude = SortingClaude(
-        words("Noon."),
-        asks(use("current_date_and_time", {})),
-        words("One."),
-        verdicts=(verdict(), verdict()),
-    )
+    claude = SortingClaude(verdicts=(verdict(), verdict()))
     telegram = Until(update(1, text="Time?"), update(2, text="Date?"), done=seen(caplog, 2))
     arrived: list[list[str]] = []
     claude.on_check = lambda: arrived.append([text for _, text in telegram.sent])
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, claude, brain=FakeBrain("Noon.", "One.")) == 0
 
     assert len(claude.checks) == 2
     assert "Noon." in arrived[0]
     assert "One." in arrived[1]
     checked = {claude.given(n)["question"]: claude.given(n) for n in range(2)}
     assert [given["earlier"] for given in checked.values()] == [None, None]
+    assert [given["tools"] for given in checked.values()] == [[], []]
     assert checked["Time?"]["answer"] == "Noon."
-    [tool] = checked["Date?"]["tools"]
-    assert tool["name"] == "current_date_and_time"
-    assert tool["result"]
     assert cases() == []
+    assert lines(caplog) == [f"{LINE} yes; tools: none"] * 2
 
 
 # CASE-AC13, AC 2
 def test_a_held_check_delays_no_answer_of_the_same_chat(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    claude = SortingClaude(words("First."), words("Second."), verdicts=(verdict(), verdict()))
+    claude = SortingClaude(verdicts=(verdict(), verdict()))
     claude.gate.clear()
     telegram = Until(update(1, text="One?"), update(2, text="Two?"), done=seen(caplog, 2))
     held_when_answered: list[bool] = []
@@ -189,7 +249,7 @@ def test_a_held_check_delays_no_answer_of_the_same_chat(
 
     telegram.on_send = on_send
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, claude, brain=FakeBrain("First.", "Second.")) == 0
 
     assert held_when_answered == [True]
     assert len(claude.checks) == 2
@@ -199,17 +259,17 @@ def test_a_held_check_delays_no_answer_of_the_same_chat(
 def test_a_stop_sends_the_answer_and_does_not_wait_for_its_check(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    claude = SortingClaude(words("Done."), verdicts=(NOT_ANSWERED,))
+    claude = SortingClaude(verdicts=(NOT_ANSWERED,))
     claude.gate.clear()
 
-    def stop_during_the_call() -> None:
+    async def brain(_: Request) -> Reply:
         os.kill(os.getpid(), signal.SIGTERM)  # as `docker compose stop` does
-        time.sleep(0.3)  # the agent works in a thread of its own
+        await asyncio.sleep(0.3)
+        return Reply("Done.")
 
-    claude.on_call = stop_during_the_call
     telegram = FakeTelegram(update(1, text="Hello?"))
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
     waited = list(claude.released)
     claude.gate.set()
 
@@ -224,11 +284,11 @@ def test_a_text_found_not_answered_is_a_case_and_its_words_stay_out_of_journal_a
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     question = "Will Zanzibar get rain?"
-    claude = SortingClaude(words(ANSWER), verdicts=(NOT_ANSWERED,))
+    claude = SortingClaude(verdicts=(NOT_ANSWERED,))
     telegram = Until(update(1, text=f"{question} {API_KEY}"), done=seen(caplog, 1))
     before = utc_now()
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, claude, brain=FakeBrain(ANSWER)) == 0
 
     [case] = cases()
     assert before <= case.at <= utc_now()

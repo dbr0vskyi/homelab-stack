@@ -15,11 +15,11 @@ import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from email.message import Message
-from itertools import count
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
+import anthropic
 import pytest
 from pydantic import SecretStr
 
@@ -28,7 +28,7 @@ from homespeaker.settings import Settings
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import WayIn, issues
 from homespeaker.unanswered.cases import Ability, Case, Cause
-from homespeaker.unanswered.store import CaseStore
+from homespeaker.unanswered.store import CaseStore, new_case_id
 from tests.conftest import REPO_ROOT
 
 TOKEN = "github-fake-token-for-tests"  # gitleaks:allow (fake value for tests)
@@ -37,6 +37,17 @@ NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 WEATHER = "Missing ability: weather"
 MUSIC = "Missing ability: music"
 AGENT = "Technical failure: agent, TimeoutError"
+
+
+def marker_of(title: str) -> str:
+    """The marker lines of an issue with this title; none for a title of another form."""
+    kind, _, subject = title.partition(": ")
+    if kind == "Missing ability":
+        return f"Ability: {subject}"
+    if kind == "Technical failure":
+        stage, _, failure = subject.partition(", ")
+        return f"Stage: {stage}\nKind of failure: {failure}"
+    return ""
 
 
 class FakeGitHub:
@@ -58,11 +69,14 @@ class FakeGitHub:
         author: str = BOT,
         closed_at: datetime | None = None,
         pull_request: bool = False,
+        body: str | None = None,
     ) -> dict[str, Any]:
         number = len(self.issues) + 1
         issue: dict[str, Any] = {
             "number": number,
             "title": title,
+            # Without a text of its own, an issue holds what the bot writes under its title.
+            "body": marker_of(title) if body is None else body,
             "state": state,
             "user": {"login": author},
             "closed_at": None if closed_at is None else closed_at.isoformat(),
@@ -112,7 +126,7 @@ class FakeGitHub:
             assert isinstance(request.data, bytes)
             sent = json.loads(request.data)
             if method == "POST":
-                reply = self.add(sent["title"])
+                reply = self.add(sent["title"], body=sent["body"])
             else:
                 assert method == "PATCH"
                 reply = self.issues[int(address.path.rsplit("/", 1)[1]) - 1]
@@ -129,9 +143,6 @@ def github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     return fake
 
 
-_ids = count()
-
-
 def case(
     ability: Ability | None = None,
     *,
@@ -141,9 +152,10 @@ def case(
 ) -> Case:
     if ability is None:
         stage, kind = stage or "agent", kind or "TimeoutError"
+    at = NOW - timedelta(days=days_ago)
     return Case(
-        id=f"case-{next(_ids)}",
-        at=NOW - timedelta(days=days_ago),
+        id=new_case_id(at),
+        at=at,
         way_in=WayIn.SPEAKER,
         cause=Cause.FAILED if ability is None else Cause.LACKED,
         ability=ability,
@@ -233,6 +245,45 @@ def test_a_technical_failure_gets_an_issue_after_three_cases(
 
 
 @pytest.mark.parametrize(
+    ("stage", "kind"),
+    [
+        # A failed run of the smart agent.
+        ("brain", "limit"),
+        ("brain", "NoAnswerError"),
+        ("brain", "NoPrice"),
+        ("brain", anthropic.RateLimitError.__name__),
+        ("brain", anthropic.InternalServerError.__name__),
+        ("brain", anthropic.AuthenticationError.__name__),
+        # The smart agent is not reached, or closes the connection with no reply.
+        ("connection", "FileNotFoundError"),
+        ("connection", "ConnectionRefusedError"),
+        ("connection", "ValidationError"),
+    ],
+)
+# ISS-AC5, AC 8
+def test_a_failure_of_the_smart_agent_is_named(github: FakeGitHub, stage: str, kind: str) -> None:
+    run(*(case(stage=stage, kind=kind) for _ in range(3)))
+
+    assert github.states() == [(f"Technical failure: {stage}, {kind}", "open")]
+    [sent] = github.sent("POST")
+    assert f"Stage: {stage}" in sent["body"]
+    assert f"Kind of failure: {kind}" in sent["body"]
+
+
+# ISS-AC5, AC 8
+def test_each_failure_of_the_smart_agent_gets_its_own_issue(github: FakeGitHub) -> None:
+    run(
+        *(case(stage="brain", kind="limit") for _ in range(3)),
+        *(case(stage="connection", kind="ConnectionRefusedError") for _ in range(3)),
+    )
+
+    assert sorted(github.states()) == [
+        ("Technical failure: brain, limit", "open"),
+        ("Technical failure: connection, ConnectionRefusedError", "open"),
+    ]
+
+
+@pytest.mark.parametrize(
     ("days_ago", "state"),
     [((0, 1), "closed"), ((0, 1, 6), "closed"), ((0, 1, 2), "open")],
     ids=["two since", "one before the closing", "three since"],
@@ -257,6 +308,64 @@ def test_the_bot_finds_its_own_issue_and_no_other_accounts(github: FakeGitHub) -
 
     assert github.states() == [(WEATHER, "closed"), (WEATHER, "open")]
     assert github.issues[0]["user"]["login"] == "a-stranger"
+
+
+@pytest.mark.parametrize("state", ["open", "closed"])
+@pytest.mark.parametrize(
+    ("title", "cases"),
+    [(WEATHER, [case(Ability.WEATHER)]), (AGENT, [case(), case(), case()])],
+    ids=["ability", "failure"],
+)
+# ISS-AC8, AC 7
+def test_an_issue_is_found_by_its_marker_whatever_its_title(
+    github: FakeGitHub, title: str, cases: list[Case], state: str
+) -> None:
+    closed_at = NOW - timedelta(days=5) if state == "closed" else None
+    stranger = github.add(
+        title, author="a-stranger", state="closed", closed_at=NOW - timedelta(days=1)
+    )
+    github.add("Something else")["body"] = None  # as GitHub sends an issue with no text
+    # GitHub's web page ends the lines of an edited text with CRLF.
+    text = f"An opening.\n\n{marker_of(title)}\nMore words.".replace("\n", "\r\n")
+    issue = github.add("A changed title", state=state, closed_at=closed_at, body=text)
+
+    links = run(*cases)
+
+    assert github.sent("POST") == []
+    assert issue["state"] == "open"
+    assert links == ([issue["html_url"]] if state == "closed" else [])
+    assert stranger["state"] == "closed"
+
+
+@pytest.mark.parametrize(
+    ("body", "cases"),
+    [
+        ("Ability: weather and more", [case(Ability.WEATHER)]),
+        ("Stage: agent\nKind of failure: TimeoutErrorToo", [case(), case(), case()]),
+    ],
+    ids=["ability", "failure"],
+)
+def test_a_marker_inside_a_longer_line_does_not_match(
+    github: FakeGitHub, body: str, cases: list[Case]
+) -> None:
+    github.add("A changed title", body=body)
+
+    run(*cases)
+
+    assert len(github.sent("POST")) == 1
+
+
+# ISS-AC13, AC 7
+def test_an_opened_issue_holds_its_marker_as_whole_lines(github: FakeGitHub) -> None:
+    unlisted = [case(kind="Quagga") for _ in range(3)]
+
+    run(case(Ability.WEATHER), case(), case(), case(), *unlisted)
+
+    opened = {sent["title"]: sent["body"].splitlines() for sent in github.sent("POST")}
+    assert "Ability: weather" in opened[WEATHER]
+    assert {"Stage: agent", "Kind of failure: TimeoutError"} <= set(opened[AGENT])
+    other = opened["Technical failure: agent, other"]
+    assert {"Stage: agent", "Kind of failure: other"} <= set(other)
 
 
 def warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
