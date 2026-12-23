@@ -147,9 +147,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 5.1 | test | R13 | `tests/test_evaluation_in_phoenix.py` | PHX-AC21 | A section of its own of `evals/README.md` explains dataset and experiment and names `PHOENIX_URL`, `PHOENIX_API_KEY`, `uv run homespeaker eval-send`, `--report`, `eval --send`, `Datasets & Experiments`, `Experiments` and `Compare`; the commands it gives parse with `build_parser` | |
-| 5.2 | docs | R13 | `evals/README.md` | | Add a section at the end, with no command added under the existing headings: what a dataset and an experiment are (research F11); `PHOENIX_URL` and `PHOENIX_API_KEY`; `uv run homespeaker eval-send <suite>`, `--report` and `eval --send`; only the repository's suites, unchanged since the report; the side menu `Datasets & Experiments`, the suite's dataset, its `Experiments` tab, tick two experiments and `Compare` (the oldest ticked one is the base and its cases are listed; a selector picks the run number). No address or device name | |
-| 5.3 | docs | R13 | `CHANGELOG.md` | | Under Unreleased, Added: `homespeaker eval-send` and `homespeaker eval --send` send a saved evaluation report to Phoenix as a dataset and an experiment | |
+| 5.1 | test | R13 | `tests/test_evaluation_in_phoenix.py` | PHX-AC21 | A section of its own of `evals/README.md` explains dataset and experiment and names `PHOENIX_URL`, `PHOENIX_API_KEY`, `uv run homespeaker eval-send`, `--report`, `eval --send`, `Datasets & Experiments`, `Experiments` and `Compare`; the commands it gives parse with `build_parser` | ✓ 2026-12-23 |
+| 5.2 | docs | R13 | `evals/README.md` | | Add a section at the end, with no command added under the existing headings: what a dataset and an experiment are (research F11); `PHOENIX_URL` and `PHOENIX_API_KEY`; `uv run homespeaker eval-send <suite>`, `--report` and `eval --send`; only the repository's suites, unchanged since the report; the side menu `Datasets & Experiments`, the suite's dataset, its `Experiments` tab, tick two experiments and `Compare` (the oldest ticked one is the base and its cases are listed; a selector picks the run number). No address or device name | ✓ 2026-12-23 |
+| 5.3 | docs | R13 | `CHANGELOG.md` | | Under Unreleased, Added: `homespeaker eval-send` and `homespeaker eval --send` send a saved evaluation report to Phoenix as a dataset and an experiment | ✓ 2026-12-23 |
 
 ## 3. Verification
 

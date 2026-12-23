@@ -11,6 +11,8 @@ import contextlib
 import copy
 import http.client
 import json
+import re
+import shlex
 import socket
 import urllib.error
 import urllib.request
@@ -31,6 +33,7 @@ from homespeaker.evaluation.report import Price, Report, Score, write_report
 from homespeaker.evaluation.runner import run_cases
 from homespeaker.evaluation.suites import find_suites
 from homespeaker.settings import Settings
+from tests.conftest import REPO_ROOT
 from tests.fake_phoenix import REFUSAL_BODY, Experiment, FakePhoenix
 from tests.test_agent import API_KEY, FakeClaude, words
 from tests.test_tracing import FakeSocket
@@ -1024,3 +1027,31 @@ def test_eval_with_send_sends_nothing_when_its_report_was_not_written(
 
     assert "Not sent to Phoenix: the report was not written." in capsys.readouterr().err
     assert phoenix.requests == []
+
+
+def test_the_page_leads_from_sending_reports_to_comparing_them() -> None:
+    # PHX-AC21
+    page = (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
+    # The part about Phoenix is the page's last section.
+    section = page.rpartition("\n## ")[2]
+
+    words = " ".join(section.split())
+    for named in (
+        "dataset",
+        "experiment",
+        "PHOENIX_URL",
+        "PHOENIX_API_KEY",
+        "uv run homespeaker eval-send",
+        "--report",
+        "eval --send",
+        "Datasets & Experiments",
+        "`Experiments`",
+        "`Compare`",
+    ):
+        assert named in words
+
+    # Every command that the section gives is one that the program takes.
+    commands = re.findall(r"uv run homespeaker ([^`\n]+)", section)
+    assert commands
+    for command in commands:
+        cli.build_parser().parse_args(shlex.split(command))
