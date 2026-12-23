@@ -266,6 +266,9 @@ services:
       - SPEAKER_API_KEY
       - LANGFUSE_PUBLIC_KEY
       - LANGFUSE_SECRET_KEY
+      # The home's position, for the weather: from Open-Meteo, place names from
+      # GeoNames, each CC BY 4.0.
+      - SPEAKER_HOME_POSITION
     # Time to finish a question's answer and trace.
     stop_grace_period: 45s
     volumes:
@@ -320,6 +323,8 @@ services:
       - ANTHROPIC_API_KEY
       - LANGFUSE_PUBLIC_KEY
       - LANGFUSE_SECRET_KEY
+      # The bot's agent tells the weather too, as the gateway's does.
+      - SPEAKER_HOME_POSITION
     # Time to send an answer under way and journal it, above the 180 seconds of
     # silence that the model calls of one turn may take.
     stop_grace_period: 300s
@@ -341,7 +346,8 @@ services:
     command: ["homespeaker", "brain"]
     container_name: homelab-brain
     restart: unless-stopped
-    # Only makes requests to Claude and Langfuse: no port.
+    # Only makes requests, to Claude, Langfuse, the city's tram data and
+    # Open-Meteo: no port.
     networks:
       - homelab
     profiles:
@@ -358,6 +364,7 @@ services:
       - ANTHROPIC_API_KEY
       - LANGFUSE_PUBLIC_KEY
       - LANGFUSE_SECRET_KEY
+      - SPEAKER_HOME_POSITION
     # A stop gives the runs under way 10 seconds, then ends each one.
     stop_grace_period: 45s
     volumes:
@@ -371,7 +378,8 @@ services:
           # Twice the measured peak, rounded up to a multiple of 64M: 268M on an
           # arm64 Mac, not the Pi, with three researched messages at once against
           # a fake API (tests/test_brain_memory.py).
-          # Not enforced on a Pi that boots with `cgroup_disable=memory`.
+          # Not enforced on a Pi that boots with `cgroup_disable=memory`: there the
+          # three runs at once are what bounds the memory.
           memory: 576M
     healthcheck:
       test: ["CMD", "python", "-m", "homespeaker.brain.client"]
@@ -393,6 +401,8 @@ secrets:
     environment: LANGFUSE_PUBLIC_KEY
   LANGFUSE_SECRET_KEY:
     environment: LANGFUSE_SECRET_KEY
+  SPEAKER_HOME_POSITION:
+    environment: SPEAKER_HOME_POSITION
 
 volumes:
   postgres_data:

@@ -8,6 +8,7 @@ How the brain runs: as the `brain` service of the stack, started with `homespeak
 
 - `outbox.spec.md`: the data folder that the service shares with the bot
 - `brain-client.spec.md`: the socket that the service answers on
+- `brain-limits.spec.md`: the number of messages worked on at once
 - Outside: Docker with Compose v2
 
 ## Does not own
@@ -30,6 +31,7 @@ WHEN Compose starts the stack without the profile `brain`, whatever other profil
 WHEN the Compose file is read THE `brain` service SHALL declare a memory limit, with the measured memory use that the limit rests on written beside it.
 
 - GIVEN the Compose file WHEN the `brain` service is read THEN it sets a limit, and a comment there gives the memory measured and how it was measured
+- GIVEN a Raspberry Pi whose kernel runs with `cgroup_disable=memory` WHEN the service runs THEN the limit is not enforced, and the number of runs at once (BLIM-B11) is what bounds its memory
 
 ### BSVC-B3 No port is open
 
@@ -52,7 +54,7 @@ WHEN the `brain` service runs THE service SHALL run the brain as a user other th
 
 ### BSVC-B6 The service gets only the keys it uses
 
-WHEN the `brain` service starts THE service SHALL give the brain exactly `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, as Compose secrets and none of them as an environment variable.
+WHEN the `brain` service starts THE service SHALL give the brain exactly `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `SPEAKER_HOME_POSITION`, as Compose secrets and none of them as an environment variable.
 
 - GIVEN a running service WHEN its environment and `docker inspect` are read THEN neither holds a key
 - GIVEN the Compose file WHEN the `brain` service is read THEN it names no token of the bot
@@ -81,7 +83,7 @@ WHEN a `homespeaker` command other than `brain` starts, or a program loads the b
 ## Acceptance criteria
 
 - BSVC-AC1 (BSVC-B1): Without the profile `brain` the stack starts no brain
-- BSVC-AC2 (BSVC-B2, BSVC-B3, BSVC-B5, BSVC-B6): The `brain` service of `docker-compose.yml` declares a memory limit with its measurement, publishes no port, runs as a user other than root and names its three keys as secrets and none in its environment
+- BSVC-AC2 (BSVC-B2, BSVC-B3, BSVC-B5, BSVC-B6): The `brain` service of `docker-compose.yml` declares a memory limit with its measurement, publishes no port, runs as a user other than root and names its three keys and the home's position as secrets and none in its environment
 - BSVC-AC3 (BSVC-B4): The health check passes while the service answers on its socket and fails when it does not
 - BSVC-AC4 (BSVC-B7): Conversations and reminders survive a recreated service and lie in a folder that only its user can read
 - BSVC-AC5 (BSVC-B8): With `ENABLE_BRAIN=true` the scripts make what the service needs and start it, and without it they do not

@@ -142,6 +142,7 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
         if "SecretStr" in str(field.annotation)
     }
     shared = {"ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"}
+    shared |= {"SPEAKER_HOME_POSITION"}  # all three offer the weather tool
     expected = {
         "gateway": shared | {"SPEAKER_API_KEY"},
         "telegram": shared | {"TELEGRAM_BOT_TOKEN"},
@@ -157,6 +158,10 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
     assert compose()["secrets"] == {key: {"environment": key} for key in keys}
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
     assert keys <= {line.split("=")[0] for line in example}
+    # AC 10: the file names the sources of the weather and their licence.
+    text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    for name in ("Open-Meteo", "GeoNames", "CC BY 4.0"):
+        assert name in text
 
 
 # TGB-AC4, AC 3, AC 11
@@ -178,6 +183,7 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
         "ANTHROPIC_API_KEY",
         "LANGFUSE_PUBLIC_KEY",
         "LANGFUSE_SECRET_KEY",
+        "SPEAKER_HOME_POSITION",
     }
     assert not any("TELEGRAM_BOT_TOKEN" in str(other) for other in others)
 
@@ -263,15 +269,23 @@ def test_setup_completes_the_secret_lines_of_an_enabled_bot(tmp_path: Path) -> N
     assert after == f"{env_file}\nLANGFUSE_SECRET_KEY=\nTELEGRAM_BOT_TOKEN=\n"
 
 
+# GATE-AC23
 # The setup guide sets `ENABLE_GATEWAY` in `.env`, then runs these commands.
+@pytest.mark.parametrize("position", [None, "52.52,13.41"], ids=["older", "position set"])
 @pytest.mark.parametrize("enabled", ["true", "false"])
 def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
-    tmp_path: Path, enabled: str
+    tmp_path: Path, enabled: str, position: str | None
 ) -> None:
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
     env_file = example.replace("ENABLE_GATEWAY=false", f"ENABLE_GATEWAY={enabled}")
-    # An older `.env`, without a secret's name and without a last line end.
-    env_file = env_file.replace("LANGFUSE_SECRET_KEY=\n", "").rstrip("\n")
+    # An older `.env`, without secrets' names and without a last line end.
+    env_file = env_file.replace("LANGFUSE_SECRET_KEY=\n", "")
+    env_file = env_file.replace("SPEAKER_HOME_POSITION=\n", "").rstrip("\n")
+    added = "LANGFUSE_SECRET_KEY=\n"
+    if position is None:
+        added += "SPEAKER_HOME_POSITION=\n"
+    else:
+        env_file += f"\nSPEAKER_HOME_POSITION={position}"
 
     calls = run_setup(tmp_path, env_file, "volumes", "services")
 
@@ -280,7 +294,7 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
     assert ("compose up -d --force-recreate gateway" in calls) is wanted
     assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir() is wanted
     after = (tmp_path / ".env").read_text(encoding="utf-8")
-    assert after == (f"{env_file}\nLANGFUSE_SECRET_KEY=\n" if wanted else env_file)
+    assert after == (f"{env_file}\n{added}" if wanted else env_file)
     assert "compose up -d --force-recreate telegram" not in calls
 
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import re
 import shutil
 import tempfile
@@ -11,7 +13,9 @@ from pathlib import Path
 
 import httpx2
 import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from homespeaker import tracing
 from homespeaker.brain import assistant as assistant_module
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.conversation import Exchange
@@ -31,16 +35,20 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
+from tests.fake_feeds import FakeWeb
+from tests.test_weather_forecast import forecast_url
+from tests.test_weather_tool import SECRETS, body_of_today
 
 TEXT_TOOLS = {
     "current_date_and_time",
     "tram_departures",
+    "weather",
     "set_reminder",
     "list_reminders",
     "cancel_reminder",
     "task",
 }
-VOICE_TOOLS = {"current_date_and_time", "tram_departures", "web_search", "web_fetch"}
+VOICE_TOOLS = {"current_date_and_time", "tram_departures", "weather", "web_search", "web_fetch"}
 
 
 def said(message: Body) -> str:
@@ -216,7 +224,9 @@ def test_research_stands_alone_and_only_its_report_is_kept(
             await ask_it("Remember the word walrus. What time is it?")
             # The time tool ran, and the model was given what it said.
             assert tool_results(claude.bodies[-1])[-1].get("is_error", False) is False
-            assert {"tram_departures", "current_date_and_time"} <= set(tool_names(claude.bodies[0]))
+            assert {"tram_departures", "current_date_and_time", "weather"} <= set(
+                tool_names(claude.bodies[0])
+            )
             assert await ask_it("Now look it up.") == linked
             assert report.strip() in str(tool_results(claude.bodies[-1])[-1]["content"])
             await ask_it("And again?")
@@ -287,3 +297,50 @@ def test_a_reply_that_is_no_finished_answer_fails_the_run(
     assert result.spoken == result.text
     assert "half a sent" not in result.text
     assert "I will not." not in result.text
+
+
+# BRAIN-AC18, BRAIN-AC19
+def test_the_weather_of_the_home_is_told_without_its_position(
+    claude: FakeClaude,
+    socket_home: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.5163,13.3777")  # made up
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-fake")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-fake")
+    exporter = InMemorySpanExporter()
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    caplog.set_level(logging.DEBUG)
+    web = FakeWeb(monkeypatch)
+    web.answers[forecast_url()] = body_of_today(-7)
+    claude.script = lambda body: (
+        reply("Minus seven degrees.")
+        if tool_results(body)
+        else reply(use("weather", {"when": "now"}))
+    )
+    replies: list[Reply] = []
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            for source in (Source.TELEGRAM, Source.VOICE):
+                replies.append(await ask(Incoming("Is it cold?", "chat-1", source)))
+
+    asyncio.run(scenario())
+
+    assert [answer.text for answer in replies] == ["Minus seven degrees."] * 2
+    assert web.requests  # the position was used
+    first = [body for body in claude.bodies if not tool_results(body)]
+    assert len(first) == 2
+    for body in first:
+        assert re.search(r"about the weather,.* use the weather tool, not", system_text(body))
+    results = [tool_results(body) for body in claude.bodies if tool_results(body)]
+    assert len(results) == 2
+    assert all("temperature" in str(found_there) for found_there in results)
+    spans = exporter.get_finished_spans()
+    assert any("weather" in span.name for span in spans)
+    traced = json.dumps([[span.name, dict(span.attributes or {})] for span in spans])
+    written = json.dumps(claude.bodies) + str(replies) + traced + caplog.text
+    for secret in SECRETS:
+        # Behind a digit or a colon it is the end of a time stamp in the log.
+        assert not re.search(rf"(?<![\d:]){re.escape(secret)}", written)

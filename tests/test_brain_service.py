@@ -208,6 +208,7 @@ def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, gate: Ga
     assert set(tool_names(voice)) == {
         "current_date_and_time",
         "tram_departures",
+        "weather",
         "web_search",
         "web_fetch",
     }

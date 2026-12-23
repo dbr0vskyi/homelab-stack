@@ -9,6 +9,8 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 - `settings.spec.md`: the name of the model
 - `text-agent.spec.md`: the date and time tool
 - `tram-departures-tool.spec.md`: the tram departures tool
+- `weather-forecast-tool.spec.md`: the weather tool
+- `weather-forecast.spec.md`: the home, whose position no result gives
 - `brain-limits.spec.md`: a run that reaches a limit
 - `brain-client.spec.md`: a question answered with `pending` and the reply to a failed run
 - Outside: the Claude API, with the web search and page reading that it runs
@@ -71,10 +73,10 @@ WHEN a text message arrives while another of its conversation is being worked on
 
 ### BRAIN-B8 The text agent's tools
 
-WHEN the brain works on a message THE brain SHALL offer the model the date and time tool (AGT-B20) and the tram departures tool (AGT-B28).
+WHEN the brain works on a message THE brain SHALL offer the model the date and time tool (AGT-B20), the tram departures tool (AGT-B28) and the weather tool (WTOOL-B1).
 
-- GIVEN a text message WHEN the model is asked THEN both tools are offered
-- GIVEN a voice question WHEN the model is asked THEN both tools are offered
+- GIVEN a text message WHEN the model is asked THEN the three tools are offered
+- GIVEN a voice question WHEN the model is asked THEN the three tools are offered
 
 ### BRAIN-B9 A text message reaches the web through a researcher
 
@@ -129,7 +131,7 @@ WHEN the brain works on a voice question THE brain SHALL send the model, besides
 
 ### BRAIN-B17 A voice question gets tools that only look things up
 
-WHEN the brain works on a voice question THE brain SHALL offer the model the date and time tool, the tram departures tool, web search and page reading, and no other tool.
+WHEN the brain works on a voice question THE brain SHALL offer the model the date and time tool, the tram departures tool, the weather tool, web search and page reading, and no other tool.
 
 - GIVEN any voice question WHEN the model is asked THEN it is offered those four tools and no file, reminder or researcher tool
 
@@ -177,6 +179,19 @@ WHEN a text message's run set or cancelled a reminder and then failed, could not
 - GIVEN a run that set a reminder and then failed WHEN it is replied to THEN `text` says that it could not answer and which reminder is set
 - GIVEN the same run WHEN the next message of its conversation arrives THEN the model is sent the note with that reminder in it
 
+### BRAIN-B25 The weather comes from the weather tool
+
+WHEN the brain asks the model for an answer THE brain SHALL instruct it to use the weather tool, and not the web, for every question about the weather.
+
+- GIVEN a text message WHEN the model is asked THEN its instructions say so
+- GIVEN a voice question WHEN the model is asked THEN its instructions say so
+
+### BRAIN-B26 The home's position stays out of an answer
+
+WHEN a run uses the weather tool for the home THE brain SHALL keep the position of the home out of every model request, the reply, the trace and the log.
+
+- GIVEN `SPEAKER_HOME_POSITION` set WHEN a voice question gets the weather of the home THEN the model is sent that weather and no coordinate
+
 ## Acceptance criteria
 
 - BRAIN-AC1 (BRAIN-B2, BRAIN-B3): A text message gets the model's answer as `text` under instructions that ask for plain text, and a later message of its conversation sends the model both, also after the service was restarted
@@ -185,7 +200,7 @@ WHEN a text message's run set or cancelled a reminder and then failed, could not
 - BRAIN-AC4 (BRAIN-B5): A conversation past the length at which it is shortened sends the model a summary and its latest messages unchanged, and a shorter one sends every message
 - BRAIN-AC5 (BRAIN-B6): With a model that refuses a changed prefix unless told to drop the earlier thinking, the next message after edited instructions, and after a shortened memory, is answered
 - BRAIN-AC6 (BRAIN-B7): Of two messages of one conversation sent at once, the second's first model request comes after the first is answered and holds that answer
-- BRAIN-AC7 (BRAIN-B8, BRAIN-B17): The model of a text message is offered the date and time and the tram tools, and the model of a voice question those two, web search, page reading and nothing else
+- BRAIN-AC7 (BRAIN-B8, BRAIN-B17): The model of a text message is offered the date and time, the tram and the weather tools, and the model of a voice question those three, web search, page reading and nothing else
 - BRAIN-AC8 (BRAIN-B9, BRAIN-B10, BRAIN-B11): A text message's web research is done by the researcher, whose requests hold the task and no earlier message, and the next message of the conversation is sent its report and no search result
 - BRAIN-AC9 (BRAIN-B12): The instructions of the text model, the researcher and the voice model ask for sources as links, and a link in the researcher's report reaches the text model
 - BRAIN-AC10 (BRAIN-B13): A refused, a cut-off and a wordless last reply each give a reply with a failure and no part of the model's words
@@ -196,3 +211,5 @@ WHEN a text message's run set or cancelled a reminder and then failed, could not
 - BRAIN-AC15 (BRAIN-B20, BRAIN-B21, BRAIN-B22): The voice instructions ask for the two parts, and answers with and without an empty line come back split into `spoken` and `text` or in both
 - BRAIN-AC16 (BRAIN-B23): While a voice question answered with `pending` still runs, another gets the line about it before that run ends, with no model request
 - BRAIN-AC17 (BRAIN-B24): After a run that set one reminder, cancelled another and then failed, the reply and the note sent with the next message name both changes
+- BRAIN-AC18 (BRAIN-B25): The instructions of the text model and of the voice model say to use the weather tool, and not the web, for every question about the weather
+- BRAIN-AC19 (BRAIN-B26): After a message and a voice question that used the weather tool for the home, no model request, reply, trace or log line holds the home's position, exact or rounded

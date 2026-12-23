@@ -92,6 +92,14 @@ def test_env_example_holds_only_placeholders() -> None:
     assert checked >= 5  # guard against the parser silently matching nothing
 
 
+# FCST-AC13
+def test_env_example_leaves_the_home_position_empty() -> None:
+    lines = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    assert [line for line in lines if line.startswith("SPEAKER_HOME_POSITION")] == [
+        "SPEAKER_HOME_POSITION="
+    ]
+
+
 # SYS-AC5
 def test_dashboards_have_the_shape_grafana_loads_from_a_file() -> None:
     files = sorted((REPO_ROOT / "config/grafana/dashboards").glob("*.json"))
