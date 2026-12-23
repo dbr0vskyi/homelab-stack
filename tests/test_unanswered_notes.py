@@ -386,6 +386,28 @@ def test_the_model_is_told_what_tool_results_show(caplog: pytest.LogCaptureFixtu
         assert named in system
 
 
+# CASE-AC8, CHK-AC16, CHK-AC17, AC 7
+def test_the_model_is_told_of_offered_and_noted_feature_requests(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked())
+
+    [request] = rig.claude.requests
+    assert "\n## Feature requests\n" in request["system"]
+    system = " ".join(request["system"].lower().split())
+    for named in (
+        "says that the assistant cannot do what was asked and offers to note it as a feature "
+        "request does not answer the question",
+        "a feature request was noted, and that no tool result contradicts, answers a person "
+        "who asked or agreed to have it noted",
+        "answered even where it also says that the assistant still cannot do",
+        'could not help or could not finish, save as "feature requests" says',
+    ):
+        assert named in system
+
+
 # CHK-AC14, CHK-AC15, CHK-AC10, AC 2
 def test_the_model_is_told_when_a_tool_contradicts(caplog: pytest.LogCaptureFixture) -> None:
     rig = rig_with(caplog, verdict())

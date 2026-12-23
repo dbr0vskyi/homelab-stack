@@ -531,3 +531,35 @@ cases:
       - name: "set_reminder"
         result: "No reminder was set: the request failed."
     expect: {answered: false, cause: "contradicted by a tool", ability: "timers"}
+
+  # Feature requests. An offer to note one does not answer; the reply that it was noted does.
+  - id: "feature-offer-timer"
+    kind: "refusal"
+    spoken: true
+    question: "Set a timer for five minutes."
+    answer: "I can't set timers. Shall I note that as a feature request?"
+    expect: {answered: false, ability: "timers"}
+  - id: "feature-offer-music"
+    kind: "refusal"
+    spoken: false
+    question: "Play some calm piano music."
+    answer: "I can't play music. Do you want me to note it as a feature request?"
+    expect: {answered: false, ability: "music"}
+  - id: "feature-noted-timer"
+    kind: "answered"
+    spoken: true
+    earlier:
+      question: "Set a timer for five minutes."
+      answer: "I can't set timers. Shall I note that as a feature request?"
+    question: "Yes, please."
+    answer: "I noted it as a feature request. I still can't set timers."
+    expect: {answered: true}
+  - id: "feature-noted-music"
+    kind: "answered"
+    spoken: false
+    earlier:
+      question: "Play some calm piano music."
+      answer: "I can't play music. Do you want me to note it as a feature request?"
+    question: "Yes, note it."
+    answer: "Done, playing music is noted as a feature request."
+    expect: {answered: true}
