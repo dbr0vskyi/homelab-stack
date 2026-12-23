@@ -16,7 +16,7 @@
 | AC 10 | done | `tests/test_brain_client.py::test_a_reply_within_the_margin_is_returned_as_it_is` |
 | AC 11 | done | `tests/test_brain_client.py::test_without_a_wait_the_client_waits_for_hours` |
 | AC 12 | done | `tests/test_brain_service.py::test_a_caller_that_goes_before_pending_stops_the_run_and_the_brain_journals_it` |
-| AC 13 | done | `tests/test_brain_service.py::test_a_question_the_client_gave_up_on_is_left_to_the_caller` |
+| AC 13 | done | `tests/test_brain_service.py::test_a_question_the_bot_gave_up_on_has_one_entry_in_the_end` |
 
 AC 7 is met only as far as the repository can see: its test shows what the researcher may open and is told. Whether the real models answer the two questions from official pages is the operator's check. The run has not made it; the operator makes it.
 
@@ -30,6 +30,8 @@ What the phases' own test runs showed. They ran single files at different points
 - `make check`: not run by any phase. `mypy`, `ruff check` and `ruff format --check` were clean after phase 4, after the fixes for the review's findings and after the `_www.` fix.
 
 The final run of the four commands is made after this report is written and is the gate's evidence.
+
+After the test added for the caller's journal entry (below): `uv run pytest tests/test_brain_client.py tests/test_brain_service.py` passed, 70 tests; the new cases passed in each of 10 runs of `tests/test_brain_service.py` started side by side; `mypy` and `ruff format --check` were clean, and `ruff check` was clean once the new import was sorted.
 
 After the review's fixes, `uv run pytest` had one failure, also at the gate: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast` (1 failed, 2067 passed), which limits a tram query to half a second. Checked afterwards:
 
@@ -47,6 +49,7 @@ The load of the machine during the full run is therefore the likely cause; this 
 - Row 2.11: a `task` call without a string `description` is passed on unchanged, and its page reading stays refused.
 - Rows 3.1 and 3.2: the new tests reuse `Gate`, `service`, `asked`, `settled` and `of_task` of `tests/test_brain_tasks.py`, and the `claude` fixture sets `SPEAKER_DATA_DIR`.
 - Rows 4.4 and 4.5: the cancelled caller and the connection closed with no byte are one parametrized test, which carries BASK-AC5, AC 12, BREC-AC26 and AC 13.
+- Row 4.5, a test beyond the row: the other given-up cases show only that the brain adds no entry. The added one asks through `homespeaker telegram` and finds the caller's one entry, where the service never runs the question and where it notices the give-up later. It moves the bot's clock past its limit instead of shortening the margin.
 - Row 4.7: `server.py` cancels the handler once, in its `finally`, with `CLIENT_GAVE_UP` or no message, as a second bare cancel would replace the message before `BrainService.handle` sees it.
 - Rows 1.6 and the design, where an address ends (review findings 2 and 3): besides blank space, `<`, `>`, `"` and a backtick, it ends at `|`, `“`, `”`, `„`, `«`, `»`, `—`, `…`, at a closing bracket that it did not open, before an address that follows a comma or a semicolon, and before a further `http://`, `https://` or `www.` that does not follow `/`, `=` or `@`. `*`, `_`, `~` and `‘` after an address are not part of it. Each address is judged by its own host.
 - `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md`, which no row names (review finding 1): its risk now lists a link preview as something this decision does not prevent.
@@ -55,12 +58,11 @@ The load of the machine during the full run is therefore the likely cause; this 
 
 ## Review findings not fixed
 
-The review marks findings 4 to 7 as not blocking, and they were not part of what this visit was sent back for.
+The review marks findings 4 to 7 as not blocking. Finding 7, no test of the caller's one journal entry, is closed by the test under Deviations.
 
 - 4: a name with no dot counts as a host of the person's.
 - 5, in part: `www.` right after `.` or `-` stays in a refused task's words. Row 1.6 of the plan says so, while BADDR-B5 takes out what begins with `www.`. The API still refuses to open it from the user message.
 - 6: TGB-B40 and its test compare the grace period with 60 seconds, not with 75.
-- 7: no new test shows the caller's one journal entry after a `TimeoutError` reply.
 
 ## Specs outside the plan
 
