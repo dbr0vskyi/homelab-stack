@@ -358,7 +358,7 @@ def cases_told(count: int, *lines: str) -> str:
     return "\n".join([first, *lines])
 
 
-# ALR-AC8, AC 11
+# ALR-AC8, ALR-AC14, AC 11
 def test_the_new_cases_are_told_once_a_day_from_nine(home: Home) -> None:
     keep(home, Ability.WEATHER)
     keep(home, Ability.WEATHER)
@@ -379,6 +379,24 @@ def test_the_new_cases_are_told_once_a_day_from_nine(home: Home) -> None:
     home.now += timedelta(days=1)  # no new case
     home.pass_time(1)
     assert len(home.sent) == 2
+
+
+# ALR-AC14
+def test_a_case_kept_after_a_nine_with_nothing_to_tell_waits_for_the_next_day(
+    home: Home,
+) -> None:
+    home.now += timedelta(hours=2)  # 9:00
+    home.pass_time(1)  # no case yet
+
+    keep(home, Ability.WEATHER)
+    home.pass_time(60)
+    home.start()
+    home.pass_time(60)
+    assert home.sent == []
+
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+    assert home.sent == [cases_told(1, "• weather: 1")]
 
 
 # ALR-AC9, AC 11
