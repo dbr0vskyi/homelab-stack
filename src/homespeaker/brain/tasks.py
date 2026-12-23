@@ -20,6 +20,7 @@ from typing import Literal
 from langchain_core.tools import BaseTool, StructuredTool, ToolException
 
 from homespeaker.brain.limits import TASKS_AT_ONCE, TASKS_PER_MESSAGE, TASKS_WAITING
+from homespeaker.brain.web_addresses import WebText
 from homespeaker.records import ModelCall
 
 NAME_CHARS = 60
@@ -346,7 +347,7 @@ class ChatTasks:
         conversation: str,
         *,
         now: Callable[[], datetime],
-        begin: Callable[[int, str, str, str], None],
+        begin: Callable[[int, str, str, str, WebText], None],
         halt: Callable[[int], None],
         changed: Callable[[str], None],
     ) -> None:
@@ -358,7 +359,9 @@ class ChatTasks:
         self._changed = changed  # told of each change, in a sentence for the person
         self._started = 0  # by this message
 
-    def tools(self) -> list[BaseTool]:
+    def tools(self, web: WebText) -> list[BaseTool]:
+        """The task tools. `web` is what the message's run knows of the web."""
+
         async def start_background_task(name: str, request: str, task: str) -> str:
             """Start a long piece of work in the background. Its result comes to this chat later.
 
@@ -378,7 +381,8 @@ class ChatTasks:
                     "not started: too many background tasks are running or waiting already"
                 )
             self._started += 1
-            self._begin(number, self._conversation, request, task)
+            # What the chat holds now, not when the task's turn comes.
+            self._begin(number, self._conversation, request, task, web.for_task(task))
             self._changed(f"Task {number} is started: {name}")
             return f"Task {number} is started."
 

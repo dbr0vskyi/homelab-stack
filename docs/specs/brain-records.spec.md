@@ -100,11 +100,19 @@ WHEN the brain records a model request of a run, one that failed or got no reply
 
 ### BREC-B4 Work that no caller records is journalled
 
-WHEN a run ends that was answered `pending`, cancelled, left by a lost connection or asked by `homespeaker think`, or that was a background task's, THE brain SHALL add one journal entry with where it was asked, its model calls and any failure.
+WHEN a run ends that was answered `pending`, cancelled, left by a lost connection or asked by `homespeaker think`, or that was a background task's, THE brain SHALL add one journal entry with where it was asked, its model calls and any failure, save as BREC-B39 says.
 
 - GIVEN a voice question answered after `pending` WHEN its run ends THEN one entry names `speaker` and holds all its calls
 - GIVEN a background task, answered, failed or cancelled, also one whose run failed before any model was asked, WHEN its run ends THEN one entry, as asked on Telegram, holds all its calls that got a reply, and no other entry holds them
 - GIVEN a spoken question or a chat message whose caller waits for the reply WHEN the caller gets it, also the reply of a run that a stop cut short (BASK-B17, BASK-B18), THEN the brain adds no entry
+
+### BREC-B39 A run that its client gave up is left to the caller
+
+WHEN a run that the brain did not answer `pending` ends and its client gave up (BASK-B23) THE brain SHALL add no journal entry for it.
+
+- GIVEN a question written to the bot whose client gave up, and a brain that notices the closed connection only later, also after a stall that outlasted its own wait, WHEN the run ends THEN the bot's entry (JRN-B3) is the only one and holds no model call of the run
+- GIVEN a question whose caller cancelled it or went away before the client gave up WHEN the run ends THEN the brain adds its entry as BREC-B4 says
+- GIVEN a brain that tells the client `pending` in the instant in which the client gives up WHEN the run ends THEN the brain adds its entry beside the one that the caller adds
 
 ### BREC-B5 Each run is traced once
 
@@ -318,9 +326,10 @@ WHEN what a message gives as its trace context or session name is not text of th
 - BREC-AC29 (BREC-B36): With a key set, no reply holds it, or a part of it, in a tool call or a previous exchange, and `**********` stands where it was
 - BREC-AC30 (BREC-B37): The reply of an ended run, a failed one included, says that it holds every tool call, also when the list is empty, and one that leaves a call out does not
 - BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
-- BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, one of `think` and a background task's, answered, failed or cancelled, each add one journal entry with their calls and place, also when a stop cuts the run short, and a spoken question or chat message whose caller waited adds none, also when a stop cuts it short
+- BREC-AC3 (BREC-B4): A run answered after `pending`, one cancelled by its caller, one of `think` and a background task's, answered, failed or cancelled, each add one journal entry with their calls and place, also when a stop cuts the run short, and a spoken question or chat message whose caller waited adds none, also when a stop cuts it short
 - BREC-AC4 (BREC-B5): With `PHOENIX_API_KEY` set each run, failed and cancelled ones included, is sent once, as a trace of its own unless its message came with a trace context, and without the key nothing is sent
 - BREC-AC26 (BREC-B33): A message with a malformed trace context, a value of another kind than text included, is answered and traced as one without it, and one with a session name of another form is traced with no `session.id`
+- BREC-AC32 (BREC-B39): A question, spoken or written to the bot, on which the client gave up has one journal entry in the end, the caller's, both where the service never runs it and where it notices the closed connection later, save that the brain adds one beside it where it tells the client `pending` in the instant in which the client gives up
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name

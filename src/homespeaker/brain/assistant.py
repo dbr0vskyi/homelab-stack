@@ -46,6 +46,7 @@ from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore, reminder_tools
 from homespeaker.brain.tasks import ChatTasks
+from homespeaker.brain.web_addresses import UNFINISHED, WebText
 from homespeaker.clock import utc_now
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
@@ -79,10 +80,6 @@ register_harness_profile(
 
 class NoAnswerError(Exception):
     """The run ended without an answer in words. The message is the kind of failure."""
-
-
-# What the memory keeps of a message whose run did not end with an answer.
-UNFINISHED = "(This message was not finished.)"
 
 
 def thread_id(conversation: str, *, terminal: bool = False) -> str:
@@ -254,7 +251,8 @@ class Assistant:
         if deadline is None:
             seconds = limits.VOICE_SECONDS if voice else limits.TEXT_SECONDS
             deadline = asyncio.get_running_loop().time() + seconds
-        run_limits = self._limits(voice, recorder, deadline)
+        web = WebText()
+        run_limits = self._limits(voice, recorder, deadline, web)
         asked = self._asked(incoming)
         config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
         if voice:
@@ -264,7 +262,7 @@ class Assistant:
             tools = self._text_tools(incoming.conversation, recorder, terminal=terminal)
             if tasks is not None and not terminal:  # the terminal has no chat (BTASK-B2)
                 prompt += _read("chat_tasks_instructions.md")
-                tools += tasks.tools()
+                tools += tasks.tools(web)
             # The `task` tool is made inside the graph, so it is not counted here.
             # `LimitMiddleware` counts it before the first request is sent.
             limits.check_current_message(SystemMessage(prompt), asked, tools)
@@ -279,13 +277,16 @@ class Assistant:
         state = await graph.ainvoke({"messages": messages}, config)
         return redact(_answer(state["messages"]), self.settings)
 
-    async def run_task(self, text: str, recorder: RunRecorder, *, deadline: float) -> str:
+    async def run_task(
+        self, text: str, recorder: RunRecorder, *, deadline: float, web: WebText
+    ) -> str:
         """Do one background task and return its answer. It fails as `run` does.
 
         It has no memory: the model is sent the task text and nothing of the chat.
+        `web` is what the task took over from the chat that started it.
         """
         graph = self._text_graph(
-            self._limits(False, recorder, deadline),
+            self._limits(False, recorder, deadline, web),
             tools=list(self._shared_tools()),
             prompt=_read("background_instructions.md"),
             memory=None,
@@ -341,8 +342,11 @@ class Assistant:
         time = self.now().astimezone(ZoneInfo(self.settings.timezone))
         return HumanMessage(f"[{time:%A, %d %B %Y, %H:%M}] {incoming.text}")
 
-    def _limits(self, voice: bool, recorder: RunRecorder, deadline: float) -> limits.RunLimits:
+    def _limits(
+        self, voice: bool, recorder: RunRecorder, deadline: float, web: WebText | None = None
+    ) -> limits.RunLimits:
         return limits.RunLimits(
+            web=web,
             voice=voice,
             model=self.settings.brain_model,
             researcher_model=self.settings.researcher_model,
