@@ -88,6 +88,7 @@ def use_model(monkeypatch: pytest.MonkeyPatch, *replies: Reply) -> FakeClaude:
     return claude
 
 
+# CEV-AC3, CEV-AC4, CEV-AC5, AC 13
 def test_case_eval_checks_each_case_as_the_home_does_and_leaves_nothing(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
