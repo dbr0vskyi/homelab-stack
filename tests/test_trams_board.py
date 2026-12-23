@@ -171,7 +171,7 @@ def test_the_soonest_departure_comes_first(world: World) -> None:
     ("asked", "expected"),
     [(None, ["04", "4", "N1"]), (" 4 ", ["4"]), ("04", ["04"]), ("n1", ["N1"]), ("99", [])],
 )
-# TRAM-B7: a line is compared without case and outer spaces; zeros count.
+# TRAM-B7, TRAM-AC56, AC 7: a line is compared without case and outer spaces; zeros count.
 def test_a_line_can_be_picked(world: World, asked: str | None, expected: list[str]) -> None:
     world.timetable(
         to_wawel("t1", "10:01:00", line="04"),
@@ -189,7 +189,7 @@ def test_a_line_can_be_picked(world: World, asked: str | None, expected: list[st
     ["2", "3", "5", "8", " n1 "],
     ids=["weekends", "one added date", "later", "ends there", "later, other case"],
 )
-# TRAM-AC56, TRAM-AC57, TRAM-AC58, AC 2, AC 7
+# TRAM-AC56, TRAM-AC57, AC 2, AC 7
 def test_a_line_with_no_departure_may_still_stop_there(world: World, line: str) -> None:
     world.timetable(
         to_wawel("t1", "10:05:00", line="2", service="weekend"),
