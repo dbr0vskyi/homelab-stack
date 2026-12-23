@@ -17,16 +17,18 @@
 
 ## Verification
 
-The counts are from the phases' own test runs. The preview of the gate's check could not run in the last session (`tempergraph: the engine is not installed`, exit 127), so the plan's commands have not run there on the finished tree; the gate runs them. On the finished tree `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` passed.
+The counts are from the phases' own test runs and from the runs after the review's finding. The preview of the gate's check could not start after the review's fix (`tempergraph: the engine is not installed`, exit 127), so the step did not run the plan's commands as a set on the finished tree; the gate runs them.
 
-- `make check`: not run as one command; its shell syntax check and whole test suite were not run by any phase or by the last session
+- `make check`: not run as one command; its lint, format and type parts (`uv run ruff check`, `uv run ruff format --check`, `uv run mypy`) passed after the review's fix, and its shell syntax check and whole test suite were not run
 - `uv run pytest tests/test_unanswered_notes.py`: phase 1, 40 passed
-- `uv run pytest tests/test_brain_noting.py`: phase 2, run together with `tests/test_brain_memory.py`, 17 passed in all
+- `uv run pytest tests/test_brain_noting.py`: after the review's fix, run together with the issues file, 53 passed in all
 - `uv run pytest tests/test_unanswered_telegram.py`: phase 3, run together with the issues file, 51 passed in all, with 14 deprecation warnings
-- `uv run pytest tests/test_unanswered_issues.py`: phase 3, in the same run
+- `uv run pytest tests/test_unanswered_issues.py`: after the review's fix, in the run with the noting file
 - `uv run pytest tests/test_brain_compose.py`: phase 4, run together with `tests/test_gateway_compose.py` and the store file, 50 passed in all
 - `uv run pytest tests/test_unanswered_store.py`: phase 4, in the same run
-- The last command of the plan (the brain, gateway, readme, stack and trace files): not run as one command by any phase; of its files, phase 2 ran `tests/test_brain_memory.py` and phase 4 `tests/test_gateway_compose.py`
+- The last command of the plan (the brain, gateway, readme, stack and trace files): of its files, phase 2 ran `tests/test_brain_memory.py` and phase 4 `tests/test_gateway_compose.py`
+
+The review found that the test of row 2.8 did not force a pending result to be sent without waiting for its check. It now does. With the source changed for a moment to await the check, the test failed, once for a pending run and once for a task; the source was then restored. The test passed 10 times in a row.
 
 ## Specs outside the plan
 
@@ -41,4 +43,5 @@ For the commands, settings, files and messages that the changed source files giv
 - Rows 2.1 to 2.17: in an earlier visit, the completed marks of phase 2 were written in two edits, not one.
 - Rows 1.4, 2.10, 2.13 and 3.2: some tests of these rows carry no criterion id, because each would pass without the criterion's result. These are the tests of the stores alone, of a late result with `SPEAKER_CASE_DAYS=0` and of a marker inside a longer line. The tests are kept, and another test in the same file carries each id.
 - Row 2.4: the test also carries CASE-AC18, because its terminal runs are the ones that show that `think` leads to no case and no check.
+- Rows 2.8, 2.10, 3.2 and 3.3: after the review, their test files were changed and their marks left as they were. Beside the fix above, the case that the row 2.10 test writes by hand now has a question, answer, ability and explanation, and the cases of the issues tests have ids in the store's form.
 - Row 4.2: the test also asserts that `brain` gets `SPEAKER_LLM_MODEL`, so that it shows the whole of BSVC-AC8, whose id the row puts on it.

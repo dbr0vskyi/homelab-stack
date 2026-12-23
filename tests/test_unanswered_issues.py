@@ -15,7 +15,6 @@ import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from email.message import Message
-from itertools import count
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
@@ -28,7 +27,7 @@ from homespeaker.settings import Settings
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import WayIn, issues
 from homespeaker.unanswered.cases import Ability, Case, Cause
-from homespeaker.unanswered.store import CaseStore
+from homespeaker.unanswered.store import CaseStore, new_case_id
 from tests.conftest import REPO_ROOT
 
 TOKEN = "github-fake-token-for-tests"  # gitleaks:allow (fake value for tests)
@@ -143,9 +142,6 @@ def github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     return fake
 
 
-_ids = count()
-
-
 def case(
     ability: Ability | None = None,
     *,
@@ -155,9 +151,10 @@ def case(
 ) -> Case:
     if ability is None:
         stage, kind = stage or "agent", kind or "TimeoutError"
+    at = NOW - timedelta(days=days_ago)
     return Case(
-        id=f"case-{next(_ids)}",
-        at=NOW - timedelta(days=days_ago),
+        id=new_case_id(at),
+        at=at,
         way_in=WayIn.SPEAKER,
         cause=Cause.FAILED if ability is None else Cause.LACKED,
         ability=ability,
