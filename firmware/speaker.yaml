@@ -59,7 +59,7 @@ logger:
   # The board's USB port. Improv Serial needs the logger on it.
   hardware_uart: USB_SERIAL_JTAG
   logs:
-    script: INFO # `turn_limit` restarts ten times a second during an answer
+    script: INFO # two scripts restart ten times a second during an answer
 
 i2c:
   sda: 11
@@ -99,11 +99,44 @@ api:
               - globals.set:
                   id: turn_is_say
                   value: "true"
+              - globals.set:
+                  id: turn_is_follow_up
+                  value: "false"
+              - globals.set:
+                  id: follow_up_silenced
+                  value: "false"
+              - script.stop: follow_up # this turn takes its place
+              - globals.set:
+                  id: listen_asked
+                  value: "false"
               - script.execute: apply_mute
               - script.execute: forget_old_stream
               - voice_assistant.start:
                   wake_word: "say"
               - script.execute: turn_limit
+    # The gateway asks, while its answer plays, for a turn without the wake word
+    # after it. The call is only noted here: the 100 ms tick starts the pause.
+    - action: listen
+      variables:
+        pause_ms: int
+      then:
+        - if:
+            condition:
+              and:
+                - voice_assistant.connected:
+                - voice_assistant.is_running:
+                - not:
+                    script.is_running: interrupt
+                # An answer is under way; `speech_playing` may not be set yet.
+                - lambda: return id(stream_open) && !id(turn_is_say) && !id(mute_pressed);
+                - switch.is_off: mic_muted
+            then:
+              - globals.set:
+                  id: listen_pause
+                  value: !lambda return pause_ms;
+              - globals.set:
+                  id: listen_asked
+                  value: "true"
 
 ota:
   - platform: esphome
@@ -133,6 +166,22 @@ switch:
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
     on_turn_on:
+      # Also once unmuted again, `listen` is refused from now on.
+      - globals.set:
+          id: mute_pressed
+          value: "true"
+      - script.stop: follow_up
+      - globals.set:
+          id: listen_asked
+          value: "false"
+      # Nothing more of this follow-up turn is sent, also once unmuted again.
+      - if:
+          condition:
+            lambda: return id(turn_is_follow_up);
+          then:
+            - globals.set:
+                id: follow_up_silenced
+                value: "true"
       - script.execute: apply_mute
     on_turn_off:
       - script.execute: apply_mute
@@ -237,11 +286,35 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  - id: turn_is_follow_up # started after an answer, and no wake word since
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: follow_up_silenced # mute was pressed during the follow-up turn
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: mute_pressed # since the last wake word; a follow-up turn starts only without
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: listen_asked # `listen` was called during the answer
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: listen_pause # its argument, in milliseconds
+    type: int
+    restore_value: false
+    initial_value: "0"
   - id: stream_open # the gateway has begun to send speech
     type: bool
     restore_value: false
     initial_value: "false"
   - id: speech_playing # the loudspeaker has begun to play it
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: answer_silent # nothing has played for a second, but the answer goes on
     type: bool
     restore_value: false
     initial_value: "false"
@@ -348,16 +421,34 @@ micro_wake_word:
             - script.execute: interrupt
           else:
             - if:
+                # A follow-up turn that records goes on as one of the wake word.
                 condition:
                   and:
-                    - voice_assistant.connected:
-                    - not:
-                        voice_assistant.is_running:
-                    - not:
-                        script.is_running: interrupt
+                    - voice_assistant.is_running:
+                    - lambda: >-
+                        return id(turn_is_follow_up) && id(turn_recording) &&
+                        !id(follow_up_silenced);
                     - switch.is_off: mic_muted
                 then:
-                  - script.execute: start_wake_turn
+                  - event.trigger:
+                      id: barge_in
+                      event_type: wake_word_in_follow_up
+                  - globals.set:
+                      id: turn_is_follow_up
+                      value: "false"
+                  - script.execute: turn_limit
+                else:
+                  - if:
+                      condition:
+                        and:
+                          - voice_assistant.connected:
+                          - not:
+                              voice_assistant.is_running:
+                          - not:
+                              script.is_running: interrupt
+                          - switch.is_off: mic_muted
+                      then:
+                        - script.execute: start_wake_turn
 
 voice_assistant:
   id: assistant
@@ -381,14 +472,20 @@ voice_assistant:
         value: "true"
   on_client_disconnected:
     - speaker.stop: loudspeaker
+    - script.stop: follow_up
+    - globals.set:
+        id: listen_asked
+        value: "false"
 
 event:
-  # Tells the gateway that the wake word stopped its answer.
+  # Tells the gateway that the wake word stopped its answer, or that it was said
+  # while a follow-up turn recorded.
   - platform: template
     id: barge_in
     name: barge_in
     event_types:
       - wake_word
+      - wake_word_in_follow_up
 
 script:
   - id: start_wake_turn
@@ -399,10 +496,59 @@ script:
       - globals.set:
           id: turn_recording
           value: "true"
+      - globals.set:
+          id: turn_is_follow_up
+          value: "false"
+      - globals.set:
+          id: follow_up_silenced
+          value: "false"
+      - globals.set:
+          id: mute_pressed
+          value: "false"
+      - script.stop: follow_up # this turn takes its place
+      - globals.set:
+          id: listen_asked
+          value: "false"
       - script.execute: forget_old_stream
       - voice_assistant.start:
           wake_word: "Hey Jarvis"
       - script.execute: turn_limit
+
+  # The turn without the wake word that `listen` asked for, after its pause.
+  - id: follow_up
+    mode: restart
+    then:
+      - delay: !lambda return id(listen_pause);
+      - if:
+          condition:
+            and:
+              - voice_assistant.connected:
+              - not:
+                  voice_assistant.is_running:
+              - not:
+                  script.is_running: interrupt
+              - switch.is_off: mic_muted
+          then:
+            - globals.set:
+                id: turn_is_say
+                value: "false"
+            - globals.set:
+                id: turn_is_follow_up
+                value: "true"
+            - globals.set:
+                id: follow_up_silenced
+                value: "false"
+            - globals.set:
+                id: listen_asked
+                value: "false"
+            - globals.set:
+                id: turn_recording
+                value: "true"
+            - script.execute: apply_mute
+            - script.execute: forget_old_stream
+            - voice_assistant.start:
+                wake_word: "follow-up"
+            - script.execute: turn_limit
 
   # So that the end of an earlier answer does not cut the next one: see the header.
   - id: forget_old_stream
@@ -412,10 +558,13 @@ script:
   # A gateway that hangs while connected would leave the speaker recording or
   # thinking for ever. The gateway's own limits are 20 s for each. The end of the
   # recording starts the time again, and so does every bit of an answer that plays.
+  # A follow-up turn that records has 40 s: the gateway may wait for its speech and
+  # then record it for longer than 30 s.
   - id: turn_limit
     mode: restart
     then:
-      - delay: 30s
+      # Milliseconds, worked out each time the script starts.
+      - delay: !lambda "return id(turn_is_follow_up) && id(turn_recording) ? 40000 : 30000;"
       - if:
           condition:
             voice_assistant.is_running:
@@ -432,6 +581,16 @@ script:
                 msg.event_type = esphome::api::enums::VOICE_ASSISTANT_RUN_END;
                 id(assistant).on_event(msg);
 
+  # After "Let me check." an answer can take seconds to go on. Only the ring asks:
+  # for everything else, such as the wake word, the answer still plays.
+  - id: answer_silence
+    mode: restart
+    then:
+      - delay: 1s
+      - globals.set:
+          id: answer_silent
+          value: "true"
+
   - id: apply_mute
     then:
       - if:
@@ -439,6 +598,8 @@ script:
             or:
               - switch.is_on: mic_muted
               - lambda: return id(turn_recording) && id(turn_is_say);
+              # Mute was pressed in this follow-up turn: see `mic_muted`.
+              - lambda: return id(turn_recording) && id(follow_up_silenced);
           then:
             - microphone.mute: mic
           else:
@@ -455,6 +616,10 @@ script:
           value: "false"
       - globals.set:
           id: stream_open
+          value: "false"
+      - script.stop: follow_up
+      - globals.set:
+          id: listen_asked
           value: "false"
       - event.trigger:
           id: barge_in
@@ -505,7 +670,7 @@ script:
     then:
       - if:
           condition:
-            lambda: return id(speech_playing);
+            lambda: return id(speech_playing) && !id(answer_silent);
           then:
             - globals.set: { id: ring_state, value: '"speaking"' }
           else:
@@ -533,20 +698,35 @@ script:
                                   condition:
                                     and:
                                       - voice_assistant.is_running:
-                                      - lambda: return id(turn_recording) && !id(turn_is_say);
-                                      # After an interruption, nothing said is sent.
+                                      - lambda: >-
+                                          return id(turn_recording) && id(turn_is_follow_up) &&
+                                          !id(follow_up_silenced);
                                       - not:
                                           script.is_running: interrupt
                                   then:
-                                    - globals.set: { id: ring_state, value: '"listening"' }
+                                    - globals.set: { id: ring_state, value: '"follow_up"' }
                                   else:
                                     - if:
                                         condition:
-                                          voice_assistant.is_running:
+                                          and:
+                                            - voice_assistant.is_running:
+                                            # A silenced follow-up turn sends nothing.
+                                            - lambda: >-
+                                                return id(turn_recording) && !id(turn_is_say) &&
+                                                !id(turn_is_follow_up);
+                                            # After an interruption, nothing said is sent.
+                                            - not:
+                                                script.is_running: interrupt
                                         then:
-                                          - globals.set: { id: ring_state, value: '"thinking"' }
+                                          - globals.set: { id: ring_state, value: '"listening"' }
                                         else:
-                                          - globals.set: { id: ring_state, value: '"ready"' }
+                                          - if:
+                                              condition:
+                                                voice_assistant.is_running:
+                                              then:
+                                                - globals.set: { id: ring_state, value: '"thinking"' }
+                                              else:
+                                                - globals.set: { id: ring_state, value: '"ready"' }
       # Only on a change: a new `light.turn_on` would restart a pulse.
       - if:
           condition:
@@ -616,6 +796,17 @@ script:
                 effect: none
       - if:
           condition:
+            lambda: return id(ring_state) == "follow_up";
+          then: # blue, slow pulse
+            - light.turn_on:
+                id: led_ring
+                red: 0%
+                green: 0%
+                blue: 100%
+                brightness: 60%
+                effect: Slow pulse
+      - if:
+          condition:
             lambda: return id(ring_state) == "thinking";
           then: # purple, fast pulse
             - light.turn_on:
@@ -651,7 +842,11 @@ interval:
             - globals.set:
                 id: speech_playing
                 value: "true"
-            - script.execute: turn_limit # from the last sound on
+            - globals.set:
+                id: answer_silent
+                value: "false"
+            - script.execute: answer_silence # from the last sound on
+            - script.execute: turn_limit # this one too
       # The turn is over: forget it and give the microphone back.
       - if:
           condition:
@@ -662,6 +857,13 @@ interval:
                   return id(turn_recording) || id(turn_is_say) ||
                   id(stream_open) || id(speech_playing);
           then:
+            # An answer that the gateway asked to listen after has played. Looked
+            # at before the flags are cleared.
+            - if:
+                condition:
+                  lambda: return id(listen_asked) && id(speech_playing);
+                then:
+                  - script.execute: follow_up
             - globals.set:
                 id: turn_recording
                 value: "false"
