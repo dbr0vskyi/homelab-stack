@@ -145,7 +145,35 @@ uv run pytest -m real_models
    docker compose --profile telegram up -d telegram
    ```
 
-`SPEAKER_SPEND_ALERTS` holds the amounts in US dollars, `5,10,20` by default. The cost is worked out from the tokens that the speaker and the bot used; `homespeaker ask` and `eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
+`SPEAKER_SPEND_ALERTS` holds the amounts in US dollars, `5,10,20` by default. The cost is worked out from the tokens that the speaker and the bot used; `homespeaker ask`, `eval` and `case-eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
+
+After an update of the code, run `./scripts/setup.sh volumes`: it adds the names of new secrets to `.env`, and Compose does not start a service while one has no line there.
+
+### Unanswered questions
+
+The speaker and the bot keep each question that got no useful answer, so that you learn what the home is missing. **What people at home said is kept, guests included:** the words of the question and the answer. A voice message or a photo sent to the bot is kept as its kind only, never its content.
+
+- **Where:** in the data folder, under `unanswered/`. In the containers the data folder is `/data`, the Docker volume `homelab_gateway_data`, and only the services' user can read the cases.
+- **How long:** `SPEAKER_CASE_DAYS` days, 30 by default. Set it in `.env`; `0` turns the keeping off, makes no check and no issue, and deletes what is kept. After a change, start the services you run again, with the same `up -d` commands as above.
+- **Read and delete**, where the data is:
+
+  ```bash
+  docker compose --profile telegram exec telegram homespeaker unanswered                  # list
+  docker compose --profile telegram exec telegram homespeaker unanswered show weather     # one group in full
+  docker compose --profile telegram exec telegram homespeaker unanswered delete <id>      # one case
+  docker compose --profile telegram exec telegram homespeaker unanswered delete --all
+  ```
+
+From 9:00, at most once a day, the bot tells the first account about new cases. With a GitHub token it also opens an issue in this repository for each missing ability, and reopens one that was closed. The repository is public: an issue's title and text come from fixed words only, never from what anyone said. Without the token the cases are kept and you are told all the same.
+
+To make a fine-grained token:
+
+1. In GitHub, open Settings, Developer settings, Personal access tokens, Fine-grained tokens, and generate a new token.
+2. Under Repository access, choose "Only select repositories" and pick `homelab-stack`, this repository only.
+3. Under Permissions, Repository permissions, set Issues: Read and write. Give it nothing else; GitHub adds read access to metadata itself.
+4. Put it in `.env` as `GITHUB_ISSUES_TOKEN`, and nowhere else. Then run `docker compose --profile telegram up -d --force-recreate telegram`.
+
+A token expires on the date you chose. After that, the bot logs a warning at each day's run and opens nothing: make a new token the same way and replace the old one in `.env`.
 
 ## The smart agent
 

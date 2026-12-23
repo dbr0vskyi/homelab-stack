@@ -58,6 +58,9 @@ class Entry(BaseModel):
     # The stage that failed and the kind of failure, such as "TimeoutError".
     failed_stage: str | None = None
     cause: str | None = None
+    # True for the model call that checks an answer: it costs money, but it is
+    # not a question of its own.
+    check: bool | None = None
 
 
 class Journal:
@@ -76,8 +79,9 @@ class Journal:
         *,
         failed_stage: str | None = None,
         cause: str | None = None,
+        check: bool = False,
     ) -> None:
-        """Add one question. It blocks on the disk, and never raises.
+        """Add one question, or one check of an answer. It blocks on the disk, and never raises.
 
         A caller on an event loop runs it in a thread.
         """
@@ -98,6 +102,7 @@ class Journal:
             ),
             failed_stage=failed_stage,
             cause=cause,
+            check=True if check else None,  # None is left out of the line
         )
         try:
             self._append(entry)

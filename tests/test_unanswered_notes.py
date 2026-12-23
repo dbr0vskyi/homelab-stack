@@ -1,0 +1,621 @@
+"""Tests for noting and checking a question, as question-cases.spec.md states it.
+
+The model is replaced at HTTP level. A check that must still be under way is held
+in the fake model by an event that the test releases.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+# The SDK is built on `httpx2`, the successor of `httpx`.
+import httpx2 as httpx
+import pytest
+
+from homespeaker import agent, cli, tracing
+from homespeaker.conversation import Exchange
+from homespeaker.journal import Journal
+from homespeaker.records import ToolCall
+from homespeaker.settings import Settings
+from homespeaker.unanswered import Notes, Question, WayIn, note_late_result
+from homespeaker.unanswered import check as checking
+from homespeaker.unanswered.cases import Ability, Case, Cause
+from homespeaker.unanswered.store import CaseStore
+from tests.fake_device import wait_until
+from tests.test_agent import API_KEY, FakeClaude, Reply, message, text, words
+from tests.test_gateway_command import gateway_env
+from tests.test_say import Alone
+from tests.test_tracing import PUBLIC_KEY, SECRET_KEY
+from tests.test_voice_check import Voice, wav
+
+__all__ = ["gateway_env"]  # a fixture
+
+pytestmark = pytest.mark.usefixtures("noting")
+
+# Made-up words that must not show up anywhere but in a case and the check's call.
+QUESTION = "Will Zanzibar get rain?"
+ANSWER = "I cannot look at the Quagga."
+EXPLANATION = "No Narwhal data."
+SECRET_WORDS = ("Zanzibar", "Quagga", "Narwhal")
+MODEL = "claude-test-model"
+LINE = "Question answered:"
+
+
+@pytest.fixture(autouse=True)
+def folder(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> Path:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    monkeypatch.setenv("SPEAKER_LLM_MODEL", MODEL)
+    caplog.set_level(logging.INFO)
+    return clean_env
+
+
+def verdict(
+    answered: bool = True,
+    cause: str | None = None,
+    ability: str | None = None,
+    explanation: str = "",
+) -> dict[str, Any]:
+    reply = {
+        "answered": answered,
+        "cause": cause,
+        "ability": ability,
+        "explanation": explanation,
+    }
+    return words(json.dumps(reply), tokens=(30, 7))
+
+
+NOT_ANSWERED = verdict(False, "could not help", "weather", EXPLANATION)
+
+
+def tool(name: str = "tram_departures", output: str = "Line 4 in 3 minutes.") -> ToolCall:
+    return ToolCall(name=name, arguments={}, output=output, failed=False, started_ns=1, ended_ns=2)
+
+
+def asked(
+    question: str | None = QUESTION,
+    answer: str | None = ANSWER,
+    way_in: WayIn = WayIn.SPEAKER,
+    *,
+    tool_calls: tuple[ToolCall, ...] = (),
+    earlier: Exchange | None = None,
+    failure: tuple[str, str] | None = None,
+    undelivered: str | None = None,
+    sent: bool = True,
+    pending: bool = False,
+) -> Question:
+    return Question(
+        way_in=way_in,
+        question=question,
+        answer=answer,
+        tool_calls=tool_calls,
+        earlier=earlier,
+        failure=failure,
+        undelivered=undelivered,
+        sent=sent,
+        pending=pending,
+    )
+
+
+@dataclass
+class Rig:
+    """`Notes` with a fake model, a real journal and what they left behind."""
+
+    claude: FakeClaude
+    caplog: pytest.LogCaptureFixture
+
+    def __post_init__(self) -> None:
+        self.settings = Settings()
+        self.journal = Journal(self.settings)
+        self.notes = Notes(self.settings, self.claude.client, self.journal)
+
+    def cases(self) -> list[Case]:
+        return CaseStore(self.settings).kept()
+
+    def entries(self) -> list[dict[str, Any]]:
+        files = (self.settings.data_dir / "journal").glob("*.jsonl")
+        return [json.loads(line) for file in files for line in file.read_text().splitlines()]
+
+    def lines(self) -> list[str]:
+        return [line for line in self.logged() if line.startswith(LINE)]
+
+    def logged(self, level: int = logging.INFO) -> list[str]:
+        return [r.getMessage() for r in self.caplog.records if r.levelno >= level]
+
+    async def note(self, *questions: Question) -> None:
+        """Note each question and wait until every one has its line."""
+        expected = len(self.lines()) + len(questions)
+        for question in questions:
+            await self.notes.note(question)
+        await wait_until(lambda: len(self.lines()) >= expected)
+
+    def run(self, *questions: Question) -> None:
+        async def go() -> None:
+            await self.note(*questions)
+            await self.notes.close()
+
+        asyncio.run(go())
+
+
+def rig_with(caplog: pytest.LogCaptureFixture, *replies: Reply) -> Rig:
+    return Rig(FakeClaude(*replies), caplog)
+
+
+class Held:
+    """Hold each model call until the test releases it, in the order the calls began."""
+
+    def __init__(self, claude: FakeClaude) -> None:
+        self.gates: list[threading.Event] = []
+        self.events: list[str] = []
+        claude.on_call = self._hold
+
+    def _hold(self) -> None:
+        gate = threading.Event()
+        self.events.append("start")
+        self.gates.append(gate)
+        assert gate.wait(10), "the test never released this call"
+
+    def release(self, number: int) -> None:
+        self.events.append("end")
+        self.gates[number].set()
+
+    async def call(self, number: int) -> None:
+        """Wait until the call of this number, from 0, is under way."""
+        await wait_until(lambda: len(self.gates) > number)
+
+
+@pytest.mark.parametrize(
+    ("question", "cause", "stage", "kind", "line_cause"),
+    [
+        (
+            asked(answer=None, failure=("agent", "the Claude API cannot be reached"), sent=False),
+            Cause.FAILED,
+            "agent",
+            "the Claude API cannot be reached",
+            "failed",
+        ),
+        (
+            asked(None, None, failure=("speech-to-text", "SpeechToTextError"), sent=False),
+            Cause.FAILED,
+            "speech-to-text",
+            "SpeechToTextError",
+            "failed",
+        ),
+        (
+            asked(answer=None, failure=("the deadline", "no answer audio in time"), sent=False),
+            Cause.OUT_OF_TIME,
+            "the deadline",
+            "no answer audio in time",
+            "out of time",
+        ),
+        (
+            asked(answer=agent.COULD_NOT_FINISH),
+            Cause.UNFINISHED,
+            "agent",
+            "unfinished answer",
+            "unfinished",
+        ),
+        (
+            asked(way_in=WayIn.TELEGRAM, undelivered="NetworkError", sent=False),
+            Cause.NOT_DELIVERED,
+            "sending the answer",
+            "NetworkError",
+            "not delivered",
+        ),
+        (
+            asked(
+                answer=None,
+                way_in=WayIn.TELEGRAM,
+                failure=("agent", "TimeoutError"),
+                undelivered="TimedOut",
+                sent=False,
+            ),
+            Cause.FAILED,
+            "agent",
+            "TimeoutError",
+            "failed",
+        ),
+    ],
+    ids=["agent", "speech-to-text", "deadline", "unfinished", "undelivered", "failed apology"],
+)
+# CASE-AC1, AC 1; CASE-AC2, AC 1; CASE-AC3, AC 1; CASE-AC4, AC 1; CASE-AC11, AC 3
+def test_a_case_by_rule_is_kept_without_a_model_call(
+    caplog: pytest.LogCaptureFixture,
+    question: Question,
+    cause: Cause,
+    stage: str,
+    kind: str,
+    line_cause: str,
+) -> None:
+    rig = rig_with(caplog)
+
+    rig.run(question)
+
+    [case] = rig.cases()
+    assert (case.way_in, case.cause, case.stage, case.kind) == (question.way_in, cause, stage, kind)
+    assert (case.question, case.answer) == (question.question, question.answer)
+    assert case.at is not None
+    assert case.ability is None
+    assert rig.claude.requests == []
+    assert rig.lines() == [f"{LINE} no ({line_cause}); tools: none"]
+
+
+# CASE-AC5, AC 1
+def test_a_message_that_is_not_text_is_a_case_of_its_kind(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog)
+
+    asyncio.run(rig.notes.note_message("photo"))
+
+    [case] = rig.cases()
+    assert (case.way_in, case.cause) == (WayIn.TELEGRAM, Cause.NOT_TEXT)
+    assert case.ability is Ability.READING
+    assert case.message_kind == "photo"
+    assert (case.question, case.answer) == (None, None)
+    assert rig.claude.requests == []
+    assert rig.lines() == [f"{LINE} no (not text); tools: none"]
+
+
+# CASE-AC23, AC 5
+def test_with_no_days_nothing_is_kept_or_checked(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    rig = rig_with(caplog)
+
+    async def go() -> None:
+        await rig.note(asked(answer=None, failure=("agent", "TimeoutError"), sent=False))
+        await rig.note(asked(answer=agent.COULD_NOT_FINISH))
+        await rig.note(asked(way_in=WayIn.TELEGRAM, undelivered="NetworkError", sent=False))
+        await rig.note(asked())
+        await rig.notes.note_message("photo")
+        await rig.notes.close()
+
+    asyncio.run(go())
+
+    assert rig.cases() == []
+    assert not (rig.settings.data_dir / "unanswered").exists()
+    assert rig.claude.requests == []
+    assert rig.lines() == [
+        f"{LINE} no (failed); tools: none",
+        f"{LINE} no (unfinished); tools: none",
+        f"{LINE} no (not delivered); tools: none",
+        f"{LINE} unchecked; tools: none",
+        f"{LINE} no (not text); tools: none",
+    ]
+
+
+@pytest.mark.parametrize(
+    "earlier", [None, Exchange("And the tram?", "In 2 minutes.")], ids=["none", "one"]
+)
+# CASE-AC6, AC 2; CASE-AC7, AC 2
+def test_an_answered_question_gets_one_call_with_what_the_answer_rests_on(
+    caplog: pytest.LogCaptureFixture, earlier: Exchange | None
+) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked(tool_calls=(tool(),), earlier=earlier))
+
+    [request] = rig.claude.requests
+    assert request["model"] == MODEL
+    [sent] = request["messages"]
+    assert sent["role"] == "user"
+    content = sent["content"]
+    given = json.loads(content if isinstance(content, str) else content[0]["text"])
+    assert given["question"] == QUESTION
+    assert given["answer"] == ANSWER
+    assert given["tools"] == [{"name": "tram_departures", "result": "Line 4 in 3 minutes."}]
+    assert given["earlier"] == (
+        None if earlier is None else {"question": "And the tram?", "answer": "In 2 minutes."}
+    )
+
+
+# CASE-AC8, AC 2
+def test_the_model_is_told_what_counts_as_answered(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked())
+
+    [request] = rig.claude.requests
+    system = request["system"].lower()
+    answers = ('"no"', '"there are none"')
+    unanswered = ("part", "could not help", "lacked", "another question")
+    for named in answers + unanswered:
+        assert named in system
+
+
+# CASE-AC9, AC 3; JRN-AC12, AC 12
+def test_an_answered_question_leaves_no_case_and_a_journal_entry_of_a_check(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked(tool_calls=(tool(),)))
+
+    assert rig.cases() == []
+    [entry] = rig.entries()
+    assert entry["check"] is True
+    assert entry["source"] == "speaker"
+    [used] = entry["usage"]
+    assert used["model"] == MODEL
+    assert (used["input_tokens"], used["output_tokens"]) == (30, 7)
+    assert set(entry) == {"at", "source", "usage", "check"}
+    assert rig.lines() == [f"{LINE} yes; tools: tram_departures"]
+
+
+@pytest.mark.parametrize(
+    ("cause", "ability"),
+    [
+        ("could not help", "weather"),
+        ("lacked a tool or data", "trams: stop not found"),
+        ("misunderstood", "other"),
+    ],
+)
+# CASE-AC10, AC 3; CASE-AC11, AC 3
+def test_a_question_found_not_answered_is_one_case(
+    caplog: pytest.LogCaptureFixture, cause: str, ability: str
+) -> None:
+    rig = rig_with(caplog, verdict(False, cause, ability, EXPLANATION))
+
+    rig.run(asked(way_in=WayIn.TELEGRAM))
+
+    [case] = rig.cases()
+    assert (case.way_in, case.cause, case.ability) == (WayIn.TELEGRAM, cause, ability)
+    assert (case.question, case.answer, case.explanation) == (QUESTION, ANSWER, EXPLANATION)
+    assert case.at is not None
+    assert [entry["check"] for entry in rig.entries()] == [True]
+    assert rig.lines() == [f"{LINE} no ({cause}); tools: none"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "kind", "journalled"),
+    [
+        (httpx.ConnectError(f"no route for {QUESTION}"), "APIConnectionError", 0),
+        (message([text("{}")], "max_tokens"), "ValueError", 1),
+        (verdict(False, "failed", "weather", EXPLANATION), "ValidationError", 1),
+        (verdict(False, "could not help", "cooking", EXPLANATION), "ValidationError", 1),
+        (verdict(False, None, None, EXPLANATION), "ValidationError", 1),
+    ],
+    ids=["unreachable", "cut off", "cause on no list", "ability on no list", "no cause"],
+)
+# CASE-AC12, AC 2
+def test_a_check_that_fails_leaves_no_case_and_one_warning(
+    caplog: pytest.LogCaptureFixture, reply: Reply, kind: str, journalled: int
+) -> None:
+    rig = rig_with(caplog, reply)
+
+    rig.run(asked())
+
+    assert rig.cases() == []
+    assert rig.logged(logging.WARNING) == [f"A check failed: {kind}"]
+    assert len(rig.entries()) == journalled
+    assert rig.lines() == [f"{LINE} unchecked; tools: none"]
+
+
+# CASE-AC12, AC 2
+def test_a_late_reply_is_journalled_and_writes_no_case(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(checking, "CHECK_SECONDS", 0.1)
+    rig = rig_with(caplog, NOT_ANSWERED)
+    held = Held(rig.claude)
+
+    async def go() -> None:
+        await rig.note(asked())
+        await held.call(0)
+        assert rig.entries() == []
+        held.release(0)
+        await wait_until(rig.entries)
+        await rig.notes.close()
+
+    asyncio.run(go())
+
+    assert rig.cases() == []
+    assert rig.logged(logging.WARNING) == ["A check failed: TimeoutError"]
+    assert rig.lines() == [f"{LINE} unchecked; tools: none"]
+
+
+# CASE-AC14, AC 2
+def test_checks_run_one_after_another(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog, verdict(), verdict(), verdict())
+    held = Held(rig.claude)
+
+    async def go() -> None:
+        before = set(threading.enumerate())
+        for number in range(3):
+            await rig.notes.note(asked(f"Question {number}?"))
+        # Every task has now taken its first step, so each call that does not wait
+        # for the one before it has started its thread.
+        await asyncio.sleep(0)
+        assert len(set(threading.enumerate()) - before) == 1
+        for number in range(3):
+            await held.call(number)
+            held.release(number)
+        await wait_until(lambda: len(rig.lines()) == 3)
+        await rig.notes.close()
+
+    asyncio.run(go())
+
+    assert held.events == ["start", "end"] * 3
+    assert rig.lines() == [f"{LINE} yes; tools: none"] * 3
+
+
+# CASE-AC14, AC 2
+def test_each_check_has_a_time_limit_of_its_own(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(checking, "CHECK_SECONDS", 2.0)
+    rig = rig_with(caplog, verdict(), verdict())
+    held = Held(rig.claude)
+
+    async def go() -> None:
+        await rig.notes.note(asked())
+        await rig.notes.note(asked())
+        # The first is never released, so it takes its whole limit.
+        await held.call(1)
+        held.release(1)
+        await wait_until(lambda: len(rig.lines()) == 2)
+        held.release(0)
+        await wait_until(lambda: len(rig.entries()) == 2)
+        await rig.notes.close()
+
+    asyncio.run(go())
+
+    assert rig.lines() == [f"{LINE} unchecked; tools: none", f"{LINE} yes; tools: none"]
+
+
+# CASE-AC15, AC 2
+def test_close_does_not_wait_for_checks(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog, NOT_ANSWERED, NOT_ANSWERED, NOT_ANSWERED)
+    held = Held(rig.claude)
+
+    async def go() -> None:
+        for _ in range(3):
+            await rig.notes.note(asked())
+        await held.call(0)
+        async with asyncio.timeout(5):
+            await rig.notes.close()
+        assert rig.lines() == [f"{LINE} unchecked; tools: none"] * 3
+        held.release(0)
+        await wait_until(rig.entries)
+
+    asyncio.run(go())
+
+    assert rig.cases() == []
+    assert len(rig.claude.requests) == 1
+
+
+# CASE-AC17, AC 4; CASE-AC20, AC 4
+def test_a_pending_question_keeps_no_case_and_says_pending(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rig = rig_with(caplog)
+
+    rig.run(asked(answer=None, pending=True))
+
+    assert rig.cases() == []
+    assert rig.claude.requests == []
+    assert rig.lines() == [f"{LINE} pending; tools: none"]
+
+
+@pytest.mark.parametrize("failed", [True, False], ids=["failure", "answer"])
+# CASE-AC17, AC 4; CASE-AC20, AC 4
+def test_a_late_result_is_noted_once_and_writes_no_line(
+    caplog: pytest.LogCaptureFixture, failed: bool
+) -> None:
+    rig = rig_with(caplog, NOT_ANSWERED)
+
+    async def go() -> None:
+        await note_late_result(
+            rig.notes,
+            way_in=WayIn.SPEAKER,
+            question=QUESTION,
+            answer=None if failed else ANSWER,
+            failure=("agent", "TimeoutError") if failed else None,
+        )
+
+    asyncio.run(go())
+
+    [case] = rig.cases()
+    assert case.way_in is WayIn.SPEAKER
+    assert case.cause is (Cause.FAILED if failed else Cause.COULD_NOT_HELP)
+    assert len(rig.claude.requests) == (0 if failed else 1)
+    assert rig.lines() == []
+
+
+# CASE-AC19, AC 7; CASE-AC21, AC 6
+def test_each_question_has_one_line_without_its_words(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(
+        caplog,
+        verdict(explanation=EXPLANATION),
+        NOT_ANSWERED,
+        httpx.ConnectError(f"cannot send {QUESTION} {ANSWER}"),
+    )
+    tools = (tool("tram_departures", "Quagga"), tool("current_date_and_time", "Narwhal"))
+
+    rig.run(asked(tool_calls=tools))
+    rig.run(asked())
+    rig.run(asked())
+    rig.run(asked(answer=None, pending=True))
+
+    assert rig.lines() == [
+        f"{LINE} yes; tools: tram_departures, current_date_and_time",
+        f"{LINE} no (could not help); tools: none",
+        f"{LINE} unchecked; tools: none",
+        f"{LINE} pending; tools: none",
+    ]
+    everything = "\n".join(rig.logged())
+    for word in SECRET_WORDS:
+        assert word not in everything
+
+
+# CASE-AC22, AC 2
+def test_a_check_is_not_traced(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    traced: list[object] = []
+    monkeypatch.setattr(tracing, "send_trace", lambda *args, **kwargs: traced.append(args))
+    monkeypatch.setattr(tracing, "make_exporter", traced.append)
+    rig = rig_with(caplog, NOT_ANSWERED)
+
+    rig.run(asked())
+
+    assert traced == []
+    assert len(rig.claude.requests) == 1
+
+
+GOLDEN = """\
+cases:
+  - id: greet
+    question: Say hello.
+    expect:
+      - contains: hello
+"""
+
+
+@pytest.mark.parametrize("command", ["ask", "eval", "voice-check", "say"])
+# CASE-AC18, AC 4
+def test_the_other_commands_note_nothing(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, command: str
+) -> None:
+    noted: list[object] = []
+
+    def record(*args: object, **kwargs: object) -> None:
+        noted.append(args)
+
+    async def record_async(*args: object, **kwargs: object) -> None:
+        noted.append(args)
+
+    monkeypatch.setattr(Notes, "note", record_async)
+    monkeypatch.setattr(Notes, "note_message", record_async)
+    monkeypatch.setattr(Notes, "check_later", record)
+    monkeypatch.setattr(CaseStore, "add", record)
+    if command == "ask":
+        claude = FakeClaude(httpx.ConnectError("no route"))
+        monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+        assert cli.main(["ask", QUESTION]) == cli.EXIT_MODEL_FAILED
+    elif command == "eval":
+        claude = FakeClaude(words("hello"))
+        monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+        (folder / "evals").mkdir()
+        (folder / "evals" / "golden.yaml").write_text(GOLDEN, encoding="utf-8")
+        assert cli.main(["eval"]) == cli.EXIT_OK
+    elif command == "voice-check":
+        Voice(monkeypatch)
+        assert cli.main(["voice-check", str(wav(folder / "question.wav"))]) == cli.EXIT_OK
+    else:
+        # A home folder whose path is short enough for the gateway's Unix socket.
+        request.getfixturevalue("gateway_env")
+        Alone(monkeypatch)
+        assert cli.main(["say", QUESTION]) == cli.EXIT_OK
+
+    assert noted == []
+    assert not (Settings().data_dir / "unanswered").exists()

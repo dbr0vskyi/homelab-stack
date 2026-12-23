@@ -156,9 +156,10 @@ WHEN a model reply is refused or cut off, or finishes the model's answer with no
 
 ### AGT-B14 A turn returns what happened
 
-WHEN a turn ends with an answer THE agent SHALL give the calling program the answer text, each tool call with its name and arguments, the tokens used and the time taken.
+WHEN a turn ends with an answer THE agent SHALL give the calling program the answer text, each tool call with its name, arguments and result, the keys in them masked (CFG-B5), the tokens used and the time taken.
 
-- GIVEN a turn that ran one tool WHEN it ends THEN the program receives the answer, that call's name and arguments, a token count and a duration
+- GIVEN a turn that ran one tool WHEN it ends THEN the program receives the answer, that call's name, arguments and result, a token count and a duration
+- GIVEN a tool that raised an error WHEN the turn ends THEN the result of that call is the line of error text that the model was given
 - GIVEN a turn that ran no tool WHEN it ends THEN the list of tool calls the program receives is empty
 
 ### AGT-B15 Each turn is one trace
@@ -285,7 +286,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC11 (AGT-B11): What a tool returns is in the next model call as that call's result and nowhere else
 - AGT-AC12 (AGT-B12): For a call with unfit arguments and for a tool that raises an error, in a reply that is neither refused nor cut off, the model receives one line of error text as the result and the turn ends with an answer
 - AGT-AC13 (AGT-B13): With a model that asks for a tool in every reply, five rounds of tools run and the answer says the agent could not finish
-- AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name and arguments of each tool call, the tokens used and the time taken
+- AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name, arguments and result of each tool call with keys masked, the tokens used and the time taken
 - AGT-AC15 (AGT-B15): With both Langfuse keys set, one turn sends one trace that holds the question and the answer
 - AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call that got a reply, with the model's name and its tokens
 - AGT-AC17 (AGT-B17): The trace of a turn holds one entry for each tool call
