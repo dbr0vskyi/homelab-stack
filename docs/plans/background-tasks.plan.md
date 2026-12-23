@@ -1,7 +1,7 @@
 ---
 task: background-tasks
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/brain-tasks.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-records.spec.md, docs/specs/brain-service.spec.md]
 ---
 
