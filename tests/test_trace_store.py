@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 import yaml
 
+from homespeaker.settings import Settings
 from tests.conftest import REPO_ROOT
 
 PROGRAM = "config/phoenix/start.py"
@@ -197,7 +198,9 @@ def test_the_program_refuses_an_empty_secret(
 
 
 # TRC-AC11, TRC-AC18, AC 9, AC 11
-def test_the_services_get_addresses_and_phoenix_gets_files() -> None:
+def test_the_services_get_addresses_and_phoenix_gets_files(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     assert set(service("phoenix")["secrets"]) == set(SECRETS)
     for name in SECRETS:
         assert compose()["secrets"][name] == {"environment": name}
@@ -208,6 +211,8 @@ def test_the_services_get_addresses_and_phoenix_gets_files() -> None:
     # The gateway is on the host's network: empty means the default, its loopback.
     assert service("gateway")["network_mode"] == "host"
     assert environment("gateway")["PHOENIX_URL"] == "${PHOENIX_URL:-}"
+    monkeypatch.setenv("PHOENIX_URL", "")
+    assert str(Settings().phoenix_url) == "http://127.0.0.1:6006/"
     assert service("telegram")["networks"] == ["homelab"]
     assert environment("telegram")["PHOENIX_URL"] == "${PHOENIX_URL:-http://phoenix:6006}"
 
