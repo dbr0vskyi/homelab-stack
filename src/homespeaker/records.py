@@ -52,6 +52,7 @@ class ModelCall:
     web_searches: int = 0
     kind: CallKind = CallKind.ORDINARY
     task_id: str = ""  # the `call_id` of the research task that asked, "" for none
+    carried: tuple[Carried, ...] = ()  # the prompts and added lines of the request, in order
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ class FailedModelCall:
     ended_ns: int
     kind: CallKind = CallKind.ORDINARY
     task_id: str = ""
+    carried: tuple[Carried, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -19,7 +19,15 @@ from anthropic.types import Message, MessageParam, ToolParam, ToolResultBlockPar
 from homespeaker import prompts
 from homespeaker.clock import current_date_and_time_tool, utc_now
 from homespeaker.conversation import Exchange
-from homespeaker.records import FailedModelCall, FailedTurn, ModelCall, ToolCall, TurnResult
+from homespeaker.hand_over_tool import INSTRUCTION_LINE
+from homespeaker.records import (
+    Carried,
+    FailedModelCall,
+    FailedTurn,
+    ModelCall,
+    ToolCall,
+    TurnResult,
+)
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
@@ -50,6 +58,8 @@ FOLLOW_UP_INSTRUCTIONS = (
     "When it is not meant for you, or you cannot tell, write only the word SILENT and "
     "call no tool.\n"
 )
+# The names a trace gives the lines that a caller adds (TRACE-B7).
+_LINE_NAMES = {INSTRUCTION_LINE: prompts.HAND_OVER}
 
 
 class ModelCallError(Exception):
@@ -124,10 +134,16 @@ def run_turn(
     """
     started = time.monotonic()
     # Read on every turn, so an edit takes effect without a restart (AGT-B5).
-    instructions = prompts.load("voice-agent").text
-    instructions += "".join(f"{line}\n" for line in lines)
+    prompt = prompts.load("voice-agent")
+    instructions = prompt.text
+    carried = [prompt.carried]  # what the instructions hold, in their order, for the trace
+    for line in lines:
+        instructions += f"{line}\n"
+        if line in _LINE_NAMES:
+            carried.append(prompts.added_line(_LINE_NAMES[line], line))
     if follow_up:
         instructions += FOLLOW_UP_INSTRUCTIONS
+        carried.append(prompts.added_line(prompts.FOLLOW_UP, FOLLOW_UP_INSTRUCTIONS))
     if hand_over:
         tools = tools.with_tool(hand_over)
     handed_over = False
@@ -141,7 +157,7 @@ def run_turn(
     rounds = 0
 
     while True:
-        called = _call_model(client, settings, instructions, messages, tools)
+        called = _call_model(client, settings, instructions, tuple(carried), messages, tools)
         if isinstance(called, FailedModelCall):
             raise ModelCallError(
                 FailedTurn(
@@ -217,6 +233,7 @@ def _call_model(
     client: anthropic.Anthropic,
     settings: Settings,
     instructions: str,
+    carried: tuple[Carried, ...],
     messages: list[MessageParam],
     tools: ToolRegistry,
 ) -> tuple[Message, ModelCall] | FailedModelCall:
@@ -238,6 +255,7 @@ def _call_model(
             cause=" ".join(redact(_cause(error), settings).split()),
             started_ns=started,
             ended_ns=time.time_ns(),
+            carried=carried,
         )
     record = ModelCall(
         model=settings.llm_model,
@@ -245,6 +263,7 @@ def _call_model(
         output_tokens=reply.usage.output_tokens,
         started_ns=started,
         ended_ns=time.time_ns(),
+        carried=carried,
     )
     return reply, record
 
