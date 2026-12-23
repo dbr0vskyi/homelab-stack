@@ -28,6 +28,7 @@ What the phases' own test runs showed:
 - Phase 2: `tests/test_agent_evaluation.py`, `tests/test_eval_cases.py`, `tests/test_eval_checks.py` and `tests/test_eval_sample.py`: 143 passed.
 - Phase 3: `tests/test_gateway_hand_over.py`, 10 times in a row with `--keep-duplicates` while other test files ran alongside: 410 passed. `tests/test_stages.py`, `tests/test_gateway_turn.py`, `tests/test_gateway_tracing.py` and `tests/test_gateway_compose.py`: 42 passed.
 - Phase 4: `tests/test_readme.py`: 6 passed.
+- After the review: `tests/test_gateway_hand_over.py`, 10 times in a row with `--keep-duplicates`: 420 passed.
 
 Specs outside the plan's front matter, searched for what the changed files give to someone outside: `brain-limits`, `brain-records`, `brain-service`, `brain`, `dev-checks`, `overview`, `owner-alerts`, `reminders`, `speaker-setup`, `speaker-voice`, `telegram-bot`, `tram-departures-tool`, `tram-departures`, `weather-forecast-tool`, `weather-forecast`, `conversation-memory`, `outbox` and `settings`. No behaviour found there is made false.
 
@@ -40,6 +41,8 @@ Specs outside the plan's front matter, searched for what the changed files give 
 - Row 3.15: the brain task starts eagerly, so a question cancelled at once still logs its INFO line.
 - Row 4.5: `docs/speaker-guide.md` says "an answer that takes longer comes by Telegram instead, while the bot runs" where the row says "a longer answer comes by Telegram", because only a pending run's result is sent by Telegram.
 - Row 3.17 needed two test files that no row names, `tests/test_gateway_command.py` and `tests/test_text_to_speech.py`: each lists or counts the sentences the voice turns into speech, which now include `Let me check.` at start. The plan missed both. Only that expectation and its comment changed, and both assertions are as exact as before.
+- After the review, `tests/test_gateway_hand_over.py` gained a second HAND-AC10 test, `test_a_pending_reply_of_the_brain_is_spoken_and_its_result_is_not`, whose pending reply comes from the brain's service on its socket. It was not seen to fail, because the code already held the behaviour. The check of the logged duration in the same file now looks for a number of seconds.
+- For the owner: HAND-B14, HAND-AC10 and A8 of the triage note speak a pending reply's `text` when its `spoken` is empty, and the brain's service never sends such a reply. The spec and its test case are unchanged.
 
 ## Proposed golden cases
 

@@ -10,6 +10,7 @@ import functools
 import json
 import logging
 import math
+import re
 import shutil
 import tempfile
 import threading
@@ -27,6 +28,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from homespeaker import agent, tracing
 from homespeaker.brain.client import Incoming, Reply, Source
 from homespeaker.brain.messages import Request, failed
+from homespeaker.brain.service import WORKING_ON_IT
 from homespeaker.conversation import Exchange
 from homespeaker.gateway import service as gateway_service
 from homespeaker.gateway.hand_over import HandOverRecord
@@ -35,10 +37,14 @@ from homespeaker.gateway.turn import APOLOGY, Turn, TurnParts
 from homespeaker.journal import Entry, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
+from tests.fake_claude_brain import FakeClaude as BrainClaude
+from tests.fake_claude_brain import reply as brain_reply
+from tests.fake_claude_brain import service_on_socket
 from tests.fake_device import QUESTION, Gateway, LabelledVoice, gateway, tone, wait_until
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 from tests.test_agent_evaluation import HAND_OVER_DESCRIPTION
 from tests.test_brain_client import serving
+from tests.test_brain_service import Gate, left, outbox_holds
 from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes
 
 WORDS = "Let me check."
@@ -292,6 +298,32 @@ def test_the_reply_is_spoken_whole_after_the_words(reply: Reply, spoken: str) ->
 
     with serving(brain):
         asyncio.run(run())
+
+
+# HAND-AC10, AC 4
+def test_a_pending_reply_of_the_brain_is_spoken_and_its_result_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The brain here is the service itself, as `homespeaker brain` runs it."""
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")  # a late result has someone to go to
+    monkeypatch.setattr("homespeaker.gateway.hand_over.WAIT_SECONDS", 0.1)
+    brain_model = BrainClaude(monkeypatch)
+    brain_model.script = lambda body: brain_reply(SAID)
+    gate = Gate(brain_model, monkeypatch)
+    gate.hold = lambda body: True  # the run cannot end before the gate is opened
+
+    async def run() -> None:
+        async with service_on_socket(), gateway(FakeClaude(HAND_OVER)) as rig:
+            await turn(rig)
+            # The voice speaks one sentence at a time.
+            said = b"".join(tone(part) for part in (WORDS, *WORKING_ON_IT.split(". ")))
+            assert rig.device.sent_audio == said
+            gate.open()
+            await outbox_holds(1)
+            assert left() == [(SAID, None)]  # the result went to Telegram
+            assert rig.device.sent_audio == said
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize(
@@ -562,7 +594,7 @@ def test_the_record_and_the_log_line_of_a_hand_over(
     assert turns[0].hand_over_record == record
     [line] = [line for line in loud_lines(caplog) if "handed over" in line]
     assert outcome in line
-    assert " s" in line  # how long the brain was waited for
+    assert re.search(r"\d+\.\d s\b", line)  # how long the brain was waited for
     logged = " ".join(loud_lines(caplog))
     for word in ("Zanzibar", "next tram", "quokka", OWN_ANSWER):
         assert word not in logged
