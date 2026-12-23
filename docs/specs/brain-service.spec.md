@@ -91,7 +91,6 @@ WHEN the `brain` service starts THE service SHALL give the brain the values of `
 
 - GIVEN `SPEAKER_CASE_DAYS=0` in `.env` WHEN a late result of the brain is noted (CASE-B28) THEN no check is made and no case is kept
 - GIVEN `SPEAKER_LLM_MODEL` in `.env` WHEN the brain checks an answer THEN the call names that model (CASE-B6)
-- GIVEN the Compose file WHEN the `brain` service is read THEN it names no `GITHUB_ISSUES_TOKEN`
 
 ## Acceptance criteria
 
@@ -102,4 +101,4 @@ WHEN the `brain` service starts THE service SHALL give the brain the values of `
 - BSVC-AC5 (BSVC-B8): With `ENABLE_BRAIN=true` the scripts make what the service needs and start it, and without it they do not
 - BSVC-AC6 (BSVC-B9): Starting each `homespeaker` command but `brain`, and loading the client, loads neither LangChain nor Deep Agents
 - BSVC-AC7 (BSVC-B2): With three text messages and two background tasks, each researching, and two voice questions, each searching the web, at work at once, the peak memory of the service's process is below the limit of `docker-compose.yml`
-- BSVC-AC8 (BSVC-B10): The `brain` service of `docker-compose.yml` passes `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` from the stack's environment and names no GitHub token
+- BSVC-AC8 (BSVC-B10): The `brain` service of `docker-compose.yml` passes `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` from the stack's environment

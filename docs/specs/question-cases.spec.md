@@ -71,7 +71,7 @@ WHEN an approved account sends the bot, in a private chat, a message that is nei
 
 ### CASE-B6 An answered question is checked once
 
-WHEN a question that is no case by rule has been answered, with `SPEAKER_CASE_DAYS` above 0, THE program SHALL check it with exactly one model call of the model that `SPEAKER_LLM_MODEL` names (AGT-B4).
+WHEN a question that is no case by rule has been answered, with `SPEAKER_CASE_DAYS` above 0, THE program SHALL check it with exactly one model call of the model that `SPEAKER_LLM_MODEL` names (AGT-B4), except where CASE-B34 says otherwise.
 
 - GIVEN a spoken question WHEN the whole of its answer has been sent to the device THEN one check of it is made, and none before
 - GIVEN a question on Telegram WHEN its answer has arrived in the chat THEN one check of it is made
@@ -148,7 +148,7 @@ WHEN the gateway, the bot or the brain is stopped while a check is under way or 
 
 - GIVEN a check under way WHEN the gateway is stopped THEN it ends without the verdict, and no case of that question is kept
 - GIVEN a question under way when the bot gets SIGTERM WHEN its answer has been sent (TGB-B39) THEN the bot does not wait for its check
-- GIVEN a late result under check WHEN the brain is stopped THEN it ends without the verdict, and no case of that question is kept
+- GIVEN a late result under check WHEN the brain is stopped THEN it ends without the verdict, and no case of that question is kept, then or after the next start
 
 ### CASE-B17 An interrupted turn leaves no case
 
@@ -233,10 +233,10 @@ WHEN the run of a message ends with an answer or a failure after its caller was 
 
 ### CASE-B29 A background task is a question of its own
 
-WHEN the run of a background task ends with an answer or a failure THE brain SHALL note it as CASE-B20 says, as a question of its own asked on `Telegram` whose question is the request that heads the message about it (BTASK-B16).
+WHEN the run of a background task ends with an answer or a failure THE brain SHALL note it as CASE-B20 says, as a question of its own asked on `Telegram` whose question is the request in the first line of its message, cut at 200 characters (BTASK-B16).
 
 - GIVEN a task that could not be done (BTASK-B15) WHEN its run ends THEN one case holds its request, `failed`, the stage `brain` and the kind, and no answer
-- GIVEN a task whose answer does not give what was asked WHEN its check ends THEN one case holds its request, not its task text, and that answer
+- GIVEN a task with a request longer than 200 characters and an answer that does not give what was asked WHEN its check ends THEN one case holds the request cut at 200, not its task text, and that answer
 - GIVEN a chat message that started a task WHEN both have ended THEN the task is a question apart from the message, and no line of CASE-B22 is written for it
 
 ### CASE-B30 A check is told of a limit
@@ -245,7 +245,7 @@ WHEN a program checks a late result whose answer came at a limit (BLIM-B25) THE 
 
 - GIVEN a late answer that a closing request gave WHEN it is checked THEN the call says that a limit was reached
 - GIVEN a late answer given before any limit WHEN it is checked THEN the call does not say that a limit was reached
-- GIVEN a task answered at a limit and a service restarted before its check WHEN it is checked THEN the call says that a limit was reached
+- GIVEN a task answered at a limit and a service killed before its check WHEN it is checked after the next start THEN the call says that a limit was reached
 
 ### CASE-B31 Noting a late result holds nothing up
 
@@ -271,17 +271,17 @@ WHEN the run of a message ends whose caller was not told `pending` THE brain SHA
 - GIVEN a brain that is stopped before `pending` WHEN the gateway asks the text agent instead (HAND-B15) THEN only the gateway notes the question
 - GIVEN a question given up before `pending` (BASK-B6) WHEN its run has stopped THEN the brain keeps no case of it
 
-### CASE-B34 A task is noted once, also after a crash
+### CASE-B34 A crash loses no task's case
 
-WHEN the service starts after a stop, a crash or a power cut that came after a background task's run had ended THE brain SHALL note the task if, and only if, it has neither kept a case of it nor begun to check it.
+WHEN a crash or a power cut ends the brain before it has finished noting a background task whose run had ended THE brain SHALL note that task after its next start.
 
+- GIVEN a service killed while a task's answer is checked WHEN it starts THEN the answer is checked and, where it is found not answered, one case of the task is kept
 - GIVEN a service killed after a failed task's journal entry was added (BREC-B4) and before its case was kept WHEN it starts THEN one case of the task is kept
 - GIVEN a service killed after a task's case was kept WHEN it starts THEN no second case of the task is kept
-- GIVEN a service stopped or killed while a task's answer is checked WHEN it starts THEN the task is not checked a second time and no case of it is kept
 
 ### CASE-B35 A check after a restart has no tool results
 
-WHEN the brain checks a background task whose run ended before the service last started THE brain SHALL give the model the request and the answer and no tool result.
+WHEN the brain checks a background task whose run ended before the service last started THE brain SHALL give the model the question and the answer and no tool result.
 
 - GIVEN a task that ran a tool and a service killed after its run ended, before its check, WHEN the task is checked at the next start THEN the call holds no tool result
 
@@ -304,7 +304,7 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 - CASE-AC3 (CASE-B3): An answer of which Telegram does not take a part is one case with the stage `sending the answer` and the kind of the error
 - CASE-AC4 (CASE-B4): A case by rule of a question with text holds its time, way in, cause and the texts that there are
 - CASE-AC5 (CASE-B5, CASE-B27): A voice message and a photo of an approved account are each one case that names the kind of the message and holds nothing of its content, and a command, a service message and a stranger's message are none
-- CASE-AC6 (CASE-B6): Each answered question that is no case by rule gets one model call of the model of `SPEAKER_LLM_MODEL`, made after its answer reached the person
+- CASE-AC6 (CASE-B6): Each answered question that is no case by rule gets one model call of the model of `SPEAKER_LLM_MODEL`, made after its answer reached the person, and only a task whose check a crash cut off gets a further one
 - CASE-AC7 (CASE-B7): The call of a check holds the question, the answer, each tool's name and result and, for a spoken question, the latest earlier exchange, and none for a question on Telegram
 - CASE-AC8 (CASE-B8): The instructions of a check say that "no" and "there are none" are answers and name what leaves a question unanswered
 - CASE-AC9 (CASE-B9): A question that the check finds answered leaves no case
@@ -313,7 +313,7 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 - CASE-AC12 (CASE-B13, CASE-B26): A check whose call fails, that brings no verdict within its limit or that names a cause or ability on no list leaves no case and one warning without words
 - CASE-AC13 (CASE-B14): A check held for 10 seconds delays neither the answer to the next spoken question nor another answer of the same chat
 - CASE-AC14 (CASE-B15): With several questions answered at once, their checks run one after another, each with its own time limit, and all of them run
-- CASE-AC15 (CASE-B16): A stop of the gateway, of the bot or of the brain does not wait for a check under way or waiting and keeps no case of those questions
+- CASE-AC15 (CASE-B16): A stop of the gateway, of the bot or of the brain does not wait for a check under way or waiting and keeps no case of those questions, then or after the next start
 - CASE-AC16 (CASE-B17): A turn ended before its whole answer was sent, whose question did not fail, gets no check and no case
 - CASE-AC17 (CASE-B18, CASE-B19, CASE-B20): A question handed on is noted at most once: not by the program that asked while it is pending, and by the function for late results when it is ready
 - CASE-AC18 (CASE-B21): `ask`, `eval`, `voice-check`, `say` and `think` lead to no case and no check
@@ -323,11 +323,11 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 - CASE-AC22 (CASE-B25): With `PHOENIX_API_KEY` set, a check sends nothing to Phoenix
 - CASE-AC23 (CASE-B1, CASE-B2, CASE-B3, CASE-B5, CASE-B6): With `SPEAKER_CASE_DAYS` 0, no check is made and no case is kept
 - CASE-AC24 (CASE-B28): A pending run that fails is one case with the stage `brain` and its kind, without a check, and one that answers is checked once, with its tool calls
-- CASE-AC25 (CASE-B29): A background task that ends with a failure or no useful answer is one case with the way in `Telegram` and its request as the question, and has no log line of its own
-- CASE-AC26 (CASE-B30): The check of a late answer given at a limit is told of the limit, also after a restart, and that of one given before any limit is not
+- CASE-AC25 (CASE-B29): A background task that ends with a failure or no useful answer is one case with the way in `Telegram` and the request line of its message as the question, and has no log line of its own
+- CASE-AC26 (CASE-B30): The check of a late answer given at a limit is told of the limit, also after a crash, and that of one given before any limit is not
 - CASE-AC27 (CASE-B31): With a check that is slow, fails or is dropped by a stop, a late result and a task's message reach the outbox as without noting, without waiting for the check
 - CASE-AC28 (CASE-B32): A cancelled task and a run that a stop or a crash cut short before it had an answer or a failure leave no case
 - CASE-AC29 (CASE-B33): The brain makes no check and keeps no case for a run whose caller was not told `pending`
-- CASE-AC30 (CASE-B34): After a stop or a crash, a task whose run had ended is noted once if it had not been, and gets no second case and no second check if it had
-- CASE-AC31 (CASE-B35): A task checked after a restart is checked with its request and answer and no tool result
+- CASE-AC30 (CASE-B34): A task whose noting was cut off by a crash or a power cut, its check included, has one case after the next start if it got no useful answer, and never two
+- CASE-AC31 (CASE-B35): A task checked after a restart is checked with its question and answer and no tool result
 - CASE-AC32 (CASE-B36, CASE-B37): The instructions of a check name the tram ability for a wrong stop, a wrong line, a bus and an unknown line
