@@ -29,6 +29,7 @@ The phases ran only their own test files, never the whole suite. What their runs
 - Phase 4: `tests/test_speaker_voice.py`: 116 passed; ruff check, ruff format check and mypy on it clean
 - Phase 5: `tests/test_speaker_setup.py`: 21 passed
 - After the review, which found tags that their tests did not assert: `tests/test_gateway_follow_up.py`: 63 passed. The early-failure test now runs each failure in a follow-up turn and in a turn of the wake word, and reads the journal entry's stage and cause; the two trace tests read the transcript and the stages; the `say` test reads the follow-up turn's answer. No source file changed.
+- After the second review: `tests/test_gateway_follow_up.py` and `tests/test_speaker_voice.py`: 179 passed. The silent turn of the wake word now asserts that the device received no audio, and the `say` test that no model was asked. Criterion tags that their tests did not assert were replaced by the behaviour they show, or removed, in both files. No source file changed.
 
 The plan's two commands, `make check` and `uv run pytest`, are run once after this report is written; the gate holds their result.
 
@@ -60,4 +61,12 @@ The change makes none of them false.
 
 As the plan's hand-off says, the replaced record `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` still reads "before the wake word no audio leaves the device". A replaced record is not edited, so no row touches it; the record `voice-connection-with-follow-up-turns.adr.md` says it replaces it. A person decides whether to add a pointer.
 
-CFG-B8 says that exactly the lines at `SPEAKER_LOG_LEVEL` or higher are written. A follow-up turn that was not meant for the speaker drops every DEBUG line held from its agent, those that quote nothing too, as the plan's gateway design and row 3.22 say. FUP-B13 asks only that quoting lines are not written. A person decides whether CFG-B8 gets an exception for FUP-B13; this run does not change the spec.
+## Conflict between the plan and a spec
+
+The plan is at fault, and so is the discovery output it rests on: rows 2.7 and 3.22 and the gateway design conflict with CFG-B8.
+
+- CFG-B8 says that exactly the lines at `SPEAKER_LOG_LEVEL` or higher are written.
+- The plan has a follow-up turn that was not meant for the speaker drop every DEBUG line held from its agent, those that quote nothing too. FUP-B13 asks only that quoting lines are not written.
+- The code follows the plan. Telling which library lines quote a transcript would be a new design, and a fragile one.
+
+Proposed fix, in discovery: CFG-B8 excepts the DEBUG lines of the agent's turn on a follow-up question that is not meant for the speaker (FUP-B13), with `follow-up-turn.spec.md` added to what `settings.spec.md` depends on. The code then needs no change.
