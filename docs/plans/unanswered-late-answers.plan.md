@@ -162,11 +162,11 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 4.1 | test | R7 | `tests/test_brain_compose.py` | BSVC-AC8 | New test, commented `# BSVC-AC8, AC 4`: the `brain` service's environment holds `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`, and its environment and secrets name no `GITHUB_ISSUES_TOKEN` | |
-| 4.2 | test | R7 | `tests/test_gateway_compose.py` | BSVC-AC8 | The test of the number of days that the programs get covers `brain` beside `gateway` and `telegram`, is named for all three and adds `BSVC-AC8` to its comment | |
-| 4.3 | test | R10 | `tests/test_unanswered_store.py` | STORE-AC11 | New test, commented `# STORE-AC11, AC 8`: the part `## The Telegram bot` of the setup guide holds `docker compose --profile gateway exec gateway homespeaker unanswered` alone on a line or before a comment, and the same with `show weather`, `delete <id>` and `delete --all` | |
-| 4.4 | code | R7 | `docker-compose.yml` | | The `brain` service's environment gets `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`; no secret and no limit changes | |
-| 4.5 | docs | R7, R10 | `docs/setup-guide.md` | | Inside `## The Telegram bot`, under Unanswered questions: say that the smart agent keeps questions too, and give the four commands (list, `show weather`, `delete <id>`, `delete --all`) also as `docker compose --profile gateway exec gateway homespeaker unanswered` for a home without the bot, keeping the words that the guide's tests read. The table under `## The smart agent` gets `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` | |
+| 4.1 | test | R7 | `tests/test_brain_compose.py` | BSVC-AC8 | New test, commented `# BSVC-AC8, AC 4`: the `brain` service's environment holds `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`, and its environment and secrets name no `GITHUB_ISSUES_TOKEN` | ✓ 2026-12-23 |
+| 4.2 | test | R7 | `tests/test_gateway_compose.py` | BSVC-AC8 | The test of the number of days that the programs get covers `brain` beside `gateway` and `telegram`, is named for all three and adds `BSVC-AC8` to its comment | ✓ 2026-12-23 |
+| 4.3 | test | R10 | `tests/test_unanswered_store.py` | STORE-AC11 | New test, commented `# STORE-AC11, AC 8`: the part `## The Telegram bot` of the setup guide holds `docker compose --profile gateway exec gateway homespeaker unanswered` alone on a line or before a comment, and the same with `show weather`, `delete <id>` and `delete --all` | ✓ 2026-12-23 |
+| 4.4 | code | R7 | `docker-compose.yml` | | The `brain` service's environment gets `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`; no secret and no limit changes | ✓ 2026-12-23 |
+| 4.5 | docs | R7, R10 | `docs/setup-guide.md` | | Inside `## The Telegram bot`, under Unanswered questions: say that the smart agent keeps questions too, and give the four commands (list, `show weather`, `delete <id>`, `delete --all`) also as `docker compose --profile gateway exec gateway homespeaker unanswered` for a home without the bot, keeping the words that the guide's tests read. The table under `## The smart agent` gets `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` | ✓ 2026-12-23 |
 
 ## 3. Verification
 

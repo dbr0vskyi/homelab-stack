@@ -157,7 +157,7 @@ After an update of the code, run `./scripts/setup.sh volumes`: it adds the names
 
 ### Unanswered questions
 
-The speaker and the bot keep each question that got no useful answer, so that you learn what the home is missing. **What people at home said is kept, guests included:** the words of the question and the answer. A voice message or a photo sent to the bot is kept as its kind only, never its content.
+The speaker, the bot and [the smart agent](#the-smart-agent) keep each question that got no useful answer, so that you learn what the home is missing. **What people at home said is kept, guests included:** the words of the question and the answer. A voice message or a photo sent to the bot is kept as its kind only, never its content.
 
 - **Where:** in the data folder, under `unanswered/`. In the containers the data folder is `/data`, the Docker volume `homelab_gateway_data`, and only the services' user can read the cases.
 - **How long:** `SPEAKER_CASE_DAYS` days, 30 by default. Set it in `.env`; `0` turns the keeping off, makes no check and no issue, and deletes what is kept. After a change, start the services you run again, with the same `up -d` commands as above.
@@ -168,6 +168,15 @@ The speaker and the bot keep each question that got no useful answer, so that yo
   docker compose --profile telegram exec telegram homespeaker unanswered show weather     # one group in full
   docker compose --profile telegram exec telegram homespeaker unanswered delete <id>      # one case
   docker compose --profile telegram exec telegram homespeaker unanswered delete --all
+  ```
+
+  In a home without the bot, the same commands run in the voice gateway:
+
+  ```bash
+  docker compose --profile gateway exec gateway homespeaker unanswered                    # list
+  docker compose --profile gateway exec gateway homespeaker unanswered show weather       # one group in full
+  docker compose --profile gateway exec gateway homespeaker unanswered delete <id>        # one case
+  docker compose --profile gateway exec gateway homespeaker unanswered delete --all
   ```
 
 From 9:00, at most once a day, the bot tells the first account about new cases. With a GitHub token it also opens an issue in this repository for each missing ability, and reopens one that was closed. The repository is public: an issue's title and text come from fixed words only, never from what anyone said. Without the token the cases are kept and you are told all the same.
@@ -195,6 +204,8 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
    | `ANTHROPIC_API_KEY` | as for `ask` |
    | `PHOENIX_API_KEY` | optional: with it set, each run is [traced](#traces) |
    | `SPEAKER_HOME_POSITION` | optional: the position whose weather is given when no place is named, as for the gateway |
+   | `SPEAKER_CASE_DAYS` | optional: how long [unanswered questions](#unanswered-questions) are kept, 30 days by default; `0` keeps none |
+   | `SPEAKER_LLM_MODEL` | optional: the Claude model that checks whether a late answer was useful, `claude-haiku-5-5` by default, the same setting as for the gateway and the bot |
 
 2. Build and start it:
 

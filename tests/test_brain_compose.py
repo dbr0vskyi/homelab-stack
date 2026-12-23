@@ -49,6 +49,14 @@ def test_the_brain_starts_only_with_its_own_profile() -> None:
     assert not any("brain" in other.get("profiles", []) for other in others)
 
 
+# BSVC-AC8, AC 4
+def test_the_brain_gets_the_settings_for_noting_and_no_github_token() -> None:
+    assert "SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}" in brain()["environment"]
+    assert "SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}" in brain()["environment"]
+    given = [str(item) for item in [*brain()["environment"], *brain()["secrets"]]]
+    assert not any("GITHUB_ISSUES_TOKEN" in item for item in given)
+
+
 # BSVC-AC2, AC 12
 def test_the_brain_service_is_bounded_closed_and_not_root() -> None:
     environment = dict(str(item).split("=", 1) for item in brain()["environment"])
