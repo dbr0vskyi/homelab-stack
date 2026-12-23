@@ -65,12 +65,14 @@ from tests.fake_claude_brain import (
 )
 from tests.test_brain_service import killed_with_tasks
 from tests.test_brain_tasks import (
+    Disk,
     Gate,
     about,
     blocked,
     cancel,
     chat_and_tasks,
     has_result,
+    of_task,
     sending,
     settled,
     start,
@@ -1747,6 +1749,41 @@ def test_a_start_adds_the_entry_that_a_stop_could_not_write(
                     assert entry.failed_stage == "brain"
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("fail_from", ["before the task ends", "after its end is kept"])
+# BREC-AC9, AC 7
+def test_a_stop_while_the_kept_tasks_take_no_write_leaves_one_entry_of_a_task(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_from: str
+) -> None:
+    claude.script = chat_and_tasks
+    gate, disk, tried = Gate(monkeypatch), Disk(monkeypatch), sending(monkeypatch)
+
+    async def scenario() -> None:
+        work = gate.hold(of_task())
+        async with brain(tmp_path) as home_:
+            running = BrainService(home_.assistant)
+            await running.handle(asked("start:boats"))
+            await until(lambda: gate.of(of_task()))
+            if fail_from == "before the task ends":
+                disk.takes = "reads"
+                work.set()
+                await until(lambda: tried)
+            else:  # the journal takes nothing until the kept tasks have stopped taking writes
+                folder = blocked("journal")
+                work.set()
+                await until(lambda: tried)
+                disk.takes = "reads"
+                folder.unlink()
+            await running.close(grace=1)  # the journal would take an entry by now
+            disk.takes = "everything"
+            running = BrainService(home_.assistant)
+            await running.recover_tasks()
+            await running.close()
+
+    asyncio.run(scenario())
+
+    assert [entry.source for entry in journal()] == ["Telegram"]
 
 
 # BREC-AC8, BREC-AC10, TRACE-AC1, TRACE-AC4, AC 12
