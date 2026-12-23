@@ -4,7 +4,7 @@ It needs no key and asks no model: it reads score files, the cases and what the
 caller says is measured now. It writes nothing.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -13,10 +13,12 @@ from homespeaker.evaluation.drops import find_drops
 from homespeaker.evaluation.fingerprints import cases_fingerprint, tools_fingerprint
 from homespeaker.evaluation.scores import (
     ScoreFile,
+    base_scored_suites,
     counts,
     read_base_score,
     read_score,
     score_path,
+    scored_suites,
 )
 
 
@@ -95,6 +97,19 @@ def _judge_drops(
         verdict.say(f"suite {name}: case {case_id} is only in the score here")
 
 
+def _how_to_score(name: str) -> str:
+    """The commands that give a suite a new score.
+
+    Not joined with `&&`: `eval` exits 1 when any case failed a run, and the report of
+    such an evaluation can still be accepted.
+    """
+    return (
+        " Run these two commands, the second also when a case failed:\n"
+        f"  uv run homespeaker eval {name}\n"
+        f"  uv run homespeaker eval-accept {name}"
+    )
+
+
 def check_suite(name: str, suite: CaseFile, measure: Measurement, *, base: str) -> Verdict:
     """Judge the score of a suite against the repository and the branch `base`.
 
@@ -102,18 +117,18 @@ def check_suite(name: str, suite: CaseFile, measure: Measurement, *, base: str) 
     """
     score = read_score(score_path(name))
     before = read_base_score(base, name)
-    run = f"uv run homespeaker eval {name} && uv run homespeaker eval-accept {name}"
     verdict = Verdict()
     if score is None:
         if before is None:
             verdict.say(f"suite {name}: no score file, and none on {base}")
         else:
-            verdict.fail(f"suite {name}: no score file, but {base} has one. Run: {run}")
+            verdict.fail(f"suite {name}: no score file, but {base} has one.{_how_to_score(name)}")
         return verdict
     stale = _stale_parts(score, suite, measure)
     if stale:
         verdict.fail(
-            f"suite {name}: {', '.join(stale)} changed since its score was taken. Run: {run}"
+            f"suite {name}: {', '.join(stale)} changed since its score was taken."
+            f"{_how_to_score(name)}"
         )
     for case in score.cases:
         if case.must_pass and case.passed < case.runs:
@@ -125,4 +140,29 @@ def check_suite(name: str, suite: CaseFile, measure: Measurement, *, base: str) 
         _judge_drops(verdict, name, before, score, base)
     if not verdict.failed:
         verdict.say(f"suite {name}: passed")
+    return verdict
+
+
+def check_gone_suites(suites: Collection[str], *, base: str) -> Verdict:
+    """Fail each score, here or on `base`, of a suite that is not among `suites`.
+
+    Removing or renaming a suite must not take its score out of the check: its cases,
+    also the must-pass ones, would be gone without a word, and after a rename a drop
+    would have no earlier score to be measured from.
+
+    Raises CannotReadError when a score or the base branch cannot be read.
+    """
+    verdict = Verdict()
+    for name in sorted((scored_suites() | base_scored_suites(base)) - set(suites)):
+        before = read_base_score(base, name)
+        score = before if before is not None else read_score(score_path(name))
+        where = f"on {base}" if before is not None else "here"
+        for case in score.cases if score is not None else []:
+            kind = "must-pass case" if case.must_pass else "case"
+            verdict.say(f"suite {name}: {kind} {case.id} is only in the score {where}")
+        verdict.fail(
+            f"suite {name}: it has a score {where}, but no case file here names it. Restore the"
+            f" suite. If you removed or renamed it on purpose, delete {score_path(name)} and"
+            " merge over this failure."
+        )
     return verdict
