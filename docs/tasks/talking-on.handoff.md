@@ -11,7 +11,7 @@ Every question to the speaker needs "Hey Jarvis", so nobody can hold a conversat
 - G3: `docs/specs/speaker-voice.spec.md` (SPK-B28 to SPK-B31, SPK-B33); TURN-B14; FUP-B10. F12 of `docs/research/esphome-voice-connection.rsrch.md` says why ESPHome's own `continue_conversation` does not fit
 - G4: `docs/specs/speaker-voice.spec.md` (Purpose, SPK-B2, SPK-B3, SPK-B14, SPK-B19, SPK-B32)
 - G9: `docs/specs/follow-up-turn.spec.md` (FUP-B7, FUP-B8, FUP-B11, FUP-B12); JRN-B2 in `docs/specs/question-journal.spec.md`
-- G11: FUP-B13 to FUP-B15; TURN-B20, TURN-B21; `docs/research/library-log-lines-that-quote-a-transcript.rsrch.md` says which DEBUG lines quote a transcript
+- G11: FUP-B13 to FUP-B15; TURN-B20, TURN-B21; CFG-B8 in `docs/specs/settings.spec.md`; `docs/research/library-log-lines-that-quote-a-transcript.rsrch.md` says which DEBUG lines quote a transcript
 - G16: `docs/specs/text-agent.spec.md` (AGT-B5, AGT-B6, AGT-B43, AGT-B44); FUP-B9
 - G18: `docs/specs/settings.spec.md` (CFG-B11, CFG-B12); GATE-B26
 - G21: `docs/specs/voice-gateway.spec.md` (GATE-B23 to GATE-B25)
@@ -34,7 +34,7 @@ Every question to the speaker needs "Hey Jarvis", so nobody can hold a conversat
 - `docs/specs/voice-turn.spec.md`: Purpose; TURN-B5, B6, B12, B14, B20, B21
 - `docs/specs/voice-gateway.spec.md`: Purpose; GATE-B10, B13 changed; GATE-B23 to B26 new
 - `docs/specs/text-agent.spec.md`: AGT-B5, B6 changed; AGT-B43, B44 new
-- `docs/specs/settings.spec.md`: Purpose; CFG-B11, B12 new
+- `docs/specs/settings.spec.md`: Purpose; `## Depends on` new; CFG-B8 and CFG-AC8 changed; CFG-B11, B12 new
 - `docs/specs/question-journal.spec.md`: JRN-B2
 - `docs/specs/speaker-setup.spec.md`: Purpose; SPS-B19 to B23 new
 - `docs/specs/overview.spec.md`: Purpose names the new spec
@@ -54,9 +54,11 @@ Every question to the speaker needs "Hey Jarvis", so nobody can hold a conversat
 - U7: answered a
 - The follow-up rules have a spec of their own, as `voice-turn.spec.md` is near its size limit
 - The names `listen`, `pause_ms`, `follow-up` and `wake_word_in_follow_up` are fixed in the record and the specs, as gateway and firmware must agree on them
+- CFG-B8 excepts every DEBUG line of the agent's turn on a follow-up question that was not meant for the speaker, lines that quote nothing included, as telling the quoting lines of a library apart would be fragile
 
 ## Inferred behaviours
 
+- CFG-B8, the exception: read in `src/homespeaker/logs.py` (lines 75-148) and `src/homespeaker/gateway/turn.py` (lines 246-255, 281-287, 501-510), tested in `tests/test_logs.py` (lines 102-150); criterion 6 asks only that the words are in no log
 - FUP-B15: line 37 of `docs/tasks/talking-on.task.md`; no criterion asks for it
 - GATE-B13, the follow-up turn nobody asked for: line 19 of the task file
 - SPK-B29, a call outside a turn: line 17 of the task file; criterion 2 asks for the rest
@@ -76,7 +78,7 @@ Every question to the speaker needs "Hey Jarvis", so nobody can hold a conversat
 - U10: the names are those of SPK-B28 and SPK-B31
 - U11: `run_turn` reports tool calls only when it returns, and FUP-B11 needs to know of one while the agent still runs
 - A window near 15 s with 15 s of speech reaches the speaker's 30 seconds (SPK-B8) as the recording ends
-- In a follow-up turn the DEBUG lines of the transcript and the answer, the Claude client's request log and the trace must wait until the outcome is known (FUP-B13, FUP-B14)
+- In a follow-up turn the DEBUG lines of the transcript and the answer, the Claude client's request log and the trace must wait until the outcome is known (FUP-B13, FUP-B14). The other DEBUG lines of the agent's turn may wait and be dropped with them (CFG-B8), which is what `src/homespeaker/logs.py` does, so CFG-B8 asks for no code change; the plan's R11 and the test at `tests/test_logs.py` (line 102) do not name CFG-B8 or CFG-AC8
 - A call of `listen` that fails must not fail the turn that was answered
 - A follow-up turn that was asked for and never starts (mute, wake word, `say`) must leave no expectation behind in the gateway
 - On a takeover, audio that arrived before the report and is still queued is dropped too; a report after the recording has ended changes nothing
@@ -95,9 +97,7 @@ Every question to the speaker needs "Hey Jarvis", so nobody can hold a conversat
 - `src/homespeaker/voice/stages.py` (lines 42-86): the answering stage, also called by `src/homespeaker/telegram/brain.py` (line 58) and `src/homespeaker/voice/check.py` (line 90)
 - `src/homespeaker/agent_evaluation.py` (lines 37-45) and `src/homespeaker/cli.py` (lines 72-77): call `run_turn`
 - `src/homespeaker/journal.py` (lines 58-98): writes the entry of a turn
-- `src/homespeaker/logs.py` (lines 49-110): sets up logging, the libraries' lines included
-- `src/homespeaker/gateway/turn.py` (line 9) and `tests/fake_device.py` (line 4): docstrings that name the replaced record
-
+- `src/homespeaker/logs.py` (lines 75-194): holds back the DEBUG lines of one question and sets up logging, the libraries' lines included
 ## Reading list
 
 - `docs/specs/follow-up-turn.spec.md` (FUP-B1 to FUP-B15): the gateway's rules
@@ -106,13 +106,15 @@ Every question to the speaker needs "Hey Jarvis", so nobody can hold a conversat
 - `docs/specs/voice-turn.spec.md` (TURN-B5, B6, B12, B14, B20, B21): the changed rules of a turn
 - `docs/specs/voice-gateway.spec.md` (GATE-B10, B13, B23 to B26): `say`, unasked turns, older devices, Compose
 - `docs/specs/text-agent.spec.md` (AGT-B5, B6, B43, B44): the instructions
-- `docs/specs/settings.spec.md` (CFG-B11, B12): the three settings
+- `docs/specs/settings.spec.md` (CFG-B8, CFG-AC8, CFG-B11, CFG-B12): what the log level writes, and the three settings
+- `src/homespeaker/logs.py` (lines 75-167): where DEBUG lines are held, written or dropped
+- `tests/test_logs.py` (lines 102-150): the test of the held lines, lines that quote nothing included
 - `docs/specs/speaker-setup.spec.md` (SPS-B19 to B23): what the guide says
 - `docs/research/library-log-lines-that-quote-a-transcript.rsrch.md` (F1 to F5): the log lines to hold back
 - `docs/research/esphome-voice-connection.rsrch.md` (F12): how the device goes on by itself
 - `docs/tasks/talking-on.task.md` (lines 13-21, 39-54, 66-80): suggested mechanism, tried wording, settings and limits
 - `firmware/speaker.yaml` (lines 82-106, 340-505, 536, 640-678): `speak`, wake word, events, scripts, ring, tick
-- `src/homespeaker/gateway/turn.py` (lines 57-59, 111-262, 380-464): time limit, journal and trace, stages, log lines
+- `src/homespeaker/gateway/turn.py` (lines 66, 119-293, 458-523): time limit, journal and trace, stages, log lines and where they are held
 - `src/homespeaker/gateway/service.py` (lines 105-208): where a turn starts and ends
 - `src/homespeaker/voice/detector.py` (lines 19-36, 113-185): recording limits and guards
 - `src/homespeaker/agent.py` (lines 77-201): instructions, tool rounds, what a turn returns

@@ -4,6 +4,10 @@
 
 The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the Telegram bot's token and accounts, the amounts for spending alerts, the language, how the speaker listens again after an answer, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values.
 
+## Depends on
+
+- `follow-up-turn.spec.md`: when a follow-up turn counts as meant for the speaker
+
 ## Behaviours
 
 ### CFG-B1 Settings come from the environment, then from `.env`, then from secret files
@@ -61,11 +65,11 @@ WHEN `SPEAKER_LANGUAGE` holds a value other than `en` THE settings SHALL count t
 
 ### CFG-B8 The log level picks the log lines
 
-WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher.
+WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher, save that a DEBUG line logged in the agent's turn on a follow-up question, whatever it holds, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13).
 
-- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a library logs a debug line THEN the line is written
-- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line THEN the line is not written
-- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs a warning THEN the line is written
+- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line and a warning THEN only the warning is written
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a follow-up question gets a finished answer in words THEN a debug line that a library logged in the agent's turn on it is written
+- GIVEN the same level WHEN a follow-up question is answered with the word of silence THEN a debug line that quotes nothing and that a library logged in the agent's turn on it is not written
 
 ### CFG-B9 Lists are separated by commas
 
@@ -104,7 +108,7 @@ WHEN `SPEAKER_FOLLOW_UP_SECONDS` is not a whole number from 0 to 15, `SPEAKER_FO
 - CFG-AC5 (CFG-B5): With keys set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds a key's value, also when a provider's error message holds one
 - CFG-AC6 (CFG-B6): `homespeaker config` exits 0 and prints `**********` for a set secret and `not set` for a missing one
 - CFG-AC7 (CFG-B7): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_LANGUAGE` when it holds anything but `en`
-- CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not
+- CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not, save that a DEBUG line logged in the agent's turn on a follow-up question, one that quotes nothing included, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13)
 - CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set
 - CFG-AC10 (CFG-B9): A list setting with spaces around its items and an empty part holds the items without them, and one of commas only holds none
 - CFG-AC11 (CFG-B10): A `homespeaker` command that reads the settings exits 2 and names the variable for an account that is not a whole number and for an amount of 0
