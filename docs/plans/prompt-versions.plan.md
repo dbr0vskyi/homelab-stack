@@ -100,24 +100,89 @@ Each file gets exactly these six lines at its top, with no blank line after the 
 Goal: every prompt has its front matter and is read through `homespeaker.prompts`, each model gets the words it got before, and `make check` sees a wrong file (R1 to R5, R9, R11, R13).
 Weight: heavy (refactor)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R1, R2, R5 | `tests/test_prompts.py` | PRM-AC1, PRM-AC2, PRM-AC3, PRM-AC4, PRM-AC5, PRM-AC6, PRM-AC8, PRM-AC9 | New file. For each of the seven names (asked to be there, the set and count not compared): the file starts with a closed block of the four fields, `model_setting` is as PRM-AC2 says, `load` gives text, version, fingerprint and the four fields. On a temporary `ROOT` and `FILES`: a prompt in another folder loads; the text is what follows the closing line, also with CRLF and a byte order mark, and the whole file without a first `---`; the version is 12 and the fingerprint 64 hexadecimal digits of the SHA-256, the version changes with one character of the text and not with a field. Comments carry the PRM ids, `AC 1` and `AC 3` | |
+| 1.2 | test | R3, R13 | `tests/test_prompts.py` | PRM-AC16, PRM-AC17, PRM-AC18, AC 11 | `problems()` is `[]` for the repository (comment `AC 11`, DEV-B1); on a temporary `ROOT` it gives a line led by the file's path for each refusal of the design: a missing registered file, an unregistered file with front matter, no, unclosed or non-mapping block, a missing, blank or non-string field, a further field, a name with a comma, a name in `ADDED_LINES`, two files of one name, a name other than its key, an unknown `model_setting` | |
+| 1.3 | test | R11 | `tests/test_prompts.py` | PRM-AC11, PRM-AC12, PRM-AC13, PRM-AC14, PRM-AC15, PRM-AC23, PRM-AC24 | Failures, prompts redirected with `monkeypatch.setitem(prompts.FILES, ...)`: voice prompt missing gives the apology for a spoken question and a non-zero `ask` with no answer; check prompt missing keeps no case and logs a warning; researcher prompt missing fails a text message and a background task that ask only for the time with no model asked, while a voice question of the brain is answered; an unclosed block fails a spoken question with no model asked; a block that is not YAML, and a missing field, leave the question answered and traced with the text after the block sent, `load` giving no fields for the former. Comments carry the PRM ids and `AC 9` | |
+| 1.4 | test | R2, R4 | `tests/test_prompts_sent.py` | PRM-AC7, PRM-AC10 | New file. For each of the seven, the system text of a request that carries it holds the file's whole text after the front matter unchanged and none of the block (the brain's through `tests/fake_claude_brain.py`; `chat-tasks` follows `chat-agent` with nothing between); after an edit of the text, the next turn, run or check sends the new text with no restart. No wording and no hash is pinned. Comments carry the PRM ids and `AC 2` | |
+| 1.5 | test | R4 | `tests/test_agent.py` | AGT-AC5, AGT-AC59 | In the two tests that use `agent.INSTRUCTIONS_PATH` (the instructions read each turn and with added lines, and the follow-up one): take the expected text from `prompts.load("voice-agent").text`, redirect the prompt with `monkeypatch.setitem(prompts.FILES, "voice-agent", str(edited))`, and assert that the file is the package's `instructions.md` through `prompts.ROOT` and `prompts.FILES` | |
+| 1.6 | test | R4, R11 | `tests/test_stages.py` | AGT-AC5, PRM-AC11 | Take the expected system text from `prompts.load("voice-agent").text`; make the prompt missing with `monkeypatch.setitem(prompts.FILES, "voice-agent", ...)` in the two tests of a failed turn | |
+| 1.7 | test | R9 | `tests/test_agent_evaluation.py` | AEV-AC8 | Redirect `voice-agent` with `prompts.FILES` to files with front matter: two texts give two fingerprints, one text with other front matter gives the same one, and the fingerprint begins with `prompts.load("voice-agent").version`. Comment carries `AC 7` | |
+| 1.8 | test | R4 | `tests/test_gateway_hand_over.py` | AGT-AC5 | The two assertions on the second asking's system text use `prompts.load("voice-agent").text` | |
+| 1.9 | test | R4 | `tests/test_gateway_follow_up.py` | AGT-AC59 | The expected system text of the follow-up test starts from `prompts.load("voice-agent").text` | |
+| 1.10 | test | R4 | `tests/test_brain_agent.py` | PRM-AC10 | The changed-instructions test (BRAIN-AC5) copies `prompts.ROOT`, patches `prompts.ROOT` to the copy, and edits the text of the copied chat prompt below its front matter | |
+| 1.23 | code | R6 | `src/homespeaker/records.py` | | Add the frozen dataclass `Carried(name: str, version: str, added_line: bool = False)`, which `prompts.py` imports; no existing record changes in this row, so no test pins it | |
+| 1.11 | code | R2, R3, R5, R11 | `src/homespeaker/prompts.py` | | New module as the design says: `ROOT`, `FILES`, `UnreadablePromptError(OSError)`, `load(name)` reading with `utf-8-sig` on each call, the front-matter split, the frozen `Prompt` (`text` with `repr=False`, `metadata`, `fingerprint`, `version`, `carried`) and `Metadata`, `Carried` as `added_line(name, words)` and `Prompt.carried` give it, `HAND_OVER`, `FOLLOW_UP`, `CLOSING_ANSWER`, `CLOSING_REPORT`, `ADDED_LINES`, `MODEL_SETTINGS` and `problems()`, with `Carried` imported from `records.py` | |
+| 1.12 | code | R1 | `src/homespeaker/instructions.md` | | Add the six front-matter lines of `voice-agent` at the top, no blank line after; nothing below changes | |
+| 1.13 | code | R1 | `src/homespeaker/brain/instructions.md` | | The same for `chat-agent` | |
+| 1.14 | code | R1 | `src/homespeaker/brain/chat_tasks_instructions.md` | | The same for `chat-tasks`; the file's empty first line stays the first line of its text | |
+| 1.15 | code | R1 | `src/homespeaker/brain/background_instructions.md` | | The same for `background-task` | |
+| 1.16 | code | R1 | `src/homespeaker/brain/researcher_instructions.md` | | The same for `researcher` | |
+| 1.17 | code | R1 | `src/homespeaker/brain/voice_instructions.md` | | The same for `voice-research` | |
+| 1.18 | code | R1 | `src/homespeaker/unanswered/instructions.md` | | The same for `answer-check` | |
+| 1.19 | code | R4, R11 | `src/homespeaker/agent.py` | | Remove `INSTRUCTIONS_PATH`; `run_turn` loads `voice-agent` once per turn and appends the lines and the follow-up to its text | |
+| 1.20 | code | R4, R11 | `src/homespeaker/unanswered/check.py` | | Remove `INSTRUCTIONS_PATH`; `call` sends `prompts.load("answer-check").text` | |
+| 1.21 | code | R4, R11 | `src/homespeaker/brain/assistant.py` | | Remove `INSTRUCTIONS` and `_read`; `run` loads `chat-agent` and, where it adds it today, `chat-tasks`, joined with nothing between; `_text_graph` takes those `Prompt`s and loads `researcher`; `run_task` loads `background-task`; `_voice_graph` loads `voice-research`; `_memory_graph` loads `chat-agent`; every load stays before the first request | |
+| 1.22 | code | R9 | `src/homespeaker/cli.py` | | `_eval` passes `prompts.load("voice-agent").text` to `run_cases`, read once before the cases, in place of `INSTRUCTIONS_PATH` | |
+
 ### Phase 2: Traces name the prompts
 
 Goal: every traced model call and every traced turn and run names the prompts it carried and their versions (R6, R7, R8, R11).
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R6 | `tests/test_prompt_traces.py` | TRACE-AC6, TRACE-AC7, TRACE-AC8, TRACE-AC9, TRACE-AC10 | New file. A traced call's entry holds `prompt.id` and `llm.prompt_template.version`, comma-joined in the request's order, for an answered and a failed call, of a turn and of a run (chat with tasks, researcher, background task, voice question); different sets differ; the four added lines are named `hand-over`, `follow-up`, `closing-answer`, `closing-report`, none where no closing line was appended; an added line's version is made from its words and changes with them; a summary's entry and a call with no prompt read hold neither; a task's call stored by `TaskStore.add_call` with `carried` is read back without it. Comments carry the TRACE ids and `AC 4` | |
+| 2.2 | test | R7 | `tests/test_prompt_traces.py` | TRACE-AC12, TRACE-AC13 | The own entry of a traced turn and run holds `metadata.prompts` with each prompt a request carried, the researcher's included, no added line and no other prompt, an empty object where nothing was carried; a handed-over turn whose prompt was edited between its two askings holds both versions, comma-joined. Comments carry the TRACE ids and `AC 5` | |
+| 2.3 | test | R8, R11 | `tests/test_prompt_traces.py` | TRACE-AC11, PRM-AC15 | A prompt file edited after a model call and before the trace is sent leaves the entry with the version of the text that was sent; a prompt with a block that is not YAML, or a field missing, is traced under its name with the version of the text after the block. Comments carry the ids and `AC 6` | |
+| 2.4 | test | R6 | `tests/test_tracing.py` | TRACE-AC6 | The two assertions that compare all attributes of a model call's entry (the answered calls and the failed call) also expect `prompt.id` `voice-agent` and `llm.prompt_template.version` `prompts.load("voice-agent").version` | |
+| 2.5 | code | R6 | `src/homespeaker/records.py` | | Add `carried: tuple[Carried, ...] = ()` as the last field of `ModelCall` and of `FailedModelCall`; appended with a default, so no test that builds them by position breaks | |
+| 2.6 | code | R6, R8 | `src/homespeaker/agent.py` | | `run_turn` keeps a list of `Carried` beside the instructions, in the order of the text (the prompt, each added line named through `_LINE_NAMES`, a line not in it left unnamed, the follow-up); `_call_model` takes it and puts `carried` on the record of a reply and of a failure | |
+| 2.7 | code | R6, R8 | `src/homespeaker/brain/recorder.py` | | Add `CARRIED: ContextVar[tuple[Carried, ...]]`, default `()`; `on_chat_model_start` keeps its value for the request, and the record of a reply, of a failure and of an unanswered request gets it | |
+| 2.8 | code | R6, R8 | `src/homespeaker/brain/limits.py` | | `LimitMiddleware(run_limits, role, carried)`; where `_send` appends a closing line it adds `closing-report` (research task) or `closing-answer` with that line's words; `CARRIED` is set around `handler` only and reset in a `finally`; no test builds the class, so none breaks | |
+| 2.9 | code | R6, R8 | `src/homespeaker/brain/assistant.py` | | Give each `LimitMiddleware` the `carried` of the prompts in its agent's system text: `chat-agent` and `chat-tasks` where added, or `background-task`, for the text role; `researcher` for research; `voice-research` for voice | |
+| 2.10 | code | R6 | `src/homespeaker/brain/tasks.py` | | `add_call` leaves `carried` out of the stored JSON | |
+| 2.11 | code | R6, R7, R8, R11 | `src/homespeaker/tracing.py` | | An entry of a call with `carried`, answered or failed, gets `prompt.id` and `llm.prompt_template.version`, comma-joined in order; the own entry's `metadata` always holds `prompts`: from all calls, lines with `added_line` left out, each name's distinct versions in the order first sent, comma-joined, an empty object where nothing was carried | |
 
 ### Phase 3: The prompts command
 
 Goal: `homespeaker prompts` lists the prompts with no key (R10).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R10 | `tests/test_prompts.py` | PRM-AC19, PRM-AC20, PRM-AC5 | `homespeaker prompts` prints each of the seven with name, version, purpose, `used_by` and the model its setting holds now (a changed `SPEAKER_BRAIN_MODEL` shows for the four brain prompts) and exits 0, shows the new version after an edit, lists an added prompt of another folder; with no key it lists all and exits 0, with keys set it prints no part of one; a missing field shows `not set`; an unreadable file shows `cannot be read`, the rest are listed and it exits 1. Comments carry the PRM ids and `AC 8` | |
+| 3.2 | code | R10 | `src/homespeaker/cli.py` | | Add the subcommand `prompts` with no argument, as the design says: `_load_settings()`, no key check, in the order of `FILES` the name and indented `version:`, `purpose:`, `used_by:`, `model:` (only for a setting in `MODEL_SETTINGS`), `not set` and `cannot be read`, exit 1 when a file cannot be read and 0 otherwise | |
+
 ### Phase 4: The guide
 
 Goal: the owner can read how prompts are versioned, compared and changed (R12).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R12 | `tests/test_prompts_guide.py` | PRM-AC21, PRM-AC22 | New file, in the manner of `tests/test_readme.py`: `docs/prompts-guide.md` says why prompts are treated like code, why the version is made from the text, what a registry is and why there is none, and links the OpenInference conventions, the YAML and SHA-256 standards; it names `prompt.id`, `llm.prompt_template.version` and `metadata.prompts`, gives the Phoenix filter `metadata['prompts']` and the steps to change a prompt, with the rebuild and recreate of the services. Comments carry the PRM ids and `AC 10` | |
+| 4.2 | docs | R12 | `docs/prompts-guide.md` | | New guide, short and plain, with the content and links that the design of phases 3 and 4 lists | |
+| 4.3 | docs | R12 | `README.md` | | Add the guide to prompts to the list under Documentation | |
+
 ## 3. Verification
 
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_prompts.py` | `make check` |
+| AC 2 | `tests/test_prompts_sent.py` | `make check` |
+| AC 3 | `tests/test_prompts.py` | `make check` |
+| AC 4 | `tests/test_prompt_traces.py` | `make check` |
+| AC 5 | `tests/test_prompt_traces.py` | `make check` |
+| AC 6 | `tests/test_prompt_traces.py` | `make check` |
+| AC 7 | `tests/test_agent_evaluation.py` | `make check` |
+| AC 8 | `tests/test_prompts.py` | `make check` |
+| AC 9 | `tests/test_prompts.py` | `make check` |
+| AC 10 | `tests/test_prompts_guide.py` | `make check` |
+| AC 11 | `tests/test_prompts.py` | `make check` |
 
 ## 4. Docs to update
 
