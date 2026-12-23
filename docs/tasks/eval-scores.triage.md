@@ -60,6 +60,7 @@
 
 - `docs/specs/evaluation.spec.md`: case file format (EVAL-B1 to B3, B33), expectations, runs and pass rule (B14 to B18), report as text and JSON (B19 to B23, B31, B32, B36), comparison and verdict (B24 to B27), sample file and page on adding a case (B28, B29). No suites, scores, merge check or cost limit
 - `docs/specs/agent-evaluation.spec.md`: `homespeaker eval`, `--compare`, the spoken lines and the misheard command (AEV-B1, B24, B25), fixed data, exit code (B10), what the JSON report says (B8), cost (B18), the golden file and who may change it (B12 to B17)
+- `docs/specs/text-agent.spec.md`: what a turn gives its caller, with keys masked (AGT-B14)
 - `docs/specs/dev-checks.spec.md`: `make check`, `make firmware-check` and what CI runs (DEV-B5, B6). No merge check of scores
 - `docs/specs/overview.spec.md`: the README shows `homespeaker eval` and `--compare` (SYS-B6)
 - `docs/specs/voice-turn.spec.md`, `docs/specs/voice-hand-over.spec.md`: the two instruction lines of a spoken question (TURN-B40, HAND-B5) and the hand-over tool's description (HAND-B2)
@@ -86,6 +87,8 @@
 - U13 failures: what does the check do when the base branch or its score files cannot be read? Shapes the verdict of criterion 12. Route: docs
 - U14 names: what are the accept command, the check command, the cost limit option and the keys of a case file that name its suite and prompts called? Detail of the interface. Route: plan
 - U15 dependencies: how does CI get the base branch beside the one commit it checks out, and what does the check compare on a push to `main`? Detail of the workflow. Route: plan
+- U16 failures: what does the accept command do with a clear drop for which no reason is given? Shapes whether criterion 19 is a refusal to write or a score file that the check then fails. Route: owner
+- U17 data: what does the case field `judge` hold (one text or a list)? Shapes the case format and the report that the judge reads. Route: owner
 
 ## Gaps
 
@@ -96,11 +99,13 @@
 - G5 spec update: reading and comparing a report written earlier. Owner: `docs/specs/evaluation.spec.md`; EVAL-AC32 states it only for a report without tokens. Findable
 - G6 spec gap: a spending limit for one evaluation and a report that cannot be accepted. Owner: `docs/specs/evaluation.spec.md`; a search of `docs/specs/` for a limit of cost on an evaluation finds only the reported cost (EVAL-B32, AEV-B18). Findable
 - G7 spec update: how often a case runs by default, further runs of a case that did worse, and what "passed" means beside the share. Owner: `docs/specs/evaluation.spec.md` (EVAL-B14, B16). Findable
-- G8 spec gap: the accepted score of a suite (the score file, what it holds and does not hold, the command that writes it, the reason for an accepted drop, the refusal of a failed must-pass case). No spec owns it; a search of `docs/specs/` and `docs/adr/` for "score file" and "fingerprint" finds only the report's instructions fingerprint. A new capability, evaluation scores. Findable
+- G8 spec gap: the accepted score of a suite (the score file, what it holds, that it holds no question, answer, error text, explanation or name, the command that writes it, the reason for an accepted drop, the refusal of a failed must-pass case). No spec owns it; a search of `docs/specs/` and `docs/adr/` for "score file" and "fingerprint" finds only the report's instructions fingerprint. A new capability, evaluation scores. Findable
 - G9 spec gap: the merge check of scores (stale score, must-pass failure, clear drop, unclear drop, cases on one side only, no key and no request). No spec owns it; a search for "merge check" finds nothing. The same new capability as G8. Findable
 - G10 spec update: CI runs the merge check on every pull request. Owner: `docs/specs/dev-checks.spec.md`; DEV-B5 names `make check` and `make firmware-check` only. Findable
-- G11 spec update: what `evals/README.md` explains and the steps from an edited prompt to a merged pull request. Owner: `docs/specs/evaluation.spec.md` (EVAL-B29), and `docs/specs/agent-evaluation.spec.md` (AEV-B25) for the misheard command. Findable
-- G12 existing behaviour: keys are masked in the answer, the tool arguments and the tool results that an evaluated turn hands on (`src/homespeaker/agent.py`), and an earlier report that cannot be read ends `eval` with code 2 before any run (`src/homespeaker/cli.py`, `_eval`). Owner: `docs/specs/agent-evaluation.spec.md`; a search of it for "mask", "redact" and "cannot" finds neither rule. Findable
+- G11 spec update: what `evals/README.md` explains, with a link to the source of each practice, and the steps from an edited prompt to a merged pull request. Owner: `docs/specs/evaluation.spec.md` (EVAL-B29), and `docs/specs/agent-evaluation.spec.md` (AEV-B25) for the misheard command. Findable
+- G12 existing behaviour: keys are masked in the answer, the tool arguments and the tool results that an evaluated turn hands on (`src/homespeaker/agent.py`). Owner: `docs/specs/text-agent.spec.md`. Covered by AGT-B14 and AGT-AC14
+- G13 existing behaviour: an earlier report that cannot be read ends `eval` with code 2 before any run (`src/homespeaker/cli.py`, `_eval`). Owner: `docs/specs/agent-evaluation.spec.md`; a search of it and of `evaluation.spec.md` for "cannot be read" and "unreadable" finds nothing. Findable
+- G14 existing behaviour: evaluation reports, which hold answers and error texts, are ignored by git (`.gitignore`, `evals/reports/`). Owner: `docs/specs/evaluation.spec.md`; a search of `docs/specs/` for "ignor" and "git" in the evaluation specs finds no rule about reports. Findable
 
 ## Owner decisions
 
@@ -120,6 +125,14 @@
   - Options: a) a list of free texts that name what the case tests; b) one free text; c) a list of behaviour ids of the specs
   - Default: a
   - If wrong: the field's format and the files that use it are changed, and the judge's reading of it with them
+- U16: What should the accept command do with a clear drop when no reason is given?
+  - Options: a) refuse, write no score file and say that a reason is needed; b) write the score file, which the merge check then fails
+  - Default: a
+  - If wrong: the accept command and its tests are changed so that the score is written and the check does the refusing
+- U17: What should the case field `judge`, the notes for the judge, hold?
+  - Options: a) one free text; b) a list of free texts
+  - Default: a
+  - If wrong: the field's format, the report and the judge's reading of it are changed
 
 ## Route
 
