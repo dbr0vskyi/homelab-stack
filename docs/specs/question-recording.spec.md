@@ -13,7 +13,7 @@ The gateway takes, out of the audio that the home speaker sends in a turn, the r
 
 ## Does not own
 
-- What is made of a recording, how it is answered and what is kept of the turn: `voice-turn.spec.md`
+- How a recording is transcribed, how its words are answered and what is kept of the turn: `voice-turn.spec.md`
 - A follow-up turn's wait for speech and the level that is logged of its recording: `follow-up-turn.spec.md`
 
 ## Behaviours
@@ -28,9 +28,9 @@ WHEN the device starts a turn on its wake word THE gateway SHALL take the speech
 
 WHEN speech begins in a turn THE gateway SHALL start its recording 1 second before the speech began, or where the gateway began to record when that is less than 1 second before.
 
-- GIVEN 3 seconds of silence and then a question WHEN it has been recorded THEN the recording holds 1 second of that silence and then the question
-- GIVEN a question that begins 0.3 seconds after the first audio of the turn WHEN it has been recorded THEN the recording holds the turn's audio from that first audio on
-- GIVEN a wake word said during a follow-up turn (FUP-B10) WHEN a question begins 0.3 seconds after the report THEN the recording holds no audio from before the report
+- GIVEN 2 seconds of silence and then a question WHEN it has been recorded THEN the recording holds 1 second of that silence and then the question
+- GIVEN a question that begins 0.5 seconds after the first audio of the turn WHEN it has been recorded THEN the recording holds the turn's audio from that first audio on
+- GIVEN a wake word said during a follow-up turn (FUP-B10) WHEN a question begins 0.5 seconds after the report THEN the recording holds no audio from before the report
 
 ### TURN-B2 The end pause ends a question
 
@@ -59,14 +59,14 @@ WHEN no speech other than a scrap (QREC-B2) begins within 5 seconds of the start
 WHEN speech in a turn that follows an interruption (SPK-B10) is over less than 0.28 seconds after the first audio of that turn and no more is heard within the end pause THE gateway SHALL have none of that speech, a scrap, transcribed.
 
 - GIVEN such a turn WHEN speech is over 0.2 seconds after its first audio and silence follows THEN nothing is transcribed or answered, no case or journal entry is made of it and a later question is given nothing of it (TURN-B30)
-- GIVEN such a turn WHEN somebody says "No." at once and it is over 0.29 seconds after the first audio THEN it is transcribed and answered
+- GIVEN such a turn WHEN somebody gives a short answer that is over 0.4 seconds after the first audio THEN it is transcribed and answered
 - GIVEN such a turn WHEN a question begins 0.5 seconds after a sound that was over at 0.2 seconds THEN both are one recording, which is transcribed with the question whole
 
 ### QREC-B3 The gateway listens on after a scrap
 
-WHEN the gateway has heard a scrap (QREC-B2) THE gateway SHALL listen on in that turn as if no speech had come, keeping nothing of the scrap and counting the 5 seconds of TURN-B4 still from the start of the turn.
+WHEN the gateway has heard a scrap (QREC-B2) THE gateway SHALL listen on in that turn as if no speech had come, keeping nothing of the scrap and counting the 5 seconds of TURN-B4 from the start of the turn.
 
-- GIVEN a scrap WHEN a question begins 3 seconds after the start of the turn THEN the recording holds the question from its first word and nothing of the scrap, and it is answered
+- GIVEN a scrap WHEN a question begins 4 seconds after the start of the turn THEN the recording holds the question from its first word and nothing of the scrap, and it is answered
 - GIVEN a scrap with no speech after it WHEN 5 seconds have passed since the start of the turn THEN the turn ends with nothing spoken and no model call
 
 ### QREC-B4 A scrap is logged

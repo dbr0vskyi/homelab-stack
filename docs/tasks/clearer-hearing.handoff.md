@@ -19,7 +19,7 @@ The speaker mishandles what it hears wrongly: a misheard question is answered as
 ## Uncertainties closed
 
 - U1: Answered: a later recording holds none of the scrap. The task says the gateway "forgets it" (`docs/tasks/clearer-hearing.task.md`, line 61) and that it is not transcribed (line 81), and the gateway transcribes exactly the audio of the recording (`src/homespeaker/gateway/turn.py`, lines 553-570). Only a question that begins within the end pause is one recording with the short sound, which is then no scrap (task line 63; QREC-B2, QREC-B3)
-- U2: Assumed: the second asking of HAND-B15 does not carry the new line, which changes the least: today it gets no line of the gateway (`src/homespeaker/gateway/hand_over.py`, lines 94-102; asserted in `tests/test_gateway_hand_over.py`, lines 361 and 402), and the task leaves `hand_over.py` alone. If wrong: a misheard question that the text agent answers because the brain cannot be reached gets no guidance; TURN-B40 and HAND-B15 are then reworded and the second asking is given the line
+- U2: Assumed: the second asking of HAND-B15 does not carry the new line. The task says "every spoken turn" also of the line the gateway adds today (`docs/tasks/clearer-hearing.task.md`, line 9), which the second asking does not get, and criterion 1 puts the new line "beside" that one (line 77). The second asking is made in `hand_over.py`, with no line (`src/homespeaker/gateway/hand_over.py`, lines 96-101; asserted in `tests/test_gateway_hand_over.py`, lines 361 and 402), and the task leaves that file alone (line 70). If wrong: a misheard question that the text agent answers because the brain cannot be reached gets no guidance; TURN-B40 and HAND-B15 are then reworded and `hand_over.py` is changed to give the second asking the line
 
 ## Changed documents
 
@@ -30,7 +30,7 @@ The speaker mishandles what it hears wrongly: a misheard question is answered as
 - `docs/specs/tram-departures.spec.md`: the stop-name behaviours moved out
 - `docs/specs/tram-departures-tool.spec.md`: AGT-B31 narrowed to names in several stops, TTOOL-B9 added, TTOOL-B1 decides by spelling
 - `docs/specs/agent-evaluation.spec.md`: AEV-B1, B6, B7 and B22 changed; AEV-B24 and B25 added
-- `docs/specs/overview.spec.md`: names the two new specs
+- `docs/specs/overview.spec.md`: names the two new specs, and says that `eval` runs a file of cases, the golden cases by default
 
 ## Decisions
 
@@ -88,7 +88,7 @@ The speaker mishandles what it hears wrongly: a misheard question is answered as
 
 ## Reading list
 
-- `docs/tasks/clearer-hearing.task.md` (lines 7-65): the line word for word, the likeness rule, the scrap and the measurements
+- `docs/tasks/clearer-hearing.task.md` (lines 7-83): the line word for word, the likeness rule, the scrap, the measurements, the limits (what stays unchanged, small changes to `turn.py`) and the criteria
 - `docs/specs/question-recording.spec.md` (QREC-B1 to QREC-B4, TURN-B2, TURN-B4): the recording and the scrap
 - `docs/specs/voice-turn.spec.md` (TURN-B40, TURN-B41): the line on speech recognition
 - `docs/specs/voice-hand-over.spec.md` (HAND-B5, HAND-B6, HAND-B15, HAND-AC2): the other line and the second asking
