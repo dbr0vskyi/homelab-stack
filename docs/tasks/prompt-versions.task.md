@@ -18,14 +18,14 @@ Facts:
 - Prompts are read for every run, so an edit takes effect without a restart: the trace must name the version that was read for that run, not the one on disk when the trace is sent.
 - Deep Agents adds a prompt of its own, and tools have descriptions. These are not versioned here; the spec says so.
 
-Other work changes the same files at the same time: `joined-traces` (tracing.py, gateway/turn.py, hand_over.py) and work on the brain. Do not change a word of any prompt, and keep changes outside `homespeaker.prompts` small.
+Other work changes the same files at the same time: `joined-traces` (tracing.py, gateway/turn.py, hand_over.py) and work on the brain. Do not change a word of any prompt, and keep changes outside `homespeaker.prompts` small. Changes to the wording of the brain's prompts and `assistant.py`, an instruction for spoken questions in `agent.py` or `instructions.md`, and new fields on `Reply` come to `main` soon; their wording is taken in when `main` is merged. An instruction added as a line in code counts as such a line in criterion 4.
 
 The repository is public: no real question, name, place or account number in any file. Tests never touch the network.
 
 Acceptance criteria:
 
 1. Each of the seven prompts has the metadata above in its own file, and `load` gives its text, version, fingerprint and metadata. A file without a needed field, with an unknown one, or with a name that another prompt has, is found by `make check`.
-2. The text that each model is sent is, character for character, what it was before this task. A test holds this for all seven, and no request holds a word of the front matter.
+2. The text that each model is sent is, character for character, what it was before this task. A lasting test compares, for all seven, the system text of each request with the body of the prompt's file, so that no request holds a word of the front matter, which would also spoil the prompt cache. It pins neither today's wording nor a hash of it, because prompts are edited often. That this task changed no word is shown once, by comparing with the base commit, and noted in the report.
 3. A prompt's version changes when its text changes, and does not when only its metadata changes. The same text gives the same version on every machine.
 4. Each model call in a trace names the prompt it was asked with and its version, by the standard attributes above. Where a request carries more than one prompt, or a line added by code, the entry says all of them, and two different sets never look the same.
 5. The own entry of every traced turn and run holds, in `metadata`, the name and version of each prompt that it used, the researcher's included, so that Phoenix can filter traces by the version of a prompt.
