@@ -338,7 +338,7 @@ def test_a_pending_reply_of_the_brain_is_spoken_and_its_result_is_not(
 @pytest.mark.parametrize(
     ("missing", "kind"), [("absent", "FileNotFoundError"), ("broken", "ValidationError")]
 )
-# HAND-AC11, HAND-AC12, AC 5
+# HAND-AC11, HAND-AC12, AGT-AC5, AC 5
 def test_without_a_brain_the_agent_answers_as_before(
     missing: str, kind: str, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -369,7 +369,7 @@ def test_without_a_brain_the_agent_answers_as_before(
     assert "next tram" not in logged
 
 
-# HAND-AC11, BASK-AC14, AC 8
+# HAND-AC11, BASK-AC14, AGT-AC5, AC 8
 def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journalled_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -454,7 +454,7 @@ def test_a_wake_word_turn_answered_with_silence_is_traced_and_journalled(
 
 
 def test_only_a_follow_up_turn_tells_the_model_that_no_wake_word_was_said() -> None:
-    # FUP-AC9, AC 13
+    # FUP-AC9, AGT-AC59, AC 13
     claude = FakeClaude(words("One."), words("Two."), words("Three."))
 
     async def run() -> None:

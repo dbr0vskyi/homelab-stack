@@ -88,7 +88,7 @@ def test_the_agent_is_told_of_a_follow_up_and_tells_of_a_tool_call(settings: Set
     assert told == ["tool"]
 
 
-# HAND-AC3, AC 1
+# HAND-AC3, AGT-AC5, AC 1
 def test_ask_and_voice_check_offer_no_hand_over_and_ask_no_brain(
     settings: Settings, clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
