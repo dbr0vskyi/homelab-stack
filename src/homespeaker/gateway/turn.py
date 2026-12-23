@@ -41,7 +41,7 @@ from homespeaker.gateway.pacing import Pacer
 from homespeaker.hand_over_tool import INSTRUCTION_LINE, ask_smart_agent
 from homespeaker.journal import Journal
 from homespeaker.logs import HeldLines, forward_loguru
-from homespeaker.records import FailedTurn, StageTime, TurnResult
+from homespeaker.records import AskedFrom, FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.voice import stages
@@ -290,6 +290,7 @@ class Turn:
             done,
             self.parts.settings,
             stages=[time for time in times if time is not None],
+            source=AskedFrom.VOICE,
         )
 
     async def _note(

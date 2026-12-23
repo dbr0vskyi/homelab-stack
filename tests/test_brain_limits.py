@@ -243,7 +243,7 @@ def test_a_fourth_research_task_does_not_run(claude: FakeClaude, tmp_path: Path)
 
     async def steps(home: Brain) -> None:
         assert await home.text("Research.") == "Answer from three reports."
-        recorded.extend(home.recorder.all_tool_calls())
+        recorded.extend(home.recorder.all_tool_calls(0))
 
     run(tmp_path, steps)
 
@@ -271,7 +271,7 @@ def test_a_task_that_not_even_a_closing_request_fits_is_refused(
 
     async def steps(home: Brain) -> None:
         assert await home.text("Research.") == "From what I have."
-        recorded.extend(home.recorder.all_tool_calls())
+        recorded.extend(home.recorder.all_tool_calls(0))
 
     run(tmp_path, steps)
 
