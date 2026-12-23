@@ -365,7 +365,7 @@ NEW = ENTRY + b"\n"
             id="name alone and other letter case",
         ),
         pytest.param(
-            b"SPEAKER_HOME_POSITION='52.52,\n13.41'\nX=1\n",
+            b"SPEAKER_HOME_POSITION='52.52,\n13.41' # old\nX=1\n",
             NEW + b"X=1\n",
             id="quoted value over lines",
         ),
@@ -380,6 +380,22 @@ NEW = ENTRY + b"\n"
             b'SPEAKER_HOME_POSITION="52.52,13.41\nX=1\n',
             NEW + b"X=1\n",
             id="a quote that never closes",
+        ),
+        # A quote with more text after it closes nothing, for either reader of `.env`.
+        pytest.param(
+            b'SPEAKER_HOME_POSITION="52.52,13.41\nANTHROPIC_API_KEY=fake\nNOTE="x"\n',
+            NEW + b'ANTHROPIC_API_KEY=fake\nNOTE="x"\n',
+            id="a mistyped quote and a later quoted value",
+        ),
+        pytest.param(
+            b"SPEAKER_HOME_POSITION='52.52,13.41\n# The bot's token\nX=1\n",
+            NEW + b"# The bot's token\nX=1\n",
+            id="a mistyped quote and a later apostrophe",
+        ),
+        pytest.param(
+            b'NOTE="x\nSPEAKER_HOME_POSITION="52.52,13.41"\n',
+            b'NOTE="x\n' + NEW,
+            id="another name's mistyped quote hides no entry",
         ),
         pytest.param(b"X=1", b"X=1\n" + NEW, id="no entry and no final line end"),
         pytest.param(

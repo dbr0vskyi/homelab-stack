@@ -182,22 +182,32 @@ _position_new_content() {
 }
 
 # For the value $1 on line `first`: sets `last` to the line its quote closes on.
-# Without a quote, or with one that never closes, `last` stays.
+# The first quote with no backslash before it closes the value, if only white
+# space and a comment follow it. Without a quote, with one that never closes or
+# with more text after it, `last` stays: a mistyped quote must not take the
+# lines after it into the entry.
 _position_find_last_line() {
     local value="${1#"${1%%[![:space:]]*}"}"
     local quote="${value:0:1}"
     [[ "$quote" == '"' || "$quote" == "'" ]] || return 0
 
-    local j text="${value:1}"
+    local may_follow='^[[:space:]]*(#.*)?$'
+    local j text="${value:1}" before
     for ((j = first; j < count; j++)); do
         if ((j > first)); then
             text="${lines[j]}"
         fi
-        # A quote with no backslash before it.
-        if [[ "$text" == "$quote"* || "$text" == *[!\\]"$quote"* ]]; then
-            last=$j
-            return 0
-        fi
+        while [[ "$text" == *"$quote"* ]]; do
+            before="${text%%"$quote"*}"
+            text="${text#*"$quote"}"
+            # After a backslash, the quote is part of the value.
+            if [[ "$before" != *\\ ]]; then
+                if [[ "$text" =~ $may_follow ]]; then
+                    last=$j
+                fi
+                return 0
+            fi
+        done
     done
 }
 
