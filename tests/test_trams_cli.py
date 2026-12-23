@@ -150,7 +150,21 @@ def test_a_misspelled_name_gets_the_similar_names(
 
     suggested = errors.splitlines()[1:]
     assert code == EXIT_UNKNOWN_STOP
-    assert suggested == ["  Łagiewniki"]
+    # The word `Główny` is like the name at 0.59, by sound.
+    assert suggested == ["  Łagiewniki", "  Dworzec Główny Zachód", "  Dworzec Główny Tunel"]
+
+
+# TRAM-AC6: `vovil` is like `Wawel` by sound more than by spelling.
+def test_a_name_that_sounds_like_a_stop_gets_that_stop_first(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, lines, errors = run(capsys, "vovil")
+
+    suggested = errors.splitlines()[1:]
+    assert code == EXIT_UNKNOWN_STOP
+    assert lines == []
+    assert suggested[0] == "  Wawel"
+    assert len(suggested) <= 3
 
 
 @pytest.mark.parametrize("later", [False, True], ids=["departures", "no departure"])

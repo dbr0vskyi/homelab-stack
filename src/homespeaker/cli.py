@@ -92,7 +92,7 @@ def _ask(args: argparse.Namespace) -> int:
 
 def _eval(args: argparse.Namespace) -> int:
     # Imported here for the same reason as in `_ask` (TRAM-B31).
-    from homespeaker.agent import INSTRUCTIONS_PATH, make_client
+    from homespeaker.agent import make_client, read_instructions
     from homespeaker.agent_evaluation import (
         CASES_PATH,
         PRICES,
@@ -103,6 +103,7 @@ def _eval(args: argparse.Namespace) -> int:
     from homespeaker.evaluation.cases import CaseFileError, load_cases
     from homespeaker.evaluation.report import compare, passes, read_report, to_text, write_report
     from homespeaker.evaluation.runner import run_cases
+    from homespeaker.spoken_lines import SPOKEN_LINES
 
     settings = _load_settings()
     if settings is None:
@@ -126,24 +127,25 @@ def _eval(args: argparse.Namespace) -> int:
         except (OSError, UnicodeDecodeError) as error:
             print(f"Cannot read the report {earlier_path}: {error}", file=sys.stderr)
             return EXIT_BAD_SETTINGS
+    cases_path: Path = CASES_PATH if args.cases is None else args.cases
     try:
-        cases = load_cases(CASES_PATH)
+        cases = load_cases(cases_path)
     except (OSError, CaseFileError) as error:
-        print(f"Cannot load the case file {CASES_PATH}: {error}", file=sys.stderr)
+        print(f"Cannot load the case file {cases_path}: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
     try:
         REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:
         print(f"Cannot make the reports folder {REPORT_PATH.parent}: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
-    instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    lines = SPOKEN_LINES if args.spoken else ()
 
     with redacted_logs(settings):
         report = run_cases(
             cases,
-            answer_function(settings, make_client(settings)),
+            answer_function(settings, make_client(settings), lines),
             model=settings.llm_model,
-            instructions=instructions,
+            instructions=read_instructions(lines),
             price=PRICES.get(settings.llm_model),
         )
     print(to_text(report), end="")
@@ -403,7 +405,15 @@ def build_parser() -> argparse.ArgumentParser:
     think = commands.add_parser("think", help="ask the running smart agent")
     think.add_argument("question", help="the question, in quotes")
     think.set_defaults(handler=_think)
-    evaluate = commands.add_parser("eval", help="measure the text agent on the golden cases")
+    evaluate = commands.add_parser(
+        "eval", help="measure the text agent on a file of cases, the golden cases by default"
+    )
+    evaluate.add_argument(
+        "--cases", type=Path, metavar="PATH", help="run the cases of this file instead"
+    )
+    evaluate.add_argument(
+        "--spoken", action="store_true", help="add the instruction lines of a spoken question"
+    )
     evaluate.add_argument(
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )
