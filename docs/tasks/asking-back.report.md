@@ -13,12 +13,11 @@
 
 ## Verification
 
-The plan's commands were not run by this step. The preview, `tempergraph self-check`, exited 127 with `the engine is not installed`, so both commands are left to the gate. The phases' own test runs showed:
+The plan's commands, `uv run pytest` and `make check`, were not run by this step. The preview, `tempergraph self-check`, exited 127 with `the engine is not installed`, so both are left to the gate. After the review, `uv run pytest tests/test_unanswered_notes.py tests/test_unanswered_eval.py` showed 58 passed, `ruff check` and `ruff format --check` on those two files passed, and `mypy` found no issues. The phases' own test runs showed:
 
 - Phase 1, `uv run pytest tests/test_unanswered_notes.py tests/test_unanswered_eval.py`: 3 tests failed before the code change (no `spoken` in the call, and the case file refused `spoken`), then 55 passed
 - Phase 2, `uv run pytest tests/test_unanswered_notes.py`: the new test of asking back and misheard words failed before the instructions changed, then 46 passed. The test of what tool results show is a guard and passed from the start
 - Phase 3, `uv run pytest tests/test_unanswered_eval.py`: the new test of the case file failed before the cases changed, then 12 passed
-- `uv run pytest` and `make check`: not run
 
 Parts of `make check` run on their own after the last phase: `uv run ruff check` on `src/homespeaker/unanswered` and the two test files found one PT018 in the new case-file test, which was fixed, then passed (`uv run pytest tests/test_unanswered_eval.py`: 12 passed); `uv run ruff format --check` on the same paths passed, also after that fix; `uv run mypy` found no issues. The shell syntax check was not run, and no shell script changed.
 
@@ -31,7 +30,8 @@ Searched `docs/specs/` for the check, its cases, the case file, the command and 
 
 ## Deviations
 
-- None
+- Row 2.1: the test asserts longer phrases than the plan lists for CHK-AC9 and CHK-AC10, so that an instruction saying the opposite fails it
+- Row 3.1: instead of counting at least 2 spoken `misheard` cases not answered, the test names the 2 new ones, because the older cases already satisfy the count
 
 ## Left for the operator
 
