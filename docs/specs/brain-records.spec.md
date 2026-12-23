@@ -14,6 +14,7 @@ What the brain records of its runs: the model calls with what they are billed fo
 - `text-agent.spec.md`: the entries of a turn's trace and their project
 - `brain-limits.spec.md`: a research task, a closing request and an answer at a limit
 - `settings.spec.md`: how a secret's value is masked
+- `agent-traces.spec.md`: the trace context, the session name and how a run joins a trace
 - Outside: Phoenix
 
 ## Does not own
@@ -26,6 +27,7 @@ What the brain records of its runs: the model calls with what they are billed fo
 - The limits of a run: `brain-limits.spec.md`
 - How the text agent's turns are traced: `text-agent.spec.md`
 - What a trace says of where its question came from, of a call's cached tokens and searches, and of cost: `agent-traces.spec.md`
+- Where the run of a message with a trace context lies in that trace, and the session that a run is in: `agent-traces.spec.md`
 
 ## Behaviours
 
@@ -66,11 +68,12 @@ WHEN a run ends that was answered `pending`, cancelled, left by a lost connectio
 - GIVEN a background task, answered, failed or cancelled, also one whose run failed before any model was asked, WHEN its run ends THEN one entry, as asked on Telegram, holds all its calls that got a reply, and no other entry holds them
 - GIVEN a spoken question or a chat message whose caller waits for the reply WHEN the caller gets it, also the reply of a run that a stop cut short (BASK-B17, BASK-B18), THEN the brain adds no entry
 
-### BREC-B5 Each run is one trace
+### BREC-B5 Each run is traced once
 
-WHEN a run ends while `PHOENIX_API_KEY` is set THE brain SHALL send one trace of it to the Phoenix at `PHOENIX_URL`.
+WHEN a run ends while `PHOENIX_API_KEY` is set THE brain SHALL send the run's entries once to the Phoenix at `PHOENIX_URL`, as a trace of their own unless the run is of a message that came with a trace context (TRACE-B6).
 
-- GIVEN a run that failed, reached a limit or was cancelled WHEN it ends THEN one trace of it is sent
+- GIVEN a run that failed, reached a limit or was cancelled WHEN it ends THEN it is sent once
+- GIVEN a message of Telegram, a question of `homespeaker think` or a background task WHEN its run ends THEN its entries are a trace of their own
 - GIVEN no `PHOENIX_API_KEY` WHEN a run ends THEN nothing is sent
 
 ### BREC-B6 The trace holds every call
@@ -260,12 +263,21 @@ WHEN a run ends THE brain SHALL give its reply without waiting for the run's tra
 - GIVEN a Phoenix that never answers WHEN a run ends THEN its caller has the reply before the sending has ended
 - GIVEN a run whose caller was told `pending` (BASK-B3) WHEN it ends THEN its result is left in the outbox without waiting for the trace
 
+### BREC-B33 An unusable trace context or session name is left out
+
+WHEN what a message gives as its trace context or session name is not text of the form that `agent-traces.spec.md` sets for it THE brain SHALL take the message as one that came without that value.
+
+- GIVEN a trace context whose trace id is all zeros, or a number where text is due, WHEN the message is sent THEN it is answered and its run is traced as a trace of its own
+- GIVEN a session name with a capital letter or a space WHEN the run is traced THEN the run's entry holds no `session.id`
+- GIVEN a usable trace context and an unusable session name WHEN the run is traced THEN it joins the named trace and holds no `session.id`
+
 ## Acceptance criteria
 
 - BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher and none of a background task it started, and a `pending` reply holds none
 - BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
 - BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, one of `think` and a background task's, answered, failed or cancelled, each add one journal entry with their calls and place, also when a stop cuts the run short, and a spoken question or chat message whose caller waited adds none, also when a stop cuts it short
-- BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with `PHOENIX_API_KEY` set, and none without it
+- BREC-AC4 (BREC-B5): With `PHOENIX_API_KEY` set each run, failed and cancelled ones included, is sent once, as a trace of its own unless its message came with a trace context, and without the key nothing is sent
+- BREC-AC26 (BREC-B33): A message with a malformed trace context, a value of another kind than text included, is answered and traced as one without it, and one with a session name of another form is traced with no `session.id`
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
