@@ -112,6 +112,7 @@ class _Run:
     began: bool = False  # it has had its turn
     given_up: bool = False  # nobody wants its answer: no model is to be asked
     lost: bool = False  # its caller cancelled it or went away
+    left_to_caller: bool = False  # its client gave up, so the caller journals it
     stopped: bool = False  # a stop of the service cut it short
     cancelled: bool = False  # a background task that its chat cancelled
     pending: bool = False  # its caller was told that the answer will follow
@@ -263,8 +264,10 @@ class BrainService:
                 run.pending = True
                 return Reply(text=WORKING_ON_IT, spoken=WORKING_ON_IT, pending=True)
             return await asyncio.shield(task)
-        except asyncio.CancelledError:  # the caller cancelled, or its connection was lost
+        # The caller cancelled, gave up, or its connection was lost.
+        except asyncio.CancelledError as error:
             run.lost = True
+            run.left_to_caller = server.CLIENT_GAVE_UP in error.args
             run.give_up()
             raise
 
@@ -650,7 +653,7 @@ class BrainService:
         run.settled = True
         pending = run.pending
         # A waiting caller records its own question; `think` leaves that to the brain.
-        journalled = pending or run.lost or run.terminal
+        journalled = pending or run.terminal or (run.lost and not run.left_to_caller)
         if kind:
             logger.warning("A run failed: %s", kind)
         self._keep(self._trace(run, answer, kind or "CancelledError"))

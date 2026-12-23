@@ -7,6 +7,7 @@ import contextlib
 import json
 import re
 import shutil
+import socket
 import sqlite3
 import stat
 import subprocess
@@ -22,9 +23,18 @@ import httpx2
 import pytest
 
 from homespeaker import cli, outbox
-from homespeaker.brain import server
+from homespeaker.brain import client, server
 from homespeaker.brain.client import ask, socket_path
-from homespeaker.brain.messages import NOT_REACHED, Failure, Incoming, Reply, Request, Source
+from homespeaker.brain.messages import (
+    NOT_REACHED,
+    Failure,
+    Incoming,
+    Reply,
+    Request,
+    Source,
+    reply_from_line,
+    request_to_line,
+)
 from homespeaker.brain.reminders import ReminderStore
 from homespeaker.brain.service import BrainService, run
 from homespeaker.brain.tasks import Task, TaskStore
@@ -727,6 +737,135 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
     assert later.index("alpha") < later.index("bravo") < later.index("charlie")
     assert later.count(NOTE) == 2
     assert "tool_use" not in later
+
+
+@pytest.mark.parametrize("end", ["cancelled", "connection closed"])
+# BASK-AC5, AC 12, BREC-AC26, AC 13
+def test_a_caller_that_goes_before_pending_stops_the_run_and_the_brain_journals_it(
+    claude: FakeClaude, gate: Gate, end: str
+) -> None:
+    claude.script = lambda body: reply(use("current_date_and_time"))
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            gate.hold = holding("slow")
+            if end == "cancelled":
+                incoming = Incoming("slow", "chat-1", Source.TELEGRAM)
+                asking = asyncio.create_task(ask(incoming, wait_seconds=1000))
+                await gate.requests(1)
+                asking.cancel()
+            else:  # a program that ended: it says nothing before the connection goes
+                _reader, writer = await asyncio.open_unix_connection(socket_path())
+                writer.write(request_to_line(asked("slow", wait=1000)))
+                await gate.requests(1)
+                writer.close()
+            async with asyncio.timeout(10):
+                await gate.cancelled.wait()
+            gate.open()
+
+    asyncio.run(scenario())
+
+    assert len(gate.asked) == 1
+    assert len(journal()) == 1
+
+
+@pytest.mark.parametrize("voice", [False, True], ids=["chat", "spoken"])
+# BREC-AC26, AC 13
+def test_a_question_the_client_gave_up_on_is_left_to_the_caller(
+    claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch, voice: bool
+) -> None:
+    # The client's limit is then 60 seconds: within the run's time and long before the
+    # service's own wait is over.
+    monkeypatch.setattr(client, "MARGIN_SECONDS", -940.0)
+    claude.script = lambda body: reply(use("current_date_and_time"))
+    source = Source.VOICE if voice else Source.TELEGRAM
+
+    async def scenario() -> Reply:
+        forward = moving_clock(monkeypatch)
+        async with service_on_socket():
+            gate.hold = holding("slow")
+            incoming = Incoming("slow", "chat-1", source)
+            asking = asyncio.create_task(ask(incoming, wait_seconds=1000))
+            await gate.requests(1)
+            forward(61)
+            async with asyncio.timeout(10):
+                result = await asking
+                await gate.cancelled.wait()
+            return result
+
+    result = asyncio.run(scenario())
+
+    assert result.failure == Failure("connection", "TimeoutError")
+    assert len(gate.asked) == 1
+    assert journal() == []
+
+
+# BREC-AC26, AC 13
+def test_a_service_that_reads_late_still_leaves_the_question_to_the_caller(
+    claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handled = asyncio.Event()
+    handle = BrainService.handle
+
+    async def watched(self: BrainService, request: Request) -> Reply:
+        try:
+            return await handle(self, request)
+        finally:
+            handled.set()
+
+    monkeypatch.setattr(BrainService, "handle", watched)
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            # Without a turn of the loop, so the service finds all of it waiting: the
+            # line, the client's byte and the end of the connection.
+            with socket.socket(socket.AF_UNIX) as late:
+                late.connect(str(socket_path()))
+                late.sendall(request_to_line(asked("slow", wait=1000)) + client.GIVEN_UP)
+            async with asyncio.timeout(10):
+                await handled.wait()
+
+    asyncio.run(scenario())
+
+    assert journal() == []
+
+
+# BREC-AC26, AC 13
+def test_a_line_that_was_cut_off_is_no_request(claude: FakeClaude) -> None:
+    async def scenario() -> bytes:
+        async with service_on_socket():
+            reader, writer = await asyncio.open_unix_connection(socket_path())
+            writer.write(request_to_line(asked("cut off")).removesuffix(b"\n"))
+            writer.write_eof()
+            async with asyncio.timeout(10):
+                answer = await reader.read()
+            writer.close()
+            return answer
+
+    assert asyncio.run(scenario()) == b""
+    assert claude.bodies == []
+    assert journal() == []
+
+
+# BREC-AC26, AC 13
+def test_a_pending_run_is_journalled_by_the_brain_whatever_the_client_then_says(
+    claude: FakeClaude, gate: Gate
+) -> None:
+    async def scenario() -> None:
+        async with service_on_socket():
+            gate.hold = holding("slow")
+            reader, writer = await asyncio.open_unix_connection(socket_path())
+            writer.write(request_to_line(asked("slow", wait=0.05)))
+            async with asyncio.timeout(10):
+                assert reply_from_line(await reader.readline()).pending
+            writer.write(client.GIVEN_UP)
+            writer.close()
+            gate.open()
+            await outbox_holds(1)
+
+    asyncio.run(scenario())
+
+    assert len(journal()) == 1
 
 
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
