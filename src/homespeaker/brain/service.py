@@ -46,6 +46,8 @@ from homespeaker.brain.messages import (
     Request,
     Source,
     failed,
+    voice_parts,
+    with_limit_note,
 )
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
@@ -80,7 +82,6 @@ TOO_LATE = "Sorry, I could not finish that in time."
 NOT_FINISHED = web_addresses.NOT_FINISHED
 WORKING_ON_IT = "I'm looking into it. I'll send you the answer on Telegram."
 VOICE_BUSY = "I'm still working on an earlier question. Please ask again in a moment."
-AT_LIMIT = "A limit was reached, so this answer may be incomplete."
 TASK_FAILED = web_addresses.TASK_FAILED
 CUT_FOR_MEMORY = "\n[This was too long to keep whole.]"
 
@@ -479,7 +480,7 @@ class BrainService:
             if answer is None:
                 body = TASK_FAILED if kind else NOT_FINISHED  # without a kind it was stopped
             else:
-                body = answer + (f"\n\n{AT_LIMIT}" if run.recorder.answered_at_limit else "")
+                body = with_limit_note(answer, run.recorder.answered_at_limit)
             message = _task_message(request, body)
             # Work that was cut short has neither, and is no question to note (CASE-B32).
             if self._settings.case_days > 0 and (answer is not None or kind):
@@ -731,15 +732,9 @@ class BrainService:
         # The code says that a limit was reached, not the model: it is added to
         # the reply alone, so the memory and the trace keep the model's words.
         at_limit = run.recorder.answered_at_limit
-        note = f"\n\n{AT_LIMIT}" if at_limit else ""
         if run.incoming.source is not Source.VOICE:
-            return Reply(text=answer + note, model_calls=calls)
-        spoken, _, full = answer.partition("\n\n")
-        text = (full.strip() or spoken) + note
-        spoken = spoken.strip()
-        if at_limit:
-            stop = "" if spoken.endswith((".", "!", "?")) else "."
-            spoken = f"{spoken}{stop} {AT_LIMIT}"
+            return Reply(text=with_limit_note(answer, at_limit), model_calls=calls)
+        spoken, text = voice_parts(answer, at_limit)
         return Reply(text=text, spoken=spoken, model_calls=calls)
 
     async def _send_late(self, run: _Run, text: str) -> None:

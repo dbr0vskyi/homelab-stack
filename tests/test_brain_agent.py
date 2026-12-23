@@ -19,7 +19,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from homespeaker import prompts, tracing
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.brain.messages import Request
+from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService
+from homespeaker.brain.web_addresses import WebText
 from homespeaker.conversation import Exchange
 from tests.fake_claude_brain import (
     Body,
@@ -215,6 +217,87 @@ def test_the_researcher_is_asked_the_way_the_answering_model_is(
                 "allowed_callers": ["direct"],
             },
         ]
+
+
+def shape(body: Body) -> tuple[object, ...]:
+    """What a request asks of the model: all of it but the words and the tools' schemas."""
+    thinking = body["thinking"]["type"]
+    effort = body["output_config"]["effort"]
+    declared = [tool for tool in body["tools"] if "type" in tool]  # those of the web
+    return (body["model"], body["max_tokens"], thinking, effort, set(tool_names(body)), declared)
+
+
+def web(*, searches: int, pages: int, page_tokens: int) -> list[Body]:
+    """The web's tools as a request declares them."""
+    return [
+        {
+            "type": "web_search_20260318",
+            "name": "web_search",
+            "max_uses": searches,
+            "allowed_callers": ["direct"],
+        },
+        {
+            "type": "web_fetch_20260318",
+            "name": "web_fetch",
+            "max_uses": pages,
+            "max_content_tokens": page_tokens,
+            "allowed_callers": ["direct"],
+        },
+    ]
+
+
+# AC 2
+def test_the_requests_of_the_service_are_as_before_the_new_options(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    claude.script = lambda body: (
+        reply(task()) if role(body) == "text" and not tool_results(body) else reply("Fine.")
+    )
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Research this.")
+            recorder = RunRecorder(home.assistant.settings)
+            deadline = asyncio.get_running_loop().time() + 300
+            words = WebText(task_text="Look into boats.")
+            await home.assistant.run_task(
+                "Look into boats.", recorder, deadline=deadline, web=words
+            )
+            await home.voice("What time is it?")
+
+    asyncio.run(scenario())
+
+    answering = claude.of("text")[0]
+    [research] = claude.of("research")
+    [background] = claude.of("background")
+    [voice] = claude.of("voice")
+    model = "claude-sonnet-5-6"
+    own = {"current_date_and_time", "tram_departures", "weather"}
+    reminders = {"set_reminder", "list_reminders", "cancel_reminder"}
+    assert shape(answering) == (model, 8_000, "adaptive", "medium", own | reminders | {"task"}, [])
+    assert shape(background) == (model, 8_000, "adaptive", "medium", own | {"task"}, [])
+    assert shape(research) == (
+        "claude-haiku-5-5",  # the researcher's own model
+        8_000,
+        "adaptive",
+        "medium",
+        {"web_search", "web_fetch"},
+        web(searches=4, pages=3, page_tokens=25_000),
+    )
+    [search_tool, fetch_tool] = web(searches=2, pages=2, page_tokens=2_500)
+    # A voice question opens no address that only its own words hold.
+    fetch_tool["url_sources"] = {"user_input": {"type": "none"}}
+    assert shape(voice) == (
+        model,
+        4_000,
+        "adaptive",
+        "low",
+        own | {"web_search", "web_fetch"},
+        [search_tool, fetch_tool],
+    )
+    for body in (answering, background):
+        [delegate] = [tool for tool in body["tools"] if tool["name"] == "task"]
+        assert "researcher" in delegate["description"]
 
 
 # BRAIN-AC25, AC 1, AC 4
