@@ -93,7 +93,7 @@ class _Run:
     terminal: bool
     recorder: RunRecorder
     number: int | None = None  # of a background task; a message has none
-    begun: datetime | None = None  # of a background task, as the kept tasks hold it
+    begun: datetime | None = None  # of a background task: when its turn came
     started_ns: int = field(default_factory=time.time_ns)
     task: asyncio.Task[Any] | None = None  # the asyncio task that carries the run
     working: bool = False  # it has its turn and the agent may be at work
@@ -144,7 +144,7 @@ class _Ending:
     message: str | None  # none for a cancelled task, which sends nothing
     failed: str | None  # the kind of failure, where it ended with one
     calls: list[ModelCall]
-    begun: datetime | None = None  # when its run began, which dates its journal entry
+    begun: datetime | None = None  # when its turn came, which dates its journal entry
     kept: bool = False  # the store has the end
     journalled: bool = False  # the entry is written, or none is due
     sent: bool = False  # the message is in the outbox
@@ -377,6 +377,9 @@ class BrainService:
                 if self._stopping:  # no task begins once a stop is asked (BLIM-B34)
                     await asyncio.Event().wait()  # until `close` cuts it
                 now = self._assistant.now()
+                # Made as the kept tasks make it from their seconds, so that a
+                # start of the service dates the entry with the very same time.
+                run.begun = datetime.fromtimestamp(now.timestamp(), UTC)
                 try:
                     waiting = self._store.begin(number, now)
                 except sqlite3.Error as error:  # it cannot begin, so it has failed
@@ -384,9 +387,6 @@ class BrainService:
                 else:
                     if not waiting:
                         return  # cancelled while it waited
-                    # Made as the kept tasks make it from their seconds, so that a
-                    # start dates the entry with the very same time.
-                    run.begun = datetime.fromtimestamp(now.timestamp(), UTC)
                     answer, kind = await self._work(run)
                     ending = self._end_task(run, number, request, answer, kind)
         except asyncio.CancelledError:  # cancelled or stopped before it began
@@ -438,7 +438,7 @@ class BrainService:
         """Bring the store up to what is done. Where it fails, a later call goes on."""
         try:
             if not ending.kept and ending.message is not None:
-                self._store.end(ending.number, ending.message, ending.failed)
+                self._store.end(ending.number, ending.message, ending.failed, started=ending.begun)
                 ending.kept = True
             # No mark is written before the end is: a failure above leaves these out.
             if ending.journalled:
@@ -454,7 +454,7 @@ class BrainService:
             message, kept = task.message, True
             if task.state in ("waiting", "running"):
                 message, kept = _task_message(task.request, NOT_FINISHED), False
-            # A task that could not begin has no start, but the kind of its failure.
+            # A task that could not begin may have no start, but it has the kind of its failure.
             due = task.started is not None or task.failed is not None
             ending = _Ending(
                 task.number,

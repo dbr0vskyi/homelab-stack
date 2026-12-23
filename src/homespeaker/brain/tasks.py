@@ -200,12 +200,17 @@ class TaskStore:
             ).fetchall()
         return [ModelCall(**json.loads(row["call"])) for row in rows]
 
-    def end(self, number: int, message: str, failed: str | None) -> bool:
-        """End an open task with the message to send. Say whether it was open."""
+    def end(
+        self, number: int, message: str, failed: str | None, *, started: datetime | None = None
+    ) -> bool:
+        """End an open task with the message to send. Say whether it was open.
+
+        `started` is kept for a task whose start the file did not take; a kept start stays.
+        """
         return self._change(
-            "UPDATE tasks SET state = 'ended', message = ?, failed = ?"  # noqa: S608 (no outside text)
-            f" WHERE number = ? AND {_OPEN}",
-            (message, failed, number),
+            "UPDATE tasks SET state = 'ended', message = ?, failed = ?,"  # noqa: S608 (no outside text)
+            f" started = COALESCE(started, ?) WHERE number = ? AND {_OPEN}",
+            (message, failed, None if started is None else started.timestamp(), number),
         )
 
     def cancel(self, conversation: str, number: int) -> Task | None:

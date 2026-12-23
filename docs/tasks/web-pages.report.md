@@ -30,6 +30,7 @@ The phases' own runs showed:
 - In a preview of the gate's check after the fixes, `uv run pytest` reported no failure and `make check` failed on one test, `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which allows the tram query 0.5 s. The test passed when run alone, and the command it times imports none of the files this change touches, so the failure is put down to load on the machine.
 - The gate then reported the same single failure. A person confirmed that the test fails under the load of other projects on that computer and passes on its own, and ruled that nothing is changed for it.
 - For the blocking finding of the review (a second journal entry of a task after a restart) and the findings of the gate after it: both cases of `tests/test_brain_records.py::test_a_stop_while_the_kept_tasks_take_no_write_leaves_one_entry_of_a_task` now expect the entry as soon as the journal takes it, and one entry after a restart. Both failed with no entry before the last change, and `tests/test_journal.py::test_an_entry_dated_by_its_writer_is_written_once` failed for the missing argument. After it, `tests/test_journal.py`, `tests/test_brain_records.py`, `tests/test_brain_tasks.py`, `tests/test_brain_service.py` and `tests/test_gateway_hand_over.py` gave 194 passed. These tests and `tests/test_journal.py::test_a_disk_that_cuts_a_tasks_entry_short_leaves_one_whole_entry_of_it` passed in each of 10 further runs, started together. `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` were clean.
+- For the two findings of the gate after that fix: `tests/test_brain_records.py::test_a_task_that_could_not_begin_is_journalled_once_where_its_mark_was_not_kept` failed with a second entry before the change in `service.py` and `tasks.py`. `tests/test_brain_records.py::test_the_morning_summary_counts_a_failed_task_on_the_day_it_began` passed at once, as it pins how the code already dates an entry. After the change, `tests/test_brain_records.py`, `tests/test_brain_tasks.py`, `tests/test_brain_service.py`, `tests/test_gateway_hand_over.py`, `tests/test_journal.py` and `tests/test_reminders.py` gave 205 passed, and `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` were clean.
 
 ## Deviations
 
@@ -37,7 +38,8 @@ The phases' own runs showed:
 - Row 4.14: a model call that the kept tasks do not take is warned about at each such call. Only the steps that settle an ended task warn once for each task.
 - Phase 4: the completion marks went into the plan in three edits, not one.
 - Phase 4 tests: the helpers `Disk`, `blocked`, `sending`, `Memory` and `tried_again` are in `tests/test_brain_tasks.py`, and the other test files import some of them.
-- The phase 3 design dates a late entry when it is written, and the plan accepts that an entry whose mark the store never took is added once more at the next start. A second entry breaks BREC-B4, and holding the entry back until the store takes writes breaks BREC-B31 and BTASK-B27. So a task's entry is written as soon as the journal takes it and is dated with the time its run began, which the store holds. `Journal.record` has a new argument `at` and adds nothing where an entry of that source and time is there already. The journal's format does not change. What this costs: a late entry counts on the day the task began, so a failed one added after the next day's 9:00 message (TGB-B9) is in no such message.
+- The phase 3 design dates a late entry when it is written, and the plan accepts that an entry whose mark the store never took is added once more at the next start. A second entry breaks BREC-B4, and holding the entry back until the store takes writes breaks BREC-B31 and BTASK-B27. So a task's entry is written as soon as the journal takes it and is dated with the time the task's turn came, which the store holds. `TaskStore.end` has a new argument `started`, which keeps that time for a task whose start the store did not take. `Journal.record` has a new argument `at` and adds nothing where an entry of that source and time is there already. The journal's format and the store's tables do not change. What this costs is under For the owner.
+- The test of how the morning summary (TGB-B9) counts a task's entry is in `tests/test_brain_records.py`, under no row of the plan.
 - Row 4.16 and step 5 of the phase 4 design say to drop an ended task after `store.delete`, also where it failed. The code drops it only once the delete has succeeded, and tries again until then. Dropping it broke BTASK-B27 and left a row that the next start would report as not finished and journal again.
 - Rows 3.1 to 3.3: their tests carry `BREC-B31` and not `BREC-AC24, AC 7`, as they assert only what the journal does. `BREC-AC24` is carried in `tests/test_journal.py` by one further test, which runs a background task through the brain on a disk that cuts the entry short.
 - Row 1.6: the test of the closing costs carries `BLIM-B12` and not `BLIM-AC9, AC 3`, as it asserts a sum and not what a run spends. Other tests of the file carry `BLIM-AC9`.
@@ -45,7 +47,7 @@ The phases' own runs showed:
 
 ## Specs read outside the plan
 
-Searched for what the changed files give to someone outside; none of these behaviours is made false by the change:
+Searched for what the changed files give to someone outside. TGB-B9 does not hold for a late entry (see For the owner); none of the other behaviours is made false by the change:
 
 - `owner-alerts.spec.md` (TGB-B9, TGB-B10)
 - `question-cases.spec.md` (CASE-B1)
@@ -66,7 +68,14 @@ After the next start, in either case:
 - a chat can get a second message about a task, or `not finished` after its answer, which the owner's ruling on the stop accepts;
 - a task that could not begin, and whose end the store never took, counts as one that only waited: the start adds no journal entry for it, where the running service had not written one.
 
-A journal entry is added a second time only for a task that could not begin, so that no time of it is kept, where the store took its end but not the mark of its entry before the service ended.
+## For the owner
+
+A background task's journal entry is dated when the task's turn came, not when it is written. This holds for every task, not only for a late one:
+
+- **A failed task can be in no morning summary.** The summary of a day is made once, at the bot's first check from 9:00 the next morning, and the bot notes that it was made also where nothing had failed. A failed task's entry that is written after that check, because the journal took nothing for a while or the task was still running, is in no summary. TGB-B9 does not hold for it.
+- A task that runs across midnight counts on the earlier day, and across the end of a month in the earlier month, so its cost is not in the sum of the new month (TGB-B10).
+
+If this is not wanted, it is a task of its own: the bot's summary (`telegram/watch.py`) would also tell of entries added late, or the journal would hold both the time of the task and the time of writing.
 
 ## Follow-up work
 
