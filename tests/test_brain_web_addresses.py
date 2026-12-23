@@ -157,10 +157,101 @@ def test_the_persons_hosts_are_read_from_their_addresses(written: str, host: str
         "https://exa_mple.org/a",
         "https://example.org./a",
         "https://example..org/a",
+        "http://grafana/d/x",  # a name without a dot
     ],
 )
 def test_only_a_plain_name_is_a_host_of_the_persons(written: str) -> None:
     assert persons_hosts([person(written)]) == NO_HOSTS
+
+
+# What may stand around an address in a sentence or in markdown.
+FORMS = [
+    "{}",
+    "*{}*",
+    "**{}**",
+    "_{}_",
+    "__{}__",
+    "**_{}_**",
+    "({})",
+    "[{}]",
+    "{{{}}}",
+    "<{}>",
+    "`{}`",
+    '"{}"',
+    "'{}'",
+    "“{}”",
+    "\u2018{}\u2019",
+    "„{}“",
+    "\u201a{}\u2018",
+    "«{}»",
+    "»{}«",
+    "\u2039{}\u203a",
+    "\u203a{}\u2039",
+    "—{}—",
+    "\u2013{}\u2013",
+    "See the docs—{}—today",
+    "See the docs\u2013{}\u2013today",
+    "|{}|",
+    "{}.",
+    "{}?",
+    "{}!",
+    "...{}...",
+    "{}👍",
+]
+
+
+# BADDR-AC3, AC 3, and BADDR-AC4: what stays in a task's words is a host that it names.
+@pytest.mark.parametrize("form", FORMS)
+@pytest.mark.parametrize(
+    ("address", "host"),
+    [
+        ("https://example.org", "example.org"),
+        ("https://example.org/a", "example.org"),
+        ("www.example.org", "www.example.org"),
+        ("www.example.org/a", "www.example.org"),
+        ("example.org/a", "example.org"),
+    ],
+)
+def test_the_person_and_a_task_read_the_same_host_from_a_marked_up_address(
+    form: str, address: str, host: str
+) -> None:
+    words = f"{form.format(address)} now"
+
+    assert persons_hosts([person(words)]) == {host}
+    assert research_task(words, web_text=True, hosts=frozenset({host})) == (
+        words,
+        {"allowed_domains": [host]},
+    )
+
+
+# BADDR-AC3
+@pytest.mark.parametrize(
+    "written",
+    [
+        "name@example.org/a",
+        "**name@example.org/a**",
+        "name@www.example.org",
+        "my_www.example.org",
+        "my_www.example.org/a",
+        "my-www.example.org",
+        "my.www.example.org",
+        "-www.example.org",
+        "-example.org/a",
+        "~www.example.org",
+        "x=www.example.org",
+        "x\\www.example.org",
+    ],
+)
+def test_no_host_is_read_after_a_sign_that_belongs_to_a_name(written: str) -> None:
+    assert persons_hosts([person(written)]) == NO_HOSTS
+
+
+# BADDR-AC3
+@pytest.mark.parametrize("name", ["my_www.example.org", "www.example.org_x", "a-www.example.org"])
+def test_a_name_that_only_holds_the_persons_host_does_not_name_it(name: str) -> None:
+    _, reading = research_task(f"Read {name}", web_text=True, hosts=frozenset({"www.example.org"}))
+
+    assert reading == REFUSED
 
 
 # BADDR-AC3
@@ -212,6 +303,10 @@ def test_the_named_hosts_are_sorted() -> None:
         "Read example.organisation",
         "Read example.org-evil.test",
         "Read example",
+        "Read my_example.org",
+        "Read example.org_x",
+        "Write to name@example.org",
+        "Read example.org@evil.test",
     ],
 )
 def test_a_longer_or_shorter_name_is_not_the_persons_host(words: str) -> None:
@@ -238,6 +333,12 @@ def test_a_longer_or_shorter_name_is_not_the_persons_host(words: str) -> None:
         ("Read „https://example.net“, then stop", "Read „“, then stop"),
         ("Read **https://example.net/a** now", "Read **** now"),
         ("Read _www.example.net_ now", "Read __ now"),
+        ("See ...www.example.net now", "See ... now"),
+        ("See ..._www.example.net_ now", "See ...__ now"),
+        ("See -www.example.net now", "See - now"),
+        ("Read https://example.net\u2013the docs", "Read \u2013the docs"),
+        ("Read \u2039www.example.net\u203a!", "Read \u2039\u203a!"),
+        ("Read https://example.net👍", "Read 👍"),
     ],
 )
 def test_addresses_are_cut_out_and_the_task_is_told_to_search(words: str, left: str) -> None:

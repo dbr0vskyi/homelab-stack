@@ -42,30 +42,35 @@ OWN_TOOLS = frozenset(
 # The time that the brain puts before each message of the person's.
 _TIME_MARK = re.compile(r"\[\w+, \d{2} \w+ \d{4}, \d{2}:\d{2}\] ")
 
+# Where a name begins and ends. Beside letters and digits of any script, only these
+# signs belong to an address or a name, so any other sign next to a name is a part
+# of the text around it: a space, a bracket, a quote, a dash, `*`. A `_` is such a
+# mark of the text too, unless a letter or a digit stands on its other side, and so
+# is a run of two or more dots.
+_PARTS_OF_A_NAME = frozenset(".-@/\\=%&?#+~")
+# The last sign of an address: a letter, a digit, one of these or a closing bracket
+# that the address opened. A full stop, a quote or the mark of bold text is not.
+_LAST_SIGNS = (_PARTS_OF_A_NAME - frozenset(".?~")) | frozenset(")]}")
+
 # An address begins with `http://` or `https://`, with `www.`, or with a name that
 # has an ending of letters and a path.
 _SCHEME = r"https?://(?=[\w\[%@:-])"
-# `[^\W_]` is a letter or a digit: unlike `\w` it leaves out `_`, which marks italics.
-_WWW = r"(?<![^\W_])(?<![.-])www\.(?=\w)"
-_NAME_AND_PATH = r"(?:[\w-]+\.)+[^\W\d_]+/"
-_ADDRESS = re.compile(rf"(?P<scheme>{_SCHEME})|{_WWW}|{_NAME_AND_PATH}", re.IGNORECASE)
+_WWW = r"www\.(?=\w)"
+_NAME_AND_PATH = r"(?![_-])(?:[\w-]+\.)+[^\W\d_]+/"
+_ADDRESS = re.compile(rf"(?P<scheme>{_SCHEME})|(?P<www>{_WWW})|{_NAME_AND_PATH}", re.IGNORECASE)
 # It ends at a sign that a sentence does not put inside an address, and before the
-# next one: any after a comma or a semicolon, and one with a scheme or `www.` also
-# elsewhere. After `/`, `=` or `@` it is a part of the address that it stands in,
-# and so is `www.` after `_`.
+# next one: any after a comma or a semicolon, one with a scheme also elsewhere
+# unless it follows `/`, `=` or `@`, and one with `www.` where a name may begin.
+# `\u2039` and `\u203a` are single angle quotes, and `\u2013` is the short dash.
 _END = re.compile(
-    rf"""[\s<>"`|“”„«»—…]
+    rf"""[\s<>"`|“”„«»\u2039\u203a\u2013—…]
     | (?<=[,;])(?={_SCHEME}|{_WWW}|{_NAME_AND_PATH})
-    | (?<![/=@])(?={_SCHEME}|(?<!_){_WWW})""",
+    | (?<![/=@])(?={_SCHEME})
+    | (?=(?P<www>{_WWW}))""",
     re.IGNORECASE | re.VERBOSE,
 )
-# Punctuation and the marks of bold or italic text that may follow an address.
-_PUNCTUATION = ".,;:!?'\u2018\u2019*_~"
 _BRACKETS = {")": "(", "]": "[", "}": "{"}
 _CLOSING_BRACKET = re.compile(r"[)\]}]")
-# What may stand before an address that has no scheme. After any other sign,
-# as in `name@example.org/a`, its host cannot be taken from it.
-_BEFORE_A_HOST = re.compile(r"""[\s(\[{<>"'`“\u2018„«,;:]""")
 _HOST_SIGNS = re.compile(r"[A-Za-z0-9.-]+")
 
 SEARCH_FIRST = "Search first, and read a page only at an address that your search returns."
@@ -128,7 +133,9 @@ def persons_hosts(messages: Sequence[BaseMessage]) -> frozenset[str]:
             continue
         text = message.text
         for start, address in _addresses(text):
-            if not start["scheme"] and not _BEFORE_A_HOST.match(text[: start.start()][-1:]):
+            # As in `name@example.org/a`, an address without a scheme may be the
+            # end of a longer name, and then its host cannot be taken from it.
+            if not start["scheme"] and not _may_begin_a_name(text, start.start()):
                 continue
             host = _authority(address)
             if _is_plain_name(host):
@@ -136,24 +143,56 @@ def persons_hosts(messages: Sequence[BaseMessage]) -> frozenset[str]:
     return frozenset(hosts)
 
 
+def _may_begin_a_name(text: str, position: int) -> bool:
+    """Whether a name without a scheme may begin here, after what stands before it."""
+    before = text[:position].rstrip("_")
+    if not before or before.endswith(".."):
+        return True
+    return not (before[-1].isalnum() or before[-1] in _PARTS_OF_A_NAME)
+
+
+def _begins_a_word(text: str, position: int) -> bool:
+    """Whether a `www.` here begins an address, which a refused task must not hold.
+
+    This takes more than `_may_begin_a_name`: in `-www.example.org` no host of the
+    person's is read, and the address is still taken out of a task.
+    """
+    before = text[:position].rstrip("_.-")
+    return ".." in text[len(before) : position] or not before[-1:].isalnum()
+
+
 def _addresses(text: str) -> Iterator[tuple[re.Match[str], str]]:
     """Each address in the text, with the match of its beginning."""
     position = 0
     while start := _ADDRESS.search(text, position):
+        if start["www"] and not _begins_a_word(text, start.start()):
+            position = start.end()
+            continue
         position = _end(text, start)
-        yield start, text[start.start() : position].rstrip(_PUNCTUATION)
+        yield start, _without_following_signs(text[start.start() : position])
 
 
 def _end(text: str, start: re.Match[str]) -> int:
     """Where the address that begins with `start` ends."""
-    stop = _END.search(text, start.end())
-    end = stop.start() if stop else len(text)
+    end = len(text)
+    for stop in _END.finditer(text, start.end()):
+        if stop["www"] is None or _may_begin_a_name(text, stop.start()):
+            end = stop.start()
+            break
     # A closing bracket that the address did not open belongs to the text around it.
     for bracket in _CLOSING_BRACKET.finditer(text, start.end(), end):
         address = text[start.start() : bracket.end()]
         if address.count(bracket[0]) > address.count(_BRACKETS[bracket[0]]):
             return bracket.start()
     return end
+
+
+def _without_following_signs(address: str) -> str:
+    """The address without the signs of the text that follow it."""
+    end = len(address)
+    while end and not (address[end - 1].isalnum() or address[end - 1] in _LAST_SIGNS):
+        end -= 1
+    return address[:end]
 
 
 def _authority(address: str) -> str:
@@ -167,8 +206,9 @@ def _is_plain_name(host: str) -> bool:
     if not _HOST_SIGNS.fullmatch(host):
         return False
     labels = host.split(".")
-    # A last label that begins with a digit is an IP address in one of its notations.
-    return all(labels) and labels[-1][0].isalpha()
+    # A name without a dot, as of a computer at home, is not one. A last label that
+    # begins with a digit is an IP address in one of its notations.
+    return len(labels) >= 2 and all(labels) and labels[-1][0].isalpha()
 
 
 def research_task(words: str, *, web_text: bool, hosts: frozenset[str]) -> tuple[str, Reading]:
@@ -187,17 +227,28 @@ def _without_other_addresses(words: str, hosts: frozenset[str]) -> str:
     left = []
     copied = 0
     for start, address in _addresses(words):
-        host = _authority(address).rpartition("@")[2].partition(":")[0]
-        if host.lower() not in hosts:
+        if _host(address) not in hosts:
             left.append(words[copied : start.start()])
             copied = start.start() + len(address)
     return "".join([*left, words[copied:]])
 
 
+def _host(address: str) -> str:
+    """The host that an address leads to, in lower case."""
+    return _authority(address).rpartition("@")[2].partition(":")[0].lower()
+
+
 def _names(words: str, host: str) -> bool:
-    """Whether the words hold this whole name, not a part of a longer one."""
-    whole = rf"(?<![\w.-]){re.escape(host)}(?![\w-]|\.[^\W_])"
-    return re.search(whole, words, re.IGNORECASE) is not None
+    """Whether the words hold this whole name, alone or as the host of an address."""
+    # So a task names the host of every address that stays in its words.
+    if any(_host(address) == host for _, address in _addresses(words)):
+        return True
+    # After the name, the same signs as before it would make it a part of another.
+    whole = rf"{re.escape(host)}(?!_*[^\W_]|[-@]|\.[^\W_])"
+    return any(
+        _may_begin_a_name(words, found.start())
+        for found in re.finditer(whole, words, re.IGNORECASE)
+    )
 
 
 def with_reading(
