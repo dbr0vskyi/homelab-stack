@@ -6,8 +6,10 @@ The brain is a handler served on the agent's real socket, under a short `HOME`.
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import logging
+import math
 import shutil
 import tempfile
 import threading
@@ -28,6 +30,7 @@ from homespeaker.brain.messages import Request, failed
 from homespeaker.conversation import Exchange
 from homespeaker.gateway import service as gateway_service
 from homespeaker.gateway.hand_over import HandOverRecord
+from homespeaker.gateway.pacing import Pacer
 from homespeaker.gateway.turn import APOLOGY, Turn, TurnParts
 from homespeaker.journal import Entry, Journal
 from homespeaker.records import ModelCall
@@ -217,13 +220,32 @@ def test_long_words_delay_no_question_and_the_reply_follows_them_at_once(
 ) -> None:
     brain = Brain()
     sent_at: list[float] = []
+    # A clock that moves only when the pacer sleeps, and only once it may.
+    now = time.monotonic()
+    may_play = asyncio.Event()
+
+    def clock() -> float:
+        return now
+
+    async def sleep(seconds: float) -> None:
+        nonlocal now
+        await may_play.wait()
+        now += seconds
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(
+        "homespeaker.gateway.turn.Pacer", functools.partial(Pacer, clock=clock, sleep=sleep)
+    )
 
     async def run() -> None:
+        nonlocal now
         async with gateway(FakeClaude(HAND_OVER), voice=LabelledVoice(seconds=1.0)) as rig:
+            now = time.monotonic()  # not before the device began to count
+            rig.device.clock = clock
             send = rig.device.send_voice_assistant_audio
 
             def timed(data: bytes) -> None:
-                sent_at.append(time.monotonic())
+                sent_at.append(clock())
                 send(data)
 
             monkeypatch.setattr(rig.device, "send_voice_assistant_audio", timed)
@@ -231,14 +253,16 @@ def test_long_words_delay_no_question_and_the_reply_follows_them_at_once(
             await rig.ask()
             await wait_until(lambda: brain.requests)
             assert len(rig.device.sent_audio) < len(words_audio)
+            may_play.set()
             await rig.device.turns_ended()
 
             assert bytes(rig.device.received) == words_audio + tone(SAID, 1.0)
             assert rig.device.dropped == b""
-            # The reply's first chunk is paced behind the words, and is sent before
-            # the device has played them to their end: no silence between the two.
-            first_of_reply = sent_at[len(words_audio) // 1024 + bool(len(words_audio) % 1024)]
-            assert 0.5 < first_of_reply - sent_at[0] < 1.0
+            # The reply's first chunk follows the words as closely as the pacer
+            # allows, long before the device has played them: no silence between.
+            first_of_reply = sent_at[math.ceil(len(words_audio) / 1024)]
+            behind = (len(words_audio) + 1024 - 8192) / 32000
+            assert first_of_reply - sent_at[0] == pytest.approx(behind)
 
     with serving(brain):
         asyncio.run(run())
