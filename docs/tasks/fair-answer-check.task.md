@@ -4,6 +4,8 @@ After each answer, one model call checks whether the question was answered (`doc
 
 The cause is what the check is given. A question of the bot comes without the tool calls of the smart agent and without the previous exchange of the chat, and the check is sent an empty list of tools. It cannot tell "no tool was used" from "nobody said which tools were used", so a right answer looks made up. A wrong case costs trust, and it can open a public issue for an ability the home has.
 
+The smart agent's thread names the place to read the previous exchange: the chat's memory before the run (`Assistant.memory_before`), because the run adds its own messages. A long chat may hold only a summary there, and the last message may be a reminder or a late result without a question. Then the reply carries no previous exchange, and that is normal.
+
 Acceptance criteria:
 
 1. A reply of the smart agent carries, in a field `tool_calls` that is empty by default, the name, arguments and result of each tool its run used, those of the researcher included. Arguments and results are cut to a fixed length, and the whole reply stays within the client's limit for a line. Reading and writing a reply without them still works, so that a program and the service may be updated one after the other.
