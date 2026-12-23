@@ -17,9 +17,7 @@
 
 ## Verification
 
-The phases ran their own test files. The final run of the plan's commands did not happen: the preview command ended with exit code 127, `the engine is not installed`. None of the plan's commands has run on the finished tree, so the gate's run is the first.
-
-After the phases, `ruff check`, `ruff format --check` and `mypy` passed on the seven Python files of phases 3 and 4.
+The counts below are from the phases' own test runs, made before the later change of test comments and of one assertion (see Deviations). After that change, `uv run pytest tests/test_gateway_compose.py` passed, 20 tests. The plan's commands run on the finished tree through the preview and the gate, after this report.
 
 - `make check`: not run by any phase
 - `uv run pytest tests/test_unanswered_notes.py`: phase 1, 40 passed
@@ -41,3 +39,5 @@ One wording a reader could take more widely: BRAIN-B1 says that a model request 
 
 - Row 1.7: the late function also cancels its check task when its own caller is cancelled. This keeps what happened before, which waiting with `asyncio.wait` alone would not.
 - Rows 2.1 to 2.17: the completed marks of phase 2 were written in two edits, not one.
+- Rows 1.4, 2.10, 2.13 and 3.2: some tests of these rows carry no criterion id, because each would pass without the criterion's result. These are the tests of the stores alone, of a late result with `SPEAKER_CASE_DAYS=0` and of a marker inside a longer line. The tests are kept, and another test in the same file carries each id.
+- Row 4.2: the test also asserts that `brain` gets `SPEAKER_LLM_MODEL`, so that it shows the whole of BSVC-AC8, whose id the row puts on it.

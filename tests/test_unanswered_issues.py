@@ -308,7 +308,6 @@ def test_an_issue_is_found_by_its_marker_whatever_its_title(
     ],
     ids=["ability", "failure"],
 )
-# ISS-AC8, AC 7
 def test_a_marker_inside_a_longer_line_does_not_match(
     github: FakeGitHub, body: str, cases: list[Case]
 ) -> None:

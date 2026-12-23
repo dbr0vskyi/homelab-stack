@@ -679,7 +679,6 @@ def test_a_late_result_with_a_case_id_is_kept_once(
     assert len(rig.claude.requests) == (0 if failed else 1)
 
 
-# CASE-AC30, AC 10
 def test_the_store_replaces_a_case_written_again(caplog: pytest.LogCaptureFixture) -> None:
     store = CaseStore(Settings())
     case_id = new_case_id(utc_now())
@@ -694,7 +693,6 @@ def test_the_store_replaces_a_case_written_again(caplog: pytest.LogCaptureFixtur
     assert not store.has("../no-id")
 
 
-# CASE-AC30, AC 10
 def test_with_no_days_a_late_result_with_a_case_id_is_not_checked(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
