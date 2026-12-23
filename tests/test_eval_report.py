@@ -299,12 +299,16 @@ def test_each_expectation_of_a_run_is_a_code_score(tmp_path: Path) -> None:
 def test_a_run_of_a_suite_holds_its_spoken_part_and_a_score_for_each_check(
     tmp_path: Path,
 ) -> None:
-    result = AgentResult("Noon.\n\n**Sharp**.", [], 1.0, spoken="Noon.")
+    calls = [ToolCall("clock", {"zone": "local"}, result="12:00")]
+    result = AgentResult("Noon.\n\n**Sharp**.", calls, 1.0, spoken="Noon.")
 
     data = saved(run_cases([NOON], lambda q, e: result, suite="travel"), tmp_path / "report.json")
 
     [run] = data["cases"][0]["runs"]
     assert (run["answer"], run["spoken"]) == ("Noon.\n\n**Sharp**.", "Noon.")
+    assert run["tool_calls"] == [
+        {"name": "clock", "arguments": {"zone": "local"}, "result": "12:00"}
+    ]
     scores = run["scores"]
     assert [(score["name"], score["score"]) for score in scores] == [
         ("contains", 1),
@@ -398,7 +402,7 @@ def test_the_answered_calls_of_a_failed_run_are_counted() -> None:
     assert (first.passed, first.input_tokens, first.answer) == (False, 1_000_000, None)
 
 
-# EREP-AC17, AC 10
+# EREP-B18
 def test_a_failed_run_with_no_answered_call_states_no_tokens() -> None:
     report = run_cases([NOON], failing_with([]), price=Price(input=0.6, output=0.0))
 
@@ -418,7 +422,7 @@ def test_a_run_whose_model_could_not_be_asked_is_marked(tmp_path: Path, unasked:
     assert ("could not be asked" in to_text(report)) is unasked
 
 
-# EREP-AC18, AC 13
+# EREP-B19
 def test_a_run_that_returned_or_of_an_older_report_is_unmarked(tmp_path: Path) -> None:
     path = tmp_path / "report.json"
     report = run_cases([NOON], answered)
