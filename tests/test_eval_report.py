@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import Case, Contains
-from homespeaker.evaluation.interface import AgentResult
+from homespeaker.evaluation.interface import AgentResult, CallTokens
 from homespeaker.evaluation.report import (
     Failure,
     Price,
@@ -282,6 +282,41 @@ def test_verdict(threshold: float, a_passed_earlier: bool | None, verdict: bool)
 def test_threshold_outside_0_to_1_is_refused(threshold: float) -> None:
     with pytest.raises(ValueError, match="threshold"):
         passes(report_of(a=True), threshold=threshold)
+
+
+# EVAL-AC37
+def test_each_model_call_of_a_run_is_priced_on_its_own(tmp_path: Path) -> None:
+    golden = [Case(id="a", question="When?", expect=[Contains(contains="noon")])]
+    price = Price(input=1.0, output=2.0, long_prompt=Price(input=5.0, output=10.0))
+    path = tmp_path / "report.json"
+
+    def report_with(input_tokens: int, calls: list[CallTokens] | None) -> Report:
+        result = AgentResult(
+            "noon", [], 1.0, input_tokens=input_tokens, output_tokens=1000, calls=calls
+        )
+        return run_cases(golden, lambda question, earlier: result, price=price)
+
+    long = report_with(100_001, [CallTokens(100_001, 1000)])
+    assert long.cost_dollars == pytest.approx((100_001 * 5.0 + 1000 * 10.0) / 1_000_000)
+
+    two = report_with(120_000, [CallTokens(60_000, 500), CallTokens(60_000, 500)])
+    assert two.cost_dollars == pytest.approx((120_000 * 1.0 + 1000 * 2.0) / 1_000_000)
+    assert (two.input_tokens, two.output_tokens) == (120_000, 1000)
+
+    # A function that gives its totals alone: they count as one call.
+    totals = report_with(100_001, None)
+    assert totals.cost_dollars == long.cost_dollars
+
+    write_report(two, path)
+    assert read_report(path) == two
+    data = json.loads(path.read_text(encoding="utf-8"))
+    [run] = data["cases"][0]["runs"]
+    assert [call["input_tokens"] for call in run["calls"]] == [60_000, 60_000]
+
+    # A report from before the calls were written.
+    del run["calls"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert read_report(path).cost_dollars == two.cost_dollars
 
 
 # EVAL-AC32
