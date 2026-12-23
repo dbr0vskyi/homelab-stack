@@ -194,7 +194,7 @@ def test_a_turn_without_a_whole_answer_asks_for_nothing(
 def test_a_failed_call_of_listen_is_one_warning_and_the_turn_still_ends(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # FUP-AC1
+    # A call that does not reach the device (FUP-B1) does not fail the turn.
     async def run() -> None:
         async with talking(FakeClaude(words("It is noon."))) as rig:
             rig.device.listen_fails = True
@@ -242,7 +242,7 @@ def test_follow_up_turns_in_a_row_are_limited_and_the_wake_word_starts_anew(
 def test_a_follow_up_question_is_answered_with_the_earlier_exchanges_and_remembered(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # FUP-AC5, FUP-AC6, AC 3, AC 4
+    # FUP-AC5, AC 3, AC 4: the set window bounds where speech begins (FUP-B6)
     monkeypatch.setenv("SPEAKER_FOLLOW_UP_SECONDS", "10")
     claude = FakeClaude(words("It is noon."), words("Still noon."), words("Yes."))
 
@@ -321,6 +321,7 @@ def test_say_in_the_pause_is_spoken_and_no_follow_up_is_kept() -> None:
             await turn(rig)
             assert await rig.service.say("Dinner is ready.") is None
             assert tone("Dinner is ready.") in rig.device.sent_audio
+            assert len(claude.requests) == 1  # `say` asks no model
             before = not_heard(rig, claude)
             await follow_up(rig)
             assert not_heard(rig, claude) == before
@@ -422,7 +423,7 @@ def test_the_word_of_silence_is_not_spoken_or_remembered_and_asks_for_nothing(
 
 
 def test_a_sentence_about_being_silent_is_spoken() -> None:
-    # FUP-AC8
+    # TURN-AC6: `silent` as an ordinary word is not the word of silence (FUP-B8)
     sentence = "Please be silent in the library."
 
     async def run() -> None:
@@ -440,6 +441,7 @@ def test_a_wake_word_turn_answered_with_silence_is_traced_and_journalled(
     async def run() -> None:
         async with talking(FakeClaude(words("SILENT"))) as rig:
             await turn(rig)
+            assert bytes(rig.device.received) == b""
 
     asyncio.run(run())
 
@@ -477,7 +479,7 @@ ASKED_ON = "Is the quokka asleep?"
 def test_a_follow_up_turn_not_meant_for_the_speaker_leaves_no_line_that_quotes_it(
     capsys: pytest.CaptureFixture[str], kind: str
 ) -> None:
-    # FUP-AC13, TURN-AC20, AC 6
+    # FUP-AC13, AC 6
     configure_logging("DEBUG")
     forward_loguru()
     reply = refused("cannot read the quokka wombat") if kind == "failed" else words("SILENT wombat")
@@ -509,7 +511,7 @@ def test_a_follow_up_turn_not_meant_for_the_speaker_leaves_no_line_that_quotes_i
 def test_a_follow_up_turn_meant_for_the_speaker_is_logged_at_debug(
     capsys: pytest.CaptureFixture[str], level: str
 ) -> None:
-    # FUP-AC13, TURN-AC20
+    # TURN-AC20 at INFO; at DEBUG a turn meant for the speaker is quoted (FUP-B13)
     configure_logging(level)
     forward_loguru()
 
@@ -559,7 +561,7 @@ def test_a_follow_up_turn_not_meant_for_the_speaker_is_not_traced_but_counted(
 def test_a_follow_up_turn_that_ran_out_of_time_and_is_then_answered_is_traced(
     langfuse: Langfuse,
 ) -> None:
-    # FUP-AC14, TURN-AC21
+    # FUP-B14: a finished answer makes the turn one meant for the speaker, also when late
     claude = FakeClaude(words("It is noon."), words("Too late."))
 
     async def run() -> None:
@@ -659,7 +661,7 @@ def test_a_follow_up_turn_that_fails_later_is_apologised_for(after: str) -> None
 
 
 def test_a_follow_up_answer_that_could_not_finish_is_spoken() -> None:
-    # FUP-AC11
+    # FUP-AC2: it is spoken, and `listen` is not called for it
     async def run() -> None:
         async with talking(FakeClaude(words("It is noon."), words(""))) as rig:
             await turn(rig)
@@ -735,7 +737,7 @@ def test_a_taken_over_turn_that_fails_is_apologised_for() -> None:
 
 
 def test_a_report_after_the_recording_ended_changes_nothing() -> None:
-    # FUP-AC10
+    # FUP-B10: only a turn that records is taken over
     claude = FakeClaude(words("It is noon."), words("Still noon."))
 
     async def run() -> None:

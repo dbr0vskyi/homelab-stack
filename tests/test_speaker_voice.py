@@ -442,7 +442,7 @@ def test_the_answer_plays_through_the_echo_canceller_uncut() -> None:
         assert cut not in keys(config)
 
 
-# SPK-AC6, SPK-AC7: a follow-up turn is due only if it was asked for and speech played
+# SPK-AC6: a follow-up turn is due only if it was asked for and speech played
 @pytest.mark.parametrize(
     ("flags", "follow_up_due"),
     [
@@ -501,7 +501,8 @@ def test_a_lost_gateway_stops_the_loudspeaker_and_plays_nothing() -> None:
     assert look(device.looks[-1]) == LOOKS["no_gateway"]
 
 
-# SPK-AC7: what an earlier follow-up turn or call of `listen` left does not reach a new turn
+# What an earlier follow-up turn or call of `listen` left does not reach a new turn
+# (SPK-B30, SPK-B33)
 @pytest.mark.parametrize("start", ["wake_word", "speak"])
 def test_a_new_turn_is_no_follow_up_turn(start: str) -> None:
     device = Device(flags=("turn_is_follow_up", "follow_up_silenced", "listen_asked"))
@@ -836,7 +837,8 @@ def test_listen_in_a_turn_that_plays_no_speech_starts_nothing(stream_opens: bool
     assert device.starts() == ["Hey Jarvis", "Hey Jarvis"]
 
 
-# SPK-AC31: what holds only while `listen` is called
+# A speaker that is interrupting, muted or without its gateway when `listen` is called
+# does not note the call (SPK-B28, SPK-B30)
 @pytest.mark.parametrize("state", ["interrupting", "muted", "lost"])
 def test_listen_is_not_noted_on_a_speaker_that_cannot_listen(state: str) -> None:
     device = answer_plays(Device())
@@ -961,7 +963,7 @@ def test_the_wake_word_leaves_a_silenced_follow_up_turn(presses: int) -> None:
     assert device.log == []
 
 
-# SPK-AC10, SPK-AC33
+# SPK-AC10: in a follow-up turn too, the wake word over an answer is an interruption
 def test_the_wake_word_interrupts_a_follow_up_answer() -> None:
     device = follow_up_turn()
     device.run(device.config["voice_assistant"]["on_stt_vad_end"])
