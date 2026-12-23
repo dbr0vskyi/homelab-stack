@@ -8,7 +8,9 @@ How the brain runs: as the `brain` service of the stack, started with `homespeak
 
 - `outbox.spec.md`: the data folder that the service shares with the bot
 - `brain-client.spec.md`: the socket that the service answers on
-- `brain-limits.spec.md`: the number of messages worked on at once
+- `brain-limits.spec.md`: how many text messages and background tasks are worked on at once
+- `brain.spec.md`: how many voice questions are worked on at once
+- `brain-tasks.spec.md`: background tasks
 - Outside: Docker with Compose v2
 
 ## Does not own
@@ -28,10 +30,11 @@ WHEN Compose starts the stack without the profile `brain`, whatever other profil
 
 ### BSVC-B2 The memory limit rests on a measurement
 
-WHEN the Compose file is read THE `brain` service SHALL declare a memory limit, with the measured memory use that the limit rests on written beside it.
+WHEN the Compose file is read THE `brain` service SHALL declare a memory limit above the memory measured with the most runs at once at work, with that measurement written beside it.
 
 - GIVEN the Compose file WHEN the `brain` service is read THEN it sets a limit, and a comment there gives the memory measured and how it was measured
-- GIVEN a Raspberry Pi whose kernel runs with `cgroup_disable=memory` WHEN the service runs THEN the limit is not enforced, and the number of runs at once (BLIM-B11) is what bounds its memory
+- GIVEN three text messages and two background tasks, each researching, and two voice questions, each searching the web, at the same time WHEN the memory of the service is measured THEN its peak is below the limit
+- GIVEN a Raspberry Pi whose kernel runs with `cgroup_disable=memory` WHEN the service runs THEN the limit is not enforced, and the numbers of runs at once (BLIM-B11, BRAIN-B23, BLIM-B27) are what bound its memory
 
 ### BSVC-B3 No port is open
 
@@ -61,7 +64,7 @@ WHEN the `brain` service starts THE service SHALL give the brain exactly `ANTHRO
 
 ### BSVC-B7 Memory and reminders are kept for the service's user
 
-WHEN the brain keeps conversations and reminders THE brain SHALL keep them in the data folder that it shares with the bot (TGB-B18), in a folder that only its own user can read.
+WHEN the brain keeps conversations, reminders and background tasks (`brain-tasks.spec.md`) THE brain SHALL keep them in the data folder that it shares with the bot (TGB-B18), in a folder that only its own user can read.
 
 - GIVEN a service that is recreated WHEN a conversation's next message arrives THEN its memory and its reminders are there
 - GIVEN the folder WHEN its permissions are read THEN no other user than the service's may read it
@@ -85,6 +88,7 @@ WHEN a `homespeaker` command other than `brain` starts, or a program loads the b
 - BSVC-AC1 (BSVC-B1): Without the profile `brain` the stack starts no brain
 - BSVC-AC2 (BSVC-B2, BSVC-B3, BSVC-B5, BSVC-B6): The `brain` service of `docker-compose.yml` declares a memory limit with its measurement, publishes no port, runs as a user other than root and names its three keys and the home's position as secrets and none in its environment
 - BSVC-AC3 (BSVC-B4): The health check passes while the service answers on its socket and fails when it does not
-- BSVC-AC4 (BSVC-B7): Conversations and reminders survive a recreated service and lie in a folder that only its user can read
+- BSVC-AC4 (BSVC-B7): Conversations and reminders survive a recreated service, and they and the background tasks kept lie in a folder that only its user can read
 - BSVC-AC5 (BSVC-B8): With `ENABLE_BRAIN=true` the scripts make what the service needs and start it, and without it they do not
 - BSVC-AC6 (BSVC-B9): Starting each `homespeaker` command but `brain`, and loading the client, loads neither LangChain nor Deep Agents
+- BSVC-AC7 (BSVC-B2): With three text messages and two background tasks, each researching, and two voice questions, each searching the web, at work at once, the peak memory of the service's process is below the limit of `docker-compose.yml`

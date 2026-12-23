@@ -29,7 +29,9 @@ from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService, run
+from homespeaker.brain.tasks import TaskStore
 from homespeaker.journal import Entry, Journal
+from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from tests.fake_claude_brain import (
     Block,
@@ -47,6 +49,17 @@ from tests.fake_claude_brain import (
     task,
     tool_results,
     use,
+)
+from tests.test_brain_service import killed_with_tasks
+from tests.test_brain_tasks import (
+    Gate,
+    about,
+    cancel,
+    chat_and_tasks,
+    has_result,
+    settled,
+    start,
+    turn,
 )
 
 
@@ -533,3 +546,173 @@ def test_no_name_in_any_line_or_trace_and_no_words_above_debug(
     for word in ("QUESTIONWORD", "ANSWERWORD", ACCOUNT, CHAT):
         assert word not in written
         assert not [line for line in above if word in line]
+
+
+# BREC-AC1, BREC-AC3, AC 12
+def test_the_calls_of_a_task_are_in_its_own_entry_and_nowhere_else(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def script(body: Body) -> Body:
+        # The tasks' requests are billed a number of their own, to tell them apart.
+        task_call = role(body) == "background"
+        usage = {"input_tokens": 777 if task_call else 10, "output_tokens": 20}
+        if task_call and "failing" in str(body["messages"][0]):
+            return reply("half", stop="max_tokens", usage=usage)
+        if task_call:
+            if tool_results(body):
+                return reply("Done.", usage=usage)
+            return reply(use("current_date_and_time"), usage=usage)
+        if has_result(body["messages"][-1]):
+            return reply("Started.", usage=usage)
+        return reply(start("alpha"), start("failing"), usage=usage)
+
+    claude.script = script
+    gate = Gate(monkeypatch)
+
+    async def scenario() -> Reply:
+        released = gate.hold(lambda body: role(body) == "text" and bool(tool_results(body)))
+        async with service(tmp_path) as running:
+            asking = asyncio.create_task(running.handle(asked("Do both.")))
+            # Both tasks have had their replies before the message is replied to.
+            await until(lambda: len(journal()) == 2)
+            released.set()
+            reply_ = await asking
+            await settled()
+            return reply_
+
+    result = asyncio.run(scenario())
+
+    assert [call.input_tokens for call in result.model_calls] == [10, 10]
+    entries = journal()
+    assert [entry.source for entry in entries] == ["Telegram", "Telegram"]
+    assert sorted((len(entry.usage), entry.failed_stage or "") for entry in entries) == [
+        (1, "brain"),
+        (2, ""),
+    ]
+    assert {usage.input_tokens for entry in entries for usage in entry.usage} == {777}
+
+
+# BREC-AC3, AC 12
+def test_a_cancelled_task_is_journalled_once_if_it_ran(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "background":
+            usage: Body = {"input_tokens": 777, "output_tokens": 20}
+            if tool_results(body):
+                return reply("Done.", usage=usage)
+            return reply(use("current_date_and_time"), usage=usage)
+        message, done = turn(body)
+        if "drop" in message and not done:
+            return reply(cancel(1), cancel(3))
+        return chat_and_tasks(body)
+
+    claude.script = script
+    gate = Gate(monkeypatch)
+
+    def second(body: Body) -> bool:
+        return role(body) == "background" and bool(tool_results(body))
+
+    async def scenario() -> None:
+        released = gate.hold(second)
+        async with service(tmp_path) as running:
+            await running.handle(asked("start:alpha start:beta"))
+            await until(lambda: len(gate.of(second)) == 2)  # each has one reply
+            await running.handle(asked("start:gamma"))  # it waits
+            await running.handle(asked("drop"))
+            await until(lambda: len(journal()) == 1)
+            [entry] = journal()
+            assert (entry.source, entry.failed_stage, entry.cause) == ("Telegram", None, None)
+            assert [usage.input_tokens for usage in entry.usage] == [777]
+            released.set()
+            await settled()
+
+    asyncio.run(scenario())
+
+    # The one that was left to go on added its own entry, and nothing else did.
+    assert sorted(len(entry.usage) for entry in journal()) == [1, 2]
+
+
+# BREC-AC9, AC 12
+def test_a_task_lost_in_a_crash_is_journalled_once_at_the_next_start(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    # Two tasks at work after two replies each, and one that only waits.
+    killed_with_tasks(monkeypatch, replies=2)
+    assert journal() == []
+
+    # And one whose run had ended, with its entry not yet added.
+    store = TaskStore(Settings().data_dir / "brain" / "tasks.sqlite")
+    ended = store.add("chat-3", "trains", "tell me about trains", "find out about trains")
+    assert ended is not None
+    assert store.begin(ended, datetime.now(UTC))
+    store.add_call(ended, ModelCall("claude-sonnet-5", 555, 20, 1, 2))
+    assert store.end(ended, about("trains"), None)
+
+    async def start_and_stop() -> None:
+        async with service_on_socket():
+            pass
+
+    asyncio.run(start_and_stop())
+
+    entries = journal()
+    assert [(e.source, e.failed_stage, e.cause) for e in entries] == [("Telegram", None, None)] * 3
+    assert sorted([usage.input_tokens for usage in e.usage] for e in entries) == [
+        [555],
+        [777, 777],
+        [777, 777],
+    ]
+    asyncio.run(start_and_stop())
+    assert len(journal()) == 3
+
+
+# BREC-AC8, BREC-AC10, AC 12
+def test_a_task_is_a_trace_of_its_own(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    gate = Gate(monkeypatch)
+
+    def gamma(body: Body) -> bool:
+        return role(body) == "background" and "about gamma" in str(body["messages"])
+
+    def script(body: Body) -> Body:
+        if role(body) == "background" and "about beta" in str(body["messages"]):
+            return reply("half", stop="max_tokens")
+        if role(body) == "text" and "drop-it" in turn(body)[0] and not turn(body)[1]:
+            return reply(cancel(3))
+        return chat_and_tasks(body)
+
+    claude.script = script
+
+    async def scenario() -> None:
+        gate.hold(gamma)  # never released: it is cancelled
+        async with service(tmp_path) as running:
+            await running.handle(asked("start:alpha start:beta"))
+            await settled()
+            await running.handle(asked("start:gamma"))
+            await until(lambda: gate.of(gamma))
+            await running.handle(asked("drop-it"))
+            await settled()
+
+    asyncio.run(scenario())
+
+    # Each run's input, and whether the run shows as failed.
+    runs = {
+        str((span.attributes or {})["input.value"]): span.status.status_code is StatusCode.ERROR
+        for span in exported.get_finished_spans()
+        if span.name == "turn"
+    }
+    assert runs == {
+        "start:alpha start:beta": False,
+        "start:gamma": False,
+        "drop-it": False,
+        "Background task: find out about alpha": False,
+        "Background task: find out about beta": True,
+        "Background task: find out about gamma": True,
+    }
