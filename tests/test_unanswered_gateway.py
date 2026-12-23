@@ -11,6 +11,7 @@ import json
 import logging
 import threading
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import timedelta
 from typing import Any
 
@@ -187,34 +188,41 @@ def test_an_unfinished_answer_is_a_case_and_no_failure_in_the_journal(
 def test_an_answered_turn_is_checked_once_after_its_answer_was_sent(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    second = "First sentence. Second sentence"
+    second = "Second answer"
+    third = "First sentence. Second sentence"
     claude = SortingClaude(
         words(ANSWER),
-        asks(use("current_date_and_time", {})),
         words(second),
-        verdicts=(verdict(), verdict()),
+        asks(use("current_date_and_time", {})),
+        words(third),
+        verdicts=(verdict(), verdict(), verdict()),
     )
     sent_at_check: list[bytes] = []
 
     async def run() -> None:
         async with gateway(claude) as rig:
             claude.on_check = lambda: sent_at_check.append(rig.device.sent_audio)
-            await rig.ask()
-            await rig.device.turns_ended()
-            await wait_until(lambda: lines(caplog))
-            await rig.ask()
-            await rig.device.turns_ended(2)
-            await wait_until(lambda: len(lines(caplog)) == 2)
+
+            async def question(number: int) -> None:
+                await rig.ask()
+                await rig.device.turns_ended(number)
+                await wait_until(lambda: len(lines(caplog)) == number)
+
+            for number in (1, 2, 3):
+                await question(number)
 
     asyncio.run(run())
 
-    first = tone(ANSWER)
-    assert sent_at_check == [first, first + tone("First sentence") + tone("Second sentence")]
-    assert len(claude.checks) == 2
+    heard_first = tone(ANSWER)
+    heard_second = heard_first + tone(second)
+    heard_third = heard_second + tone("First sentence") + tone("Second sentence")
+    assert sent_at_check == [heard_first, heard_second, heard_third]
+    assert len(claude.checks) == 3
     assert claude.given(0)["earlier"] is None
-    given = claude.given(1)
-    assert (given["question"], given["answer"]) == (QUESTION, second)
-    assert given["earlier"] == {"question": QUESTION, "answer": ANSWER}
+    given = claude.given(2)
+    assert (given["question"], given["answer"]) == (QUESTION, third)
+    # Two exchanges came before: the check is given the latest one.
+    assert given["earlier"] == {"question": QUESTION, "answer": second}
     [tool] = given["tools"]
     assert tool["name"] == "current_date_and_time"
     assert tool["result"]
@@ -295,8 +303,11 @@ def keep_case(question: str, *, days_old: int) -> None:
 
 
 def questions_on_disk() -> list[str]:
-    files = (Settings().data_dir / store.FOLDER).glob("*.json")
-    return sorted(json.loads(file.read_text())["question"] for file in files)
+    questions = []
+    for file in (Settings().data_dir / store.FOLDER).glob("*.json"):
+        with suppress(FileNotFoundError):  # the running program may delete it meanwhile
+            questions.append(json.loads(file.read_text())["question"])
+    return sorted(questions)
 
 
 # STORE-AC4, AC 5

@@ -171,29 +171,28 @@ class Held:
         await wait_until(lambda: len(self.gates) > number)
 
 
-# CASE-AC1, AC 1; CASE-AC2, AC 1; CASE-AC3, AC 1; CASE-AC4, AC 1; CASE-AC11, AC 3
 @pytest.mark.parametrize(
     ("question", "cause", "stage", "kind", "line_cause"),
     [
         (
-            asked(answer=None, failure=("agent", "the Claude API cannot be reached")),
+            asked(answer=None, failure=("agent", "the Claude API cannot be reached"), sent=False),
             Cause.FAILED,
             "agent",
             "the Claude API cannot be reached",
             "failed",
         ),
         (
-            asked(None, None, failure=("speech-to-text", "SpeechToTextError")),
+            asked(None, None, failure=("speech-to-text", "SpeechToTextError"), sent=False),
             Cause.FAILED,
             "speech-to-text",
             "SpeechToTextError",
             "failed",
         ),
         (
-            asked(answer=None, failure=("the deadline", "it stopped")),
+            asked(answer=None, failure=("the deadline", "no answer audio in time"), sent=False),
             Cause.OUT_OF_TIME,
             "the deadline",
-            "it stopped",
+            "no answer audio in time",
             "out of time",
         ),
         (
@@ -211,15 +210,22 @@ class Held:
             "not delivered",
         ),
         (
-            asked(answer=None, failure=("agent", "it stopped"), undelivered="TimedOut", sent=False),
+            asked(
+                answer=None,
+                way_in=WayIn.TELEGRAM,
+                failure=("agent", "TimeoutError"),
+                undelivered="TimedOut",
+                sent=False,
+            ),
             Cause.FAILED,
             "agent",
-            "it stopped",
+            "TimeoutError",
             "failed",
         ),
     ],
     ids=["agent", "speech-to-text", "deadline", "unfinished", "undelivered", "failed apology"],
 )
+# CASE-AC1, AC 1; CASE-AC2, AC 1; CASE-AC3, AC 1; CASE-AC4, AC 1; CASE-AC11, AC 3
 def test_a_case_by_rule_is_kept_without_a_model_call(
     caplog: pytest.LogCaptureFixture,
     question: Question,
@@ -264,9 +270,9 @@ def test_with_no_days_nothing_is_kept_or_checked(
     rig = rig_with(caplog)
 
     async def go() -> None:
-        await rig.note(asked(answer=None, failure=("agent", "it stopped")))
+        await rig.note(asked(answer=None, failure=("agent", "TimeoutError"), sent=False))
         await rig.note(asked(answer=agent.COULD_NOT_FINISH))
-        await rig.note(asked(undelivered="NetworkError", sent=False))
+        await rig.note(asked(way_in=WayIn.TELEGRAM, undelivered="NetworkError", sent=False))
         await rig.note(asked())
         await rig.notes.note_message("photo")
         await rig.notes.close()
@@ -285,10 +291,10 @@ def test_with_no_days_nothing_is_kept_or_checked(
     ]
 
 
-# CASE-AC6, AC 2; CASE-AC7, AC 2
 @pytest.mark.parametrize(
     "earlier", [None, Exchange("And the tram?", "In 2 minutes.")], ids=["none", "one"]
 )
+# CASE-AC6, AC 2; CASE-AC7, AC 2
 def test_an_answered_question_gets_one_call_with_what_the_answer_rests_on(
     caplog: pytest.LogCaptureFixture, earlier: Exchange | None
 ) -> None:
@@ -341,7 +347,6 @@ def test_an_answered_question_leaves_no_case_and_a_journal_entry_of_a_check(
     assert rig.lines() == [f"{LINE} yes; tools: tram_departures"]
 
 
-# CASE-AC10, AC 3; CASE-AC11, AC 3
 @pytest.mark.parametrize(
     ("cause", "ability"),
     [
@@ -350,6 +355,7 @@ def test_an_answered_question_leaves_no_case_and_a_journal_entry_of_a_check(
         ("misunderstood", "other"),
     ],
 )
+# CASE-AC10, AC 3; CASE-AC11, AC 3
 def test_a_question_found_not_answered_is_one_case(
     caplog: pytest.LogCaptureFixture, cause: str, ability: str
 ) -> None:
@@ -365,7 +371,6 @@ def test_a_question_found_not_answered_is_one_case(
     assert rig.lines() == [f"{LINE} no ({cause}); tools: none"]
 
 
-# CASE-AC12, AC 2
 @pytest.mark.parametrize(
     ("reply", "kind", "journalled"),
     [
@@ -377,6 +382,7 @@ def test_a_question_found_not_answered_is_one_case(
     ],
     ids=["unreachable", "cut off", "cause on no list", "ability on no list", "no cause"],
 )
+# CASE-AC12, AC 2
 def test_a_check_that_fails_leaves_no_case_and_one_warning(
     caplog: pytest.LogCaptureFixture, reply: Reply, kind: str, journalled: int
 ) -> None:
@@ -496,8 +502,8 @@ def test_a_pending_question_keeps_no_case_and_says_pending(
     assert rig.lines() == [f"{LINE} pending; tools: none"]
 
 
-# CASE-AC17, AC 4; CASE-AC20, AC 4
 @pytest.mark.parametrize("failed", [True, False], ids=["failure", "answer"])
+# CASE-AC17, AC 4; CASE-AC20, AC 4
 def test_a_late_result_is_noted_once_and_writes_no_line(
     caplog: pytest.LogCaptureFixture, failed: bool
 ) -> None:
@@ -509,7 +515,7 @@ def test_a_late_result_is_noted_once_and_writes_no_line(
             way_in=WayIn.SPEAKER,
             question=QUESTION,
             answer=None if failed else ANSWER,
-            failure=("agent", "it stopped") if failed else None,
+            failure=("agent", "TimeoutError") if failed else None,
         )
 
     asyncio.run(go())
@@ -573,8 +579,8 @@ cases:
 """
 
 
-# CASE-AC18, AC 4
 @pytest.mark.parametrize("command", ["ask", "eval", "voice-check", "say"])
+# CASE-AC18, AC 4
 def test_the_other_commands_note_nothing(
     folder: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, command: str
 ) -> None:

@@ -164,7 +164,6 @@ def test_each_missing_ability_gets_one_issue(github: FakeGitHub) -> None:
     assert sorted(links) == sorted(issue["html_url"] for issue in github.issues)
 
 
-# ISS-AC2, AC 8
 @pytest.mark.parametrize(
     ("title", "cases"),
     [
@@ -173,6 +172,7 @@ def test_each_missing_ability_gets_one_issue(github: FakeGitHub) -> None:
     ],
     ids=["ability", "failure"],
 )
+# ISS-AC2, AC 8
 def test_an_open_issue_gets_no_second_one(
     github: FakeGitHub, title: str, cases: list[Case]
 ) -> None:
@@ -186,7 +186,7 @@ def test_an_open_issue_gets_no_second_one(
     assert github.sent("POST") == github.sent("PATCH") == []
 
 
-# ISS-AC2, AC 8
+# ISS-AC1, AC 8
 def test_a_pull_request_is_no_issue(github: FakeGitHub) -> None:
     github.add(WEATHER, pull_request=True)
 
@@ -195,10 +195,10 @@ def test_a_pull_request_is_no_issue(github: FakeGitHub) -> None:
     assert [sent["title"] for sent in github.sent("POST")] == [WEATHER]
 
 
-# ISS-AC3, AC 8
 @pytest.mark.parametrize(
     ("closed_days_ago", "state"), [(1, "open"), (-1, "closed")], ids=["later case", "earlier case"]
 )
+# ISS-AC3, AC 8
 def test_a_closed_issue_is_reopened_for_a_later_case(
     github: FakeGitHub, closed_days_ago: int, state: str
 ) -> None:
@@ -218,12 +218,12 @@ def test_other_gets_no_issue(github: FakeGitHub) -> None:
     assert github.states() == [("Missing ability: other", "closed")]
 
 
-# ISS-AC5, AC 8
 @pytest.mark.parametrize(
     ("days_ago", "opened"),
     [((0, 1), 0), ((0, 1, 7), 1), ((0, 4, 8), 0), ((0, 10, 11, 12), 1)],
     ids=["two", "three in 7 days", "spread over 8 days", "three earlier ones"],
 )
+# ISS-AC5, AC 8
 def test_a_technical_failure_gets_an_issue_after_three_cases(
     github: FakeGitHub, days_ago: tuple[int, ...], opened: int
 ) -> None:
@@ -232,12 +232,12 @@ def test_a_technical_failure_gets_an_issue_after_three_cases(
     assert github.states() == [(AGENT, "open")] * opened
 
 
-# ISS-AC6, AC 8
 @pytest.mark.parametrize(
     ("days_ago", "state"),
     [((0, 1), "closed"), ((0, 1, 6), "closed"), ((0, 1, 2), "open")],
     ids=["two since", "one before the closing", "three since"],
 )
+# ISS-AC6, AC 8
 def test_a_closed_failure_is_reopened_after_three_more_cases(
     github: FakeGitHub, days_ago: tuple[int, ...], state: str
 ) -> None:
@@ -263,9 +263,9 @@ def warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
 
 
-# ISS-AC9, AC 10
 @pytest.mark.parametrize("path", ["/user", f"/repos/{issues.REPOSITORY}/issues"])
 @pytest.mark.parametrize("status", [0, 401], ids=["unreachable", "refused"])
+# ISS-AC9, AC 10
 def test_a_run_that_cannot_look_ends_and_the_next_one_opens(
     github: FakeGitHub, caplog: pytest.LogCaptureFixture, path: str, status: int
 ) -> None:
@@ -279,9 +279,9 @@ def test_a_run_that_cannot_look_ends_and_the_next_one_opens(
     assert len(run(case(Ability.WEATHER))) == 1
 
 
-# ISS-AC9, AC 10
 @pytest.mark.parametrize("method", ["POST", "PATCH"], ids=["open", "reopen"])
 @pytest.mark.parametrize("status", [0, 500], ids=["unreachable", "error"])
+# ISS-AC9, AC 10
 def test_a_failed_change_waits_for_the_next_run_and_the_others_go_on(
     github: FakeGitHub, caplog: pytest.LogCaptureFixture, method: str, status: int
 ) -> None:
@@ -351,8 +351,8 @@ def token(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GITHUB_ISSUES_TOKEN", TOKEN)
 
 
-# ISS-AC7, AC 9
 @pytest.mark.usefixtures("token")
+# ISS-AC7, AC 9
 def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) -> None:
     words: dict[str, str] = {
         "question": "Quagga?",
@@ -379,9 +379,9 @@ def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) ->
     assert github.sent("PATCH") == [{"state": "open", "state_reason": "reopened"}]
 
 
-# ISS-AC1, AC 8; ISS-AC9, AC 10
 @pytest.mark.usefixtures("token")
 @pytest.mark.parametrize("reachable", [True, False], ids=["reachable", "unreachable"])
+# ISS-AC1, AC 8; ISS-AC9, AC 10
 def test_the_bot_makes_one_run_a_day_from_nine(github: FakeGitHub, reachable: bool) -> None:
     if not reachable:
         github.fail = lambda method, path: 0
@@ -419,8 +419,8 @@ def test_without_the_token_nothing_goes_to_github(clean_env: Path, github: FakeG
     assert "weather" in message
 
 
-# ISS-AC12, AC 5
 @pytest.mark.usefixtures("token")
+# ISS-AC12, AC 5
 def test_with_no_kept_days_nothing_goes_to_github(
     github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
