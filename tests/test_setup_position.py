@@ -397,6 +397,17 @@ NEW = ENTRY + b"\n"
             b'NOTE="x\n' + NEW,
             id="another name's mistyped quote hides no entry",
         ),
+        # An escaped backslash does not escape the quote after it, so the value closes there.
+        pytest.param(
+            b"A='x\\\\'\n" + OLD + b"# the owners'\n",
+            b"A='x\\\\'\n" + NEW + b"# the owners'\n",
+            id="an escaped backslash before the closing quote",
+        ),
+        pytest.param(
+            b"A='x\\\\\\\\'\n" + OLD + b"# the owners'\n",
+            b"A='x\\\\\\\\'\n" + NEW + b"# the owners'\n",
+            id="two escaped backslashes before the closing quote",
+        ),
         pytest.param(b"X=1", b"X=1\n" + NEW, id="no entry and no final line end"),
         pytest.param(
             b"X=1\r\nSPEAKER_HOME_POSITION=52.52,13.41\r\nY=2\r\n",
@@ -642,7 +653,12 @@ def test_it_says_how_to_put_the_position_to_use(tmp_path: Path) -> None:
     assert status == 0
     assert (stack / ".env").read_bytes() == NEW
     assert b"stored" in output
-    assert b"./scripts/setup.sh services" in output
+    # One command for each service that gives the weather, so that the database
+    # and Tailscale are not recreated for one changed value.
+    lines = [line.strip() for line in output.decode().splitlines()]
+    for service in ("gateway", "telegram", "brain"):
+        assert f"docker compose --profile {service} up -d --force-recreate {service}" in lines
+    assert b"setup.sh services" not in output
     assert not any(number in output for number in NUMBERS)
     assert calls(tmp_path) == ""
 

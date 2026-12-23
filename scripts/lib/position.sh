@@ -34,7 +34,14 @@ store_home_position() {
     _position_write
 
     log_success "The home's position is stored in $ENV_FILE."
-    echo "The gateway, telegram and brain services use it once they are recreated: ./scripts/setup.sh services"
+    # Not `setup.sh services`: that also recreates the database and Tailscale,
+    # which carries the remote access to the server.
+    echo "The gateway, telegram and brain services use it once they are recreated."
+    echo "Run the command of each that runs:"
+    local service
+    for service in gateway telegram brain; do
+        echo "  docker compose --profile $service up -d --force-recreate $service"
+    done
 }
 
 _position_cleanup() {
@@ -182,17 +189,18 @@ _position_new_content() {
 }
 
 # For the value $1 on line `first`: sets `last` to the line its quote closes on.
-# The first quote with no backslash before it closes the value, if only white
-# space and a comment follow it. Without a quote, with one that never closes or
-# with more text after it, `last` stays: a mistyped quote must not take the
-# lines after it into the entry.
+# A backslash escapes the character after it, so a quote closes the value when
+# an even number of backslashes stands directly before it, none included. The
+# first such quote counts, if only white space and a comment follow it. Without
+# a quote, with one that never closes or with more text after it, `last` stays:
+# a mistyped quote must not take the lines after it into the entry.
 _position_find_last_line() {
     local value="${1#"${1%%[![:space:]]*}"}"
     local quote="${value:0:1}"
     [[ "$quote" == '"' || "$quote" == "'" ]] || return 0
 
     local may_follow='^[[:space:]]*(#.*)?$'
-    local j text="${value:1}" before
+    local j text="${value:1}" before backslashes
     for ((j = first; j < count; j++)); do
         if ((j > first)); then
             text="${lines[j]}"
@@ -200,8 +208,9 @@ _position_find_last_line() {
         while [[ "$text" == *"$quote"* ]]; do
             before="${text%%"$quote"*}"
             text="${text#*"$quote"}"
-            # After a backslash, the quote is part of the value.
-            if [[ "$before" != *\\ ]]; then
+            # What is left without everything up to the last other character.
+            backslashes="${before##*[!\\]}"
+            if ((${#backslashes} % 2 == 0)); then
                 if [[ "$text" =~ $may_follow ]]; then
                     last=$j
                 fi

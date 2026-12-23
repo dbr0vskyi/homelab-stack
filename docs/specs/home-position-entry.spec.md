@@ -110,9 +110,9 @@ WHEN the script ends, by itself or through Ctrl-C, a termination signal or a clo
 
 ### POS-B14 It says that the position is stored
 
-WHEN the script has stored a position THE script SHALL say that it is stored and that the services that give the weather use it once they are recreated, with the command that recreates them.
+WHEN the script has stored a position THE script SHALL say that it is stored and that the services that give the weather use it once they are recreated, with a command for each of them that recreates it alone.
 
-- GIVEN a stored position WHEN the command ends THEN its status is 0 and its message names a command that recreates those services, without the position
+- GIVEN a stored position WHEN the command ends THEN its status is 0 and its message names `docker compose --profile <name> up -d --force-recreate <name>` for each of `gateway`, `telegram` and `brain`, without the position
 
 ### POS-B15 No Docker and no service
 
@@ -154,7 +154,7 @@ WHEN `docs/setup-guide.md` is read THE repository SHALL name `./scripts/setup.sh
 - POS-AC11 (POS-B11): A `.env` that is a link is still a link after the command, and the file it points to holds the position
 - POS-AC12 (POS-B12): After Ctrl-C, a termination signal, a closed terminal or a failed write, `.env` holds its whole old or its whole new content
 - POS-AC13 (POS-B13): After the command, an interrupted one included, no file that it made, other than `.env` or the file that `.env` links to, holds a position or a copy of `.env`
-- POS-AC14 (POS-B14): The command says that the position is stored, without the value, and names the command that recreates the services that give the weather
+- POS-AC14 (POS-B14): The command says that the position is stored, without the value, and names for each service that gives the weather the command that recreates that service alone
 - POS-AC15 (POS-B15): The command succeeds where there is no Docker, and starts, stops and restarts no service
 - POS-AC16 (POS-B16): Without `.env` the status is not 0, the message says how to create one and none is created
 - POS-AC17 (POS-B17): `./scripts/setup.sh help` lists `position`
