@@ -1,7 +1,7 @@
 ---
 task: ask-the-smart-agent
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/voice-hand-over.spec.md, docs/specs/text-agent.spec.md, docs/specs/voice-turn.spec.md, docs/specs/question-journal.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/evaluation.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/brain-client.spec.md]
 ---
 
