@@ -95,7 +95,7 @@ WHEN the `phoenix` service runs THE stack SHALL publish of it port 6006 alone, o
 
 ### TRC-B12 The services of the stack reach the trace store
 
-WHEN `.env` gives no `PHOENIX_URL` (CFG-B2) THE stack SHALL give each of the `gateway` and `telegram` services an address at which it reaches the `phoenix` service.
+WHEN `.env` gives no `PHOENIX_URL` (CFG-B2) THE stack SHALL give each of the `gateway`, `telegram` and `brain` services an address at which it reaches the `phoenix` service.
 
 - GIVEN no `PHOENIX_URL` in `.env` and a running `phoenix` WHEN the bot answers a question THEN the trace store holds its trace
 - GIVEN the same WHEN the gateway answers a spoken question THEN the trace store holds its trace
@@ -201,7 +201,7 @@ WHEN the setup guide is read THE repository SHALL say in it what `scripts/manage
 - TRC-AC8 (TRC-B9): The external volume `homelab_phoenix_data` is mounted in `phoenix` at the folder that `PHOENIX_WORKING_DIR` names, the service's data folder
 - TRC-AC9 (TRC-B10): The `phoenix` service carries the label `com.centurylinklabs.watchtower.enable` with the value `false`
 - TRC-AC10 (TRC-B11): The `phoenix` service publishes exactly port 6006 on `127.0.0.1`
-- TRC-AC11 (TRC-B12): With no `PHOENIX_URL` in `.env`, the address that `gateway` uses is the host's loopback port 6006 and the one that `telegram` gets reaches `phoenix` on the stack's network
+- TRC-AC11 (TRC-B12): With no `PHOENIX_URL` in `.env`, the address that `gateway` uses is the host's loopback port 6006 and the one that `telegram` and `brain` get reaches `phoenix` on the stack's network
 - TRC-AC12 (TRC-B13): The `phoenix` service sets `PHOENIX_ENABLE_AUTH` to `true`
 - TRC-AC13 (TRC-B14): The start command of `phoenix` hands Phoenix the value of the `PHOENIX_API_KEY` secret file as `PHOENIX_ADMIN_SECRET`, and that of the `PHOENIX_SECRET` file as `PHOENIX_SECRET`
 - TRC-AC14 (TRC-B15): The start command of `phoenix` hands Phoenix the value of the `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` secret file under that name

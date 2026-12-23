@@ -13,6 +13,7 @@ import pytest
 from homespeaker.trams import (
     Departure,
     DepartureBoard,
+    LineNeverStops,
     TimetableUnavailableError,
     UnknownStopError,
     next_departures,
@@ -20,6 +21,7 @@ from homespeaker.trams import (
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
 from tests.fake_feeds import (
+    Calendar,
     CalendarDate,
     FakeWeb,
     LiveStop,
@@ -70,7 +72,12 @@ class World:
         self.now = NOW
         monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: self.now)
 
-    def timetable(self, *runs: Run, calendar_dates: Sequence[CalendarDate] = ()) -> None:
+    def timetable(
+        self,
+        *runs: Run,
+        calendar: Sequence[Calendar] = CALENDAR,
+        calendar_dates: Sequence[CalendarDate] = (),
+    ) -> None:
         lines = sorted({run.line for run in runs})
         self.web.answers[TIMETABLE_URL] = timetable_zip(
             stops=STOPS,
@@ -81,7 +88,7 @@ class World:
                 for run in runs
                 for sequence, (stop_id, time) in enumerate(run.calls, start=1)
             ],
-            calendar=CALENDAR,
+            calendar=calendar,
             calendar_dates=calendar_dates,
         )
 
@@ -164,7 +171,7 @@ def test_the_soonest_departure_comes_first(world: World) -> None:
     ("asked", "expected"),
     [(None, ["04", "4", "N1"]), (" 4 ", ["4"]), ("04", ["04"]), ("n1", ["N1"]), ("99", [])],
 )
-# TRAM-B7: a line is compared without case and outer spaces; zeros count.
+# TRAM-B7, TRAM-AC56, AC 7: a line is compared without case and outer spaces; zeros count.
 def test_a_line_can_be_picked(world: World, asked: str | None, expected: list[str]) -> None:
     world.timetable(
         to_wawel("t1", "10:01:00", line="04"),
@@ -175,6 +182,74 @@ def test_a_line_can_be_picked(world: World, asked: str | None, expected: list[st
     board = next_departures("Rondo Mogilskie", asked)
 
     assert [departure.line for departure in board.departures] == expected
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["2", "3", "5", "8", " n1 "],
+    ids=["weekends", "one added date", "later", "ends there", "later, other case"],
+)
+# TRAM-AC56, TRAM-AC57, AC 2, AC 7
+def test_a_line_with_no_departure_may_still_stop_there(world: World, line: str) -> None:
+    world.timetable(
+        to_wawel("t1", "10:05:00", line="2", service="weekend"),
+        to_wawel("t2", "10:05:00", line="3", service="added"),
+        to_wawel("t3", "12:00:00", line="5"),
+        Run("t4", [("b", "10:02:00"), ("a1", "10:05:00")], line="8"),
+        to_wawel("t5", "12:00:00", line="N1"),
+        calendar_dates=[("added", "20270105", 1)],
+    )
+
+    board = next_departures("Rondo Mogilskie", line)
+
+    assert board.departures == ()
+    assert board.line_never_stops is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["9", "99", "05", "7", "6"],
+    ids=["other stops only", "no trip", "leading zero", "no date", "only date removed"],
+)
+# TRAM-AC56, TRAM-AC57, TRAM-AC58, AC 2, AC 7
+def test_a_line_that_never_stops_there_brings_the_other_lines(world: World, line: str) -> None:
+    world.timetable(
+        to_wawel("t1", "10:05:00"),
+        Run("t2", [("a2", "10:07:00"), ("b", "10:20:00")], line="10"),
+        Run("t3", [("b", "10:05:00"), ("d", "10:20:00")], line="9"),
+        to_wawel("t4", "12:00:00", line="5"),
+        to_wawel("t5", "10:05:00", line="7", service="never"),
+        to_wawel("t6", "10:05:00", line="6", service="once"),
+        calendar=[*CALENDAR, ("once", "0100000", "20261222", "20261222")],
+        calendar_dates=[("once", "20261222", 2)],
+    )
+    world.live(LiveTrip("t1", [LiveStop("a1", departure_delay=60)]))
+
+    board = next_departures("rondo mogilskie", line)
+    without_a_line = next_departures("Rondo Mogilskie")
+
+    assert [(d.line, d.live) for d in without_a_line.departures] == [("4", True), ("10", False)]
+    assert board.departures == ()
+    assert board.line_never_stops == LineNeverStops("Rondo Mogilskie", without_a_line.departures)
+
+
+# TRAM-AC57, TRAM-AC58, AC 7
+def test_a_line_can_never_stop_where_no_tram_leaves_soon(world: World) -> None:
+    world.timetable(to_wawel("t1", "12:00:00"))
+
+    board = next_departures("Rondo Mogilskie", "9")
+
+    assert board.line_never_stops == LineNeverStops("Rondo Mogilskie", ())
+
+
+# TRAM-AC57, AC 7
+def test_no_line_and_a_line_with_a_departure_are_not_said_to_never_stop(world: World) -> None:
+    world.timetable(to_wawel("t1", "10:05:00"))
+
+    assert next_departures("Rondo Mogilskie").line_never_stops is None
+    board = next_departures("Rondo Mogilskie", "4")
+    assert clock(board) == ["10:05"]
+    assert board.line_never_stops is None
 
 
 # TRAM-AC11, AC 5

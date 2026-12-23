@@ -48,6 +48,15 @@ That change of the tree made the preview run `make check` anew, and it failed ag
 
 `trams next` loads neither `tracing.py` nor the agent; of the changed source files it loads `settings.py`, where only the Phoenix fields replace the Langfuse ones.
 
+## The timing test at the last gates
+
+Decided by the operator agent with the project's coordinator session, not by the owner. The timing test tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast failed on the Mac in the gate's `make check` under load from other work, and also in a full `make check` on 526fe3f at load 4.6 (1055 passed, 1 failed). The coordinator reports a full `make check` on 526fe3f on an idle Linux machine: lint, format, types and shell checks passed, and 1055 of 1056 tests, the timing test included; the one failure there, test_a_folder_that_takes_no_new_file_gets_no_request, came from running as root and passes without that right. Timed in turn on the Mac, the query takes the same time before and after the change (best of three 0.37 to 0.44 s on 09b669a, 0.37 to 0.45 s on 526fe3f). The test and its limit are unchanged.
+The final outcome check failed on this one test again (1055 passed, 1 failed), while the Mac was busy with other work; every other check of it passed. The coordinator said in advance to accept that case.
+
+## Merged with the smart agent
+
+After the run, `main` with the smart agent was merged in. Its traces, secrets and specs moved to Phoenix too. The ids that both sides had taken were renumbered on this side: AEV-B20, AEV-AC24, AGT-B51, AGT-B52, AGT-AC50 and AGT-AC51 are the new ones. A run of the smart agent shows as failed only when it has no answer (BREC-B9), because it can answer although one of its model calls failed.
+
 ## Checks on a running stack, not run
 
 No container was started and nothing was tried in a running Phoenix or on a Pi. The owner checks each of these in a running stack:

@@ -17,6 +17,7 @@ The text agent answers a question given as text, using a Claude model that may c
 
 - The settings, their defaults and the hiding of a secret's value: `settings.spec.md`
 - What the tram departures tool takes, gives back and logs: `tram-departures-tool.spec.md`
+- What the weather tool takes and gives back: `weather-forecast-tool.spec.md`
 - Which exchanges a conversation keeps and for how long: `conversation-memory.spec.md`
 - The service of the stack that keeps the traces: `trace-store.spec.md`
 
@@ -68,9 +69,10 @@ WHEN the agent makes a model call THE agent SHALL instruct the model that text r
 
 ### AGT-B34 The model is told to use a tool for what it does not know
 
-WHEN the agent makes a model call THE agent SHALL instruct the model to use a tool when the question needs information the model does not have.
+WHEN the agent makes a model call THE agent SHALL instruct the model to use a tool when the question needs information the model does not have, and never for a greeting or a thank-you.
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to use a tool for information the model does not have
+- GIVEN "Say good morning to me" WHEN the turn is run THEN the model greets without asking a tool for the time
 
 ### AGT-B41 The model is told what earlier exchanges are for
 
@@ -85,6 +87,19 @@ WHEN the agent makes a model call THE agent SHALL instruct the model to call the
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to call the tram departures tool for every question about trams, also when an earlier answer named the times asked for
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say never to repeat a time from an earlier answer
+
+### AGT-B43 The model is told to call the weather tool for every weather question
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to call the weather tool for every question about the weather, without repeating an earlier answer.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to call the weather tool for every question about the weather, also when an earlier answer told that weather
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say never to repeat an earlier answer about the weather
+
+### AGT-B44 The model is told to sum up several days of weather
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to answer a question about the weather of several days with the overall picture and the one day that differs most, not with a list of days.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends ask, for the weather of several days, for the overall picture and the one day that differs most, and not for each day in turn
 
 ### AGT-B8 A tool describes itself
 
@@ -144,9 +159,10 @@ WHEN a model reply is refused or cut off, or finishes the model's answer with no
 
 ### AGT-B14 A turn returns what happened
 
-WHEN a turn ends with an answer THE agent SHALL give the calling program the answer text, each tool call with its name and arguments, the tokens used and the time taken.
+WHEN a turn ends with an answer THE agent SHALL give the calling program the answer text, each tool call with its name, arguments and result, the keys in them masked (CFG-B5), the tokens used and the time taken.
 
-- GIVEN a turn that ran one tool WHEN it ends THEN the program receives the answer, that call's name and arguments, a token count and a duration
+- GIVEN a turn that ran one tool WHEN it ends THEN the program receives the answer, that call's name, arguments and result, a token count and a duration
+- GIVEN a tool that raised an error WHEN the turn ends THEN the result of that call is the line of error text that the model was given
 - GIVEN a turn that ran no tool WHEN it ends THEN the list of tool calls the program receives is empty
 
 ### AGT-B15 Each turn is one trace
@@ -330,7 +346,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC11 (AGT-B11): What a tool returns is in the next model call as that call's result and nowhere else
 - AGT-AC12 (AGT-B12): For a call with unfit arguments and for a tool that raises an error, in a reply that is neither refused nor cut off, the model receives one line of error text as the result and the turn ends with an answer
 - AGT-AC13 (AGT-B13): With a model that asks for a tool in every reply, five rounds of tools run and the answer says the agent could not finish
-- AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name and arguments of each tool call, the tokens used and the time taken
+- AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name, arguments and result of each tool call with keys masked, the tokens used and the time taken
 - AGT-AC15 (AGT-B15): With `PHOENIX_API_KEY` set, one turn sends to `PHOENIX_URL`, with that key, one trace that holds the question and the answer and, below the turn's entry, every other entry
 - AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call that got a reply, with the model's name, the provider and its input, output and total tokens
 - AGT-AC50 (AGT-B16): With the default model, the entry of each model call that got a reply carries `claude-haiku-5-5` as `llm.model_name`, `anthropic` as `llm.provider` and the call's tokens as `llm.token_count.prompt`, `llm.token_count.completion` and `llm.token_count.total`
@@ -344,7 +360,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC24 (AGT-B25): With a Phoenix that never answers, `homespeaker ask` waits for at most 5 seconds after printing the answer and exits 0
 - AGT-AC25 (AGT-B26): What a turn that ended in a failed model call gives its caller holds the cause, the model calls that got a reply and the tool calls
 - AGT-AC26 (AGT-B15, AGT-B27): With `PHOENIX_API_KEY` set, a turn whose first or later model call fails is one trace that holds the question, the calls made before the failure and, for the failed call, an entry marked as an error with the model's name and the cause, and no key
-- AGT-AC33 (AGT-B34): The instructions say to use a tool when the question needs information the model does not have
+- AGT-AC33 (AGT-B34): The instructions say to use a tool when the question needs information the model does not have, and never for a greeting or a thank-you
 - AGT-AC34 (AGT-B35): A refused, cut-off or wordless reply gives an answer that says the agent could not finish, and no tool of that reply runs
 - AGT-AC35 (AGT-B36, AGT-B48): A turn traced as part of an evaluation sends its trace to the project `homespeaker-evaluation`, and a turn of `homespeaker ask` sends its trace to `homespeaker`
 - AGT-AC36 (AGT-B37): With `PHOENIX_API_KEY` set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
@@ -352,6 +368,8 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC39 (AGT-B40): The model calls of a turn given earlier exchanges hold, before the question, each exchange's question and then its answer, oldest first, and a turn given none sends nothing before the question
 - AGT-AC40 (AGT-B41): The instructions say that earlier questions and answers serve only to understand a question that refers to them, and that a question with its own stop or line, or about something else, stands on its own
 - AGT-AC41 (AGT-B42): The instructions say to call the tram departures tool for every question about trams and never to repeat a time from an earlier answer
+- AGT-AC42 (AGT-B43): The instructions say to call the weather tool for every question about the weather and never to repeat an earlier answer
+- AGT-AC43 (AGT-B44): The instructions say to answer a question about the weather of several days with the overall picture and the one day that differs most, and not with a list of days
 - AGT-AC51 (AGT-B51): In a trace, the turn's entry is marked `AGENT`, each model call `LLM`, each tool call `TOOL` and each stage `CHAIN`, as OpenInference names the kinds
 - AGT-AC44 (AGT-B52, AGT-B45): In the trace of an answered turn with a failed tool call, that call's entry has the error status and the turn's entry has not
 - AGT-AC45 (AGT-B45): In the trace of a turn that ended in a failed model call, the turn's entry has the error status with the cause, which holds no key

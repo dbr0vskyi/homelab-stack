@@ -213,8 +213,9 @@ def test_the_services_get_addresses_and_phoenix_gets_files(
     assert environment("gateway")["PHOENIX_URL"] == "${PHOENIX_URL:-}"
     monkeypatch.setenv("PHOENIX_URL", "")
     assert str(Settings().phoenix_url) == "http://127.0.0.1:6006/"
-    assert service("telegram")["networks"] == ["homelab"]
-    assert environment("telegram")["PHOENIX_URL"] == "${PHOENIX_URL:-http://phoenix:6006}"
+    for name in ("telegram", "brain"):
+        assert "homelab" in service(name)["networks"]
+        assert environment(name)["PHOENIX_URL"] == "${PHOENIX_URL:-http://phoenix:6006}"
 
 
 def traces_part() -> str:

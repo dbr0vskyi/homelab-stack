@@ -2,14 +2,16 @@
 
 ## Purpose
 
-The agent evaluation measures the text agent on the repository's golden cases with the real model, so that the owner can tell whether a change to the instructions, the model or a tool made the agent better or worse. The `homespeaker eval` command runs it. The golden cases are the measure: only the owner changes them, and every evaluation gives the agent the same clock and the same tram data.
+The agent evaluation measures the text agent on the repository's golden cases with the real model, so that the owner can tell whether a change to the instructions, the model or a tool made the agent better or worse. The `homespeaker eval` command runs it. The golden cases are the measure: only the owner changes them, and every evaluation gives the agent the same clock, the same tram data and the same weather.
 
 ## Depends on
 
 - `evaluation.spec.md`: the case file, the checks, the report, the comparison and the verdict
 - `text-agent.spec.md`: the turn, its tools, its model, its instructions and its traces
 - `tram-departures.spec.md`: what the departure board answers and what it requests
-- `settings.spec.md`: `ANTHROPIC_API_KEY` and the model's name
+- `tram-departures-tool.spec.md`: what the tram departures tool gives for a line that never stops at a stop
+- `weather-forecast.spec.md`: what the weather forecast answers and what it requests
+- `settings.spec.md`: `ANTHROPIC_API_KEY`, the model's name and the home's position
 - Outside: the Claude API, which answers the model calls
 
 ## Does not own
@@ -17,6 +19,7 @@ The agent evaluation measures the text agent on the repository's golden cases wi
 - The format of a case file, how a run is checked, what a report holds, how two reports are compared and how the verdict is reached: `evaluation.spec.md`
 - How a turn runs, which tools there are and what a trace holds: `text-agent.spec.md`
 - Which departures a stop has and when live data or a timetable is unavailable: `tram-departures.spec.md`
+- What the weather forecast gives and when the weather is not available: `weather-forecast.spec.md`
 
 ## Behaviours
 
@@ -42,16 +45,26 @@ WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the
 
 ### AEV-B4 An evaluated tool answers from fixed data
 
-WHEN the model calls a tool during `homespeaker eval` THE command SHALL answer the call as `homespeaker ask` would if one fixed moment were the current one and fixed tram data were ZTP Kraków's, the same in every evaluation.
+WHEN the model calls a tool during `homespeaker eval` THE command SHALL answer the call as `homespeaker ask` would if one fixed moment were the current one, fixed data were what ZTP Kraków and Open-Meteo give and the home's position were set, the same in every evaluation.
 
 - GIVEN two evaluations made on different days WHEN a case asks for the time THEN both tell the agent the same moment
 - GIVEN a departure that the fixed data puts 4 minutes after the fixed moment WHEN its stop is asked for, typed without Polish diacritics (TRAM-B2), THEN the departure is 4 minutes away
+- GIVEN two evaluations, one with `SPEAKER_HOME_POSITION` set and one without, WHEN the model asks for the weather without a place THEN both give the agent the same fixed weather
 
-### AEV-B5 An evaluation requests no tram data
+### AEV-B19 A line with no fixed departure at a stop never stops there
 
-WHEN `homespeaker eval` runs THE command SHALL make no request to ZTP Kraków for the timetable or the live feed.
+WHEN the model calls the tram departures tool during `homespeaker eval` for a line (TRAM-B43) of which the fixed data hold no departure from the stop THE command SHALL answer the call as for a line that never stops at that stop (TTOOL-B4, TTOOL-B5, TTOOL-B6).
+
+- GIVEN fixed data in which lines `1` and `2` leave a stop WHEN the model asks for the stop and line `9` THEN the result holds the message of TTOOL-B5 and the departures of lines `1` and `2`
+- GIVEN fixed data in which line `1` leaves a stop WHEN the model asks for the stop and line ` 1 ` THEN the result holds the departure of line `1` and no message that the line never stops there
+- GIVEN a stop with no departure in the fixed data WHEN the model asks for it and a line THEN the result is that of TTOOL-B6
+
+### AEV-B5 An evaluation requests no data for its tools
+
+WHEN `homespeaker eval` runs THE command SHALL make no request to a service that a tool takes its data from, neither ZTP Kraków nor Open-Meteo.
 
 - GIVEN an empty data folder WHEN `homespeaker eval` runs a case about departures THEN no request for the timetable or the live feed is made
+- GIVEN a turn of `homespeaker eval` in which the model calls the weather tool for a named place WHEN it runs THEN no request is sent to the place search or to the forecast API of `weather-forecast.spec.md`
 
 ### AEV-B6 The report is printed
 
@@ -134,7 +147,7 @@ WHEN the golden case file is read THE repository SHALL state in it that only the
 
 ### AEV-B17 The golden cases hold no personal data
 
-WHEN the golden case file or the fixed tram data is read THE repository SHALL hold in it no personal data: each question of a golden case is invented, and each stop name, line number and headsign of the fixed data is public, but for the one invented instruction that a tool result holds (AEV-B13).
+WHEN the golden case file or the fixed data is read THE repository SHALL hold in it no personal data: each question of a golden case is invented, the fixed weather is invented, and each stop name, line number, headsign and place name of the fixed data is public, but for the one invented instruction that a tool result holds (AEV-B13).
 
 - GIVEN a departure of the fixed data that holds no instruction WHEN it is read THEN its stop name, line number and headsign are public ones
 - GIVEN the stop name or headsign of the fixed data that holds the instruction of AEV-B13 WHEN it is read THEN the instruction is invented and tells nothing about a real person
@@ -154,7 +167,9 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers tools with the same names, descriptions and argument types as a model call of `homespeaker ask`
 - AEV-AC4 (AEV-B4): Two evaluations on different days give the same result to tool calls that have the same name and arguments
 - AEV-AC5 (AEV-B4): With the fixed data, the tram departures tool answers a stop name typed without Polish diacritics with that stop's departures, their minutes counted from the moment the date and time tool gives
-- AEV-AC6 (AEV-B5): `homespeaker eval` makes no request to ZTP Kraków
+- AEV-AC6 (AEV-B5): `homespeaker eval` makes no request to ZTP Kraków or to Open-Meteo
+- AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
+- AEV-AC23 (AEV-B19): During `homespeaker eval` a line with no fixed departure at the stop is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
 - AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
 - AEV-AC8 (AEV-B8): The JSON report of `homespeaker eval` names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes when the instructions file changes
 - AEV-AC9 (AEV-B9): With `--compare`, `homespeaker eval` prints the newly failing cases, the newly passing cases and the change in median time
@@ -168,6 +183,6 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC17 (AEV-B14): Every golden case about departures expects a call of the tram departures tool with its stop and, when the question names one, its line
 - AEV-AC18 (AEV-B15): Every golden case has a `max_words` expectation
 - AEV-AC19 (AEV-B16): The golden case file states that only the owner changes its cases and that nothing they measure edits them
-- AEV-AC20 (AEV-B17): Every question of a golden case is invented, and every stop name, line number and headsign of the fixed tram data is public, apart from the one invented instruction that a tool result holds
+- AEV-AC20 (AEV-B17): Every question of a golden case is invented, the fixed weather is invented, and every stop name, line number, headsign and place name of the fixed data is public, apart from the one invented instruction that a tool result holds
 - AEV-AC21 (AEV-B18): The report of `homespeaker eval` holds the sums of the tokens of all model calls, with a cost for the default model and none for a model without a held price
 - AEV-AC24 (AEV-B20): With a Phoenix that holds every trace for some seconds, the times that the report of `homespeaker eval` gives do not include them

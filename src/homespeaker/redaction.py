@@ -1,4 +1,4 @@
-"""Keep the keys out of text and log records (CFG-B5).
+"""Keep the keys and the home's position out of text and log records (CFG-B5).
 
 `SecretStr` hides a key only while it stays inside the settings. A key can
 still come back in other text, such as a provider's error message, so that
@@ -18,7 +18,7 @@ from homespeaker.settings import MASK, Settings
 
 
 def redact(text: str, settings: Settings) -> str:
-    """Return the text with `MASK` in place of the value of every key that is set."""
+    """Return the text with `MASK` for every key, and the home's position, that is set."""
     for name in Settings.model_fields:
         value = getattr(settings, name)
         if isinstance(value, SecretStr) and value.get_secret_value():

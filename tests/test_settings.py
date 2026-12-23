@@ -22,6 +22,7 @@ from tests.fake_feeds import FakeWeb, live_feed, timetable_zip
 FAKE_KEY = "sk-ant-test-0000000000000000"  # gitleaks:allow (fake value for tests)
 FAKE_PHOENIX_KEY = "phoenix-test-1111111111111111"  # gitleaks:allow (fake value for tests)
 FAKE_DEVICE_KEY = "ZmFrZS1kZXZpY2Uta2V5LWZvci10ZXN0cy0wMDAwMDA="  # gitleaks:allow (fake value)
+FAKE_GITHUB_TOKEN = "github-token-made-up-for-tests"  # gitleaks:allow (fake value)
 
 
 def write_env(directory: Path, text: str) -> None:
@@ -47,6 +48,37 @@ def test_log_level_ignores_case(clean_env: Path, monkeypatch: pytest.MonkeyPatch
     assert Settings().log_level is LogLevel.DEBUG
 
 
+@pytest.mark.parametrize(
+    ("days", "exit_code"), [("-1", EXIT_BAD_SETTINGS), ("1.5", EXIT_BAD_SETTINGS), ("0", 0)]
+)
+# CFG-AC14, AC 5
+def test_case_days_is_a_whole_number_that_is_not_negative(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    days: str,
+    exit_code: int,
+) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", days)
+
+    assert main(["config"]) == exit_code
+
+    assert ("SPEAKER_CASE_DAYS" in capsys.readouterr().err) is (exit_code != 0)
+
+
+# CFG-AC6, AC 10
+def test_config_hides_the_github_token(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GITHUB_ISSUES_TOKEN", FAKE_GITHUB_TOKEN)
+
+    assert main(["config"]) == 0
+
+    captured = capsys.readouterr()
+    assert f"GITHUB_ISSUES_TOKEN={MASK}" in captured.out.splitlines()
+    assert FAKE_GITHUB_TOKEN not in captured.out + captured.err
+
+
 @pytest.mark.usefixtures("clean_env")
 # CFG-AC2
 def test_defaults() -> None:
@@ -57,14 +89,18 @@ def test_defaults() -> None:
     assert settings.log_level is LogLevel.INFO
     assert settings.timezone == "Europe/Warsaw"
     assert settings.llm_model == "claude-haiku-5-5"
+    assert settings.brain_model == "claude-sonnet-5-6"
     assert settings.data_dir == Path.home() / ".local" / "share" / "homespeaker"
     assert settings.speaker_host is None
     assert settings.speaker_api_key is None
     assert settings.place_names == ()
     assert settings.language == "en"
+    assert settings.home_position is None
     assert settings.telegram_bot_token is None
     assert settings.telegram_accounts == ()
     assert settings.spend_alerts == (5.0, 10.0, 20.0)
+    assert settings.case_days == 30
+    assert settings.github_issues_token is None
 
 
 # CFG-AC2
@@ -74,6 +110,9 @@ def test_described_model_is_the_default_or_the_one_set(
     assert "SPEAKER_LLM_MODEL=claude-haiku-5-5" in describe(Settings())
     monkeypatch.setenv("SPEAKER_LLM_MODEL", "claude-test-model")
     assert "SPEAKER_LLM_MODEL=claude-test-model" in describe(Settings())
+    assert "SPEAKER_BRAIN_MODEL=claude-sonnet-5-6" in describe(Settings())
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-other-test-model")
+    assert "SPEAKER_BRAIN_MODEL=claude-other-test-model" in describe(Settings())
 
 
 # CFG-B2: an empty value, as .env.example has it, counts as not set
@@ -335,6 +374,87 @@ def test_config_shows_the_speaker_settings_and_hides_the_device_key(
     assert f"PHOENIX_API_KEY={NOT_SET}" in lines
     assert "PHOENIX_URL=http://127.0.0.1:6006" in lines
     assert FAKE_DEVICE_KEY not in captured.out + captured.err
+
+
+# CFG-AC12
+@pytest.mark.parametrize(
+    "position",
+    ["52.52,13.41", " 52.52 , 13.41 ", "+52.52,-13.41", "-90,-180", "90,180"],
+    ids=["plain", "spaces", "signs", "lowest", "highest"],
+)
+def test_config_accepts_a_position(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, position: str
+) -> None:
+    monkeypatch.setenv("SPEAKER_HOME_POSITION", position)
+
+    assert main(["config"]) == 0
+
+
+# CFG-AC12, CFG-AC13. The values hold digits that no error message holds by chance.
+@pytest.mark.parametrize(
+    "value",
+    [
+        "91.4321,13.3777",
+        "52.5163,181.7349",
+        "52.5163",
+        "52.5163,13.3777,7.7495",
+        "nan,13.3777",
+        "inf,13.3777",
+        "5263e-2,13.3777",  # 52.63, in range: refused for how it is written
+        "52.5163;13.3777",
+    ],
+    ids=[
+        "latitude",
+        "longitude",
+        "one number",
+        "three numbers",
+        "nan",
+        "inf",
+        "exponent",
+        "no comma",
+    ],
+)
+def test_a_value_that_is_no_position_is_refused_and_not_shown(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    value: str,
+) -> None:
+    monkeypatch.setenv("SPEAKER_HOME_POSITION", value)
+
+    assert main(["config"]) == EXIT_BAD_SETTINGS
+    with pytest.raises(ValidationError) as caught:
+        Settings()
+
+    captured = capsys.readouterr()
+    assert "SPEAKER_HOME_POSITION" in captured.err
+    # The whole value and each of its numbers. `inf` alone is also in "information",
+    # a word of pydantic's own error text.
+    numbers = [part for part in value.replace(";", ",").split(",") if any(map(str.isdigit, part))]
+    parts = [value, *numbers]
+    for text in (captured.out + captured.err, str(caught.value)):
+        for part in parts:
+            assert part not in text
+
+
+# CFG-AC6, CFG-AC5
+def test_the_home_position_is_masked_wherever_settings_are_printed(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["config"]) == 0
+    assert f"SPEAKER_HOME_POSITION={NOT_SET}" in capsys.readouterr().out.splitlines()
+    monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.52,13.41")
+
+    assert main(["config"]) == 0
+
+    captured = capsys.readouterr()
+    assert f"SPEAKER_HOME_POSITION={MASK}" in captured.out.splitlines()
+    settings = Settings()
+    for text in (captured.out + captured.err, repr(settings), str(settings.model_dump())):
+        assert MASK in text
+        assert "52.52" not in text
+        assert "13.41" not in text
+    assert redact("at 52.52,13.41 now", settings) == f"at {MASK} now"
 
 
 # CFG-AC7

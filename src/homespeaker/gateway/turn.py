@@ -33,6 +33,7 @@ from homespeaker.journal import Journal
 from homespeaker.logs import forward_loguru
 from homespeaker.records import FailedTurn, StageTime
 from homespeaker.settings import Settings
+from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.voice import stages
 from homespeaker.voice.audio import RATE
 from homespeaker.voice.detector import Recorder, SpeechDetector
@@ -83,6 +84,7 @@ class TurnParts:
     journal: Journal
     apology: bytes  # its audio, made at start, so that a broken voice can say it
     conversation: Conversation  # what the earlier turns said (TURN-B30)
+    notes: Notes  # where the turn's question is noted (question-cases.spec.md)
     answer_seconds: float = ANSWER_SECONDS
 
 
@@ -128,6 +130,9 @@ class Turn:
         # What `remember` needs: the finished answer, and that some of it was sent.
         self._answer: str | None = None
         self._audio_sent = False
+        # Whether the whole answer reached the device, and whether a part was lost.
+        self.answer_sent = False
+        self._audio_lost = False
 
         # The stage that failed and why, for the journal.
         self.failure: tuple[str, str] | None = None
@@ -173,6 +178,11 @@ class Turn:
         if answer != agent.COULD_NOT_FINISH:
             self._answer = answer
 
+    def all_sent(self) -> None:
+        """Every stage is done: note whether the whole answer reached the device."""
+        if not self.over and not self._failed.is_set():
+            self.answer_sent = not self._audio_lost
+
     def remember(self) -> None:
         """Add the question and its whole answer to the conversation, at most once.
 
@@ -201,6 +211,20 @@ class Turn:
                 () if answered is None else answered.turn.model_calls,
                 failed_stage=stage,
                 cause=cause,
+            )
+            result = None if answered is None else answered.turn
+            await self.parts.notes.note(
+                Question(
+                    way_in=WayIn.SPEAKER,
+                    question=self.question or None,
+                    answer=None
+                    if result is None or isinstance(result, FailedTurn)
+                    else result.answer,
+                    tool_calls=() if result is None else result.tool_calls,
+                    earlier=self.earlier[-1] if self.earlier else None,
+                    failure=None if stage is None or cause is None else (stage, cause),
+                    sent=self.answer_sent,
+                )
             )
         if answered is None:
             return
@@ -346,6 +370,8 @@ class Turn:
         except APIConnectionError:
             logger.debug("Not connected: audio was not sent")
             self._answer = None  # it does not arrive whole
+            self._audio_lost = True
+            self.answer_sent = False
         else:
             self._audio_sent = True
 
@@ -457,6 +483,7 @@ class _DeviceStage(_Stage):
         if isinstance(frame, _DoneFrame):
             if not self._turn.over:  # all the audio of the answer has been sent
                 self._turn.remember()
+                self._turn.all_sent()
             self._turn.stages_done.set()
 
     async def handle(self, frame: Frame) -> None:

@@ -25,6 +25,8 @@ from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
 from homespeaker.trams.board import DepartureBoard, next_departures
 from homespeaker.trams.tool import tram_departures_tool
+from homespeaker.weather.forecast import WeatherSource, open_meteo_weather
+from homespeaker.weather.tool import weather_tool
 
 INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
 # The model's thinking counts too: for a long departure board alone it took up to 865.
@@ -67,10 +69,17 @@ def default_tools(
     *,
     now: Callable[[], datetime] = utc_now,
     departures: Callable[[str, str | None], DepartureBoard] = next_departures,
+    weather: WeatherSource | None = None,
 ) -> ToolRegistry:
-    """The tools the agent is given. An evaluation passes its own clock and departures."""
+    """The tools the agent is given. An evaluation passes its own clock, departures and weather."""
+    if weather is None:
+        weather = open_meteo_weather(settings)
     return ToolRegistry(
-        [current_date_and_time_tool(settings.timezone, now), tram_departures_tool(departures)]
+        [
+            current_date_and_time_tool(settings.timezone, now),
+            tram_departures_tool(departures),
+            weather_tool(weather, settings.timezone, now),
+        ]
     )
 
 

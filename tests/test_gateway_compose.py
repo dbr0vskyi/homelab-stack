@@ -135,7 +135,7 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
 
 
-# GATE-AC20, TGB-AC4, AC 11
+# GATE-AC20, TGB-AC4, BSVC-AC2, AC 10, AC 11, AC 12
 def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment() -> None:
     keys = {
         field.alias
@@ -143,9 +143,11 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
         if "SecretStr" in str(field.annotation)
     }
     shared = {"ANTHROPIC_API_KEY", "PHOENIX_API_KEY"}
+    shared |= {"SPEAKER_HOME_POSITION"}  # all three offer the weather tool
     programs = {
         "gateway": shared | {"SPEAKER_API_KEY"},
-        "telegram": shared | {"TELEGRAM_BOT_TOKEN"},
+        "telegram": shared | {"TELEGRAM_BOT_TOKEN", "GITHUB_ISSUES_TOKEN"},
+        "brain": shared,
     }
     own = {"PHOENIX_SECRET", "PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD"}
     expected = programs | {"phoenix": own | {"PHOENIX_API_KEY"}}
@@ -160,9 +162,13 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
     assert compose()["secrets"] == {key: {"environment": key} for key in secrets}
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
     assert secrets <= {line.split("=")[0] for line in example}
+    # AC 10: the file names the sources of the weather and their licence.
+    text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    for name in ("Open-Meteo", "GeoNames", "CC BY 4.0"):
+        assert name in text
 
 
-# TGB-AC4, AC 3, AC 11
+# TGB-AC4, AC 3, AC 10, AC 11
 def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
     telegram = services["telegram"]
@@ -180,8 +186,20 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
         "TELEGRAM_BOT_TOKEN",
         "ANTHROPIC_API_KEY",
         "PHOENIX_API_KEY",
+        "SPEAKER_HOME_POSITION",
+        "GITHUB_ISSUES_TOKEN",
     }
-    assert not any("TELEGRAM_BOT_TOKEN" in str(other) for other in others)
+    for token in ("TELEGRAM_BOT_TOKEN", "GITHUB_ISSUES_TOKEN"):
+        assert not any(token in str(other) for other in others)
+
+
+# CFG-AC2, AC 5
+def test_both_programs_get_the_number_of_days_cases_are_kept() -> None:
+    services: dict[str, dict[str, Any]] = compose()["services"]
+    for name in ("gateway", "telegram"):
+        assert "SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}" in services[name]["environment"]
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith("SPEAKER_CASE_DAYS=") for line in example)
 
 
 # TGB-AC43, AC 4
@@ -261,10 +279,10 @@ def with_phoenix_values(env_file: str, written: str) -> str:
     return env_file
 
 
-# SYS-AC10
+# SYS-AC10, AC 10
 def test_setup_completes_the_secret_lines_of_an_enabled_bot(tmp_path: Path) -> None:
     env_file = env_with_telegram("true")
-    for line in ("SPEAKER_API_KEY=\n", "TELEGRAM_BOT_TOKEN=\n"):
+    for line in ("SPEAKER_API_KEY=\n", "TELEGRAM_BOT_TOKEN=\n", "GITHUB_ISSUES_TOKEN=\n"):
         env_file = env_file.replace(line, "")
     env_file = env_file.rstrip("\n")
 
@@ -272,18 +290,27 @@ def test_setup_completes_the_secret_lines_of_an_enabled_bot(tmp_path: Path) -> N
 
     after = (tmp_path / ".env").read_text(encoding="utf-8")
     kept = with_phoenix_values(env_file, after)
-    assert after == f"{kept}\nSPEAKER_API_KEY=\nTELEGRAM_BOT_TOKEN=\n"
+    added = "SPEAKER_API_KEY=\nTELEGRAM_BOT_TOKEN=\nGITHUB_ISSUES_TOKEN=\n"
+    assert after == f"{kept}\n{added}"
 
 
+# GATE-AC23
 # The setup guide sets `ENABLE_GATEWAY` in `.env`, then runs these commands.
+@pytest.mark.parametrize("position", [None, "52.52,13.41"], ids=["older", "position set"])
 @pytest.mark.parametrize("enabled", ["true", "false"])
 def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
-    tmp_path: Path, enabled: str
+    tmp_path: Path, enabled: str, position: str | None
 ) -> None:
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
     env_file = example.replace("ENABLE_GATEWAY=false", f"ENABLE_GATEWAY={enabled}")
-    # An older `.env`, without a secret's name and without a last line end.
-    env_file = env_file.replace("SPEAKER_API_KEY=\n", "").rstrip("\n")
+    # An older `.env`, without secrets' names and without a last line end.
+    env_file = env_file.replace("SPEAKER_API_KEY=\n", "")
+    env_file = env_file.replace("SPEAKER_HOME_POSITION=\n", "").rstrip("\n")
+    added = "SPEAKER_API_KEY=\n"
+    if position is None:
+        added += "SPEAKER_HOME_POSITION=\n"
+    else:
+        env_file += f"\nSPEAKER_HOME_POSITION={position}"
 
     calls = run_setup(tmp_path, env_file, "volumes", "services")
 
@@ -294,7 +321,7 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
     after = (tmp_path / ".env").read_text(encoding="utf-8")
     kept = with_phoenix_values(env_file, after)
     if wanted:
-        assert after == f"{kept}\nSPEAKER_API_KEY=\n"
+        assert after == f"{kept}\n{added}"
     else:
         # The `sed` of macOS ends the last line when it replaces another one.
         assert after in (kept, f"{kept}\n")
