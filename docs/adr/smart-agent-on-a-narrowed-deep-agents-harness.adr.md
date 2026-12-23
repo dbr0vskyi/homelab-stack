@@ -70,6 +70,8 @@ We will build both agents with `create_deep_agent`, narrowed, and fix these sett
 
 The most one message can spend is 1.06 dollars as text and 0.34 by voice, by the way the limit works (BLIM-B12, BLIM-B13): a request that may use tools is sent only when, at the most it can cost, the closing requests after it still fit. The run then answers from what it has instead of ending with its money spent. The largest cases, at the prices of `docs/research/claude-sonnet-5-6-prices.rsrch.md`, all input written to the cache at 2.50 per million:
 
+The figures here count 5,000 tokens a page for a research task; the limit in force is that of BLIM-B18, and the bounds are held by BLIM-B12 and BLIM-B30, not by these figures.
+
 | | Researcher's request | Voice question's first request |
 |---|---|---|
 | Input tokens sent | 50,000 | 16,000 |
