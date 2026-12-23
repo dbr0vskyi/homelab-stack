@@ -131,7 +131,7 @@ Weight: light
 
 - `uv run pytest tests/test_weather_forecast.py tests/test_weather_tool.py tests/test_brain_agent.py`
 - `uv run pytest tests/test_setup_position.py tests/test_setup.py tests/test_readme.py`
-- `uv run pytest tests/test_stack.py tests/test_thermal_exporter.py tests/test_gateway_compose.py tests/test_brain_compose.py tests/test_settings.py tests/test_trace_store.py tests/test_unanswered_issues.py tests/test_unanswered_store.py`
+- `uv run pytest tests/test_stack.py tests/test_thermal_exporter.py tests/test_gateway_compose.py tests/test_brain_compose.py tests/test_settings.py tests/test_trace_store.py tests/test_unanswered_issues.py tests/test_unanswered_store.py tests/test_eval_sample.py`
 - `make check`
 
 `make check` covers the lint, the format, the types, the shell syntax of the new module and the whole test suite.
