@@ -70,7 +70,7 @@ WHEN the cases of a file that names a suite (EVAL-B37) have run THE harness SHAL
 
 ### EREP-B2 The JSON report fingerprints each prompt
 
-WHEN the caller states the prompts of the function under test, each by its name and text, THE harness SHALL give as `prompts` in the JSON report a mapping from each name to the SHA-256 of that text's UTF-8 bytes, in hexadecimal.
+WHEN the caller states the prompts of the function under test, each by its name and fingerprint, the SHA-256 of its text's UTF-8 bytes in hexadecimal, THE harness SHALL give as `prompts` in the JSON report a mapping from each name to that fingerprint.
 
 - GIVEN a prompt `travel-agent` with the text `Be brief.` WHEN the report is made THEN `prompts` maps `travel-agent` to the SHA-256 of that text
 - GIVEN two texts that differ by one character WHEN a report is made with each THEN the two values differ

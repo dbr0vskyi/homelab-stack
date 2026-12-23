@@ -78,7 +78,7 @@
 
 - The names of the accept command, the check command, the option for the cost limit and the one for no limit, and how a reason is given (U14). The case-file keys are `suite` and `prompts` (EVAL-B37), as the report names them
 - How CI gets the base branch beside its one commit, which base branch is the default locally, and what the check compares on a push to `main` (U15)
-- A suite whose `prompts` names something other than `voice-agent` or `spoken-question`: refuse it before any run, or a typing error scores the wrong instructions without a word
+- A suite whose `prompts` names something other than `voice-agent` or `spoken-lines`: refuse it before any run, or a typing error scores the wrong instructions without a word
 - Two case files naming one suite; a case file in `evals/` that cannot be parsed, so that its suite is not known; a suite name that is no safe file name
 - Accept with no latest report of the suite, or one that cannot be read: refuse and write nothing
 - A report that cannot be written leaves the older one as the latest (`src/homespeaker/cli.py:158-161`), which accept would then take
@@ -100,7 +100,7 @@
 - The 10 points of SCORE-B14 are met exactly by 54 of 60 against 60 of 60, so shares are not compared as rounded numbers
 - The exit code of a refused acceptance, and the refusal of a report that lacks what a score records
 - A cost limit of 0 or less
-- How the two lines of `spoken-question` make the one text that is fingerprinted
+- How the two lines of `spoken-lines` make the one text that is fingerprinted
 - `--compare` with the report of another suite
 - A report read back with an added score outside 0 to 1, or `metadata` that is not text to text
 - Two evaluations of one suite, or two acceptances, at once: the last write wins unless the plan says otherwise
@@ -115,7 +115,7 @@
 - `src/homespeaker/agent_evaluation.py` (lines 25-96): paths, prices and the function under test, which drops tool results
 - `src/homespeaker/agent.py` (lines 80-105, 182-215, 235-251): tools, instructions with lines and what is recorded of a result
 - `src/homespeaker/tools.py` (lines 51-57, 101-103): the tool definitions to fingerprint
-- `src/homespeaker/spoken_lines.py` (lines 9-21): the two lines of `spoken-question`
+- `src/homespeaker/spoken_lines.py` (lines 9-21): the two lines of `spoken-lines`
 - `src/homespeaker/hand_over_tool.py` (lines 9-26): the hand-over tool, whose text one of those lines and the tool definitions carry
 - `src/homespeaker/costs.py` (lines 11-12): imports the prices or the price type this may change
 - `src/homespeaker/brain/limits.py` (lines 38-41): imports the same; `brain/` itself is out of scope
@@ -144,7 +144,7 @@
 - `src/homespeaker/cli.py` (lines 18-26, 93-164, 395-420): the command and where new ones go
 - `src/homespeaker/agent.py` (lines 80-105, 139-140, 182-215): tools, instructions, the hand-over tool and results
 - `src/homespeaker/tools.py` (lines 51-57, 101-103): the tool definitions to fingerprint
-- `src/homespeaker/spoken_lines.py` (lines 11-21): the text of `spoken-question`
+- `src/homespeaker/spoken_lines.py` (lines 11-21): the text of `spoken-lines`
 - `src/homespeaker/settings.py` (line 178): the model default a score is judged against
 - `evals/golden.yaml` (lines 1-9): the header above which no case changes, where `suite` and `prompts` go
 - `evals/misheard.yaml` (lines 1-4): the same for the second suite

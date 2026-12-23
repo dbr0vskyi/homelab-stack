@@ -56,7 +56,7 @@ WHEN `homespeaker eval` is given a name that no case file in `evals/` names as i
 
 ### AEV-B28 The repository holds two suites of the voice agent
 
-WHEN the case files of `evals/` are read THE repository SHALL hold the golden cases as the suite `voice-agent` with the prompt `voice-agent`, and `evals/misheard.yaml` as the suite `misheard` with the prompts `voice-agent` and `spoken-question`.
+WHEN the case files of `evals/` are read THE repository SHALL hold the golden cases as the suite `voice-agent` with the prompt `voice-agent`, and `evals/misheard.yaml` as the suite `misheard` with the prompts `voice-agent` and `spoken-lines`.
 
 - GIVEN the golden case file WHEN it is loaded THEN it names the suite `voice-agent` and the prompt `voice-agent`
 - GIVEN `evals/misheard.yaml` WHEN it is loaded THEN it names the suite `misheard` and both prompts
@@ -76,13 +76,13 @@ WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the
 
 ### AEV-B22 An evaluated agent has the instructions of ask
 
-WHEN a turn of `homespeaker eval` calls the model for a suite whose prompts do not name `spoken-question` THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5, TURN-B40).
+WHEN a turn of `homespeaker eval` calls the model for a suite whose prompts do not name `spoken-lines` THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5, TURN-B40).
 
 - GIVEN the suite `voice-agent` WHEN `homespeaker eval` runs a case of it THEN the instructions of its model calls name no `ask_smart_agent` and hold no line on speech recognition
 
 ### AEV-B24 The lines of a spoken question can be added
 
-WHEN a turn of `homespeaker eval` calls the model for a suite whose prompts name `spoken-question` THE command SHALL send the instructions that the voice gateway gives the agent for a spoken question that is no follow-up: those of `homespeaker ask` with the lines of HAND-B5 and TURN-B40.
+WHEN a turn of `homespeaker eval` calls the model for a suite whose prompts name `spoken-lines` THE command SHALL send the instructions that the voice gateway gives the agent for a spoken question that is no follow-up: those of `homespeaker ask` with the lines of HAND-B5 and TURN-B40.
 
 - GIVEN the suite `misheard` WHEN `homespeaker eval misheard` runs a case THEN the instructions of its model calls hold both lines and no follow-up instruction (AGT-B60)
 
@@ -157,10 +157,10 @@ WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what 
 
 ### AEV-B29 The report fingerprints the prompts of the suite
 
-WHEN `homespeaker eval` writes its JSON report THE command SHALL give in `prompts` (EREP-B2) the fingerprint of the instructions file as `voice-agent` and, for a suite that names `spoken-question`, that of the two lines of HAND-B5 and TURN-B40 under that name.
+WHEN `homespeaker eval` writes its JSON report THE command SHALL give in `prompts` (EREP-B2) the fingerprint of the prompt `voice-agent` (PRM-B7) under its name and, for a suite that names `spoken-lines`, the SHA-256 of the text of the two lines of HAND-B5 and TURN-B40 under that name.
 
-- GIVEN an edit to the line on speech recognition WHEN both suites are evaluated THEN the report of `misheard` holds another value for `spoken-question`, and that of `voice-agent` has no such entry
-- GIVEN an edit to the instructions file WHEN both suites are evaluated THEN both reports hold another value for `voice-agent`
+- GIVEN an edit to the line on speech recognition WHEN both suites are evaluated THEN the report of `misheard` holds another value for `spoken-lines`, and that of `voice-agent` has no such entry
+- GIVEN an edit to the text of the prompt `voice-agent` WHEN both suites are evaluated THEN both reports hold another value for `voice-agent`
 
 ### AEV-B30 The report fingerprints the agent's tools
 
@@ -298,13 +298,13 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC29 (AEV-B1, AEV-B26): `homespeaker eval` given no suite runs the golden cases, and `homespeaker eval misheard` runs the cases of that suite in their place
 - AEV-AC2 (AEV-B2): Without `ANTHROPIC_API_KEY`, `homespeaker eval` exits 2, prints the name `ANTHROPIC_API_KEY` and makes no model call
 - AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers the tools of `homespeaker ask` and `ask_smart_agent`, each with the names, descriptions and argument types that `ask` and the voice gateway give them
-- AEV-AC26 (AEV-B22): For a suite whose prompts do not name `spoken-question`, the instructions of a model call of `homespeaker eval` are those of `homespeaker ask`
-- AEV-AC30 (AEV-B24): For a suite whose prompts name `spoken-question`, the instructions of a model call of `homespeaker eval` are those that the voice gateway gives the agent for a spoken question that is no follow-up
+- AEV-AC26 (AEV-B22): For a suite whose prompts do not name `spoken-lines`, the instructions of a model call of `homespeaker eval` are those of `homespeaker ask`
+- AEV-AC30 (AEV-B24): For a suite whose prompts name `spoken-lines`, the instructions of a model call of `homespeaker eval` are those that the voice gateway gives the agent for a spoken question that is no follow-up
 - AEV-AC31 (AEV-B25): `evals/README.md` gives the command `homespeaker eval misheard` and says that it asks with the lines of a spoken question
 - AEV-AC32 (AEV-B27): `homespeaker eval` given a name of no suite exits 2, prints the names of the suites and makes no model call
-- AEV-AC33 (AEV-B28): The golden case file names the suite and prompt `voice-agent`, and `evals/misheard.yaml` the suite `misheard` with the prompts `voice-agent` and `spoken-question`
+- AEV-AC33 (AEV-B28): The golden case file names the suite and prompt `voice-agent`, and `evals/misheard.yaml` the suite `misheard` with the prompts `voice-agent` and `spoken-lines`
 - AEV-AC34 (AEV-B38): After an evaluation of `voice-agent` and then one of `misheard`, the report of each suite can be accepted
-- AEV-AC35 (AEV-B29): The JSON report holds in `prompts` the fingerprint of `voice-agent` and, for `misheard`, of `spoken-question`, and an edit to the line on speech recognition changes only the report of `misheard`
+- AEV-AC35 (AEV-B29): The JSON report holds in `prompts` the fingerprint of `voice-agent` and, for `misheard`, of `spoken-lines`, and an edit to the line on speech recognition changes only the report of `misheard`
 - AEV-AC36 (AEV-B30): The fingerprint of the tools in the JSON report changes when the description of a tool that the turns offer changes
 - AEV-AC37 (AEV-B31): Each tool call of the JSON report holds what the model was given as its result, keys masked, and null for a call whose result no model call held
 - AEV-AC38 (AEV-B32): The `asked_at` of every run that returned a result is the fixed moment, the same in evaluations made on different days
