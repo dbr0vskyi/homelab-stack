@@ -104,7 +104,7 @@ The speaker never opens a Wi-Fi network of its own.
 
 Say **"Hey Jarvis"**, then speak. Saying it again during an answer stops the answer and starts a new turn. If the gateway hangs, the speaker gives up after 30 seconds and is ready again.
 
-For a question that needs current information, such as news or opening hours, the speaker says `Let me check.`: the question is handed over to the [smart agent](setup-guide.md#the-smart-agent), the brain, and its text goes to the brain and to web searches. An answer that takes longer comes by Telegram instead, while the bot runs. Saying "Hey Jarvis" while the speaker still waits for the brain cancels the question.
+For a question that needs current information, such as news or opening hours, the speaker says `Let me check.`: the question is handed over to the [smart agent](setup-guide.md#the-smart-agent), the brain, and its text goes to the brain and to web searches. An answer that takes longer comes by Telegram instead, while the bot runs and `TELEGRAM_ACCOUNTS` names an owner; without one the speaker says that it could not finish in time. Saying "Hey Jarvis" while the speaker still waits for the brain cancels the question.
 
 A hand-over with one search costs 3 to 4 cents, against 0.1 cent for a normal question. The sum added up from the journal leaves out the text agent's model calls of a question whose reply was pending, or that was cancelled while the brain worked on it.
 
