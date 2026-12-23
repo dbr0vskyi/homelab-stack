@@ -242,7 +242,6 @@ def test_long_words_delay_no_question_and_the_reply_follows_them_at_once(
         asyncio.run(run())
 
 
-# HAND-AC9, HAND-AC10, AC 4
 @pytest.mark.parametrize(
     ("reply", "spoken"),
     [
@@ -253,6 +252,7 @@ def test_long_words_delay_no_question_and_the_reply_follows_them_at_once(
     ],
     ids=["answered", "failed", "pending", "pending without spoken"],
 )
+# HAND-AC9, HAND-AC10, AC 4
 def test_the_reply_is_spoken_whole_after_the_words(reply: Reply, spoken: str) -> None:
     brain = Brain(reply)
 
@@ -268,10 +268,10 @@ def test_the_reply_is_spoken_whole_after_the_words(reply: Reply, spoken: str) ->
         asyncio.run(run())
 
 
-# HAND-AC11, HAND-AC12, AC 5
 @pytest.mark.parametrize(
     ("missing", "kind"), [("absent", "FileNotFoundError"), ("broken", "ValidationError")]
 )
+# HAND-AC11, HAND-AC12, AC 5
 def test_without_a_brain_the_agent_answers_as_before(
     missing: str, kind: str, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -302,10 +302,10 @@ def test_without_a_brain_the_agent_answers_as_before(
     assert "next tram" not in logged
 
 
-# HAND-AC5, TURN-AC12, AC 6
 @pytest.mark.parametrize(
     ("answer_seconds", "lowest", "highest"), [(20.0, 12.0, 12.0), (8.0, 3.0, 7.9), (2.8, 0.0, 0.0)]
 )
+# HAND-AC5, TURN-AC12, AC 6
 def test_the_brain_is_given_twelve_seconds_or_what_the_turn_has_left(
     answer_seconds: float, lowest: float, highest: float
 ) -> None:
@@ -405,7 +405,6 @@ def test_a_turn_that_ended_before_the_hand_over_asks_no_brain(turns: list[Turn])
     assert turns[0].hand_over_record == HandOverRecord()
 
 
-# TURN-AC32, TURN-AC33, TURN-AC34, AC 8
 @pytest.mark.parametrize(
     ("ending", "remembered"),
     [
@@ -418,6 +417,7 @@ def test_a_turn_that_ended_before_the_hand_over_asks_no_brain(turns: list[Turn])
         ("apology", None),
     ],
 )
+# TURN-AC32, TURN-AC33, TURN-AC34, AC 8
 def test_what_a_handed_over_question_leaves_in_the_conversation(
     ending: str, remembered: str | None
 ) -> None:
@@ -450,7 +450,6 @@ def test_what_a_handed_over_question_leaves_in_the_conversation(
     assert said_in(claude.requests[-1]) == [*carried, QUESTION]
 
 
-# JRN-AC12, JRN-AC13, JRN-AC14, TGB-AC15, AC 9
 @pytest.mark.parametrize(
     ("ending", "calls", "failure"),
     [
@@ -463,6 +462,7 @@ def test_what_a_handed_over_question_leaves_in_the_conversation(
         ("no reply", None, None),
     ],
 )
+# JRN-AC12, JRN-AC13, JRN-AC14, TGB-AC15, AC 9
 def test_the_journal_entry_of_a_handed_over_turn(
     ending: str, calls: int | None, failure: tuple[str, str] | None
 ) -> None:
@@ -501,7 +501,6 @@ def test_the_journal_entry_of_a_handed_over_turn(
     assert (entry.failed_stage, entry.cause) == (failure or (None, None))
 
 
-# HAND-AC15, HAND-AC16, TURN-AC20, AC 10
 @pytest.mark.parametrize(
     ("ending", "record", "outcome"),
     [
@@ -512,6 +511,7 @@ def test_the_journal_entry_of_a_handed_over_turn(
         ("cancelled", HandOverRecord(True, False, False), "cancelled"),
     ],
 )
+# HAND-AC15, HAND-AC16, TURN-AC20, AC 10
 def test_the_record_and_the_log_line_of_a_hand_over(
     ending: str,
     record: HandOverRecord,
