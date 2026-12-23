@@ -168,17 +168,18 @@ Weight: light
 
 ## 3. Verification
 
+- `uv run pytest`
 - `make check`
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_gateway_hand_over.py` | `make check` |
-| AC 2 | `tests/test_agent_evaluation.py` | `make check` |
-| AC 3 | `tests/test_trams_tool.py` | `make check` |
-| AC 4 | `tests/test_trams_tool.py` | `make check` |
-| AC 5 | `tests/test_gateway_scrap.py` | `make check` |
-| AC 6 | `tests/test_gateway_scrap.py` | `make check` |
-| AC 7 | `tests/test_gateway_scrap.py` | `make check` |
+| AC 1 | `tests/test_gateway_hand_over.py` | `uv run pytest` |
+| AC 2 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 3 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 4 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 5 | `tests/test_gateway_scrap.py` | `uv run pytest` |
+| AC 6 | `tests/test_gateway_scrap.py` | `uv run pytest` |
+| AC 7 | `tests/test_gateway_scrap.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
