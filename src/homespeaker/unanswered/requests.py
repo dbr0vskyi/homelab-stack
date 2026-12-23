@@ -120,7 +120,10 @@ def keep(
     It raises nothing for what cannot be written or is refused: the state says `failed`.
     """
     try:
-        if not title.strip() or not what_it_should_do.strip():
+        # Stripped before the cut, or leading spaces could be all that is kept.
+        title = title.strip()
+        what_it_should_do = what_it_should_do.strip()
+        if not title or not what_it_should_do:
             msg = "a title and a text are needed"
             raise ValueError(msg)
         at = now()

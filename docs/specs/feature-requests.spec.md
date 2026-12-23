@@ -72,7 +72,7 @@ WHEN the function returns `failed` THE program SHALL log one warning that names 
 
 ### FREQ-B8 A long title or text is cut
 
-WHEN a feature request is kept THE program SHALL keep at most the first 100 characters of its title and the first 1000 characters of what it should do.
+WHEN a feature request is kept THE program SHALL remove the white space around its title and around what it should do, and then keep at most the first 100 characters of the title and the first 1000 characters of what it should do.
 
 - GIVEN a title of 101 characters WHEN it is kept THEN its first 100 characters are kept
 - GIVEN a text of 1001 characters of what it should do WHEN it is kept THEN its first 1000 characters are kept
@@ -158,7 +158,7 @@ WHEN the bot tells of feature requests or makes their issues, or `homespeaker un
 - FREQ-AC5 (FREQ-B5): With a full disk or a data folder that takes no file the call returns `failed` and raises no error
 - FREQ-AC6 (FREQ-B6): A blank title or text, or an ability or way in on no closed list, gives `failed` and keeps nothing
 - FREQ-AC7 (FREQ-B7): A failed call logs one warning that holds the type of the failure and no error message, path or word of the feature request
-- FREQ-AC8 (FREQ-B8): A title of 101 characters and a text of 1001 are kept as their first 100 and 1000, and those of 100 and 1000 whole
+- FREQ-AC8 (FREQ-B8): A title of 101 characters and a text of 1001 are kept as their first 100 and 1000, those of 100 and 1000 whole, and white space in front takes none of these places
 - FREQ-AC9 (FREQ-B9): A feature request that quotes a set key holds `**********` in its place
 - FREQ-AC10 (FREQ-B10): A file that holds a feature request is readable and writable by its owner only
 - FREQ-AC11 (FREQ-B11): A write that stops before its end leaves no feature request that is read in part

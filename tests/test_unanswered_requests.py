@@ -114,6 +114,15 @@ def test_a_long_text_is_cut(data_dir: Path, length: int, kept: int) -> None:
     assert request.what_it_should_do == text[:kept]
 
 
+# FREQ-AC8, AC 1
+def test_white_space_in_front_does_not_use_up_the_length(data_dir: Path) -> None:
+    noted(title=" " * 100 + "Timers", text="\n" * 1000 + "Set a timer.")
+
+    (request,) = listed()
+    assert request.title == "Timers"
+    assert request.what_it_should_do == "Set a timer."
+
+
 # FREQ-AC9, AC 1
 def test_keys_are_masked_also_across_the_cut(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
