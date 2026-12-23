@@ -27,7 +27,7 @@ from homespeaker.journal import Journal
 from homespeaker.settings import Settings
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import WayIn, issues
-from homespeaker.unanswered.cases import Ability, Case, Cause
+from homespeaker.unanswered.cases import CHECK_CAUSES, Ability, Case, Cause
 from homespeaker.unanswered.store import CaseStore, new_case_id
 from tests.conftest import REPO_ROOT
 
@@ -164,6 +164,9 @@ def case(
 ) -> Case:
     if cause is None:
         cause = Cause.FAILED if ability is None else Cause.LACKED
+    if cause in CHECK_CAUSES:
+        # A case that a check finds always names an ability.
+        ability = ability or Ability.OTHER
     if cause is Cause.FAILED:
         stage, kind = stage or "agent", kind or "TimeoutError"
     at = NOW - timedelta(days=days_ago)
@@ -248,12 +251,10 @@ def test_a_closed_issue_is_reopened_for_a_later_case(
 
 
 @BOTH_CAUSES
-@pytest.mark.parametrize(
-    "ability", [Ability.WEATHER, Ability.OTHER, None], ids=["an ability", "other", "none"]
-)
+@pytest.mark.parametrize("ability", [Ability.WEATHER, Ability.OTHER], ids=["an ability", "other"])
 # ISS-AC16, ISS-AC19, AC 1, AC 2
 def test_one_case_opens_the_issue_of_its_cause(
-    github: FakeGitHub, ability: Ability | None, cause: Cause, title: str
+    github: FakeGitHub, ability: Ability, cause: Cause, title: str
 ) -> None:
     links = run(case(ability, cause=cause))
 
@@ -329,7 +330,7 @@ def test_the_issue_of_a_cause_holds_its_cause_and_the_ways_in(
     run(
         case(Ability.WEATHER, cause=cause, way_in=WayIn.TELEGRAM),
         case(Ability.TIMERS, cause=cause),
-        case(cause=cause),
+        case(Ability.OTHER, cause=cause),
     )
 
     [sent] = github.sent("POST")
@@ -638,11 +639,8 @@ def token(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 # ISS-AC7, AC 9, AC 5
 def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) -> None:
     # `Any`: mypy would else check these strings against `cause` too.
-    words: dict[str, Any] = {
-        "question": "Quagga?",
-        "answer": "No Quagga.",
-        "explanation": "Quagga is missing.",
-    }
+    heard: dict[str, Any] = {"question": "Quagga?", "answer": "No Quagga."}
+    words: dict[str, Any] = {**heard, "explanation": "Quagga is missing."}
     github.add(MUSIC, state="closed", closed_at=NOW - timedelta(days=1))
     bot = Bot()
     bot.keep(Ability.WEATHER, **words)
@@ -650,7 +648,8 @@ def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) ->
     bot.keep(Ability.WEATHER, cause=Cause.MISUNDERSTOOD, **words)
     bot.keep(Ability.WEATHER, cause=Cause.CONTRADICTED, **words)
     for _ in range(3):
-        bot.keep(stage="Quagga stage", kind="Quagga kind", **words)
+        # A failed question is a case by rule: no check explains it.
+        bot.keep(stage="agent", kind="QuaggaError", **heard)
 
     bot.check(hours=1)
 
@@ -659,7 +658,7 @@ def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) ->
         assert "Quagga" not in whole
     opened = {sent["title"]: sent["body"] for sent in github.sent("POST")}
     assert sorted(opened) == sorted(
-        [WEATHER, "Technical failure: other, other", MISUNDERSTOOD, CONTRADICTED]
+        [WEATHER, "Technical failure: agent, other", MISUNDERSTOOD, CONTRADICTED]
     )
     assert "lacked a tool or data" in opened[WEATHER]
     for title, body in opened.items():
@@ -695,7 +694,7 @@ def test_the_bot_makes_one_run_a_day_from_nine(github: FakeGitHub, reachable: bo
 
 
 @pytest.mark.usefixtures("token")
-# ISS-AC9, ALR-AC9, AC 1, AC 2
+# ALR-AC9, AC 1, AC 2
 def test_the_message_about_cases_links_the_issues_of_the_causes(github: FakeGitHub) -> None:
     bot = Bot()
     bot.keep(Ability.WEATHER, cause=Cause.MISUNDERSTOOD)
