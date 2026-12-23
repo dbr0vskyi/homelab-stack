@@ -4,7 +4,9 @@ import ast
 import re
 from pathlib import Path
 
+from homespeaker.cli import build_parser
 from homespeaker.evaluation.cases import (
+    Case,
     Contains,
     HandedOver,
     Matches,
@@ -45,11 +47,66 @@ def test_sample_file_loads_and_uses_every_kind() -> None:
     }
 
 
-# AEV-AC31, AC 2
-def test_page_says_how_to_run_the_misheard_cases() -> None:
-    page = (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
+def _page() -> str:
+    return (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
 
-    assert "uv run homespeaker eval --cases evals/misheard.yaml --spoken" in page
+
+def _words(text: str) -> str:
+    """The text with its lines joined, so that a wrapped sentence is still found."""
+    return " ".join(text.split()).lower()
+
+
+# AEV-AC31, AC 24
+def test_page_says_how_to_run_the_misheard_cases() -> None:
+    section = _section(_page(), "Run the misheard cases")
+
+    assert "uv run homespeaker eval misheard" in section
+    assert "lines of a spoken question" in _words(section)
+
+
+# EVAL-AC44, AC 22
+def test_page_explains_suites_results_and_several_runs() -> None:
+    section = _section(_page(), "Suites, results and runs")
+
+    for subject in ("suite", "path", "several times"):
+        [paragraph] = [
+            part
+            for part in section.strip().split("\n\n")
+            if part.startswith(f"**{subject.capitalize()}")
+        ]
+        assert subject in _words(paragraph)
+        assert "](https://" in paragraph
+
+
+# SCORE-AC21, AC 22
+def test_page_explains_must_pass_cases_and_the_merge_check() -> None:
+    section = _section(_page(), "The merge check")
+
+    for told in ("must-pass", "10 percentage points", "only sometimes"):
+        assert told in _words(section)
+    assert "](https://" in section
+
+
+# SCORE-AC22, AC 23
+def test_page_leads_from_an_edited_prompt_to_a_merged_pull_request() -> None:
+    steps = _section(_page(), "From an edited prompt to a merged pull request")
+
+    commands = re.findall(r"uv run homespeaker (eval[^\n`]*)", steps)
+    parsed = [build_parser().parse_args(command.split()) for command in commands]
+
+    assert [command.split()[0] for command in commands] == ["eval", "eval-accept", "eval-check"]
+    assert len(parsed) == 3
+    assert "pull request" in _words(steps)
+    assert "merge" in _words(steps.rsplit("uv run homespeaker eval-check", 1)[1])
+
+
+# EVAL-AC44, AC 22: the table of case fields names every field a case may have.
+def test_page_names_every_field_of_a_case() -> None:
+    steps = _section(_page(), "Add a case")
+
+    named = set(re.findall(r"^\| `(\w+)` \|", steps, re.MULTILINE))
+
+    assert named == set(Case.model_fields)
 
 
 # EVAL-AC29, AC 9, AC 11
