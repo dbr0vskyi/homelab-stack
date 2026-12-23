@@ -31,9 +31,11 @@ The phases ran only their own test files, never the whole suite. What their last
 
 The visit that fixed finding 1 of the review saw the new test `tests/test_speaker_voice.py::test_mute_undone_before_listen_is_called_is_not_forgotten` fail in its 4 cases before the firmware change, and then `tests/test_speaker_voice.py` and `tests/test_speaker_setup.py`: 141 passed.
 
+The visit that fixed finding 4 of the review saw `tests/test_gateway_follow_up.py::test_words_of_ending_end_the_conversation_without_a_sound` fail for `OK, thanks.` before the change, and then `tests/test_gateway_follow_up.py`: 66 passed. The new cases `OK.` and `OK, okay.` of `test_every_other_transcript_is_asked` passed before the change too, as the code did not know the spelling at all; they guard against it ending a conversation by itself.
+
 The plan's two commands, `make check` and `uv run pytest`, are run once after this report is written; the gate holds their result.
 
-The gate's last `make check` failed 1 of 1146 tests: the 500 ms limit of `tests/test_trams_speed.py` (TRAM-AC37). The file was then run 10 times in a row, twice over, on this tree:
+An earlier `make check` at the gate failed 1 of 1146 tests: the 500 ms limit of `tests/test_trams_speed.py` (TRAM-AC37). The file was then run 10 times in a row, twice over, on this tree:
 
 - With the machine busy: 3 of 10 failed, the fastest command of a failed test taking 0.57 to 1.24 s, and each test taking 3.6 to 12.8 s in all.
 - Later, with the machine quieter: 10 of 10 passed, each test taking 2.5 to 3.3 s in all.
@@ -48,7 +50,7 @@ Neither the test, its limit nor the tram code was changed. The same test can fai
 
 A later visit ran `tests/test_trams_speed.py`, `tests/test_speaker_voice.py` and `tests/test_speaker_setup.py` together: 142 passed, the speed test taking 2.58 s in all.
 
-The operator then asked for the check to be run again, with no change to a test, a limit or the tram code. The preview is run once after this report is written.
+After the operator's passing run, the attempts at the gate and through the preview did not run the tests again: they reused the stored failed result, because no source file had changed. That stored result says nothing further about the tree. The fix of finding 4 changes a source file.
 
 `make firmware-check` was not run: it is not a command the run declares. ESPHome has therefore not validated `firmware/speaker.yaml`; CI runs that check on the pull request.
 
@@ -64,6 +66,7 @@ The operator then asked for the check to be run again, with no change to a test,
 - Row 4.7: the Change wording was corrected in the plan on the person's feedback. Only the lost-gateway test expects the stop of `follow_up` and the cleared `listen_asked`; a turn's end runs `follow_up` only when it was asked for and speech played. Cases for a turn's end and for a call with nothing played were added to the tests. The firmware was not changed by this.
 - Finding 1 of the review (criterion 9): a mute press undone before the gateway called `listen` did not keep the next follow-up turn from starting. `firmware/speaker.yaml` now has the global `mute_pressed`, set by the mute switch, cleared by the next wake word and checked by `listen`, in turns of the wake word and follow-up turns alike. No plan row describes it.
 - The same fix changes `docs/specs/speaker-voice.spec.md`, which no plan row names: SPK-B30 and SPK-AC32 covered a press only from the call of `listen`, less than criterion 9 asks, and SPK-B28 would have required the follow-up turn. SPK-B30 now covers the whole voice turn in which `listen` is called. The plan's firmware design and discovery's SPK-B30 were short of the criterion here.
+- Finding 4 of the review (criterion 5), fixed on the person's feedback: `OK` is now treated exactly like `okay` among the words of ending, in `src/homespeaker/gateway/follow_up.py` and in FUP-B7. The plan's gateway design and rows 3.8 and 3.16 name only `okay`.
 
 ## Specs outside the plan's front matter
 
@@ -83,4 +86,4 @@ The change makes none of them false.
 
 As the plan's hand-off says, the replaced record `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` still reads "before the wake word no audio leaves the device". A replaced record is not edited, so no row touches it; the record `voice-connection-with-follow-up-turns.adr.md` says it replaces it. A person decides whether to add a pointer.
 
-Findings 2 to 5 of `docs/tasks/talking-on.review.md` are marked not blocking and were not changed.
+Findings 2, 3 and 5 of `docs/tasks/talking-on.review.md` are marked not blocking and were not changed.

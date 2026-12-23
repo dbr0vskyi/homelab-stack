@@ -23,8 +23,10 @@ _SILENT_WORD = re.compile(r"\bSILENT\b")
 
 # Words of ending, without apostrophes and hyphens, which the transcript loses too.
 _ENDINGS = re.compile(
-    r"(?:(?:stop|thanks|thank you|thats all|thats it|no thanks|never mind|goodbye|okay) )+"
+    r"(?:(?:stop|thanks|thank you|thats all|thats it|no thanks|never mind|goodbye|okay|ok) )+"
 )
+# The two spellings of a word that may stand beside the others but ends nothing by itself.
+_OKAY = {"okay", "ok"}
 _DROPPED = re.compile(r"['\u2019-]")
 _PUNCTUATION = re.compile(r"[^\w\s]")
 
@@ -39,8 +41,8 @@ def is_silence(answer: str) -> bool:
 def is_ending(transcript: str) -> bool:
     """Whether the transcript holds only words of ending (FUP-B7)."""
     words = _PUNCTUATION.sub(" ", _DROPPED.sub("", transcript.casefold())).split()
-    # An "okay" alone says nothing about ending.
-    return set(words) != {"okay"} and bool(_ENDINGS.fullmatch("".join(f"{w} " for w in words)))
+    # An "okay" alone, or repeated, says nothing about ending.
+    return not set(words) <= _OKAY and bool(_ENDINGS.fullmatch("".join(f"{w} " for w in words)))
 
 
 class FollowUps:

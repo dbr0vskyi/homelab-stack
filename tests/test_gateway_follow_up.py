@@ -357,7 +357,8 @@ def test_say_that_meets_a_follow_up_turn_is_answered_busy(
 
 
 @pytest.mark.parametrize(
-    "transcript", ["Okay, thanks, that's all.", "Okay, thanks, that\u2019s all."]
+    "transcript",
+    ["Okay, thanks, that's all.", "Okay, thanks, that\u2019s all.", "OK, thanks."],
 )
 def test_words_of_ending_end_the_conversation_without_a_sound(transcript: str) -> None:
     # FUP-AC7, TURN-AC5, AC 5
@@ -380,6 +381,8 @@ def test_words_of_ending_end_the_conversation_without_a_sound(transcript: str) -
     [
         ("No.", FOLLOW_UP),
         ("Okay.", FOLLOW_UP),
+        ("OK.", FOLLOW_UP),
+        ("OK, okay.", FOLLOW_UP),
         ("Thanks, and tomorrow?", FOLLOW_UP),
         ("Thank you.", "Hey Jarvis"),
     ],
