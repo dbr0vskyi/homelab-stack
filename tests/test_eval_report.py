@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import subprocess
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -26,6 +27,7 @@ from homespeaker.evaluation.report import (
     write_report,
 )
 from homespeaker.evaluation.runner import run_cases
+from tests.conftest import REPO_ROOT
 
 
 def passed(seconds: float = 1.0) -> RunResult:
@@ -693,3 +695,18 @@ def test_report_sums_the_tokens_and_their_cost(tmp_path: Path) -> None:
                 run.pop(name, None)
     (tmp_path / "old.json").write_text(json.dumps(data), encoding="utf-8")
     assert read_report(tmp_path / "old.json").input_tokens is None
+
+
+# A report holds questions and answers, so git has to leave every one of them out.
+@pytest.mark.parametrize(
+    "path",
+    [
+        "evals/reports/latest.json",
+        "evals/reports/suites/voice-agent.json",
+        "evals/reports/before.json",  # a copy that somebody keeps to compare with
+    ],
+)
+# EREP-AC15
+def test_git_ignores_every_report(path: str) -> None:
+    result = subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO_ROOT, check=False)
+    assert result.returncode == 0
