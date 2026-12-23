@@ -1,7 +1,7 @@
 ---
 task: keep-feature-requests
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/feature-requests.spec.md, docs/specs/ability-issues.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/case-check.spec.md, docs/specs/case-check-evaluation.spec.md, docs/specs/case-store.spec.md, docs/specs/settings.spec.md]
 ---
 
