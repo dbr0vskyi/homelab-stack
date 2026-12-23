@@ -117,6 +117,8 @@ def test_seven_runs_at_once_fit_the_memory_limit(tmp_path: Path) -> None:
         "ANTHROPIC_API_KEY": "sk-ant-fake",
         "PHOENIX_API_KEY": "phoenix-fake-key",
         "PHOENIX_URL": "http://127.0.0.1:9",
+        # No check of a late result: pytest-socket does not guard this process.
+        "SPEAKER_CASE_DAYS": "0",
     }
     measured = subprocess.run(
         [sys.executable, "-m", "tests.test_brain_memory"],

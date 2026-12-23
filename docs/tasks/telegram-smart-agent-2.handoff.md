@@ -15,7 +15,7 @@ The Telegram bot answers with the speaker's text agent, which keeps no memory an
 - G7: `docs/specs/question-journal.spec.md` (JRN-B3, JRN-B12, JRN-B18; JRN-AC3, JRN-AC20, JRN-AC21)
 - G8: (a) no edit, BREC-B4 and BREC-AC3 state it; (b) `docs/specs/agent-traces.spec.md`: the pointer to the bot's spec for a bot question's trace is removed, and the row that names the brain's records stays
 - G9: `docs/specs/owner-alerts.spec.md` (TGB-B10, ALR-B1, ALR-B10, ALR-AC12, ALR-AC13); the alert's two old price behaviours and their criterion are removed, and `docs/specs/question-journal.spec.md` no longer says that another spec chooses the alert's prices. ALR-B10 is what criterion 7 asks of the setup guide about the alerts
-- G10: `docs/specs/question-cases.spec.md` (CASE-B1, CASE-B2, CASE-B3, CASE-B7, CASE-B22; CASE-AC7, CASE-AC19, CASE-AC24)
+- G10: `docs/specs/question-cases.spec.md` (CASE-B1, CASE-B2, CASE-B3, CASE-B7, CASE-B22; CASE-AC7, CASE-AC19, CASE-AC33)
 - G11: no edit, CASE-B19 and CASE-AC17 state that a pending question is not noted, and CASE-B23 and CASE-AC20 its log line
 - G12: `docs/specs/voice-hand-over.spec.md` (HAND-B6, HAND-AC3)
 - G13: `docs/specs/overview.spec.md`, its Purpose
@@ -92,7 +92,7 @@ The Telegram bot answers with the speaker's text agent, which keeps no memory an
 - `docs/specs/brain-client.spec.md` (BASK-B3, BASK-B4, BASK-B8, BASK-B9, BASK-B17): what the client gives the bot
 - `docs/specs/question-journal.spec.md` (JRN-B3, JRN-B12, JRN-B18; JRN-AC3, JRN-AC20, JRN-AC21): which entries the bot adds
 - `docs/specs/owner-alerts.spec.md` (TGB-B10, ALR-B1, ALR-B2, ALR-B10, ALR-AC12, ALR-AC13): the cost the alert takes and what the setup guide says of it
-- `docs/specs/question-cases.spec.md` (CASE-B1, CASE-B2, CASE-B7, CASE-B22; CASE-AC24): what a bot question is noted with
+- `docs/specs/question-cases.spec.md` (CASE-B1, CASE-B2, CASE-B7, CASE-B22; CASE-AC33): what a bot question is noted with
 - `src/homespeaker/telegram/bot.py` (lines 22-30, 66-83, 99-136, 247-281): the code that changes
 - `src/homespeaker/telegram/brain.py` (lines 14-74): what is removed
 - `src/homespeaker/brain/client.py` (lines 39-71): `ask` and what it returns when the brain is not there

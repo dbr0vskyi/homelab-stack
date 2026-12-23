@@ -33,6 +33,11 @@ _DAY_SECONDS = 24 * 60 * 60
 logger = logging.getLogger(__name__)
 
 
+def new_case_id(at: datetime) -> str:
+    """A new id for a case of this time: the time in UTC and a random part."""
+    return f"{at.astimezone(UTC):%Y%m%d-%H%M%S}-{secrets.token_hex(4)}"
+
+
 class CaseStore:
     """The cases kept for `SPEAKER_CASE_DAYS` days."""
 
@@ -54,15 +59,19 @@ class CaseStore:
         stage: str | None = None,
         kind: str | None = None,
         message_kind: str | None = None,
+        case_id: str | None = None,
     ) -> None:
-        """Keep one case, keys masked. It blocks on the disk, and never raises `OSError`."""
+        """Keep one case, keys masked. It blocks on the disk, and never raises `OSError`.
+
+        A case with the `case_id` of a kept one replaces it.
+        """
         at = self._now()
 
         def masked(text: str | None) -> str | None:
             return None if text is None else redact(text, self._settings)
 
         case = Case(
-            id=f"{at.astimezone(UTC):%Y%m%d-%H%M%S}-{secrets.token_hex(4)}",
+            id=case_id or new_case_id(at),
             at=at,
             way_in=way_in,
             cause=cause,
@@ -90,6 +99,13 @@ class CaseStore:
             if case is not None and not self._too_old(case.at.timestamp()):
                 cases.append(case)
         return sorted(cases, key=lambda case: (case.at, case.id))
+
+    def has(self, case_id: str) -> bool:
+        """Whether the case with this id is kept. It blocks on the disk."""
+        if not _ID.fullmatch(case_id):
+            return False
+        case = _read(self._folder / f"{case_id}.json")
+        return case is not None and not self._too_old(case.at.timestamp())
 
     def delete(self, case_id: str) -> bool:
         """Delete one case, and say whether there was one with this id."""
