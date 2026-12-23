@@ -20,6 +20,7 @@ The agent evaluation measures the text agent on a suite of cases with the real m
 - `tram-departures-tool.spec.md`: what the tram departures tool gives for a line that never stops at a stop
 - `weather-forecast.spec.md`: what the weather forecast answers and what it requests
 - `settings.spec.md`: `ANTHROPIC_API_KEY`, the model's name and the home's position
+- `evaluation-in-phoenix.spec.md`: how a report is sent to Phoenix
 - Outside: the Claude API, which answers the model calls
 
 ## Does not own
@@ -228,6 +229,13 @@ WHEN `homespeaker eval` is given `--compare` with a path from which no JSON repo
 - GIVEN `--compare` and a path at which there is no file WHEN `homespeaker eval` runs THEN it exits 2, names the path and makes no model call
 - GIVEN `--compare` and a file that is no report WHEN `homespeaker eval` runs THEN it exits 2 and no report is written
 
+### AEV-B40 An evaluation can send its report to Phoenix
+
+WHEN `homespeaker eval` is given `--send` THE command SHALL, after it has written its report, send that report as `homespeaker eval-send` does (PHX-B1).
+
+- GIVEN `--send` and a Phoenix that accepts WHEN the command ends THEN the suite's dataset holds an experiment of the report
+- GIVEN `--send`, a Phoenix that cannot be reached and every case passed WHEN the command ends THEN it exits 0
+
 ### AEV-B10 The exit code gives the verdict
 
 WHEN `homespeaker eval` has made its report THE command SHALL exit with code 0 exactly when the verdict of EVAL-B27, with a threshold of 1 and with the comparison when `--compare` is given, is a pass, and with code 1 otherwise.
@@ -345,3 +353,4 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC21 (AEV-B18): The report of `homespeaker eval` holds the sums of the tokens of all model calls, with a cost for the default model and none for a model without a held price
 - AEV-AC24 (AEV-B20): With a Phoenix that holds every trace for some seconds, the times that the report of `homespeaker eval` gives do not include them
 - AEV-AC28 (AEV-B18): A model call of `homespeaker eval` with more than 100,000 input tokens, of a model that has higher prices for a long prompt, is counted at them in the report's cost
+- AEV-AC46 (AEV-B40, AEV-B10): `homespeaker eval --send` sends the report it wrote and exits with the code of its verdict, also when the sending fails, and without `--send` sends none
