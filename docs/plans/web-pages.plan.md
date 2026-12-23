@@ -111,25 +111,95 @@ Tests of phase 4. Force each failure, never by timing: the store by wrapping `Ta
 Goal: both answering models are told to give complete addresses, the researcher reads 25,000 tokens a page, and the spending bounds and the first research request hold at that limit (R1 to R6).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 1.1 | test | R1, R6 | `tests/test_brain_agent.py` | BRAIN-AC25 | A new test, marked `# BRAIN-AC25, AC 1, AC 4`: the system text of a text message's request and of a background task's request each hold the whole line of the design on complete addresses beginning with `https://`. It proves only what the operator's check of AC 4 rests on | | |
+| 1.2 | test | R2 | `tests/test_brain_agent.py` | BRAIN-AC26 | A new test, marked `# BRAIN-AC26, AC 1`: with a `task` call whose description has several lines and an address, the first message of the researcher's first request has the role `user` and exactly those words as its content | | The researcher is given the model's words for the task unchanged, as a user message |
+| 1.3 | test | R3, R6 | `tests/test_brain_agent.py` | BLIM-AC12 | In `test_the_researcher_is_asked_the_way_the_answering_model_is`, `max_content_tokens` of `web_fetch` goes from `5_000` to `25_000`; add `BLIM-AC12` to its comment | | |
+| 1.4 | test | R3, R6 | `tests/test_brain_limits.py` | BLIM-AC12 | In `test_the_sixth_request_of_a_research_task_closes_and_its_words_are_the_report`, `max_content_tokens` goes from `5_000` to `25_000`; add `AC 2, AC 4` to its comment (for AC 4 it proves only the limit that the operator's check rests on) | | |
+| 1.5 | test | R3 | `tests/test_brain_limits.py` | BLIM-AC29 | Assert `allowed_callers == ["direct"]` for `web_search` and `web_fetch`, in the research test of row 1.4 and in the voice test that reads `max_content_tokens == 2_500`; mark both `BLIM-AC29` | | Web search and page reading of a research task and of a voice question allow direct calls only |
+| 1.6 | test | R4 | `tests/test_brain_limits.py` | BLIM-AC9 | In `test_the_cost_kept_for_the_closing_requests_is_that_of_the_decision_record`, the research closing cost goes from 0.3225 to 0.4725; rename it to `test_the_cost_kept_for_the_closing_requests_follows_the_page_limit`, as the record's figure counts 5,000 tokens, and mark it `# BLIM-AC9, AC 3`. The voice and answering figures stay, and so does `test_the_most_cost_is_that_of_the_decision_record`, which passes `page_tokens` itself | | |
+| 1.7 | test | R4 | `tests/test_brain_limits.py` | BLIM-AC26 | Recalibrate `billed` of `test_each_request_is_priced_at_the_model_it_goes_to`: about 300,000 for the first case (sent) and 360,000 for the third (closed, and sent if the answering model's closing request were priced at Haiku's); the second stays; correct the dollar figures in the case comments. In `test_a_web_request_that_the_sum_may_count_as_long_is_not_sent_at_the_edge`, the comment says that the estimate below 100,000 tokens holds for the `voice` case only, as a research request is now estimated over it. If another money figure of the file fails, recalibrate its usage and keep what it discriminates | | Each request is priced at the prices of the model it goes to |
+| 1.8 | test | R4 | `tests/test_brain_limits.py` | BLIM-AC21 | In `test_billed_at_the_most_a_message_and_its_two_tasks_stay_within_their_spending`, also assert that each of the two tasks' outbox messages holds the closing request's words (`Words.`); add `AC 3` to its comment | | A background task billed at the most is still answered by a closing request |
+| 1.9 | test | R5 | `tests/test_brain_limits.py` | BLIM-AC30 | A new test, marked `# BLIM-AC30, AC 3`, with `claude-sonnet-5-6` and `claude-haiku-5-5` answering and `claude-haiku-5-5` researching: a first reply billed 50,000 input tokens (cache write) and 8,000 output tokens holds a `task` call, and the first research request is not closing. Cases: one task; three tasks handed out after a summary (the highest spending, about 0.93 dollars); 50 seconds left, where it is closing (second scenario of BLIM-B40) | | A first research request with 60 seconds or more left is sent as an ordinary request |
+| 1.10 | code | R1, R6 | `src/homespeaker/brain/instructions.md` | | After line 7 add: `- When you know the address of an official page that should hold the answer, give it to the researcher in full, beginning with https://. It can open an address that your task gives, and searches when the page is not there.` | | |
+| 1.11 | code | R1, R6 | `src/homespeaker/brain/background_instructions.md` | | After line 6 add the same line as row 1.10 | | |
+| 1.12 | code | R3, R4, R5, R6 | `src/homespeaker/brain/limits.py` | | Set `TEXT_PAGE_TOKENS = 25_000`; `VOICE_PAGE_TOKENS` and everything else stay | | |
+| 1.13 | docs | R3, R4 | `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md` | | Under `## Consequences`, before the table, add one pointer line: the figures count 5,000 tokens a page for a research task, the limit in force is that of BLIM-B18, and the bounds are held by BLIM-B12 and BLIM-B30, not by these figures | | |
+
 ### Phase 2: A stop answers the caller who waits
 
 Goal: a run cut short by a stop replies to its waiting caller, so that each such question has one journal entry (R13 to R15).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 2.1 | test | R13 | `tests/test_brain_service.py` | BASK-AC14 | A new test, marked `# BASK-AC14, AC 8`: `close(grace=0)` while a `voice` caller waits and the run's second request is held. `handle` returns `NOT_REACHED` as `text` and `spoken`, `Failure("connection", "CancelledError")`, the run's one model call and no text of an error | | |
+| 2.2 | test | R14 | `tests/test_brain_service.py` | BASK-AC15 | A new test, marked `# BASK-AC15, AC 8`, for a text message and a `think` request (`terminal=True`; the test plays the text caller): after a stop `handle` returns the sentence that it could not finish with each reminder and task that the run changed, `Failure("brain", "CancelledError")`, the run's model calls and no text of an error | | |
+| 2.3 | test | R13, R14 | `tests/test_brain_records.py` | BREC-AC3 | A new test, marked `# BREC-AC3, AC 8`: a stop that cuts short a spoken question and a chat message whose callers wait adds no journal entry of the brain; one that cuts short a waiting `think` question adds one with its calls | | |
+| 2.4 | test | R15 | `tests/test_brain_records.py` | BREC-AC3 | A new test, marked `# BREC-AC3, AC 9`: a chat message's run that failed on its own, held in `remember_unfinished` while `close(grace=0)` is asked, returns its own failed reply (its kind, not `CancelledError`) to the waiting caller, and the brain adds no entry | | |
+| 2.5 | test | R15 | `tests/test_brain_records.py` | BREC-AC3 | Add `AC 9` to the comment of `test_work_that_no_caller_records_is_journalled_once`, which already pins the single entry of a `think`, a pending, a cancelled (its caller gone) and a stopped pending run; a crash is pinned by `test_a_killed_service_leaves_nothing_about_its_run` in `tests/test_brain_service.py` | | A pending, cancelled or lost run and one of `think` are journalled once, as before |
+| 2.6 | test | R13 | `tests/test_gateway_hand_over.py` | HAND-AC11 | A new test, marked `# HAND-AC11, BASK-AC14, AC 8`, through the gateway's own code: a real `BrainService` served with `server.serve`, its request held after one reply, then `close(grace=0)`. The text agent's answer is spoken, and the journal holds one entry with both agents' calls and no failure | | |
+| 2.7 | code | R13, R14, R15 | `src/homespeaker/brain/service.py` | | `handle` no longer raises `CancelledError` for `run.stopped` and returns the reply (a request arriving after the stop was asked is still refused). `_finish` takes `journalled = run.pending or run.lost or run.terminal`. `_reply`, where `answer is None`, `run.stopped`, `not kind` and the source is `VOICE`, returns `NOT_REACHED` (imported from `brain/messages.py`) as `text` and `spoken` with `Failure("connection", "CancelledError")` and the run's calls; other cases stay. A pending run still gets `NOT_FINISHED` through the outbox, and the trace of a stopped voice run keeps stage `brain` | | |
 
 ### Phase 3: The journal says whether an entry is done
 
 Goal: a writer of the journal can tell an entry that must be tried again from one that is done, and a torn line spoils no later entry (R11).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R11 | `tests/test_journal.py` | BREC-AC24 | A new test, marked `# BREC-AC24, AC 7`: `record` returns `True` for a written entry, `True` for a month's file that is full (nothing added) and `False` where a file stands in place of the journal's folder, and raises in none | |
+| 3.2 | test | R11 | `tests/test_journal.py` | BREC-AC24 | A new test, marked `# BREC-AC24, AC 7`: with `os.write` replaced to write only part of the line, `record` returns `False`; with it restored, the next `record` returns `True` and `read` gives that entry | |
+| 3.3 | test | R11 | `tests/test_journal.py` | BREC-AC24 | A new test, marked `# BREC-AC24, AC 7`: after a torn line with no newline at the end of the month's file, the next entry is read back whole | |
+| 3.4 | code | R11 | `src/homespeaker/journal.py` | | `record` returns `bool`: `True` when nothing is left to try (written, or the month's file is full), `False` when the write failed; it still never raises and warns once, with today's text for both (`The journal cannot be written: OSError` for a full month). `_append` returns `False` for a full month, which `record` turns into `True`, and raises `OSError` when `os.write` takes fewer bytes than the line. The callers in `gateway/`, `telegram/` and `unanswered/` ignore the value and do not change; no test pins the `None` return | |
+| 3.5 | code | R11 | `src/homespeaker/journal.py` | | `_append` opens with `os.O_RDWR \| os.O_CREAT \| os.O_APPEND`, and where the file (`os.fstat`, `os.pread` of its last byte) is not empty and does not end in a newline, puts one in front of the new line, in the same single `os.write` | |
+
 ### Phase 4: The end of a background task is kept until it is done
 
 Goal: a failing store, journal, outbox or memory frees the task's place at once and delays, but never loses, its message and its journal entry while the service runs (R7 to R12).
 Weight: heavy (refactor)
 
+Every failure in these tests is forced, never timed: the store by wrapping `TaskStore._connect` (raise `sqlite3.OperationalError`, or `PRAGMA query_only = ON` to fail writes only), the journal and the outbox by a file where their folder belongs, the memory by replacing `Assistant.remember_sent`. A test that waits for a later try shortens `TASK_CHECK_SECONDS`.
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 4.1 | test | R7 | `tests/test_brain_tasks.py` | BTASK-AC16 | A new test, marked `# BTASK-AC16, AC 5`, with the store failing as a run begins, while it runs and as it ends: once the run is over a waiting task is begun, a further one is not refused, and neither the list nor a cancel of its chat knows the task | | |
+| 4.2 | test | R8 | `tests/test_brain_tasks.py` | BTASK-AC17 | A new test, marked `# BTASK-AC17, AC 6`, with the store, the journal or the outbox failing as a task ends: once the outbox takes files the chat gets one message while the service runs (`settle_ended_tasks()`), the answer where the run had one, else `TASK_FAILED`; a second call adds none; no log line above DEBUG holds its words, and each failing step warns once. This takes over the task part of the old BASK-AC13 test | | |
+| 4.3 | test | R8 | `tests/test_brain_tasks.py` | BTASK-AC17 | A new test, marked `# BTASK-AC17, AC 6`, through `service_on_socket()`: the outbox takes nothing as a task ends and takes files afterwards, and the message arrives with no restart and no direct call, which proves that `run()` starts the loop | | |
+| 4.4 | test | R9 | `tests/test_brain_tasks.py` | BTASK-AC10 | A new test, marked `# BTASK-AC10, AC 6`: the memory takes no write as the result is left; a later try of the running service remembers it, and in a second case the next start does; the next message is sent that result | | |
+| 4.5 | test | R10 | `tests/test_brain_tasks.py` | BTASK-AC18 | A new test, marked `# BTASK-AC18, AC 6`: a stop with something of an ended task still unwritten writes what the disk takes then, and `close()` returns also where the disk takes nothing | | |
+| 4.6 | test | R10 | `tests/test_brain_tasks.py` | BTASK-AC13 | A new test, marked `# BTASK-AC13, AC 6`: a stop with an outbox that takes nothing, then a start with one that takes files, sends and remembers the answer with no word that the task was not finished | | |
+| 4.7 | test | R11 | `tests/test_brain_records.py` | BREC-AC24 | A new test, marked `# BREC-AC24, AC 7`: with a journal that takes nothing as a task ends, exactly one entry of the task is there once it can be written, while the service runs; a full month gets none, also at a later try | | |
+| 4.8 | test | R12 | `tests/test_brain_records.py` | BREC-AC25 | A new test, marked `# BREC-AC25, AC 7`: with a store that takes no model call (`add_call` fails), the run goes on and the task's entry, added while the service runs, holds every call that got a reply | | |
+| 4.9 | test | R11 | `tests/test_brain_records.py` | BREC-AC9 | A new test, marked `# BREC-AC9, AC 7`: a stop with a journal that takes nothing, then a start, adds one entry with the task's kept calls; a further start adds none. A second case: a task whose run could not begin (`store.begin` fails) and whose entry was not yet written gets it at the start | | |
+| 4.10 | test | R10 | `tests/test_brain_service.py` | BASK-AC11 | A new test, marked `# BASK-AC11, AC 6`: a service stopped before the store took the end of a task tells at its next start that it was not finished | | A start tells the chat that a task with no kept end was not finished |
+| 4.11 | test | R8 | `tests/test_brain_service.py` | BASK-AC13 | Rewrite `test_what_cannot_be_put_in_the_outbox_is_dropped_with_a_warning` to the pending run only: drop `start:boats`, expect one warning without the run's words, and nothing in any later outbox; mark it `# BASK-AC13, AC 6` | | The late result of a message that the outbox cannot take is dropped |
+| 4.12 | code | R7 | `src/homespeaker/brain/tasks.py` | | `TaskStore` holds in memory a set of numbers whose run is over, filled by a new `run_over(number)` and emptied by `delete`. `add` (its count of open tasks), `open_of` and `cancel` leave them out (`number NOT IN (SELECT value FROM json_each(?))`); `end` and `all` do not. Tables and `_VERSION` stay; the store tests in `tests/test_brain_tasks.py` call no changed signature | | |
+| 4.13 | code | R7 | `src/homespeaker/brain/tasks.py` | | `ChatTasks.begin` becomes `Callable[[int, str, str, str], None]`, and `start_background_task` passes number, conversation, request and task text; no test constructs `ChatTasks` | | |
+| 4.14 | code | R7, R12 | `src/homespeaker/brain/service.py` | | `_begin_task` takes those four values and reads no row. `recorder.on_call` becomes a service method that catches `sqlite3.Error` of `add_call` and warns by the type, so the run goes on. `_carry_task` catches `sqlite3.Error` of `store.begin` and ends the task as failed with the error's type name as its kind (stage `brain`). `_Run` gets a flag `cancelled`, set by `_halt_task` before `give_up()` | | |
+| 4.15 | code | R7, R8, R12 | `src/homespeaker/brain/service.py` | | Add a dataclass `_Ending` beside `_Run` (`number`, `conversation`, `message: str \| None`, `None` for a cancelled task, `failed`, `calls`, flags `kept`, `journalled` true when written or none due, `sent`, `remembered`, an `asyncio.Lock`, the steps already warned) and `BrainService._endings` by number. `_end_task` returns the `_Ending`, or `None` for a task cancelled before it began: it calls `store.run_over`, takes `calls` from `run.recorder.model_calls`, takes an entry as due and traces where `run.began or kind`, and writes the end to the store at once, catching its errors | | |
+| 4.16 | code | R8, R9, R11 | `src/homespeaker/brain/service.py` | | `_settle(ending)` runs under the ending's lock, returns if the ending is gone, reads nothing from the store and skips each step done: one helper writes `end` if not `kept`, then `mark_journalled` and `mark_sent`, catching `sqlite3.Error` (no mark before the end), and is repeated after the next two steps; `journalled = journal.record(...)` in a thread, whose failure stops nothing; `outbox.send`, which on `OSError` warns and returns, keeping the ending; `remember_sent` under the conversation's lock, cut as now, which on an exception warns and returns; then `store.delete` (catching `sqlite3.Error`) and drop the ending. A step warns once for each task, by the error's type only | | |
+| 4.17 | code | R8, R9, R11 | `src/homespeaker/brain/service.py` | | Add `TASK_CHECK_SECONDS = 5.0`, read at each turn of the loop; `settle_ended_tasks()`, which starts with `_keep` a `_settle` for every ending whose lock is free; `watch_tasks()`, which sleeps and calls it with no limit of tries. `run()` starts it beside `watch_reminders` and cancels it before `close()` | | |
+| 4.18 | code | R10 | `src/homespeaker/brain/service.py` | | In `close()`, after the runs have ended and the background work is done, await `_settle` once for each ending left, then drain the background work again; it ends whatever those tries give | | |
+| 4.19 | code | R10, R11 | `src/homespeaker/brain/service.py` | | `recover_tasks` builds an `_Ending` from each kept row (with `store.calls`) and settles it: an open row gets `NOT_FINISHED` and `kept=False`, a cancelled row no message, an entry is due where `not journalled and (started is not None or failed is not None)`, a kept message is sent as it is. A failing write at start is caught; a store that cannot be opened or read still ends the start | | |
+
 ## 3. Verification
 
 - `uv run pytest`
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_brain_agent.py` | `uv run pytest` |
+| AC 2 | `tests/test_brain_limits.py` | `uv run pytest` |
+| AC 3 | `tests/test_brain_limits.py` | `uv run pytest` |
+| AC 4 | `tests/test_brain_agent.py` | `uv run pytest` |
+| AC 5 | `tests/test_brain_tasks.py` | `uv run pytest` |
+| AC 6 | `tests/test_brain_tasks.py` | `uv run pytest` |
+| AC 7 | `tests/test_brain_records.py` | `uv run pytest` |
+| AC 8 | `tests/test_brain_service.py` | `uv run pytest` |
+| AC 9 | `tests/test_brain_records.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
