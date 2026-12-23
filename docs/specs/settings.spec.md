@@ -85,13 +85,13 @@ WHEN an item of `TELEGRAM_ACCOUNTS` is not a whole number, or an item of `SPEAKE
 - GIVEN `TELEGRAM_ACCOUNTS=100,abc` WHEN `homespeaker config` runs THEN it exits 2 and the output names `TELEGRAM_ACCOUNTS`
 - GIVEN `SPEAKER_SPEND_ALERTS=5,0` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_SPEND_ALERTS`
 
-### CFG-B11 The follow-up settings have defaults
+### CFG-B15 The follow-up settings have defaults
 
 WHEN a follow-up setting is not given THE settings SHALL use its default: `SPEAKER_FOLLOW_UP_SECONDS` `5`, `SPEAKER_FOLLOW_UP_PAUSE_MS` `300`, `SPEAKER_FOLLOW_UP_TURNS` `8`.
 
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN the three are 5, 300 and 8
 
-### CFG-B12 A follow-up setting has a range
+### CFG-B16 A follow-up setting has a range
 
 WHEN `SPEAKER_FOLLOW_UP_SECONDS` is not a whole number from 0 to 15, `SPEAKER_FOLLOW_UP_PAUSE_MS` is not one from 0 to 5000, or `SPEAKER_FOLLOW_UP_TURNS` is not one from 0 to 20, THE settings SHALL count the value as not valid (CFG-B4).
 
@@ -102,7 +102,7 @@ WHEN `SPEAKER_FOLLOW_UP_SECONDS` is not a whole number from 0 to 15, `SPEAKER_FO
 ## Acceptance criteria
 
 - CFG-AC1 (CFG-B1): A value in the environment wins over the same variable in `.env`, and a value in `.env` wins over the default
-- CFG-AC2 (CFG-B2, CFG-B11): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2 or CFG-B11
+- CFG-AC2 (CFG-B2, CFG-B15): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2 or CFG-B15
 - CFG-AC3 (CFG-B3): Reading the settings from a `.env` that holds variables of the Compose stack succeeds
 - CFG-AC4 (CFG-B4): Every `homespeaker` command that reads the settings exits 2 and names the variable for an invalid log level and for an unknown time zone
 - CFG-AC5 (CFG-B5): With keys set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds a key's value, also when a provider's error message holds one
@@ -112,4 +112,4 @@ WHEN `SPEAKER_FOLLOW_UP_SECONDS` is not a whole number from 0 to 15, `SPEAKER_FO
 - CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set
 - CFG-AC10 (CFG-B9): A list setting with spaces around its items and an empty part holds the items without them, and one of commas only holds none
 - CFG-AC11 (CFG-B10): A `homespeaker` command that reads the settings exits 2 and names the variable for an account that is not a whole number and for an amount of 0
-- CFG-AC12 (CFG-B12): A `homespeaker` command that reads the settings exits 2 and names the variable for a follow-up setting outside its range or not a whole number, and takes each end of its range
+- CFG-AC15 (CFG-B16): A `homespeaker` command that reads the settings exits 2 and names the variable for a follow-up setting outside its range or not a whole number, and takes each end of its range

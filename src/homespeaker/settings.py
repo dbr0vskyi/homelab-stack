@@ -155,7 +155,7 @@ class Settings(BaseSettings):
     # list in this public repository holds only well-known places.
     place_names: PlaceNames = Field(default=(), alias="SPEAKER_PLACE_NAMES")
     language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
-    # Listening again after an answer, without the wake word (CFG-B11, CFG-B12):
+    # Listening again after an answer, without the wake word (CFG-B15, CFG-B16):
     # how long to wait for speech, the pause before it, and how many follow-up
     # answers in a row. 0 seconds or 0 turns turns it off.
     follow_up_seconds: int = Field(default=5, ge=0, le=15, alias="SPEAKER_FOLLOW_UP_SECONDS")

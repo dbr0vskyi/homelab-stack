@@ -156,7 +156,7 @@ def test_say_alone_fails_with_one_line(
     capsys: pytest.CaptureFixture[str],
     why: str,
 ) -> None:
-    # GATE-AC25
+    # GATE-AC29
     monkeypatch.setattr(say, "START_SECONDS", 0.2)
     if why == "unreachable":
         alone.device.on = False
@@ -217,7 +217,7 @@ def test_say_through_a_gateway_fails_with_one_line(
     capsys: pytest.CaptureFixture[str],
     why: str,
 ) -> None:
-    # GATE-AC25
+    # GATE-AC29
     monkeypatch.setattr(say, "START_SECONDS", 0.2)
     loaded = threading.Event()
     if why == "loading models":

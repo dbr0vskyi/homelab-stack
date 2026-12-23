@@ -169,21 +169,21 @@ WHEN a program on the same computer asks the gateway for its status, through the
 - GIVEN a connected device and a spoken turn under way WHEN the status is asked THEN the answer is `connected`, before that turn ends
 - GIVEN a device that is switched off WHEN the status is asked THEN the answer is `not connected`
 
-### GATE-B23 A missing control is warned about
+### GATE-B27 A missing control is warned about
 
 WHEN the gateway connects to a device that has no `barge_in` event or no `speak` action THE gateway SHALL log a warning that names the missing one.
 
 - GIVEN a device without the event WHEN the gateway connects THEN one warning names `barge_in`
 - GIVEN a device without the action WHEN the gateway connects THEN one warning names `speak`
 
-### GATE-B24 A device that lacks a control is still served
+### GATE-B28 A device that lacks a control is still served
 
 WHEN the device that the gateway is connected to has no `barge_in` event, no `speak` action or no `listen` action THE gateway SHALL answer the device's questions as it otherwise does.
 
 - GIVEN a device without `listen` WHEN a question is answered THEN the answer is spoken, no follow-up turn is asked for and no error is logged
 - GIVEN a device without `barge_in` WHEN a question is asked THEN it is answered
 
-### GATE-B25 say needs the speak action
+### GATE-B29 say needs the speak action
 
 WHEN `homespeaker say` is run while the device has no `speak` action THE command SHALL speak nothing, print one line that says so and exit with code 1.
 
@@ -195,7 +195,7 @@ WHEN `homespeaker say` is run while the device has no `speak` action THE command
 WHEN the `gateway` service starts THE service SHALL give the gateway, as environment variables with the values that Compose has for them, `SPEAKER_HOST`, `SPEAKER_LANGUAGE`, `SPEAKER_PLACE_NAMES`, `SPEAKER_LLM_MODEL`, `SPEAKER_LOG_LEVEL`, `SPEAKER_TIMEZONE`, `LANGFUSE_HOST`, `SPEAKER_FOLLOW_UP_SECONDS`, `SPEAKER_FOLLOW_UP_PAUSE_MS` and `SPEAKER_FOLLOW_UP_TURNS`.
 
 - GIVEN `SPEAKER_FOLLOW_UP_SECONDS=0` in `.env` WHEN the service starts THEN the gateway's value is 0
-- GIVEN `.env` without the follow-up settings WHEN the service starts THEN the gateway uses their defaults (CFG-B11)
+- GIVEN `.env` without the follow-up settings WHEN the service starts THEN the gateway uses their defaults (CFG-B15)
 
 ## Acceptance criteria
 
@@ -221,7 +221,7 @@ WHEN the `gateway` service starts THE service SHALL give the gateway, as environ
 - GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names the four keys of GATE-B20 as secrets and no key in its environment, and no other service names `SPEAKER_API_KEY`
 - GATE-AC21 (GATE-B21): The gateway service of `docker-compose.yml` runs in `speaker.slice`, no other service does, and `config/systemd/speaker.slice` sets a `CPUWeight` of 1000
 - GATE-AC22 (GATE-B22): The status answered on the control socket is `connected` while the device is connected, also during a turn, and `not connected` after the connection is lost
-- GATE-AC23 (GATE-B23): Connecting to a device without `barge_in`, and to one without `speak`, logs a warning that names the missing one
-- GATE-AC24 (GATE-B24): A question asked on a device without `barge_in`, `speak` or `listen` is answered, and without `listen` no follow-up turn is asked for and no error is logged
-- GATE-AC25 (GATE-B25): `homespeaker say` against a device without `speak`, with and without a running gateway, speaks nothing, prints one line and exits 1
+- GATE-AC27 (GATE-B27): Connecting to a device without `barge_in`, and to one without `speak`, logs a warning that names the missing one
+- GATE-AC28 (GATE-B28): A question asked on a device without `barge_in`, `speak` or `listen` is answered, and without `listen` no follow-up turn is asked for and no error is logged
+- GATE-AC29 (GATE-B29): `homespeaker say` against a device without `speak`, with and without a running gateway, speaks nothing, prints one line and exits 1
 - GATE-AC26 (GATE-B26): The gateway service of `docker-compose.yml` names each setting of GATE-B26 in its environment

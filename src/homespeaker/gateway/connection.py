@@ -74,7 +74,7 @@ async def _connect(device: DeviceClient, service: GatewayService, lost: asyncio.
         watch_barge_in(device, barge_in, service.barge_in)
     if speak is None:
         logger.warning("The speaker has no `%s` action: `say` cannot be used", _SPEAK)
-    # No warning without `listen`: older firmware is served as before (GATE-B24).
+    # No warning without `listen`: older firmware is served as before (GATE-B28).
     service.connected(speak, listen)
     device.subscribe_voice_assistant(
         handle_start=service.handle_start,
