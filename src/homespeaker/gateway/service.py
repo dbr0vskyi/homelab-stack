@@ -38,6 +38,8 @@ from homespeaker.gateway.device import DeviceClient, make_device
 from homespeaker.gateway.turn import ANSWER_SECONDS, APOLOGY, Turn, TurnParts
 from homespeaker.journal import Journal
 from homespeaker.settings import Settings
+from homespeaker.unanswered import Notes
+from homespeaker.unanswered.store import tidied
 from homespeaker.voice.check import OwnTranscriber, load_speech_models
 from homespeaker.voice.detector import SileroDetector, SpeechDetector
 from homespeaker.voice.models import ModelError
@@ -79,6 +81,8 @@ class GatewayService:
         answer_seconds: float = ANSWER_SECONDS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        journal = Journal(settings)
+        self._notes = Notes(settings, client, journal)
         self._parts = TurnParts(
             device=device,
             settings=settings,
@@ -87,8 +91,9 @@ class GatewayService:
             synthesizer=synthesizer,
             detector=detector,
             apology=b"",
-            journal=Journal(settings),
+            journal=journal,
             conversation=Conversation(CONVERSATION_QUIET_SECONDS, clock=clock),
+            notes=self._notes,
             answer_seconds=answer_seconds,
         )
         self._turn: Turn | say_turns.SayTurn | None = None
@@ -198,6 +203,8 @@ class GatewayService:
         self.stop_turn()
         while self._background:
             await asyncio.wait(self._background)
+        # After the turns, which note their questions: the checks are dropped.
+        await self._notes.close()
 
     def _end_turn(self, *, close: bool, wake_word: bool = False) -> None:
         turn, self._turn = self._turn, None
@@ -294,44 +301,46 @@ async def run(settings: Settings) -> int:
         )
         return 1
 
-    stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for number in _STOP_SIGNALS:
-        loop.add_signal_handler(number, stop.set)
-    stopped = asyncio.create_task(stop.wait())
-    tasks: list[asyncio.Task[object]] = []
-    try:
-        device = make_device(settings)
-        # Connected only once the models are there, so that no turn arrives before.
-        loading = asyncio.create_task(_load(settings, device))
-        tasks.append(loading)
-        await asyncio.wait([loading, stopped], return_when=asyncio.FIRST_COMPLETED)
-        if stop.is_set():
-            return 0
-        try:
-            service, models = loading.result()
-        except Exception as error:
-            cause = str(error) if isinstance(error, ModelError) else type(error).__name__
-            logger.error("The speech models cannot be loaded: %s", cause)
-            return 1
-        connection = asyncio.create_task(keep_connected(device, service))
-        tasks.append(connection)
-        await asyncio.wait([connection, stopped], return_when=asyncio.FIRST_COMPLETED)
-        if connection.done():
-            connection.result()  # it only ends by itself on an error
-        return 0
-    finally:
-        # The turn is closed while the device is still connected.
-        if service is not None:
-            service.stop_turn()
-        for task in (stopped, *tasks):
-            task.cancel()
-        await asyncio.gather(stopped, *tasks, return_exceptions=True)
-        await server.close()
-        if service is not None:
-            await service.close()
-        if models is not None:
-            await models.transcriber.close()
-            await models.synthesizer.close()
+    # Old cases are deleted while the gateway runs, with or without a question.
+    with tidied(settings):
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
         for number in _STOP_SIGNALS:
-            loop.remove_signal_handler(number)
+            loop.add_signal_handler(number, stop.set)
+        stopped = asyncio.create_task(stop.wait())
+        tasks: list[asyncio.Task[object]] = []
+        try:
+            device = make_device(settings)
+            # Connected only once the models are there, so that no turn arrives before.
+            loading = asyncio.create_task(_load(settings, device))
+            tasks.append(loading)
+            await asyncio.wait([loading, stopped], return_when=asyncio.FIRST_COMPLETED)
+            if stop.is_set():
+                return 0
+            try:
+                service, models = loading.result()
+            except Exception as error:
+                cause = str(error) if isinstance(error, ModelError) else type(error).__name__
+                logger.error("The speech models cannot be loaded: %s", cause)
+                return 1
+            connection = asyncio.create_task(keep_connected(device, service))
+            tasks.append(connection)
+            await asyncio.wait([connection, stopped], return_when=asyncio.FIRST_COMPLETED)
+            if connection.done():
+                connection.result()  # it only ends by itself on an error
+            return 0
+        finally:
+            # The turn is closed while the device is still connected.
+            if service is not None:
+                service.stop_turn()
+            for task in (stopped, *tasks):
+                task.cancel()
+            await asyncio.gather(stopped, *tasks, return_exceptions=True)
+            await server.close()
+            if service is not None:
+                await service.close()
+            if models is not None:
+                await models.transcriber.close()
+                await models.synthesizer.close()
+            for number in _STOP_SIGNALS:
+                loop.remove_signal_handler(number)
