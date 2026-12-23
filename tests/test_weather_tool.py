@@ -546,7 +546,9 @@ def test_nothing_written_holds_the_position(  # FCST-AC2, FCST-AC3, AC 2
             for span in finished
         ]
     )
-    written = caplog.text + traced + claude.results(1)[0]["content"]
+    # Every model request: the instructions, the conversation and the tool result.
+    assert len(claude.requests) == 2
+    written = caplog.text + traced + json.dumps(claude.requests)
     for secret in SECRETS:
         assert secret not in written
 

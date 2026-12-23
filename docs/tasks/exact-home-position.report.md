@@ -23,6 +23,7 @@ These are the plan's commands and what the test runs of the phases showed. The g
 - `uv run pytest tests/test_stack.py tests/test_thermal_exporter.py tests/test_gateway_compose.py tests/test_brain_compose.py tests/test_settings.py tests/test_trace_store.py tests/test_unanswered_issues.py tests/test_unanswered_store.py tests/test_eval_sample.py`: not run by any phase.
 - `make check`: not run by any phase.
 - After the fix of review finding 1: the three new cases of `test_only_the_entries_change_and_one_is_left` failed before the change of `scripts/lib/position.sh`, and `tests/test_setup_position.py` showed 59 passed after it.
+- `test_nothing_written_holds_the_position` searches both model requests of the turn, in all four outcomes, for the position (FCST-AC2, FCST-AC3). With this, `uv run pytest tests/test_weather_tool.py tests/test_setup_position.py` showed 120 passed.
 
 ## Deviations
 

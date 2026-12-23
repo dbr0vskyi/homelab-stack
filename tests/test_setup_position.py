@@ -381,7 +381,7 @@ NEW = ENTRY + b"\n"
             NEW + b"X=1\n",
             id="a quote that never closes",
         ),
-        # A quote with more text after it closes nothing, for either reader of `.env`.
+        # A quote with more text after it closes nothing for the reader of the settings.
         pytest.param(
             b'SPEAKER_HOME_POSITION="52.52,13.41\nANTHROPIC_API_KEY=fake\nNOTE="x"\n',
             NEW + b'ANTHROPIC_API_KEY=fake\nNOTE="x"\n',
