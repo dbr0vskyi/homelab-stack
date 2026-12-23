@@ -21,15 +21,13 @@
 
 ## Verification
 
-The phases ran only their own test files, never the whole suite. What their runs showed:
+The phases ran only their own test files, never the whole suite. What their last runs showed:
 
-- Phase 1: `tests/test_settings.py`, `tests/test_gateway_compose.py`, `tests/test_agent.py`, `tests/test_stages.py`: 93 passed; ruff check, ruff format check and mypy clean
-- Phase 2: `tests/test_detector.py`, `tests/test_audio.py`, `tests/test_logs.py`: 49 passed; mypy and ruff clean
-- Phase 3: `tests/test_gateway_follow_up.py`, `tests/test_gateway_connection.py`, `tests/test_gateway_memory.py`: passed, the follow-up file also twice in one session; mypy, ruff check and ruff format check passed
-- Phase 4: `tests/test_speaker_voice.py`: 116 passed; ruff check, ruff format check and mypy on it clean
+- Phase 1: `tests/test_settings.py`, `tests/test_gateway_compose.py`, `tests/test_agent.py`, `tests/test_stages.py`: 93 passed
+- Phase 2: `tests/test_detector.py`, `tests/test_audio.py`, `tests/test_logs.py`: 49 passed
+- Phase 3: `tests/test_gateway_follow_up.py`, `tests/test_gateway_connection.py`, `tests/test_gateway_memory.py`: 101 passed
+- Phase 4: `tests/test_speaker_voice.py`: 116 passed, none skipped
 - Phase 5: `tests/test_speaker_setup.py`: 21 passed
-- After the review, which found tags that their tests did not assert: `tests/test_gateway_follow_up.py`: 63 passed. The early-failure test now runs each failure in a follow-up turn and in a turn of the wake word, and reads the journal entry's stage and cause; the two trace tests read the transcript and the stages; the `say` test reads the follow-up turn's answer. No source file changed.
-- After the second review: `tests/test_gateway_follow_up.py` and `tests/test_speaker_voice.py`: 179 passed. The silent turn of the wake word now asserts that the device received no audio, and the `say` test that no model was asked. Criterion tags that their tests did not assert were replaced by the behaviour they show, or removed, in both files. No source file changed.
 
 The plan's two commands, `make check` and `uv run pytest`, are run once after this report is written; the gate holds their result.
 
@@ -40,12 +38,15 @@ The plan's two commands, `make check` and `uv run pytest`, are run once after th
 - Row 1.4: proved by extending the existing instructions test in `tests/test_agent.py`, not by adding a second test like it.
 - Row 2.5: the constants `SPEECH_GUARD_SECONDS` and `TOTAL_GUARD_SECONDS` are replaced by the margin constants `SPEECH_GUARD_MARGIN_SECONDS` and `TOTAL_GUARD_MARGIN_SECONDS`; nothing else used them.
 - Rows 2.1 and 2.2: the new detector tests were not seen failing before the code, as the first run stopped at import errors in the other two test files of the phase.
+- Row 2.4: the added assertions (a library DEBUG line that quotes nothing, CFG-AC8) were not seen failing, as the code of row 2.7 was already in `src/homespeaker/logs.py`.
+- Row 3.11: the added assertions on the `Sending HTTP Request` line passed on their first run and were not seen failing, as the code already held the behaviour. The row's comment ids are split over its two tests: `TURN-AC20` is only on the test of a meant turn, which asserts it at INFO.
+- Rows 4.1 to 4.7: the visit that marked them again checked the tests against their files and ran them; tests and code were built earlier, so it saw no failing run.
 - Rows 3.19 and 3.20: a `wake_word_in_follow_up` that arrives before the recorder has begun replaces the recorder instead of calling `start_over`, because `record()` discards an earlier report.
 - Row 4.7: the Change wording was corrected in the plan on the person's feedback. Only the lost-gateway test expects the stop of `follow_up` and the cleared `listen_asked`; a turn's end runs `follow_up` only when it was asked for and speech played. Cases for a turn's end and for a call with nothing played were added to the tests. The firmware was not changed by this.
 
 ## Specs outside the plan's front matter
 
-Searched for what the changed files give to someone outside, and the behaviours found were read:
+Searched for what the changed source files give to someone outside, and the behaviours found were read, in the code step's visit that changed them; no source file has changed since:
 
 - `overview.spec.md`: the Purpose's account of following up, SYS-B1
 - `agent-evaluation.spec.md`: AEV-B8 (the fingerprint of the instructions; `eval` never asks a follow-up)
@@ -60,13 +61,3 @@ The change makes none of them false.
 ## Left for a person
 
 As the plan's hand-off says, the replaced record `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` still reads "before the wake word no audio leaves the device". A replaced record is not edited, so no row touches it; the record `voice-connection-with-follow-up-turns.adr.md` says it replaces it. A person decides whether to add a pointer.
-
-## Conflict between the plan and a spec
-
-The plan is at fault, and so is the discovery output it rests on: rows 2.7 and 3.22 and the gateway design conflict with CFG-B8.
-
-- CFG-B8 says that exactly the lines at `SPEAKER_LOG_LEVEL` or higher are written.
-- The plan has a follow-up turn that was not meant for the speaker drop every DEBUG line held from its agent, those that quote nothing too. FUP-B13 asks only that quoting lines are not written.
-- The code follows the plan. Telling which library lines quote a transcript would be a new design, and a fragile one.
-
-Proposed fix, in discovery: CFG-B8 excepts the DEBUG lines of the agent's turn on a follow-up question that is not meant for the speaker (FUP-B13), with `follow-up-turn.spec.md` added to what `settings.spec.md` depends on. The code then needs no change.
