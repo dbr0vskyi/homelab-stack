@@ -70,20 +70,20 @@ We will build both agents with `create_deep_agent`, narrowed, and fix these sett
 
 The most one message can spend is 1.06 dollars as text and 0.34 by voice, by the way the limit works (BLIM-B12, BLIM-B13): a request that may use tools is sent only when, at the most it can cost, the closing requests after it still fit. The run then answers from what it has instead of ending with its money spent. The largest cases, at the prices of `docs/research/claude-sonnet-5-6-prices.rsrch.md`, all input written to the cache at 2.50 per million:
 
-The figures here count 5,000 tokens a page for a research task, except the amount it reads again between its tool uses, which counts 25,000; the page limit in force is that of BLIM-B18, and the bounds are held by BLIM-B12 and BLIM-B30, not by these figures.
-
 | | Researcher's request | Voice question's first request |
 |---|---|---|
 | Input tokens sent | 50,000 | 16,000 |
 | Added by searches of 10,000 tokens (A4) | 4: 40,000 | 2: 20,000 |
-| Added by page reads (BLIM-B18, BLIM-B19) | 3: 15,000 | 2: 5,000 |
-| That input, dollars | 0.263 | 0.103 |
+| Added by page reads (BLIM-B18, BLIM-B19) | 3: 75,000 | 2: 5,000 |
+| That input, dollars | 0.413 | 0.103 |
 | Output (BLIM-B16, BLIM-B17) at 10 per million | 0.080 | 0.040 |
 | Searches at 0.01 | 0.040 | 0.020 |
 | Read again between its tool uses, at most | 0.11 | 0.03 |
-| This request | 0.49 | 0.19 |
-| Its closing request, everything above sent again and written anew | 0.32 | 0.14 |
-| Together | 0.81, and the answering model's closing request | 0.33 |
+| This request | 0.64 | 0.19 |
+| Its closing request, everything above sent again and written anew | 0.47 | 0.14 |
+| Together | 1.11, and the answering model's closing request | 0.33 |
+
+With a researcher model dearer than Haiku, such as the one priced here, a first research request after a long chat can be a closing one, so that the 1.06 dollars hold.
 
 A closing request keeps the tool list and forbids calls with `tool_choice` of type `none`. The thinking blocks stay valid, but the cache of the messages does not (finding F19 of the research note), so it is counted at the write price.
 
@@ -95,18 +95,18 @@ What questions cost, all input written to the cache:
 - A researched one, two requests of 10,000 input tokens and a research task of 30,000 with 2 searches: about 0.19 dollars, with three such tasks about 0.42.
 - Not the ordinary case, a long conversation of 35,000 input tokens a request: two requests without research cost about 0.20 dollars.
 
-At the search size of A4, a voice question that searches twice and then asks for a tool of the home has spent about 0.09 dollars and is answered with that tool's result. A voice question gets 2 searches and 2 page reads, fewer than a research task, so that this holds. Research tasks' requests go one after another, so three tasks take longer, within the 300 seconds of BLIM-B7: three research requests under way could cost 3 × 0.49 = 1.47 dollars by themselves. An edited instructions file or an upgrade costs the earlier thinking of each conversation.
+At the search size of A4, a voice question that searches twice and then asks for a tool of the home has spent about 0.09 dollars and is answered with that tool's result. A voice question gets 2 searches and 2 page reads, fewer than a research task, so that this holds. Research tasks' requests go one after another, so three tasks take longer, within the 300 seconds of BLIM-B7: three research requests under way could cost 3 × 0.64 = 1.92 dollars by themselves. An edited instructions file or an upgrade costs the earlier thinking of each conversation.
 
 ## Risks
 
 - A new version adds a tool or a middleware to an agent. Limited by: `deepagents<0.8` in `pyproject.toml`. Noticed by: the test that pins the tool names.
 - `drop_block` hides a mistake that changes the prefix on every request, which the provider warns of. Limited by: the only changes meant are edited instructions and upgrades. Noticed by: cache write tokens in the journal that do not fall after a conversation's first requests.
 - Text from the web steers a text conversation into putting its content into a search. Limited by: the voice agent holds nothing private, pages are read only at addresses already present, and web text is named as data (BRAIN-B14). Noticed by: the searches in the trace (BREC-B6).
-- A PDF that is read is not cut to the page limit: one of 500 kB adds about 125,000 tokens. With 3 of them in one research request a text message can cost up to about 2.20 dollars, and with 2 in one voice question up to about 1.10: the figures above, the PDFs' tokens at the write price (0.90 and 0.61 dollars) and their reading again within the request (0.26 and 0.10). A larger PDF costs more. Limited by: 3 page reads (BLIM-B6), and the spending limit stops the next request. Noticed by: a journal entry above the largest cost.
+- A PDF that is read is not cut to the page limit: one of 500 kB adds about 125,000 tokens. With 3 of them in one research request a text message can cost up to about 2.10 dollars, and with 2 in one voice question up to about 1.10: the figures above, the PDFs' tokens beyond the page limit at the write price (0.75 and 0.61 dollars) and their reading again within the request (0.26 and 0.10). A larger PDF costs more. Limited by: 3 page reads (BLIM-B6), and the spending limit stops the next request. Noticed by: a journal entry above the largest cost.
 
 ## Assumptions
 
-- A1: the provider bills a request's own tool uses as its documentation says, reading what came before from the cache. Checked in part: a real message whose research request searched twice and read 3 pages reported 61,549 input tokens, 27,673 of them read from the cache; the bill itself was not compared. If wrong: each use bills the whole request as input again, and one message up to about 2.80 dollars as text and 1.40 by voice.
+- A1: the provider bills a request's own tool uses as its documentation says, reading what came before from the cache. Checked in part: a real message whose research request searched twice and read 3 pages reported 61,549 input tokens, 27,673 of them read from the cache; the bill itself was not compared. If wrong: each use bills the whole request as input again, and one message up to about 3.80 dollars as text and 1.40 by voice.
 - A2: a hidden tool is not missed, though a summary names a file with the older messages (finding F18 of the research note). Check: read what a fake model is sent after a summary. If wrong: a request is spent on a tool that is not there.
 - A3: a summarized conversation is answered by the real API. Checked with a lowered threshold: three summaries in a row were answered, and words from before the first were still known.
 - A4: one search adds at most 10,000 input tokens. Check: journal entries with searches. If wrong: each further 10,000 cost 0.025 dollars.

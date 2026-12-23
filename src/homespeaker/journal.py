@@ -142,7 +142,8 @@ class Journal:
     def _entries(self, file: Path) -> list[Entry]:
         """The entries of one month's file, in the order written; none where there is no file."""
         try:
-            lines = file.read_text(encoding="utf-8").splitlines()
+            # A damaged byte, as of a failing card, harms only its own line.
+            lines = file.read_text(encoding="utf-8", errors="replace").splitlines()
         except FileNotFoundError:
             return []
         entries: list[Entry] = []
