@@ -14,9 +14,9 @@ from dataclasses import replace
 import pydantic
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
-from homespeaker.brain.assistant import UNFINISHED
 from homespeaker.brain.client import LINE_BYTES
 from homespeaker.brain.messages import Reply, reply_to_line
+from homespeaker.brain.web_addresses import UNFINISHED
 from homespeaker.conversation import Exchange
 from homespeaker.records import ToolCall
 from homespeaker.redaction import redact
