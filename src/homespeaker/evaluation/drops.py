@@ -29,7 +29,7 @@ class SuiteDrop:
 
     base: tuple[int, int]  # passed, runs
     new: tuple[int, int]
-    chance: Fraction  # of a drop at least this big when each case's two results are swapped
+    chance: Fraction  # of falls at least this big when each case's two shares are swapped
     clear: bool
 
 
@@ -61,24 +61,25 @@ def _total(results: Sequence[tuple[int, int]]) -> tuple[int, int]:
     return sum(passed for passed, _ in results), sum(runs for _, runs in results)
 
 
-def _chance(pairs: Sequence[tuple[tuple[int, int], tuple[int, int]]], seen: Fraction) -> Fraction:
-    """The share of all ways to swap the cases' two results that drop at least as far as `seen`."""
-    # `ways` counts the choices made so far by what they leave on the base side: a
-    # choice for one case after another, far fewer states than the 2**n choices.
-    ways: Counter[tuple[int, int]] = Counter({(0, 0): 1})
-    for base, new in pairs:
-        after: Counter[tuple[int, int]] = Counter()
-        for (passed, runs), count in ways.items():
-            for side_passed, side_runs in (base, new):  # kept or swapped
-                after[passed + side_passed, runs + side_runs] += count
+def _chance(pairs: Sequence[tuple[tuple[int, int], tuple[int, int]]]) -> Fraction:
+    """The share of all ways to swap the cases' two shares that fall at least as far as seen.
+
+    Each case counts by how far its own share fell. Swapping its two shares turns
+    that fall into a rise of the same size, so a case with an unchanged share counts
+    for nothing, however often it ran on each side.
+    """
+    falls = [Fraction(*base) - Fraction(*new) for base, new in pairs]
+    # `ways` counts the choices made so far by the sum they give: a choice for one
+    # case after another, far fewer different sums than the 2**n choices.
+    ways: Counter[Fraction] = Counter({Fraction(0): 1})
+    for fall in falls:
+        after: Counter[Fraction] = Counter()
+        for total, count in ways.items():
+            after[total + fall] += count  # kept
+            after[total - fall] += count  # swapped
         ways = after
-    # The two sides together always hold the same runs, so one side gives the other.
-    all_passed, all_runs = _total([result for pair in pairs for result in pair])
-    as_far = sum(
-        count
-        for (passed, runs), count in ways.items()
-        if Fraction(passed, runs) - Fraction(all_passed - passed, all_runs - runs) >= seen
-    )
+    seen = sum(falls, Fraction(0))
+    as_far = sum(count for total, count in ways.items() if total >= seen)
     return Fraction(as_far, 2 ** len(pairs))
 
 
@@ -90,7 +91,7 @@ def _suite_drop(pairs: Sequence[tuple[tuple[int, int], tuple[int, int]]]) -> Sui
     drop = Fraction(*base) - Fraction(*new)
     if drop <= 0:
         return None
-    chance = _chance(pairs, drop)
+    chance = _chance(pairs)
     # At least 10 percentage points, and a chance below 5 percent.
     clear = drop >= Fraction(1, 10) and chance < Fraction(1, 20)
     return SuiteDrop(base, new, chance, clear)

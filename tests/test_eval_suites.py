@@ -30,7 +30,7 @@ def test_a_case_without_runs_runs_three_times_in_a_suite_and_once_otherwise(
     assert [case.runs for case in load_cases(tmp_path / "cases.yaml")] == runs
 
 
-# AEV-B22, AC 4
+# AEV-B26, EVAL-B37, AC 4
 def test_suites_are_found_by_their_names_in_name_order(tmp_path: Path) -> None:
     write(tmp_path, "a.yaml", "suite: travel\n" + CASES)
     write(tmp_path, "b.yaml", "suite: kitchen\nprompts: [cook]\n" + CASES)
@@ -49,7 +49,7 @@ def test_suites_are_found_by_their_names_in_name_order(tmp_path: Path) -> None:
     assert [case.runs for case in suites["travel"].cases] == [3, 5, 1]
 
 
-# AEV-B22, AC 4
+# AEV-B26, EVAL-B37, AC 4
 @pytest.mark.parametrize(
     "text",
     [
@@ -72,7 +72,7 @@ def test_a_file_that_cannot_be_a_suite_is_refused_by_name(tmp_path: Path, text: 
         find_suites(tmp_path)
 
 
-# AEV-B22, AC 4
+# AEV-B26, EVAL-B37, AC 4
 def test_a_file_that_cannot_be_read_is_refused_by_name(tmp_path: Path) -> None:
     (tmp_path / "broken.yaml").mkdir()
 
@@ -80,7 +80,7 @@ def test_a_file_that_cannot_be_read_is_refused_by_name(tmp_path: Path) -> None:
         find_suites(tmp_path)
 
 
-# AEV-B22, AC 4
+# AEV-B26, EVAL-B37, AC 4
 def test_two_files_of_one_suite_name_are_both_named(tmp_path: Path) -> None:
     write(tmp_path, "first.yaml", "suite: travel\n" + CASES)
     write(tmp_path, "second.yaml", "suite: travel\n" + CASES)

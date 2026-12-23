@@ -31,7 +31,7 @@ For: easy to state (F4), no further runs (F3). Against: in a small suite a margi
 
 ### Further runs, a rule for a case and a tested drop for a suite
 
-How it works: a suite's case runs 3 times and, when it did worse than accepted, 3 times more. A case drops clearly from a share of at least two thirds to at most one third. A suite drops clearly when its share of runs passed falls by at least 10 percentage points and a one-sided paired permutation test over the cases gives a chance below 5 percent.
+How it works: a suite's case runs 3 times and, when it did worse than accepted, 3 times more. A case drops clearly from a share of at least two thirds to at most one third. A suite drops clearly when its share of runs passed falls by at least 10 percentage points and a one-sided paired permutation test over the cases gives a chance below 5 percent. The test sums how far each case's own share fell and swaps the two shares of a case, not its counts of runs, because the number of runs can differ between the two sides.
 For: an unchanged suite is rarely stopped (C1, F1), and further runs are paid only for cases that did worse (F3). Against: small drops pass (F2), and the test is harder to explain than a margin (F4).
 
 ## Decision

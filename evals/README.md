@@ -15,7 +15,7 @@ prompts: [voice-agent, spoken-lines]
 
 `voice-agent` is the voice agent's prompt and `spoken-lines` the lines added to it for a spoken question. There are two suites: `voice-agent` ([`golden.yaml`](golden.yaml)) and `misheard` ([`misheard.yaml`](misheard.yaml)). A file without the key `suite`, such as `sample.yaml`, is no suite.
 
-**Path.** A case judges the result and not the path to it: it is [often better to grade what the agent produced](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). A `tool_call` expectation checks the name and the arguments of a call, never the order of the calls or how many there were.
+**Path.** A case judges the result and not the path to it: it is [often better to grade what the agent produced](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). The reason is that an agent can reach a right answer by calls that the author of the case did not foresee, so a case that fixes the path fails good answers. A `tool_call` expectation checks the name and the arguments of a call, never the order of the calls or how many there were.
 
 **Several times.** A case of a suite runs several times, three unless it says otherwise, because a model [answers differently from one run to the next](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). One run could pass or fail by luck.
 
@@ -223,7 +223,7 @@ A suite with no score file, here and on the base branch, **passes**, whatever ch
 
 A case has clearly dropped when at least 2 of 3 of its runs passed on the base branch and at most 1 of 3 pass now. To tell a real drop from chance, a case that did worse than its accepted score gets 3 more runs, and all runs count.
 
-A suite has clearly dropped when its share of passed runs, over the cases both scores hold, is at least 10 percentage points lower and a [permutation test](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html) gives a chance below 5 percent. The test asks: if the change made no difference, the two results of a case could just as well be swapped. In how many of all the possible swaps is the drop at least as big as the one seen? If that happens in fewer than 1 of 20, chance alone is an unlikely explanation.
+A suite has clearly dropped when its share of passed runs, over the cases both scores hold, is at least 10 percentage points lower and a [permutation test](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html) gives a chance below 5 percent. The test adds up, over the cases, how far each case's own share of passed runs fell. It asks: if the change made no difference, the two shares of a case could just as well be swapped. In how many of all the possible swaps is that sum at least as big as the one seen? If that happens in fewer than 1 of 20, chance alone is an unlikely explanation. The shares are swapped and not the counts of runs, because the number of runs can differ between the two sides; a case whose share is the same counts for nothing.
 
 A smaller drop is printed and passes, and so are cases that only one score holds, which are listed.
 

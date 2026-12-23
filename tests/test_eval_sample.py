@@ -68,13 +68,20 @@ def test_page_says_how_to_run_the_misheard_cases() -> None:
 def test_page_explains_suites_results_and_several_runs() -> None:
     section = _section(_page(), "Suites, results and runs")
 
-    for subject in ("suite", "path", "several times"):
+    # Of each subject, what its paragraph has to tell beside its name.
+    subjects = {
+        "suite": [],
+        # The reason why the result is judged and not the path.
+        "path": ["did not foresee", "good answers"],
+        "several times": [],
+    }
+    for subject, reason in subjects.items():
         [paragraph] = [
             part
             for part in section.strip().split("\n\n")
             if part.startswith(f"**{subject.capitalize()}")
         ]
-        assert subject in _words(paragraph)
+        assert all(told in _words(paragraph) for told in [subject, *reason])
         assert "](https://" in paragraph
 
 
