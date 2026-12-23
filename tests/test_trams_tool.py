@@ -113,7 +113,7 @@ def ask_tool(**arguments: str) -> tuple[dict[str, Any], bool]:
 def test_ask_offers_the_tool_and_gives_a_lines_departures(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # AGT-AC27, AC 1
+    # AGT-AC27, AC 1; AC 1 of weather-tool: `ask` offers the weather tool too.
     call = use("tram_departures", {"stop": "Rondo Mogilskie", "line": "6"})
     claude = FakeClaude(asks(call), words("In 4 minutes."))
     monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
@@ -125,7 +125,7 @@ def test_ask_offers_the_tool_and_gives_a_lines_departures(
     assert len(claude.requests) == 2
     for request in claude.requests:
         offered = {tool["name"]: tool["input_schema"] for tool in request["tools"]}
-        assert set(offered) == {"current_date_and_time", "tram_departures"}
+        assert set(offered) == {"current_date_and_time", "tram_departures", "weather"}
         assert set(offered["tram_departures"]["properties"]) == {"stop", "line"}
         assert offered["tram_departures"]["required"] == ["stop"]
     [sent] = claude.results(1)
