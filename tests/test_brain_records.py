@@ -7,6 +7,8 @@ import json
 import logging
 import shutil
 import tempfile
+import threading
+import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
@@ -31,6 +33,7 @@ from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService, run
 from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
+from homespeaker.tools import ToolRegistry
 from tests.fake_claude_brain import (
     Block,
     Body,
@@ -39,6 +42,7 @@ from tests.fake_claude_brain import (
     closing,
     found,
     moving_clock,
+    refused_use,
     reply,
     role,
     search,
@@ -506,6 +510,499 @@ def test_a_trace_that_cannot_be_built_changes_no_reply_and_no_journal_entry(
     assert seen(broken) == seen(without)
     first, second = [entry.model_dump(exclude={"at"}) for entry in journal()]
     assert second == first
+
+
+def of_kind(spans: list[ReadableSpan], kind: str) -> list[ReadableSpan]:
+    """The entries of one kind, in the order they began."""
+    held = [s for s in spans if (s.attributes or {}).get("openinference.span.kind") == kind]
+    return sorted(held, key=lambda span: span.start_time or 0)
+
+
+def value(span: ReadableSpan, key: str) -> str:
+    return str((span.attributes or {}).get(key, ""))
+
+
+def id_of(span: ReadableSpan) -> int:
+    assert span.context is not None
+    return int(span.context.span_id)
+
+
+def parent_of(span: ReadableSpan) -> int | None:
+    return span.parent.span_id if span.parent else None
+
+
+def the_run(spans: list[ReadableSpan]) -> ReadableSpan:
+    (run_,) = [span for span in spans if span.name == "turn"]
+    return run_
+
+
+def times(span: ReadableSpan) -> tuple[int, int]:
+    return span.start_time or 0, span.end_time or 0
+
+
+@pytest.fixture
+def traced(monkeypatch: pytest.MonkeyPatch, exported: InMemorySpanExporter) -> InMemorySpanExporter:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    return exported
+
+
+def handled(folder: Path, *requests_: Request) -> list[Reply]:
+    """Answer the requests one after another, and wait for their traces."""
+
+    async def scenario() -> list[Reply]:
+        async with service(folder) as running:
+            return [await running.handle(request) for request in requests_]
+
+    return asyncio.run(scenario())
+
+
+# The researchers of the two tasks, told apart by what each is billed.
+TASK_TOKENS = {"task-a": 111, "task-b": 222}
+
+
+def two_tasks(body: Body) -> Body:
+    """Two research tasks at once, each with a search, a pause and a page read."""
+    if role(body) != "research":
+        if tool_results(body):
+            return reply("Done.")
+        return reply(*(task(f"Do {name}.", call=name) for name in TASK_TOKENS))
+    name = next(name for name in TASK_TOKENS if name in json.dumps(body["messages"][0]))
+    usage = {"input_tokens": TASK_TOKENS[name], "output_tokens": 20}
+    if len(body["messages"]) == 1:
+        searched = {**search(name), "input": {"query": f"query of {name}"}}
+        return reply(searched, found(name), stop="pause_turn", usage=usage)
+    read, page = fetch(name)
+    read = {**read, "input": {"url": f"https://example.org/{name}"}}
+    return reply(read, page, "A report.", stop="end_turn", usage=usage)
+
+
+# BREC-AC12, AC 2
+def test_what_each_of_two_research_tasks_did_lies_below_its_task(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter, tmp_path: Path
+) -> None:
+    claude.script = two_tasks
+    claude.linger = 0.05  # so that the other researcher is waiting to ask
+
+    handled(tmp_path, asked("Research two things."))
+
+    # The tasks did overlap: a researcher asked before the other had finished.
+    order = [body["messages"][0]["content"] for body in claude.of("research")]
+    assert str(order[0]) != str(order[1])
+    (spans,) = traces(traced)
+    run_ = the_run(spans)
+    tasks = {
+        name: span
+        for name in TASK_TOKENS
+        for span in spans
+        if span.name == "task" and name in value(span, "input.value")
+    }
+    assert len(tasks) == 2
+    for name, tokens in TASK_TOKENS.items():
+        below = [s for s in spans if parent_of(s) == id_of(tasks[name])]
+        assert sorted(value(s, "openinference.span.kind") for s in below) == [
+            "LLM",
+            "LLM",
+            "TOOL",
+            "TOOL",
+        ]
+        assert [value(s, "llm.token_count.prompt") for s in of_kind(below, "LLM")] == [
+            str(tokens)
+        ] * 2
+        assert all(name in value(s, "input.value") for s in of_kind(below, "TOOL"))
+    below_tasks = {id_of(span) for span in tasks.values()}
+    rest = [s for s in spans if s is not run_ and parent_of(s) not in below_tasks]
+    assert sorted(value(s, "openinference.span.kind") for s in rest) == [
+        "LLM",
+        "LLM",
+        "TOOL",
+        "TOOL",
+    ]
+    assert {parent_of(s) for s in rest} == {id_of(run_)}
+
+
+# BREC-AC12, AC 2
+def test_a_cancelled_researchers_request_lies_below_its_task(
+    home: Path,
+    claude: FakeClaude,
+    traced: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    claude.script = researched
+    slow = Slow(monkeypatch)
+    slow.hold = True
+    slow.let_through = 1  # the researcher's request is held
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            asking = asyncio.create_task(running.handle(asked("Research this.")))
+            await until(lambda: slow.arrived == 2)
+            asking.cancel()
+            await asyncio.gather(asking, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+    (spans,) = traces(traced)
+    (task_,) = [span for span in spans if span.name == "task"]
+    first, under_way = of_kind(spans, "LLM")
+    assert parent_of(first) == id_of(the_run(spans))
+    assert under_way.status.status_code is StatusCode.ERROR
+    assert parent_of(under_way) == id_of(task_)
+
+
+# BREC-AC15, AC 6
+def test_summary_closing_and_other_requests_have_names_of_their_own(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter, tmp_path: Path
+) -> None:
+    def keeps_asking(body: Body) -> Body:
+        """Every agent asks for a tool for as long as it may."""
+        if closing(body):
+            return reply("Closing words.")
+        if role(body) == "research":
+            return reply(search(), found(), stop="pause_turn")
+        return reply(use("current_date_and_time", call=str(len(body["messages"]))))
+
+    def summarized(body: Body) -> Body:
+        return reply("SUMMARY") if role(body) == "summary" else keeps_asking(body)
+
+    def one_task(body: Body) -> Body:
+        if role(body) == "research":
+            return keeps_asking(body)
+        return reply("Done.") if tool_results(body) else reply(task())
+
+    def no_closing_reply(body: Body) -> Body | httpx2.Response:
+        if not closing(body):
+            return keeps_asking(body)
+        error = {"type": "invalid_request_error", "message": "refused"}
+        return httpx2.Response(400, json={"type": "error", "error": error})
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            claude.script = lambda body: reply("Fine.")
+            for number in range(6):
+                await running.handle(asked(f"note-{number} " + "word " * 3_800))
+            claude.script = summarized
+            await running.handle(asked("Go on."))
+            claude.script = one_task
+            await running.handle(asked("Research this.", terminal=True))
+            claude.script = no_closing_reply
+            await running.handle(asked("spoken", voice=True, wait=30))
+
+    asyncio.run(scenario())
+
+    by_question = {
+        value(the_run(spans), "input.value").split()[0]: [s.name for s in of_kind(spans, "LLM")]
+        for spans in traces(traced)
+    }
+    assert by_question["Go"] == ["summary-call", *["model-call"] * 10, "closing-call"]
+    assert by_question["Research"] == [*["model-call"] * 6, "closing-call", "model-call"]
+    assert by_question["spoken"] == [*["model-call"] * 4, "closing-call"]
+
+
+# BREC-AC1, BREC-AC3, AC 8
+def test_the_recorded_calls_are_those_that_got_a_reply(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body | httpx2.Response:
+        if role(body) == "research":
+            return reply("A report.", usage={"input_tokens": 222, "output_tokens": 2})
+        if not tool_results(body):
+            usage = {"input_tokens": 111, "output_tokens": 1}
+            return reply(task(), use("read_file", call="file"), usage=usage)
+        error = {"type": "invalid_request_error", "message": "refused"}
+        return httpx2.Response(400, json={"type": "error", "error": error})
+
+    claude.script = script
+
+    (answered,) = handled(tmp_path, asked("a thought", terminal=True))
+
+    assert len(claude.bodies) == 3  # two were answered with a reply
+    assert answered.failure is not None
+    numbers = [(111, 1), (222, 2)]
+    assert [(c.input_tokens, c.output_tokens) for c in answered.model_calls] == numbers
+    [entry] = journal()
+    assert [(u.input_tokens, u.output_tokens) for u in entry.usage] == numbers
+
+
+# BREC-AC9, AC 10
+def test_the_entry_of_a_run_covers_it_and_holds_question_and_answer(
+    home: Path,
+    claude: FakeClaude,
+    traced: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    claude.script = lambda body: reply(f"The key is {PHOENIX_KEY}.")
+    slow = Slow(monkeypatch)
+    slow.hold = True
+
+    async def scenario() -> tuple[int, int, int]:
+        async with service(tmp_path) as running:
+            before = time.time_ns()
+            first = asyncio.create_task(running.handle(asked("first")))
+            await until(lambda: slow.arrived == 1)
+            waiting = asyncio.create_task(running.handle(asked(f"second {PHOENIX_KEY}")))
+            await asyncio.sleep(0)  # it has arrived and waits for its turn
+            released = time.time_ns()
+            slow.open()
+            await asyncio.gather(first, waiting)
+            claude.script = lambda body: reply("cut", stop="max_tokens")
+            await running.handle(asked("third"))
+        return before, released, time.time_ns()
+
+    before, released, after = asyncio.run(scenario())
+
+    agents = of_kind(all_of(traced), "AGENT")
+    runs = {value(span, "input.value").split()[0]: span for span in agents}
+    assert sorted(runs) == ["first", "second", "third"]
+    second = runs["second"]
+    assert before <= (second.start_time or 0) <= released <= (second.end_time or 0) <= after
+    for span in all_of(traced):
+        assert span.resource.attributes["openinference.project.name"] == "homespeaker"
+    assert PHOENIX_KEY not in value(second, "input.value")
+    assert value(second, "output.value").startswith("The key is ")
+    assert PHOENIX_KEY not in value(second, "output.value")
+    assert "output.value" not in (runs["third"].attributes or {})
+
+
+def all_of(exporter: InMemorySpanExporter) -> list[ReadableSpan]:
+    return list(exporter.get_finished_spans())
+
+
+# BREC-AC10, AC 10
+def test_each_call_entry_of_a_run_holds_what_was_asked_and_what_came(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter, tmp_path: Path
+) -> None:
+    def numbered(body: Body) -> Body:
+        number = len(claude.bodies)
+        usage = {"input_tokens": 100 * number, "output_tokens": number}
+        return {**researched(body), "usage": usage}
+
+    claude.script = numbered
+
+    handled(tmp_path, asked("Research this."))
+
+    spans = all_of(traced)
+    model = Settings().brain_model
+    assert [
+        tuple(
+            value(span, key)
+            for key in (
+                "llm.model_name",
+                "llm.provider",
+                "llm.token_count.prompt",
+                "llm.token_count.completion",
+                "llm.token_count.total",
+            )
+        )
+        for span in of_kind(spans, "LLM")
+    ] == [(model, "anthropic", str(100 * n), str(n), str(101 * n)) for n in (1, 2, 3)]
+    tools = {value(span, "tool.name"): span for span in of_kind(spans, "TOOL")}
+    assert sorted(tools) == ["task", "web_fetch", "web_search"]
+    assert "Look it up." in value(tools["task"], "input.value")
+    assert value(tools["task"], "output.value") == "REPORTWORD"
+    assert "a query" in value(tools["web_search"], "input.value")
+    assert "a found page" in value(tools["web_search"], "output.value")
+    assert "https://example.org/fetched" in value(tools["web_fetch"], "input.value")
+    assert value(tools["web_fetch"], "output.value") == "https://example.org/fetched"
+
+
+# BREC-AC11, AC 10
+def test_search_and_page_results_hold_addresses_and_no_words_of_a_page(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter, tmp_path: Path
+) -> None:
+    claude.script = lambda body: reply(
+        search(),
+        found(text="Title"),
+        *fetch(),
+        search("3"),
+        refused_use("3"),
+        "An answer.",
+    )
+
+    handled(tmp_path, asked("spoken", voice=True, wait=30))
+
+    searched, read, refused = of_kind(all_of(traced), "TOOL")
+    assert value(searched, "output.value") == "Title https://example.org/page"
+    assert value(read, "output.value") == "https://example.org/fetched"
+    assert value(refused, "output.value") == "max_uses_exceeded"
+    assert [s.status.status_code is StatusCode.ERROR for s in (searched, read, refused)] == [
+        False,
+        False,
+        True,
+    ]
+
+
+# BREC-AC17, AC 10
+def test_a_request_without_a_reply_is_an_error_entry_without_a_message(
+    home: Path,
+    claude: FakeClaude,
+    traced: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = {"type": "invalid_request_error", "message": "SECRETWORD was said"}
+    claude.script = lambda body: httpx2.Response(400, json={"type": "error", "error": error})
+    slow = Slow(monkeypatch)
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("failing"))
+            slow.close()
+            asking = asyncio.create_task(running.handle(asked("cancelled")))
+            await until(lambda: slow.arrived == 1)
+            asking.cancel()
+            await asyncio.gather(asking, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+    entries = of_kind(all_of(traced), "LLM")
+    assert len(entries) == 2
+    for entry in entries:
+        assert entry.status.status_code is StatusCode.ERROR
+        assert value(entry, "llm.model_name") == Settings().brain_model
+        assert (entry.status.description or "").isidentifier()  # a type's name
+        assert "SECRETWORD" not in json.dumps(dict(entry.attributes or {}))
+
+
+# BREC-AC18, AC 10
+def test_failed_refused_and_unfinished_tool_calls_are_errors(
+    home: Path,
+    claude: FakeClaude,
+    traced: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release = threading.Event()
+    at_work = threading.Event()
+
+    def tool(registry: object, name: str, arguments: dict[str, object]) -> tuple[str, bool]:
+        if name == "current_date_and_time":
+            return "broke", True
+        at_work.set()
+        release.wait(10)
+        return "late", False
+
+    monkeypatch.setattr(ToolRegistry, "run", tool)
+
+    def refusing(body: Body) -> Body:
+        if tool_results(body):
+            return reply("Done.")
+        return reply(
+            use("current_date_and_time", call="broken"),
+            use("read_file", call="file"),
+            use("no_such_tool", call="unknown"),
+        )
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            claude.script = refusing
+            await running.handle(asked("first"))
+            claude.script = lambda body: reply(use("list_reminders"))
+            assert (await running.handle(asked("second", wait=0))).pending
+            await until(at_work.is_set)
+        release.set()  # leaving the service stopped the run while the tool was at work
+
+    asyncio.run(scenario())
+
+    first, second = traces(traced)
+    assert sorted(span.name for span in failed_spans(first)) == [
+        "current_date_and_time",
+        "no_such_tool",
+        "read_file",
+    ]
+    (unfinished,) = of_kind(second, "TOOL")
+    assert unfinished.status.status_code is StatusCode.ERROR
+
+
+# BREC-AC19, AC 10
+def test_each_entry_of_a_run_begins_and_ends_when_what_it_shows_did(
+    home: Path,
+    claude: FakeClaude,
+    traced: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [time.time_ns()]  # moves only when the test moves it
+    monkeypatch.setattr(time, "time_ns", lambda: clock[0])
+    second = 1_000_000_000
+    release = threading.Event()
+    at_work = threading.Event()
+
+    def tool(registry: object, name: str, arguments: dict[str, object]) -> tuple[str, bool]:
+        if name == "current_date_and_time":
+            clock[0] += 2 * second
+            return "noon", False
+        at_work.set()
+        release.wait(10)
+        return "late", False
+
+    monkeypatch.setattr(ToolRegistry, "run", tool)
+
+    def answering(body: Body) -> Body:
+        clock[0] += second
+        return reply("Done.") if tool_results(body) else reply(use("current_date_and_time"))
+
+    async def scenario() -> Reply:
+        async with service(tmp_path) as running:
+            claude.script = answering
+            answered = await running.handle(asked("first"))
+            claude.script = lambda body: reply(use("list_reminders"))
+            assert (await running.handle(asked("second", wait=0))).pending
+            await until(at_work.is_set)
+            clock[0] += 5 * second  # the tool is at work this long when the stop comes
+        release.set()
+        return answered
+
+    answered = asyncio.run(scenario())
+
+    first, cut_short = traces(traced)
+    assert [times(span) for span in of_kind(first, "LLM")] == [
+        (call.started_ns, call.ended_ns) for call in answered.model_calls
+    ]
+    assert [end - start for start, end in map(times, of_kind(first, "LLM"))] == [second] * 2
+    (ran,) = of_kind(first, "TOOL")
+    assert ran.end_time == (ran.start_time or 0) + 2 * second
+    (unfinished,) = of_kind(cut_short, "TOOL")
+    assert unfinished.end_time == the_run(cut_short).end_time
+    assert unfinished.end_time == (unfinished.start_time or 0) + 5 * second
+
+
+# BREC-AC20, AC 10
+def test_a_search_or_page_read_lasts_from_its_request_to_its_result(
+    home: Path,
+    claude: FakeClaude,
+    traced: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [time.time_ns()]  # moves only when the test moves it
+    monkeypatch.setattr(time, "time_ns", lambda: clock[0])
+    read, page = fetch()
+
+    def script(body: Body) -> Body | httpx2.Response:
+        clock[0] += 3_000_000_000
+        match len(claude.bodies):
+            case 1:  # a search answered at once, and a page read still open
+                return reply(search(), found(), read, stop="pause_turn")
+            case 2:  # the page, and a search that is never answered
+                return reply(page, search("3"), stop="pause_turn")
+        error = {"type": "invalid_request_error", "message": "refused"}
+        return httpx2.Response(400, json={"type": "error", "error": error})
+
+    claude.script = script
+
+    handled(tmp_path, asked("spoken", voice=True, wait=30))
+
+    spans = all_of(traced)
+    first, second, third = (times(span) for span in of_kind(spans, "LLM"))
+    entries = {value(span, "output.value"): times(span) for span in of_kind(spans, "TOOL")}
+    searched = entries["a found page https://example.org/page"]
+    fetched = entries["https://example.org/fetched"]
+    unanswered = entries["no result"]
+    assert searched == first
+    assert fetched == (first[0], second[1])
+    assert unanswered == (second[0], third[1])
 
 
 # BREC-AC6, AC 11

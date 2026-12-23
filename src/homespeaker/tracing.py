@@ -298,6 +298,31 @@ def _build_spans(
             attributes={"openinference.span.kind": "CHAIN"},
         ).end(end_time=stage.ended_ns)
 
+    def start_tool_span(tool_call: ToolCall, below: Context) -> trace.Span:
+        # The model chose the name, so it is redacted like any other of its text.
+        name = redact(tool_call.name, settings)
+        span = tracer.start_span(
+            name,
+            context=below,
+            start_time=tool_call.started_ns,
+            attributes={
+                "openinference.span.kind": "TOOL",
+                "tool.name": name,
+                "input.value": redact(
+                    json.dumps(tool_call.arguments, ensure_ascii=False), settings
+                ),
+                "output.value": redact(tool_call.output, settings),
+            },
+        )
+        if tool_call.failed:
+            span.set_status(Status(StatusCode.ERROR))
+        return span
+
+    # A span must exist before another can lie below it, so the calls of no
+    # research task, the `task` calls among them, are started first.
+    outer = [(call, start_tool_span(call, below_root)) for call in tool_calls if not call.task_id]
+    below_task = {call.call_id: trace.set_span_in_context(span, Context()) for call, span in outer}
+
     for model_call in model_calls:
         call_attributes: dict[str, AttributeValue] = {
             "openinference.span.kind": "LLM",
@@ -322,8 +347,8 @@ def _build_spans(
                 searches = {"web_searches": model_call.web_searches}
                 call_attributes["metadata"] = json.dumps(searches)
         span = tracer.start_span(
-            "model-call",
-            context=below_root,
+            model_call.kind.value,
+            context=below_task.get(model_call.task_id, below_root),
             start_time=model_call.started_ns,
             attributes=call_attributes,
         )
@@ -331,25 +356,12 @@ def _build_spans(
             span.set_status(Status(StatusCode.ERROR, redact(model_call.cause, settings)))
         span.end(end_time=model_call.ended_ns)
 
-    for tool_call in tool_calls:
-        # The model chose the name, so it is redacted like any other of its text.
-        name = redact(tool_call.name, settings)
-        span = tracer.start_span(
-            name,
-            context=below_root,
-            start_time=tool_call.started_ns,
-            attributes={
-                "openinference.span.kind": "TOOL",
-                "tool.name": name,
-                "input.value": redact(
-                    json.dumps(tool_call.arguments, ensure_ascii=False), settings
-                ),
-                "output.value": redact(tool_call.output, settings),
-            },
-        )
-        if tool_call.failed:
-            span.set_status(Status(StatusCode.ERROR))
+    for tool_call, span in outer:
         span.end(end_time=tool_call.ended_ns)
+    for tool_call in tool_calls:
+        if tool_call.task_id:
+            below = below_task.get(tool_call.task_id, below_root)
+            start_tool_span(tool_call, below).end(end_time=tool_call.ended_ns)
 
     if answer is None:
         # Only then has the whole failed (AGT-B45, BREC-B9): a run of the brain
