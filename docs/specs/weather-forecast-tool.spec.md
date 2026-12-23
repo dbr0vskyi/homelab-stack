@@ -27,7 +27,7 @@ WHEN the agent makes a model call THE agent SHALL offer the model the weather to
 
 ### WTOOL-B2 Without a place the weather is the home's
 
-WHEN the weather tool is asked without a place name while `SPEAKER_HOME_POSITION` holds a position (CFG-B9) THE tool SHALL answer with the weather of the home.
+WHEN the weather tool is asked without a place name while `SPEAKER_HOME_POSITION` holds a position (CFG-B11) THE tool SHALL answer with the weather of the home.
 
 - GIVEN a home position WHEN the model asks for tomorrow and names no place THEN the result holds tomorrow's weather at that position
 
@@ -120,6 +120,7 @@ WHEN the weather tool answers for the rest of today, tonight, tomorrow or the we
 WHEN an hour of the time asked for has a chance of rain of 50 percent or more THE tool SHALL name that hour in the result as one in which rain is likely.
 
 - GIVEN a chance of 50 percent from 14:00 to 15:00 and of 49 percent from 15:00 to 16:00 WHEN the rest of today is asked for THEN the result names 14:00 to 15:00 as likely rain and not 15:00 to 16:00
+- GIVEN a chance of 50 percent or more in every hour of tomorrow WHEN tomorrow is asked for THEN the result names 00:00 to 24:00
 - GIVEN no hour with a chance of 50 percent or more WHEN the result is read THEN it names no hour of likely rain
 
 ### WTOOL-B16 Weather that cannot be had is said so

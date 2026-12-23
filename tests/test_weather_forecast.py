@@ -198,7 +198,7 @@ def test_the_week_is_whole_from_an_answer_kept_over_midnight(  # WTOOL-AC11, AC 
     assert len(web.requests) == 1  # the kept answer
     last = after_midnight["days"][-1]
     assert last["highest"] == 25
-    assert last["rain_likely"] == ["23:00 to 00:00"]
+    assert last["rain_likely"] == ["23:00 to 24:00"]
 
 
 def test_rain_counts_for_the_hour_that_ends_at_its_time(web: FakeWeb) -> None:  # FCST-AC5, AC 2

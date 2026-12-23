@@ -3,7 +3,7 @@
 Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
 - **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
-- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings, the text agent and the voice gateway: `homespeaker ask` answers a typed question, also one about trams or the weather, with Claude, which may use tools, `homespeaker trams next` prints tram departures, `homespeaker eval` measures the agent on golden cases, `homespeaker gateway` answers spoken questions on the speaker, `homespeaker say` speaks a text on it, and `homespeaker voice-check` runs a WAV recording through speech-to-text, the agent and text-to-speech without a speaker. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
+- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings, the text agent and the voice gateway: `homespeaker ask` answers a typed question, also one about trams or the weather, with Claude, which may use tools, `homespeaker trams next` prints tram departures, `homespeaker eval` measures the agent on golden cases, `homespeaker gateway` answers spoken questions on the speaker, `homespeaker say` speaks a text on it, `homespeaker telegram` answers the approved accounts on Telegram and sends alerts, and `homespeaker voice-check` runs a WAV recording through speech-to-text, the agent and text-to-speech without a speaker. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
 
 ## Quick start
 
@@ -80,6 +80,7 @@ See the [Setup Guide](docs/setup-guide.md#the-voice-gateway).
 | prometheus, grafana, node-exporter, thermal-exporter | `monitoring` | Metrics and Pi thermal dashboards |
 | watchtower | `watchtower` | Automatic image updates |
 | gateway | `gateway` | The voice gateway: speech-to-text, the agent and the voice for the speaker |
+| telegram | `telegram` | The Telegram bot: chat with the agent, and alerts |
 
 ## Repository layout
 

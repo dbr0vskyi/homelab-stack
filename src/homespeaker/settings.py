@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, SecretStr
+from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, PositiveFloat, SecretStr
 from pydantic_settings import (
     BaseSettings,
     NoDecode,
@@ -87,17 +87,19 @@ def _split_names(value: object) -> object:
 
 # `NoDecode`: pydantic-settings would else read the variable as JSON.
 PlaceNames = Annotated[tuple[str, ...], NoDecode, BeforeValidator(_split_names)]
+AccountNumbers = Annotated[tuple[int, ...], NoDecode, BeforeValidator(_split_names)]
+Amounts = Annotated[tuple[PositiveFloat, ...], NoDecode, BeforeValidator(_split_names)]
 
 
 # A plain decimal number: `float` alone would also accept `nan`, `inf` and `1e3`.
 _NUMBER = r"\s*([+-]?[0-9]+(?:\.[0-9]+)?)\s*"
 _POSITION = re.compile(f"{_NUMBER},{_NUMBER}")
-# One message for every refusal, so that it can never quote the value (CFG-B10).
+# One message for every refusal, so that it can never quote the value (CFG-B12).
 _NOT_A_POSITION = "not a position: a latitude and a longitude with a comma between them"
 
 
 def parse_position(text: str) -> tuple[float, float]:
-    """Read `latitude,longitude`, such as the home's position (CFG-B9)."""
+    """Read `latitude,longitude`, such as the home's position (CFG-B11)."""
     match = _POSITION.fullmatch(text)
     if match is not None:
         latitude, longitude = float(match[1]), float(match[2])
@@ -140,7 +142,7 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         # Settings do not change while the program runs.
         frozen=True,
-        # An error's text would else quote the refused value (CFG-B10).
+        # An error's text would else quote the refused value (CFG-B12).
         hide_input_in_errors=True,
     )
 
@@ -184,6 +186,12 @@ class Settings(BaseSettings):
     language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
     # Where the home is, as `latitude,longitude`: a secret, as this is personal.
     home_position: Position | None = Field(default=None, alias="SPEAKER_HOME_POSITION")
+    # The Telegram bot: its token, and the numbers of the accounts it answers. The
+    # first one also gets the alerts.
+    telegram_bot_token: SecretStr | None = Field(default=None, alias="TELEGRAM_BOT_TOKEN")
+    telegram_accounts: AccountNumbers = Field(default=(), alias="TELEGRAM_ACCOUNTS")
+    # The amounts a month's cost is compared with, in US dollars.
+    spend_alerts: Amounts = Field(default=(5.0, 10.0, 20.0), alias="SPEAKER_SPEND_ALERTS")
 
 
 MASK = "**********"
@@ -201,7 +209,9 @@ def describe(settings: Settings) -> list[str]:
         elif isinstance(value, SecretStr):
             shown = MASK
         elif isinstance(value, tuple):
-            shown = ",".join(value)
+            shown = ",".join(
+                f"{item:g}" if isinstance(item, float) else str(item) for item in value
+            )
         else:
             shown = str(value).rstrip("/") if isinstance(value, HttpUrl) else str(value)
         lines.append(f"{variable}={shown}")

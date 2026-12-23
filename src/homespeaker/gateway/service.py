@@ -36,6 +36,7 @@ from homespeaker.gateway import say as say_turns
 from homespeaker.gateway.connection import keep_connected
 from homespeaker.gateway.device import DeviceClient, make_device
 from homespeaker.gateway.turn import ANSWER_SECONDS, APOLOGY, Turn, TurnParts
+from homespeaker.journal import Journal
 from homespeaker.settings import Settings
 from homespeaker.voice.check import OwnTranscriber, load_speech_models
 from homespeaker.voice.detector import SileroDetector, SpeechDetector
@@ -86,6 +87,7 @@ class GatewayService:
             synthesizer=synthesizer,
             detector=detector,
             apology=b"",
+            journal=Journal(settings),
             conversation=Conversation(CONVERSATION_QUIET_SECONDS, clock=clock),
             answer_seconds=answer_seconds,
         )
@@ -152,6 +154,11 @@ class GatewayService:
         self._end_turn(close=False)
         if self._request is not None and not self._request.started.done():
             self._request.started.set_result(None)
+
+    @property
+    def is_connected(self) -> bool:
+        """Whether the connection to the device is up now."""
+        return self._connected
 
     async def say(self, text: str) -> str | None:
         """Have the device speak `text`. `None` once it is spoken, else why not."""
@@ -267,6 +274,8 @@ async def run(settings: Settings) -> int:
         command = request.get("command")
         if command == "health":
             return "loading" if service is None else "ready"
+        if command == "status":
+            return "connected" if service is not None and service.is_connected else "not connected"
         if command == "say":
             if service is None:
                 return "The gateway is still loading its speech models."

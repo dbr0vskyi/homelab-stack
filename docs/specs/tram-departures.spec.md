@@ -271,6 +271,13 @@ WHEN a timetable download is held back as TRAM-B36 says THE departure board SHAL
 - GIVEN a copy from yesterday and a download that failed 5 minutes ago WHEN departures are asked for THEN yesterday's copy answers and the timetable may be out of date
 - GIVEN an empty data folder and a download that failed 5 minutes ago WHEN `homespeaker trams next` runs THEN it says the timetable is not available and exits 1
 
+### TRAM-B42 A replaced timetable is never read half written
+
+WHEN one run of `homespeaker` replaces the cached timetable while another reads it or downloads it into the same `SPEAKER_DATA_DIR` folder (CFG-B2) THE departure board SHALL give each read a complete timetable, the earlier one or the new one.
+
+- GIVEN a copy from yesterday and two runs that ask for departures at the same moment WHEN both download THEN both answer from a complete timetable
+- GIVEN a query that reads yesterday's copy WHEN another run finishes its download THEN the query reads a complete timetable
+
 ### TRAM-B31 A query on a cached timetable ends within 500 milliseconds
 
 WHEN `homespeaker trams next` runs after an earlier run has answered from today's timetable THE command SHALL finish in under 500 milliseconds on a developer's machine, not counting the time it waits for the live feed.
@@ -362,3 +369,4 @@ WHEN a request for the live feed ends without a usable feed while no other reque
 - TRAM-AC52 (TRAM-B40): A name that no stop name contains, and that reads as a stop's name once spaces are left out and `w` is read as `v`, makes the command offer that stop
 - TRAM-AC53 (TRAM-B40): A one-word name that no stop name contains, with a match share of 0.7 or more with one word of a stop name and less than 0.7 with the whole name, makes the command offer that stop
 - TRAM-AC54 (TRAM-B41, TRAM-B4): With no stop name that contains the asked name, a stop name at a likeness below 0.7 to it is never offered, and one at 0.7 or more is offered when no more than 5 reach 0.7
+- TRAM-AC55 (TRAM-B42): While two runs download the timetable into one data folder, every read of it sees a complete timetable
