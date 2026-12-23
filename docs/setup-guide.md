@@ -193,7 +193,8 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
    | Variable | Value |
    | --- | --- |
    | `ENABLE_BRAIN` | `true`, so that the scripts create its volume and socket folder and start it |
-   | `SPEAKER_BRAIN_MODEL` | the Claude model it uses, `claude-sonnet-5-6` by default. A model without a price in the code is not asked |
+   | `SPEAKER_BRAIN_MODEL` | the Claude model it plans, answers, summarizes and takes spoken questions with, `claude-sonnet-5-6` by default |
+   | `SPEAKER_RESEARCHER_MODEL` | the Claude model that does its research on the web, `claude-haiku-5-5` by default. With a model without a price in the code in either of the two settings, no model is asked |
    | `TELEGRAM_ACCOUNTS` | your account's number first, as for the bot: the owner |
    | `ANTHROPIC_API_KEY` | as for `ask` |
    | `PHOENIX_API_KEY` | optional: with it set, each run is [traced](#traces) |
@@ -218,7 +219,7 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
 
 `think` needs no key, keeps a conversation of its own and cannot set reminders. Reminders and late answers reach Telegram through the bot, so they are sent only while the bot runs.
 
-The spending alerts price the input and output tokens of the runs the service records in the journal; they do not count web searches or the prompt cache's own prices yet, so the Claude Console has the exact figure.
+The spending alerts price the input and output tokens of the runs the service records in the journal; they do not count web searches, the prompt cache's own prices or the higher prices of a long Claude Haiku 5.5 prompt yet, so the Claude Console has the exact figure.
 
 ## Traces
 

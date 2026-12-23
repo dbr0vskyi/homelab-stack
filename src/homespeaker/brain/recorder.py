@@ -30,6 +30,7 @@ from homespeaker.settings import Settings
 class _Asking:
     """A model request that has started and not ended."""
 
+    model: str
     started_ns: int
     kind: CallKind
     task_id: str
@@ -131,7 +132,10 @@ class RunRecorder(BaseCallbackHandler):
             kind = CallKind.CLOSING
         else:
             kind = CallKind.ORDINARY
-        self._asking[run_id] = _Asking(time.time_ns(), kind, self._task_of(parent_run_id))
+        # LangChain says here which model the request asks for. Should it ever not, the
+        # call still counts, under the answering model.
+        model = (metadata or {}).get("ls_model_name") or self._settings.brain_model
+        self._asking[run_id] = _Asking(model, time.time_ns(), kind, self._task_of(parent_run_id))
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: object) -> None:
         asking = self._asking.pop(run_id)
@@ -144,7 +148,7 @@ class RunRecorder(BaseCallbackHandler):
         billed = (response.llm_output or {}).get("usage") or {}
         server_tools = billed.get("server_tool_use") or {}
         call = ModelCall(
-            model=self._settings.brain_model,
+            model=asking.model,
             input_tokens=usage["input_tokens"] if usage else 0,
             output_tokens=usage["output_tokens"] if usage else 0,
             started_ns=asking.started_ns,
@@ -171,7 +175,7 @@ class RunRecorder(BaseCallbackHandler):
 
     def _failed(self, asking: _Asking, cause: str, ended_ns: int) -> FailedModelCall:
         return FailedModelCall(
-            self._settings.brain_model,
+            asking.model,
             cause,
             asking.started_ns,
             ended_ns,

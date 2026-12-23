@@ -19,6 +19,7 @@ What the brain records of its runs: the model calls with what they are billed fo
 ## Does not own
 
 - How the cost of recorded calls is added up: `question-journal.spec.md`
+- Which model each request of the brain asks for: `brain.spec.md`
 - What of it is told to the owner: `owner-alerts.spec.md`
 - That the journal holds no words of a message or an answer: `question-journal.spec.md`
 - That no log line above DEBUG holds them: `telegram-bot.spec.md`
@@ -48,6 +49,14 @@ WHEN the brain records a model call THE brain SHALL give for it every number of 
 
 - GIVEN an API reply with 500 input tokens outside the cache, 1,000 read from it and 2 searches WHEN its call is recorded THEN the record holds 1,500 input tokens, 1,000 cache reads and 2 searches
 - GIVEN cache writes reported per lifetime WHEN the call is recorded THEN the record holds each lifetime's number
+
+### BREC-B30 A call is recorded under the model it asked for
+
+WHEN the brain records a model request of a run, one that failed or got no reply included, THE brain SHALL record it under the model that the request asked for.
+
+- GIVEN a researched message with two models set WHEN its reply, journal entry and trace are read THEN each call of the researcher names the researcher's model and each other call the answering model's
+- GIVEN a run that answers although a request of its researcher failed WHEN its trace is read THEN that request's entry names the researcher's model
+- GIVEN an API reply that names another model than its request did WHEN the call is recorded THEN the record names the model of the request
 
 ### BREC-B4 Work that no caller records is journalled
 
@@ -260,3 +269,4 @@ WHEN a run ends THE brain SHALL give its reply without waiting for the run's tra
 - BREC-AC18 (BREC-B15): In the trace of a run, a failed tool call, a refused one and one without a result are error entries
 - BREC-AC19 (BREC-B25): In the trace of a run, each entry below the run's entry, other than a search's or a page read's, begins and ends when what it shows did, and that of a tool call without a result ends when the run does
 - BREC-AC20 (BREC-B26): The entry of a web search or a page read lasts from the sending of the request that asked for it to the arrival of the reply with its result, also a later request's reply, and to the run's end when none brings one
+- BREC-AC23 (BREC-B30): In a researched message with two models and a failed request of the researcher, the reply, the journal entry and the trace name the researcher's model for every request of the researcher that they hold and the answering model's for every other one

@@ -254,7 +254,8 @@ class BrainService:
         seconds = self._seconds[source] if run.number is None else self._task_seconds
         run.began = run.working = True
         try:
-            if self._settings.brain_model not in PRICES:
+            models = (self._settings.brain_model, self._settings.researcher_model)
+            if any(model not in PRICES for model in models):
                 raise NoPrice
             deadline = asyncio.get_running_loop().time() + seconds
             async with asyncio.timeout_at(deadline):

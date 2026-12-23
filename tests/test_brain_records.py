@@ -31,6 +31,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import StatusCode
 
 from homespeaker import outbox, tracing
+from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.recorder import RunRecorder
@@ -103,7 +104,10 @@ def test_a_reply_is_recorded_with_every_billed_number(
             "input_token_details": {"cache_read": 900, **details},
         },
     )
-    recorder.on_chat_model_start({}, [[]], run_id=run_id)
+    # LangChain passes the model that was asked in the metadata.
+    recorder.on_chat_model_start(
+        {}, [[]], run_id=run_id, metadata={"ls_model_name": "claude-test-model"}
+    )
     recorder.on_llm_end(
         LLMResult(
             generations=[[ChatGeneration(message=message)]],
@@ -307,6 +311,67 @@ def test_a_waited_reply_holds_every_call_and_is_not_journalled(
     held = json.loads(value(the_run(spans), "metadata"))
     assert held["web_searches"] == 2
     assert held["cost_usd"] == calls_cost(result.model_calls) > 0
+
+
+# BREC-AC23, AC 4
+def test_every_record_names_the_model_that_the_request_asked_for(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    # A researcher's history is summarized within a run only where the answering
+    # model, whose window the copy keeps, has a small one. So it is given such a
+    # model, with a price for this test.
+    brain_model, researcher = "claude-haiku-4-5", "claude-haiku-5-5"  # the second is the default
+    monkeypatch.setitem(PRICES, brain_model, PRICES[researcher])
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", brain_model)
+
+    def script(body: Body) -> Body | httpx2.Response:
+        # Every reply of the fake names the answering model, the researcher's too.
+        if role(body) == "text":
+            return reply("ANSWERWORD") if tool_results(body) else reply(task())
+        if role(body) == "summary":  # of the researcher's own history
+            return reply("SUMMARY")
+        number = len(claude.of("research"))
+        if number <= 3:  # asks for a tool that is not there, so that its history grows
+            return reply("notes " * 6_000, use("no_such_tool", call=str(number)))
+        if number == 4:
+            # The one failure after which a run goes on: the history is summarized
+            # and the request is sent again.
+            error = {"type": "invalid_request_error", "message": "prompt is too long"}
+            return httpx2.Response(400, json={"type": "error", "error": error})
+        return reply("REPORTWORD")
+
+    claude.script = script
+    replies: list[Reply] = []
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            # From the terminal, so that the brain journals the run itself.
+            replies.append(await running.handle(asked("Research this.", terminal=True)))
+
+    asyncio.run(scenario())
+
+    [answered] = replies
+    assert answered.failure is None
+    sent_by = ["text", *["research"] * 4, "summary", "research", "text"]
+    assert [role(body) for body in claude.bodies] == sent_by
+    # Without the failed request, the fourth of the researcher.
+    got_a_reply = [brain_model, *[researcher] * 5, brain_model]
+    assert [call.model for call in answered.model_calls] == got_a_reply
+    [entry] = journal()
+    assert [usage.model for usage in entry.usage] == got_a_reply
+    [run_] = traces(exported)
+    requests_ = of_kind(run_, "LLM")
+    assert [(span.attributes or {})["llm.model_name"] for span in requests_] == [
+        brain_model,
+        *[researcher] * 6,
+        brain_model,
+    ]
+    assert len(failed_spans(requests_)) == 1
 
 
 # BREC-AC1, BREC-AC3
@@ -850,7 +915,7 @@ def test_each_call_entry_of_a_run_holds_what_was_asked_and_what_came(
     handled(tmp_path, asked("Research this."))
 
     spans = all_of(traced)
-    model = Settings().brain_model
+    answering, researcher = Settings().brain_model, Settings().researcher_model
     assert [
         tuple(
             value(span, key)
@@ -863,7 +928,10 @@ def test_each_call_entry_of_a_run_holds_what_was_asked_and_what_came(
             )
         )
         for span in of_kind(spans, "LLM")
-    ] == [(model, "anthropic", str(100 * n), str(n), str(101 * n)) for n in (1, 2, 3)]
+    ] == [
+        (model, "anthropic", str(100 * n), str(n), str(101 * n))
+        for n, model in enumerate((answering, researcher, answering), start=1)
+    ]
     tools = {value(span, "tool.name"): span for span in of_kind(spans, "TOOL")}
     assert sorted(tools) == ["task", "web_fetch", "web_search"]
     assert "Look it up." in value(tools["task"], "input.value")

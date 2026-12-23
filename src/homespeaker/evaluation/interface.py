@@ -13,6 +13,14 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class CallTokens:
+    """What one model call took."""
+
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass(frozen=True)
 class AgentResult:
     answer: str
     tool_calls: Sequence[ToolCall]
@@ -22,6 +30,8 @@ class AgentResult:
     output_tokens: int | None = None
     # Whether the run handed its question over to another agent.
     handed_over: bool = False
+    # The same tokens call by call, when the function knows them.
+    calls: Sequence[CallTokens] | None = None
 
 
 # Takes the question of a case and its earlier exchanges, the oldest first, and
