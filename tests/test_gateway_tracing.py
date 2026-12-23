@@ -127,7 +127,7 @@ def test_a_turn_without_words_sends_nothing(
 def test_without_the_phoenix_key_a_question_is_answered_and_nothing_is_sent(
     phoenix: Phoenix, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # AC 3
+    # AC 3, AC 8
     monkeypatch.delenv("PHOENIX_API_KEY")
     send_trace = tracing.send_trace
     traced = threading.Event()
@@ -139,8 +139,18 @@ def test_without_the_phoenix_key_a_question_is_answered_and_nothing_is_sent(
         *,
         stages: Sequence[StageTime],
         source: AskedFrom,
+        session: str | None = None,
+        context: tracing.TraceContext | None = None,
     ) -> None:
-        send_trace(question, turn, settings, stages=stages, source=source)
+        send_trace(
+            question,
+            turn,
+            settings,
+            stages=stages,
+            source=source,
+            session=session,
+            context=context,
+        )
         traced.set()
 
     # So that the test knows when the gateway is done with the turn's trace.
