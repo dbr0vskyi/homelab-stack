@@ -49,7 +49,17 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
-from tests.test_brain_tasks import about, calling, chat_and_tasks, of_task, start, told
+from tests.test_brain_tasks import (
+    Disk,
+    about,
+    blocked,
+    calling,
+    chat_and_tasks,
+    of_task,
+    sending,
+    start,
+    told,
+)
 
 NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
 
@@ -1247,24 +1257,20 @@ def test_a_stop_gives_tasks_the_same_time_to_end(
     assert not [body for body in asked_for if of_task("gamma")(body)]
 
 
-# BASK-AC13
+# BASK-AC13, AC 6
 def test_what_cannot_be_put_in_the_outbox_is_dropped_with_a_warning(
     claude: FakeClaude, gate: Gate, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    claude.script = chat_and_tasks
-    blocked = Settings().data_dir / "outbox"
-    blocked.parent.mkdir(parents=True, exist_ok=True)
-    blocked.write_text("a file where the folder belongs")
+    folder = blocked("outbox")
 
     async def scenario() -> None:
         async with brain(tmp_path) as home:
             running = BrainService(home.assistant)
             gate.hold = holding("slow")
             assert (await running.handle(asked("slow", "chat-2", wait=0.05))).pending
-            await running.handle(asked("start:boats"))
             gate.open()
             await running.close()
-            blocked.unlink()  # the folder takes files from here on
+            folder.unlink()  # the folder takes files from here on
             next_start = BrainService(home.assistant)
             await next_start.recover_tasks()
             await next_start.close()
@@ -1273,5 +1279,36 @@ def test_what_cannot_be_put_in_the_outbox_is_dropped_with_a_warning(
 
     assert left() == []
     warnings = [r.getMessage() for r in caplog.records if "cannot be sent" in r.getMessage()]
-    assert len(warnings) == 2
-    assert not [line for line in warnings if "boats" in line or "answer" in line]
+    assert len(warnings) == 1
+    assert "answer" not in warnings[0]
+
+
+# BASK-AC11, AC 6
+def test_a_start_tells_of_a_task_whose_end_the_kept_tasks_did_not_take(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    disk, tried = Disk(monkeypatch), sending(monkeypatch)
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            hold_tasks(gate)
+            await running.handle(asked("start:alpha"))
+            await tasks_at_work(gate, 1)
+            disk.takes = "reads"
+            folder = blocked("outbox")
+            gate.open()
+            async with asyncio.timeout(10):
+                while not tried:  # the run has ended
+                    await asyncio.sleep(0.01)
+            await running.close()
+            disk.takes = "everything"
+            folder.unlink()
+            next_start = BrainService(home.assistant)
+            await next_start.recover_tasks()
+            await next_start.close()
+
+    asyncio.run(scenario())
+
+    assert left() == [not_finished("alpha")]

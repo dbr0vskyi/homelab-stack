@@ -50,6 +50,8 @@ _COLUMNS = (
     "number, conversation, name, request, text, state, started, message, failed, journalled, sent"
 )
 _OPEN = "state IN ('waiting', 'running')"
+# Not one of the numbers that are passed as a JSON list.
+_NOT_OVER = "number NOT IN (SELECT value FROM json_each(?))"
 
 logger = logging.getLogger(__name__)
 
@@ -121,10 +123,14 @@ class TaskStore:
     sent and remembered. A running task that is cancelled is `cancelled` until
     its cost is recorded. Every change of state is one transaction, so that of an
     end and a cancel only one can win. Each call opens the file anew.
+
+    A task whose run is over is no longer open, even where the file could not
+    take its end. The store remembers that in memory, for this process only.
     """
 
     def __init__(self, path: Path) -> None:
         self._path = path
+        self._over: set[int] = set()  # the numbers of the tasks whose run is over
         if path.exists() and not _readable(path):
             _set_aside(path)
         with closing(self._connect()) as db:
@@ -140,10 +146,25 @@ class TaskStore:
         with closing(self._connect()) as db, db:
             cursor = db.execute(
                 "INSERT INTO tasks (conversation, name, request, text)"  # noqa: S608 (no outside text)
-                f" SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM tasks WHERE {_OPEN}) < ?",
-                (conversation, name, request, text, TASKS_AT_ONCE + TASKS_WAITING),
+                " SELECT ?, ?, ?, ? WHERE"
+                f" (SELECT COUNT(*) FROM tasks WHERE {_OPEN} AND {_NOT_OVER}) < ?",
+                (
+                    conversation,
+                    name,
+                    request,
+                    text,
+                    self._over_json(),
+                    TASKS_AT_ONCE + TASKS_WAITING,
+                ),
             )
         return cursor.lastrowid if cursor.rowcount else None
+
+    def run_over(self, number: int) -> None:
+        """Note that the run of a task has ended: it holds no place and cannot be cancelled."""
+        self._over.add(number)
+
+    def _over_json(self) -> str:
+        return json.dumps(sorted(self._over))
 
     def get(self, number: int) -> Task | None:
         tasks = self._select("WHERE number = ?", number)
@@ -155,7 +176,8 @@ class TaskStore:
 
     def open_of(self, conversation: str) -> list[Task]:
         """The waiting and running tasks of one chat, the oldest first."""
-        return self._select(f"WHERE {_OPEN} AND conversation = ?", conversation)
+        where = f"WHERE {_OPEN} AND conversation = ? AND {_NOT_OVER}"
+        return self._select(where, conversation, self._over_json())
 
     def begin(self, number: int, now: datetime) -> bool:
         """Mark a waiting task as running. Say whether it was waiting."""
@@ -191,18 +213,19 @@ class TaskStore:
 
         A waiting task is gone at once: it has no cost to record.
         """
-        which = "WHERE number = ? AND conversation = ?"
+        which = f"WHERE number = ? AND conversation = ? AND {_NOT_OVER}"
+        values = (number, conversation, self._over_json())
         with closing(self._connect()) as db, db:
             # `RETURNING` gives back the changed row, so it needs no second query.
             rows = db.execute(
                 f"DELETE FROM tasks {which} AND state = 'waiting' RETURNING {_COLUMNS}",  # noqa: S608
-                (number, conversation),
+                values,
             ).fetchall()
             if not rows:
                 rows = db.execute(
                     f"UPDATE tasks SET state = 'cancelled' {which} AND state = 'running'"  # noqa: S608
                     f" RETURNING {_COLUMNS}",
-                    (number, conversation),
+                    values,
                 ).fetchall()
         return _task(rows[0]) if rows else None
 
@@ -216,6 +239,7 @@ class TaskStore:
         with closing(self._connect()) as db, db:
             db.execute("DELETE FROM calls WHERE task = ?", (number,))
             db.execute("DELETE FROM tasks WHERE number = ?", (number,))
+        self._over.discard(number)  # only once the row is gone: a failed write keeps it
 
     def _change(self, statement: str, values: tuple[object, ...]) -> bool:
         """Run one statement that writes. Say whether it changed a row."""
@@ -243,7 +267,7 @@ class ChatTasks:
         conversation: str,
         *,
         now: Callable[[], datetime],
-        begin: Callable[[int], None],
+        begin: Callable[[int, str, str, str], None],
         halt: Callable[[int], None],
         changed: Callable[[str], None],
     ) -> None:
@@ -275,7 +299,7 @@ class ChatTasks:
                     "not started: too many background tasks are running or waiting already"
                 )
             self._started += 1
-            self._begin(number)
+            self._begin(number, self._conversation, request, task)
             self._changed(f"Task {number} is started: {name}")
             return f"Task {number} is started."
 
