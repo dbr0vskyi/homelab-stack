@@ -100,7 +100,7 @@ def test_page_leads_from_an_edited_prompt_to_a_merged_pull_request() -> None:
     assert "merge" in _words(steps.rsplit("uv run homespeaker eval-check", 1)[1])
 
 
-# EVAL-AC44, AC 22: the table of case fields names every field a case may have.
+# The table of case fields names every field a case may have.
 def test_page_names_every_field_of_a_case() -> None:
     steps = _section(_page(), "Add a case")
 
