@@ -10,13 +10,16 @@ import json
 import logging
 import sqlite3
 import time
+from collections.abc import Callable
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from homespeaker.brain.limits import TASKS_AT_ONCE, TASKS_WAITING
+from langchain_core.tools import BaseTool, StructuredTool, ToolException
+
+from homespeaker.brain.limits import TASKS_AT_ONCE, TASKS_PER_MESSAGE, TASKS_WAITING
 from homespeaker.records import ModelCall
 
 NAME_CHARS = 60
@@ -223,3 +226,57 @@ class TaskStore:
         with closing(self._connect()) as db:
             rows = db.execute(query, values).fetchall()
         return [_task(row) for row in rows]
+
+
+class ChatTasks:
+    """The background tasks of one chat, as the model answering one message has them.
+
+    The model cannot name another chat. The tools are async, so that they run on
+    the event loop, where a task can be started and stopped.
+    """
+
+    def __init__(
+        self,
+        store: TaskStore,
+        conversation: str,
+        *,
+        now: Callable[[], datetime],
+        begin: Callable[[int], None],
+        halt: Callable[[int], None],
+        changed: Callable[[str], None],
+    ) -> None:
+        self._store = store
+        self._conversation = conversation
+        self._now = now
+        self._begin = begin  # starts the run of a task that was added
+        self._halt = halt  # stops the run of a task
+        self._changed = changed  # told of each change, in a sentence for the person
+        self._started = 0  # by this message
+
+    def tools(self) -> list[BaseTool]:
+        async def start_background_task(name: str, request: str, task: str) -> str:
+            """Start a long piece of work in the background. Its result comes to this chat later.
+
+            `name` is a short name that says what it is about. `request` is what
+            the person asked for, in your own words. `task` is the whole task for
+            whoever does the work, who sees only this text and not the chat.
+            """
+            # There is no `await` in here, so two calls at once cannot both pass.
+            if self._started >= TASKS_PER_MESSAGE:
+                raise ToolException(
+                    f"not started: this message has started {TASKS_PER_MESSAGE} tasks already"
+                )
+            name = name[:NAME_CHARS]
+            number = self._store.add(self._conversation, name, request, task)
+            if number is None:
+                raise ToolException(
+                    "not started: too many background tasks are running or waiting already"
+                )
+            self._started += 1
+            self._begin(number)
+            self._changed(f"Task {number} is started: {name}")
+            return f"Task {number} is started."
+
+        return [
+            StructuredTool.from_function(coroutine=start_background_task, handle_tool_error=True)
+        ]
