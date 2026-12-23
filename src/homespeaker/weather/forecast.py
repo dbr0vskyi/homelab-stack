@@ -11,8 +11,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 
-from homespeaker.settings import Settings, parse_position
+from homespeaker.settings import Settings
 
 KEEP_SECONDS = 600  # FCST-B8
 
@@ -136,11 +137,17 @@ def open_meteo_weather(settings: Settings, kept: KeptAnswers | None = None) -> W
             if found is None:
                 answers.keep(key, None)
                 raise UnknownPlaceError
-            answer = open_meteo.forecast(found.latitude, found.longitude, found.place, deadline)
+            # `repr` gives the shortest digits that are this number.
+            latitude = Decimal(repr(found.latitude))
+            longitude = Decimal(repr(found.longitude))
+            answer = open_meteo.forecast(latitude, longitude, found.place, deadline)
         else:
             if settings.home_position is None:
                 raise NoHomePositionError
-            latitude, longitude = parse_position(settings.home_position.get_secret_value())
+            # From the setting's text, so that no digit is lost in a `float`. The
+            # settings have checked it, and `Decimal` takes spaces and a sign.
+            position = settings.home_position.get_secret_value()
+            latitude, longitude = map(Decimal, position.split(","))
             answer = open_meteo.forecast(latitude, longitude, None, deadline)
         answers.keep(key, answer)
         return answer

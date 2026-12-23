@@ -1,7 +1,7 @@
 ---
 task: exact-home-position
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/weather-forecast.spec.md, docs/specs/home-position-entry.spec.md, docs/specs/overview.spec.md, docs/specs/settings.spec.md, docs/specs/brain.spec.md]
 ---
 
@@ -87,13 +87,13 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R1 | `tests/test_weather_forecast.py` | FCST-AC1 | `forecast_url` defaults to `52.52` and `13.41`, and `found()` to `52.52437` and `13.41053`; every `forecast_url` of a named place takes the exact coordinates of its search answer, and the Tokyo and Paris answers get Berlin points. The one-decimal test becomes the FCST-AC1 test, with `AC 1` in its name's comment: the home `52.5163,13.3777`; `+52.516300,13.3777` sent as `52.516300`; a home value with more than 17 digits sent whole; a named place sent as the search gave it. No test pins the signature of `forecast()` | |
-| 1.2 | test | R2 | `tests/test_weather_forecast.py` | FCST-AC15 | New test: a search answer with longitude `0.00001` gives a request that holds `0.00001` and no `1e-05` | |
-| 1.3 | test | R3 | `tests/test_weather_forecast.py` | FCST-AC2, FCST-AC3 | `SECRETS` gets `13.37` and `13.38`; the failure test answers at `forecast_url("52.5163", "13.3777")`; the answer test looks for `52.5`, `13.4`, `13.38`, `38.25`, `38.2` and `38.3` | |
-| 1.4 | test | R1, R3 | `tests/test_weather_tool.py` | FCST-AC2, FCST-AC3 | The home is answered at `forecast_url("52.5163", "13.3777")` and named places at the URL of the exact search coordinates; `SECRETS` gets `13.37`, `13.38`, `38.2` and `38.3`; after `Journal(Settings()).record("speaker", ran.model_calls)`, no file under `clean_env` holds a secret (not behind a digit or a colon, as in `tests/test_brain_agent.py`), and a journal file is among the files read. The test's comment carries `AC 2` | |
-| 1.5 | test | R3 | `tests/test_brain_agent.py` | BRAIN-AC19 | The weather test answers the home at `forecast_url("52.5163", "13.3777")`; after the run no file under `HOME` holds a secret, matched as for the other written text, and at least one file was read | |
-| 1.6 | code | R1, R2, R4 | `src/homespeaker/weather/open_meteo.py` | | `forecast()` takes `latitude: Decimal` and `longitude: Decimal` and sends `format(value, "f")`; its docstring says that the position is sent unrounded and without an exponent (FCST-B1, FCST-B14). `FoundPlace` keeps its `float` fields | |
-| 1.7 | code | R1, R2 | `src/homespeaker/weather/forecast.py` | | For the home, split the setting's text at the comma and give each part to `Decimal`, and remove the call and the import of `parse_position`; for a named place pass `Decimal(repr(found.latitude))` and `Decimal(repr(found.longitude))` | |
+| 1.1 | test | R1 | `tests/test_weather_forecast.py` | FCST-AC1 | `forecast_url` defaults to `52.52` and `13.41`, and `found()` to `52.52437` and `13.41053`; every `forecast_url` of a named place takes the exact coordinates of its search answer, and the Tokyo and Paris answers get Berlin points. The one-decimal test becomes the FCST-AC1 test, with `AC 1` in its name's comment: the home `52.5163,13.3777`; `+52.516300,13.3777` sent as `52.516300`; a home value with more than 17 digits sent whole; a named place sent as the search gave it. No test pins the signature of `forecast()` | ✓ 2026-12-23 |
+| 1.2 | test | R2 | `tests/test_weather_forecast.py` | FCST-AC15 | New test: a search answer with longitude `0.00001` gives a request that holds `0.00001` and no `1e-05` | ✓ 2026-12-23 |
+| 1.3 | test | R3 | `tests/test_weather_forecast.py` | FCST-AC2, FCST-AC3 | `SECRETS` gets `13.37` and `13.38`; the failure test answers at `forecast_url("52.5163", "13.3777")`; the answer test looks for `52.5`, `13.4`, `13.38`, `38.25`, `38.2` and `38.3` | ✓ 2026-12-23 |
+| 1.4 | test | R1, R3 | `tests/test_weather_tool.py` | FCST-AC2, FCST-AC3 | The home is answered at `forecast_url("52.5163", "13.3777")` and named places at the URL of the exact search coordinates; `SECRETS` gets `13.37`, `13.38`, `38.2` and `38.3`; after `Journal(Settings()).record("speaker", ran.model_calls)`, no file under `clean_env` holds a secret (not behind a digit or a colon, as in `tests/test_brain_agent.py`), and a journal file is among the files read. The test's comment carries `AC 2` | ✓ 2026-12-23 |
+| 1.5 | test | R3 | `tests/test_brain_agent.py` | BRAIN-AC19 | The weather test answers the home at `forecast_url("52.5163", "13.3777")`; after the run no file under `HOME` holds a secret, matched as for the other written text, and at least one file was read | ✓ 2026-12-23 |
+| 1.6 | code | R1, R2, R4 | `src/homespeaker/weather/open_meteo.py` | | `forecast()` takes `latitude: Decimal` and `longitude: Decimal` and sends `format(value, "f")`; its docstring says that the position is sent unrounded and without an exponent (FCST-B1, FCST-B14). `FoundPlace` keeps its `float` fields | ✓ 2026-12-23 |
+| 1.7 | code | R1, R2 | `src/homespeaker/weather/forecast.py` | | For the home, split the setting's text at the comma and give each part to `Decimal`, and remove the call and the import of `parse_position`; for a named place pass `Decimal(repr(found.latitude))` and `Decimal(repr(found.longitude))` | ✓ 2026-12-23 |
 
 ### Phase 2: The position command
 

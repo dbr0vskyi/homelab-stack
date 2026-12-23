@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import shutil
 import tempfile
@@ -429,7 +430,7 @@ def test_the_weather_of_the_home_is_told_without_its_position(
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     caplog.set_level(logging.DEBUG)
     web = FakeWeb(monkeypatch)
-    web.answers[forecast_url()] = body_of_today(-7)
+    web.answers[forecast_url("52.5163", "13.3777")] = body_of_today(-7)
     claude.script = lambda body: (
         reply("Minus seven degrees.")
         if tool_results(body)
@@ -459,6 +460,9 @@ def test_the_weather_of_the_home_is_told_without_its_position(
         [[span.name, dict(span.attributes or {}), span.status.description] for span in spans]
     )
     written = json.dumps(claude.bodies) + str(replies) + traced + caplog.text
+    files = [path for path in Path(os.environ["HOME"]).rglob("*") if path.is_file()]
+    assert files
+    written += "\n" + "\n".join(path.read_text(errors="replace") for path in files)
     for secret in SECRETS:
         # Behind a digit or a colon it is the end of a time stamp in the log.
         assert not re.search(rf"(?<![\d:]){re.escape(secret)}", written)
