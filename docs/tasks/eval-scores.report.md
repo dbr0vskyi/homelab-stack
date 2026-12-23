@@ -1,0 +1,63 @@
+# Code report: eval-scores
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_eval_cases.py::test_a_file_names_its_suite_and_prompts_or_neither` |
+| AC 2 | done | `tests/test_eval_cases.py::test_a_case_keeps_how_it_counts_and_the_notes_for_a_judge` |
+| AC 3 | done | `tests/test_agent_evaluation.py::test_eval_runs_the_cases_of_the_named_suite_and_no_other` |
+| AC 4 | done | `tests/test_agent_evaluation.py::test_eval_runs_the_cases_of_the_named_suite_and_no_other` |
+| AC 5 | done | `tests/test_agent_evaluation.py::test_an_unknown_suite_exits_2_and_lists_every_suite` |
+| AC 6 | done | `tests/test_eval_report.py::test_each_run_says_what_it_was_given_and_what_it_did` |
+| AC 7 | done | `tests/test_eval_report.py::test_each_expectation_of_a_run_is_a_code_score` |
+| AC 8 | done | `tests/test_eval_report.py::test_report_of_the_earlier_shape_is_read_and_compared` |
+| AC 9 | done | `tests/test_agent_evaluation.py::test_no_run_starts_once_the_cost_limit_is_reached` |
+| AC 10 | done | `tests/test_eval_scores.py::test_accepting_writes_the_score_without_words_of_a_run` |
+| AC 11 | done | `tests/test_eval_scores.py::test_accepting_writes_the_score_without_words_of_a_run` |
+| AC 12 | done | `tests/test_eval_check.py::test_an_agreeing_repository_passes_without_a_key_or_a_setting` |
+| AC 13 | done | `tests/test_eval_check.py::test_a_stale_score_fails_naming_the_suite_and_the_command` |
+| AC 14 | done | `tests/test_eval_check.py::test_a_failed_must_pass_case_fails` |
+| AC 15 | done | `tests/test_eval_drops.py::test_an_unchanged_suite_is_seldom_stopped` |
+| AC 16 | done | `tests/test_eval_check.py::test_a_drop_that_is_not_clear_is_printed_and_passes` |
+| AC 17 | done | `tests/test_eval_check.py::test_cases_of_one_side_are_listed_and_are_no_drop` |
+| AC 18 | done | `tests/test_agent_evaluation.py::test_a_case_that_did_worse_than_its_accepted_score_runs_3_more_times` |
+| AC 19 | done | `tests/test_eval_scores.py::test_a_clear_drop_is_accepted_only_with_a_reason` |
+| AC 20 | done | `tests/test_eval_scores.py::test_a_failed_must_pass_case_cannot_be_accepted` |
+| AC 21 | done | `tests/test_eval_check.py::test_a_change_of_nothing_measured_passes_without_a_new_score` |
+| AC 22 | done | `tests/test_eval_sample.py::test_page_explains_must_pass_cases_and_the_merge_check` |
+| AC 23 | done | `tests/test_eval_sample.py::test_page_leads_from_an_edited_prompt_to_a_merged_pull_request` |
+| AC 24 | done | `tests/test_agent_evaluation.py::test_the_misheard_suite_sends_the_instructions_of_a_spoken_question` |
+
+## Verification
+
+The plan's commands are `uv run pytest` and `make check`. Neither was run in this session, so the full suite has not run on the finished change. Their one run here was to go through the preview, `tempergraph self-check`, which exited 127 with `tempergraph: the engine is not installed` and ran nothing. The engine was not installed from this session, as installing is not among its listed commands. The gate's run is the first of the two commands.
+
+What the phases' own test runs showed, as their notes give it:
+
+- Phase 1: `tests/test_eval_cases.py`, `tests/test_eval_suites.py`: 65 passed
+- Phase 2: `tests/test_eval_report.py`, `tests/test_eval_cases.py`, `tests/test_golden_cases.py`: 118 passed; ruff and mypy clean
+- Phase 3: `tests/test_eval_run.py`, `tests/test_eval_report.py`: 72 passed; ruff and mypy clean on the files of the phase
+- Phase 4: `tests/test_agent_evaluation.py`, `tests/test_unanswered_notes.py`: 102 passed; ruff, format check and mypy clean
+- Phase 5: `tests/test_eval_drops.py`, `tests/test_eval_scores.py`: 33 passed; ruff, format check and mypy clean
+- Phase 6: `tests/test_eval_check.py`, `tests/test_dev_checks.py`: 34 passed; ruff, format check and mypy clean
+- Phase 7: `tests/test_eval_sample.py`: 7 passed
+
+## Deviations
+
+- Row 5.5: `eval-accept` calls no `Settings.model_construct()`, as it needs no setting.
+- Row 5.5: the message about an unknown suite moved into a helper in `src/homespeaker/cli.py` that `eval` shares; its text is the same.
+- Row 5.4: `src/homespeaker/evaluation/scores.py` also has `read_base_score`, `counts`, `CannotReadError` and `NotAcceptedError`, which the merge check of phase 6 uses.
+- Row 7.6: the line numbers of `agent_evaluation.py` and `ci.yml` are dropped from the decision record too, not only those of `cli.py`, as a person ruled.
+- `docs/adr/merge-check-runs-no-model.adr.md:9` lists what CI runs without the new merge check. It is left as it is, because row 7.6 allows no other change there.
+- `docs/specs/voice-turn.spec.md` shows as changed because of the merge of `main` into the branch. No session of this run edited it.
+
+## Specs outside the plan
+
+Read, or searched for the commands, files and fields that the change touches: `overview.spec.md` (SYS-B6), `brain-records.spec.md` (BREC-B38), `brain-client.spec.md`, `agent-traces.spec.md` (TRACE-B1), `question-cases.spec.md`, `question-journal.spec.md`, `case-check-evaluation.spec.md`. None was found to be made false.
+
+The new field `sent` of a tool call's record (row 4.4) is also written in the brain's reply line, beside the other fields of a call. BREC-B38 names the name, arguments and result and does not exclude other fields.
+
+## For the person who merges
+
+The plan's hand-off asks for a look at `git diff origin/main -- docs/adr/journal-as-files-in-the-shared-data-folder.adr.md`. That file and `docs/specs/brain-records.spec.md` are to be restored from `main` after the run.

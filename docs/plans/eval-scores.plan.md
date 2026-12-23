@@ -1,7 +1,7 @@
 ---
 task: eval-scores
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/evaluation.spec.md, docs/specs/evaluation-report.spec.md, docs/specs/evaluation-scores.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/dev-checks.spec.md, docs/specs/text-agent.spec.md, docs/specs/prompts.spec.md, docs/specs/settings.spec.md]
 ---
 
