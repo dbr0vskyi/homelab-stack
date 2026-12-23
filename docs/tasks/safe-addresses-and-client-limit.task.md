@@ -1,6 +1,6 @@
 # No chat content leaves through an address, and the brain's client gives up on a service that hangs
 
-Three independent parts. Part 1 comes first: the brain is not put into use before it. `src/homespeaker/gateway/` stays untouched, and of `src/homespeaker/telegram/` only the sending of messages changes (part 1).
+Three independent parts. Part 1 comes first: the brain is not put into use before it. `src/homespeaker/gateway/` and `src/homespeaker/telegram/` stay untouched.
 
 ## Part 1: addresses
 
@@ -22,7 +22,6 @@ What was found out, partly by a trial with public pages on `claude-haiku-5-5` an
 4. Where addresses are refused, they are also taken out of the task text and a fixed sentence says to search first, so that no page read is wasted. This is for the use of the reads and not the protection: a form that is missed is refused by the API.
 5. A background task is given with its text whether its chat held text of the web when it was started, and its own reports count from then on. No task is begun again after a restart, so this needs no new column.
 6. A spoken question never opens an address of its user message: nobody dictates one, and the text comes from another model.
-7. **Link previews.** Telegram opens the first link of a message by itself to show a preview, so an address in an answer would hand its content over without a click. The bot sends every message with link previews turned off.
 
 Starting points, to be verified and not decisions:
 
@@ -32,7 +31,7 @@ Starting points, to be verified and not decisions:
 - An address can have a user part, a port, capitals, or a name in another script. What is not clearly the person's host is not the person's host.
 - The researcher cannot make an address up itself: the API refuses one that stands only in the model's own words.
 
-What stays open, for the decision record on the harness: a hostile page can offer many links, and which of them the researcher opens tells its owner a little, within 3 page reads; a link in an answer that the person opens; text that the person pastes from elsewhere; a search query, which goes to the search provider; what the weather and tram services answer.
+What stays open, for the decision record on the harness: a hostile page can offer many links, and which of them the researcher opens tells its owner a little, within 3 page reads; a link in an answer, which can still carry words of the chat when the person opens it (that Telegram opens it by itself for a preview is prevented in the bot, by a change of its own); text that the person pastes from elsewhere; a search query, which goes to the search provider; what the weather and tram services answer.
 
 ## Part 2: a limit of the client's own
 
@@ -76,15 +75,14 @@ Starting points:
 4. Where addresses are refused, none of the usual form is left in the task text, and the text says to search first. The rest of the text is unchanged.
 5. A background task that is started from a chat with text of the web refuses the addresses of its research tasks from its first one on; another one does so after its first report.
 6. A spoken question's web fetch is sent with the addresses of user messages refused.
-7. Every message that the bot sends, answers, late results, reminders and alerts alike, is sent with link previews turned off.
-8. With the real models, the Django/PostgreSQL question and the ECB question, asked in a new chat, are answered from official pages that were read, and asked in a chat with an earlier report they are answered correctly from an official source. The operator checks this after the run; no test of the repository does.
-9. The decision record on the harness names the protection and what stays open.
-10. With `wait_seconds` and a service that accepts the connection and never answers, `ask` returns within `wait_seconds` plus the margin a failed reply with the stage `connection` and the kind `TimeoutError`, the text of a brain that cannot be reached and no text of an error, and the connection is closed. The same holds for a service that does not take the request or sends only a part of a line.
-11. A reply that arrives after `wait_seconds` and within the margin is returned as it is.
-12. Without `wait_seconds` and for `homespeaker think`, the client waits for as long as the connection is open, and `brain-client.spec.md` says why.
-13. A caller that cancels `ask` while it waits still stops the run, as today.
-14. A question, spoken or written to the bot, on which the client gave up has one journal entry in the end, both where the service is dead and where it notices the closed connection later. A question whose caller cancelled it or went away is journalled as today.
-15. A reply that is not `pending` holds the run's tool calls in the order they began, with name, arguments, output and whether each failed, also where the run failed. A `pending` reply holds none.
-16. A client that does not know the field reads the reply of a new service, and a new client reads the reply of a service that does not send it, with no tool calls.
-17. Whatever the size of the tools' outputs, the caller gets the answer: outputs are cut or left out before a reply could be longer than the line allows.
-18. No log line, journal entry or output of `homespeaker think` holds a tool's arguments or output that it did not hold before, also where a reply cannot be read.
+7. With the real models, the Django/PostgreSQL question and the ECB question, asked in a new chat, are answered from official pages that were read, and asked in a chat with an earlier report they are answered correctly from an official source. The operator checks this after the run; no test of the repository does.
+8. The decision record on the harness names the protection and what stays open, a link that the person opens included.
+9. With `wait_seconds` and a service that accepts the connection and never answers, `ask` returns within `wait_seconds` plus the margin a failed reply with the stage `connection` and the kind `TimeoutError`, the text of a brain that cannot be reached and no text of an error, and the connection is closed. The same holds for a service that does not take the request or sends only a part of a line.
+10. A reply that arrives after `wait_seconds` and within the margin is returned as it is.
+11. Without `wait_seconds` and for `homespeaker think`, the client waits for as long as the connection is open, and `brain-client.spec.md` says why.
+12. A caller that cancels `ask` while it waits still stops the run, as today.
+13. A question, spoken or written to the bot, on which the client gave up has one journal entry in the end, both where the service is dead and where it notices the closed connection later. A question whose caller cancelled it or went away is journalled as today.
+14. A reply that is not `pending` holds the run's tool calls in the order they began, with name, arguments, output and whether each failed, also where the run failed. A `pending` reply holds none.
+15. A client that does not know the field reads the reply of a new service, and a new client reads the reply of a service that does not send it, with no tool calls.
+16. Whatever the size of the tools' outputs, the caller gets the answer: outputs are cut or left out before a reply could be longer than the line allows.
+17. No log line, journal entry or output of `homespeaker think` holds a tool's arguments or output that it did not hold before, also where a reply cannot be read.
