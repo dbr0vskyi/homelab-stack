@@ -164,6 +164,17 @@ def most_cost(
     return per_million / 1_000_000 + searches * DOLLARS_PER_SEARCH + read_again
 
 
+def send_price(price: Price, *, web: bool) -> Price:
+    """The prices at which to check whether a request still fits the run's money.
+
+    The API's count of a web request adds up its passes, so the sum can take the
+    long prices although the request is not estimated that long.
+    """
+    if web and price.long_prompt is not None:
+        return price.long_prompt
+    return price
+
+
 def closing_after_cost(
     price: Price,
     input_tokens: int,
@@ -379,8 +390,10 @@ class LimitMiddleware(AgentMiddleware):
         )
         if not closing:
             all_searches, all_pages = bounds.searches + searches, bounds.pages + pages
+            # The closing request after it too: it may run a use that was left open.
+            checked = send_price(price, web=all_searches > 0 or all_pages > 0)
             this = most_cost(
-                price,
+                checked,
                 count,
                 bounds.output_tokens,
                 searches=all_searches,
@@ -389,7 +402,7 @@ class LimitMiddleware(AgentMiddleware):
                 read_again=bounds.read_again,
             )
             after = closing_after_cost(
-                price,
+                checked,
                 count,
                 bounds,
                 searches=all_searches,
@@ -412,7 +425,7 @@ class LimitMiddleware(AgentMiddleware):
             if not searches and not pages:
                 messages = [*messages, HumanMessage(_CLOSE_REPORT if task else _CLOSE)]
             own = most_cost(
-                price,
+                send_price(price, web=searches > 0 or pages > 0),
                 count_input(request.system_message, messages, tools),
                 bounds.closing_tokens,
                 searches=searches,
