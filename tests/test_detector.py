@@ -321,6 +321,21 @@ def test_the_wait_for_speech_after_a_scrap_counts_from_the_start(
     assert bool(record(audio, dropping_scraps()).audio) is recorded
 
 
+# QREC-AC5
+def test_no_sound_of_a_scrap_is_in_a_question_that_follows_closely() -> None:
+    class SlowToReport(FakeDetector):
+        """The longer lead of the real detector reaches back to the scrap."""
+
+        start_delay = 0.4
+
+    recorder = Recorder(SlowToReport(), drop_scraps=True)
+
+    recording = record(speech(0.256) + silence(1.088) + speech(1) + silence(2), recorder)
+
+    assert peak(recording.audio[: len(silence(1.08))]) == 0
+    assert seconds_of(recording.audio) == pytest.approx(1.09 + 1 + 1, abs=0.05)
+
+
 # QREC-AC1
 def test_speech_that_is_no_scrap_keeps_the_second_before_it() -> None:
     recording = record(silence(2) + speech(1) + silence(2), dropping_scraps())
