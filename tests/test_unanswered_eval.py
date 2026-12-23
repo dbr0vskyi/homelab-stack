@@ -183,8 +183,12 @@ def test_the_repository_holds_check_cases_of_asking_back_and_of_spoken_questions
     weather = by_id["misheard-weather-as-life"]
     assert weather.spoken
     assert not weather.expect.answered
-    misheard = [case for case in cases if case.spoken and case.kind == "misheard"]
-    assert sum(not case.expect.answered for case in misheard) >= 2
+    # Named, because older cases of this kind would satisfy a count of them.
+    for case_id in ("misheard-shopping-as-chopping", "misheard-lights-as-lice"):
+        misheard = by_id[case_id]
+        assert misheard.spoken
+        assert misheard.kind == "misheard"
+        assert not misheard.expect.answered
     unusual = [case for case in cases if case.id.startswith("unusual-place-")]
     assert len(unusual) >= 2
     assert all(case.spoken and case.expect.answered for case in unusual)

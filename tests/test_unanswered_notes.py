@@ -348,16 +348,17 @@ def test_the_model_is_told_of_asking_back_and_of_misheard_words(
     asking_back = (
         "asks the person back",
         "answers the question where the question and `earlier` leave that open",
+        "does not answer the question where it asks for what the question or `earlier` "
         "already settles",
-        "lacks the ability to do what was asked",
+        "nor does it where the assistant asks because it lacks the ability to do what was asked",
     )
     misheard = (
         "a spoken question may be misheard",
         "sound odd",
         "similar-sounding everyday request to a home assistant",
-        "takes the odd words literally",
-        "misunderstood",
-        "that of the likely request",
+        "takes the odd words literally leaves it not answered",
+        "its cause is `misunderstood`",
+        "its missing ability is that of the likely request",
     )
     as_heard = (
         "makes sense as heard is judged by its own words",
