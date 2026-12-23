@@ -96,6 +96,15 @@ def default_tools(
     )
 
 
+def read_instructions(lines: Sequence[str] = ()) -> str:
+    """The instructions file, followed by each of `lines` on a line of its own (AGT-B5).
+
+    The file is read on every call, so an edit takes effect without a restart.
+    """
+    instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    return instructions + "".join(f"{line}\n" for line in lines)
+
+
 def run_turn(
     question: str,
     *,
@@ -124,9 +133,7 @@ def run_turn(
     Raises `ModelCallError` when a model call fails.
     """
     started = time.monotonic()
-    # Read on every turn, so an edit takes effect without a restart (AGT-B5).
-    instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
-    instructions += "".join(f"{line}\n" for line in lines)
+    instructions = read_instructions(lines)
     if follow_up:
         instructions += FOLLOW_UP_INSTRUCTIONS
     if hand_over:

@@ -38,11 +38,12 @@ from homespeaker.gateway import hand_over
 from homespeaker.gateway.device import DeviceClient
 from homespeaker.gateway.follow_up import FollowUps, is_ending, is_silence
 from homespeaker.gateway.pacing import Pacer
-from homespeaker.hand_over_tool import INSTRUCTION_LINE, ask_smart_agent
+from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.journal import Journal
 from homespeaker.logs import HeldLines, forward_loguru
 from homespeaker.records import AskedFrom, FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
+from homespeaker.spoken_lines import SPOKEN_LINES
 from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.voice import stages
 from homespeaker.voice.audio import RATE, rms
@@ -148,12 +149,13 @@ class Turn:
         on_finished: Callable[[Turn], None],
         *,
         follow_up: bool = False,
+        after_interruption: bool = False,
     ) -> None:
         self.parts = parts
         self._on_finished = on_finished
         self.follow_up = follow_up  # false again once the wake word takes over
         wait = parts.settings.follow_up_seconds if follow_up else NO_SPEECH_SECONDS
-        self.recorder = Recorder(parts.detector, no_speech=wait)
+        self.recorder = Recorder(parts.detector, no_speech=wait, drop_scraps=after_interruption)
         self.recording = False  # the recorder has begun
         # What tells whether a follow-up turn may fail aloud.
         self._answered = False
@@ -621,7 +623,7 @@ class _AgentStage(_Stage):
                 client=turn.parts.client,
                 earlier=turn.earlier,
                 hand_over=ask_smart_agent,
-                lines=(INSTRUCTION_LINE,),
+                lines=SPOKEN_LINES,
                 follow_up=turn.follow_up,
                 on_tool_call=turn.tool_called,
             )

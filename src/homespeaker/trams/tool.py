@@ -37,6 +37,12 @@ WHICH_STOP = (
     "No single stop has the name asked for. Ask which of these stops is meant, "
     "and do not choose one yourself:"
 )
+# For names that are only like the one asked for, which may be another place.
+NAMES_LIKE = (
+    "No stop has the name asked for. Say so and ask whether one of the stops in stop_names "
+    "is meant, and do not choose one yourself. If the name asked for is clearly another "
+    "place, say only that no tram stop has it."
+)
 # Final on purpose: told only that there is no such stop, the model tried other names.
 NO_SUCH_STOP = (
     "No tram stop in the current timetable has this name or a similar one. "
@@ -77,8 +83,10 @@ def tram_departures_tool(
         asked for: name the stop_used stop in the answer, or, when the name asked
         for is clearly another place, say instead that no tram stop has it. When
         a result holds stop_names instead of departures, ask which of them is
-        meant, and do not choose one yourself. When a result says that no tram stop
-        has the name or a similar one, do not call this tool with another name.
+        meant, and do not choose one yourself. When no stop has the name and it is
+        clearly another place, say only that no tram stop has it. When a result
+        says that no tram stop has the name or a similar one, do not call this
+        tool with another name.
 
         When a line never stops at the stop, the result's message says so and the
         departures are those of the other lines.
@@ -90,7 +98,7 @@ def tram_departures_tool(
             except UnknownStopError as error:
                 closest = _clearly_closest(error)
                 if closest is None:
-                    return _no_single_stop(error.stop_names)
+                    return _no_single_stop(error)
                 board = departures(closest, line)
                 taken = {
                     "name_asked_for": stop,
@@ -132,24 +140,25 @@ def _clearly_closest(error: UnknownStopError) -> str | None:
     """The stop to answer for in place of the name asked for, or `None`."""
     if sum(character.isalpha() for character in error.asked) < FEWEST_LETTERS:
         return None
-    if not error.likenesses:  # no similar name, or several names contain it
+    if not error.by_spelling:  # several names contain it
         return None
-    best = error.likenesses[0]
-    second = error.likenesses[1] if len(error.likenesses) > 1 else 0.0
+    name, best = error.by_spelling[0]
+    second = error.by_spelling[1][1] if len(error.by_spelling) > 1 else 0.0
     # The tolerance is for binary floating point, in which 0.9 - 0.8 is below 0.1.
     rounding = 1e-9
     if best < CLOSEST_LIKENESS - rounding or best - second < CLOSEST_LEAD - rounding:
         return None
-    return error.stop_names[0]
+    return name
 
 
-def _no_single_stop(stop_names: Sequence[str]) -> dict[str, object]:
+def _no_single_stop(error: UnknownStopError) -> dict[str, object]:
     """The result for a name that selects no stop and has no clearly closest one."""
-    if not stop_names:
+    if not error.stop_names:
         return {"message": NO_SUCH_STOP}
     return {
-        "message": WHICH_STOP,
-        "stop_names": list(stop_names),
+        # `by_spelling` is filled only when no stop name contains the name.
+        "message": NAMES_LIKE if error.by_spelling else WHICH_STOP,
+        "stop_names": list(error.stop_names),
     }
 
 

@@ -58,7 +58,7 @@ WHEN the voice gateway asks the text agent about a transcript, but for the secon
 
 ### HAND-B6 Only the gateway offers the hand-over
 
-WHEN `homespeaker ask` or `homespeaker voice-check` has the text agent answer a question THE program SHALL give the agent neither the hand-over tool nor the gateway's line.
+WHEN `homespeaker ask` or `homespeaker voice-check` has the text agent answer a question THE program SHALL give the agent neither the hand-over tool nor the line of HAND-B5.
 
 - GIVEN `homespeaker ask` WHEN the model is asked THEN it is offered no `ask_smart_agent` and its instructions do not name it
 - GIVEN a recording with a question about today's news WHEN `voice-check` runs on it THEN no brain is asked
@@ -126,7 +126,7 @@ WHEN the reply to a handed-over question is pending (BASK-B3) THE gateway SHALL 
 
 ### HAND-B15 A brain that cannot be reached leaves the text agent to answer
 
-WHEN the brain cannot be reached for a handed-over question THE gateway SHALL ask the text agent about that transcript a second time, with the same earlier exchanges and with neither the hand-over tool nor the gateway's line.
+WHEN the brain cannot be reached for a handed-over question THE gateway SHALL ask the text agent about that transcript a second time, with the same earlier exchanges and with neither the hand-over tool nor the line of HAND-B5.
 
 - GIVEN no brain running WHEN a question about today's news is asked THEN the text agent's answer to it is spoken and no apology
 - GIVEN a brain whose service stops while it works on a question WHEN the connection breaks THEN the text agent is asked about the transcript without the tool

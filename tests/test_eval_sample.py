@@ -45,6 +45,13 @@ def test_sample_file_loads_and_uses_every_kind() -> None:
     }
 
 
+# AEV-AC31, AC 2
+def test_page_says_how_to_run_the_misheard_cases() -> None:
+    page = (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
+
+    assert "uv run homespeaker eval --cases evals/misheard.yaml --spoken" in page
+
+
 # EVAL-AC29, AC 9, AC 11
 def test_page_gives_the_steps_and_the_reasons(tmp_path: Path) -> None:
     page = (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
