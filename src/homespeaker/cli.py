@@ -355,13 +355,14 @@ def _say(args: argparse.Namespace) -> int:
 
 
 def _unanswered(args: argparse.Namespace) -> int:
-    """`homespeaker unanswered`: list the cases, show one group, or delete."""
+    """`homespeaker unanswered`: list, show and delete cases and feature requests."""
     settings = _load_settings()
     if settings is None:
         return EXIT_BAD_SETTINGS
     # Imported here for the same reason as in `_ask` (TRAM-B31).
     from zoneinfo import ZoneInfo
 
+    from homespeaker.unanswered.requests import RequestStore
     from homespeaker.unanswered.store import CaseStore
     from homespeaker.unanswered.text import in_full, listing
 
@@ -369,6 +370,18 @@ def _unanswered(args: argparse.Namespace) -> int:
     store.tidy()  # STORE-B5: with 0 days every form deletes every case first
     zone = ZoneInfo(settings.timezone)
     action: str | None = args.action
+    if action == "requests":
+        requests = RequestStore(settings)
+        if args.request_action == "delete":
+            if args.all:
+                requests.delete_all()
+            elif not requests.delete(args.id):
+                print(f"No feature request has the id {args.id}.", file=sys.stderr)
+                return EXIT_UNKNOWN_CASE
+            return EXIT_OK
+        for line in in_full(requests.kept(), zone) or ["No feature requests."]:
+            print(line)
+        return EXIT_OK
     if action == "delete":
         if args.all:
             store.delete_all()
@@ -478,7 +491,8 @@ def build_parser() -> argparse.ArgumentParser:
     telegram.set_defaults(handler=_telegram)
 
     unanswered = commands.add_parser(
-        "unanswered", help="list, show and delete the questions without a useful answer"
+        "unanswered",
+        help="list, show and delete the questions without a useful answer and the feature requests",
     )
     unanswered.set_defaults(handler=_unanswered, action=None)
     actions = unanswered.add_subparsers(dest="action")
@@ -488,6 +502,15 @@ def build_parser() -> argparse.ArgumentParser:
     which = delete.add_mutually_exclusive_group(required=True)
     which.add_argument("id", nargs="?", help="the id of one case, as listed")
     which.add_argument("--all", action="store_true", help="delete every case")
+    requests = actions.add_parser("requests", help="list and delete the feature requests")
+    requests.set_defaults(request_action=None)
+    request_actions = requests.add_subparsers(dest="request_action")
+    delete_request = request_actions.add_parser(
+        "delete", help="delete one feature request or all of them"
+    )
+    which_request = delete_request.add_mutually_exclusive_group(required=True)
+    which_request.add_argument("id", nargs="?", help="the id of one feature request, as listed")
+    which_request.add_argument("--all", action="store_true", help="delete every feature request")
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)
