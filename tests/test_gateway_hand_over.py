@@ -45,7 +45,7 @@ from tests.fake_claude_brain import service_on_socket, tool_results
 from tests.fake_claude_brain import use as brain_use
 from tests.fake_device import QUESTION, Gateway, LabelledVoice, gateway, tone, wait_until
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
-from tests.test_agent_evaluation import HAND_OVER_DESCRIPTION
+from tests.test_agent_evaluation import HAND_OVER_DESCRIPTION, SPEECH_LINE
 from tests.test_brain_client import serving
 from tests.test_brain_service import Gate, left, outbox_holds
 from tests.test_gateway_tracing import Phoenix
@@ -173,7 +173,7 @@ def loud_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [record.getMessage() for record in caplog.records if record.levelno >= logging.INFO]
 
 
-# HAND-AC1, HAND-AC2, AC 1
+# HAND-AC1, HAND-AC2, TURN-AC41, AC 1
 def test_the_first_asking_offers_the_hand_over_and_asks_for_it() -> None:
     claude = FakeClaude(HAND_OVER)
 
@@ -188,7 +188,7 @@ def test_the_first_asking_offers_the_hand_over_and_asks_for_it() -> None:
     tool = offered(request)["ask_smart_agent"]
     assert tool["input_schema"]["properties"] == {}
     assert tool["description"] == HAND_OVER_DESCRIPTION
-    assert request["system"].endswith(f"\n{LINE}\n")
+    assert request["system"].endswith(f"\n{SPEECH_LINE}\n{LINE}\n")
 
 
 # HAND-AC4, AC 2
@@ -338,7 +338,7 @@ def test_a_pending_reply_of_the_brain_is_spoken_and_its_result_is_not(
 @pytest.mark.parametrize(
     ("missing", "kind"), [("absent", "FileNotFoundError"), ("broken", "ValidationError")]
 )
-# HAND-AC11, HAND-AC12, AC 5
+# HAND-AC11, HAND-AC12, TURN-AC41, AC 5
 def test_without_a_brain_the_agent_answers_as_before(
     missing: str, kind: str, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -360,7 +360,7 @@ def test_without_a_brain_the_agent_answers_as_before(
     assert "ask_smart_agent" not in offered(second)
     assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
     assert "ask_smart_agent" in offered(following)
-    assert following["system"].endswith(f"\n{LINE}\n")
+    assert following["system"].endswith(f"\n{SPEECH_LINE}\n{LINE}\n")
     [warning] = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert "connection" in warning
     assert kind in warning
@@ -401,7 +401,7 @@ def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journall
     assert "ask_smart_agent" not in offered(second)
     assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
     assert "ask_smart_agent" in offered(following)
-    assert following["system"].endswith(f"\n{LINE}\n")
+    assert following["system"].endswith(f"\n{SPEECH_LINE}\n{LINE}\n")
     # One entry for each question, in either order. The first holds two calls of
     # the text agent and one of the brain.
     entries = journal()
