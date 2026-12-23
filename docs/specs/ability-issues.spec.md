@@ -117,9 +117,9 @@ WHEN the setup guide is read THE repository SHALL give in it the steps to make t
 
 ### ISS-B14 The marker of an issue
 
-WHEN the bot opens an issue THE bot SHALL write in its text, as whole lines, for a missing ability `Ability: ` followed by the ability, for a technical failure `Stage: ` followed by the stage and `Kind of failure: ` followed by the kind, and for a cause a line of fixed words that names it and that no issue of another subject holds.
+WHEN the bot opens an issue THE bot SHALL write in its text, as whole lines, for a missing ability `Ability: ` followed by the ability, for a technical failure `Stage: ` followed by the stage and `Kind of failure: ` followed by the kind, and for the cause `misunderstood` or `contradicted by a tool` `Cause: ` followed by the cause.
 
-- GIVEN a case that misses `weather` and a `misunderstood` one that names `weather` WHEN their issues are opened THEN one text holds the line `Ability: weather`, and the other a line naming `misunderstood` and no `Ability:` line
+- GIVEN a case that misses `weather` and a `misunderstood` one that names `weather` WHEN their issues are opened THEN one text holds the line `Ability: weather`, and the other the line `Cause: misunderstood` and no `Ability:` line
 - GIVEN 3 cases of one technical failure WHEN its issue is opened THEN the text holds the line of its stage and the line of its kind
 - GIVEN an issue of the token's account that holds the line `Ability: music` under any title WHEN a run looks for the issue of `music` THEN that issue is taken (ISS-B9)
 
@@ -137,11 +137,12 @@ WHEN the bot opens the issue of the cause `misunderstood` or `contradicted by a 
 - GIVEN `misunderstood` cases said to the speaker that name `weather` and `timers` WHEN their issue is opened THEN its text names `speaker`, and neither `Telegram`, `weather` nor `timers`
 - GIVEN two cases `contradicted by a tool`, one asked at the speaker and one on Telegram, WHEN their issue is opened THEN its text names `speaker` and `Telegram`
 
-### ISS-B17 The title of the issue for misunderstood questions
+### ISS-B17 The titles of the issues for the two causes
 
-WHEN the bot opens the issue of the cause `misunderstood` THE bot SHALL title it `Questions are misunderstood`.
+WHEN the bot opens the issue of the cause `misunderstood` or `contradicted by a tool` THE bot SHALL title it `Questions are misunderstood` or `Answers are contradicted by a tool`.
 
 - GIVEN a `misunderstood` case and no issue of that cause WHEN the run ends THEN the opened issue is titled `Questions are misunderstood`
+- GIVEN a `contradicted by a tool` case and no issue of that cause WHEN the run ends THEN the opened issue is titled `Answers are contradicted by a tool`
 
 ### ISS-B18 An issue's title and text are written once
 
@@ -177,7 +178,7 @@ WHEN the bot opens the issue of a missing ability THE bot SHALL name in its text
 - ISS-AC16 (ISS-B2, ISS-B3): One case of `misunderstood` or of `contradicted by a tool`, one that names `other` included, opens one issue for its cause, and further cases of that cause open no other
 - ISS-AC17 (ISS-B4): A closed issue of one of these two causes is reopened by one case of it noted after the closing
 - ISS-AC18 (ISS-B16): Of the names on the closed lists, an opened issue of one of these two causes holds only its cause and the ways in of its cases
-- ISS-AC19 (ISS-B17): The opened issue of `misunderstood` is titled `Questions are misunderstood`
+- ISS-AC19 (ISS-B17): The opened issue of `misunderstood` is titled `Questions are misunderstood`, and that of `contradicted by a tool` `Answers are contradicted by a tool`
 - ISS-AC20 (ISS-B18): Further cases of a subject, those that reopen its issue included, change neither the issue's title nor its text
 - ISS-AC21 (ISS-B19): The text of an opened ability issue names the causes of the cases that miss the ability
 - ISS-AC22 (ISS-B2, ISS-B14): The issue of a cause is opened although an issue of an ability mentions that cause
