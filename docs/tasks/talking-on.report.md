@@ -46,6 +46,8 @@ On the operator's request to run the check again, `make check` was run once more
 
 Neither the test, its limit nor the tram code was changed. The same test can fail again if the gate runs on a busy machine.
 
+In the last visit, `tests/test_trams_speed.py`, `tests/test_speaker_voice.py` and `tests/test_speaker_setup.py` were run together: 142 passed, the speed test taking 2.58 s in all. The preview showed the earlier failed `make check` as reused, so it was not a new run. A person needs to have the gate run `make check` afresh, with the machine quiet.
+
 `make firmware-check` was not run: it is not a command the run declares. ESPHome has therefore not validated `firmware/speaker.yaml`; CI runs that check on the pull request.
 
 ## Deviations
