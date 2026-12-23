@@ -10,6 +10,7 @@ A chat with the brain hands long work to the background and goes on talking: the
 - `brain-limits.spec.md`: a task that is not started, one that no closing request fits and the sentence of an answer at a limit
 - `brain-client.spec.md`: the word that a task was not finished, at a start
 - `brain-records.spec.md`: the journal entry of a task
+- `brain-web-addresses.spec.md`: text of the web, and which addresses the research of a task may open
 - `outbox.spec.md`: the outbox
 
 ## Does not own
@@ -61,7 +62,7 @@ WHEN the brain asks a model to answer a chat message THE brain SHALL instruct it
 
 - GIVEN two tasks about one subject WHEN the chat asks to cancel the task about it THEN the instructions of the model say to ask which of the two
 
-### BTASK-B7 A task gets nothing of the chat but its task text
+### BTASK-B7 A task's model is sent nothing of the chat but its task text
 
 WHEN a background task begins THE brain SHALL send its model, besides instructions and tools, only the task text and what the run of that task has produced.
 
@@ -211,6 +212,22 @@ WHEN a stop asked of the service arrives while the end, the message or the journ
 - GIVEN a message that the outbox did not take WHEN the outbox takes files again and the service is then stopped THEN the message is in the outbox once the service has ended
 - GIVEN an outbox that still takes nothing WHEN the service is stopped THEN it ends all the same, and after the next start the message is sent where its end was kept (BTASK-B21)
 
+### BTASK-B28 A task started after text of the web is held to it
+
+WHEN a chat message's model starts a background task after it was sent text of the web (BADDR-B2) THE brain SHALL treat every research task of that background task, from the first, as one that BADDR-B2 applies to.
+
+- GIVEN a chat whose memory holds a research report WHEN a task that it starts hands over its first research task, which names no host of the person's, THEN that one's page reading refuses the addresses of user messages
+- GIVEN a chat that holds no text of the web WHEN a task that it starts researches THEN its first research task may open its addresses and one handed over after that report refuses them
+- GIVEN a chat message whose model starts a task after its own research has reported WHEN the task researches THEN its first research task refuses them
+
+### BTASK-B29 A task has the hosts its chat had when it started
+
+WHEN a research task of a background task names a host THE brain SHALL take it as a host of the person's (BADDR-B3) only where the person's messages in the task's chat held an address of it when the task was started.
+
+- GIVEN a person who wrote an address of `example.org` before the task was started WHEN its research task, after text of the web, names `example.org` THEN that host's pages stay open
+- GIVEN a person who writes that address only after the task was started WHEN its research task names `example.org` after text of the web THEN its page reading refuses the addresses of user messages
+- GIVEN a task text that names `example.org`, of which no message of the person holds an address, WHEN its research task names it after text of the web THEN the same
+
 ## Acceptance criteria
 
 - BTASK-AC1 (BTASK-B3, BTASK-B15): A chat message whose model starts a task is replied to while the task is still at work, and the task's answer is then left in the outbox for that chat
@@ -231,3 +248,5 @@ WHEN a stop asked of the service arrives while the end, the message or the journ
 - BTASK-AC16 (BTASK-B24): With the kept tasks failing as a task's run begins, while it runs and as it ends, the task holds no place once its run is over: a waiting task is begun, a further one is not refused, and neither the list nor a cancel of its chat knows it
 - BTASK-AC17 (BTASK-B15, BTASK-B25, BTASK-B26): With the kept tasks, the journal or the outbox failing as a task ends, its chat gets one message while the service runs, once the outbox takes files: the answer where the run had one, else that the task could not be done, and no log line above DEBUG holds its words
 - BTASK-AC18 (BTASK-B27): A stop while something of an ended task is still to be written tries once more, writes what the disk takes then, and ends the service also where it takes nothing
+- BTASK-AC19 (BTASK-B28): A task started from a chat that holds text of the web refuses the addresses of user messages in every research task that names no host of the person's, from the first, and one started from a chat without it does so only in those handed over after its first report
+- BTASK-AC20 (BTASK-B29): A research task of a background task keeps a host's pages open only where the person's messages in the task's chat held an address of it when the task was started
