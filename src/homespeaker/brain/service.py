@@ -163,8 +163,8 @@ class _Ending:
     sent: bool = False  # the message is in the outbox
     remembered: bool = False  # and in the chat's memory
     note: TaskNote | None = None  # what is to be noted about it, until that has begun
-    # Kept in memory alone: a task noted after a restart has none (CASE-B35).
-    tools: tuple[ToolCall, ...] = ()
+    # Kept in memory alone: after a restart they are not known (CASE-B35).
+    tools: tuple[ToolCall, ...] | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one try at a time
     warned: set[str] = field(default_factory=set)  # the steps that have said they failed
 
@@ -535,7 +535,7 @@ class BrainService:
         # A note outlives its task's row: a crash may have cut its check off (CASE-B34).
         for number in self._store.noted():
             if (note := self._store.note_of(number)) is not None:
-                self._note_task(number, note, ())
+                self._note_task(number, note, None)
 
     def _note_ending(self, ending: _Ending) -> None:
         """Note an ended task, once."""
@@ -543,23 +543,26 @@ class BrainService:
             self._note_task(ending.number, ending.note, ending.tools)
             ending.note = None
 
-    def _note_task(self, number: int, note: TaskNote, tools: tuple[ToolCall, ...]) -> None:
+    def _note_task(self, number: int, note: TaskNote, tools: tuple[ToolCall, ...] | None) -> None:
         """Note a task in the background, unless that is under way already."""
         if number not in self._noting:
             self._noting.add(number)
             self._keep(self._note_held(number, note, tools))
 
-    async def _note_held(self, number: int, note: TaskNote, tools: tuple[ToolCall, ...]) -> None:
+    async def _note_held(
+        self, number: int, note: TaskNote, tools: tuple[ToolCall, ...] | None
+    ) -> None:
         try:
             await note_late_result(
                 self._notes,
                 way_in=WayIn.TELEGRAM,
                 question=note.question,
                 answer=note.answer,
-                tool_calls=tools,
+                tool_calls=tools or (),
                 failure=None if note.failed is None else (STAGE, note.failed),
                 at_limit=note.at_limit,
                 case_id=note.case_id,
+                every_tool_call=tools is not None,
             )
             # Not in a `finally`: a kill or a cancel must leave the note for the next start.
             self._store.delete_note(number)
@@ -676,6 +679,8 @@ class BrainService:
     def _note_run(self, run: _Run, reply: Reply, kind: str) -> None:
         """Note a late result in the background, so that its check holds nothing up."""
         voice = run.incoming.source is Source.VOICE
+        # A spoken question brings its exchanges; a written one has the chat's memory.
+        spoken_earlier = run.incoming.earlier[-1] if run.incoming.earlier else None
         self._keep(
             note_late_result(
                 self._notes,
@@ -683,9 +688,10 @@ class BrainService:
                 question=run.incoming.text,
                 answer=None if kind else reply.text,
                 tool_calls=tuple(run.recorder.all_tool_calls(time.time_ns())),
-                earlier=run.incoming.earlier[-1] if voice and run.incoming.earlier else None,
+                earlier=spoken_earlier if voice else run.earlier,
                 failure=(STAGE, kind) if kind else None,
                 at_limit=run.recorder.answered_at_limit,
+                every_tool_call=True,
             )
         )
 
