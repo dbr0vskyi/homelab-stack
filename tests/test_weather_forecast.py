@@ -40,7 +40,7 @@ FIRST_HOUR = datetime(2026, 3, 9, tzinfo=UTC)
 HOME = "52.52,13.41"
 
 
-def forecast_url(latitude: str = "52.5", longitude: str = "13.4") -> str:
+def forecast_url(latitude: str = "52.5", longitude: str = "13.4", days: int = 10) -> str:
     query = urlencode(
         {
             "latitude": latitude,
@@ -50,7 +50,7 @@ def forecast_url(latitude: str = "52.5", longitude: str = "13.4") -> str:
             "precipitation_probability,precipitation",
             "timeformat": "unixtime",
             "timezone": "GMT",
-            "forecast_days": 9,
+            "forecast_days": days,
         },
         safe=",",
     )
@@ -62,7 +62,7 @@ def search_url(name: str) -> str:
     return f"https://geocoding-api.open-meteo.com/v1/search?{query}"
 
 
-def forecast_body(first: datetime = FIRST_HOUR, hours: int = 216) -> dict[str, Any]:
+def forecast_body(first: datetime = FIRST_HOUR, hours: int = 240) -> dict[str, Any]:
     """A forecast of dry, overcast hours. The coordinates are those of an answer."""
     start = int(first.timestamp())
     return {
@@ -177,6 +177,30 @@ def test_a_place_in_another_zone_is_shown_in_the_set_zone(  # FCST-AC4, AC 2
     assert result["rain_likely"] == ["08:00 to 09:00"]
 
 
+def test_the_week_is_whole_from_an_answer_kept_over_midnight(  # WTOOL-AC11, AC 1
+    web: FakeWeb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No offset from UTC: the set zone's midnight is that of the service's days.
+    monkeypatch.setenv("SPEAKER_TIMEZONE", "UTC")
+    # As the service does: hours from 00:00 of the running date, for the days asked.
+    for days in (9, 10):
+        body = forecast_body(hours=24 * days)
+        # The last hour of 17 March, the 7th date after 10 March. Its rain is
+        # stamped with its end, in the 10th day.
+        body["hourly"]["temperature_2m"][215] = 25.0
+        if days == 10:
+            body["hourly"]["precipitation_probability"][216] = 90
+        web.answers[forecast_url(days=days)] = encode(body)
+
+    asked_at(FIRST_HOUR + timedelta(hours=23, minutes=55), "week")
+    after_midnight = asked_at(FIRST_HOUR + timedelta(hours=24, minutes=3), "week")
+
+    assert len(web.requests) == 1  # the kept answer
+    last = after_midnight["days"][-1]
+    assert last["highest"] == 25
+    assert last["rain_likely"] == ["23:00 to 00:00"]
+
+
 def test_rain_counts_for_the_hour_that_ends_at_its_time(web: FakeWeb) -> None:  # FCST-AC5, AC 2
     body = forecast_body()
     hourly = body["hourly"]
@@ -206,7 +230,7 @@ def test_rain_counts_for_the_hour_that_ends_at_its_time(web: FakeWeb) -> None:  
     assert at[20].code == 0
     assert at[22].code == 45
     assert (weather.hours[24].rain_chance, weather.hours[24].rain_mm) == (None, None)
-    assert len(weather.hours) == 215  # the last entry starts no hour
+    assert len(weather.hours) == 239  # the last entry starts no hour
     assert weather.current == Current(temperature=4.0, wind=11.0, code=3)
 
 
@@ -386,15 +410,15 @@ BROKEN_FORECASTS: dict[str, bytes | Reply] = {
     "not an object": b"[1]",
     "no current": encode(_without("current")),
     "no hourly": encode(_without("hourly")),
-    "unequal lists": encode(_hourly("precipitation", [0.0] * 215)),
-    "too short": encode(forecast_body(hours=215)),
+    "unequal lists": encode(_hourly("precipitation", [0.0] * 239)),
+    "too short": encode(forecast_body(hours=239)),
     "gap in times": encode(
-        _hourly("time", [1_000_000 + 7200 * i for i in range(216)]),
+        _hourly("time", [1_000_000 + 7200 * i for i in range(240)]),
     ),
-    "null temperature": encode(_hourly("temperature_2m", [None] * 216)),
-    "null wind": encode(_hourly("wind_speed_10m", [None] * 216)),
-    "null code": encode(_hourly("weather_code", [None] * 216)),
-    "text chance": encode(_hourly("precipitation_probability", ["90"] * 216)),
+    "null temperature": encode(_hourly("temperature_2m", [None] * 240)),
+    "null wind": encode(_hourly("wind_speed_10m", [None] * 240)),
+    "null code": encode(_hourly("weather_code", [None] * 240)),
+    "text chance": encode(_hourly("precipitation_probability", ["90"] * 240)),
 }
 
 

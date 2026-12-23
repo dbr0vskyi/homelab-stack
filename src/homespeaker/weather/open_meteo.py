@@ -33,8 +33,11 @@ SEARCH_URL = "https://geocoding-api.open-meteo.com/v1/search"
 # question may take (FCST-B6) is left to the program.
 QUESTION_SECONDS = 2.8
 
-FORECAST_DAYS = 9
-# 9 days of hours; a shorter answer does not cover the week.
+# From 00:00 UTC of the running date. The week of an answer that is used after
+# midnight ends 9 dates later, and the last hour asked for starts no hour (its
+# rain is not there), so 9 days would leave the week one hour short.
+FORECAST_DAYS = 10
+# All the hours asked for; a shorter answer may not cover the week.
 MIN_HOURS = FORECAST_DAYS * 24
 # The WMO codes of a sky without precipitation: clear, cloud and fog.
 DRY_CODES = frozenset({0, 1, 2, 3, 45, 48})
