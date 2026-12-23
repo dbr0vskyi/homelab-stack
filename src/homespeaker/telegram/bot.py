@@ -31,6 +31,7 @@ from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.client import Incoming, Source, ask
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
+from homespeaker.logs import withheld
 from homespeaker.settings import Settings
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import Notes, Question, WayIn
@@ -51,6 +52,9 @@ _UPDATES = ["message"]
 _TYPING_SECONDS = 4.0
 _OUTBOX_SECONDS = 1.0
 _RETRY_SECONDS = 30.0
+# The library's loggers that quote a sent message: its parameters, and a reply
+# that cannot be read (FREQ-B19).
+_QUOTING_LOGGERS = ("telegram.ext.ExtBot", "telegram.Bot", "telegram.request.BaseRequest")
 # What a case calls a message that is not text, by the field of the message that is
 # set. The first that is set counts: an animation is a document too.
 _KINDS = {
@@ -276,8 +280,10 @@ def build(settings: Settings) -> App:
         async def send(text: str) -> None:
             # Alerts are for the owner, the first account of the list (TGB-B7).
             # The message about cases can be longer than Telegram takes as one.
-            for part in _parts(text):
-                await app.bot.send_message(settings.telegram_accounts[0], part)
+            # It also quotes feature requests, which these loggers would write out.
+            with withheld(*_QUOTING_LOGGERS):
+                for part in _parts(text):
+                    await app.bot.send_message(settings.telegram_accounts[0], part)
 
         background.append(asyncio.create_task(Watch(settings, journal, send, now=utc_now).run()))
         background.append(asyncio.create_task(_deliver_always(settings, app.bot)))
