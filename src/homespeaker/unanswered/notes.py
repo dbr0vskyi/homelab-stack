@@ -42,6 +42,8 @@ class Question:
     undelivered: str | None = None  # the type of Telegram's error
     sent: bool = True  # the whole answer reached the person
     pending: bool = False  # the answer comes later
+    at_limit: bool = False  # the run stopped at a limit and answered all the same
+    case_id: str | None = None  # the id of its case, chosen in advance
 
 
 class Notes:
@@ -57,6 +59,9 @@ class Notes:
         # The checks without a verdict yet, and all the tasks still running.
         self._unfinished: dict[asyncio.Task[None], Question] = {}
         self._tasks: set[asyncio.Task[None]] = set()
+        # The checks of late results, and whether `close` has been called.
+        self._late: set[asyncio.Task[check.Verdict | None]] = set()
+        self._closed = False
 
     async def note(self, question: Question) -> None:
         """Note one question. It does not wait for a check (CASE-B14)."""
@@ -88,14 +93,28 @@ class Notes:
         """Note a question answered later. It waits for the check and writes no line."""
         if question.pending:
             return
+        # A result noted before a crash may be noted again: it has its case already.
+        if question.case_id is not None and await asyncio.to_thread(
+            self._store.has, question.case_id
+        ):
+            return
         rule = _by_rule(question)
         if rule is not None:
             await self._keep_by_rule(question, *rule)
-        elif self._checkable(question):
-            async with self._lock:
-                verdict = await self._check(question)
-            if verdict is not None:
-                await self._keep_verdict(question, verdict)
+        elif self._checkable(question) and not self._closed:
+            # A task of its own, so that `close` can drop the check and this method
+            # still returns normally.
+            task = asyncio.create_task(self._check_late(question))
+            self._late.add(task)
+            task.add_done_callback(self._late.discard)
+            try:
+                await asyncio.wait([task])
+            finally:
+                task.cancel()  # for a cancelled caller; a task that is done ignores it
+            if not task.cancelled():
+                verdict = task.result()
+                if verdict is not None:
+                    await self._keep_verdict(question, verdict)
 
     def check_later(self, question: Question) -> None:
         """Check the question in a task of its own, after the checks before it."""
@@ -106,6 +125,9 @@ class Notes:
 
     async def close(self) -> None:
         """Drop the checks under way and waiting, without waiting for a verdict (CASE-B16)."""
+        self._closed = True
+        for late in self._late:
+            late.cancel()
         for task, question in list(self._unfinished.items()):
             task.cancel()
             # A task cancelled before its first step runs none of its code, so the
@@ -128,6 +150,10 @@ class Notes:
         else:
             await self._keep_verdict(question, verdict)
             self._line("no", question, verdict.cause)
+
+    async def _check_late(self, question: Question) -> check.Verdict | None:
+        async with self._lock:
+            return await self._check(question)
 
     async def _check(self, question: Question) -> check.Verdict | None:
         """The verdict of one check, or `None` when it fails or takes too long.
@@ -175,6 +201,7 @@ class Notes:
             question.answer,
             [(tool.name, tool.output) for tool in question.tool_calls],
             question.earlier,
+            at_limit=question.at_limit,
         )
         # Before the verdict is read: a reply that holds none has cost money too.
         self._journal.record(
@@ -210,6 +237,7 @@ class Notes:
                 answer=question.answer,
                 stage=stage,
                 kind=kind,
+                case_id=question.case_id,
             )
 
     async def _keep_verdict(self, question: Question, verdict: check.Verdict) -> None:
@@ -223,6 +251,7 @@ class Notes:
             answer=question.answer,
             ability=verdict.ability,
             explanation=verdict.explanation,
+            case_id=question.case_id,
         )
 
     def _line(self, answered: str, question: Question | None, cause: Cause | None = None) -> None:
@@ -255,6 +284,8 @@ async def note_late_result(
     tool_calls: tuple[ToolCall, ...] = (),
     earlier: Exchange | None = None,
     failure: tuple[str, str] | None = None,
+    at_limit: bool = False,
+    case_id: str | None = None,
 ) -> None:
     """Note the result of a question that was `pending` when it was asked (CASE-B20).
 
@@ -268,5 +299,7 @@ async def note_late_result(
             tool_calls=tool_calls,
             earlier=earlier,
             failure=failure,
+            at_limit=at_limit,
+            case_id=case_id,
         )
     )

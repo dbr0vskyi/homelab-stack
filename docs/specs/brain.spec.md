@@ -30,7 +30,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 
 ### BRAIN-B1 The model is a setting
 
-WHEN the brain sends a model request that is not one of its researcher's (BRAIN-B9) THE brain SHALL ask for the model that `SPEAKER_BRAIN_MODEL` names (CFG-B2).
+WHEN the brain sends a model request of a run that is not one of its researcher's (BRAIN-B9) THE brain SHALL ask for the model that `SPEAKER_BRAIN_MODEL` names (CFG-B2).
 
 - GIVEN no `SPEAKER_BRAIN_MODEL` WHEN a message is answered THEN every request outside its research names `claude-sonnet-5-6`
 - GIVEN `SPEAKER_BRAIN_MODEL` naming another model that has a held price WHEN a message is researched THEN every request outside the research, a summary's included, names that model

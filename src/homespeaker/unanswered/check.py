@@ -51,12 +51,13 @@ def call(
     answer: str,
     tool_results: Sequence[tuple[str, str]],
     earlier: Exchange | None,
+    at_limit: bool = False,
 ) -> Message:
     """Ask the model to judge one answer. `tool_results` are (tool name, result) pairs.
 
     It blocks until the reply, and raises what the SDK raises.
     """
-    asked = {
+    asked: dict[str, object] = {
         "earlier": None
         if earlier is None
         else {"question": earlier.question, "answer": earlier.answer},
@@ -64,6 +65,8 @@ def call(
         "tools": [{"name": name, "result": result} for name, result in tool_results],
         "answer": answer,
     }
+    if at_limit:  # only then, so that every other check sends the same JSON as before
+        asked["limit_reached"] = True
     # No retry: a second try would not fit the time limit, and a lost check costs nothing.
     return client.with_options(timeout=CHECK_SECONDS, max_retries=0).messages.create(
         model=settings.llm_model,
