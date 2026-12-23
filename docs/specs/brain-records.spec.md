@@ -9,6 +9,7 @@ What the brain records of its runs: the model calls with what they are billed fo
 - `question-journal.spec.md`: the journal, and the counts that it holds of a model call
 - `telegram-bot.spec.md`: what a log line may hold
 - `brain-client.spec.md`: replies, `pending` and the cancelling of a message
+- `brain-tasks.spec.md`: background tasks and their task text
 - Outside: Langfuse
 
 ## Does not own
@@ -24,10 +25,11 @@ What the brain records of its runs: the model calls with what they are billed fo
 
 ### BREC-B1 A reply holds the run's model calls
 
-WHEN the brain replies to a message whose run has ended THE brain SHALL give in `model_calls` every model request of the run that got a reply, those of research tasks and summaries included.
+WHEN the brain replies to a message whose run has ended THE brain SHALL give in `model_calls` every model request of the run that got a reply, those of research tasks and summaries included and none of a background task (`brain-tasks.spec.md`).
 
 - GIVEN a message researched in two tasks WHEN it is replied to THEN `model_calls` holds the calls of the answering model and of the researcher
 - GIVEN a run that failed after one request got a reply WHEN it is replied to THEN `model_calls` holds that one
+- GIVEN a background task that had a reply to a model request before the message that started it was replied to WHEN that reply is read THEN its `model_calls` holds no call of the task
 
 ### BREC-B2 A pending reply holds no model call
 
@@ -44,10 +46,10 @@ WHEN the brain records a model call THE brain SHALL give for it every number of 
 
 ### BREC-B4 Work that no caller records is journalled
 
-WHEN a run ends that was answered `pending`, cancelled, left by a lost connection, cut short by a stop of the service or asked by `homespeaker think`, THE brain SHALL add one journal entry with where it was asked, its model calls and any failure.
+WHEN a run ends that was answered `pending`, cancelled, left by a lost connection, cut short by a stop of the service or asked by `homespeaker think`, or that was a background task's, THE brain SHALL add one journal entry with where it was asked, its model calls and any failure.
 
 - GIVEN a voice question answered after `pending` WHEN its run ends THEN one entry names `speaker` and holds all its calls
-- GIVEN a question of `homespeaker think` WHEN its run ends THEN one entry names `terminal`
+- GIVEN a background task, answered, failed or cancelled, WHEN its run ends THEN one entry, as asked on Telegram, holds all its calls that got a reply, and no other entry holds them
 - GIVEN a text message whose caller waited for the reply WHEN it is answered THEN the brain adds no entry
 
 ### BREC-B5 Each run is one trace
@@ -76,12 +78,19 @@ WHEN the brain writes a log line or a trace THE brain SHALL leave the conversati
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a message is remembered and a reminder is kept THEN no line holds the name
 - GIVEN a run that fails WHEN it is logged and traced THEN neither holds the name
 
+### BREC-B9 A background task's trace says what it is
+
+WHEN the brain sends the trace of a background task's run THE brain SHALL give as its input `Background task: ` followed by the task text.
+
+- GIVEN a message whose model starts a task WHEN both runs have ended THEN one trace has the message as its input and the other begins its input with `Background task: `
+
 ## Acceptance criteria
 
-- BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher, and a `pending` reply holds none
+- BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher and none of a background task it started, and a `pending` reply holds none
 - BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
-- BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, a stopped one and one of `think` each add one journal entry with their calls and place, and a run whose caller waited adds none
+- BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, a stopped one, one of `think` and a background task's, answered, failed or cancelled, each add one journal entry with their calls and place, and a run whose caller waited adds none
 - BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with both keys set, and none with a key missing
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
+- BREC-AC8 (BREC-B5, BREC-B9): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `

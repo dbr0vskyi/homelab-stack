@@ -1,5 +1,7 @@
 # Build the brain on Deep Agents with its harness narrowed
 
+Beside: `docs/adr/brain-runs-background-tasks-itself.adr.md`
+
 ## Context
 
 The brain, the home's larger agent, needs a loop of model and tool calls, a memory per conversation that survives a restart, a research sub-agent and limits, and what one message can cost has to be known. The key also serves the speaker's voice agent and has a small monthly spend limit, so one message must not be able to use it up. Deep Agents is given, and `docs/specs/brain-limits.spec.md` sets the limits of a message. Open is how much of the harness to keep.

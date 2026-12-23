@@ -2,11 +2,12 @@
 
 ## Purpose
 
-How much one message to the brain may use and spend, and how many messages of all conversations it works on at once. A model request is one request sent to the model: the continuation of a paused reply and a request for a summary are requests of their own. A research task is one task that a text message's model hands to the researcher. A closing request is a model request in which no tool may be called and which asks for an answer from what the run already has, saying what could not be checked; a researcher's closing request asks for its report in the same way. What a run has spent is the cost of its model requests that got a reply, research tasks and web searches included, added up as JRN-B9 does from the counts that the API reported.
+How much one message to the brain, and one background task, may use and spend, and how many of them it works on at once. A model request is one request sent to the model: the continuation of a paused reply and a request for a summary are requests of their own. A research task is one task that the model of a text message, or of a background task, hands to the researcher. A background task is that of `brain-tasks.spec.md`; its work is a run of its own, apart from the run of the message that started it. A closing request is a model request in which no tool may be called and which asks for an answer from what the run already has, saying what could not be checked; a researcher's closing request asks for its report in the same way. What a run has spent is the cost of its model requests that got a reply, research tasks and web searches included, added up as JRN-B9 does from the counts that the API reported.
 
 ## Depends on
 
-- `brain.spec.md`: the researcher that a text message's model hands tasks to, and the shortening of a memory
+- `brain.spec.md`: the researcher that a text message's model hands tasks to, the shortening of a memory and the turning away of a voice question
+- `brain-tasks.spec.md`: background tasks
 - `brain-client.spec.md`: the reply to a failed run
 - `question-journal.spec.md`: how the cost of model calls is added up, and which models have a held price
 - Outside: the Claude API, which applies the use limit of web search and page reading to a whole turn
@@ -15,6 +16,7 @@ How much one message to the brain may use and spend, and how many messages of al
 
 - What is recorded and traced of a run that reached a limit: `brain-records.spec.md`
 - What a later message is told of such a run: `brain.spec.md`
+- Starting, listing and cancelling a background task, and what its chat is sent: `brain-tasks.spec.md`
 - How the cost of model calls is added up, and the held prices: `question-journal.spec.md`
 
 ## Behaviours
@@ -87,12 +89,12 @@ WHEN no closing request fits a run's limits any more, or its closing request giv
 - GIVEN a text message whose time is up WHEN it is replied to THEN `text` says it could not finish and `failure` holds a stage and a kind
 - GIVEN a voice question whose time is up WHEN it is replied to THEN `spoken` says it could not finish
 
-### BLIM-B11 Three messages at a time
+### BLIM-B11 Three text messages at a time
 
-WHEN a message arrives while three others are being worked on THE brain SHALL begin it only when one of them has ended.
+WHEN a text message arrives while three other text messages are being worked on THE brain SHALL begin it only when one of them has ended.
 
 - GIVEN three messages of three conversations at work WHEN a fourth arrives THEN no model is asked about it until one of them has ended
-- GIVEN two at work WHEN a third arrives THEN it is begun at once
+- GIVEN two text messages, two voice questions and two background tasks at work WHEN a third text message arrives THEN it is begun at once
 
 ### BLIM-B12 Spending of a text message
 
@@ -147,12 +149,12 @@ WHEN the brain offers a voice question's model page reading THE brain SHALL limi
 
 - GIVEN a voice question WHEN its request is read THEN its page reading is limited to 2,500 tokens a page
 
-### BLIM-B20 One request of a message at a time
+### BLIM-B20 One request of a run at a time
 
 WHEN a model request of a run has not ended THE brain SHALL send no other request of that run.
 
 - GIVEN a model that hands out two research tasks at once WHEN they are worked on THEN each researcher's request is sent after the one before it has ended
-- GIVEN messages of two conversations WHEN both are worked on THEN each may have a request under way
+- GIVEN messages of two conversations, or a message and the background task it started, WHEN both are worked on THEN each may have a request under way
 
 ### BLIM-B21 A memory too long for a request is shortened
 
@@ -170,7 +172,7 @@ WHEN a message arrives while `SPEAKER_BRAIN_MODEL` names a model with no held pr
 
 ### BLIM-B23 Time kept for a closing request
 
-WHEN a model request is due with less than 60 seconds of a text message's time left, or 30 seconds of a voice question's, THE brain SHALL send a closing request in its place.
+WHEN a model request is due with less than 60 seconds left of the time of a text message or of a background task, or 30 seconds of a voice question's, THE brain SHALL send a closing request in its place.
 
 - GIVEN a text message worked on for 250 seconds WHEN its model has asked for a tool THEN the next request is a closing request
 
@@ -188,6 +190,53 @@ WHEN the answer of a run is that of a closing request THE brain SHALL add to the
 - GIVEN a voice question answered by a closing request WHEN it is replied to THEN `spoken` ends with the sentence
 - GIVEN a message answered before any limit WHEN it is replied to THEN the sentence is not there
 
+### BLIM-B26 Voice questions have places of their own
+
+WHEN a voice question that is not turned away (BRAIN-B23) arrives THE brain SHALL begin it without waiting for a text message or a background task to end.
+
+- GIVEN three text messages and two background tasks at work WHEN two voice questions arrive THEN both are begun at once
+
+### BLIM-B27 Two background tasks at a time
+
+WHEN a background task has been started (`brain-tasks.spec.md`) THE brain SHALL begin it as soon as fewer than two background tasks are running, whatever messages are being worked on.
+
+- GIVEN two running tasks of one chat WHEN another chat starts a third THEN no model is asked about it until one of the two has ended
+- GIVEN three text messages at work and one running task WHEN a second task is started THEN it is begun at once
+
+### BLIM-B28 Three background tasks wait at most
+
+WHEN a background task is asked for while two are running and three are waiting THE brain SHALL start none, saying to the model that it was not started.
+
+- GIVEN two running tasks and two waiting ones WHEN one more is asked for THEN it waits
+- GIVEN two running tasks and three waiting ones WHEN one more is asked for THEN it is not started
+
+### BLIM-B29 A message starts at most two background tasks
+
+WHEN the model answering a message asks for a third background task for that message THE brain SHALL start none, saying to the model that it was not started.
+
+- GIVEN a message whose model has started two tasks WHEN it asks for a third THEN none is started, also when a place is free
+- GIVEN a conversation whose earlier message started two tasks WHEN its next message asks for one THEN it is started or waits
+
+### BLIM-B30 A background task has the limits of a text message
+
+WHEN the brain works on a background task THE brain SHALL hold its run to the limits that a text message has on requests, research, web use, input, output and spending (BLIM-B1 to BLIM-B3, BLIM-B5, BLIM-B6, BLIM-B12, BLIM-B14, BLIM-B16, BLIM-B18, BLIM-B24), counted for that task alone, so at most 1.06 US dollars.
+
+- GIVEN a message that has spent 0.90 dollars when it starts a task WHEN the task works THEN nothing of that spending counts against the task
+- GIVEN a task whose model asks for a tool in every reply WHEN it works THEN the twelfth request outside its research tasks is a closing request
+
+### BLIM-B31 Time of a background task
+
+WHEN the brain has worked on a background task for 900 seconds THE brain SHALL end its run at the limit.
+
+- GIVEN an answer that arrives after 899 seconds of work WHEN the run ends THEN its chat gets that answer
+- GIVEN a task that waited 1,000 seconds for its place WHEN it has been worked on for 800 seconds THEN its run goes on
+
+### BLIM-B32 What one message may cause
+
+WHEN a message starts background tasks THE brain SHALL keep what the run of the message and those tasks spend together at 3.18 US dollars or less.
+
+- GIVEN a message and its two tasks whose every request costs the most it can WHEN all three have ended THEN they have spent 3.18 dollars or less
+
 ## Acceptance criteria
 
 - BLIM-AC1 (BLIM-B1, BLIM-B9): A text message whose model keeps asking for tools sends 12 requests outside research tasks and no more, a summary's counted, and the answer of the twelfth, a closing request, is the reply
@@ -197,14 +246,19 @@ WHEN the answer of a run is that of a closing request THE brain SHALL add to the
 - BLIM-AC5 (BLIM-B5, BLIM-B6): The web tools of a research task allow 4 searches and 3 page reads and those of a voice question 2 and 2, and a use that the API refuses does not end the run
 - BLIM-AC6 (BLIM-B7, BLIM-B8): A text message ends at 300 seconds of work and a voice question at 120, and the time spent waiting for its turn is not counted
 - BLIM-AC7 (BLIM-B10): A run whose time is up, one that no closing request fits and one whose closing request gives no words are replied to with a failure that says it could not finish and no part of an answer
-- BLIM-AC8 (BLIM-B11): Of four messages of four conversations sent at once, three are worked on and the fourth begins when one of them ends
+- BLIM-AC8 (BLIM-B11): Of four text messages of four conversations sent at once, three are worked on and the fourth begins when one of them ends
 - BLIM-AC9 (BLIM-B12, BLIM-B13): At the held prices, with every request billed at the most it can cost and no PDF read, no text message costs more than 1.06 dollars and no voice question more than 0.34, and each is still answered by a closing request; a voice question that searched twice and then asks for the tram is answered with its times
 - BLIM-AC10 (BLIM-B14, BLIM-B15): A request of a text message that would send more than 50,000 input tokens is replaced by a closing request, or not sent when it is the first, and a voice question whose first request would send more than 16,000 asks no model
 - BLIM-AC11 (BLIM-B16, BLIM-B17): Every model request of a text message allows at most 8,000 output tokens, and every one of a voice question at most 4,000
 - BLIM-AC12 (BLIM-B18, BLIM-B19): Page reading is limited to 5,000 tokens a page for a research task and 2,500 for a voice question
-- BLIM-AC13 (BLIM-B20): With research tasks handed out at once, no two model requests of one message are under way at the same time
+- BLIM-AC13 (BLIM-B20): With research tasks handed out at once, no two model requests of one run are under way at the same time
 - BLIM-AC14 (BLIM-B21): A conversation whose memory would put a request over its bound is sent a shortened memory and is answered, also after a message that was too long
 - BLIM-AC15 (BLIM-B22): With a model that has no held price no request goes to the Claude API, the reply holds a failure, and a due reminder is still sent
-- BLIM-AC16 (BLIM-B9, BLIM-B23, BLIM-B24): A closing request offers the same tools with none allowed, so that the thinking of the run stays valid, asks for an answer that says what was not checked unless a web use is still open, allows at most 4,000 output tokens as text and 2,000 by voice, and takes the place of a request due in the last 60 seconds of a text message or 30 of a voice question
+- BLIM-AC16 (BLIM-B9, BLIM-B23, BLIM-B24): A closing request offers the same tools with none allowed, so that the thinking of the run stays valid, asks for an answer that says what was not checked unless a web use is still open, allows at most 4,000 output tokens as text and 2,000 by voice, and takes the place of a request due in the last 60 seconds of a text message or of a background task, or 30 of a voice question
 - BLIM-AC17 (BLIM-B9): A closing request behind a reply with a web search or a page read still open holds no message behind that reply but the results of the brain's own tools, and a test's stand-in for the API refuses it otherwise, as the real one does
 - BLIM-AC18 (BLIM-B25): The reply of a run answered by a closing request says that a limit was reached, by voice in `spoken` too, and no other reply says so
+- BLIM-AC19 (BLIM-B26, BLIM-B27): With three text messages and two background tasks at work, two voice questions are both begun at once, and a third task is begun only when one of the two ends
+- BLIM-AC20 (BLIM-B28, BLIM-B29): With two tasks running and three waiting a further one is not started, nor is the third task of one message, and the model is told so each time
+- BLIM-AC21 (BLIM-B30, BLIM-B32): At the held prices, with every request billed at the most it can cost and no PDF read, a background task costs at most 1.06 US dollars, and a message with its two tasks at most 3.18
+- BLIM-AC22 (BLIM-B30): A background task sends at most 12 requests outside its research tasks and runs at most 3 research tasks, whatever the message that started it had used
+- BLIM-AC23 (BLIM-B31): A background task ends at 900 seconds of work, and the time it waited for its place is not counted
