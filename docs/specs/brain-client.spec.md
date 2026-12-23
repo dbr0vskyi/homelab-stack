@@ -10,7 +10,8 @@ How other programs of the home, and the owner at a terminal, ask the brain and g
 - `outbox.spec.md`: the outbox
 - `brain.spec.md`: the memory of a conversation and the naming of changed reminders
 - `brain-tasks.spec.md`: background tasks
-- `brain-records.spec.md`: the model calls that a reply holds and who journals a run
+- `brain-records.spec.md`: the model and tool calls that a reply holds and who journals a run
+- `agent-traces.spec.md`: the trace context and the session name that a message may carry
 - Outside: Unix sockets of the host
 
 ## Does not own
@@ -18,17 +19,33 @@ How other programs of the home, and the owner at a terminal, ask the brain and g
 - What the brain does with a message: `brain.spec.md`
 - How much a message may use, and how many messages of all conversations are worked on at once: `brain-limits.spec.md`
 - What a background task sends its chat when its run ends, whether that is tried again, and whether the task is begun again: `brain-tasks.spec.md`
-- What a reply holds of model calls: `brain-records.spec.md`
+- What a reply holds of model and tool calls: `brain-records.spec.md`
+- Which exchange of a chat a reply holds: `brain.spec.md`
 - Running the service, and what its client loads: `brain-service.spec.md`
+- What the brain does with a trace context or a session name that it cannot use: `brain-records.spec.md`
 
 ## Behaviours
 
 ### BASK-B1 A message is asked over the socket
 
-WHEN a program sends a message with the client THE client SHALL pass its `text`, `conversation`, `source` and `earlier` exchanges over a Unix socket to the brain and return its reply.
+WHEN a program sends a message with the client THE client SHALL pass its `text`, `conversation`, `source` and `earlier` exchanges, and any trace context and session name (`agent-traces.spec.md`) that the program gives, over a Unix socket to the brain and return its reply.
 
 - GIVEN a running service WHEN a program sends a `voice` message with two earlier exchanges, each a `question` and an `answer` THEN the brain gets them as given
+- GIVEN a running service WHEN a program gives a trace context and a session name with a message THEN the brain gets both as given
 - GIVEN an answered message WHEN the reply is read THEN it holds `text`, `spoken`, `model_calls`, `pending` false and no `failure`
+
+### BASK-B19 A value the brain does not know is ignored
+
+WHEN a request holds a value under a name that the brain does not know THE brain SHALL answer it as it answers the same request without that value.
+
+- GIVEN a client that knows more of a message than the running brain does WHEN it sends one THEN the brain answers as to the same message without the added value
+
+### BASK-B20 A request may leave out its other values
+
+WHEN a request holds its message's `text`, `conversation` and `source` and lacks any of its other values THE brain SHALL answer the message.
+
+- GIVEN a client that knows no trace context or session name WHEN it sends a message without them THEN it is answered and traced as a trace of its own, in no session
+- GIVEN a request with no `wait_seconds` WHEN the run takes a minute THEN its caller gets the answer and no `pending`
 
 ### BASK-B2 Only the service's user may open the socket
 
@@ -127,6 +144,20 @@ WHEN the run of a message fails THE brain SHALL reply with a `text` saying that 
 
 - GIVEN a Claude API that cannot be reached WHEN a message is sent THEN `text` holds a sentence without the cause, and `failure` a stage and a kind
 
+### BASK-B21 A reply fits the client's line
+
+WHEN the tool calls of a run would make its reply longer than the client reads as one line THE brain SHALL send a reply that the client reads, with its `text` whole.
+
+- GIVEN a run with so many tool calls that a reply holding all of them would be too long for that line WHEN it ends THEN the program gets the answer and no failure
+- GIVEN a run whose reply with all its tool calls fits that line WHEN it ends THEN the reply holds all of them
+
+### BASK-B22 The program and the service may differ in version
+
+WHEN a reply lacks a part that the client knows, or holds a part that it does not know, THE client SHALL return the rest of the reply with no failure.
+
+- GIVEN a service of a version that sends no `tool_calls` and no previous exchange WHEN a program that knows both reads its reply THEN it gets the `text`, no tool call, no previous exchange and no failure
+- GIVEN a program of a version that knows neither WHEN a reply that holds both reaches it THEN it gets the `text` and no failure
+
 ### BASK-B10 The terminal gets the answer
 
 WHEN `homespeaker think` gets a reply with no `failure` THE command SHALL print the reply's text and exit with code 0.
@@ -149,7 +180,9 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 
 ## Acceptance criteria
 
-- BASK-AC1 (BASK-B1): A message sent to a running service reaches the brain as given and comes back with the answer, `pending` false and no `failure`
+- BASK-AC1 (BASK-B1): A message sent to a running service reaches the brain as given, its trace context and session name included, and comes back with the answer, `pending` false and no `failure`
+- BASK-AC16 (BASK-B19): A request with a value that the brain does not know, in the request or in its message, is answered as the same request without it
+- BASK-AC17 (BASK-B20): A request that holds a message's `text`, `conversation` and `source` and nothing else is answered
 - BASK-AC2 (BASK-B2): Only the service's own user can open its socket
 - BASK-AC3 (BASK-B3, BASK-B4): A run longer than `wait_seconds` replies `pending`, goes on and puts its answer in the outbox for a `telegram` conversation, and for the owner for a `voice` question
 - BASK-AC4 (BASK-B5): Without an owner a `voice` question past its wait ends its run and says it could not be finished in time, with `pending` false
@@ -164,3 +197,5 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 - BASK-AC13 (BASK-B16): With an outbox that cannot be written, a pending run's result is logged as not sent, without its words, and is in no later outbox
 - BASK-AC14 (BASK-B17): A stop that cuts short a `voice` question whose caller still waits gives it the text for a brain that cannot be reached, a failure of stage `connection` and kind `CancelledError`, the run's model calls and no text of an error
 - BASK-AC15 (BASK-B18): A stop that cuts short a text message or a `think` question whose caller still waits gives it the sentence that it could not finish, with each reminder and task the run changed, a failure of stage `brain` and kind `CancelledError`, the run's model calls and no text of an error
+- BASK-AC18 (BASK-B21): A run whose tool calls would not fit in one line of the client gives the program its answer with no failure
+- BASK-AC19 (BASK-B22): A reply with no tool calls and no previous exchange, and one with parts that the client does not know, are each read with their `text` and no failure
