@@ -451,7 +451,6 @@ def test_a_task_whose_noting_a_crash_cut_off_has_one_case(
     assert len([entry for entry in journal() if not entry.check]) == 1
 
 
-# CASE-AC30, AC 10
 def test_with_no_days_at_the_start_a_held_note_is_dropped(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -546,7 +545,6 @@ def test_no_word_of_a_late_result_is_logged_or_journalled(
         assert word not in logged
 
 
-# CASE-AC30, AC 10
 def test_the_store_holds_a_note_until_it_is_deleted(tmp_path: Path) -> None:
     path = tmp_path / "tasks.sqlite"
     tasks = TaskStore(path)
@@ -575,7 +573,6 @@ def test_the_store_holds_a_note_until_it_is_deleted(tmp_path: Path) -> None:
     assert tasks.note_of(ended) is None
 
 
-# CASE-AC30, AC 10
 def test_a_file_without_notes_gains_them_and_keeps_its_tasks(tmp_path: Path) -> None:
     path = tmp_path / "tasks.sqlite"
     with closing(sqlite3.connect(path)) as db, db:
