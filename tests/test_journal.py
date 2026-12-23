@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import json
 import logging
 import os
 import threading
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import pytest
 
 from homespeaker import agent, cli
 from homespeaker.gateway import control
-from homespeaker.journal import FOLDER, MAX_FILE_BYTES, Journal
+from homespeaker.journal import FOLDER, MAX_FILE_BYTES, Entry, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from tests import fake_claude_brain as fake_brain
@@ -179,7 +180,7 @@ def test_an_entry_written_only_in_part_can_be_tried_again(
     assert (entry.source, entry.usage[0].input_tokens) == ("speaker", 100)
 
 
-# BREC-B31
+# BREC-B31, AC 2
 @pytest.mark.usefixtures("clean_env")
 def test_an_entry_after_a_torn_line_is_read_whole() -> None:
     journal().record("speaker", [CALL])
@@ -278,6 +279,81 @@ def test_two_processes_can_write_at_once() -> None:
     lines = files()[0].read_text().splitlines()
     assert len([json.loads(line) for line in lines]) == 400
     assert len(journal().read(TODAY, TODAY)) == 400
+
+
+# JRN-AC5, AC 1
+@pytest.mark.usefixtures("clean_env")
+def test_an_entry_waits_for_the_line_another_writer_is_writing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder = Settings().data_dir / FOLDER
+    folder.mkdir(parents=True)
+    file = folder / "2026-12.jsonl"
+    theirs = f"{Entry(at=NOON, source='speaker').model_dump_json(exclude_none=True)}\n".encode()
+    half = len(theirs) // 2
+    flock = fcntl.flock
+    refused_or_done = threading.Event()
+
+    def telling(descriptor: int, operation: int) -> None:
+        try:
+            flock(descriptor, operation)
+        except BlockingIOError:
+            refused_or_done.set()
+            raise
+
+    monkeypatch.setattr(fcntl, "flock", telling)
+    # The file closes before the pool waits for its thread, so a failed assert frees the lock.
+    with ThreadPoolExecutor(1) as pool:
+        with file.open("ab", buffering=0) as other:
+            flock(other, fcntl.LOCK_EX)
+            other.write(theirs[:half])
+            ours = pool.submit(journal().record, "Telegram", [CALL])
+            ours.add_done_callback(lambda _: refused_or_done.set())
+            assert refused_or_done.wait(10)
+            assert not ours.done()  # the writer was refused the lock and waits
+            other.write(theirs[half:])
+        assert ours.result() is True
+
+    first, _ = file.read_bytes().splitlines(keepends=True)  # two lines and no empty one
+    assert first == theirs
+    assert [entry.source for entry in journal().read(TODAY, TODAY)] == ["speaker", "Telegram"]
+
+
+# BTASK-B26, BTASK-AC17
+def test_a_journal_held_locked_holds_no_message_back(
+    claude: fake_brain.FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr("homespeaker.journal.LOCK_WAIT_SECONDS", 0.1)
+    # Dated by the real clock, so that it shares the month of the task's entry.
+    Journal(Settings()).record("speaker", [CALL])
+
+    with files()[0].open("ab") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+
+        async def scenario() -> None:
+            async with brain_tasks.service(tmp_path) as running:
+                try:
+                    await running.handle(brain_tasks.asked("start:boats"))
+                    await brain_tasks.until(brain_tasks.left)
+                    assert [entry.source for entry in brain_tasks.journal()] == ["speaker"]
+                finally:
+                    fcntl.flock(other, fcntl.LOCK_UN)  # or a failing run would hang
+                await brain_tasks.tried_again(running, lambda: not brain_tasks.tasks_kept())
+                sources = [entry.source for entry in brain_tasks.journal()]
+                assert sources == ["speaker", "Telegram"]
+
+        asyncio.run(scenario())
+
+    assert len(brain_tasks.left()) == 1  # the task's message
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "homespeaker.journal" and record.levelno >= logging.WARNING
+    ]
+    assert warnings == ["The journal cannot be written: TimeoutError"]
 
 
 # TGB-AC12, AC 9
