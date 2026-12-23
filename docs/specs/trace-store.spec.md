@@ -8,6 +8,7 @@ The trace store is the service of the stack, `phoenix`, that keeps the traces of
 
 - `settings.spec.md`: `PHOENIX_URL` and `PHOENIX_API_KEY`
 - `overview.spec.md`: the volume and the random values that setup prepares
+- `text-agent.spec.md`: the entries that a trace holds
 - Outside: Arize Phoenix, whose image the service runs
 - Outside: Docker with Compose v2
 - Outside: Watchtower, which updates the stack's containers
@@ -32,7 +33,7 @@ WHEN the stack is started without the Compose profile `tracing` THE stack SHALL 
 
 WHEN the Compose file is read THE `phoenix` service SHALL name an image tag that holds a version of three numbers.
 
-- GIVEN the Compose file WHEN the image of `phoenix` is read THEN its tag holds a version such as `version-23.2.0` and is not `latest`
+- GIVEN the Compose file WHEN the image of `phoenix` is read THEN its tag holds a version such as `version-1.2.3` and is not `latest`
 
 ### TRC-B3 The service declares a memory limit
 
@@ -46,12 +47,12 @@ WHEN the Compose file is read THE `phoenix` service SHALL declare a limit on the
 
 - GIVEN the Compose file WHEN the `phoenix` service is read THEN it sets a processor limit
 
-### TRC-B5 Spans that wait are bounded in number
+### TRC-B5 Entries that wait are bounded in number
 
-WHEN 2,000 spans that the trace store has accepted wait to be written to its database THE trace store SHALL refuse further traces until fewer wait.
+WHEN 2,000 entries of traces (AGT-B43) that the trace store has accepted wait to be written to its database THE trace store SHALL refuse further traces until fewer wait.
 
-- GIVEN 2,000 spans that wait WHEN a program sends a trace THEN it is refused and not kept
-- GIVEN 1,999 spans that wait WHEN a program sends a trace THEN it is accepted
+- GIVEN 2,000 entries that wait WHEN a program sends a trace THEN it is refused and not kept
+- GIVEN 1,999 entries that wait WHEN a program sends a trace THEN it is accepted
 
 ### TRC-B6 Phoenix's optional helpers are off
 
@@ -115,10 +116,17 @@ WHEN a trace arrives with the value of `PHOENIX_API_KEY` as its bearer key THE t
 
 ### TRC-B15 The first sign-in takes the generated password
 
-WHEN the owner signs in to a new trace store as `admin@localhost` with the value of `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` THE trace store SHALL accept it and ask for a new password.
+WHEN someone signs in to a new trace store as `admin@localhost` THE trace store SHALL take as the password the value of `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` and no other.
 
-- GIVEN a new trace store WHEN that value is given THEN the owner is asked for a new password
+- GIVEN a new trace store WHEN that value is given THEN the sign-in is accepted
 - GIVEN a new trace store WHEN the password `admin` is given THEN the sign-in is refused
+
+### TRC-B22 The first sign-in asks for a new password
+
+WHEN the owner signs in to the trace store for the first time THE trace store SHALL ask for a new password.
+
+- GIVEN a new trace store WHEN the owner signs in with the generated password THEN a new password is asked for
+- GIVEN an owner who has set a new password WHEN they sign in with it THEN none is asked for
 
 ### TRC-B16 Old traces are deleted
 
@@ -145,7 +153,7 @@ WHEN the `phoenix` service runs THE service SHALL make no request to the interne
 WHEN the `phoenix` service starts THE stack SHALL give it `PHOENIX_SECRET`, `PHOENIX_API_KEY` and `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` as Compose secrets, none of them in the environment that `docker inspect` shows.
 
 - GIVEN a running service WHEN `docker inspect` is read THEN it holds none of the three values
-- GIVEN `.env` with no line for `PHOENIX_SECRET` WHEN the service is started THEN Compose does not start it
+- GIVEN a running service WHEN the secret files in its container are listed THEN there is one for each of the three
 
 ### TRC-B20 The setup guide explains the trace store
 
@@ -155,7 +163,7 @@ WHEN the setup guide is read THE repository SHALL give in it the steps to start 
 
 ### TRC-B21 The setup guide explains access from the owner's devices
 
-WHEN the setup guide is read THE repository SHALL give in it, with a placeholder for the host name, how the owner opens the trace store from their own devices with one Tailscale Serve entry on an HTTPS port of its own and how to remove only that entry.
+WHEN the setup guide is read THE repository SHALL give in it, with a placeholder for the host name, how the owner opens the trace store from their own devices with one added Tailscale Serve entry on an HTTPS port of its own, never Funnel, and how to remove only that entry.
 
 - GIVEN that part of the guide WHEN its commands are run on a Pi that serves another application THEN the other entry stays as it is, also after the removal
 - GIVEN that part of the guide WHEN it is read THEN it holds no Tailscale Funnel command
@@ -175,7 +183,8 @@ WHEN the setup guide is read THE repository SHALL give in it, with a placeholder
 - TRC-AC11 (TRC-B12): With no `PHOENIX_URL` in `.env`, the address that `gateway` uses is the host's loopback port 6006 and the one that `telegram` gets reaches `phoenix` on the stack's network
 - TRC-AC12 (TRC-B13): The `phoenix` service sets `PHOENIX_ENABLE_AUTH` to `true`, and a running one refuses a trace sent with no key
 - TRC-AC13 (TRC-B14): A running `phoenix` accepts a trace sent with the value of `PHOENIX_API_KEY` that setup wrote, and refuses one sent with another value
-- TRC-AC14 (TRC-B15): On a new store the sign-in with `admin@localhost` and the value of `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` asks for a new password, and `admin` is refused
+- TRC-AC14 (TRC-B15): On a new store `admin@localhost` signs in with the value of `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD`, and `admin` is refused as its password
+- TRC-AC21 (TRC-B22): The first sign-in of `admin@localhost` to a new store asks for a new password
 - TRC-AC15 (TRC-B16): The `phoenix` service sets `PHOENIX_DEFAULT_RETENTION_POLICY_DAYS` to `30`
 - TRC-AC16 (TRC-B17): The `phoenix` service sets `PHOENIX_DATABASE_ALLOCATED_STORAGE_CAPACITY_GIBIBYTES` to `2` and `PHOENIX_DATABASE_USAGE_INSERTION_BLOCKING_THRESHOLD_PERCENTAGE` to `100`
 - TRC-AC17 (TRC-B18): The `phoenix` service sets `PHOENIX_TELEMETRY_ENABLED` and `PHOENIX_ALLOW_EXTERNAL_RESOURCES` to `false`

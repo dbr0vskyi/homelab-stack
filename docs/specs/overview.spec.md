@@ -84,14 +84,14 @@ WHEN `scripts/setup.sh` prepares the volumes or starts the services while `ENABL
 
 ### SYS-B11 Setup creates the trace store's volume
 
-WHEN `scripts/setup.sh` prepares the volumes THE script SHALL create the volume `homelab_phoenix_data`.
+WHEN `scripts/setup.sh` prepares the volumes THE script SHALL create the volume `homelab_phoenix_data` where it is missing.
 
 - GIVEN `.env` that enables no optional service WHEN `scripts/setup.sh volumes` runs THEN the volume exists
 - GIVEN the volume holds traces WHEN `scripts/setup.sh volumes` runs again THEN the traces are kept
 
 ### SYS-B12 Setup generates the trace store's secrets
 
-WHEN `scripts/setup.sh` prepares the volumes THE script SHALL write to `.env`, for each of `PHOENIX_API_KEY`, `PHOENIX_SECRET` and `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` that has no value there, a random value of 32 characters or more with a digit and a lower case letter.
+WHEN `scripts/setup.sh` prepares the volumes THE script SHALL write to `.env`, for each of `PHOENIX_API_KEY`, `PHOENIX_SECRET` and `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` that has no value there, a random value unlike the other two, of 32 characters or more with a digit and a lower case letter.
 
 - GIVEN `.env` without any of the three WHEN `scripts/setup.sh volumes` runs THEN it holds each with such a value, and no two are alike
 - GIVEN the line `PHOENIX_API_KEY=` with no value WHEN the script runs THEN that line holds such a value
