@@ -31,7 +31,7 @@ or a tool result contradicts the answer:
 
 - a tool result contradicts what the answer says
 - the answer gives only a part of what was asked
-- the assistant says that it could not help or could not finish
+- the assistant says that it could not help or could not finish, save as "Feature requests" says
 - the answer shows that the assistant lacked a tool or data
 - the answer is to another question than the one asked. Use the tool results to see a name that
   was misheard, such as a departure board of another stop.
@@ -51,6 +51,16 @@ Asking back does not answer the question where it asks for what the question or 
 settles, such as which stop when the question names one. Nor does it where the assistant asks
 because it lacks the ability to do what was asked. An answer that gives what was asked and then
 asks something more is answered.
+
+## Feature requests
+
+The assistant can note what it cannot do as a feature request, for somebody to build later. An
+answer that says that the assistant cannot do what was asked and offers to note it as a feature
+request does not answer the question.
+
+A reply that says that a feature request was noted, and that no tool result contradicts, answers a
+person who asked or agreed to have it noted. It is answered even where it also says that the
+assistant still cannot do what the feature request is for.
 
 ## Spoken questions
 
