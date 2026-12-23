@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The speaker's wake word cutoff for "Hey Jarvis" is 0.90 instead of the model's 0.97, chosen by offline measurement; on the speaker 18 of 20 test phrases were heard instead of 12; flash the speaker again to get it
 - The agent says that it has no live times only when the live feed could not be used, not whenever a tram has no live time yet
 - For a busy stop the agent's tool gives the 5 soonest departures and the last one in full and the others as minutes by line, so that the answer comes sooner
 - The log says for each tram query whether the live feed was used and how long it took

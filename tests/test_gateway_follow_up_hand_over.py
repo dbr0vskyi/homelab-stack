@@ -92,6 +92,8 @@ def test_speech_not_meant_for_the_speaker_is_not_noted(
             await turn(rig)
             await follow_up(rig, ASKED_ON)
             assert bytes(rig.device.received) == tone(FIRST)
+            # The gateway drops a check that still runs when it closes.
+            await wait_until(lambda: lines(caplog))
 
     asyncio.run(run())  # leaving the gateway waits for what its turns left to do
 
