@@ -34,6 +34,8 @@ What the phases' latest test runs showed:
 
 One speed test is close to its limit and can fail `make check`: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast` (TRAM-AC37, the best of three runs under 0.5 s). It failed the first preview of the join (1 failed, 1055 passed). Alone it then passed twice, and in ten runs in a row it failed once, at 0.502 s. The operator then ran it 10 times on the base commit 09b669a and 10 times on cebad4a at a lower load, and all 20 passed: the failure came from a busy machine, not from this change. The test and its limit are unchanged.
 
+The gate's check of the previous attempt still ended with `make check` failed (1 failed, 1055 passed), and the latest previews show that run as reused, not run again. Run alone on the latest visit, `tests/test_trams_speed.py` passed. `trams next` loads neither `tracing.py` nor the agent; of the changed source files it loads `settings.py`, where only the Phoenix fields replace the Langfuse ones. The gate needs a fresh run of `make check` on a machine that is not busy.
+
 ## Checks on a running stack, not run
 
 No container was started and nothing was tried in a running Phoenix or on a Pi. The owner checks each of these in a running stack:
