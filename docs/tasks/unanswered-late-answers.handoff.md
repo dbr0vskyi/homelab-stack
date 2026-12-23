@@ -12,7 +12,7 @@ A question that the smart agent cannot answer after its caller stopped waiting i
 - G4: `docs/specs/question-cases.spec.md` (CASE-B31, CASE-B14, CASE-B16; a failed check stays CASE-B13)
 - G5: no new behaviour: `docs/specs/question-cases.spec.md` CASE-B24 is worded for any program, so it holds for the brain
 - G6: no new behaviour: `docs/specs/question-journal.spec.md` JRN-B11 is worded for any program
-- G7: `docs/specs/brain-service.spec.md` (BSVC-B10; BSVC-B6 names the only keys, so no GitHub token)
+- G7: `docs/specs/brain-service.spec.md` (BSVC-B11; BSVC-B6 names the only keys, so no GitHub token)
 - G8: `docs/specs/question-cases.spec.md` (CASE-B27, CASE-B5)
 - G9: `docs/specs/ability-issues.spec.md` (ISS-B14, ISS-B9, ISS-B8, ISS-B10)
 - G10: `docs/specs/case-store.spec.md` (STORE-B11)
@@ -34,7 +34,7 @@ A question that the smart agent cannot answer after its caller stopped waiting i
 ## Changed documents
 
 - `docs/specs/question-cases.spec.md`: CASE-B27 to CASE-B37 and CASE-AC24 to CASE-AC32 added; CASE-B4, B5, B6, B7, B14, B16, B20, B21, B22, CASE-AC5, AC6, AC15, AC18, AC19, the Purpose, `Depends on` and `Does not own` changed
-- `docs/specs/brain-service.spec.md`: BSVC-B10 and BSVC-AC8 added; two `Depends on` rows
+- `docs/specs/brain-service.spec.md`: BSVC-B11 and BSVC-AC9 added; two `Depends on` rows
 - `docs/specs/ability-issues.spec.md`: ISS-B14 and ISS-AC13 added; ISS-B8, B9, B10, ISS-AC8 and the Purpose changed
 - `docs/specs/case-store.spec.md`: STORE-B11 and STORE-AC11 added
 
@@ -98,7 +98,7 @@ A question that the smart agent cannot answer after its caller stopped waiting i
 ## Reading list
 
 - `docs/specs/question-cases.spec.md` (CASE-B4 to B7, B14, B16, B20 to B22, B27 to B37): the behaviours the plan implements
-- `docs/specs/brain-service.spec.md` (BSVC-B10): the settings of the service
+- `docs/specs/brain-service.spec.md` (BSVC-B11): the settings of the service
 - `docs/specs/brain-tasks.spec.md` (BTASK-B16, B21, B23): the request line of a task's message, a task's end after a crash and the version of the kept tasks
 - `docs/specs/ability-issues.spec.md` (ISS-B8, B9, B10, B14): the marker
 - `docs/specs/case-store.spec.md` (STORE-B10, B11): the setup guide's part
