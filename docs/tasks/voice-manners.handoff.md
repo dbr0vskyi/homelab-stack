@@ -16,14 +16,14 @@ The voice agent answers stiffly: a temperature comes as a bare number, and a wis
 - G8: `docs/specs/weather-forecast-tool.spec.md` (WTOOL-B19, WTOOL-B20, WTOOL-B21, WTOOL-B22)
 - G9: `docs/specs/weather-forecast-tool.spec.md` (WTOOL-B18)
 - G10: `docs/specs/weather-forecast-tool.spec.md` (WTOOL-B23)
-- G11: `docs/specs/agent-evaluation.spec.md` (AEV-B40)
+- G11: `docs/specs/agent-evaluation.spec.md` (AEV-B41)
 
 ## Changed documents
 
 - `docs/specs/text-agent-instructions.spec.md`: AGT-B61 to AGT-B67 and AGT-AC60 to AGT-AC66 are new; AGT-B41 and AGT-AC40 gain the exception of AGT-B63; two `Does not own` rows
 - `docs/specs/weather-forecast-tool.spec.md`: WTOOL-B18 to WTOOL-B23 and WTOOL-AC17 to WTOOL-AC22 are new; one `Depends on` row names the feels-like temperatures
 - `docs/specs/weather-forecast.spec.md`: FCST-B16, FCST-B17, FCST-AC17 and FCST-AC18 are new; a scenario of FCST-B4 covers the feels-like temperature
-- `docs/specs/agent-evaluation.spec.md`: AEV-B40 and AEV-AC46 are new; one `Does not own` row
+- `docs/specs/agent-evaluation.spec.md`: AEV-B41 and AEV-AC47 are new; one `Does not own` row
 - `docs/research/open-meteo-and-geonames-facts.rsrch.md`: finding F10, a conclusion and an open question on the feels-like temperature
 
 ## Decisions
@@ -53,7 +53,7 @@ The voice agent answers stiffly: a temperature comes as a bare number, and a wis
 - "Ask that only once" needs the earlier answer: `homespeaker ask` gives no earlier exchange (`src/homespeaker/cli.py`, lines 109-114), and the gateway gives 4 at most and none after the quiet time (CONV-B2, CONV-B3), so there the model may ask again
 - A reply to the choice question said without the wake word comes with the follow-up instruction (AGT-B60), which may take it as not meant for the speaker. The task keeps that handling
 - The answer check says nothing of taste. A question naming choices asks what the wish leaves open, which CHK-B8 counts as answered; no change is asked
-- The fixed weather dates its hours in Warsaw time and the tool cuts days by `SPEAKER_TIMEZONE`, so in another zone one stretch can mix snowy and ordinary hours: a test of AEV-B40 needs the zone fixed
+- The fixed weather dates its hours in Warsaw time and the tool cuts days by `SPEAKER_TIMEZONE`, so in another zone one stretch can mix snowy and ordinary hours: a test of AEV-B41 needs the zone fixed
 
 ## Reach
 
@@ -70,7 +70,7 @@ The voice agent answers stiffly: a temperature comes as a bare number, and a wis
 - `docs/specs/text-agent-instructions.spec.md` (AGT-B41, AGT-B61 to AGT-B67, AGT-AC40, AGT-AC60 to AGT-AC66): the lines of the prompt and where they go
 - `docs/specs/weather-forecast-tool.spec.md` (WTOOL-B18 to WTOOL-B23, WTOOL-AC17 to WTOOL-AC22): the result's feels-like values and the description
 - `docs/specs/weather-forecast.spec.md` (FCST-B4, FCST-B7, FCST-B16, FCST-B17): the request and what a missing value does
-- `docs/specs/agent-evaluation.spec.md` (AEV-B4, AEV-B40, AEV-AC46): the fixed weather's feels-like values
+- `docs/specs/agent-evaluation.spec.md` (AEV-B4, AEV-B41, AEV-AC47): the fixed weather's feels-like values
 - `src/homespeaker/instructions.md` (lines 7-17): the prompt that gets the five paragraphs
 - `src/homespeaker/weather/open_meteo.py` (lines 79-97, 145-189, 223-232): the request, the reading and how optional values are read
 - `src/homespeaker/weather/forecast.py` (lines 21-39): the two records that need the value

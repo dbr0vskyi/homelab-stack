@@ -560,7 +560,7 @@ def test_eval_gives_the_same_fixed_weather_everywhere(
     assert unknown == {"message": "No place of this name was found."}
 
 
-# AEV-AC46, AC 7
+# AEV-AC47, AC 7
 def test_the_fixed_weather_feels_colder_than_it_is(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
