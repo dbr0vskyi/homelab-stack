@@ -13,12 +13,13 @@ from typing import NoReturn
 
 import pytest
 
-from homespeaker import tracing
+from homespeaker import cli, tracing
 from homespeaker.settings import Settings
 from homespeaker.unanswered import WayIn
 from homespeaker.unanswered.cases import Ability, Cause
 from homespeaker.unanswered.requests import FeatureRequest, RequestStore, State, keep
 from homespeaker.unanswered.store import CaseStore, tidied
+from tests.conftest import REPO_ROOT
 
 NOW = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 
@@ -319,3 +320,186 @@ def test_a_feature_request_outlives_the_cases(
     CaseStore(Settings()).delete_all()
 
     assert len(listed()) == 1
+
+
+def command(*argv: str) -> int:
+    return cli.main(["unanswered", "requests", *argv])
+
+
+def add_case() -> None:
+    CaseStore(Settings()).add(
+        way_in=WayIn.SPEAKER,
+        cause=Cause.COULD_NOT_HELP,
+        question="Will it snow on the walrus?",
+        ability=Ability.WEATHER,
+    )
+
+
+def case_files(data_dir: Path) -> list[Path]:
+    return list((data_dir / "unanswered").glob("*.json"))
+
+
+# FREQ-AC13, AC 6
+def test_the_command_lists_every_feature_request_and_no_case(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    noted(moment=NOW - timedelta(days=1))
+    noted("Second wish", "Do the other thing.", ability=Ability.OTHER, way_in=WayIn.TELEGRAM)
+    add_case()
+    first, second = listed()
+
+    assert command() == 0
+
+    assert capsys.readouterr().out.splitlines() == [
+        f"id: {first.id}",
+        "at: 2026-02-28 13:00",
+        "way in: speaker",
+        "ability: timers",
+        f"title: {TITLE}",
+        f"what it should do: {TEXT}",
+        "",
+        f"id: {second.id}",
+        "at: 2026-03-01 13:00",
+        "way in: Telegram",
+        "ability: other",
+        "title: Second wish",
+        "what it should do: Do the other thing.",
+    ]
+
+
+# FREQ-AC13, AC 6
+def test_the_command_says_when_there_is_no_feature_request(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_case()
+
+    assert command() == 0
+
+    assert capsys.readouterr().out == "No feature requests.\n"
+
+
+# FREQ-AC14, AC 6
+def test_deleting_one_feature_request_leaves_the_others(data_dir: Path) -> None:
+    for days, title in enumerate(("third", "second", "first")):
+        noted(title, moment=NOW - timedelta(days=days))
+    middle = listed()[1]
+
+    assert command("delete", middle.id) == 0
+
+    assert [request.title for request in listed()] == ["first", "third"]
+
+
+# FREQ-AC15, AC 6
+def test_deleting_all_feature_requests_keeps_the_cases(data_dir: Path) -> None:
+    noted()
+    noted()
+    add_case()
+
+    assert command("delete", "--all") == 0
+
+    assert listed() == []
+    assert len(case_files(data_dir)) == 1
+
+
+# FREQ-AC14, AC 6
+@pytest.mark.parametrize("request_id", ["20260101-000000-00000000", "../x"])
+def test_an_unknown_feature_request_is_refused(
+    data_dir: Path, capsys: pytest.CaptureFixture[str], request_id: str
+) -> None:
+    noted()
+    (data_dir / "x.json").write_text("not a feature request")
+
+    assert command("delete", request_id) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == f"No feature request has the id {request_id}.\n"
+    assert len(listed()) == 1
+    assert (data_dir / "x.json").exists()
+
+
+# FREQ-AC13, AC 6
+def test_the_help_of_the_command_names_feature_requests(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+
+    assert "feature requests" in " ".join(capsys.readouterr().out.split())
+
+
+# FREQ-AC19
+def test_listing_puts_no_word_into_a_log_line(
+    data_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
+    noted()
+    caplog.set_level(logging.DEBUG)
+
+    assert command() == 0
+
+    assert TITLE in capsys.readouterr().out
+    for word in WORDS:
+        assert word not in caplog.text
+
+
+# STORE-AC5, FREQ-AC12, AC 6
+def test_with_zero_days_the_command_deletes_the_cases_and_lists_the_requests(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_case()
+    noted()
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+
+    assert command() == 0
+
+    assert case_files(data_dir) == []
+    assert f"title: {TITLE}" in capsys.readouterr().out
+
+
+# FREQ-AC12, AC 6
+def test_deleting_all_cases_leaves_the_feature_requests_listed(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_case()
+    noted()
+
+    assert cli.main(["unanswered", "delete", "--all"]) == 0
+    assert command() == 0
+
+    assert case_files(data_dir) == []
+    assert f"title: {TITLE}" in capsys.readouterr().out
+
+
+def guide_part() -> str:
+    """The setup guide's part on feature requests, inside the part on the Telegram bot."""
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+    bot_part = guide.split("\n## The Telegram bot\n")[1].split("\n## ")[0]
+    return bot_part.split("\n### Feature requests\n")[1].split("\n### ")[0]
+
+
+# FREQ-AC16, AC 6
+def test_the_setup_guide_says_how_long_a_feature_request_stays() -> None:
+    part = guide_part()
+
+    for named in (
+        "data folder",
+        "`feature-requests/`",
+        "No number of days deletes",
+        "With `SPEAKER_CASE_DAYS=0` they are still kept, told to you and given issues",
+    ):
+        assert named in part
+
+
+# FREQ-AC17, AC 6
+def test_the_setup_guide_gives_the_commands_for_feature_requests() -> None:
+    # Each command as it is typed: a comment may follow it on its line.
+    typed = {line.split("#")[0].strip() for line in guide_part().splitlines()}
+
+    for service in ("telegram", "gateway"):
+        start = f"docker compose --profile {service} exec {service} homespeaker unanswered requests"
+        for arguments in ("", " delete <id>", " delete --all"):
+            assert start + arguments in typed
