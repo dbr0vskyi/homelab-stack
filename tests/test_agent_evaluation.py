@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 import logging
+import tempfile
+import time
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Any
@@ -15,14 +18,18 @@ from typing import Any
 # The SDK is built on `httpx2`, the successor of `httpx`.
 import httpx2 as httpx
 import pytest
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import agent, tracing
+from homespeaker.brain.client import Reply as BrainReply
 from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
 from homespeaker.settings import MASK
 from tests.fake_feeds import FakeWeb
-from tests.test_agent import API_KEY, FakeClaude, Reply, asks, use, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY
+from tests.test_agent import API_KEY, FakeClaude, Reply, asks, message, text, use, words
+from tests.test_brain_client import Recording, serving
+from tests.test_tracing import PHOENIX_KEY
 
 EXIT_FAILED = 1
 MODEL = "claude-test-model"
@@ -232,14 +239,85 @@ def evaluate_tools(monkeypatch: pytest.MonkeyPatch, *calls: dict[str, Any]) -> l
     return [result["content"] for result in claude.results(1)]
 
 
-# AEV-AC3, AC 6; AC 9 of weather-tool
-def test_eval_offers_the_tools_of_ask(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+# The task's description of the hand-over tool, line breaks included.
+HAND_OVER_DESCRIPTION = """\
+Look something up on the web with a slower and more thorough assistant.
+
+Use it when the answer needs information that you do not surely know or that may have changed since you were trained: news, opening hours, prices, results, events, traffic, who holds an office now, someone's age, a product, a search or a comparison. Use it instead of saying that you do not know or cannot look something up.
+Do not use it for what your other tools answer, for general knowledge, advice, ideas, sums or small talk, nor for doing something, such as music, lights, timers, reminders, messages, mail or a calendar: it cannot do that either.
+It is slow and costly. Its answer is given to the person directly."""  # noqa: E501
+
+
+# AEV-AC3, AC 11
+def test_eval_offers_the_tools_of_ask_and_the_hand_over(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     asked = answer_with(monkeypatch, words())
     main(["ask", "What day is it?"])
     evaluated = answer_with(monkeypatch, *PASSING)
     main(["eval"])
-    assert evaluated.requests[0]["tools"] == asked.requests[0]["tools"]
-    assert "weather" in [tool["name"] for tool in evaluated.requests[0]["tools"]]
+    *of_ask, hand_over = evaluated.requests[0]["tools"]
+    assert of_ask == asked.requests[0]["tools"]
+    assert "weather" in [tool["name"] for tool in of_ask]
+    assert hand_over["name"] == "ask_smart_agent"
+    assert hand_over["input_schema"]["properties"] == {}
+    assert hand_over["description"] == HAND_OVER_DESCRIPTION
+
+
+# AEV-AC25, AC 11
+def test_a_run_that_hands_over_ends_there_and_is_reported_as_handed_over(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (folder / "evals" / "golden.yaml").write_text(
+        """\
+cases:
+  - id: news
+    question: What is in the news today?
+    expect:
+      - handed_over: true
+      - matches: '\\A\\Z'  # holds for an empty answer only
+  - id: greet
+    question: Say hello.
+    expect:
+      - handed_over: false
+""",
+        encoding="utf-8",
+    )
+    # Words beside the call, which must not become the answer.
+    hands_over = message(
+        [text("Let me ask."), use("ask_smart_agent", {})], "tool_use", tokens=(1000, 100)
+    )
+    claude = answer_with(monkeypatch, hands_over, words("hello", tokens=(2000, 300)))
+
+    assert main(["eval"]) == EXIT_OK
+
+    # One model call for the handed-over run and one for the other.
+    assert len(claude.requests) == 2
+    report = report_in(folder)
+    assert [case["passed"] for case in report["cases"]] == [True, True]
+    [handed_over] = report["cases"][0]["runs"]
+    assert (handed_over["input_tokens"], handed_over["output_tokens"]) == (1000, 100)
+    assert (report["input_tokens"], report["output_tokens"]) == (3000, 400)
+
+
+# AEV-AC26, AEV-AC27, AC 11
+def test_eval_sends_the_instructions_of_ask_and_asks_no_brain(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = answer_with(monkeypatch, words())
+    main(["ask", "What day is it?"])
+    brain = Recording(BrainReply(text="Found.", spoken="Found."))
+    # A home whose path is short enough for a Unix socket.
+    with tempfile.TemporaryDirectory(prefix="hs-", dir="/tmp") as home:
+        monkeypatch.setenv("HOME", home)
+        evaluated = answer_with(monkeypatch, asks(use("ask_smart_agent", {})), *PASSING[1:])
+        with serving(brain):
+            main(["eval"])
+
+    system = evaluated.requests[0]["system"]
+    assert system == asked.requests[0]["system"]
+    assert "ask_smart_agent" not in system
+    assert brain.requests == []
 
 
 def set_today(monkeypatch: pytest.MonkeyPatch, day: int) -> None:
@@ -408,36 +486,91 @@ def test_the_report_gives_the_tokens_and_the_cost_of_a_known_model(
         assert f"Tokens: 5000 in, 600 out ({shown})" in capsys.readouterr().out
 
 
-# AEV-AC12, AC 12
-def test_every_run_sends_one_trace_marked_as_an_evaluation(
+# AEV-AC28, AC 5
+def test_the_report_counts_a_long_call_alone_at_the_long_prices(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("SPEAKER_LLM_MODEL", "claude-haiku-5-5")
+    short = words("hello", tokens=(1000, 100))
+    # The long call shares its turn with a short one.
+    long = asks(use("say_hello", {}), tokens=(100_001, 100))
+    answer_with(monkeypatch, short, short, long, words("bye", tokens=(2000, 300)))
+
+    main(["eval"])
+
+    at_long_prices = 100_001 * 0.50 + 100 * 2.50
+    at_short_prices = 4000 * 0.10 + 500 * 0.50
+    cost = (at_long_prices + at_short_prices) / 1_000_000
+    assert report_in(folder)["cost_dollars"] == pytest.approx(cost)
+
+
+# AEV-AC12, AC 4
+# TRACE-AC1, AC 3
+def test_every_run_sends_one_trace_to_the_evaluations_project(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     answer_with(monkeypatch, words("hello"), httpx.ConnectError("no route"), words("bye"))
     main(["eval"])
     spans = exporter.get_finished_spans()
-    assert len([span for span in spans if span.name == "turn"]) == 3
-    assert {span.resource.attributes.get("langfuse.environment") for span in spans} == {
-        "evaluation"
+    turns = [span for span in spans if span.name == "turn"]
+    assert len(turns) == 3
+    assert len({span.context.trace_id for span in turns if span.context}) == 3
+    sources = [json.loads(str((span.attributes or {})["metadata"]))["source"] for span in turns]
+    assert sources == ["evaluation"] * 3
+    assert {span.resource.attributes["openinference.project.name"] for span in spans} == {
+        "homespeaker-evaluation"
     }
 
 
-@pytest.mark.parametrize(
-    "keys",
-    [{}, {"LANGFUSE_PUBLIC_KEY": PUBLIC_KEY}, {"LANGFUSE_SECRET_KEY": SECRET_KEY}],
-    ids=["no key", "public only", "secret only"],
-)
-# AEV-AC13, AC 12
-def test_nothing_is_sent_without_both_langfuse_keys(
-    folder: Path, monkeypatch: pytest.MonkeyPatch, keys: dict[str, str]
+# AEV-AC13, AC 3
+def test_nothing_is_sent_without_the_phoenix_key(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for name, value in keys.items():
-        monkeypatch.setenv(name, value)
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     answer_with(monkeypatch, *PASSING)
     assert main(["eval"]) == EXIT_OK
     assert exporter.get_finished_spans() == ()
+
+
+class SlowExporter(SpanExporter):
+    """A Phoenix that takes 3 seconds of the test's clock to accept a trace."""
+
+    def __init__(self, pass_time: Callable[[float], None]) -> None:
+        self.pass_time = pass_time
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        self.pass_time(3.0)
+        return SpanExportResult.SUCCESS
+
+
+# AEV-AC24, AC 5
+def test_the_time_of_a_run_leaves_out_the_sending_of_its_trace(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    # Longer than any send here takes, so each one ends before `send_trace` returns.
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 30)
+    # A clock that moves only when the test moves it. It replaces the clocks of the
+    # `time` module, so a duration measured by any module of the program reads it.
+    now = [0.0]
+
+    def pass_time(seconds: float) -> None:
+        now[0] += seconds
+
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: SlowExporter(pass_time))
+    claude = answer_with(monkeypatch, *PASSING)
+    claude.on_call = lambda: pass_time(1.0)
+
+    assert main(["eval"]) == EXIT_OK
+
+    report = report_in(folder)
+    assert [run["seconds"] for case in report["cases"] for run in case["runs"]] == [1.0] * 3
+    assert (report["median_seconds"], report["p95_seconds"]) == (1.0, 1.0)
+    # 3 model calls of 1 second and 3 sends of 3 seconds: every trace was held.
+    assert now[0] == 12.0

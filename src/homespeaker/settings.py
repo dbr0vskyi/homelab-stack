@@ -13,7 +13,15 @@ from pathlib import Path
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, PositiveFloat, SecretStr
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    HttpUrl,
+    NonNegativeInt,
+    PositiveFloat,
+    SecretStr,
+)
 from pydantic_settings import (
     BaseSettings,
     NoDecode,
@@ -162,16 +170,16 @@ class Settings(BaseSettings):
         return (*sources, _SecretFiles(settings_cls, secrets_dir=SECRETS_DIR))
 
     anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
-    langfuse_public_key: SecretStr | None = Field(default=None, alias="LANGFUSE_PUBLIC_KEY")
-    langfuse_secret_key: SecretStr | None = Field(default=None, alias="LANGFUSE_SECRET_KEY")
-    langfuse_host: HttpUrl = Field(
-        default=HttpUrl("https://cloud.langfuse.com"), alias="LANGFUSE_HOST"
-    )
+    # The trace store: Phoenix's address, and the key without which nothing is traced.
+    phoenix_url: HttpUrl = Field(default=HttpUrl("http://127.0.0.1:6006"), alias="PHOENIX_URL")
+    phoenix_api_key: SecretStr | None = Field(default=None, alias="PHOENIX_API_KEY")
     log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
     llm_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_LLM_MODEL")
     # The smart agent's model (`homespeaker brain`).
     brain_model: str = Field(default="claude-sonnet-5-6", alias="SPEAKER_BRAIN_MODEL")
+    # The model of the smart agent's researcher, which searches the web and reads pages.
+    researcher_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_RESEARCHER_MODEL")
     # Where downloaded data is kept. pydantic skips validators for defaults
     # unless asked, and the default's `~` needs expanding too.
     data_dir: UserPath = Field(
@@ -188,12 +196,22 @@ class Settings(BaseSettings):
     language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
     # Where the home is, as `latitude,longitude`: a secret, as this is personal.
     home_position: Position | None = Field(default=None, alias="SPEAKER_HOME_POSITION")
+    # Listening again after an answer, without the wake word (CFG-B15, CFG-B16):
+    # how long to wait for speech, the pause before it, and how many follow-up
+    # answers in a row. 0 seconds or 0 turns turns it off.
+    follow_up_seconds: int = Field(default=5, ge=0, le=15, alias="SPEAKER_FOLLOW_UP_SECONDS")
+    follow_up_pause_ms: int = Field(default=300, ge=0, le=5000, alias="SPEAKER_FOLLOW_UP_PAUSE_MS")
+    follow_up_turns: int = Field(default=8, ge=0, le=20, alias="SPEAKER_FOLLOW_UP_TURNS")
     # The Telegram bot: its token, and the numbers of the accounts it answers. The
     # first one also gets the alerts.
     telegram_bot_token: SecretStr | None = Field(default=None, alias="TELEGRAM_BOT_TOKEN")
     telegram_accounts: AccountNumbers = Field(default=(), alias="TELEGRAM_ACCOUNTS")
     # The amounts a month's cost is compared with, in US dollars.
     spend_alerts: Amounts = Field(default=(5.0, 10.0, 20.0), alias="SPEAKER_SPEND_ALERTS")
+    # How many days unanswered questions are kept. 0 turns the keeping off.
+    case_days: NonNegativeInt = Field(default=30, alias="SPEAKER_CASE_DAYS")
+    # The GitHub token that opens the issues about unanswered questions.
+    github_issues_token: SecretStr | None = Field(default=None, alias="GITHUB_ISSUES_TOKEN")
 
 
 MASK = "**********"

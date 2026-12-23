@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from typing import NamedTuple
 
 import anthropic
@@ -45,13 +45,21 @@ def answer(
     settings: Settings,
     client: anthropic.Anthropic,
     earlier: Sequence[Exchange] = (),
+    hand_over: Callable[..., object] | None = None,
+    lines: Sequence[str] = (),
+    follow_up: bool = False,
+    on_tool_call: Callable[[], None] | None = None,
 ) -> asyncio.Task[Answered]:
     """Ask the agent in a task of its own, which never raises for a failed turn.
 
     A caller that may be cancelled awaits `asyncio.shield(task)` and keeps the
     task: the agent then goes on, and its outcome can still be traced.
+    `hand_over`, `lines`, `follow_up` and `on_tool_call` are those of `run_turn`;
+    the last is called from the agent's thread.
     """
-    return asyncio.create_task(_answer(question, settings, client, earlier))
+    return asyncio.create_task(
+        _answer(question, settings, client, earlier, hand_over, lines, follow_up, on_tool_call)
+    )
 
 
 async def _answer(
@@ -59,6 +67,10 @@ async def _answer(
     settings: Settings,
     client: anthropic.Anthropic,
     earlier: Sequence[Exchange],
+    hand_over: Callable[..., object] | None,
+    lines: Sequence[str],
+    follow_up: bool,
+    on_tool_call: Callable[[], None] | None,
 ) -> Answered:
     started = time.time_ns()
     turn: TurnResult | FailedTurn
@@ -71,6 +83,10 @@ async def _answer(
             client=client,
             tools=default_tools(settings),
             earlier=earlier,
+            hand_over=hand_over,
+            lines=lines,
+            follow_up=follow_up,
+            on_tool_call=on_tool_call,
         )
     except ModelCallError as error:
         turn = error.turn

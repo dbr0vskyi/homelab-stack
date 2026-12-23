@@ -90,6 +90,14 @@ class ToolRegistry:
                 raise ValueError(f"two tools are named {tool.name}")
             self._tools[tool.name] = tool
 
+    def with_tool(self, function: Callable[..., object]) -> ToolRegistry:
+        """Return a new registry with these tools and then `function`.
+
+        This registry is left as it is, so the added tool lasts only as long as
+        the new one is used.
+        """
+        return ToolRegistry([*(tool.function for tool in self._tools.values()), function])
+
     def definitions(self) -> list[dict[str, Any]]:
         """Describe every tool, in the order they were given."""
         return [tool.definition() for tool in self._tools.values()]

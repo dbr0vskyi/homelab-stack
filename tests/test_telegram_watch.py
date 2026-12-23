@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import urllib.request
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -16,7 +17,11 @@ from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from homespeaker.telegram import watch
 from homespeaker.telegram.watch import Watch, cost, speaker_connected
+from homespeaker.unanswered import WayIn
+from homespeaker.unanswered.cases import Ability, Cause
+from homespeaker.unanswered.store import CaseStore
 from tests.test_gateway_command import gateway_env
+from tests.test_unanswered_issues import FakeGitHub
 
 __all__ = ["gateway_env"]  # fixture
 
@@ -135,6 +140,28 @@ def test_yesterdays_errors_are_told_once_after_nine(home: Home) -> None:
     ]
     home.pass_time(5)
     assert len(home.sent) == 2
+
+
+# TGB-AC8, ALR-AC7, AC 12
+def test_the_entries_of_checks_count_towards_the_cost_and_not_the_summary(home: Home) -> None:
+    check = ModelCall("claude-haiku-5-5", 1_000_000, 0, 0, 1)  # 0.10 dollars
+    home.now -= timedelta(days=1)
+    for _ in range(3):
+        home.journal.record("speaker", failed_stage="agent", cause="TimeoutError")
+    for _ in range(17):
+        home.journal.record("speaker")
+        home.journal.record("speaker", [check], check=True)
+    home.now += timedelta(days=1, hours=2)  # 9:00
+
+    home.pass_time(1)
+    assert home.sent == ["Yesterday 3 of 20 questions failed:\n• speaker, agent: TimeoutError (3x)"]
+
+    # The next day's journal holds checks alone, and they cost past the first amount.
+    for _ in range(40):
+        home.journal.record("speaker", [check], check=True)
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+    assert home.sent[1:] == ["Claude has cost about $5.70 this month. That is past your $5 mark."]
 
 
 # TGB-AC9, AC 8
@@ -300,6 +327,145 @@ def test_a_model_without_a_price_costs_nothing(home: Home) -> None:
     today = home.now.date()
 
     assert cost(home.journal.read(today, today)) == pytest.approx(0.10)
+
+
+# ALR-AC11 (ALR-B8, ALR-B9)
+def test_the_month_counts_a_long_cached_call_at_one_input_and_one_output_price(
+    home: Home,
+) -> None:
+    # 150,000 input tokens, cached ones included, 10,000 output tokens and 3 searches.
+    long = ModelCall("claude-haiku-5-5", 150_000, 10_000, 0, 1, 90_000, 20_000, 10_000, 3)
+    home.journal.record("speaker", [long])
+    today = home.now.date()
+
+    expected = (150_000 * 0.10 + 10_000 * 0.50) / 1_000_000
+    assert cost(home.journal.read(today, today)) == pytest.approx(expected)
+
+
+def keep(home: Home, ability: Ability | None = None, **fields: str) -> None:
+    """Keep a case now: of a missing ability or, without one, of a failed stage."""
+    CaseStore(Settings(), now=lambda: home.now).add(
+        way_in=WayIn.SPEAKER,
+        cause=Cause.FAILED if ability is None else Cause.LACKED,
+        ability=ability,
+        **fields,
+    )
+
+
+def cases_told(count: int, *lines: str) -> str:
+    first = f"Questions without a useful answer since the last message: {count}"
+    return "\n".join([first, *lines])
+
+
+# ALR-AC8, AC 11
+def test_the_new_cases_are_told_once_a_day_from_nine(home: Home) -> None:
+    keep(home, Ability.WEATHER)
+    keep(home, Ability.WEATHER)
+    keep(home, stage="agent", kind="TimeoutError", question="Quagga?", answer="Quagga.")
+
+    home.pass_time(120)  # until 9:00
+    assert home.sent == []
+    home.pass_time(1)
+    assert home.sent == [cases_told(3, "• weather: 2", "• agent, TimeoutError: 1")]
+
+    home.pass_time(60)
+    keep(home, Ability.MUSIC)
+    home.pass_time(60)
+    assert len(home.sent) == 1
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+    assert home.sent[1:] == [cases_told(1, "• music: 1")]
+    home.now += timedelta(days=1)  # no new case
+    home.pass_time(1)
+    assert len(home.sent) == 2
+
+
+# ALR-AC9, AC 11
+def test_the_message_links_the_issues_and_a_link_alone_sends_none(
+    home: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_ISSUES_TOKEN", "github-fake-token-for-tests")  # gitleaks:allow
+    github = FakeGitHub()
+    github.fail = lambda method, path: 0
+    monkeypatch.setattr(urllib.request, "urlopen", github)
+    home.start()
+    home.now += timedelta(hours=2)  # 9:00
+    keep(home, Ability.WEATHER)
+    home.pass_time(1)
+    assert home.sent == [cases_told(1, "• weather: 1")]
+
+    github.fail = lambda method, path: None
+    home.now += timedelta(days=1)  # the issue opens, with no new case
+    home.pass_time(1)
+    assert len(home.sent) == 1
+    [weather] = [issue["html_url"] for issue in github.issues]
+
+    home.start()
+    keep(home, Ability.MUSIC)
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+    music = github.issues[1]["html_url"]
+    assert home.sent[1:] == [cases_told(1, "• music: 1", "Issues:", weather, music)]
+
+    keep(home, Ability.MUSIC)
+    home.now += timedelta(days=1)  # its issue is open: no link is told a second time
+    home.pass_time(1)
+    assert home.sent[2:] == [cases_told(1, "• music: 1")]
+
+
+# ALR-AC10, AC 11
+def test_the_message_explains_what_is_missing_for_other(home: Home) -> None:
+    keep(home, Ability.OTHER, explanation="A recipe was asked for.")
+    keep(home, Ability.OTHER, explanation="A joke was asked for.")
+    home.now += timedelta(hours=2)  # 9:00
+
+    home.pass_time(1)
+
+    [message] = home.sent
+    head, explanations = message.split("\nMissing, as other:\n")
+    assert head == cases_told(2, "• other: 2")
+    assert sorted(explanations.splitlines()) == [
+        "• A joke was asked for.",
+        "• A recipe was asked for.",
+    ]
+
+
+# ALR-AC4, ALR-AC5, AC 11
+def test_an_unsent_message_about_cases_is_tried_again_and_told_once(home: Home) -> None:
+    keep(home, Ability.WEATHER)
+    home.now += timedelta(hours=2)  # 9:00
+    home.spend(6)
+    cases_work = False
+
+    async def send(text: str) -> None:
+        if text.startswith("Questions") and not cases_work:
+            raise ConnectionError
+        await home.send(text)
+
+    alerts = Watch(Settings(), home.journal, send, now=lambda: home.now)
+    asyncio.run(alerts.check())
+    assert [text.split()[0] for text in home.sent] == ["Claude"]
+    cases_work = True
+    asyncio.run(alerts.check())
+    assert home.sent[1:] == [cases_told(1, "• weather: 1")]
+
+    home.start()
+    home.pass_time(1)
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+    assert len(home.sent) == 2
+
+
+# ALR-AC8, AC 11
+def test_with_no_kept_days_no_case_is_told(home: Home, monkeypatch: pytest.MonkeyPatch) -> None:
+    keep(home, Ability.WEATHER)
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    home.start()
+    home.now += timedelta(hours=2)  # 9:00
+
+    home.pass_time(1)
+
+    assert home.sent == []
 
 
 @pytest.mark.usefixtures("gateway_env")

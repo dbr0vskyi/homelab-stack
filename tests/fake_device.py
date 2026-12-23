@@ -1,7 +1,7 @@
 """A fake home speaker with the library's API, and a gateway serving it.
 
 `FakeDevice` follows the contract with the firmware
-(docs/adr/voice-connection-between-gateway-and-speaker.adr.md, points 1 to 5)
+(docs/adr/voice-connection-with-follow-up-turns.adr.md)
 and uses `aioesphomeapi`'s own types and errors. It keeps 16 KiB of answer audio,
 which it plays at 32000 bytes a second, and drops what does not fit.
 
@@ -46,6 +46,7 @@ BUFFER_BYTES = 16 * 1024
 PLAYED_PER_SECOND = 32_000
 _BARGE_IN_KEY = 1
 _SPEAK_KEY = 2
+_LISTEN_KEY = 3
 _CHUNK_BYTES = 1024
 
 # A spoken question, and the pause that ends it.
@@ -79,8 +80,10 @@ class FakeDevice:
         self.connected = False
         self.has_barge_in = True
         self.has_speak = True
+        self.has_listen = True
+        self.listen_fails = False  # a call of `listen` raises, as on a lost link
         # What happened, in order: ("start", phrase), ("response", port),
-        # ("event", name), ("audio", bytes).
+        # ("event", name), ("audio", bytes), ("action", name), ("listen", pause).
         self.log: list[tuple[str, object]] = []
         self.event_data: dict[str, dict[str, str] | None] = {}
         self.received = bytearray()  # the audio that fitted into the buffer
@@ -125,6 +128,10 @@ class FakeDevice:
         entities: list[EntityInfo] = [EventInfo.from_dict(barge_in)] if self.has_barge_in else []
         speak = {"name": "speak", "key": _SPEAK_KEY}
         services = [UserService.from_dict(speak)] if self.has_speak else []
+        pause = {"name": "pause_ms", "type": 1}  # 1: an integer
+        listen = {"name": "listen", "key": _LISTEN_KEY, "args": [pause]}
+        if self.has_listen:
+            services.append(UserService.from_dict(listen))
         return entities, services
 
     def subscribe_states(self, on_state: Callable[[EntityState], None]) -> None:
@@ -180,6 +187,10 @@ class FakeDevice:
     async def execute_service(self, service: UserService, data: dict[str, Any]) -> None:
         self._check()
         self.log.append(("action", service.name))
+        if service.key == _LISTEN_KEY:
+            self.log.append(("listen", data["pause_ms"]))
+            if self.listen_fails:
+                raise APIConnectionError("the call did not arrive")
         # An idle device starts a turn with its microphone muted; a busy one does nothing.
         if service.key == _SPEAK_KEY and not self.busy:
             await self.wake("say")
@@ -220,6 +231,12 @@ class FakeDevice:
         assert self._on_state is not None
         self._on_state(Event.from_dict({"key": _BARGE_IN_KEY, "event_type": "wake_word"}))
 
+    def wake_word_in_follow_up(self) -> None:
+        """A wake word in a follow-up turn that records: the turn keeps listening."""
+        assert self._on_state is not None
+        event = {"key": _BARGE_IN_KEY, "event_type": "wake_word_in_follow_up"}
+        self._on_state(Event.from_dict(event))
+
     async def stop_request(self) -> None:
         assert self._stop is not None
         await self._stop(True)
@@ -238,6 +255,11 @@ class FakeDevice:
             self._keep(asyncio.create_task(on_stop(False)))
 
     # ------------------------------------------------------ what it saw
+
+    @property
+    def pauses(self) -> list[object]:
+        """The pause of each call of `listen`."""
+        return [value for kind, value in self.log if kind == "listen"]
 
     @property
     def events(self) -> list[str]:

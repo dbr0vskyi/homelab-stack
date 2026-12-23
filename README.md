@@ -2,7 +2,7 @@
 
 Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
-- **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
+- **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Phoenix, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
 - **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings, the text agent and the voice gateway: `homespeaker ask` answers a typed question, also one about trams or the weather, with Claude, which may use tools, `homespeaker trams next` prints tram departures, `homespeaker eval` measures the agent on golden cases, `homespeaker gateway` answers spoken questions on the speaker, `homespeaker say` speaks a text on it, `homespeaker telegram` answers the approved accounts on Telegram and sends alerts, `homespeaker brain` runs a larger agent that remembers a conversation, sets reminders and researches on the web, `homespeaker think` asks it from a terminal, and `homespeaker voice-check` runs a WAV recording through speech-to-text, the agent and text-to-speech without a speaker. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
 
 ## Quick start
@@ -68,6 +68,8 @@ uv run homespeaker voice-check question.wav    # needs ANTHROPIC_API_KEY and the
 docker compose --profile gateway up -d gateway # the gateway itself
 ```
 
+A spoken question that needs current information the agent does not surely have, such as news or opening hours, is handed over to the [smart agent](#smart-agent), the brain, which runs with `--profile brain`. The text of that question then goes to the brain and to web searches. A hand-over with one search costs 3 to 4 cents, against 0.1 cent for a normal question. The sum added up from the journal leaves out the text agent's model calls of a question whose reply was pending, or that was cancelled while the brain worked on it.
+
 See the [Setup Guide](docs/setup-guide.md#the-voice-gateway).
 
 ## Smart agent
@@ -86,6 +88,7 @@ See the [Setup Guide](docs/setup-guide.md#the-smart-agent).
 | postgres | default | Memory store for the voice assistant |
 | tailscale | `tailscale` | Private remote access; nothing is published to the internet |
 | redis | `redis` | Caching |
+| phoenix | `tracing` | The trace store: what each question to the agent did and cost |
 | prometheus, grafana, node-exporter, thermal-exporter | `monitoring` | Metrics and Pi thermal dashboards |
 | watchtower | `watchtower` | Automatic image updates |
 | gateway | `gateway` | The voice gateway: speech-to-text, the agent and the voice for the speaker |
@@ -97,7 +100,7 @@ See the [Setup Guide](docs/setup-guide.md#the-smart-agent).
 ```
 src/homespeaker/     Python package (voice gateway and agents)
 src/homespeaker/evaluation/  evaluation harness: golden cases, checks, reports
-evals/               golden case files (start at evals/README.md)
+evals/               golden cases and check cases (start at evals/README.md)
 tests/               pytest suite; network is blocked in tests
 docs/specs/          behaviour specs: what the system does (start at overview.spec.md)
 docs/adr/            decision records: why it is built this way

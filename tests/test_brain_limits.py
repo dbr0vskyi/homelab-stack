@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import tempfile
 from collections.abc import Awaitable, Callable, Iterator
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx2
@@ -15,6 +15,7 @@ from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.brain.limits import (
     BOUNDS,
+    TASK_SECONDS,
     LimitReached,
     answering_closing_after,
     closing_after_cost,
@@ -22,8 +23,11 @@ from homespeaker.brain.limits import (
 )
 from homespeaker.brain.messages import Request
 from homespeaker.brain.service import BrainService
+from homespeaker.conversation import Exchange
 from homespeaker.costs import calls_cost
+from homespeaker.journal import Journal
 from homespeaker.records import ToolCall
+from homespeaker.settings import Settings
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
 from tests.fake_claude_brain import (
@@ -35,6 +39,8 @@ from tests.fake_claude_brain import (
     brain,
     closing,
     found,
+    moving_clock,
+    refused_read,
     refused_use,
     reply,
     role,
@@ -47,8 +53,30 @@ from tests.fake_claude_brain import (
     use,
 )
 from tests.fake_feeds import FakeWeb, live_feed, timetable_zip
+from tests.test_brain_tasks import (
+    COULD_NOT_DO,
+    Gate,
+    about,
+    arrives,
+    asked,
+    chat_and_tasks,
+    current,
+    left,
+    of_task,
+    settled,
+    start,
+    tasks_kept,
+    until,
+)
 
 AT_LIMIT = "A limit was reached, so this answer may be incomplete."
+
+
+def journalled_costs() -> list[float]:
+    """What each entry of the journal cost."""
+    today = date.today()
+    entries = Journal(Settings()).read(today - timedelta(days=1), today + timedelta(days=1))
+    return [calls_cost(entry.usage) for entry in entries]
 
 
 @pytest.fixture
@@ -202,6 +230,32 @@ def test_a_web_use_that_the_api_refuses_ends_nothing(claude: FakeClaude, tmp_pat
     run(tmp_path, steps)
 
 
+# BLIM-AC25, AC 8
+def test_a_page_read_refused_for_its_address_ends_nothing(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) != "research":
+            return reply("Done.") if tool_results(body) else reply(task())
+        if len(claude.of("research")) == 1:
+            return reply(*refused_read(), stop="pause_turn")
+        return reply("The report.")
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        assert await home.text("Research.") == "Done."
+
+    run(tmp_path, steps)
+
+    research = claude.of("research")
+    assert len(research) == 2
+    for body in research:
+        web = {tool["name"]: tool for tool in body["tools"]}
+        assert web["web_fetch"]["max_uses"] == 3
+    assert "The report." in sent(claude.bodies[-1])
+
+
 # BLIM-AC2
 def test_a_fourth_research_task_does_not_run(claude: FakeClaude, tmp_path: Path) -> None:
     def script(body: Body) -> Body:
@@ -217,7 +271,7 @@ def test_a_fourth_research_task_does_not_run(claude: FakeClaude, tmp_path: Path)
 
     async def steps(home: Brain) -> None:
         assert await home.text("Research.") == "Answer from three reports."
-        recorded.extend(home.recorder.all_tool_calls())
+        recorded.extend(home.recorder.all_tool_calls(0))
 
     run(tmp_path, steps)
 
@@ -245,7 +299,7 @@ def test_a_task_that_not_even_a_closing_request_fits_is_refused(
 
     async def steps(home: Brain) -> None:
         assert await home.text("Research.") == "From what I have."
-        recorded.extend(home.recorder.all_tool_calls())
+        recorded.extend(home.recorder.all_tool_calls(0))
 
     run(tmp_path, steps)
 
@@ -277,6 +331,29 @@ def test_a_request_due_in_the_last_seconds_is_a_closing_one(
     run(tmp_path, steps)
 
     (only,) = claude.bodies
+    assert closing(only) is closes
+    assert only["max_tokens"] == output
+    if closes:
+        assert_closing(only, output)
+
+
+@pytest.mark.parametrize(("left", "closes", "output"), [(59.0, True, 4_000), (62.0, False, 8_000)])
+# BLIM-AC16
+def test_a_request_of_a_task_due_in_its_last_seconds_is_a_closing_one(
+    claude: FakeClaude, tmp_path: Path, left: float, closes: bool, output: int
+) -> None:
+    claude.script = chat_and_tasks
+
+    async def steps(home: Brain) -> None:
+        # The message keeps its own time: only the task has this little.
+        service = BrainService(home.assistant, task_seconds=left)
+        await service.handle(asked("start:boats"))
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    (only,) = claude.of("background")
     assert closing(only) is closes
     assert only["max_tokens"] == output
     if closes:
@@ -384,21 +461,99 @@ def test_the_cost_kept_for_the_closing_requests_is_that_of_the_decision_record()
     assert answering == pytest.approx(0.0925)
 
 
+SONNET, HAIKU = "claude-sonnet-5-6", "claude-haiku-5-5"
+
+
+@pytest.mark.parametrize(
+    ("answering", "researcher", "billed", "closes"),
+    [
+        # 0.70 dollars spent: room for a research request at Haiku's prices,
+        (SONNET, HAIKU, 350_000, False),
+        # none for one at Sonnet's, whatever the answering model costs.
+        (HAIKU, SONNET, 1_400_000, True),
+        # 0.79 dollars: the answering model's closing request is priced at Sonnet's.
+        # Priced at Haiku's, the research request would still be sent.
+        (SONNET, HAIKU, 395_000, True),
+    ],
+)
+# BLIM-AC26, AC 6
+def test_each_request_is_priced_at_the_model_it_goes_to(
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    answering: str,
+    researcher: str,
+    billed: int,
+    closes: bool,
+) -> None:
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", answering)
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", researcher)
+    spent = {"input_tokens": billed, "output_tokens": 20}
+
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            return reply("A report.")
+        return reply("Done.") if tool_results(body) else reply(task(), usage=spent)
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        assert await home.text("Research.") == "Done."
+
+    run(tmp_path, steps)
+
+    (research,) = claude.of("research")
+    assert closing(research) is closes
+
+
+@pytest.mark.parametrize(
+    ("counted", "output", "searches", "pages", "read_again", "dollars"),
+    [
+        # A research request that can send 105,000 tokens, and one of 95,000.
+        (50_000, 8_000, 4, 3, 0.08, 0.205625),
+        (40_000, 8_000, 4, 3, 0.08, 0.135875),
+        (100_000, 4_000, 0, 0, 0.0, 0.0145),
+        (100_001, 4_000, 0, 0, 0.0, 0.072500625),
+    ],
+)
+# BLIM-AC27
+def test_a_request_that_can_be_long_is_priced_wholly_as_long(
+    counted: int, output: int, searches: int, pages: int, read_again: float, dollars: float
+) -> None:
+    cost = most_cost(
+        PRICES[HAIKU],
+        counted,
+        output,
+        searches=searches,
+        pages=pages,
+        page_tokens=5_000,
+        read_again=read_again,
+    )
+    assert cost == pytest.approx(dollars)
+
+
 def greedy(body: Body) -> Body:
     """Ask for as much as can be asked for, billed at the most."""
     if closing(body) or role(body) == "research":
         return billed_most(body, reply("Words."))
     number = str(len(body["messages"]))
-    if role(body) == "text":
+    if role(body) in ("text", "background"):
         return billed_most(body, reply(*(task(call=f"{number}-{n}") for n in range(3))))
     return billed_most(body, reply(use("current_date_and_time", call=number)))
 
 
 @pytest.mark.parametrize(("voice", "dollars"), [(False, 1.06), (True, 0.34)])
-# BLIM-AC9, BLIM-AC13
+@pytest.mark.parametrize("researcher", sorted(PRICES))
+# BLIM-AC9, BLIM-AC13, AC 6
 def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
-    claude: FakeClaude, tmp_path: Path, voice: bool, dollars: float
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    researcher: str,
+    voice: bool,
+    dollars: float,
 ) -> None:
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", researcher)
     claude.script = greedy
     claude.linger = 0.1  # a second request, were one sent, arrives meanwhile
     spent: list[float] = []
@@ -412,6 +567,53 @@ def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
     assert spent[0] <= dollars
     assert closing(claude.bodies[-1])
     assert claude.most_under_way == 1
+
+
+@pytest.mark.parametrize(
+    ("voice", "billed", "asker", "dollars"),
+    [
+        # 0.275 dollars spent by the first reply: the second voice request has to close.
+        (True, 550_000, "voice", 0.34),
+        # 0.87 dollars spent: the researcher's first request has to close.
+        (False, 1_740_000, "research", 1.06),
+    ],
+    ids=["voice", "text"],
+)
+# BLIM-AC9, BLIM-AC28, AC 6
+def test_a_web_request_that_the_sum_may_count_as_long_is_not_sent_at_the_edge(
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    voice: bool,
+    billed: int,
+    asker: str,
+    dollars: float,
+) -> None:
+    # Haiku's web request adds up its passes, so the sum can take the long prices
+    # although the request was estimated below 100,000 tokens.
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", HAIKU)
+    first = use("current_date_and_time") if voice else task()
+    spent = {"input_tokens": billed, "output_tokens": 20}
+
+    def script(body: Body) -> Body:
+        if len(claude.bodies) == 1:
+            return reply(first, usage=spent)
+        return billed_most(body, reply("Words."))
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        if voice:
+            earlier = (Exchange("word " * 9_000, "Fine."),)
+            assert await home.voice("Go on.", earlier=earlier) == "Words."
+        else:
+            assert await home.text("Research.") == "Words."
+        assert calls_cost(home.recorder.model_calls) <= dollars
+
+    run(tmp_path, steps)
+
+    assert role(claude.bodies[1]) == asker
+    assert closing(claude.bodies[1])
 
 
 @pytest.fixture
@@ -794,3 +996,252 @@ def test_tool_calls_and_the_summary_request_survive_the_cut(
     last = sent(claude.of("text")[-1])
     assert "SUMMARY" in last
     assert "] Research." not in last  # the first message is only in the summary
+
+
+# BLIM-AC19, AC 3
+def test_voice_questions_are_begun_beside_three_messages_and_two_tasks(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    gate = Gate(monkeypatch)
+
+    async def steps(home: Brain) -> None:
+        first = gate.hold(of_task("alpha"))
+        others = [gate.hold(of_task()), gate.hold(current("written")), gate.hold(current("spoken"))]
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta", "chat-0"))
+        await service.handle(asked("start:gamma", "chat-9"))
+        running = [
+            await arrives(service, asked(f"written {number}", f"chat-{number}"))
+            for number in (1, 2, 3)
+        ]
+        for words in ("spoken one", "spoken two"):
+            running.append(await arrives(service, asked(words, voice=True)))
+        await until(
+            lambda: (
+                len(gate.of(current("written"))) == 3
+                and len(gate.of(current("spoken"))) == 2
+                and len(gate.of(of_task())) == 2
+            )
+        )
+        assert not gate.of(of_task("gamma"))
+        first.set()
+        await until(lambda: gate.of(of_task("gamma")))
+        for released in others:
+            released.set()
+        await asyncio.gather(*running)
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+
+# BLIM-AC20, BLIM-AC24, AC 3
+def test_a_task_too_many_is_not_started_and_waiting_ones_begin_in_order(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    gate = Gate(monkeypatch)
+    names = ["alpha", "beta", "delta", "epsilon", "zeta"]
+
+    def results(word: str) -> list[tuple[bool, str]]:
+        """What the model was told of the tasks it asked for in the message with `word`."""
+        *_, body = [body for body in claude.of("text") if word in sent(body)]
+        return [
+            (bool(result.get("is_error")), str(result["content"])) for result in tool_results(body)
+        ]
+
+    async def steps(home: Brain) -> None:
+        released = {name: gate.hold(of_task(name)) for name in names}
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta start:gamma", "chat-1"))
+        await service.handle(asked("start:delta start:epsilon", "chat-2"))
+        await service.handle(asked("start:zeta", "chat-3"))
+        await service.handle(asked("start:eta", "chat-4"))
+
+        async def ends_and_begins(ended: str, begun: str) -> None:
+            await until(lambda: len(gate.of(of_task())) == names.index(begun))
+            released[ended].set()
+            await until(lambda: gate.of(of_task(begun)))
+
+        await ends_and_begins("alpha", "delta")
+        await ends_and_begins("beta", "epsilon")
+        await ends_and_begins("delta", "zeta")
+        for event in released.values():
+            event.set()
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    third_of_a_message = results("start:gamma")
+    assert [failed for failed, _ in third_of_a_message] == [False, False, True]
+    assert "not started" in third_of_a_message[-1][1]
+    [(failed, told)] = results("start:eta")
+    assert failed
+    assert "not started" in told
+    begun = [str(body["messages"][0]["content"]) for body in claude.of("background")]
+    assert [next(name for name in names if name in text) for text in begun] == names
+    assert len(left()) == len(names)
+
+
+# BLIM-AC24
+def test_a_waiting_task_is_not_begun_once_a_stop_is_asked(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    gate = Gate(monkeypatch)
+
+    async def steps(home: Brain) -> None:
+        forward = moving_clock(monkeypatch)
+        first = gate.hold(of_task("alpha"))
+        gate.hold(of_task("beta"))  # never released: the stop cuts it
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta"))
+        await service.handle(asked("start:gamma", "chat-2"))  # it waits
+        await until(lambda: len(gate.of(of_task())) == 2)
+        closing = asyncio.create_task(service.close(grace=1_000))
+        await asyncio.sleep(0)  # the stop has been asked
+        first.set()  # a place becomes free within the grace
+        await until(lambda: len(left()) == 1)
+        # The place passed on before that message was sent, so it had its chance to begin.
+        assert {kept.name: kept.state for kept in tasks_kept()}["gamma"] == "waiting"
+        forward(1_001)
+        await closing
+        assert not gate.of(of_task("gamma"))
+        assert len(left()) == 3  # the stop itself has told of the two it cut
+
+    run(tmp_path, steps)
+
+
+@pytest.mark.parametrize("researcher", sorted(PRICES))
+# BLIM-AC21, AC 9
+def test_billed_at_the_most_a_message_and_its_two_tasks_stay_within_their_spending(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, researcher: str
+) -> None:
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", researcher)
+
+    def script(body: Body) -> Body:
+        if role(body) == "text" and not tool_results(body):
+            return billed_most(body, reply(start("alpha"), start("beta")))
+        return greedy(body)
+
+    claude.script = script
+    replies: list[Reply] = []
+
+    async def steps(home: Brain) -> None:
+        service = BrainService(home.assistant)
+        replies.append(await service.handle(asked("Spend it all.")))
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    tasks = journalled_costs()
+    assert len(tasks) == 2
+    assert all(0 < spent <= 1.06 for spent in tasks)
+    assert sum(tasks) + calls_cost(replies[0].model_calls) <= 3.18
+
+
+# BLIM-AC22, AC 9
+def test_a_task_has_its_own_requests_and_research_and_starts_no_task(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            return reply("A report.")
+        if closing(body):
+            return reply("Words.")
+        done = len(tool_results(body))
+        number = str(len(body["messages"]))
+        if role(body) == "background":
+            if "study" in str(body["messages"][0]):
+                return reply(task("for the study", call=f"study-{number}"))
+            return reply(use("current_date_and_time", call=f"loop-{number}"))
+        if done < 3:
+            return reply(task("for the message", call=f"message-{number}"))
+        return reply("Started.") if done > 3 else reply(start("study"), start("loop"))
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        service = BrainService(home.assistant)
+        await service.handle(asked("Do a lot."))
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    tasks = claude.of("background")
+    loop = [body for body in tasks if "loop" in str(body["messages"][0])]
+    assert [closing(body) for body in loop] == [False] * 11 + [True]
+    researched = [str(body["messages"][0]) for body in claude.of("research")]
+    assert sum("for the message" in text for text in researched) == 3
+    assert sum("for the study" in text for text in researched) == 3
+    assert all("start_background_task" not in tool_names(body) for body in tasks)
+
+
+# BLIM-AC23, AC 9
+def test_a_task_ends_at_900_seconds_of_work_not_counting_its_wait(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    gate = Gate(monkeypatch)
+
+    async def steps(home: Brain) -> None:
+        forward = moving_clock(monkeypatch)
+        for name in ("alpha", "beta", "delta"):
+            gate.hold(of_task(name))  # never released: only time ends them
+        gamma = gate.hold(of_task("gamma"))
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta"))
+        await service.handle(asked("start:gamma", "chat-2"))
+        await until(lambda: len(gate.of(of_task())) == 2)
+        forward(1_000)  # the two end at their limit, and the third has waited for so long
+        await until(lambda: gate.of(of_task("gamma")))
+        assert TASK_SECONDS == 900  # pinned here: the clock also runs in real time
+        forward(800)
+        await service.handle(asked("meanwhile", "chat-3"))  # time enough for a limit to strike
+        gamma.set()
+        await until(lambda: len(left()) == 3)
+        await service.handle(asked("start:delta", "chat-4"))
+        await until(lambda: gate.of(of_task("delta")))
+        forward(901)
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    assert sorted(left()) == sorted(
+        [
+            (about("alpha", COULD_NOT_DO), "chat-1"),
+            (about("beta", COULD_NOT_DO), "chat-1"),
+            (about("gamma"), "chat-2"),
+            (about("delta", COULD_NOT_DO), "chat-4"),
+        ]
+    )
+
+
+# BLIM-AC18
+def test_only_the_message_of_a_closing_answer_says_that_a_limit_was_reached(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "background" and "alpha" in str(body["messages"][0]):
+            return keeps_asking(body)
+        return chat_and_tasks(body)
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta"))
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    assert sorted(left()) == [
+        (about("alpha", f"Closing words of background.\n\n{AT_LIMIT}"), "chat-1"),
+        (about("beta"), "chat-1"),
+    ]

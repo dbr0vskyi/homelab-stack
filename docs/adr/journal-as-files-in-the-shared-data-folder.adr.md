@@ -6,7 +6,7 @@ The Telegram bot tells about errors and spending, also of spoken questions, whic
 
 ## Current state
 
-A turn's tokens and failure are in `src/homespeaker/records.py` and go to Langfuse when its keys are set (AGT-B15). A failure is also one log line. Nothing on the Pi keeps either in a form a program can read. The gateway keeps its models and the tram timetable in the volume `homelab_gateway_data` (GATE-B19).
+A turn's tokens and failure are in `src/homespeaker/records.py` and go to Phoenix, an optional service on the Pi, when `PHOENIX_API_KEY` is set (AGT-B15). A failure is also one log line. Nothing that always runs on the Pi keeps either in a form a program can read. The gateway keeps its models and the tram timetable in the volume `homelab_gateway_data` (GATE-B19).
 
 ## Forces
 
