@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, nullcontext
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -44,7 +45,8 @@ REPLY = Reply(text="The long quokka text of the reply.", spoken=SAID)
 PENDING = Reply(
     text="A quokka longer text", spoken="I will send the quokka by Telegram", pending=True
 )
-BUSY = failed("Sorry, I am still busy with the quokka question", "brain", "Busy")
+BUSY = failed("Sorry, I am still busy with the quokka question", "brain", "busy")
+RUN_FAILED = failed("Sorry, I could not finish the quokka question", "brain", "limit")
 OWN_ANSWER = "I cannot look that up"
 LINE = (
     "When the answer needs information that you do not surely know, or that may have"
@@ -305,7 +307,7 @@ def test_without_a_brain_the_agent_answers_as_before(
 @pytest.mark.parametrize(
     ("answer_seconds", "lowest", "highest"), [(20.0, 12.0, 12.0), (8.0, 3.0, 7.9), (2.8, 0.0, 0.0)]
 )
-# HAND-AC5, TURN-AC12, AC 6
+# HAND-AC5, AC 6
 def test_the_brain_is_given_twelve_seconds_or_what_the_turn_has_left(
     answer_seconds: float, lowest: float, highest: float
 ) -> None:
@@ -323,7 +325,7 @@ def test_the_brain_is_given_twelve_seconds_or_what_the_turn_has_left(
     assert lowest <= request.wait_seconds <= highest
 
 
-# HAND-AC5, TURN-AC12, AC 6
+# TURN-AC12, AC 6
 def test_the_words_do_not_meet_the_deadline() -> None:
     brain = Brain(held=True)
 
@@ -336,7 +338,7 @@ def test_the_words_do_not_meet_the_deadline() -> None:
         asyncio.run(run())
 
 
-# HAND-AC13, HAND-AC14, AC 7
+# HAND-AC13, AC 7
 @pytest.mark.parametrize("ending", ["wake word", "stop request", "lost connection", "apology"])
 def test_a_turn_that_ends_before_the_reply_cancels_the_question(ending: str) -> None:
     brain = Brain(held=True)
@@ -454,7 +456,7 @@ def test_what_a_handed_over_question_leaves_in_the_conversation(
     ("ending", "calls", "failure"),
     [
         ("answered", 3, None),
-        ("failed", 3, ("brain", "Busy")),
+        ("failed", 3, ("brain", "limit")),
         ("no brain", 2, None),
         ("voice fails on a failed reply", 3, ("text-to-speech", "RuntimeError")),
         ("pending", None, None),
@@ -466,14 +468,12 @@ def test_what_a_handed_over_question_leaves_in_the_conversation(
 def test_the_journal_entry_of_a_handed_over_turn(
     ending: str, calls: int | None, failure: tuple[str, str] | None
 ) -> None:
-    reply = REPLY
-    if ending in ("failed", "voice fails on a failed reply"):
-        reply = BUSY
-    elif ending == "pending":
-        reply = PENDING
-    model_calls = (BRAIN_CALL, BRAIN_CALL)
+    reply = RUN_FAILED if "failed" in ending else REPLY
+    # A run's reply holds its model calls. A pending one is sent before the run
+    # ends and holds none.
+    reply = replace(reply, model_calls=(BRAIN_CALL, BRAIN_CALL))
     brain = Brain(
-        Reply(reply.text, reply.spoken, reply.pending, reply.failure, model_calls),
+        PENDING if ending == "pending" else reply,
         held=ending in ("cancelled", "no reply"),
     )
     claude = FakeClaude(HAND_OVER, words(OWN_ANSWER))
@@ -482,7 +482,7 @@ def test_the_journal_entry_of_a_handed_over_turn(
     async def run() -> None:
         async with gateway(claude, answer_seconds=seconds) as rig:
             if ending == "voice fails on a failed reply":
-                rig.voice.fail_on = "busy"
+                rig.voice.fail_on = "quokka"
             await rig.ask()
             if ending == "cancelled":
                 await wait_until(lambda: brain.requests)

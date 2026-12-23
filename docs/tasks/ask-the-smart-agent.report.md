@@ -27,12 +27,14 @@ What the phases' own test runs showed:
 - Phase 3: `tests/test_gateway_hand_over.py`, `tests/test_stages.py`, `tests/test_gateway_turn.py`, `tests/test_gateway_tracing.py` and `tests/test_gateway_compose.py`: all passed, also in parallel runs; `ruff` and `mypy` were clean.
 - Phase 4: `tests/test_readme.py`: 6 passed.
 
-The first preview of the plan's commands, `uv run pytest` and `make check`, ended with 2 failed and 1345 passed in each: the two tests named last under Deviations. After their fix, `tests/test_gateway_command.py` and `tests/test_text_to_speech.py`: 18 passed. The gate's run of the plan's commands is the evidence.
+The first preview of the plan's commands, `uv run pytest` and `make check`, ended with 2 failed and 1345 passed in each: the two tests named last under Deviations. After their fix, `tests/test_gateway_command.py` and `tests/test_text_to_speech.py`: 18 passed. After the review's findings on the tests, `tests/test_stages.py`, `tests/test_gateway_hand_over.py` and `tests/test_agent_evaluation.py`: 77 passed; `ruff check` and `ruff format --check` on `tests`, and `mypy`, were clean. The gate's run of the plan's commands is the evidence.
 
 Specs outside the plan's front matter, searched for what the changed files give to someone outside: `brain-limits`, `brain-records`, `brain-service`, `brain`, `dev-checks`, `overview`, `owner-alerts`, `reminders`, `speaker-setup`, `speaker-voice`, `telegram-bot`, `tram-departures-tool`, `tram-departures`, `weather-forecast-tool`, `weather-forecast`, `conversation-memory`, `outbox` and `settings`. No behaviour found there is made false.
 
 ## Deviations
 
+- Row 2.2: the empty answer of a handed-over run is checked with `matches: '\A\Z'`, not with `max_words: 1` and `not_contains`, which a one-word answer would also pass.
+- Row 3.1: the test runs `ask`, `voice-check` and the bot through their own commands with a brain serving, not `stages.answer` in place of the last two, and asserts that the brain gets no request. It takes its fakes from `tests/test_voice_check.py`, `tests/test_telegram_bot.py` and `tests/test_brain_client.py`.
 - Row 3.4: `tests/test_gateway_hand_over.py` serves its own `Brain` handler with `serving`, not `Recording`, because its tests must hold, cancel and go on after a pending reply.
 - Row 3.13: the test reads the turn's record through a `Turn` subclass patched into the service.
 - Row 3.9: the case where the brain is given 0 seconds uses `answer_seconds=2.8`, which leaves under 2 seconds once the recording's trailing silence is counted, so that a loaded machine still reaches the brain.
