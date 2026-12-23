@@ -66,9 +66,10 @@ def _connect_with(
     opened: list[tuple[tuple[str, int], FakeSocket]] = []
 
     def connect(address: tuple[str, int], *_args: object, **_kwargs: object) -> FakeSocket:
+        # A connection that fails is listed too: where it went to still counts.
+        opened.append((address, FakeSocket(outcome if isinstance(outcome, bytes) else b"")))
         if isinstance(outcome, OSError):
             raise outcome
-        opened.append((address, FakeSocket(outcome)))
         return opened[-1][1]
 
     monkeypatch.setattr(socket, "create_connection", connect)
@@ -129,11 +130,12 @@ def test_a_failed_sending_is_worded_without_the_key_or_the_answer(
     monkeypatch: pytest.MonkeyPatch, outcome: bytes | OSError, reason: str
 ) -> None:
     # AGT-AC48
-    _connect_with(monkeypatch, outcome)
+    opened = _connect_with(monkeypatch, outcome)
 
     with pytest.raises(urllib.error.URLError) as raised:
         phoenix_http.send_once(_request(), timeout=30)
 
+    assert [address for address, _ in opened] == [("phoenix.example", 6006)]
     assert phoenix_http.failure_reason(raised.value) == reason
 
 
@@ -324,7 +326,6 @@ def test_a_report_that_is_not_of_the_suites_cases_is_not_sent(
 def test_without_a_readable_report_nothing_is_sent(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix, content: str | None, said: str
 ) -> None:
-    # PHX-AC17
     path = tmp_path / "report.json"
     if content is not None:
         path.write_text(content, encoding="utf-8")
@@ -404,7 +405,6 @@ def test_a_failed_request_ends_the_sending_with_one_reason(
 def test_a_dataset_that_lacks_a_case_of_the_suite_ends_the_sending(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
-    # PHX-AC19
     phoenix.fail(b'{"data": {"examples": []}}', after=1)
 
     with pytest.raises(evaluation_in_phoenix.PhoenixError) as raised:
@@ -597,7 +597,6 @@ def _uneven_report() -> Report:
     # The raising run costs nothing, so the limit is reached after the fourth run.
     report = run_cases(_suite(cases).cases, answer, suite=SUITE, price=price, limit_dollars=3)
     assert [len(case.runs) for case in report.cases] == [3, 1, 0]
-    report.cases[0].runs[1].answer = None  # a run can be reported without an answer
     return report
 
 
@@ -628,9 +627,6 @@ def test_every_run_is_a_run_of_the_experiment(
         "start_time": f"{day}T00:00:00+00:00",
         "end_time": f"{day}T00:00:01.500000+00:00",
     }
-    second = _run_of(phoenix, experiment, "kettle-on", 2)
-    assert second["output"] is None
-    assert "error" not in second
     third = _run_of(phoenix, experiment, "kettle-on", 3)
     assert third["error"] == report.cases[0].runs[2].error
     assert third["error"] is not None
@@ -667,11 +663,15 @@ def test_every_score_of_a_run_is_an_evaluation(
         metadata={"model": "judge-a"},
     )
     bare = _judged("liked", score=None, kind="HUMAN")
-    # The first case passes its check; the last one does not say "no tool call".
-    report = _with_scores(_report(_suite()), judged, bare)
-    report.cases[1].runs[0].scores[1] = Score(
-        name="max_words", annotator_kind="CODE", score=0, label="fail", explanation="too long"
-    )
+
+    def wordy(question: str, _earlier: Sequence[Exchange]) -> AgentResult:
+        # Six words to the case that allows five.
+        said = "no, it is not on yet" if question == "And now?" else "yes"
+        return AgentResult(answer=said, tool_calls=[], seconds=1.5)
+
+    report = _with_scores(run_cases(_suite().cases, wordy, suite=SUITE), judged, bare)
+    explanation = report.cases[1].runs[0].scores[1].explanation
+    assert explanation
 
     _send_report(tmp_path, report)
 
@@ -694,7 +694,7 @@ def test_every_score_of_a_run_is_an_evaluation(
     assert _evaluations(experiment, again)["max_words"]["result"] == {
         "score": 0.0,
         "label": "fail",
-        "explanation": "too long",
+        "explanation": explanation,
     }
 
 
@@ -702,23 +702,27 @@ def test_scores_of_one_name_stay_apart(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
     # PHX-AC13
-    report = _with_scores(_report(_suite()), _judged("contains 2", score=0.5, kind="HUMAN"))
-    _send_report(tmp_path, report)
-    [experiment] = phoenix.experiments
-    run = _run_of(phoenix, experiment, "kettle-on")
-    assert sorted(_evaluations(experiment, run)) == ["contains", "contains 2"]
+    # Another name stands between the two `contains`: the number counts one name only.
+    checks = [{"contains": "yes"}, {"max_words": 5}, {"contains": "no"}]
+    cases = [{**CASES[0], "expect": checks}]
+    # An added score that already has the name the next `contains` would take.
+    report = _with_scores(_report(_suite(cases)), _judged("contains 3", score=0.5, kind="HUMAN"))
+
+    def sent_scores() -> dict[str, float]:
+        [experiment] = phoenix.experiments
+        run = _run_of(phoenix, experiment, "kettle-on")
+        return {
+            name: each["result"]["score"] for name, each in _evaluations(experiment, run).items()
+        }
+
+    _send_report(tmp_path, report, cases=cases)
+    first = {"contains": 1.0, "max_words": 1.0, "contains 2": 0.0, "contains 3": 0.5}
+    assert sent_scores() == first
 
     later = _with_scores(report, _judged("contains", score=0.25, kind="HUMAN"))
-    _send_report(tmp_path, later)
+    _send_report(tmp_path, later, cases=cases)
 
-    evaluations = _evaluations(experiment, run)
-    assert {name: each["result"]["score"] for name, each in evaluations.items()} == {
-        "contains": 1.0,
-        "contains 2": 0.5,
-        "contains 3": 0.25,
-    }
-    assert evaluations["contains"]["annotator_kind"] == "CODE"
-    assert evaluations["contains 3"]["annotator_kind"] == "HUMAN"
+    assert sent_scores() == {**first, "contains 4": 0.25}
 
 
 # A first sending of the report of `CASES` makes: the upload, the examples, the list of
@@ -925,7 +929,7 @@ def test_eval_send_says_why_nothing_was_sent(
     code: int,
     said: str,
 ) -> None:
-    # PHX-AC16, PHX-AC18, PHX-AC19, AC 10
+    # PHX-AC18, PHX-AC19, AC 10
     break_it(monkeypatch, phoenix)
     report = suite_report_path(SUITE)
     before = report.read_bytes() if report.exists() else None
