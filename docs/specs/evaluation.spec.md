@@ -259,6 +259,7 @@ WHEN a report's cost is worked out from a price that has higher prices for a lon
 
 - GIVEN a run with two model calls of 60,000 input tokens each WHEN the report is made THEN both are counted at the prices for a shorter prompt
 - GIVEN a run with one model call of 100,001 input tokens WHEN the report is made THEN it is counted at the prices for a long prompt
+- GIVEN an answer function that gives only the totals of a run WHEN the report is made THEN the run is counted as one call of those totals
 
 ### EVAL-B28 The repository holds a sample case file
 

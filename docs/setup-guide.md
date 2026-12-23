@@ -79,6 +79,9 @@ Add to `.env`:
 | `SPEAKER_LANGUAGE` | `en`, the only language for now |
 | `SPEAKER_PLACE_NAMES` | place names you often say, separated by commas, so that they are heard right; the list in the repository is public |
 | `ANTHROPIC_API_KEY` | as for `ask` |
+| `SPEAKER_FOLLOW_UP_SECONDS` | how long the speaker waits for speech when it listens again after an answer, without the wake word: 0 to 15, `5` by default; `0` turns listening again off |
+| `SPEAKER_FOLLOW_UP_PAUSE_MS` | the pause after the answer before it listens again, in milliseconds, so that it does not hear its own echo: 0 to 5000, `300` by default; `0` is no pause |
+| `SPEAKER_FOLLOW_UP_TURNS` | how many follow-up answers in a row before "Hey Jarvis" is needed again: 0 to 20, `8` by default; `0` turns listening again off |
 | `SPEAKER_HOME_POSITION` | the position whose weather is given when no place is named: latitude and longitude with a comma between them |
 
 The gateway does not start without `SPEAKER_HOST`, `SPEAKER_API_KEY` and `ANTHROPIC_API_KEY`. `SPEAKER_HOME_POSITION` may stay empty: then only weather questions that name a place are answered.
@@ -216,7 +219,7 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
 
 `think` needs no key, keeps a conversation of its own and cannot set reminders. Reminders and late answers reach Telegram through the bot, so they are sent only while the bot runs.
 
-The spending alerts price the input and output tokens of the runs the service records in the journal; they do not count web searches or the prompt cache's own prices yet, so the Claude Console has the exact figure.
+The spending alerts price the input and output tokens of the runs the service records in the journal; they do not count web searches, the prompt cache's own prices or the higher prices of a long Claude Haiku 5.5 prompt yet, so the Claude Console has the exact figure.
 
 ## Traces
 

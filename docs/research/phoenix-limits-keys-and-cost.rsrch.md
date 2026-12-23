@@ -2,7 +2,7 @@
 
 ## Problem statement
 
-The stack would run Arize Phoenix 23.2.0 as one container, with its data in SQLite, on a Raspberry Pi that does not enforce memory limits. It is not known which of the limits on storage, memory and age Phoenix holds by itself, whether it can read its keys from files, how its image runs, what it can price and from which names in a trace, and what a reset of the stack leaves of it. The specs of the trace store and of the text agent and two decision records rest on the answers (gaps G2, G15, G19 and G20 of the task `phoenix-tracing`).
+The stack would run Arize Phoenix 23.2.0 as one container, with its data in SQLite, on a Raspberry Pi that does not enforce memory limits. It is not known which of the limits on storage, memory and age Phoenix holds by itself, whether it can read its keys from files, how its image runs, what it can price and from which names in a trace, and what a reset of the stack leaves of it. The specs of the trace store and of the text agent and two decision records rest on the answers (gaps G2, G15, G19 and G20 of the task `phoenix-tracing`). Why the cost that a trace holds can differ from the cost that Phoenix shows (gap G4 of the task `trace-details`) rests on F12, F20, F21 and F22.
 
 ## Sources consulted
 
@@ -27,6 +27,8 @@ All source files of Phoenix are at the tag `arize-phoenix-v23.2.0` under `https:
 | Watchtower container selection | docs | https://containrrr.dev/watchtower/container-selection/ |
 | Tailscale Serve | docs | https://tailscale.com/kb/1242/tailscale-serve |
 | Cost lookup of a span | code | `server/cost_tracking/helpers.py`, `server/cost_tracking/cost_model_lookup.py` |
+| Pricing of the token types | code | `server/cost_tracking/cost_details_calculator.py` |
+| The repository's held prices | code | `src/homespeaker/agent_evaluation.py` |
 | OpenInference's attribute names | code | https://raw.githubusercontent.com/Arize-ai/openinference/main/python/openinference-semantic-conventions/src/openinference/semconv/trace/__init__.py |
 | Compose profiles | docs | https://docs.docker.com/compose/how-tos/profiles/ |
 | Compose's maintainer on `down` and profiles | maintainer | https://github.com/docker/compose/issues/11884 and https://github.com/docker/compose/issues/11793 |
@@ -110,6 +112,18 @@ For a model call's span, marked `LLM` under `openinference.span.kind`, Phoenix t
 
 `docker compose down` without `--profile` stops and removes only the services with no profile, and `--remove-orphans` does not add the others, as they are defined in the Compose file (Docker's documentation; Compose's maintainer). `scripts/manage.sh reset` runs `docker compose down -v --remove-orphans` with no profile and then removes the volume `homelab_postgres_data` and `.env` (lines 121 to 140). So a running `phoenix` stays up and keeps its volume, and, by inference, the secrets it was created with.
 
+### F20 Phoenix prices cached tokens as parts of the prompt, with one price for a cache write `supported`
+
+The cost calculator takes each key under `llm.token_count.prompt_details` as a token type and prices what is left of the prompt tokens as `input`; a type that has no price of its own is priced as `input`. No key or price tells a cache write of 5 minutes from one of 1 hour (`server/cost_tracking/cost_details_calculator.py`). The price list names the types `cache_read` and `cache_write` (`v1.json`). The lookup of a span reads no `llm.cost` attribute (`server/cost_tracking/helpers.py`). The task states the same of both cache names and of a sent cost.
+
+### F21 The brain's default model takes the price of an older model's entry `supported`
+
+A name is matched against an entry's `name_pattern` with a search, which may match anywhere in the name (`server/cost_tracking/cost_model_lookup.py`). No entry naming `claude-sonnet-5-6` was found in `v1.json`, which was read in parts, and the pattern `claude-sonnet-5` matches that name. Its entry prices a cache read at 0.20 US dollars per million tokens, where the repository holds 0.10 for `claude-sonnet-5-6` (`src/homespeaker/agent_evaluation.py`); input, output and cache write are the same. The entry of `claude-haiku-5-5` (F12) has the repository's prices for both cache names up to 100,000 prompt tokens.
+
+### F22 A web search has no price in Phoenix `inferred`
+
+A cost is worked out from token types only (F18, F20), and a search is not a count of tokens. The task states that Phoenix knows no price for a search.
+
 ## Conclusions
 
 1. Phoenix can stop storing above a size on SQLite. It notices the size once a minute, so it can pass it by what arrives in that time, and it deletes nothing to make room (F1, F2).
@@ -119,6 +133,7 @@ For a model call's span, marked `LLM` under `openinference.span.kind`, Phoenix t
 5. A health check must be a Python program, and the data folder must be one that the image gives to the nonroot user (F8, F9, F10).
 6. The default model is priced with no price configured in Phoenix (F12), from the names of F18.
 7. A reset of the stack leaves the trace store running, with its data and its password, while `.env` is removed: new secrets reach the store only when its container is recreated, and the new first password does not open the kept one (F17, F19).
+8. A cost worked out from the repository's prices can differ from the costs Phoenix shows for the same calls: a web search has no price in Phoenix (F22), a cache write has one price there whatever its lifetime (F20), and Phoenix's list has prices of its own, which differ for the brain's default model (F21) and for the text agent's above 100,000 prompt tokens (F12).
 
 ## Open questions
 

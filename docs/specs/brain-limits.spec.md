@@ -132,6 +132,13 @@ WHEN the brain works out the most a request can cost, and the request can send m
 - GIVEN a research request on `claude-haiku-5-5` that can send 105,000 input tokens WHEN its most cost is worked out THEN all of its input and output are priced at the prices for a long prompt
 - GIVEN one that can send 95,000 input tokens WHEN its most cost is worked out THEN they are priced at the other prices
 
+### BLIM-B38 Money is kept free beside a web request
+
+WHEN the brain checks whether a request that can search the web or read a page fits the money of its run (BLIM-B12, BLIM-B13), and its model has prices for a long prompt, THE brain SHALL count that request, and the closing request of the same model after it, at those prices, also where they can send 100,000 input tokens or fewer. The API's count of a web request adds up its passes, so the cost sum can take those prices (JRN-B16) for a request that was short.
+
+- GIVEN `claude-haiku-5-5` as the answering model and a voice question that has spent 0.275 dollars WHEN a request that can search the web is due THEN a closing request is sent in its place, and the question costs 0.34 dollars or less
+- GIVEN a model without prices for a long prompt WHEN its web request is checked THEN it is counted at the model's only prices
+
 ### BLIM-B14 Input of a request of a text message
 
 WHEN a model request of a text message that is not a closing request would send more than 50,000 input tokens even with the memory shortened (BLIM-B21) THE brain SHALL not send it.
@@ -301,3 +308,4 @@ WHEN a stop asked of the service has arrived THE brain SHALL begin no background
 - BLIM-AC25 (BLIM-B35): After a page read refused because its address has not appeared, the research task's later requests allow the same 3 page reads a turn, and the task gives its report
 - BLIM-AC26 (BLIM-B36): With the two models at different prices, whether a research request is sent or replaced by a closing request follows the researcher's prices for it and its closing request and the answering model's prices for the answering model's closing request
 - BLIM-AC27 (BLIM-B37): A request that can send more than 100,000 input tokens is priced wholly at its model's prices for a long prompt, and one that can send 100,000 or fewer at its other prices
+- BLIM-AC28 (BLIM-B38): With both models on `claude-haiku-5-5`, a web request at the edge of the run's money is replaced by a closing request, and billed at the most the run stays within 0.34 dollars by voice and 1.06 for a text message

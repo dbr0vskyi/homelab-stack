@@ -39,9 +39,9 @@ The same section: Claude 4.6 and later models, except Claude Haiku 5.5, "include
 
 A request that searches or reads pages makes several passes over its prompt. The pricing page says neither that the passes' counts are added before the length is compared nor that they are not. The usage that the API reports for one request does add them: a research request with 2 searches and 3 page reads reported 61,549 input tokens, 27,673 of them read from the cache (A1 of the record on the harness).
 
-### F7 The repository holds the lower prices only `supported`
+### F7 The repository holds both sets of prices `supported`
 
-`PRICES` in `src/homespeaker/agent_evaluation.py` (lines 29-36) holds 0.10, 0.50, 0.01, 0.125 and 0.20 for `claude-haiku-5-5`, one set, under a comment that the prices are for prompts of up to 100,000 tokens.
+`PRICES` in `src/homespeaker/agent_evaluation.py` holds 0.10, 0.50, 0.01, 0.125 and 0.20 for `claude-haiku-5-5`, and the prices of F2 as its `long_prompt`.
 
 ## Conclusions
 

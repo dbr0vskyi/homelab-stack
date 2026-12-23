@@ -271,7 +271,7 @@ def test_a_fourth_research_task_does_not_run(claude: FakeClaude, tmp_path: Path)
 
     async def steps(home: Brain) -> None:
         assert await home.text("Research.") == "Answer from three reports."
-        recorded.extend(home.recorder.all_tool_calls())
+        recorded.extend(home.recorder.all_tool_calls(0))
 
     run(tmp_path, steps)
 
@@ -299,7 +299,7 @@ def test_a_task_that_not_even_a_closing_request_fits_is_refused(
 
     async def steps(home: Brain) -> None:
         assert await home.text("Research.") == "From what I have."
-        recorded.extend(home.recorder.all_tool_calls())
+        recorded.extend(home.recorder.all_tool_calls(0))
 
     run(tmp_path, steps)
 
@@ -579,7 +579,7 @@ def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
     ],
     ids=["voice", "text"],
 )
-# BLIM-AC9, AC 6
+# BLIM-AC9, BLIM-AC28, AC 6
 def test_a_web_request_that_the_sum_may_count_as_long_is_not_sent_at_the_edge(
     claude: FakeClaude,
     tmp_path: Path,
