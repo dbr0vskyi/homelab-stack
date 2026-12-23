@@ -93,6 +93,18 @@
 - `golden.yaml` and `misheard.yaml` get their `suite` and `prompts` lines above `cases`, with no change to a case
 - Statements that become false: the `runs` row, the `--cases ... --spoken` command and the report paragraph of `evals/README.md`; `README.md:117` on what CI runs; the docstring of `spoken_lines.py`; `CHANGELOG.md` gets its entry
 - `tests/test_eval_sample.py:48-52` asserts the old command, and lines 55-80 pin the headings and the script of the page
+- The page's "result, not path" (EVAL-B42) has to agree with the expected tool calls (EVAL-B5, AEV-B14): a call is checked for its name and arguments, never for its order or how often it was made
+- The written reason is the one free text of a score file, and the task wants no name in one (its line 30); the command cannot check this, so the page or the help says it
+- A reason stays in a score file until the next acceptance. Against a higher score that the base branch gets later, it would excuse that drop too
+- With no score file in the working tree no case gets further runs (AEV-B33), and a later comparison with the base branch's score rests on 3 runs, where SCORE-B22 does not hold
+- The 10 points of SCORE-B14 are met exactly by 54 of 60 against 60 of 60, so shares are not compared as rounded numbers
+- The exit code of a refused acceptance, and the refusal of a report that lacks what a score records
+- A cost limit of 0 or less
+- How the two lines of `spoken-question` make the one text that is fingerprinted
+- `--compare` with the report of another suite
+- A report read back with an added score outside 0 to 1, or `metadata` that is not text to text
+- Two evaluations of one suite, or two acceptances, at once: the last write wins unless the plan says otherwise
+- The tools to fingerprint are those the turn sends; the hand-over tool is added only inside the turn (`src/homespeaker/agent.py:139-140`)
 
 ## Reach
 
@@ -130,7 +142,19 @@
 - `src/homespeaker/evaluation/interface.py` (lines 9-39): what the function under test returns
 - `src/homespeaker/agent_evaluation.py` (lines 25-96): the function under test of `eval`
 - `src/homespeaker/cli.py` (lines 18-26, 93-164, 395-420): the command and where new ones go
-- `src/homespeaker/agent.py` (lines 80-105, 182-215): tools, instructions and results
+- `src/homespeaker/agent.py` (lines 80-105, 139-140, 182-215): tools, instructions, the hand-over tool and results
+- `src/homespeaker/tools.py` (lines 51-57, 101-103): the tool definitions to fingerprint
+- `src/homespeaker/spoken_lines.py` (lines 11-21): the text of `spoken-question`
+- `src/homespeaker/settings.py` (line 178): the model default a score is judged against
+- `evals/golden.yaml` (lines 1-9): the header above which no case changes, where `suite` and `prompts` go
+- `evals/misheard.yaml` (lines 1-4): the same for the second suite
 - `evals/README.md` (lines 44-52, 127-196): the parts of the page that change
-- `tests/test_eval_sample.py` (lines 48-80): what the page is pinned to
+- `README.md` (lines 42-48, 117): how `eval` is run and what CI runs
+- `CHANGELOG.md` (line 16): names the two options that go
+- `.gitignore` (lines 86-87): reports are ignored, score files are not
+- `Makefile` (lines 1-6): `check`, and whether the merge check joins it
 - `.github/workflows/ci.yml` (lines 17-30): the job that runs the checks
+- `tests/test_eval_sample.py` (lines 48-80): what the page is pinned to
+- `tests/test_agent_evaluation.py` (lines 317-389, 508-539): the tests of `--cases`, `--spoken` and `--compare`
+- `tests/test_eval_report.py` (lines 171-216, 300-349): reading reports back, older shapes too
+- `tests/test_dev_checks.py` (lines 111-134): what is asserted of the workflow

@@ -2,7 +2,7 @@
 
 ## Problem statement
 
-`evals/README.md` explains each practice of the evaluation with a link to its source (EVAL-B42, SCORE-B23), and the report's scores follow the names that Phoenix uses (EREP-B10). No document of the repository held such a source.
+`evals/README.md` explains each practice of the evaluation with a link to its source (EVAL-B42, SCORE-B23), and the report's scores follow the names that Phoenix uses (EREP-B10). No document of the repository held such a source, which blocks gap G11 of `docs/tasks/eval-scores.triage.md`.
 
 ## Sources consulted
 
@@ -32,7 +32,7 @@ The article says that regression evals, which check that an agent still handles 
 
 ### F5 Code checks where they can decide `supported`
 
-The article: "We recommend choosing deterministic graders where possible, LLM graders where necessary or for additional flexibility." It names code graders' weakness as "Brittle to valid variations that don’t match expected patterns exactly". It also says that graders cannot be judged without reading transcripts and grades from many trials.
+The article: "We recommend choosing deterministic graders where possible, LLM graders where necessary or for additional flexibility …"; the sentence goes on to human graders. It names code graders' weakness as "Brittle to valid variations that don’t match expected patterns exactly". It also says that graders cannot be judged without reading transcripts and grades from many trials.
 
 ### F6 Phoenix's score has a name, a kind and a label, score or explanation `supported`
 
