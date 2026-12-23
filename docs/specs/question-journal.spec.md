@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The journal is the record of the questions asked of the voice gateway, of the Telegram bot and of the brain: when each was asked and where, what its model calls are billed for and, for a failed one, at which stage and in which way it failed. Apart from those entries it keeps one for each model call that checks whether a question was answered. It lies in the data folder that these programs share. The kind of a failure is a short cause, such as an error's type name, with no message of a provider.
+The journal is the record of the questions asked of the voice gateway, of the Telegram bot and of the brain: when each was asked and where, what its model calls are billed for and, for a failed one, at which stage and in which way it failed. A background task of the brain counts as a question of its own (BREC-B4). Apart from those entries it keeps one for each model call that checks whether a question was answered. It lies in the data folder that these programs share. The kind of a failure is a short cause, such as an error's type name, with no message of a provider.
 
 ## Depends on
 

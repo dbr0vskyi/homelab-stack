@@ -23,17 +23,26 @@ class AlreadyRunningError(Exception):
     """Another agent answers on the socket."""
 
 
+async def ensure_free(path: Path) -> None:
+    """Raise `AlreadyRunningError` if an agent answers on the socket.
+
+    A socket that nothing answers on is removed.
+    """
+    if not path.exists():
+        return
+    try:
+        _reader, writer = await asyncio.open_unix_connection(path)
+    except ConnectionRefusedError:  # left behind by an agent that was killed
+        path.unlink(missing_ok=True)
+    else:
+        writer.close()
+        raise AlreadyRunningError
+
+
 async def serve(handler: Handler, path: Path) -> asyncio.Server:
     """Answer requests on the socket. A handler is cancelled when its client goes away."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        try:
-            _reader, writer = await asyncio.open_unix_connection(path)
-        except ConnectionRefusedError:  # left behind by an agent that was killed
-            path.unlink(missing_ok=True)
-        else:
-            writer.close()
-            raise AlreadyRunningError
+    await ensure_free(path)
 
     async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:

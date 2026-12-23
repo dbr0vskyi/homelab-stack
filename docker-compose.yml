@@ -432,11 +432,12 @@ services:
     deploy:
       resources:
         limits:
-          # Twice the measured peak, rounded up to a multiple of 64M: 268M on an
-          # arm64 Mac, not the Pi, with three researched messages at once against
-          # a fake API (tests/test_brain_memory.py).
+          # Twice the measured peak, rounded up to a multiple of 64M: 278M on an
+          # arm64 Mac, not the Pi, with seven runs at once against a fake API:
+          # three researched messages, two background tasks and two voice
+          # questions (tests/test_brain_memory.py).
           # Not enforced on a Pi that boots with `cgroup_disable=memory`: there the
-          # three runs at once are what bounds the memory.
+          # numbers of runs at once are what bounds the memory.
           memory: 576M
     healthcheck:
       test: ["CMD", "python", "-m", "homespeaker.brain.client"]
