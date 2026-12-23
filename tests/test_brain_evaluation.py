@@ -387,11 +387,11 @@ def test_eval_runs_each_suite_on_its_own_part_of_the_brain(claude: FakeClaude) -
     }
 
 
-# BEV-AC2
 @pytest.mark.parametrize(
     "measures",
     [["chat-agent"], ["researcher", "voice-agent"], ["background-task", "researcher"]],
 )
+# BEV-AC2
 def test_another_set_of_the_brains_prompts_is_refused(
     claude: FakeClaude, capsys: pytest.CaptureFixture[str], measures: list[str]
 ) -> None:
@@ -462,11 +462,11 @@ def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
     assert "And another?" in said(bodies["researcher"])
 
 
-# BEV-AC3, BEV-AC5, AC 1
 @pytest.mark.parametrize(
     ("name", "requests"),
     [("chat", 12), ("background", 12), ("researcher", 6), ("voice", 5)],
 )
+# BEV-AC3, BEV-AC5, AC 1
 def test_each_part_runs_as_in_service_up_to_its_limits(
     claude: FakeClaude, tmp_path: Path, name: str, requests: int
 ) -> None:
@@ -861,7 +861,6 @@ def test_the_report_counts_each_models_tokens_cache_and_searches(claude: FakeCla
     assert failed["cost_dollars"] > 0.02  # the two searches and the tokens
 
 
-# EREP-AC18, BEV-B13
 @pytest.mark.parametrize(
     ("ending", "unasked", "tokens"),
     [
@@ -872,6 +871,7 @@ def test_the_report_counts_each_models_tokens_cache_and_searches(claude: FakeCla
         ("answered after a failed request", False, 200),
     ],
 )
+# EREP-AC18, BEV-B13
 def test_a_run_is_marked_only_when_the_model_could_not_be_asked(
     claude: FakeClaude,
     monkeypatch: pytest.MonkeyPatch,
