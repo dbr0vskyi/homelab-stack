@@ -221,9 +221,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 7.1 | chore | R11 | `tests/fake_claude_brain.py` | | `FakeClaude` gets a predicate that says which requests `together` holds (default all); a request it does not hold is answered as without `together`. | |
-| 7.2 | test | R11 | `tests/test_brain_memory.py` | BSVC-AC7 | Two chat messages start one task each and are replied to; then three researched messages and two voice questions that search join; the seven researching requests are held by `Barrier(7)`; the two task results are awaited in the outbox before `close`; assert `held_alone` empty and `most_under_way == 7`, and the peak below the Compose limit. Rename the test for seven runs and update the module docstring. Mark `# BSVC-AC2, BSVC-AC7, AC 11`. | |
-| 7.3 | code | R11 | `docker-compose.yml` | | Set the `brain` memory limit to twice the peak that `uv run pytest tests/test_brain_memory.py -s` prints, rounded up to a multiple of 64M; the comment gives the figure in M, the computer and the seven runs, and says the numbers of runs at once bound the memory where the limit is not enforced. `stop_grace_period` stays 45s. | |
+| 7.1 | chore | R11 | `tests/fake_claude_brain.py` | | `FakeClaude` gets a predicate that says which requests `together` holds (default all); a request it does not hold is answered as without `together`. | ✓ 2026-12-23 |
+| 7.2 | test | R11 | `tests/test_brain_memory.py` | BSVC-AC7 | Two chat messages start one task each and are replied to; then three researched messages and two voice questions that search join; the seven researching requests are held by `Barrier(7)`; the two task results are awaited in the outbox before `close`; assert `held_alone` empty and `most_under_way == 7`, and the peak below the Compose limit. Rename the test for seven runs and update the module docstring. Mark `# BSVC-AC2, BSVC-AC7, AC 11`. | ✓ 2026-12-23 |
+| 7.3 | code | R11 | `docker-compose.yml` | | Set the `brain` memory limit to twice the peak that `uv run pytest tests/test_brain_memory.py -s` prints, rounded up to a multiple of 64M; the comment gives the figure in M, the computer and the seven runs, and says the numbers of runs at once bound the memory where the limit is not enforced. `stop_grace_period` stays 45s. | ✓ 2026-12-23 |
 
 ## 3. Verification
 
