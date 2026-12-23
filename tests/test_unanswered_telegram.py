@@ -20,6 +20,7 @@ from telegram.request import RequestData
 
 from homespeaker.clock import utc_now
 from homespeaker.settings import Settings
+from homespeaker.telegram import bot
 from homespeaker.unanswered import WayIn, store
 from homespeaker.unanswered.cases import Ability, Case, Cause
 from homespeaker.unanswered.store import CaseStore
@@ -223,6 +224,33 @@ def keep_case(question: str, *, days_old: int) -> None:
 def questions_on_disk() -> list[str]:
     files = (Settings().data_dir / store.FOLDER).glob("*.json")
     return sorted(json.loads(file.read_text())["question"] for file in files)
+
+
+# ALR-AC8, AC 11
+def test_a_long_message_about_cases_arrives_whole_in_parts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", f"{OWNER}, 1002")
+    # After 9:00 in the home's time zone, whenever the test runs.
+    noon = utc_now().replace(hour=12)
+    monkeypatch.setattr(bot, "utc_now", lambda: noon)
+    explanations = [f"Recipe number {number} was asked for. " * 8 for number in range(30)]
+    for explanation in explanations:
+        CaseStore(Settings(), now=lambda: noon).add(
+            way_in=WayIn.TELEGRAM,
+            cause=Cause.LACKED,
+            ability=Ability.OTHER,
+            explanation=explanation,
+        )
+    telegram = Until(done=lambda: "number 29 " in "".join(text for _, text in telegram.sent))
+
+    assert run(monkeypatch, telegram, SortingClaude()) == 0
+
+    assert len(telegram.sent) > 1
+    assert {account for account, _ in telegram.sent} == {OWNER}
+    assert all(len(text) <= 4096 for _, text in telegram.sent)
+    message = "".join(text for _, text in telegram.sent)
+    assert all(explanation in message for explanation in explanations)
 
 
 # STORE-AC4, AC 5; STORE-AC5, AC 5
