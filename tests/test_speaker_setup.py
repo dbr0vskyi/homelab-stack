@@ -211,6 +211,35 @@ def test_the_guide_reads_the_logs() -> None:
     first_command("esphome logs firmware/speaker.yaml")
 
 
+def guide_use() -> str:
+    """The guide's part about using the speaker, up to its checks, in lower case."""
+    text = (REPO_ROOT / "docs" / "speaker-guide.md").read_text(encoding="utf-8")
+    use = text.split("## 5. Using the speaker")[1].split("### Checks on the board")[0]
+    return use.lower()
+
+
+def guide_says(*parts: str) -> bool:
+    """Whether one paragraph, list item or table row of that part holds all of `parts`."""
+    blocks = guide_use().replace("\n- ", "\n\n- ").replace("\n|", "\n\n|").split("\n\n")
+    return any(all(part.lower() in block for part in parts) for block in blocks)
+
+
+# SPS-AC19, SPS-AC20, SPS-AC21, AC 14
+def test_the_guide_explains_talking_on_and_how_it_ends() -> None:
+    assert guide_says("listens again", "answer", "without", "hey jarvis")
+    assert guide_says("|", "blue, slow pulse")
+    assert guide_says("say nothing")
+    assert guide_says("thanks", "that's all")
+    assert guide_says("mute", "conversation")
+    assert guide_says("SPEAKER_FOLLOW_UP_SECONDS", "SPEAKER_FOLLOW_UP_TURNS", "`0`", "off")
+
+
+# SPS-AC22, SPS-AC23, AC 14
+def test_the_guide_says_what_goes_to_claude_and_what_is_not_kept() -> None:
+    assert guide_says("claude", "as text", "never as sound", "not meant for")
+    assert guide_says("not meant for", "conversation", "log", "trace")
+
+
 # SPS-AC1
 def test_the_guide_runs_only_the_locked_tools() -> None:
     commands = [c for c in guide_commands() if "esphome " in c or "esptool " in c]

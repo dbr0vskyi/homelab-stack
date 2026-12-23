@@ -120,9 +120,30 @@ The ring shows the first state in this table that holds:
 | red, slow pulse | no Wi-Fi |
 | orange, slow pulse | no gateway |
 | solid red | muted |
+| blue, slow pulse | listening again after an answer, with no "Hey Jarvis" needed |
 | solid blue | listening |
 | purple, fast pulse | thinking; also just after an interruption, when nothing said is sent yet |
 | dim white | ready |
+
+### Talking on
+
+After an answer to a question, the speaker listens again, so you can ask the next one without saying "Hey Jarvis". It starts shortly after the answer has played, and the ring pulses blue slowly while it listens. It waits 5 seconds for you to start speaking. It does this for up to 8 follow-up answers in a row; then say "Hey Jarvis" again, which also starts the count anew. It does not listen again after an announcement it was asked to speak.
+
+To end a conversation, do any of these:
+
+- say nothing: the turn ends without a sound
+- say only words of ending, such as "thanks", "that's all", "never mind" or "goodbye"
+- mute the microphones with KEY1, which ends the conversation at once: nothing more is sent, also if you unmute straight away
+
+Saying "Hey Jarvis" while the ring pulses starts your question over, as a normal one.
+
+To turn talking on off, set `SPEAKER_FOLLOW_UP_SECONDS` or `SPEAKER_FOLLOW_UP_TURNS` to `0` for the voice gateway and start it again. The [setup guide](setup-guide.md) lists these settings and the pause before listening.
+
+### What goes to Claude and what is kept
+
+The speaker cannot tell who you are talking to. Whatever it hears while it listens again, a television or people talking to each other included, goes to Claude as text, never as sound, also when it was not meant for the speaker. Claude is asked to say nothing to speech that was not meant for it, and it can be wrong either way.
+
+Words that were not meant for the speaker are not kept in the conversation, in a log or in a trace. The question journal still counts the tokens the model used, without any words.
 
 ### Checks on the board
 
@@ -135,6 +156,10 @@ The tests of this repository run without a board. After the first flash, check t
 - With a gateway that sends nothing after an interruption, a new turn starts within 2 seconds.
 - With the gateway, an interrupted turn does not disturb the one that follows it.
 - An answer plays with no gap and no cut end.
+- After an answer, at a high volume too, the speaker does not take the end of its own answer for a question. If it does, raise `SPEAKER_FOLLOW_UP_PAUSE_MS`.
+- With a television on, see what the speaker does while it listens again: it should stay silent and stop listening.
+- "Hey Jarvis", said while the ring pulses blue, turns the ring solid blue, and what you say next is answered.
+- The slow blue pulse is easy to tell from solid blue and from the other looks.
 
 ## Credits
 
