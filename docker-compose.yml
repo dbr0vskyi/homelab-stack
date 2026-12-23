@@ -266,6 +266,9 @@ services:
       - SPEAKER_API_KEY
       - LANGFUSE_PUBLIC_KEY
       - LANGFUSE_SECRET_KEY
+      # The home's position, for the weather: from Open-Meteo, place names from
+      # GeoNames, each CC BY 4.0.
+      - SPEAKER_HOME_POSITION
     # Time to finish a question's answer and trace.
     stop_grace_period: 45s
     volumes:
@@ -320,6 +323,8 @@ services:
       - ANTHROPIC_API_KEY
       - LANGFUSE_PUBLIC_KEY
       - LANGFUSE_SECRET_KEY
+      # The bot's agent tells the weather too, as the gateway's does.
+      - SPEAKER_HOME_POSITION
     # Time to send an answer under way and journal it, above the 180 seconds of
     # silence that the model calls of one turn may take.
     stop_grace_period: 300s
@@ -347,6 +352,8 @@ secrets:
     environment: LANGFUSE_PUBLIC_KEY
   LANGFUSE_SECRET_KEY:
     environment: LANGFUSE_SECRET_KEY
+  SPEAKER_HOME_POSITION:
+    environment: SPEAKER_HOME_POSITION
 
 volumes:
   postgres_data:

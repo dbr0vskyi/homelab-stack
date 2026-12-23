@@ -16,6 +16,7 @@ The text agent answers a question given as text, using a Claude model that may c
 
 - The settings, their defaults and the hiding of a secret's value: `settings.spec.md`
 - What the tram departures tool takes, gives back and logs: `tram-departures-tool.spec.md`
+- What the weather tool takes and gives back: `weather-forecast-tool.spec.md`
 - Which exchanges a conversation keeps and for how long: `conversation-memory.spec.md`
 
 ## Behaviours
@@ -83,6 +84,19 @@ WHEN the agent makes a model call THE agent SHALL instruct the model to call the
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to call the tram departures tool for every question about trams, also when an earlier answer named the times asked for
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say never to repeat a time from an earlier answer
+
+### AGT-B43 The model is told to call the weather tool for every weather question
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to call the weather tool for every question about the weather, without repeating an earlier answer.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to call the weather tool for every question about the weather, also when an earlier answer told that weather
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say never to repeat an earlier answer about the weather
+
+### AGT-B44 The model is told to sum up several days of weather
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to answer a question about the weather of several days with the overall picture and the one day that differs most, not with a list of days.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends ask, for the weather of several days, for the overall picture and the one day that differs most, and not for each day in turn
 
 ### AGT-B8 A tool describes itself
 
@@ -292,3 +306,5 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC39 (AGT-B40): The model calls of a turn given earlier exchanges hold, before the question, each exchange's question and then its answer, oldest first, and a turn given none sends nothing before the question
 - AGT-AC40 (AGT-B41): The instructions say that earlier questions and answers serve only to understand a question that refers to them, and that a question with its own stop or line, or about something else, stands on its own
 - AGT-AC41 (AGT-B42): The instructions say to call the tram departures tool for every question about trams and never to repeat a time from an earlier answer
+- AGT-AC42 (AGT-B43): The instructions say to call the weather tool for every question about the weather and never to repeat an earlier answer
+- AGT-AC43 (AGT-B44): The instructions say to answer a question about the weather of several days with the overall picture and the one day that differs most, and not with a list of days
