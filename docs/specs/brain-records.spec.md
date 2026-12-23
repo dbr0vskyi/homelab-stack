@@ -16,6 +16,7 @@ What the brain records of its runs: the model calls with what they are billed fo
 ## Does not own
 
 - How the cost of recorded calls is added up: `question-journal.spec.md`
+- Which model each request of the brain asks for: `brain.spec.md`
 - What of it is told to the owner: `owner-alerts.spec.md`
 - That the journal holds no words of a message or an answer: `question-journal.spec.md`
 - That no log line above DEBUG holds them: `telegram-bot.spec.md`
@@ -44,6 +45,14 @@ WHEN the brain records a model call THE brain SHALL give for it every number of 
 
 - GIVEN an API reply with 500 input tokens outside the cache, 1,000 read from it and 2 searches WHEN its call is recorded THEN the record holds 1,500 input tokens, 1,000 cache reads and 2 searches
 - GIVEN cache writes reported per lifetime WHEN the call is recorded THEN the record holds each lifetime's number
+
+### BREC-B12 A call is recorded under the model it asked for
+
+WHEN the brain records a model request of a run, one that failed or got no reply included, THE brain SHALL record it under the model that the request asked for.
+
+- GIVEN a researched message with two models set WHEN its reply, journal entry and trace are read THEN each call of the researcher names the researcher's model and each other call the answering model's
+- GIVEN a run that answers although a request of its researcher failed WHEN its trace is read THEN that request's entry names the researcher's model
+- GIVEN an API reply that names another model than its request did WHEN the call is recorded THEN the record names the model of the request
 
 ### BREC-B4 Work that no caller records is journalled
 
@@ -112,3 +121,4 @@ WHEN the brain sends the trace of a background task's run THE brain SHALL give a
 - BREC-AC8 (BREC-B9): In the traces of an answered, a failed and a cancelled run, the run's entry has the error status in the last two only, and a failed model request in an answered run has it on its own entry only
 - BREC-AC9 (BREC-B10): A service killed with a running background task, or after a task's run ended and before its entry was added, and started again adds one journal entry with the task's answered model calls; a further start adds none, and a task that only waited has none
 - BREC-AC10 (BREC-B5, BREC-B11): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `
+- BREC-AC11 (BREC-B12): In a researched message with two models and a failed request of the researcher, the reply, the journal entry and the trace name the researcher's model for every request of the researcher that they hold and the answering model's for every other one

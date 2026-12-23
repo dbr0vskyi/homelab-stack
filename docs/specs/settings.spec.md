@@ -18,9 +18,9 @@ WHEN `homespeaker` reads its settings THE settings SHALL take each value from th
 
 ### CFG-B2 The settings and their defaults
 
-WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `PHOENIX_URL` `http://127.0.0.1:6006`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
+WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `PHOENIX_URL` `http://127.0.0.1:6006`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_RESEARCHER_MODEL` `claude-haiku-5-5`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
 
-- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `PHOENIX_URL` is `http://127.0.0.1:6006`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6` and `ANTHROPIC_API_KEY` is not set
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `PHOENIX_URL` is `http://127.0.0.1:6006`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6`, `SPEAKER_RESEARCHER_MODEL` is `claude-haiku-5-5` and `ANTHROPIC_API_KEY` is not set
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_DATA_DIR` is the folder `.local/share/homespeaker` in the user's home folder
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_LANGUAGE` is `en`, and `SPEAKER_HOST` and `SPEAKER_API_KEY` are not set
 
@@ -111,6 +111,13 @@ WHEN a setting for unanswered questions is not given THE settings SHALL use its 
 
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `GITHUB_ISSUES_TOKEN` is not set and `SPEAKER_CASE_DAYS` is 30
 
+### CFG-B15 The documents say what each model of the smart agent does
+
+WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in it which work of the smart agent the models of `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` do, with the default of each.
+
+- GIVEN `.env.example` WHEN it is read THEN it has a line `SPEAKER_RESEARCHER_MODEL=claude-haiku-5-5` under a comment that says the smart agent's researcher uses that model
+- GIVEN the setup guide WHEN its part on the smart agent is read THEN it says that the researcher uses the model of `SPEAKER_RESEARCHER_MODEL`, `claude-haiku-5-5` by default
+
 ## Acceptance criteria
 
 - CFG-AC1 (CFG-B1): A value in the environment wins over the same variable in `.env`, and a value in `.env` wins over the default
@@ -127,3 +134,4 @@ WHEN a setting for unanswered questions is not given THE settings SHALL use its 
 - CFG-AC12 (CFG-B11): `homespeaker config` exits 0 for a position, and exits 2 and names `SPEAKER_HOME_POSITION` for a value that is none
 - CFG-AC13 (CFG-B12): For a refused `SPEAKER_HOME_POSITION`, neither the command's output nor the error that reading the settings raises holds any part of the value
 - CFG-AC14 (CFG-B13): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_CASE_DAYS` for a negative number and for a number that is not whole, and accepts 0
+- CFG-AC15 (CFG-B15): `.env.example` and the setup guide each say what the models of `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` are used for, with their defaults

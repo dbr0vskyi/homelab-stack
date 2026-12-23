@@ -17,6 +17,7 @@ The journal is the record of the questions asked of the voice gateway, of the Te
 ## Does not own
 
 - What is told from the entries of the journal: `owner-alerts.spec.md`
+- Which prices the month's spending alert takes: `owner-alerts.spec.md`
 - Keeping message texts and account numbers out of the log: `telegram-bot.spec.md`
 - When a question is checked and what a check finds: `question-cases.spec.md`
 
@@ -119,11 +120,25 @@ WHEN `homespeaker.costs` adds up the cost of model calls THE sum SHALL count the
 - GIVEN prices of 2 dollars per million input tokens and 0.10 per million read from the cache WHEN a call has 1,000,000 input tokens, 600,000 of them read from the cache, THEN its input costs 0.86 dollars
 - GIVEN a price of 10 dollars per 1,000 searches WHEN a call ran 2 searches THEN they add 0.02 dollars
 
+### JRN-B16 A long prompt is counted at its higher prices
+
+WHEN the sum of JRN-B9 adds up a model call with more than 100,000 input tokens, cached ones included, whose model has held prices for a long prompt THE sum SHALL count every token of the call at those prices.
+
+- GIVEN a `claude-haiku-5-5` call with 100,000 input tokens WHEN it is added up THEN it is counted at the prices for a shorter prompt
+- GIVEN one with 100,001 input tokens, 60,000 of them read from the cache, WHEN it is added up THEN its uncached input, cache reads, cache writes and output are all counted at the prices for a long prompt
+- GIVEN two such calls with 60,000 input tokens each WHEN they are added up together THEN both are counted at the prices for a shorter prompt
+
 ### JRN-B10 The default models have held prices
 
 WHEN the prices that the repository holds are read THE repository SHALL hold a price for each model that is a default of the settings (CFG-B2).
 
 - GIVEN the defaults of `SPEAKER_LLM_MODEL` and `SPEAKER_BRAIN_MODEL` WHEN the cost of a call of either is added up THEN it is above zero
+
+### JRN-B17 Claude Haiku 5.5 has prices for a long prompt
+
+WHEN the prices that the repository holds are read THE repository SHALL hold for `claude-haiku-5-5` a set of prices for a call with more than 100,000 input tokens besides the set for a shorter one.
+
+- GIVEN the held prices of `claude-haiku-5-5` WHEN they are read THEN its input, output, cache read and both cache write prices for a long prompt are each above the price for a shorter one
 
 ### JRN-B11 A check adds an entry of its own
 
@@ -162,3 +177,4 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 - JRN-AC11 (JRN-B10): Both default models of the settings have a held price
 - JRN-AC12 (JRN-B11): A check whose call gets a reply adds one entry marked as a check's, with the model and tokens and no word of anybody, and a call without a reply adds none
 - JRN-AC13 (JRN-B12): An answer that says the agent could not finish and an answer that Telegram does not take add no stage and no kind of failure
+- JRN-AC17 (JRN-B16, JRN-B17): A `claude-haiku-5-5` call of 100,001 input tokens has every token counted at its prices for a long prompt, while one of 100,000, and two of 60,000 added up together, are counted at its other prices
