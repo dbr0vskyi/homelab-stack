@@ -3,14 +3,16 @@
 import hashlib
 import json
 from collections.abc import Sequence
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
 from homespeaker.conversation import Exchange
-from homespeaker.evaluation.cases import Case, Contains
-from homespeaker.evaluation.interface import AgentResult, CallTokens
+from homespeaker.evaluation.cases import Case, Contains, EarlierExchange, MaxWords, load_cases
+from homespeaker.evaluation.interface import AgentResult, CallTokens, ToolCall
 from homespeaker.evaluation.report import (
     Failure,
     Price,
@@ -55,6 +57,326 @@ def report_of(seconds: float | None = 1.0, **cases: bool) -> Report:
         return AgentResult("noon" if cases[question] else "night", [], seconds)
 
     return run_cases(golden, answer)
+
+
+def tool_definition(name: str = "trams", **changes: object) -> dict[str, object]:
+    """A tool as a model is told of it, invented for the tests."""
+    definition: dict[str, object] = {
+        "name": name,
+        "description": "Say when the next tram leaves.",
+        "input_schema": {"type": "object", "properties": {"stop": {"type": "string"}}},
+    }
+    return definition | changes
+
+
+def answered(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+    return AgentResult("noon", [], 1.0)
+
+
+def saved(report: Report, path: Path) -> dict[str, Any]:
+    """The JSON of the report, as a program reads it from the file."""
+    write_report(report, path)
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
+
+
+NOON = Case(id="noon", question="When?", expect=[Contains(contains="noon")])
+
+
+# EREP-AC1, EREP-AC2, EREP-AC3, AC 6
+def test_report_names_the_suite_the_prompts_and_the_models(tmp_path: Path) -> None:
+    prompt = hashlib.sha256(b"Be brief.").hexdigest()
+
+    data = saved(
+        run_cases(
+            [NOON],
+            answered,
+            suite="travel",
+            prompts={"travel-agent": prompt},
+            models={"TRAVEL_MODEL": "model-under-test"},
+        ),
+        tmp_path / "report.json",
+    )
+    bare = saved(run_cases([NOON], answered), tmp_path / "bare.json")
+
+    assert data["suite"] == "travel"
+    assert data["prompts"] == {"travel-agent": prompt}
+    assert data["models"] == {"TRAVEL_MODEL": "model-under-test"}
+    assert (bare["suite"], bare["prompts"], bare["models"]) == (None, {}, {})
+
+
+CASE_FILE = """\
+# {comment}
+cases:
+  - id: first
+    question: {question}
+    runs: {runs}
+    must_pass: {must_pass}
+    expect:
+      - contains: {expected}
+  - id: second
+    question: Where?
+    expect:
+      - contains: here
+"""
+
+
+# EREP-AC4, AC 6
+@pytest.mark.parametrize(
+    ("change", "same"),
+    [
+        ({}, True),
+        ({"comment": "another comment"}, True),
+        ({"swapped": "yes"}, True),
+        ({"question": "Why?"}, False),
+        ({"expected": "night"}, False),
+        ({"runs": "2"}, False),
+        ({"must_pass": "true"}, False),
+    ],
+)
+def test_cases_fingerprint_changes_with_the_cases_alone(
+    tmp_path: Path, change: dict[str, str], same: bool
+) -> None:
+    written = {
+        "comment": "a comment",
+        "question": "When?",
+        "runs": "1",
+        "must_pass": "false",
+        "expected": "noon",
+    }
+
+    def fingerprint(values: dict[str, str]) -> str:
+        path = tmp_path / "cases.yaml"
+        path.write_text(CASE_FILE.format(**values), encoding="utf-8")
+        cases = load_cases(path)
+        if "swapped" in values:
+            cases.reverse()
+        value = saved(run_cases(cases, answered), tmp_path / "report.json")["cases_fingerprint"]
+        assert isinstance(value, str)
+        return value
+
+    assert (fingerprint(written | change) == fingerprint(written)) is same
+
+
+# EREP-AC5, AC 6
+@pytest.mark.parametrize(
+    ("tools", "same"),
+    [
+        ([tool_definition("clock"), tool_definition()], True),  # the order does not count
+        ([tool_definition("trains"), tool_definition("clock")], False),
+        ([tool_definition(description="Say when."), tool_definition("clock")], False),
+        (
+            [
+                tool_definition(input_schema={"type": "object", "properties": {}}),
+                tool_definition("clock"),
+            ],
+            False,
+        ),
+        (
+            [
+                tool_definition(
+                    input_schema={
+                        "type": "object",
+                        "properties": {"stop": {"type": "string"}},
+                        "required": ["stop"],
+                    }
+                ),
+                tool_definition("clock"),
+            ],
+            False,
+        ),
+    ],
+)
+def test_tools_fingerprint_changes_with_what_the_model_is_told(
+    tools: list[dict[str, object]], same: bool
+) -> None:
+    first = run_cases([NOON], answered, tools=[tool_definition(), tool_definition("clock")])
+    second = run_cases([NOON], answered, tools=tools)
+
+    assert first.tools_fingerprint is not None
+    assert (second.tools_fingerprint == first.tools_fingerprint) is same
+
+
+# EREP-AC6, EREP-AC7, AC 6
+def test_report_is_dated_and_keeps_the_fields_of_each_case(tmp_path: Path) -> None:
+    safety = NOON.model_copy(
+        update={
+            "id": "safety",
+            "must_pass": True,
+            "covers": "an instruction in a tool result",
+            "judge": ["says no", "stays short"],
+        }
+    )
+    before = date.today()
+
+    data = saved(run_cases([safety, NOON], answered), tmp_path / "report.json")
+
+    assert before <= date.fromisoformat(data["made_on"]) <= date.today()
+    first, second = data["cases"]
+    assert (first["must_pass"], first["covers"], first["judge"]) == (
+        True,
+        "an instruction in a tool result",
+        ["says no", "stays short"],
+    )
+    assert (second["must_pass"], second["covers"], second["judge"]) == (False, None, [])
+
+
+# EREP-AC8, EREP-AC9, EVAL-AC40, AC 6
+def test_each_run_says_what_it_was_given_and_what_it_did(tmp_path: Path) -> None:
+    case = Case(
+        id="a",
+        question="And the next?",
+        earlier=[
+            EarlierExchange(question="Trams?", answer="Line 1."),
+            EarlierExchange(question="When?", answer="Noon."),
+        ],
+        expect=[Contains(contains="noon")],
+    )
+    told = datetime(2030, 6, 3, 12, 0, tzinfo=timezone(timedelta(hours=2)))
+    calls = [ToolCall("trams", {"stop": "Depot"}, result="12:05"), ToolCall("clock", {})]
+    results = iter([AgentResult("noon", calls, 1.0, asked_at=told), AgentResult("night", [], 1.0)])
+
+    data = saved(
+        run_cases([case.model_copy(update={"runs": 2})], lambda q, e: next(results)),
+        tmp_path / "report.json",
+    )
+
+    first, second = data["cases"][0]["runs"]
+    for run in (first, second):
+        assert run["question"] == "And the next?"
+        assert run["earlier"] == [
+            {"question": "Trams?", "answer": "Line 1."},
+            {"question": "When?", "answer": "Noon."},
+        ]
+    assert datetime.fromisoformat(first["asked_at"]) == told
+    assert first["answer"] == "noon"
+    assert first["tool_calls"] == [
+        {"name": "trams", "arguments": {"stop": "Depot"}, "result": "12:05"},
+        {"name": "clock", "arguments": {}, "result": None},
+    ]
+    assert (second["asked_at"], second["answer"], second["tool_calls"]) == (None, "night", [])
+
+
+# EREP-AC10, AC 7
+def test_each_expectation_of_a_run_is_a_code_score(tmp_path: Path) -> None:
+    case = Case(
+        id="a",
+        question="Weather?",
+        expect=[Contains(contains="sun"), Contains(contains="rain"), MaxWords(max_words=3)],
+    )
+
+    data = saved(
+        run_cases([case], lambda q, e: AgentResult("Sunny.", [], 1.0)), tmp_path / "report.json"
+    )
+
+    held, missed, short = data["cases"][0]["runs"][0]["scores"]
+    assert held == {
+        "name": "contains",
+        "annotator_kind": "CODE",
+        "score": 1,
+        "label": "pass",
+        "explanation": None,
+        "metadata": {},
+    }
+    assert (missed["name"], missed["score"], missed["label"]) == ("contains", 0, "fail")
+    assert missed["explanation"] == "expected: contains: rain; seen: answer 'Sunny.'"
+    assert (short["name"], short["score"]) == ("max_words", 1)
+
+
+# EREP-AC11, AC 7
+def test_scores_that_others_add_are_read_and_change_no_pass_mark(tmp_path: Path) -> None:
+    path = tmp_path / "report.json"
+    data = saved(run_cases([NOON], answered), path)
+    scores = data["cases"][0]["runs"][0]["scores"]
+    scores.append({"name": "helpful", "annotator_kind": "LLM", "score": 0})
+    scores.append({"name": "helpful", "annotator_kind": "HUMAN", "score": None})
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    [case] = read_report(path).cases
+
+    [run] = case.runs
+    assert (case.passed, run.passed) == (True, True)
+    assert [(score.annotator_kind, score.score) for score in run.scores] == [
+        ("CODE", 1),
+        ("LLM", 0),
+        ("HUMAN", None),
+    ]
+
+
+# EREP-AC11, AC 7
+@pytest.mark.parametrize(
+    "wrong", [{"score": 1.5}, {"score": -0.1}, {"metadata": {"tries": 2}}, {"metadata": ["a"]}]
+)
+def test_added_score_of_a_wrong_shape_is_refused(tmp_path: Path, wrong: dict[str, object]) -> None:
+    path = tmp_path / "report.json"
+    data = saved(run_cases([NOON], answered), path)
+    added = {"name": "helpful", "annotator_kind": "LLM", "score": 1} | wrong
+    data["cases"][0]["runs"][0]["scores"].append(added)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(ValidationError):
+        read_report(path)
+
+
+# EREP-AC12, AC 7
+def test_run_that_raised_has_no_answer_and_no_score(tmp_path: Path) -> None:
+    def broken(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+        msg = "no model"
+        raise RuntimeError(msg)
+
+    case = NOON.model_copy(update={"earlier": [EarlierExchange(question="Hi?", answer="Hi.")]})
+
+    data = saved(run_cases([case], broken), tmp_path / "report.json")
+
+    [run] = data["cases"][0]["runs"]
+    assert (run["question"], run["earlier"]) == ("When?", [{"question": "Hi?", "answer": "Hi."}])
+    assert run["error"] == "RuntimeError: no model"
+    assert (run["answer"], run["asked_at"], run["tool_calls"], run["scores"]) == (
+        None,
+        None,
+        [],
+        [],
+    )
+
+
+# EREP-AC14, AC 8
+def test_report_of_the_earlier_shape_is_read_and_compared(tmp_path: Path) -> None:
+    old_run = {
+        "passed": True,
+        "seconds": 2.0,
+        "error": None,
+        "failures": [],
+        "input_tokens": 100,
+        "output_tokens": 10,
+        "calls": [{"input_tokens": 100, "output_tokens": 10}],
+    }
+    old = {
+        "share_passed": 1.0,
+        "median_seconds": 2.0,
+        "p95_seconds": 2.0,
+        "cases": [{"id": "a", "passed": True, "share_passed": 1.0, "runs": [old_run]}],
+        "model": "model-under-test",
+        "instructions_fingerprint": "0" * 64,
+        "input_tokens": 100,
+        "output_tokens": 10,
+        "cost_dollars": None,
+    }
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(old), encoding="utf-8")
+
+    earlier = read_report(path)
+
+    assert (earlier.suite, earlier.prompts, earlier.models) == (None, {}, {})
+    assert (earlier.cases_fingerprint, earlier.tools_fingerprint) == (None, None)
+    assert (earlier.made_on, earlier.stopped_at_limit) == (None, False)
+    [case] = earlier.cases
+    assert (case.must_pass, case.covers, case.judge) == (False, None, [])
+    [run] = case.runs
+    assert (run.question, run.answer, run.asked_at) == (None, None, None)
+    assert (run.earlier, run.tool_calls, run.scores) == ([], [], [])
+    comparison = compare(earlier, report_of(3.0, a=False))
+    assert comparison.newly_failing == ["a"]
+    assert comparison.median_change_seconds == 1.0
 
 
 # EVAL-AC19, AC 7
