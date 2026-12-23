@@ -134,6 +134,29 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
 
 
+# GATE-AC26
+def test_the_gateway_gets_every_setting_it_reads_from_the_env_file() -> None:
+    given = environment()
+    follow_up = {
+        "SPEAKER_FOLLOW_UP_SECONDS",
+        "SPEAKER_FOLLOW_UP_PAUSE_MS",
+        "SPEAKER_FOLLOW_UP_TURNS",
+    }
+    assert {
+        "SPEAKER_HOST",
+        "SPEAKER_LANGUAGE",
+        "SPEAKER_PLACE_NAMES",
+        "SPEAKER_LLM_MODEL",
+        "SPEAKER_LOG_LEVEL",
+        "SPEAKER_TIMEZONE",
+        "LANGFUSE_HOST",
+        *follow_up,
+    } <= set(given)
+    # Not in `.env` means empty, and an empty value leaves the default.
+    for name in follow_up:
+        assert given[name] == f"${{{name}:-}}"
+
+
 # GATE-AC20, TGB-AC4, AC 11
 def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment() -> None:
     keys = {

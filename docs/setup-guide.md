@@ -72,6 +72,9 @@ Add to `.env`:
 | `SPEAKER_LANGUAGE` | `en`, the only language for now |
 | `SPEAKER_PLACE_NAMES` | place names you often say, separated by commas, so that they are heard right; the list in the repository is public |
 | `ANTHROPIC_API_KEY` | as for `ask` |
+| `SPEAKER_FOLLOW_UP_SECONDS` | how long the speaker waits for speech when it listens again after an answer, without the wake word: 0 to 15, `5` by default; `0` turns listening again off |
+| `SPEAKER_FOLLOW_UP_PAUSE_MS` | the pause after the answer before it listens again, in milliseconds, so that it does not hear its own echo: 0 to 5000, `300` by default; `0` is no pause |
+| `SPEAKER_FOLLOW_UP_TURNS` | how many follow-up answers in a row before "Hey Jarvis" is needed again: 0 to 20, `8` by default; `0` turns listening again off |
 
 The gateway does not start without `SPEAKER_HOST`, `SPEAKER_API_KEY` and `ANTHROPIC_API_KEY`.
 
