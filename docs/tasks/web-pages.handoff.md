@@ -62,7 +62,7 @@ The smart agent's researcher cuts an official page before the fact and is given 
 ## Left to the plan
 
 - U8: how often the service tries again. No behaviour fixes it; TGB-B11 (at most one minute apart) and the reminder check of 5 seconds are the precedents
-- U9: the setup of the test of BLIM-B40. Worked from the constants: a first Sonnet request of 50,000 input and 8,000 output tokens, a first Haiku research request at long-prompt prices and the closing requests after it come to about 0.8 of 1.06 dollars
+- U9: the setup of the test of BLIM-B40. Worked from the constants of `src/homespeaker/brain/limits.py` and the held prices: a first Sonnet request of 50,000 input and 8,000 output tokens, a first Haiku research request at long-prompt prices and the closing requests after it come to about 0.73 of 1.06 dollars with one task handed over and 0.77 with three. A Sonnet summary at its most adds 0.16, so the highest is about 0.93; the test includes a run with a summary
 - U10: the cost table of `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md` (lines 71-84) counts 15,000 tokens of pages; an accepted record takes no edit beyond a pointer line
 - U11: which failure kind the journal entry of a task with a failing store and the warnings name
 - `Journal.record` returns nothing, never raises and warns once; a full month and a disk that takes nothing raise the same error inside it, and BREC-B31 has to tell them apart

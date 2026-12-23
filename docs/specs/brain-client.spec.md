@@ -114,7 +114,6 @@ WHEN a stop of the service cuts short the run of a text message whose caller sti
 WHEN the brain cannot write the late result of a message, or the notice that a stop cut its run short (BASK-B7), into the outbox THE brain SHALL drop it, with a warning in the log that holds none of its words.
 
 - GIVEN a data folder that takes no file WHEN a pending run ends THEN a warning is logged and its result is not tried again, also once the folder takes files
-- GIVEN the same folder WHEN a background task ends THEN its message is tried again (BTASK-B25)
 
 ### BASK-B8 An absent service is a reply, not an error
 
