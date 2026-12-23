@@ -19,6 +19,14 @@ class AskedFrom(StrEnum):
     EVALUATION = "evaluation"
 
 
+class CallKind(StrEnum):
+    """What a request to the model was for. The value is its entry's name in a trace."""
+
+    ORDINARY = "model-call"
+    SUMMARY = "summary-call"  # shortens a long conversation
+    CLOSING = "closing-call"  # the limits are reached: answer without tools
+
+
 @dataclass(frozen=True)
 class ModelCall:
     """One request to the model and what it cost."""
@@ -33,6 +41,8 @@ class ModelCall:
     cache_write_5m_tokens: int = 0  # written to the cache, to be kept for 5 minutes
     cache_write_1h_tokens: int = 0  # written to the cache, to be kept for 1 hour
     web_searches: int = 0
+    kind: CallKind = CallKind.ORDINARY
+    task_id: str = ""  # the `call_id` of the research task that asked, "" for none
 
 
 @dataclass(frozen=True)
@@ -43,6 +53,8 @@ class FailedModelCall:
     cause: str
     started_ns: int
     ended_ns: int
+    kind: CallKind = CallKind.ORDINARY
+    task_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,6 +67,8 @@ class ToolCall:
     failed: bool
     started_ns: int
     ended_ns: int
+    call_id: str = ""
+    task_id: str = ""  # the `call_id` of the research task it lies below, "" for none
 
 
 @dataclass(frozen=True)
