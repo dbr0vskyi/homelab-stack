@@ -39,6 +39,7 @@ from tests.fake_claude_brain import (
     closing,
     found,
     moving_clock,
+    refused_read,
     refused_use,
     reply,
     role,
@@ -226,6 +227,32 @@ def test_a_web_use_that_the_api_refuses_ends_nothing(claude: FakeClaude, tmp_pat
         assert await home.voice("Search.") == "Answered anyway."
 
     run(tmp_path, steps)
+
+
+# BLIM-AC25
+def test_a_page_read_refused_for_its_address_ends_nothing(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) != "research":
+            return reply("Done.") if tool_results(body) else reply(task())
+        if len(claude.of("research")) == 1:
+            return reply(*refused_read(), stop="pause_turn")
+        return reply("The report.")
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        assert await home.text("Research.") == "Done."
+
+    run(tmp_path, steps)
+
+    research = claude.of("research")
+    assert len(research) == 2
+    for body in research:
+        web = {tool["name"]: tool for tool in body["tools"]}
+        assert web["web_fetch"]["max_uses"] == 3
+    assert "The report." in sent(claude.bodies[-1])
 
 
 # BLIM-AC2
@@ -433,6 +460,76 @@ def test_the_cost_kept_for_the_closing_requests_is_that_of_the_decision_record()
     assert answering == pytest.approx(0.0925)
 
 
+SONNET, HAIKU = "claude-sonnet-5-6", "claude-haiku-5-5"
+
+
+@pytest.mark.parametrize(
+    ("answering", "researcher", "billed", "closes"),
+    [
+        # 0.70 dollars spent: room for a research request at Haiku's prices,
+        (SONNET, HAIKU, 350_000, False),
+        # none for one at Sonnet's, whatever the answering model costs.
+        (HAIKU, SONNET, 1_400_000, True),
+        # 0.90 dollars: the answering model's closing request is priced at Sonnet's.
+        (SONNET, HAIKU, 450_000, True),
+    ],
+)
+# BLIM-AC26
+def test_each_request_is_priced_at_the_model_it_goes_to(
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    answering: str,
+    researcher: str,
+    billed: int,
+    closes: bool,
+) -> None:
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", answering)
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", researcher)
+    spent = {"input_tokens": billed, "output_tokens": 20}
+
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            return reply("A report.")
+        return reply("Done.") if tool_results(body) else reply(task(), usage=spent)
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        assert await home.text("Research.") == "Done."
+
+    run(tmp_path, steps)
+
+    (research,) = claude.of("research")
+    assert closing(research) is closes
+
+
+@pytest.mark.parametrize(
+    ("counted", "output", "searches", "pages", "read_again", "dollars"),
+    [
+        # A research request that can send 105,000 tokens, and one of 95,000.
+        (50_000, 8_000, 4, 3, 0.08, 0.205625),
+        (40_000, 8_000, 4, 3, 0.08, 0.135875),
+        (100_000, 4_000, 0, 0, 0.0, 0.0145),
+        (100_001, 4_000, 0, 0, 0.0, 0.072500625),
+    ],
+)
+# BLIM-AC27
+def test_a_request_that_can_be_long_is_priced_wholly_as_long(
+    counted: int, output: int, searches: int, pages: int, read_again: float, dollars: float
+) -> None:
+    cost = most_cost(
+        PRICES[HAIKU],
+        counted,
+        output,
+        searches=searches,
+        pages=pages,
+        page_tokens=5_000,
+        read_again=read_again,
+    )
+    assert cost == pytest.approx(dollars)
+
+
 def greedy(body: Body) -> Body:
     """Ask for as much as can be asked for, billed at the most."""
     if closing(body) or role(body) == "research":
@@ -444,10 +541,17 @@ def greedy(body: Body) -> Body:
 
 
 @pytest.mark.parametrize(("voice", "dollars"), [(False, 1.06), (True, 0.34)])
+@pytest.mark.parametrize("researcher", sorted(PRICES))
 # BLIM-AC9, BLIM-AC13
 def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
-    claude: FakeClaude, tmp_path: Path, voice: bool, dollars: float
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    researcher: str,
+    voice: bool,
+    dollars: float,
 ) -> None:
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", researcher)
     claude.script = greedy
     claude.linger = 0.1  # a second request, were one sent, arrives meanwhile
     spent: list[float] = []
@@ -961,10 +1065,13 @@ def test_a_waiting_task_is_not_begun_once_a_stop_is_asked(
     run(tmp_path, steps)
 
 
+@pytest.mark.parametrize("researcher", sorted(PRICES))
 # BLIM-AC21, AC 9
 def test_billed_at_the_most_a_message_and_its_two_tasks_stay_within_their_spending(
-    claude: FakeClaude, tmp_path: Path
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, researcher: str
 ) -> None:
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", researcher)
+
     def script(body: Body) -> Body:
         if role(body) == "text" and not tool_results(body):
             return billed_most(body, reply(start("alpha"), start("beta")))

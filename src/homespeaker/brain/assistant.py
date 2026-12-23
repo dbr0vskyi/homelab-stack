@@ -338,6 +338,7 @@ class Assistant:
         return limits.RunLimits(
             voice=voice,
             model=self.settings.brain_model,
+            researcher_model=self.settings.researcher_model,
             recorder=recorder,
             deadline=deadline,
         )
