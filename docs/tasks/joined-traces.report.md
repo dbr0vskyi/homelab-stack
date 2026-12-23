@@ -44,7 +44,7 @@ The plan asks to name one rare path there (U7). In a follow-up turn whose brain 
 
 ## After the run
 
-- `make check` passed on this branch merged with `main`: 2041 tests passed.
+- `make check` passed on this branch merged with `main`: 2045 tests passed.
 - Three questions about Phoenix (G8, U1, U2) stopped the run, because its judge could not open Phoenix's source. The agent that operated the run read that source at the tag `arize-phoenix-v23.2.0`, found that it confirms the findings, and let the run go on. This was an agent's decision, not the owner's. Nothing was run against a real Phoenix.
 - That reading also covers what the review calls unread: an entry whose parent is not in the trace is drawn as a top entry (`js/app/src/components/trace/utils.ts`), and `session.id` is taken from any entry (`src/phoenix/db/insertion/span.py`).
 - The review's finding 4 is fixed: the test of the plain message now compares with the cancelled run too.
