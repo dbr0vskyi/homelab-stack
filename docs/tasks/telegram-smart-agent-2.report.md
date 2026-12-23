@@ -24,7 +24,9 @@ The phases ran only the test files of their rows:
 
 After the phases, the comments that carry the criterion ids of the AC 2 and AC 8 tests were moved to directly above the `def` lines, as a gate finding named both rows; `uv run pytest tests/test_telegram_bot.py tests/test_unanswered_telegram.py` then passed, 85 tests.
 
-The phases did not run the plan's two commands, `make check` and the `uv run pytest` run over the listed test files. Their evidence is the gate's own run, not this report. The wording fix in `README.md` was made after the phases' runs.
+The gate's `make check` then failed on one line of 102 characters in `src/homespeaker/telegram/watch.py`, which is now wrapped. After that, `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` passed, and `tests/test_telegram_watch.py` passed, 23 tests.
+
+The code step did not run the plan's two commands, `make check` and the `uv run pytest` run over the listed test files, as plain commands. Their evidence is the gate's own run, not this report. The wording fix in `README.md` was made after the phases' runs.
 
 ## Deviations
 

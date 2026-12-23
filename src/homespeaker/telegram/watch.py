@@ -150,7 +150,9 @@ class Watch:
         told = self._state.spending_mark if self._state.spending_month == month else 0.0
         if not any(mark > told for mark in self._marks):
             return
-        spent = entries_cost(await asyncio.to_thread(self._journal.read, today.replace(day=1), today))
+        spent = entries_cost(
+            await asyncio.to_thread(self._journal.read, today.replace(day=1), today)
+        )
         # Only the highest one, when several were passed since the last check.
         passed = max((mark for mark in self._marks if told < mark <= spent), default=None)
         if passed is None:
