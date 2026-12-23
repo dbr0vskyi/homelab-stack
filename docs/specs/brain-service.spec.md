@@ -85,7 +85,7 @@ WHEN a `homespeaker` command other than `brain` starts, or a program loads the b
 - GIVEN `homespeaker ask`, `gateway`, `telegram` or `think` WHEN it starts THEN neither library is loaded
 - GIVEN a program that loads the client WHEN it sends a message THEN neither library is loaded
 
-### BSVC-B10 The service gets the settings for noting questions
+### BSVC-B11 The service gets the settings for noting questions
 
 WHEN the `brain` service starts THE service SHALL give the brain the values of `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` (CFG-B14, CFG-B2) that the stack's environment holds.
 
@@ -101,4 +101,4 @@ WHEN the `brain` service starts THE service SHALL give the brain the values of `
 - BSVC-AC5 (BSVC-B8): With `ENABLE_BRAIN=true` the scripts make what the service needs and start it, and without it they do not
 - BSVC-AC6 (BSVC-B9): Starting each `homespeaker` command but `brain`, and loading the client, loads neither LangChain nor Deep Agents
 - BSVC-AC7 (BSVC-B2): With three text messages and two background tasks, each researching, and two voice questions, each searching the web, at work at once, the peak memory of the service's process is below the limit of `docker-compose.yml`
-- BSVC-AC8 (BSVC-B10): The `brain` service of `docker-compose.yml` passes `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` from the stack's environment
+- BSVC-AC9 (BSVC-B11): The `brain` service of `docker-compose.yml` passes `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` from the stack's environment

@@ -44,4 +44,4 @@ For the commands, settings, files and messages that the changed source files giv
 - Rows 1.4, 2.10, 2.13 and 3.2: some tests of these rows carry no criterion id, because each would pass without the criterion's result. These are the tests of the stores alone, of a late result with `SPEAKER_CASE_DAYS=0` and of a marker inside a longer line. The tests are kept, and another test in the same file carries each id.
 - Row 2.4: the test also carries CASE-AC18, because its terminal runs are the ones that show that `think` leads to no case and no check.
 - Rows 2.8, 2.10, 3.2 and 3.3: after the review, their test files were changed and their marks left as they were. Beside the fix above, the case that the row 2.10 test writes by hand now has a question, answer, ability and explanation, and the cases of the issues tests have ids in the store's form.
-- Row 4.2: the test also asserts that `brain` gets `SPEAKER_LLM_MODEL`, so that it shows the whole of BSVC-AC8, whose id the row puts on it.
+- Row 4.2: the test also asserts that `brain` gets `SPEAKER_LLM_MODEL`, so that it shows the whole of BSVC-AC9, whose id the row puts on it.

@@ -54,7 +54,7 @@ specs: [docs/specs/question-cases.spec.md, docs/specs/brain.spec.md, docs/specs/
 - `tests/test_brain_memory.py`: its subprocess, which `pytest-socket` does not guard, gets `SPEAKER_CASE_DAYS=0`, so it makes no check and measures what it measures today.
 - New `tests/test_brain_noting.py` (CASE-AC24 to AC31, and CASE-AC15 for the brain): requests `noting`; the check's model is `tests.test_agent.FakeClaude(...).client` passed as `client`, the brain's is `tests.fake_claude_brain.FakeClaude`. Orders and overlaps are forced with events, never sleeps. A crash is set up as held rows in the store, as `tests/test_brain_tasks.py` lines 700-741 set up one.
 - `tests/test_unanswered_issues.py`: `FakeGitHub` keeps bodies (`add` takes `body`, by default the marker lines of the title's form; `POST` stores the sent one). `tests/test_telegram_watch.py` uses this fake.
-- `tests/test_gateway_compose.py` (days, `brain` too) and `tests/test_brain_compose.py` (BSVC-AC8); `tests/test_unanswered_store.py` (STORE-AC11); `tests/test_unanswered_notes.py` (limit, instructions, `close`, case id); `tests/test_unanswered_telegram.py` (service messages).
+- `tests/test_gateway_compose.py` (days, `brain` too) and `tests/test_brain_compose.py` (BSVC-AC9); `tests/test_unanswered_store.py` (STORE-AC11); `tests/test_unanswered_notes.py` (limit, instructions, `close`, case id); `tests/test_unanswered_telegram.py` (service messages).
 - No test pins a changed signature: every new parameter has a default, and `TaskStore.end` keeps its positional form.
 
 **Left to the plan** (the triage note has no `Detail` row; the lines of the hand-off's section, in order)
@@ -94,7 +94,7 @@ specs: [docs/specs/question-cases.spec.md, docs/specs/brain.spec.md, docs/specs/
 | R4 | AC 3 | Noting changes and delays nothing the person gets; a failed or slow check keeps no case, and a stop drops checks for good without waiting | CASE-B31, CASE-B13, CASE-B14, CASE-B16, CASE-AC27, CASE-AC15 |
 | R5 | AC 10 | A task whose noting a crash cut off is noted after the next start, without tool results, and never gets a second case | CASE-B34, CASE-B35, CASE-AC30, CASE-AC31 |
 | R6 | AC 5 | No words of a question, answer or explanation reach the journal or a log line above DEBUG | CASE-B24, JRN-B11, CASE-AC21 |
-| R7 | AC 4 | The `brain` service gets the number of days and the check's model, and no GitHub token; a check names that model, while every model request of a run names `SPEAKER_BRAIN_MODEL` | BSVC-B10, BSVC-B6, BSVC-AC8, BRAIN-B1, BRAIN-AC3, CASE-B6 |
+| R7 | AC 4 | The `brain` service gets the number of days and the check's model, and no GitHub token; a check names that model, while every model request of a run names `SPEAKER_BRAIN_MODEL` | BSVC-B11, BSVC-B6, BSVC-AC9, BRAIN-B1, BRAIN-AC3, CASE-B6 |
 | R8 | AC 6 | A service message gets the hint and is no case; a voice message and a photo stay cases | CASE-B27, CASE-B5, CASE-AC5 |
 | R9 | AC 7 | An issue is found by its marker whatever its title, and reopened as any other | ISS-B14, ISS-B9, ISS-B10, ISS-AC8, ISS-AC13 |
 | R10 | AC 8 | The setup guide lists, shows and deletes cases through the `gateway` service | STORE-B11, STORE-B10, STORE-AC11 |
@@ -164,8 +164,8 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 4.1 | test | R7 | `tests/test_brain_compose.py` | BSVC-AC8 | New test, commented `# BSVC-AC8, AC 4`: the `brain` service's environment holds `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`, and its environment and secrets name no `GITHUB_ISSUES_TOKEN` | ✓ 2026-12-23 |
-| 4.2 | test | R7 | `tests/test_gateway_compose.py` | BSVC-AC8 | The test of the number of days that the programs get covers `brain` beside `gateway` and `telegram`, is named for all three and adds `BSVC-AC8` to its comment | ✓ 2026-12-23 |
+| 4.1 | test | R7 | `tests/test_brain_compose.py` | BSVC-AC9 | New test, commented `# BSVC-AC9, AC 4`: the `brain` service's environment holds `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`, and its environment and secrets name no `GITHUB_ISSUES_TOKEN` | ✓ 2026-12-23 |
+| 4.2 | test | R7 | `tests/test_gateway_compose.py` | BSVC-AC9 | The test of the number of days that the programs get covers `brain` beside `gateway` and `telegram`, is named for all three and adds `BSVC-AC9` to its comment | ✓ 2026-12-23 |
 | 4.3 | test | R10 | `tests/test_unanswered_store.py` | STORE-AC11 | New test, commented `# STORE-AC11, AC 8`: the part `## The Telegram bot` of the setup guide holds `docker compose --profile gateway exec gateway homespeaker unanswered` alone on a line or before a comment, and the same with `show weather`, `delete <id>` and `delete --all` | ✓ 2026-12-23 |
 | 4.4 | code | R7 | `docker-compose.yml` | | The `brain` service's environment gets `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`; no secret and no limit changes | ✓ 2026-12-23 |
 | 4.5 | docs | R7, R10 | `docs/setup-guide.md` | | Inside `## The Telegram bot`, under Unanswered questions: say that the smart agent keeps questions too, and give the four commands (list, `show weather`, `delete <id>`, `delete --all`) also as `docker compose --profile gateway exec gateway homespeaker unanswered` for a home without the bot, keeping the words that the guide's tests read. The table under `## The smart agent` gets `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` | ✓ 2026-12-23 |

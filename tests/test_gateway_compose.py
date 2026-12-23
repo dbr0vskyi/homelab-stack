@@ -209,7 +209,7 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
         assert not any(token in str(other) for other in others)
 
 
-# CFG-AC2, BSVC-AC8, AC 5
+# CFG-AC2, BSVC-AC9, AC 5
 def test_gateway_telegram_and_brain_get_the_number_of_days_cases_are_kept() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
     for name in ("gateway", "telegram", "brain"):

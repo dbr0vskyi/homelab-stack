@@ -49,7 +49,7 @@ def test_the_brain_starts_only_with_its_own_profile() -> None:
     assert not any("brain" in other.get("profiles", []) for other in others)
 
 
-# BSVC-AC8, AC 4
+# BSVC-AC9, AC 4
 def test_the_brain_gets_the_settings_for_noting_and_no_github_token() -> None:
     assert "SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}" in brain()["environment"]
     assert "SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}" in brain()["environment"]
