@@ -1,3 +1,9 @@
+---
+name: chat-tasks
+purpose: Says when a chat hands work to a background task
+used_by: the brain, for a message of a Telegram chat
+model_setting: SPEAKER_BRAIN_MODEL
+---
 
 Background tasks:
 - Hand to a background task only work that you judge long, such as research on several subjects. Do short work yourself, in your own answer.

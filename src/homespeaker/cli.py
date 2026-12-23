@@ -92,7 +92,8 @@ def _ask(args: argparse.Namespace) -> int:
 
 def _eval(args: argparse.Namespace) -> int:
     # Imported here for the same reason as in `_ask` (TRAM-B31).
-    from homespeaker.agent import INSTRUCTIONS_PATH, make_client
+    from homespeaker import prompts
+    from homespeaker.agent import make_client
     from homespeaker.agent_evaluation import (
         CASES_PATH,
         PRICES,
@@ -136,7 +137,7 @@ def _eval(args: argparse.Namespace) -> int:
     except OSError as error:
         print(f"Cannot make the reports folder {REPORT_PATH.parent}: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
-    instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    instructions = prompts.load("voice-agent").text
 
     with redacted_logs(settings):
         report = run_cases(

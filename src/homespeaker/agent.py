@@ -11,12 +11,12 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 from datetime import datetime
-from pathlib import Path
 from typing import cast
 
 import anthropic
 from anthropic.types import Message, MessageParam, ToolParam, ToolResultBlockParam
 
+from homespeaker import prompts
 from homespeaker.clock import current_date_and_time_tool, utc_now
 from homespeaker.conversation import Exchange
 from homespeaker.records import FailedModelCall, FailedTurn, ModelCall, ToolCall, TurnResult
@@ -28,7 +28,6 @@ from homespeaker.trams.tool import tram_departures_tool
 from homespeaker.weather.forecast import WeatherSource, open_meteo_weather
 from homespeaker.weather.tool import weather_tool
 
-INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
 # The model's thinking counts too: for a long departure board alone it took up to 865.
 MAX_TOKENS = 4096
 # AGT-B21: the longest silence from the API, not the longest reply. One number
@@ -125,7 +124,7 @@ def run_turn(
     """
     started = time.monotonic()
     # Read on every turn, so an edit takes effect without a restart (AGT-B5).
-    instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    instructions = prompts.load("voice-agent").text
     instructions += "".join(f"{line}\n" for line in lines)
     if follow_up:
         instructions += FOLLOW_UP_INSTRUCTIONS

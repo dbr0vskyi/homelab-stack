@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import agent, tracing
+from homespeaker import prompts, tracing
 from homespeaker.brain import server
 from homespeaker.brain.client import Incoming, Reply, Source, socket_path
 from homespeaker.brain.messages import Request, failed
@@ -358,7 +358,7 @@ def test_without_a_brain_the_agent_answers_as_before(
     _, first, second, following = claude.requests
     assert said_in(second) == said_in(first)
     assert "ask_smart_agent" not in offered(second)
-    assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert second["system"] == prompts.load("voice-agent").text
     assert "ask_smart_agent" in offered(following)
     assert following["system"].endswith(f"\n{LINE}\n")
     [warning] = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
@@ -399,7 +399,7 @@ def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journall
 
     _, second, following = claude.requests
     assert "ask_smart_agent" not in offered(second)
-    assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert second["system"] == prompts.load("voice-agent").text
     assert "ask_smart_agent" in offered(following)
     assert following["system"].endswith(f"\n{LINE}\n")
     # One entry for each question, in either order. The first holds two calls of
