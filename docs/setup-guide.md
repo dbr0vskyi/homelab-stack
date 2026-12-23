@@ -172,7 +172,7 @@ After an update of the code, run `./scripts/setup.sh volumes`: it adds the names
 The speaker, the bot and [the smart agent](#the-smart-agent) keep each question that got no useful answer, so that you learn what the home is missing. **What people at home said is kept, guests included:** the words of the question and the answer. A voice message or a photo sent to the bot is kept as its kind only, never its content.
 
 - **Where:** in the data folder, under `unanswered/`. In the containers the data folder is `/data`, the Docker volume `homelab_gateway_data`, and only the services' user can read the cases.
-- **How long:** `SPEAKER_CASE_DAYS` days, 30 by default. Set it in `.env`; `0` turns the keeping off, makes no check and no issue, and deletes what is kept. After a change, start the services you run again, with the same `up -d` commands as above.
+- **How long:** `SPEAKER_CASE_DAYS` days, 30 by default. Set it in `.env`; `0` turns the keeping off, makes no check and no issue for questions, and deletes the questions that are kept. [Feature requests](#feature-requests) stay. After a change, start the services you run again, with the same `up -d` commands as above.
 - **Read and delete**, where the data is:
 
   ```bash
@@ -191,7 +191,7 @@ The speaker, the bot and [the smart agent](#the-smart-agent) keep each question 
   docker compose --profile gateway exec gateway homespeaker unanswered delete --all
   ```
 
-From 9:00, at most once a day, the bot tells the first account about new cases. With a GitHub token it also opens issues in this repository, and reopens one that was closed: one for each missing ability, one for each repeated technical failure, one for misunderstood questions and one for answers that a tool contradicted. A misunderstood or contradicted question asks for no ability. After an update of the code, build and start the bot together with the gateway and the brain: an older bot cannot read a case with a new cause and leaves it out. The repository is public: an issue's title and text come from fixed words only, never from what anyone said. Without the token the cases are kept and you are told all the same.
+From 9:00, at most once a day, the bot tells the first account about new cases and new [feature requests](#feature-requests). With a GitHub token it also opens issues in this repository, and reopens one that was closed: one for each missing ability that a question or a feature request names, one for each repeated technical failure, one for misunderstood questions and one for answers that a tool contradicted. A misunderstood or contradicted question asks for no ability. After an update of the code, build and start the bot together with the gateway and the brain: an older bot cannot read a case with a new cause and leaves it out. The repository is public: an issue's title and text come from fixed words only, never from what anyone said. Without the token the cases are kept and you are told all the same.
 
 To make a fine-grained token:
 
@@ -201,6 +201,32 @@ To make a fine-grained token:
 4. Put it in `.env` as `GITHUB_ISSUES_TOKEN`, and nowhere else. Then run `docker compose --profile telegram up -d --force-recreate telegram`.
 
 A token expires on the date you chose. After that, the bot logs a warning at each day's run and opens nothing: make a new token the same way and replace the old one in `.env`.
+
+### Feature requests
+
+A feature request is something that a person asked the home to learn to do and agreed to have noted. It has a title and a text of what it should do, **in the words of what was asked**.
+
+- **Where:** in the data folder, under `feature-requests/`, readable by the services' user only.
+- **How long:** until you delete it. No number of days deletes feature requests.
+- **With `SPEAKER_CASE_DAYS=0` they are still kept, told to you and given issues.**
+- **Issues:** with a GitHub token, the issue names the missing ability only, never the title or the text.
+- **Read and delete**, where the data is:
+
+  ```bash
+  docker compose --profile telegram exec telegram homespeaker unanswered requests                  # list
+  docker compose --profile telegram exec telegram homespeaker unanswered requests delete <id>      # one
+  docker compose --profile telegram exec telegram homespeaker unanswered requests delete --all
+  ```
+
+  In a home without the bot, the same commands run in the voice gateway:
+
+  ```bash
+  docker compose --profile gateway exec gateway homespeaker unanswered requests                    # list
+  docker compose --profile gateway exec gateway homespeaker unanswered requests delete <id>        # one
+  docker compose --profile gateway exec gateway homespeaker unanswered requests delete --all
+  ```
+
+A home without the bot is told of no feature request and gets no issue for one. After an update of the code, build and start the services you run together: an older bot neither tells of feature requests nor makes their issues.
 
 ## The smart agent
 
