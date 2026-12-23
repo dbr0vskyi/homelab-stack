@@ -115,13 +115,6 @@ WHEN `scripts/setup.sh` prepares the volumes THE script SHALL leave `.env` reada
 
 - GIVEN `.env` that the group and others can read WHEN `scripts/setup.sh volumes` has run THEN only its owner can read it
 
-### SYS-B16 Setup without a command sets the stack up in full
-
-WHEN `scripts/setup.sh` runs without a command THE script SHALL run the full setup, which creates `.env` where there is none, prepares the volumes and starts the services, monitoring included, with their containers recreated.
-
-- GIVEN no `.env` WHEN `./scripts/setup.sh` runs THEN `.env` is made from `.env.example` and `postgres` and the monitoring services are started
-- GIVEN a `.env` and running services WHEN `./scripts/setup.sh` runs THEN no new `.env` is made over it and the containers of the services are created anew
-
 ## Acceptance criteria
 
 - SYS-AC1 (SYS-B1): The services of `docker-compose.yml` with every profile enabled are exactly the eleven of SYS-B1, and with no profile only `postgres`
@@ -139,4 +132,3 @@ WHEN `scripts/setup.sh` runs without a command THE script SHALL run the full set
 - SYS-AC13 (SYS-B13): Every value that `.env` held before `scripts/setup.sh volumes` is the same after it
 - SYS-AC14 (SYS-B14): What `scripts/setup.sh volumes` prints holds none of the values that it wrote
 - SYS-AC15 (SYS-B15): After `scripts/setup.sh volumes`, neither the group nor others may read `.env`
-- SYS-AC16 (SYS-B16): `./scripts/setup.sh` without a command creates a missing `.env`, prepares the volumes and starts `postgres`, the enabled services and monitoring with their containers recreated
