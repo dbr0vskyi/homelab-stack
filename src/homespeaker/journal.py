@@ -61,6 +61,9 @@ class Entry(BaseModel):
     # True for the model call that checks an answer: it costs money, but it is
     # not a question of its own.
     check: bool | None = None
+    # Of a background task only: when its turn came. With the source it tells
+    # whether the task's entry is there already.
+    task_began: AwareDatetime | None = None
 
 
 class Journal:
@@ -80,10 +83,17 @@ class Journal:
         failed_stage: str | None = None,
         cause: str | None = None,
         check: bool = False,
-    ) -> None:
+        task_began: datetime | None = None,
+    ) -> bool:
         """Add one question, or one check of an answer. It blocks on the disk, and never raises.
 
-        A caller on an event loop runs it in a thread.
+        A caller on an event loop runs it in a thread. `False` says that the write failed and
+        may be tried again. `True` says that nothing is left to try: the entry is written, or
+        its month's file is full.
+
+        The entry of a background task gives when the task's turn came, as `task_began`.
+        Nothing is added where the journal already holds an entry of this source and such
+        a time, so a task that is tried again, also after a restart, is recorded once.
         """
         entry = Entry(
             at=self._now(),
@@ -103,47 +113,85 @@ class Journal:
             failed_stage=failed_stage,
             cause=cause,
             check=True if check else None,  # None is left out of the line
+            task_began=task_began,
         )
         try:
-            self._append(entry)
+            if (task_began is not None and self._holds(source, task_began)) or self._append(entry):
+                return True
         except OSError as error:
-            if not self._warned:
-                self._warned = True
-                logger.warning("The journal cannot be written: %s", type(error).__name__)
+            self._warn(error)
+            return False
+        self._warn(OSError("the journal is full"))
+        return True
+
+    def _warn(self, error: OSError) -> None:
+        """Say once that an entry was not written, by the type of the error only."""
+        if not self._warned:
+            self._warned = True
+            logger.warning("The journal cannot be written: %s", type(error).__name__)
 
     def read(self, first: date, last: date) -> list[Entry]:
         """The questions of the days `first` to `last`, both included, in the order written."""
+        return [
+            entry
+            for month in sorted({_month(first), _month(last)})
+            for entry in self._entries(self._file(month))
+            if first <= entry.at.astimezone(self._zone).date() <= last
+        ]
+
+    def _entries(self, file: Path) -> list[Entry]:
+        """The entries of one month's file, in the order written; none where there is no file."""
+        try:
+            # A damaged byte, as of a failing card, harms only its own line.
+            lines = file.read_text(encoding="utf-8", errors="replace").splitlines()
+        except FileNotFoundError:
+            return []
         entries: list[Entry] = []
-        for month in sorted({_month(first), _month(last)}):
+        for line in lines:
             try:
-                lines = self._file(month).read_text(encoding="utf-8").splitlines()
-            except FileNotFoundError:
+                entries.append(Entry.model_validate_json(line))
+            except ValidationError:  # cut short by a full disk or a power cut
                 continue
-            for line in lines:
-                try:
-                    entry = Entry.model_validate_json(line)
-                except ValidationError:  # cut short by a full disk or a power cut
-                    continue
-                if first <= entry.at.astimezone(self._zone).date() <= last:
-                    entries.append(entry)
         return entries
 
-    def _append(self, entry: Entry) -> None:
+    def _holds(self, source: str, task_began: datetime) -> bool:
+        """Whether the entry of a task is in a kept month, from that of `task_began` on.
+
+        It may have been written in a later month than the task began.
+        """
+        first = _month(task_began.astimezone(self._zone).date())
+        # The names sort by date.
+        return any(
+            (entry.source, entry.task_began) == (source, task_began)
+            for file in self._folder.glob("????-??.jsonl")
+            if file.stem >= first
+            for entry in self._entries(file)
+        )
+
+    def _append(self, entry: Entry) -> bool:
+        """Write the line of `entry`. `False` where its month's file is full."""
         day = entry.at.astimezone(self._zone).date()
         file = self._file(_month(day))
         if not file.exists():
             self._folder.mkdir(parents=True, exist_ok=True)
             self._remove_old(day)
         elif file.stat().st_size > MAX_FILE_BYTES:
-            msg = "the journal is full"
-            raise OSError(msg)
+            return False
         # O_APPEND and one write: lines of two processes never mix.
         line = f"{entry.model_dump_json(exclude_none=True)}\n".encode()
-        descriptor = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        descriptor = os.open(file, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
         try:
-            os.write(descriptor, line)
+            # A line torn by a full disk or a power cut is ended first, so that it
+            # does not take this one with it.
+            size = os.fstat(descriptor).st_size
+            if size and os.pread(descriptor, 1, size - 1) != b"\n":
+                line = b"\n" + line
+            if os.write(descriptor, line) < len(line):
+                msg = "the entry was written only in part"
+                raise OSError(msg)
         finally:
             os.close(descriptor)
+        return True
 
     def _remove_old(self, today: date) -> None:
         """Delete the files of the months before those kept, `today`'s month being one."""

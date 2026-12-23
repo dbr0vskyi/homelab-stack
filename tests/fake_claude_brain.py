@@ -33,7 +33,7 @@ Script = Callable[[Body], "Body | httpx2.Response"]
 
 # What the decision record counts as read again between a request's own tool uses,
 # as tokens read from the cache at 0.10 dollars a million.
-READ_AGAIN_TOKENS = {"research": 800_000, "voice": 300_000}
+READ_AGAIN_TOKENS = {"research": 1_100_000, "voice": 300_000}
 SEARCH_TOKENS = 10_000
 
 # How long an answer is held for the other requests that have to be under way with it.

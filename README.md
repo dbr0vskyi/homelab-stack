@@ -3,7 +3,7 @@
 Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
 - **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Phoenix, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
-- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings, the text agent and the voice gateway: `homespeaker ask` answers a typed question, also one about trams or the weather, with Claude, which may use tools, `homespeaker trams next` prints tram departures, `homespeaker eval` measures the agent on golden cases, `homespeaker gateway` answers spoken questions on the speaker, `homespeaker say` speaks a text on it, `homespeaker telegram` answers the approved accounts on Telegram and sends alerts, `homespeaker brain` runs a larger agent that remembers a conversation, sets reminders and researches on the web, `homespeaker think` asks it from a terminal, and `homespeaker voice-check` runs a WAV recording through speech-to-text, the agent and text-to-speech without a speaker. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
+- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings, the text agent and the voice gateway: `homespeaker ask` answers a typed question, also one about trams or the weather, with Claude, which may use tools, `homespeaker trams next` prints tram departures, `homespeaker eval` measures the agent on golden cases, `homespeaker gateway` answers spoken questions on the speaker, `homespeaker say` speaks a text on it, `homespeaker telegram` answers the approved accounts on Telegram with the smart agent, so it needs the `brain` profile, and sends alerts, `homespeaker brain` runs a larger agent that remembers a conversation, sets reminders and researches on the web, `homespeaker think` asks it from a terminal, and `homespeaker voice-check` runs a WAV recording through speech-to-text, the agent and text-to-speech without a speaker. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
 
 ## Quick start
 
@@ -56,7 +56,7 @@ uv run homespeaker ask "Do I need an umbrella today?"
 uv run homespeaker ask "What is the weather like in Gdańsk tomorrow?"
 ```
 
-`SPEAKER_HOME_POSITION` in `.env` is the home's position, latitude and longitude with a comma between them: its weather is given when no place is named. Without it, only questions that name a place are answered. It is a secret, and only one decimal of each number is sent to the weather service.
+`SPEAKER_HOME_POSITION` in `.env` is the home's position, latitude and longitude with a comma between them: its weather is given when no place is named. Without it, only questions that name a place are answered. It is a secret, and the weather service gets it exactly as set.
 
 The weather comes from [Open-Meteo](https://open-meteo.com/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The place names come from GeoNames, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -79,6 +79,8 @@ docker compose --profile brain up -d brain     # the service, `homespeaker brain
 uv run homespeaker think "What is new in home automation?"  # ask it from a terminal
 ```
 
+The Telegram bot answers with the smart agent, so it needs this service, the `brain` profile, to run.
+
 See the [Setup Guide](docs/setup-guide.md#the-smart-agent).
 
 ## Stack
@@ -92,7 +94,7 @@ See the [Setup Guide](docs/setup-guide.md#the-smart-agent).
 | prometheus, grafana, node-exporter, thermal-exporter | `monitoring` | Metrics and Pi thermal dashboards |
 | watchtower | `watchtower` | Automatic image updates |
 | gateway | `gateway` | The voice gateway: speech-to-text, the agent and the voice for the speaker |
-| telegram | `telegram` | The Telegram bot: chat with the agent, and alerts |
+| telegram | `telegram` | The Telegram bot: chat with the smart agent (needs the `brain` profile), and alerts |
 | brain | `brain` | The smart agent: conversations, reminders and web research |
 
 ## Repository layout

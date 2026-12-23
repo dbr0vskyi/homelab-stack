@@ -40,7 +40,7 @@ FIRST_HOUR = datetime(2026, 3, 9, tzinfo=UTC)
 HOME = "52.52,13.41"
 
 
-def forecast_url(latitude: str = "52.5", longitude: str = "13.4", days: int = 10) -> str:
+def forecast_url(latitude: str = "52.52", longitude: str = "13.41", days: int = 10) -> str:
     query = urlencode(
         {
             "latitude": latitude,
@@ -85,7 +85,7 @@ def encode(body: object) -> bytes:
     return json.dumps(body).encode()
 
 
-def found(name: str, latitude: float = 54.3521, longitude: float = 18.6466) -> dict[str, Any]:
+def found(name: str, latitude: float = 52.52437, longitude: float = 13.41053) -> dict[str, Any]:
     return {
         "name": name,
         "latitude": latitude,
@@ -166,11 +166,11 @@ def test_a_place_in_another_zone_is_shown_in_the_set_zone(  # FCST-AC4, AC 2
 ) -> None:
     monkeypatch.setenv("SPEAKER_TIMEZONE", "America/New_York")
     web.answers[search_url("Tokyo")] = search_body(
-        found("Tokyo", 35.69, 139.69) | {"timezone": "Asia/Tokyo"}
+        found("Tokyo", 52.4862, 13.4247) | {"timezone": "Asia/Tokyo"}
     )
     body = forecast_body()
     body["hourly"]["precipitation_probability"][37] = 90  # 12:00 to 13:00 UTC on 10 March
-    web.answers[forecast_url("35.7", "139.7")] = encode(body)
+    web.answers[forecast_url("52.4862", "13.4247")] = encode(body)
 
     result = asked_at(FIRST_HOUR + timedelta(hours=34), "today", place="Tokyo")
 
@@ -234,26 +234,58 @@ def test_rain_counts_for_the_hour_that_ends_at_its_time(web: FakeWeb) -> None:  
     assert weather.current == Current(temperature=4.0, wind=11.0, code=3)
 
 
-def test_a_position_is_sent_with_one_decimal(  # FCST-AC1, AC 5
-    web: FakeWeb, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("setting", "latitude", "longitude"),
+    [
+        ("52.5163,13.3777", "52.5163", "13.3777"),
+        ("+52.516300, 13.3777", "52.516300", "13.3777"),
+        # More digits than a floating-point number keeps.
+        ("52.516300000000000001,13.3777", "52.516300000000000001", "13.3777"),
+    ],
+)
+def test_a_position_is_sent_unrounded(  # FCST-AC1, AC 1
+    web: FakeWeb,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    latitude: str,
+    longitude: str,
 ) -> None:
-    monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.5163,13.3777")
-    web.answers[forecast_url("52.5", "13.4")] = encode(forecast_body())
+    monkeypatch.setenv("SPEAKER_HOME_POSITION", setting)
+    web.answers[forecast_url(latitude, longitude)] = encode(forecast_body())
     web.answers[search_url("Gdansk")] = search_body(found("Gdansk"))
-    web.answers[forecast_url("54.4", "18.6")] = encode(forecast_body())
+    web.answers[forecast_url("52.52437", "13.41053")] = encode(forecast_body())
     weather = source()
 
     weather(None)
     weather("Gdansk")
 
     assert web.requests == [
-        forecast_url("52.5", "13.4"),
+        forecast_url(latitude, longitude),
         search_url("Gdansk"),
-        forecast_url("54.4", "18.6"),
+        forecast_url("52.52437", "13.41053"),
     ]
 
 
-SECRETS = ("52.5163", "13.3777", "52.5", "13.4", "api.open-meteo.com/v1/forecast?")
+def test_a_number_near_zero_is_sent_without_an_exponent(web: FakeWeb) -> None:  # FCST-AC15
+    # A made-up longitude of a place search, not a position of anyone.
+    web.answers[search_url("Gdansk")] = search_body(found("Gdansk", 52.52437, 0.00001))
+    web.answers[forecast_url("52.52437", "0.00001")] = encode(forecast_body())
+
+    source()("Gdansk")
+
+    assert "longitude=0.00001&" in web.requests[-1]
+    assert "1e-05" not in web.requests[-1].lower()
+
+
+SECRETS = (
+    "52.5163",
+    "13.3777",
+    "52.5",
+    "13.4",
+    "13.37",
+    "13.38",
+    "api.open-meteo.com/v1/forecast?",
+)
 
 
 def _refused(url: str) -> Reply:
@@ -273,7 +305,7 @@ def test_a_failure_says_nothing_of_the_position_or_the_address(  # FCST-AC2, AC 
 ) -> None:
     monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.5163,13.3777")
     caplog.set_level(logging.DEBUG)
-    url = forecast_url("52.5", "13.4")
+    url = forecast_url("52.5163", "13.3777")
     if place is not None:  # a place at the home's position, so one set of strings serves
         web.answers[search_url(place)] = search_body(found(place, 52.5163, 13.3777))
     web.answers[url] = {
@@ -299,12 +331,12 @@ def test_an_answer_holds_no_coordinate(  # FCST-AC3, AC 5
     caplog.set_level(logging.DEBUG)
     web.answers[search_url("Gdansk")] = search_body(found("Gdansk"))
     web.answers[forecast_url()] = encode(forecast_body())
-    web.answers[forecast_url("54.4", "18.6")] = encode(forecast_body())
+    web.answers[forecast_url("52.52437", "13.41053")] = encode(forecast_body())
     weather = source()
 
     written = repr(weather(None)) + repr(weather("Gdansk")) + caplog.text
 
-    for coordinate in ("52.5", "13.4", "54.3", "54.4", "18.6", "38.25"):
+    for coordinate in ("52.5", "13.4", "13.38", "38.25", "38.2", "38.3"):
         assert coordinate not in written
 
 
@@ -318,9 +350,9 @@ def test_an_answer_holds_no_coordinate(  # FCST-AC3, AC 5
 def test_the_first_place_found_is_taken(  # FCST-AC6
     web: FakeWeb, extra: dict[str, str], region: str | None, country: str | None
 ) -> None:
-    first = {"name": "Paris", "latitude": 48.85, "longitude": 2.35} | extra
-    web.answers[search_url("Paris")] = search_body(first, found("Paris", 33.66, -95.56))
-    web.answers[forecast_url("48.9", "2.4")] = encode(forecast_body())
+    first = {"name": "Paris", "latitude": 52.4751, "longitude": 13.3653} | extra
+    web.answers[search_url("Paris")] = search_body(first, found("Paris", 52.5251, 13.3694))
+    web.answers[forecast_url("52.4751", "13.3653")] = encode(forecast_body())
 
     weather = source()("Paris")
 
@@ -340,7 +372,7 @@ def test_without_a_home_position_only_a_named_place_is_answered(
 ) -> None:
     monkeypatch.delenv("SPEAKER_HOME_POSITION")
     web.answers[search_url("Gdansk")] = search_body(found("Gdansk"))
-    web.answers[forecast_url("54.4", "18.6")] = encode(forecast_body())
+    web.answers[forecast_url("52.52437", "13.41053")] = encode(forecast_body())
     weather = source()
 
     for blank in (None, "  "):
@@ -367,7 +399,7 @@ def _timed(weather: WeatherSource, place: str | None) -> float:
 def test_a_question_ends_within_3_seconds(web: FakeWeb, slow: str) -> None:  # FCST-AC7, AC 6
     silent = Reply(silences=(10.0,))
     web.answers[search_url("Gdansk")] = Reply(body=search_body(found("Gdansk")), delay=2.0)
-    web.answers[forecast_url("54.4", "18.6")] = silent
+    web.answers[forecast_url("52.52437", "13.41053")] = silent
     if slow == "search":
         web.answers[search_url("Gdansk")] = silent
     if slow == "name lookup":
@@ -386,7 +418,9 @@ def test_a_search_and_a_forecast_that_take_2_seconds_give_the_weather(  # FCST-A
     web: FakeWeb,
 ) -> None:
     web.answers[search_url("Gdansk")] = Reply(body=search_body(found("Gdansk")), delay=1.0)
-    web.answers[forecast_url("54.4", "18.6")] = Reply(body=encode(forecast_body()), delay=1.0)
+    web.answers[forecast_url("52.52437", "13.41053")] = Reply(
+        body=encode(forecast_body()), delay=1.0
+    )
 
     assert source()("Gdansk").hours
     assert len(web.requests) == 2
@@ -470,7 +504,7 @@ def test_a_usable_answer_is_kept_for_10_minutes(  # FCST-AC9, AC 7
 ) -> None:
     web.answers[search_url("Gdansk")] = search_body(found("Gdansk"))
     web.answers[forecast_url()] = encode(forecast_body())
-    web.answers[forecast_url("54.4", "18.6")] = encode(forecast_body())
+    web.answers[forecast_url("52.52437", "13.41053")] = encode(forecast_body())
     clock = Clock()
     weather = source(KeptAnswers(clock))
     weather(first)
@@ -513,7 +547,7 @@ def test_sources_share_what_is_kept(web: FakeWeb) -> None:  # FCST-AC9
 @pytest.mark.parametrize("failing", ["search", "forecast"])
 def test_a_failure_is_not_kept(web: FakeWeb, failing: str) -> None:  # FCST-AC10, AC 7
     search = search_url("Gdansk")
-    forecast = forecast_url("54.4", "18.6")
+    forecast = forecast_url("52.52437", "13.41053")
     down = Reply(error=urllib.error.URLError("down"))
     web.answers[search] = search_body(found("Gdansk"))
     web.answers[forecast] = encode(forecast_body())
