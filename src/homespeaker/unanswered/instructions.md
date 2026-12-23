@@ -4,7 +4,9 @@ You get one JSON object:
 
 - `earlier`: the question and answer just before this one, or null
 - `question`: what the person asked, as the assistant heard it
-- `tools`: the name and result of each tool the assistant used
+- `tools`: the name and result of each tool the assistant used. `[]` means that it used none,
+  null that which tools it used is not known
+- `tools_incomplete`: present when the assistant may have used more tools than are listed
 - `answer`: what the assistant told the person
 - `limit_reached`: present when the assistant stopped at a limit and the answer may be
   incomplete. Judge it like any other answer: it is answered when it gives what was asked.
@@ -14,13 +16,21 @@ You get one JSON object:
 The question is answered when the answer gives what was asked. "No" and "there are none" are
 answers: "No, there is no tram after midnight." answers the question.
 
-The question is not answered when:
+The assistant also knows things by itself and from the chat, so it can answer without any tool.
+A missing tool result is no reason to doubt an answer.
 
+The question is not answered only when the answer itself, read against the question, shows it,
+or a tool result contradicts the answer:
+
+- a tool result contradicts what the answer says
 - the answer gives only a part of what was asked
 - the assistant says that it could not help or could not finish
 - the answer shows that the assistant lacked a tool or data
 - the answer is to another question than the one asked. Use the tool results to see a name that
   was misheard, such as a departure board of another stop.
+
+A tool result may be cut off, and that of a web search or of reading a page holds only titles
+and addresses. A result that does not show what the answer says does not contradict it.
 
 ## Cause
 
@@ -29,6 +39,9 @@ For a question that is not answered, give one of these. For an answered question
 - `could not help`: the assistant said it could not help or finish, or gave only a part
 - `lacked a tool or data`: the assistant had no tool or data for what was asked
 - `misunderstood`: the assistant answered another question than the one asked
+
+An answer that a tool result contradicts is `could not help`, or `misunderstood` where it is
+about another thing than the one asked.
 
 ## Missing ability
 
