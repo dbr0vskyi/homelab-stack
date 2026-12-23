@@ -42,14 +42,50 @@ def test_the_repository_holds_enough_check_cases_of_every_kind() -> None:
         "half answer",
         "misheard",
         "misheard stop",
+        "contradicted",
     }
 
 
-def check_case(case_id: str, ability: str | None = None, **more: object) -> dict[str, Any]:
+def test_the_repository_holds_check_cases_of_contradicted_answers() -> None:
+    # CEV-AC11, AC 2
+    cases = [
+        case
+        for case in load_cases(REPO_ROOT / CASE_FILE)
+        if case.expect.cause == "contradicted by a tool"
+    ]
+
+    assert len(cases) >= 3
+    for case in cases:
+        assert not case.expect.answered
+        assert case.kind == "contradicted"
+        assert case.tools
+
+
+def test_the_repository_s_misunderstandings_name_their_cause() -> None:
+    # CEV-AC12, AC 2
+    cases = load_cases(REPO_ROOT / CASE_FILE)
+
+    named = {case.id for case in cases if case.expect.cause == "misunderstood"}
+    misheard = {
+        case.id
+        for case in cases
+        if case.kind in ("misheard", "misheard stop") and not case.expect.answered
+    }
+
+    assert named == misheard
+    assert len(named) >= 9
+    assert "misheard-stop-unknown" in named
+
+
+def check_case(
+    case_id: str, ability: str | None = None, cause: str | None = None, **more: object
+) -> dict[str, Any]:
     """A case expected answered, or not answered when an ability is given."""
     expect: dict[str, Any] = {"answered": ability is None}
     if ability is not None:
         expect["ability"] = ability
+    if cause is not None:
+        expect["cause"] = cause
     return {
         "id": case_id,
         "kind": "answered" if ability is None else "refusal",
@@ -59,10 +95,10 @@ def check_case(case_id: str, ability: str | None = None, **more: object) -> dict
     } | more
 
 
-def verdict(ability: str | None = None) -> dict[str, Any]:
+def verdict(ability: str | None = None, cause: str = "could not help") -> dict[str, Any]:
     reply = {
         "answered": ability is None,
-        "cause": None if ability is None else "could not help",
+        "cause": None if ability is None else cause,
         "ability": ability,
         "explanation": "",
     }
@@ -106,7 +142,7 @@ def test_case_eval_checks_each_case_as_the_home_does_and_leaves_nothing(
 
     out = capsys.readouterr().out
     assert "Checked: 2" in out
-    for heading in ("Misses", "Wrongly found", "Wrong abilities", "No verdict"):
+    for heading in ("Misses", "Wrongly found", "Wrong abilities", "Wrong causes", "No verdict"):
         assert f"{heading}: none" in out
     # CEV-AC3, AC 13
     assert [request["model"] for request in claude.requests] == [MODEL, MODEL]
@@ -201,13 +237,16 @@ def test_the_repository_holds_check_cases_of_asking_back_and_of_spoken_questions
 def test_case_eval_checks_the_whole_case_file_of_the_repository(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # AC 6, support only: the model is a fake that gives each expected verdict, so this
+    # CEV-AC4, AC 6, support only: the model is a fake that gives each expected verdict, so this
     # shows that the command checks every case, not how the real model judges them.
     # The criterion is the operator's measurement, 3 runs with the real model.
     # It supports AC 5 of asking-back in the same way: that measurement is the operator's.
     (folder / CASE_FILE).write_bytes((REPO_ROOT / CASE_FILE).read_bytes())
     cases = load_cases(folder / CASE_FILE)
-    claude = use_model(monkeypatch, *(verdict(case.expect.ability) for case in cases))
+    replies = (
+        verdict(case.expect.ability, case.expect.cause or "could not help") for case in cases
+    )
+    claude = use_model(monkeypatch, *replies)
 
     assert cli.main(["case-eval"]) == 0
 
@@ -219,6 +258,38 @@ def test_case_eval_checks_the_whole_case_file_of_the_repository(
     assert sum(case.id.startswith("smart-") for case in cases) >= 10
     assert "Misses: none" in lines
     assert "Wrongly found: none" in lines
+    assert "Wrong causes: none" in lines
+
+
+def test_case_eval_lists_each_wrong_cause(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # CEV-AC13, AC 2
+    write_cases(
+        folder,
+        check_case("cause-only", "weather", "contradicted by a tool"),
+        check_case("both", "music", "contradicted by a tool"),
+        check_case("unnamed", "news"),
+    )
+    use_model(
+        monkeypatch,
+        verdict("weather"),
+        verdict("news"),
+        verdict("news", "misunderstood"),
+    )
+
+    assert cli.main(["case-eval"]) == 1
+
+    lines = capsys.readouterr().out.splitlines()
+    wrong = "(expected contradicted by a tool, got could not help)"
+    assert f"Wrong causes: cause-only {wrong}, both {wrong}" in lines
+    assert "Wrong abilities: both (expected music, got news)" in lines
+
+    # A wrong cause alone fails the run.
+    write_cases(folder, check_case("cause-only", "weather", "contradicted by a tool"))
+    use_model(monkeypatch, verdict("weather"))
+
+    assert cli.main(["case-eval"]) == 1
 
 
 def test_case_eval_lists_what_the_check_got_wrong(
@@ -274,6 +345,11 @@ def test_case_eval_without_the_api_key_exits_2(
         "cases: [",  # not YAML
         yaml.safe_dump({"cases": [check_case("twice"), check_case("twice")]}),
         yaml.safe_dump({"cases": [check_case("plain", expect={"answered": False})]}),
+        # CEV-AC13: an answered case with a cause, and a cause that no check gives
+        yaml.safe_dump(
+            {"cases": [check_case("plain", expect={"answered": True, "cause": "misunderstood"})]}
+        ),
+        yaml.safe_dump({"cases": [check_case("plain", "weather", "failed")]}),
     ],
 )
 def test_case_eval_with_a_file_it_cannot_load_exits_2_and_names_it(
