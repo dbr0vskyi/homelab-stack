@@ -1,6 +1,6 @@
 # Evaluation: golden cases
 
-A **golden case** is a question with expectations about the answer and the tool calls it leads to. The harness in `src/homespeaker/evaluation/` asks your function each question, checks what came back with plain code and writes a report. Run it before and after you change a prompt, a model or a tool, then compare the two reports.
+A **golden case** is a question with expectations about the answer, the tool calls it leads to and whether the question is handed over to another agent. The harness in `src/homespeaker/evaluation/` asks your function each question, checks what came back with plain code and writes a report. Run it before and after you change a prompt, a model or a tool, then compare the two reports.
 
 [`sample.yaml`](sample.yaml) is a case file that shows every kind of expectation. Its data is invented.
 
@@ -61,6 +61,9 @@ The kinds of expectation:
 | `not_contains: "text"` | the answer does not hold the text anywhere |
 | `matches: 'pattern'` | the Python regular expression is found somewhere in the answer |
 | `max_words: 6` | the answer has at most that many words (split at white space) |
+| `handed_over: true` or `false` | the run was handed over (`true`), or was not (`false`) |
+
+A case cannot demand both `handed_over: true` and `handed_over: false`: the file is refused. `handed_over: true` beside `no_tool_call: true` can never pass, because a question is handed over by a tool call.
 
 Text is compared without regard to letter case or Polish diacritics, so `lodz` matches `Łódź`. An argument written as a list means "any one of these". To expect a list as the value itself, nest it: `[["Lodz", "Gdynia"]]`. Numbers, texts and booleans are never equal to each other: `1` is not `"1"`.
 
@@ -119,7 +122,7 @@ A model could be asked "did the assistant call the right tool?". Plain code is t
 
 ## Run the cases
 
-The harness does not know your assistant. You give it a function that takes the question and the earlier exchanges of the case (an empty sequence when it has none) and returns an `AgentResult`: the answer, the tool calls and the time taken in seconds. This script uses a fake one. Save it and start it with `uv run python` from the repository root.
+The harness does not know your assistant. You give it a function that takes the question and the earlier exchanges of the case (an empty sequence when it has none) and returns an `AgentResult`: the answer, the tool calls and the time taken in seconds. It also has `handed_over`, `False` by default, which your function sets when the run handed the question over. This script uses a fake one. Save it and start it with `uv run python` from the repository root.
 
 ```python
 import sys

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The evaluation harness measures how a function that answers questions behaves on golden cases, so that a change to a prompt, a model or a tool can be judged before it is kept. A golden case is a question with expectations about the answer and the tool calls it leads to. A run is one call of the function under test with a case's question. The harness checks every run with plain code, reports what passed and how long the runs took, compares two reports and gives a pass or fail verdict.
+The evaluation harness measures how a function that answers questions behaves on golden cases, so that a change to a prompt, a model or a tool can be judged before it is kept. A golden case is a question with expectations about the answer, the tool calls it leads to and whether it is handed over. A run is one call of the function under test with a case's question. The harness checks every run with plain code, reports what passed and how long the runs took, compares two reports and gives a pass or fail verdict.
 
 ## Depends on
 
@@ -22,7 +22,7 @@ WHEN a case file is loaded THE harness SHALL take as its cases the items of the 
 
 ### EVAL-B2 Each item of the list is one expectation
 
-WHEN a case's `expect` list is read THE harness SHALL take each item as one expectation of one kind, named by its key: `tool_call`, which may have the key `args` beside it, or `no_tool_call`, `contains`, `not_contains`, `matches` or `max_words`.
+WHEN a case's `expect` list is read THE harness SHALL take each item as one expectation of one kind, named by its key: `tool_call`, which may have the key `args` beside it, or `no_tool_call`, `contains`, `not_contains`, `matches`, `max_words` or `handed_over`.
 
 - GIVEN an item with both `contains` and `max_words` WHEN the file is loaded THEN it is refused
 - GIVEN two items with `contains` in one case WHEN a run is checked THEN each of the two is checked on its own
@@ -82,6 +82,20 @@ WHEN a case expects `no_tool_call`, whose only value is `true`, THE harness SHAL
 - GIVEN `no_tool_call: true` WHEN the run calls any tool THEN it does not hold
 - GIVEN `no_tool_call: true` WHEN the run calls no tool THEN it holds
 
+### EVAL-B34 A question is expected to be handed over or not
+
+WHEN a case expects `handed_over` with `true` or `false` THE harness SHALL count that expectation as held exactly when whether the run was handed over (EVAL-B13) equals that value.
+
+- GIVEN `handed_over: true` WHEN the run was handed over THEN it holds, and WHEN it was not THEN it does not hold
+- GIVEN `handed_over: false` WHEN the run was handed over THEN it does not hold
+- GIVEN `handed_over: maybe` WHEN the file is loaded THEN it is refused (EVAL-B3)
+
+### EVAL-B35 A case cannot demand both
+
+WHEN a case expects `handed_over` both as `true` and as `false` THE harness SHALL refuse the whole file before any case runs (EVAL-B3).
+
+- GIVEN such a case WHEN the file is loaded THEN no case runs and the message names that case
+
 ### EVAL-B9 The answer holds a text
 
 WHEN a case expects `contains` with a text THE harness SHALL count that expectation as held exactly when the run's answer holds that text somewhere, also inside a longer word.
@@ -113,7 +127,7 @@ WHEN a case expects `max_words` with a whole number of at least 1 THE harness SH
 
 ### EVAL-B13 Each run comes from the function under test
 
-WHEN a run is made THE harness SHALL take its answer text, its tool calls, each with a name and arguments, and its time taken in seconds from what the function under test, given by the caller, returns for the case's question and its earlier exchanges (EVAL-B33).
+WHEN a run is made THE harness SHALL take its answer text, its tool calls, each with a name and arguments, whether it was handed over and its time taken in seconds from what the function under test, given by the caller, returns for the case's question and its earlier exchanges (EVAL-B33).
 
 - GIVEN a function that returns a fixed answer and calls no model WHEN a case runs THEN the run is checked against that answer
 - GIVEN a function that returns at once and reports 2 seconds WHEN a case runs THEN the run's time is 2 seconds
@@ -243,7 +257,7 @@ WHEN a report is made THE harness SHALL give the sum of the input tokens and the
 WHEN the sample case file is read THE repository SHALL hold in it at least three cases that together use every kind of expectation that EVAL-B2 lists.
 
 - GIVEN the sample case file WHEN the harness loads it THEN it is accepted
-- GIVEN the same file WHEN its expectations are listed THEN `tool_call`, `no_tool_call`, `contains`, `not_contains`, `matches` and `max_words` each appear
+- GIVEN the same file WHEN its expectations are listed THEN `tool_call`, `no_tool_call`, `contains`, `not_contains`, `matches`, `max_words` and `handed_over` each appear
 
 ### EVAL-B29 The repository explains how to add a case
 
@@ -255,7 +269,7 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 ## Acceptance criteria
 
 - EVAL-AC1 (EVAL-B1): A case file with two cases, each with its own id, a question and an expectation, loads as two cases
-- EVAL-AC2 (EVAL-B2): A case holding one item of each kind loads with six expectations
+- EVAL-AC2 (EVAL-B2): A case holding one item of each kind loads with seven expectations
 - EVAL-AC3 (EVAL-B2, EVAL-B3): A file with an item that names two kinds is refused
 - EVAL-AC4 (EVAL-B3): A file with an unknown field, a repeated id or a case without an expectation is refused with a message that names the case and the problem, without one call of the function under test
 - EVAL-AC5 (EVAL-B4): The expected text `swietych` matches `Świętych` both in the answer and in a tool call argument
@@ -288,3 +302,5 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 - EVAL-AC32 (EVAL-B32): The text report and the JSON file give the sums of the runs' input and output tokens and, with a price, their cost, and a report without them can still be read
 - EVAL-AC33 (EVAL-B33): A case that lists `earlier` exchanges loads them in the order written, and a file with an item that lacks a `question` or an `answer` or has another field is refused before any case runs, with a message that names the case
 - EVAL-AC34 (EVAL-B13): The function under test is given a case's earlier exchanges in the order written, and none for a case without them
+- EVAL-AC35 (EVAL-B13, EVAL-B34): `handed_over: true` holds for a run that the function reports as handed over and not for one it does not, and `handed_over: false` the other way round
+- EVAL-AC36 (EVAL-B35): A case file with a case that expects `handed_over` both as `true` and as `false` is refused before any case runs, with a message that names the case

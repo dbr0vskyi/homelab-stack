@@ -5,6 +5,7 @@ import pytest
 from homespeaker.evaluation.cases import (
     Contains,
     Expectation,
+    HandedOver,
     Matches,
     MaxWords,
     NotContains,
@@ -176,6 +177,24 @@ def test_pattern_matches_somewhere_in_the_answer(pattern: str, answer: str, hold
 # EVAL-AC13, AC 2
 def test_max_words_counts_words_split_on_white_space(answer: str, holds: bool) -> None:
     assert (check(MaxWords(max_words=3), answered(answer)) is None) is holds
+
+
+@pytest.mark.parametrize("wanted", [True, False])
+@pytest.mark.parametrize("handed_over", [True, False])
+# EVAL-AC35, AC 11
+def test_handed_over_holds_only_for_a_run_that_went_that_way(
+    wanted: bool, handed_over: bool
+) -> None:
+    result = AgentResult(answer="", tool_calls=[], seconds=1.0, handed_over=handed_over)
+
+    failure = check(HandedOver(handed_over=wanted), result)
+
+    if wanted == handed_over:
+        assert failure is None
+    else:
+        assert failure is not None
+        assert failure.expected == f"handed_over: {'true' if wanted else 'false'}"
+        assert failure.seen == ("handed over" if handed_over else "not handed over")
 
 
 @pytest.mark.parametrize(

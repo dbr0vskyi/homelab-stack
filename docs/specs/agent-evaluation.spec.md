@@ -7,7 +7,8 @@ The agent evaluation measures the text agent on the repository's golden cases wi
 ## Depends on
 
 - `evaluation.spec.md`: the case file, the checks, the report, the comparison and the verdict
-- `text-agent.spec.md`: the turn, its tools, its model, its instructions and its traces
+- `text-agent.spec.md`: the turn, its tools, its model, its instructions, the hand-over tool that ends a turn and its traces
+- `voice-hand-over.spec.md`: the hand-over tool of the voice gateway and its line for the instructions
 - `tram-departures.spec.md`: what the departure board answers and what it requests
 - `tram-departures-tool.spec.md`: what the tram departures tool gives for a line that never stops at a stop
 - `weather-forecast.spec.md`: what the weather forecast answers and what it requests
@@ -37,15 +38,22 @@ WHEN `homespeaker eval` runs with `ANTHROPIC_API_KEY` not set THE command SHALL 
 
 - GIVEN an environment and a `.env` that leave `ANTHROPIC_API_KEY` not set, its default (CFG-B2), WHEN `homespeaker eval` runs THEN it exits 2, the output names `ANTHROPIC_API_KEY` and no model call is made
 
-### AEV-B3 An evaluated agent has the tools of ask
+### AEV-B3 An evaluated agent has the tools of ask and a hand-over stand-in
 
-WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the tools that a turn of `homespeaker ask` offers and no other, each with the same name, description and argument types (AGT-B8, AGT-B9).
+WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the tools of `homespeaker ask`, a stand-in for the hand-over tool of the voice gateway (AGT-B54) and no other tool, each named and described to the model as `ask` or the gateway names and describes it (AGT-B8, AGT-B9).
 
-- GIVEN the tools that a model call of `homespeaker ask` names WHEN `homespeaker eval` runs a case THEN its model calls name the same tools, described in the same words and taking the same arguments
+- GIVEN the tools that a model call of `homespeaker ask` names WHEN `homespeaker eval` runs a case THEN its model calls name those tools and `ask_smart_agent`
+- GIVEN the description of `ask_smart_agent` that the voice gateway offers (HAND-B2) WHEN `homespeaker eval` runs a case THEN its model calls describe the tool in the same words
+
+### AEV-B22 An evaluated agent has the instructions of ask
+
+WHEN a turn of `homespeaker eval` calls the model THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5).
+
+- GIVEN a case WHEN `homespeaker eval` runs it THEN the instructions of its model calls do not name `ask_smart_agent`
 
 ### AEV-B4 An evaluated tool answers from fixed data
 
-WHEN the model calls a tool during `homespeaker eval` THE command SHALL answer the call as `homespeaker ask` would if one fixed moment were the current one, fixed data were what ZTP Kraków and Open-Meteo give and the home's position were set, the same in every evaluation.
+WHEN the model calls a tool of `homespeaker ask` during `homespeaker eval` THE command SHALL answer the call as `homespeaker ask` would if one fixed moment were the current one, fixed data were what ZTP Kraków and Open-Meteo give and the home's position were set, the same in every evaluation.
 
 - GIVEN two evaluations made on different days WHEN a case asks for the time THEN both tell the agent the same moment
 - GIVEN a departure that the fixed data puts 4 minutes after the fixed moment WHEN its stop is asked for, typed without Polish diacritics (TRAM-B2), THEN the departure is 4 minutes away
@@ -65,6 +73,19 @@ WHEN `homespeaker eval` runs THE command SHALL make no request to a service that
 
 - GIVEN an empty data folder WHEN `homespeaker eval` runs a case about departures THEN no request for the timetable or the live feed is made
 - GIVEN a turn of `homespeaker eval` in which the model calls the weather tool for a named place WHEN it runs THEN no request is sent to the place search or to the forecast API of `weather-forecast.spec.md`
+
+### AEV-B23 An evaluation asks no brain
+
+WHEN the model asks for the hand-over tool during `homespeaker eval` THE command SHALL send nothing to a brain.
+
+- GIVEN a brain that runs beside the evaluation WHEN a case hands its question over THEN the brain receives nothing
+
+### AEV-B21 A handed-over run reaches the harness as handed over
+
+WHEN a run of `homespeaker eval` ends at the hand-over tool THE command SHALL give the harness that run as handed over (EVAL-B13), with an empty answer.
+
+- GIVEN a case whose question the model hands over WHEN its run ends THEN the harness is told that it was handed over and gets no words of an answer
+- GIVEN a case whose question the model answers WHEN its run ends THEN the harness is told that it was not handed over
 
 ### AEV-B6 The report is printed
 
@@ -155,7 +176,7 @@ WHEN the golden case file or the fixed data is read THE repository SHALL hold in
 
 ### AEV-B18 The report gives what the evaluation cost
 
-WHEN `homespeaker eval` has made its report THE command SHALL give in it the tokens of the model calls of every run that ended with an answer and, for a model whose price the repository holds, their cost (EVAL-B32).
+WHEN `homespeaker eval` has made its report THE command SHALL give in it the tokens of the model calls of every run that ended with an answer or at a hand-over and, for a model whose price the repository holds, their cost (EVAL-B32).
 
 - GIVEN the default model WHEN the command ends THEN the printed report gives input tokens, output tokens and a cost in US dollars
 - GIVEN a model whose price is not held WHEN the command ends THEN the printed report gives the tokens and says that the price is not known
@@ -164,7 +185,10 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 
 - AEV-AC1 (AEV-B1): With a model that answers in words, `homespeaker eval` takes as many turns for each golden case as the case's `runs`, with its question, its earlier exchanges and the model of `SPEAKER_LLM_MODEL`
 - AEV-AC2 (AEV-B2): Without `ANTHROPIC_API_KEY`, `homespeaker eval` exits 2, prints the name `ANTHROPIC_API_KEY` and makes no model call
-- AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers tools with the same names, descriptions and argument types as a model call of `homespeaker ask`
+- AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers the tools of `homespeaker ask` and `ask_smart_agent`, each with the names, descriptions and argument types that `ask` and the voice gateway give them
+- AEV-AC26 (AEV-B22): The instructions of a model call of `homespeaker eval` are those of `homespeaker ask`
+- AEV-AC27 (AEV-B23): An evaluation in which a case hands its question over sends nothing to a brain
+- AEV-AC25 (AEV-B21): A run that ends at the hand-over reaches the harness as handed over with an empty answer, and one that ends with an answer as not handed over
 - AEV-AC4 (AEV-B4): Two evaluations on different days give the same result to tool calls that have the same name and arguments
 - AEV-AC5 (AEV-B4): With the fixed data, the tram departures tool answers a stop name typed without Polish diacritics with that stop's departures, their minutes counted from the moment the date and time tool gives
 - AEV-AC6 (AEV-B5): `homespeaker eval` makes no request to ZTP Kraków or to Open-Meteo
