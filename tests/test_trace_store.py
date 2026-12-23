@@ -1,4 +1,4 @@
-"""The trace store's Compose service and start-up program (trace-store.spec.md).
+"""The trace store's Compose service, start-up program and guide (trace-store.spec.md).
 
 No container runs here: the service is read from `docker-compose.yml`, the health
 check's program is run with its request replaced, and the start-up program is run
@@ -11,6 +11,8 @@ from __future__ import annotations
 import importlib.util
 import os
 import re
+import shutil
+import subprocess
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -208,3 +210,97 @@ def test_the_services_get_addresses_and_phoenix_gets_files() -> None:
     assert environment("gateway")["PHOENIX_URL"] == "${PHOENIX_URL:-}"
     assert service("telegram")["networks"] == ["homelab"]
     assert environment("telegram")["PHOENIX_URL"] == "${PHOENIX_URL:-http://phoenix:6006}"
+
+
+def traces_part() -> str:
+    """The guide's part on traces: from its heading to the next part."""
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+    found = re.search(r"^## Traces\n(.*?)(?=^## |\Z)", guide, re.MULTILINE | re.DOTALL)
+    assert found is not None, "the setup guide has no part '## Traces'"
+    return found[1]
+
+
+def commands(part: str) -> list[str]:
+    """The command lines that the part gives to run, without their comments."""
+    blocks = re.findall(r"^ *```bash\n(.*?)```", part, re.MULTILINE | re.DOTALL)
+    lines = (line.split(" #")[0].strip() for block in blocks for line in block.splitlines())
+    return [line for line in lines if line and not line.startswith("#")]
+
+
+# TRC-AC19, AC 12
+def test_the_guide_says_how_to_start_read_and_empty_the_trace_store() -> None:
+    part = traces_part()
+    given = commands(part)
+    start = "docker compose --profile tracing up -d phoenix"
+
+    assert given.index("./scripts/setup.sh volumes") < given.index(start)
+    emptied = [
+        "docker compose --profile tracing rm -sf phoenix",
+        "docker volume rm homelab_phoenix_data",
+        "./scripts/setup.sh volumes",
+        start,
+    ]
+    first = given.index(emptied[0])
+    assert given[first : first + len(emptied)] == emptied
+    assert "docker compose --profile tracing stop phoenix" in given
+    for fact in (
+        "`docker version`",
+        "28.0.0",
+        "`http://127.0.0.1:6006`",
+        "`admin@localhost`",
+        "`PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD`",
+        "`.env`",
+        "`homespeaker`",
+        "`homespeaker-evaluation`",
+        "Sunday",
+        "00:00 UTC",
+        "37 days",
+        "2 GiB",
+        "`PHOENIX_SECRET`",
+        "`PHOENIX_API_KEY`",
+        "`manage.sh reset`",
+        "`manage.sh update`",
+    ):
+        assert fact in part, fact
+
+
+# TRC-AC20, AC 9
+def test_the_guide_adds_one_serve_entry_and_removes_only_it() -> None:
+    part = traces_part()
+    given = commands(part)
+    serve = [line for line in given if "tailscale serve" in line]
+
+    added = "sudo tailscale serve --bg --https=8446 http://127.0.0.1:6006"
+    removed = "sudo tailscale serve --https=8446 off"
+    inside = "docker exec homelab-tailscale "
+    assert set(serve) == {
+        "tailscale serve status",
+        inside + "tailscale serve status",
+        added,
+        removed,
+        inside + added.removeprefix("sudo "),
+        inside + removed.removeprefix("sudo "),
+    }
+    assert given.index("tailscale serve status") < given.index(added)
+    assert not any("funnel" in line or "serve reset" in line for line in given)
+    assert "https://<pi-name>.<tailnet-name>.ts.net:8446" in part
+
+
+# AC 7, and AC 13 as part of the tree that `make check` passes on
+def test_no_tracked_file_outside_the_records_names_langfuse() -> None:
+    git = shutil.which("git")
+    assert git is not None
+    tracked = subprocess.run(
+        [git, "ls-files", "-z"], cwd=REPO_ROOT, check=True, capture_output=True, text=True
+    ).stdout.split("\0")
+    records = ("docs/adr/", "docs/research/", "docs/tasks/", "docs/plans/", "tests/")
+
+    naming = [
+        name
+        for name in tracked
+        if not name.startswith(records)
+        and (REPO_ROOT / name).is_file()
+        and b"langfuse" in (REPO_ROOT / name).read_bytes().lower()
+    ]
+
+    assert naming == []
