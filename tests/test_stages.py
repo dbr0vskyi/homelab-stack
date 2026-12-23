@@ -7,12 +7,14 @@ does with the stages is checked through a gateway serving a fake device.
 from __future__ import annotations
 
 import asyncio
+import tempfile
 from pathlib import Path
 
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import agent, tracing
+from homespeaker import agent, cli, tracing
+from homespeaker.brain.client import Reply
 from homespeaker.gateway.turn import APOLOGY
 from homespeaker.records import FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
@@ -20,7 +22,11 @@ from homespeaker.voice import stages
 from tests.fake_device import QUESTION, gateway, tone, wait_until
 from tests.fake_speech import FakeSynthesizer, FakeTranscriber, speech
 from tests.test_agent import API_KEY, FakeClaude, message, words
+from tests.test_brain_client import Recording, serving
+from tests.test_telegram_bot import OWNER, TOKEN, FakeTelegram, update
+from tests.test_telegram_bot import run as run_bot
 from tests.test_tracing import PHOENIX_KEY, attributes, refused
+from tests.test_voice_check import Voice, wav
 
 STAGES = ["speech-to-text", "agent", "text-to-speech"]
 COULD_NOT_FINISH = "Sorry, I could not finish that."
@@ -61,6 +67,34 @@ def test_each_stage_returns_its_name_and_time(settings: Settings) -> None:
     assert synthesizer.spoken == ["In 3 minutes."]
     assert [time.name for time in times] == STAGES
     assert all(0 < time.started_ns <= time.ended_ns for time in times)
+
+
+# HAND-AC3, AC 1
+def test_ask_voice_check_and_the_bot_offer_no_hand_over_and_ask_no_brain(
+    settings: Settings, clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", str(OWNER))
+    voice = Voice(monkeypatch)  # fake speech models, model and Phoenix
+    voice.claude = FakeClaude(words("One."), words("Two."), words("Three."))
+    recording = str(wav(clean_env / "question.wav"))
+    telegram = FakeTelegram(update(1, text=QUESTION))
+    brain = Recording(Reply(text="Found.", spoken="Found."))
+
+    # A home whose path is short enough for a Unix socket.
+    with tempfile.TemporaryDirectory(prefix="hs-", dir="/tmp") as home:
+        monkeypatch.setenv("HOME", home)
+        with serving(brain):
+            assert run_bot(monkeypatch, telegram, voice.claude) == cli.EXIT_OK
+            assert cli.main(["voice-check", recording]) == cli.EXIT_OK
+            assert cli.main(["ask", QUESTION]) == cli.EXIT_OK
+
+    assert telegram.sent == [(OWNER, "One.")]
+    assert len(voice.claude.requests) == 3
+    for request in voice.claude.requests:
+        assert request["tools"] == agent.default_tools(settings).definitions()
+        assert request["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert brain.requests == []
 
 
 @pytest.mark.usefixtures("settings", "exported")

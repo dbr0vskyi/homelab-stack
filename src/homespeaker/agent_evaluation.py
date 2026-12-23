@@ -18,6 +18,7 @@ from homespeaker.evaluation.interface import AgentResult, AnswerFunction, ToolCa
 from homespeaker.evaluation.report import Comparison, Price
 from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
 from homespeaker.fixed_weather import fixed_weather
+from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.settings import Settings
 from homespeaker.tracing import send_trace
 
@@ -43,8 +44,15 @@ def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFu
 
     def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         try:
+            # The stand-in hands nothing over: the turn ends at its call and says so.
+            # No instruction line is added, so the instructions are those of `ask`.
             turn = run_turn(
-                question, settings=settings, client=client, tools=tools, earlier=earlier
+                question,
+                settings=settings,
+                client=client,
+                tools=tools,
+                earlier=earlier,
+                hand_over=ask_smart_agent,
             )
         except ModelCallError as error:
             send_trace(question, error.turn, settings, evaluation=True)
@@ -57,6 +65,7 @@ def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFu
             seconds=turn.seconds,
             input_tokens=sum(call.input_tokens for call in turn.model_calls),
             output_tokens=sum(call.output_tokens for call in turn.model_calls),
+            handed_over=turn.handed_over,
         )
 
     return answer

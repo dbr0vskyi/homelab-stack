@@ -11,6 +11,7 @@ from homespeaker.evaluation.cases import (
     CaseFileError,
     Contains,
     EarlierExchange,
+    HandedOver,
     Matches,
     MaxWords,
     NotContains,
@@ -50,8 +51,8 @@ def test_two_cases_load_as_two(tmp_path: Path) -> None:
     ]
 
 
-# EVAL-AC2, AC 1; AC 2 and AC 3 when the loaded case runs
-def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
+# EVAL-AC2, AC 1; AC 2 and AC 3 when the loaded case runs; AC 11
+def test_one_item_of_each_kind_gives_seven_expectations(tmp_path: Path) -> None:
     text = case_file(
         "tool_call: weather\n        args: {city: Lodz, days: [1, '1']}",
         "no_tool_call: true",
@@ -59,6 +60,7 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         "not_contains: snow",
         "matches: '\\d+'",
         "max_words: 3",
+        "handed_over: true",
     )
 
     [case] = load_cases(write(tmp_path, text))
@@ -70,6 +72,7 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
         NotContains,
         Matches,
         MaxWords,
+        HandedOver,
     ]
     # A case can also be built in code from expectation objects.
     assert Case(id=case.id, question=case.question, expect=case.expect) == case
@@ -78,7 +81,7 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
     # uses the second accepted value of `days`, and `Łódź` for `Lodz`.
     call = ToolCall("weather", {"city": "Łódź", "days": "1"})
     results = [
-        AgentResult(answer="Rain, 5 degrees.", tool_calls=[call], seconds=1.0),
+        AgentResult(answer="Rain, 5 degrees.", tool_calls=[call], seconds=1.0, handed_over=True),
         AgentResult(answer="Snow is all there is.", tool_calls=[], seconds=1.0),
     ]
     answers = iter(results)
@@ -90,7 +93,7 @@ def test_one_item_of_each_kind_gives_six_expectations(tmp_path: Path) -> None:
 
     assert failed_kinds == [
         ["no_tool_call"],
-        ["tool_call", "contains", "not_contains", "matches", "max_words"],
+        ["tool_call", "contains", "not_contains", "matches", "max_words", "handed_over"],
     ]
 
 
@@ -165,6 +168,13 @@ def test_earlier_exchanges_load_in_the_order_written(tmp_path: Path) -> None:
         (case_file("matches: '('"), "case 'a'", "regular expression"),
         # a range that is in order as written, and `[z-a]` without the Polish mark
         (case_file("matches: '[z-\\u0105]'"), "case 'a'", "regular expression"),
+        # EVAL-AC36, AC 11: a case that both demands and forbids a hand-over
+        (
+            case_file("handed_over: true", "handed_over: false"),
+            "case 'a'",
+            "both true and false",
+        ),
+        (case_file("handed_over: maybe"), "case 'a'", "handed_over"),
         # EVAL-AC33, AC 9: an earlier exchange in a wrong format
         (
             case_file("contains: a", extra="    earlier: [{answer: One.}]\n"),
@@ -188,7 +198,7 @@ def test_earlier_exchanges_load_in_the_order_written(tmp_path: Path) -> None:
         ),
     ],
 )
-# EVAL-B3, EVAL-AC3, EVAL-AC4, EVAL-AC12, EVAL-AC33, AC 4, AC 9
+# EVAL-B3, EVAL-AC3, EVAL-AC4, EVAL-AC12, EVAL-AC33, EVAL-AC36, AC 4, AC 9, AC 11
 def test_broken_file_is_refused_before_any_run(
     tmp_path: Path, text: str, label: str, problem: str
 ) -> None:

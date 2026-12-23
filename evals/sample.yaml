@@ -18,6 +18,12 @@ cases:
       - no_tool_call: true
       - contains: "morning"
       - not_contains: "sorry"
+      - handed_over: false
+
+  - id: "news"
+    question: "What is in the news today?"
+    expect:
+      - handed_over: true
 
   - id: "short-time"
     question: "What time is it?"

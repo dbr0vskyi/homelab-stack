@@ -50,6 +50,42 @@ def test_the_readme_names_the_source_of_the_tram_data() -> None:
     assert "CC BY 4.0" in credit
 
 
+def _section(document: str, heading: str) -> str:
+    """The text under a `## ` heading, up to the next one."""
+    text = (REPO_ROOT / document).read_text(encoding="utf-8")
+    return text.split(f"\n## {heading}\n")[1].split("\n## ")[0]
+
+
+# The sections that say how the speaker answers.
+def _speaker_sections() -> list[str]:
+    return [
+        _section("README.md", "Voice gateway"),
+        _section("docs/setup-guide.md", "The voice gateway"),
+        _section("docs/speaker-guide.md", "5. Using the speaker"),
+    ]
+
+
+# HAND-AC18, AC 12
+def test_the_documents_say_what_is_handed_over_where_it_goes_and_what_it_costs() -> None:
+    for section in _speaker_sections():
+        for words in (
+            "handed over",
+            "current information",
+            "brain",
+            "web",
+            "3 to 4 cents",
+            "0.1 cent",
+        ):
+            assert words in section
+
+
+# HAND-AC19, AC 12
+def test_the_documents_say_what_the_sum_from_the_journal_leaves_out() -> None:
+    for section in _speaker_sections():
+        for words in ("journal", "leaves out", "pending", "cancelled"):
+            assert words in section
+
+
 # SYS-AC6, AC 13
 def test_one_section_of_the_readme_shows_tram_questions_and_evaluations() -> None:
     sections = (REPO_ROOT / "README.md").read_text(encoding="utf-8").split("\n## ")
