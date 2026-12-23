@@ -3,7 +3,7 @@
 Infrastructure for a Raspberry Pi 5 home server, and the Python project of a home voice assistant that runs on it.
 
 - **Infrastructure**: Docker Compose with PostgreSQL, Tailscale, Redis, Prometheus, Grafana and Pi thermal and Wi-Fi monitoring, plus scripts to set up, run and back it up.
-- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings, the text agent and the voice gateway: `homespeaker ask` answers a typed question, also one about trams or the weather, with Claude, which may use tools, `homespeaker trams next` prints tram departures, `homespeaker eval` measures the agent on golden cases, `homespeaker gateway` answers spoken questions on the speaker, `homespeaker say` speaks a text on it, `homespeaker telegram` answers the approved accounts on Telegram and sends alerts, and `homespeaker voice-check` runs a WAV recording through speech-to-text, the agent and text-to-speech without a speaker. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
+- **homespeaker**: a voice assistant built in milestones. An ESP32-S3 speaker detects its wake word on the device and streams audio to a Python voice gateway on the Pi, which runs speech-to-text and text-to-speech locally and calls the Claude API. The current state has the project, its checks, its settings, the text agent and the voice gateway: `homespeaker ask` answers a typed question, also one about trams or the weather, with Claude, which may use tools, `homespeaker trams next` prints tram departures, `homespeaker eval` measures the agent on golden cases, `homespeaker gateway` answers spoken questions on the speaker, `homespeaker say` speaks a text on it, `homespeaker telegram` answers the approved accounts on Telegram and sends alerts, `homespeaker brain` runs a larger agent that remembers a conversation, sets reminders and researches on the web, `homespeaker think` asks it from a terminal, and `homespeaker voice-check` runs a WAV recording through speech-to-text, the agent and text-to-speech without a speaker. It also has the speaker's ESPHome firmware in `firmware/`, set up and flashed as the [Speaker Guide](docs/speaker-guide.md) says.
 
 ## Quick start
 
@@ -70,6 +70,15 @@ docker compose --profile gateway up -d gateway # the gateway itself
 
 See the [Setup Guide](docs/setup-guide.md#the-voice-gateway).
 
+## Smart agent
+
+```bash
+docker compose --profile brain up -d brain     # the service, `homespeaker brain`
+uv run homespeaker think "What is new in home automation?"  # ask it from a terminal
+```
+
+See the [Setup Guide](docs/setup-guide.md#the-smart-agent).
+
 ## Stack
 
 | Service | Profile | Purpose |
@@ -81,13 +90,14 @@ See the [Setup Guide](docs/setup-guide.md#the-voice-gateway).
 | watchtower | `watchtower` | Automatic image updates |
 | gateway | `gateway` | The voice gateway: speech-to-text, the agent and the voice for the speaker |
 | telegram | `telegram` | The Telegram bot: chat with the agent, and alerts |
+| brain | `brain` | The smart agent: conversations, reminders and web research |
 
 ## Repository layout
 
 ```
 src/homespeaker/     Python package (voice gateway and agents)
 src/homespeaker/evaluation/  evaluation harness: golden cases, checks, reports
-evals/               golden case files (start at evals/README.md)
+evals/               golden cases and check cases (start at evals/README.md)
 tests/               pytest suite; network is blocked in tests
 docs/specs/          behaviour specs: what the system does (start at overview.spec.md)
 docs/adr/            decision records: why it is built this way

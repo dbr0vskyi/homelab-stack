@@ -23,6 +23,7 @@ FAKE_KEY = "sk-ant-test-0000000000000000"  # gitleaks:allow (fake value for test
 FAKE_PUBLIC_KEY = "pk-lf-test-1111111111111111"  # gitleaks:allow (fake value for tests)
 FAKE_SECRET_KEY = "sk-lf-test-2222222222222222"  # gitleaks:allow (fake value for tests)
 FAKE_DEVICE_KEY = "ZmFrZS1kZXZpY2Uta2V5LWZvci10ZXN0cy0wMDAwMDA="  # gitleaks:allow (fake value)
+FAKE_GITHUB_TOKEN = "github-token-made-up-for-tests"  # gitleaks:allow (fake value)
 
 
 def write_env(directory: Path, text: str) -> None:
@@ -48,6 +49,37 @@ def test_log_level_ignores_case(clean_env: Path, monkeypatch: pytest.MonkeyPatch
     assert Settings().log_level is LogLevel.DEBUG
 
 
+@pytest.mark.parametrize(
+    ("days", "exit_code"), [("-1", EXIT_BAD_SETTINGS), ("1.5", EXIT_BAD_SETTINGS), ("0", 0)]
+)
+# CFG-AC14, AC 5
+def test_case_days_is_a_whole_number_that_is_not_negative(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    days: str,
+    exit_code: int,
+) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", days)
+
+    assert main(["config"]) == exit_code
+
+    assert ("SPEAKER_CASE_DAYS" in capsys.readouterr().err) is (exit_code != 0)
+
+
+# CFG-AC6, AC 10
+def test_config_hides_the_github_token(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GITHUB_ISSUES_TOKEN", FAKE_GITHUB_TOKEN)
+
+    assert main(["config"]) == 0
+
+    captured = capsys.readouterr()
+    assert f"GITHUB_ISSUES_TOKEN={MASK}" in captured.out.splitlines()
+    assert FAKE_GITHUB_TOKEN not in captured.out + captured.err
+
+
 @pytest.mark.usefixtures("clean_env")
 # CFG-AC2
 def test_defaults() -> None:
@@ -59,6 +91,7 @@ def test_defaults() -> None:
     assert settings.log_level is LogLevel.INFO
     assert settings.timezone == "Europe/Warsaw"
     assert settings.llm_model == "claude-haiku-5-5"
+    assert settings.brain_model == "claude-sonnet-5-6"
     assert settings.data_dir == Path.home() / ".local" / "share" / "homespeaker"
     assert settings.speaker_host is None
     assert settings.speaker_api_key is None
@@ -67,6 +100,8 @@ def test_defaults() -> None:
     assert settings.telegram_bot_token is None
     assert settings.telegram_accounts == ()
     assert settings.spend_alerts == (5.0, 10.0, 20.0)
+    assert settings.case_days == 30
+    assert settings.github_issues_token is None
 
 
 # CFG-AC2
@@ -76,6 +111,9 @@ def test_described_model_is_the_default_or_the_one_set(
     assert "SPEAKER_LLM_MODEL=claude-haiku-5-5" in describe(Settings())
     monkeypatch.setenv("SPEAKER_LLM_MODEL", "claude-test-model")
     assert "SPEAKER_LLM_MODEL=claude-test-model" in describe(Settings())
+    assert "SPEAKER_BRAIN_MODEL=claude-sonnet-5-6" in describe(Settings())
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-other-test-model")
+    assert "SPEAKER_BRAIN_MODEL=claude-other-test-model" in describe(Settings())
 
 
 # CFG-B2: an empty value, as .env.example has it, counts as not set

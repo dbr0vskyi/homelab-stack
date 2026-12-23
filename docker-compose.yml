@@ -260,6 +260,7 @@ services:
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_DATA_DIR=/data
+      - SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}
       - LANGFUSE_HOST=${LANGFUSE_HOST:-}
     secrets:
       - ANTHROPIC_API_KEY
@@ -317,6 +318,7 @@ services:
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_DATA_DIR=/data
+      - SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}
       - LANGFUSE_HOST=${LANGFUSE_HOST:-}
     secrets:
       - TELEGRAM_BOT_TOKEN
@@ -325,6 +327,7 @@ services:
       - LANGFUSE_SECRET_KEY
       # The bot's agent tells the weather too, as the gateway's does.
       - SPEAKER_HOME_POSITION
+      - GITHUB_ISSUES_TOKEN
     # Time to send an answer under way and journal it, above the 180 seconds of
     # silence that the model calls of one turn may take.
     stop_grace_period: 300s
@@ -337,6 +340,55 @@ services:
       resources:
         limits:
           memory: 384M
+
+  # The smart agent (Optional) - the larger agent, asked over a Unix socket
+  brain:
+    build:
+      context: .
+      dockerfile: config/gateway/Dockerfile
+    command: ["homespeaker", "brain"]
+    container_name: homelab-brain
+    restart: unless-stopped
+    # Only makes requests, to Claude, Langfuse, the city's tram data and
+    # Open-Meteo: no port.
+    networks:
+      - homelab
+    profiles:
+      - brain
+    environment:
+      - TZ=${TIMEZONE:-Europe/Warsaw}
+      - TELEGRAM_ACCOUNTS=${TELEGRAM_ACCOUNTS:-}
+      - SPEAKER_BRAIN_MODEL=${SPEAKER_BRAIN_MODEL:-}
+      - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
+      - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
+      - SPEAKER_DATA_DIR=/data
+      - LANGFUSE_HOST=${LANGFUSE_HOST:-}
+    secrets:
+      - ANTHROPIC_API_KEY
+      - LANGFUSE_PUBLIC_KEY
+      - LANGFUSE_SECRET_KEY
+      - SPEAKER_HOME_POSITION
+    # A stop gives the runs under way 10 seconds, then ends each one.
+    stop_grace_period: 45s
+    volumes:
+      # Shared with the bot: the tram timetable, the journal and the outbox.
+      - gateway_data:/data
+      # The agent's socket, for the bot, the gateway and `homespeaker think`.
+      - ${HOME}/.local/share/homespeaker/run:/home/gateway/.local/share/homespeaker/run
+    deploy:
+      resources:
+        limits:
+          # Twice the measured peak, rounded up to a multiple of 64M: 268M on an
+          # arm64 Mac, not the Pi, with three researched messages at once against
+          # a fake API (tests/test_brain_memory.py).
+          # Not enforced on a Pi that boots with `cgroup_disable=memory`: there the
+          # three runs at once are what bounds the memory.
+          memory: 576M
+    healthcheck:
+      test: ["CMD", "python", "-m", "homespeaker.brain.client"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
 # Read from `.env` and given as files in /run/secrets, only to the services that
 # list them. Compose starts no such service while a name is missing from `.env`;
@@ -354,6 +406,8 @@ secrets:
     environment: LANGFUSE_SECRET_KEY
   SPEAKER_HOME_POSITION:
     environment: SPEAKER_HOME_POSITION
+  GITHUB_ISSUES_TOKEN:
+    environment: GITHUB_ISSUES_TOKEN
 
 volumes:
   postgres_data:

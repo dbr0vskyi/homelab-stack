@@ -13,7 +13,15 @@ from pathlib import Path
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, PositiveFloat, SecretStr
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    HttpUrl,
+    NonNegativeInt,
+    PositiveFloat,
+    SecretStr,
+)
 from pydantic_settings import (
     BaseSettings,
     NoDecode,
@@ -170,6 +178,8 @@ class Settings(BaseSettings):
     log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
     llm_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_LLM_MODEL")
+    # The smart agent's model (`homespeaker brain`).
+    brain_model: str = Field(default="claude-sonnet-5-6", alias="SPEAKER_BRAIN_MODEL")
     # Where downloaded data is kept. pydantic skips validators for defaults
     # unless asked, and the default's `~` needs expanding too.
     data_dir: UserPath = Field(
@@ -192,6 +202,10 @@ class Settings(BaseSettings):
     telegram_accounts: AccountNumbers = Field(default=(), alias="TELEGRAM_ACCOUNTS")
     # The amounts a month's cost is compared with, in US dollars.
     spend_alerts: Amounts = Field(default=(5.0, 10.0, 20.0), alias="SPEAKER_SPEND_ALERTS")
+    # How many days unanswered questions are kept. 0 turns the keeping off.
+    case_days: NonNegativeInt = Field(default=30, alias="SPEAKER_CASE_DAYS")
+    # The GitHub token that opens the issues about unanswered questions.
+    github_issues_token: SecretStr | None = Field(default=None, alias="GITHUB_ISSUES_TOKEN")
 
 
 MASK = "**********"

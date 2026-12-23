@@ -1,0 +1,87 @@
+# Brain records
+
+## Purpose
+
+What the brain records of its runs: the model calls with what they are billed for, in its replies and in the journal, the trace of each run and what reaches the log. A conversation's name can hold the number of an account.
+
+## Depends on
+
+- `question-journal.spec.md`: the journal, and the counts that it holds of a model call
+- `telegram-bot.spec.md`: what a log line may hold
+- `brain-client.spec.md`: replies, `pending` and the cancelling of a message
+- Outside: Langfuse
+
+## Does not own
+
+- How the cost of recorded calls is added up: `question-journal.spec.md`
+- What of it is told to the owner: `owner-alerts.spec.md`
+- That the journal holds no words of a message or an answer: `question-journal.spec.md`
+- That no log line above DEBUG holds them: `telegram-bot.spec.md`
+- The limits of a run: `brain-limits.spec.md`
+- How the text agent's turns are traced: `text-agent.spec.md`
+
+## Behaviours
+
+### BREC-B1 A reply holds the run's model calls
+
+WHEN the brain replies to a message whose run has ended THE brain SHALL give in `model_calls` every model request of the run that got a reply, those of research tasks and summaries included.
+
+- GIVEN a message researched in two tasks WHEN it is replied to THEN `model_calls` holds the calls of the answering model and of the researcher
+- GIVEN a run that failed after one request got a reply WHEN it is replied to THEN `model_calls` holds that one
+
+### BREC-B2 A pending reply holds no model call
+
+WHEN the brain replies `pending` (BASK-B3) THE brain SHALL put no model call in the reply.
+
+- GIVEN a run with two requests answered when its caller is told `pending` WHEN the reply is read THEN its `model_calls` is empty
+
+### BREC-B3 Each billed count is recorded
+
+WHEN the brain records a model call THE brain SHALL give for it every number of JRN-B8 from what the API reported for the call, its web searches included.
+
+- GIVEN an API reply with 500 input tokens outside the cache, 1,000 read from it and 2 searches WHEN its call is recorded THEN the record holds 1,500 input tokens, 1,000 cache reads and 2 searches
+- GIVEN cache writes reported per lifetime WHEN the call is recorded THEN the record holds each lifetime's number
+
+### BREC-B4 Work that no caller records is journalled
+
+WHEN a run ends that was answered `pending`, cancelled, left by a lost connection, cut short by a stop of the service or asked by `homespeaker think`, THE brain SHALL add one journal entry with where it was asked, its model calls and any failure.
+
+- GIVEN a voice question answered after `pending` WHEN its run ends THEN one entry names `speaker` and holds all its calls
+- GIVEN a question of `homespeaker think` WHEN its run ends THEN one entry names `terminal`
+- GIVEN a text message whose caller waited for the reply WHEN it is answered THEN the brain adds no entry
+
+### BREC-B5 Each run is one trace
+
+WHEN a run ends while both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set THE brain SHALL send one trace of it to the Langfuse at `LANGFUSE_HOST`.
+
+- GIVEN a run that failed, reached a limit or was cancelled WHEN it ends THEN one trace of it is sent
+- GIVEN only one of the two keys set WHEN a run ends THEN nothing is sent
+
+### BREC-B6 The trace holds every call
+
+WHEN the brain sends the trace of a run THE brain SHALL put in it one entry for each model request and each tool call of the run, research tasks and summaries included, web searches and page reads as tool calls.
+
+- GIVEN a message researched with two searches WHEN its trace is read THEN it holds the researcher's model requests and both searches
+
+### BREC-B7 Nothing is sent to LangSmith
+
+WHEN the brain runs THE brain SHALL send nothing to LangSmith, whatever its environment holds.
+
+- GIVEN `LANGSMITH_TRACING_V2=true` and a LangSmith key in the environment WHEN a message is answered THEN no request goes to LangSmith
+
+### BREC-B8 The conversation's name is written nowhere
+
+WHEN the brain writes a log line or a trace THE brain SHALL leave the conversation's name out of it, at every log level and in the lines of its libraries too.
+
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a message is remembered and a reminder is kept THEN no line holds the name
+- GIVEN a run that fails WHEN it is logged and traced THEN neither holds the name
+
+## Acceptance criteria
+
+- BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher, and a `pending` reply holds none
+- BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
+- BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, a stopped one and one of `think` each add one journal entry with their calls and place, and a run whose caller waited adds none
+- BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with both keys set, and none with a key missing
+- BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
+- BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
+- BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
