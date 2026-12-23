@@ -18,7 +18,7 @@ The brain, the home's larger agent, needs a loop of model and tool calls, a memo
 - C1 (constraint): built with Deep Agents on a larger Claude model with the same key. Source: `docs/tasks/smart-agent.task.md`
 - C2 (constraint): a question by voice gets tools that look things up and no other. Source: BRAIN-B17 (`docs/specs/brain.spec.md`)
 - C3 (constraint): the last request that the limits allow answers from what the run has. Source: BLIM-B9 (`docs/specs/brain-limits.spec.md`)
-- C4 (constraint): one message spends at most about 1 dollar as text and 0.30 by voice, requests under way included. Source: the API key's monthly spending limit, probably about 10 dollars and shared with the speaker's voice agent; stated in BLIM-B12 to BLIM-B20 (`docs/specs/brain-limits.spec.md`)
+- C4 (constraint): one message spends at most about 1 dollar as text and 0.30 by voice, requests under way included. Source: a direction of the agents that operate this run, for the sake of the API key's monthly spending limit, probably about 10 dollars and shared with the speaker's voice agent; stated in BLIM-B12 to BLIM-B20 (`docs/specs/brain-limits.spec.md`)
 - F1: little code of our own, in one shape, that an owner learning Python can read
 - F2: an upgrade of a library does not change what the agent may do without being seen
 - F3: the harness's finished parts are used, not rebuilt
