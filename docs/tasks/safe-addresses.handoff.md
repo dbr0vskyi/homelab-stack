@@ -35,7 +35,7 @@ A web page can steer a model into writing words of a conversation into an addres
 
 - `docs/specs/brain-web-addresses.spec.md`: new
 - `docs/specs/brain.spec.md`: BRAIN-B10, BRAIN-AC26, one row each of Depends on and Does not own
-- `docs/specs/brain-tasks.spec.md`: BTASK-B28, BTASK-B29, BTASK-AC19, BTASK-AC20
+- `docs/specs/brain-tasks.spec.md`: BTASK-B28, BTASK-B29, BTASK-AC19, BTASK-AC20, the title of BTASK-B7
 - `docs/specs/brain-client.spec.md`: Purpose, BASK-B19, BASK-B20, BASK-AC16 to BASK-AC18
 - `docs/specs/brain-records.spec.md`: BREC-B4, BREC-B33, BREC-AC3, BREC-AC26
 - `docs/specs/question-journal.spec.md`: JRN-B14, JRN-B18, JRN-AC15
@@ -51,11 +51,12 @@ A web page can steer a model into writing words of a conversation into an addres
 - U7: answered a
 - U8: answered a
 - The triage note's assumptions A1 to A5 are accepted. For A3, criterion 13 speaks of a question on which the client gave up; a turn that ended earlier has cancelled it
-- The harness record is replaced whole and not edited, so that criterion 8 holds on the record of the harness
+- The harness record is replaced whole, every part that still holds restated, so that criterion 8 holds on the record of the harness. Neither the replaced record nor the background-tasks record beside it gets a pointer line to the new one: each has one already, and the gate refuses a second line or a rewrite of the first in an accepted record
 
 ## Inferred behaviours
 
 - BADDR-B6, second scenario: no search-first sentence where a host of the person's is named; read from criterion 4, which asks for the sentence where addresses are refused
+- BADDR-B7: the operator's ruling that a research task's tools stay the same in all its requests; research F29
 - JRN-B14, JRN-B18: without them a give-up would leave no entry, or a rule would be broken in the U7 race; read in `src/homespeaker/gateway/turn.py` (lines 299-323) and `src/homespeaker/telegram/bot.py` (lines 112-136)
 
 ## Open questions
@@ -100,7 +101,7 @@ A web page can steer a model into writing words of a conversation into an addres
 - `docs/specs/brain-records.spec.md` (BREC-B4, BREC-B33): who journals a given-up question
 - `docs/specs/question-journal.spec.md` (JRN-B14, JRN-B18): the callers' entries
 - `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md` (F26 to F31): how the two settings of page reading behave
-- `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md` (C5, A7): the decision and what stays open
+- `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md` (C5, A8, Risks): the decision and what stays open
 - `src/homespeaker/brain/assistant.py` (lines 129-142, 239-342, 353-415): the web tools, what writes memory and the two agents
 - `src/homespeaker/brain/limits.py` (lines 342-532): the middleware that a research task's requests pass
 - `src/homespeaker/brain/service.py` (lines 239-404, 635-665): cancels, task starts and the journal

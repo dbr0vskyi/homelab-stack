@@ -78,7 +78,7 @@ WHEN a program that sent a message with `wait_seconds` has no reply 15 seconds a
 WHEN a program sends a message with no `wait_seconds` THE client SHALL wait for the reply for as long as the connection is open.
 
 - GIVEN a text message that waits for an earlier one of its conversation WHEN minutes have passed THEN its client still waits
-- GIVEN a run that takes minutes WHEN `homespeaker think` asks THEN the command still waits for the answer
+- GIVEN a service that accepts the connection and never answers WHEN minutes have passed since `homespeaker think` asked THEN the command still waits
 
 ### BASK-B7 An orderly stop is told to whoever waits for a result
 

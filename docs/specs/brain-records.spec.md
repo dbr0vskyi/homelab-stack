@@ -273,7 +273,7 @@ WHEN a run ends THE brain SHALL give its reply without waiting for the run's tra
 - BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher and none of a background task it started, and a `pending` reply holds none
 - BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
 - BREC-AC3 (BREC-B4): A run answered after `pending`, one cancelled by its caller, one of `think` and a background task's, answered, failed or cancelled, each add one journal entry with their calls and place, also when a stop cuts the run short, and a spoken question or chat message whose caller waited adds none, also when a stop cuts it short
-- BREC-AC26 (BREC-B33): A question, spoken or written to the bot, on which the client gave up has one journal entry in the end, the caller's, both where the service never runs it and where it notices the closed connection later
+- BREC-AC26 (BREC-B33): A question, spoken or written to the bot, on which the client gave up has one journal entry in the end, the caller's, both where the service never runs it and where it notices the closed connection later, save that the brain adds one beside it where it replied `pending` in the instant in which the client gave up
 - BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with `PHOENIX_API_KEY` set, and none without it
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
