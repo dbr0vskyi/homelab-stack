@@ -2,11 +2,13 @@
 
 ## Purpose
 
-The agent evaluation measures the text agent on a file of cases with the real model, the repository's golden cases unless another file is named, so that the owner can tell whether a change to the instructions, the model or a tool made the agent better or worse. The `homespeaker eval` command runs it, with the instructions of `homespeaker ask` or, when asked, with those of a spoken question. The golden cases are the measure: only the owner changes them, and every evaluation gives the agent the same clock, the same tram data and the same weather.
+The agent evaluation measures the text agent on a suite of cases with the real model, the suite `voice-agent` unless another is named, so that the owner can tell whether a change to the instructions, the model or a tool made the agent better or worse. The `homespeaker eval` command runs it, with the instructions of `homespeaker ask` or, for a suite that names them, with those of a spoken question. The golden cases are the measure: only the owner changes them, and every evaluation gives the agent the same clock, the same tram data and the same weather.
 
 ## Depends on
 
-- `evaluation.spec.md`: the case file, the checks, the report, the comparison and the verdict
+- `evaluation.spec.md`: the case file, suites, the checks, the runs, further runs and the cost limit
+- `evaluation-report.spec.md`: the report, the comparison and the verdict
+- `evaluation-scores.spec.md`: the accepted score of a suite
 - `text-agent.spec.md`: the turn, its tools, its model, its instructions, the hand-over tool that ends a turn and its traces
 - `voice-hand-over.spec.md`: the hand-over tool of the voice gateway and its line for the instructions
 - `voice-turn.spec.md`: the line on speech recognition of a spoken question
@@ -19,20 +21,42 @@ The agent evaluation measures the text agent on a file of cases with the real mo
 
 ## Does not own
 
-- The format of a case file, how a run is checked, what a report holds, how two reports are compared and how the verdict is reached: `evaluation.spec.md`
+- The format of a case file, how a run is checked, how often a case runs and when runs stop: `evaluation.spec.md`
+- What a report holds, how two reports are compared and how the verdict is reached: `evaluation-report.spec.md`
+- Accepting a suite's score and the merge check: `evaluation-scores.spec.md`
 - How a turn runs, which tools there are and what a trace holds: `text-agent.spec.md`
 - Which departures a stop has and when live data or a timetable is unavailable: `tram-departures.spec.md`
 - What the weather forecast gives and when the weather is not available: `weather-forecast.spec.md`
 
 ## Behaviours
 
-### AEV-B1 The eval command runs a case file against the agent
+### AEV-B1 The eval command runs a suite against the agent
 
-WHEN `homespeaker eval` runs THE command SHALL run every case of one case file, the golden case file unless the caller names another, as often as the case says (EVAL-B14), each run being one turn of the text agent that is given the case's question and its earlier exchanges (EVAL-B33, AGT-B40).
+WHEN `homespeaker eval` runs THE command SHALL run every case of one suite, `voice-agent` unless the caller gives another suite's name after `eval`, as often as the case says (EVAL-B14), each run being one turn of the text agent that is given the case's question and its earlier exchanges (EVAL-B33, AGT-B40).
 
 - GIVEN a case with `runs: 2` and `SPEAKER_LLM_MODEL` naming a model WHEN `homespeaker eval` runs THEN the agent takes two turns with its question, with model calls that name that model (AGT-B4)
 - GIVEN a case that lists an earlier exchange WHEN `homespeaker eval` runs it THEN the model calls of its turn hold that exchange before the question
-- GIVEN another case file WHEN `homespeaker eval` is given it THEN the cases of that file run and no golden case does
+- GIVEN the suite `misheard` WHEN `homespeaker eval misheard` runs THEN the cases of that suite run and no golden case does
+
+### AEV-B26 A suite is found by its name
+
+WHEN `homespeaker eval` is given a suite's name THE command SHALL run the cases of the case file in `evals/` that names that suite (EVAL-B37).
+
+- GIVEN a case file in `evals/` with `suite: travel` WHEN `homespeaker eval travel` runs THEN the cases of that file run
+- GIVEN a case file in `evals/` that names no suite WHEN `homespeaker eval` runs THEN its cases are not run
+
+### AEV-B27 An unknown suite is refused
+
+WHEN `homespeaker eval` is given a name that no case file in `evals/` names as its suite THE command SHALL exit with code 2 and print the name of every suite, having run no case.
+
+- GIVEN the suites `voice-agent` and `misheard` WHEN `homespeaker eval travel` runs THEN it exits 2, the output names both suites and no model call is made
+
+### AEV-B28 The repository holds two suites of the voice agent
+
+WHEN the case files of `evals/` are read THE repository SHALL hold the golden cases as the suite `voice-agent` with the prompt `voice-agent`, and `evals/misheard.yaml` as the suite `misheard` with the prompts `voice-agent` and `spoken-question`.
+
+- GIVEN the golden case file WHEN it is loaded THEN it names the suite `voice-agent` and the prompt `voice-agent`
+- GIVEN `evals/misheard.yaml` WHEN it is loaded THEN it names the suite `misheard` and both prompts
 
 ### AEV-B2 Evaluating needs the Claude API key
 
@@ -49,22 +73,21 @@ WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the
 
 ### AEV-B22 An evaluated agent has the instructions of ask
 
-WHEN a turn of `homespeaker eval` calls the model, unless the caller asked for the lines of a spoken question (AEV-B24), THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5, TURN-B40).
+WHEN a turn of `homespeaker eval` calls the model for a suite whose prompts do not name `spoken-question` THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5, TURN-B40).
 
-- GIVEN a case and no such request WHEN `homespeaker eval` runs it THEN the instructions of its model calls name no `ask_smart_agent` and hold no line on speech recognition
+- GIVEN the suite `voice-agent` WHEN `homespeaker eval` runs a case of it THEN the instructions of its model calls name no `ask_smart_agent` and hold no line on speech recognition
 
 ### AEV-B24 The lines of a spoken question can be added
 
-WHEN the caller of `homespeaker eval` asks for the lines of a spoken question THE command SHALL send in every turn the instructions that the voice gateway gives the agent for a spoken question that is no follow-up: those of `homespeaker ask` with the lines of HAND-B5 and TURN-B40.
+WHEN a turn of `homespeaker eval` calls the model for a suite whose prompts name `spoken-question` THE command SHALL send the instructions that the voice gateway gives the agent for a spoken question that is no follow-up: those of `homespeaker ask` with the lines of HAND-B5 and TURN-B40.
 
-- GIVEN that request WHEN `homespeaker eval` runs a case THEN the instructions of its model calls hold both lines and no follow-up instruction (AGT-B60)
-- GIVEN another case file and that request WHEN `homespeaker eval` runs THEN each case of that file runs with both lines
+- GIVEN the suite `misheard` WHEN `homespeaker eval misheard` runs a case THEN the instructions of its model calls hold both lines and no follow-up instruction (AGT-B60)
 
 ### AEV-B25 The page on case files says how to run the misheard cases
 
-WHEN `evals/README.md` is read THE repository SHALL give in it the `homespeaker eval` command that runs the cases of `evals/misheard.yaml` with the lines of a spoken question.
+WHEN `evals/README.md` is read THE repository SHALL give in it the command `homespeaker eval misheard` and say that it asks the misheard cases with the lines of a spoken question.
 
-- GIVEN a person who reads `evals/README.md` WHEN they look for how to run `evals/misheard.yaml` THEN they find a command that names that file and asks for the lines of a spoken question
+- GIVEN a person who reads `evals/README.md` WHEN they look for how to run the misheard cases THEN they find `homespeaker eval misheard`
 
 ### AEV-B4 An evaluated tool answers from fixed data
 
@@ -104,28 +127,95 @@ WHEN a run of `homespeaker eval` ends at the hand-over tool THE command SHALL gi
 
 ### AEV-B6 The report is printed
 
-WHEN every case of `homespeaker eval` has run THE command SHALL print the report as text (EVAL-B23).
+WHEN the runs of `homespeaker eval` have ended THE command SHALL print the report as text (EVAL-B23).
 
 - GIVEN an evaluation in which one case failed WHEN the command ends THEN the printed report names that case and why it failed
 
 ### AEV-B7 The report is written to a file
 
-WHEN every case of `homespeaker eval` has run THE command SHALL write the report as a JSON file (EVAL-B23).
+WHEN the runs of `homespeaker eval` have ended THE command SHALL write the report as a JSON file (EVAL-B23).
 
 - GIVEN an evaluation in which one case failed WHEN the command ends THEN a JSON file holds that case and why it failed
 
+### AEV-B38 Each suite keeps its latest report
+
+WHEN `homespeaker eval` writes the report of a suite THE command SHALL leave the latest report of every other suite where it can be accepted (SCORE-B1).
+
+- GIVEN an evaluation of `voice-agent` WHEN `homespeaker eval misheard` runs after it THEN the report of `voice-agent` can still be accepted
+
 ### AEV-B8 The JSON report says what was measured
 
-WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what was measured (EVAL-B31): the model that `SPEAKER_LLM_MODEL` names and a fingerprint of the instructions that the agent sends (AGT-B5).
+WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what was measured (EVAL-B31, EREP-B3): the model that `SPEAKER_LLM_MODEL` names and a fingerprint of the instructions that the agent sends (AGT-B5).
 
-- GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN the JSON report is read THEN it names that model
+- GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN the JSON report is read THEN it names that model, also in `models` under `SPEAKER_LLM_MODEL`
 - GIVEN an edit to the instructions file between two evaluations WHEN their JSON reports are read THEN their fingerprints differ
+
+### AEV-B29 The report fingerprints the prompts of the suite
+
+WHEN `homespeaker eval` writes its JSON report THE command SHALL give in `prompts` (EREP-B2) the fingerprint of the instructions file as `voice-agent` and, for a suite that names `spoken-question`, that of the two lines of HAND-B5 and TURN-B40 under that name.
+
+- GIVEN an edit to the line on speech recognition WHEN both suites are evaluated THEN the report of `misheard` holds another value for `spoken-question`, and that of `voice-agent` has no such entry
+- GIVEN an edit to the instructions file WHEN both suites are evaluated THEN both reports hold another value for `voice-agent`
+
+### AEV-B30 The report fingerprints the agent's tools
+
+WHEN `homespeaker eval` writes its JSON report THE command SHALL record in it the fingerprint of the tools that its turns offer the model (AEV-B3, EREP-B5).
+
+- GIVEN an edit to the description of the hand-over tool between two evaluations WHEN their JSON reports are read THEN the fingerprints of the tools differ
+
+### AEV-B31 A run gives what its tools told the model
+
+WHEN `homespeaker eval` gives the harness a run THE command SHALL give as each tool call's result the text that a later model call of the turn held for that call, keys masked (AGT-B14), and no result when no model call held it.
+
+- GIVEN a turn that called the tram departures tool and then answered WHEN its report is read THEN the call's `result` is what the second model call held for it
+- GIVEN a turn that ended at the hand-over tool WHEN its report is read THEN that call's `result` is null
+
+### AEV-B32 A run is dated by the fixed moment
+
+WHEN `homespeaker eval` gives the harness a run THE command SHALL give as the date and time that the agent was told the fixed moment of AEV-B4, in the time zone of `SPEAKER_TIMEZONE`.
+
+- GIVEN two evaluations made on different days WHEN their JSON reports are read THEN each run of both has the same `asked_at`
+
+### AEV-B33 The accepted score decides which cases get further runs
+
+WHEN `homespeaker eval` runs a suite that has a score file (SCORE-B1) THE command SHALL give the harness, as each case's accepted share, the share of that case's runs that passed in the file (EVAL-B39).
+
+- GIVEN a score file in which a case passed 3 of 3 WHEN that case passes 2 of its 3 runs THEN 3 more runs of it are made
+- GIVEN a suite without a score file WHEN a case of it fails a run THEN no further run is made
+- GIVEN a case that the score file does not hold WHEN it fails a run THEN no further run is made
+
+### AEV-B34 An evaluation stops at 2 dollars
+
+WHEN `homespeaker eval` runs THE command SHALL stop it at a cost of 2 US dollars (EVAL-B40), or at the limit that the caller gives in its place.
+
+- GIVEN no limit given WHEN the runs made have cost 2 dollars THEN no further run is made and the printed report says that the evaluation stopped
+- GIVEN a limit of 5 dollars WHEN the runs made have cost 2 dollars THEN the next run is made
+
+### AEV-B35 A model without a price is refused
+
+WHEN `homespeaker eval` is to measure a model whose price the repository does not hold, and the caller has not asked to run without a limit, THE command SHALL exit with code 2, having run no case, and say that the price is not known.
+
+- GIVEN `SPEAKER_LLM_MODEL` naming a model without a held price WHEN `homespeaker eval` runs THEN it exits 2, says that the price is not known and makes no model call
+
+### AEV-B36 The limit can be left out
+
+WHEN the caller of `homespeaker eval` asks to run without a limit THE command SHALL make every run that is due, whatever it costs.
+
+- GIVEN a model without a held price and that request WHEN `homespeaker eval` runs THEN every case runs
+- GIVEN the default model and that request WHEN the runs made have cost more than 2 dollars THEN the next run is made
 
 ### AEV-B9 A comparison with an earlier report is printed
 
 WHEN `homespeaker eval` runs with `--compare` and the path of an earlier JSON report THE command SHALL print the comparison of its report with that one (EVAL-B24, EVAL-B25, EVAL-B26).
 
 - GIVEN an earlier report in which a case passed that fails now WHEN the command ends THEN the printed comparison lists that case as newly failing
+
+### AEV-B37 An unreadable earlier report is refused
+
+WHEN `homespeaker eval` is given `--compare` with a path from which no JSON report can be read THE command SHALL exit with code 2 and name the path, having made no run and written no report.
+
+- GIVEN `--compare` and a path at which there is no file WHEN `homespeaker eval` runs THEN it exits 2, names the path and makes no model call
+- GIVEN `--compare` and a file that is no report WHEN `homespeaker eval` runs THEN it exits 2 and no report is written
 
 ### AEV-B10 The exit code gives the verdict
 
@@ -194,18 +284,31 @@ WHEN the golden case file or the fixed data is read THE repository SHALL hold in
 WHEN `homespeaker eval` has made its report THE command SHALL give in it the tokens of the model calls of every run that ended with an answer or at a hand-over and, for a model whose price the repository holds, their cost (EVAL-B32, EVAL-B36).
 
 - GIVEN the default model WHEN the command ends THEN the printed report gives input tokens, output tokens and a cost in US dollars
-- GIVEN a model whose price is not held WHEN the command ends THEN the printed report gives the tokens and says that the price is not known
+- GIVEN a model whose price is not held, run without a limit (AEV-B36), WHEN the command ends THEN the printed report gives the tokens and says that the price is not known
 - GIVEN the default model and a turn with one model call of 100,001 input tokens WHEN the command ends THEN the cost it gives counts that call at the model's prices for a long prompt
 
 ## Acceptance criteria
 
 - AEV-AC1 (AEV-B1): With a model that answers in words, `homespeaker eval` takes as many turns for each case of its case file as the case's `runs`, with its question, its earlier exchanges and the model of `SPEAKER_LLM_MODEL`
-- AEV-AC29 (AEV-B1): `homespeaker eval` given no case file runs the golden cases, and given another file runs that file's cases in their place
+- AEV-AC29 (AEV-B1, AEV-B26): `homespeaker eval` given no suite runs the golden cases, and `homespeaker eval misheard` runs the cases of that suite in their place
 - AEV-AC2 (AEV-B2): Without `ANTHROPIC_API_KEY`, `homespeaker eval` exits 2, prints the name `ANTHROPIC_API_KEY` and makes no model call
 - AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers the tools of `homespeaker ask` and `ask_smart_agent`, each with the names, descriptions and argument types that `ask` and the voice gateway give them
-- AEV-AC26 (AEV-B22): Without a request for the lines of a spoken question, the instructions of a model call of `homespeaker eval` are those of `homespeaker ask`
-- AEV-AC30 (AEV-B24): With that request, the instructions of a model call of `homespeaker eval` are those that the voice gateway gives the agent for a spoken question that is no follow-up
-- AEV-AC31 (AEV-B25): `evals/README.md` gives the command that runs `evals/misheard.yaml` with the lines of a spoken question
+- AEV-AC26 (AEV-B22): For a suite whose prompts do not name `spoken-question`, the instructions of a model call of `homespeaker eval` are those of `homespeaker ask`
+- AEV-AC30 (AEV-B24): For a suite whose prompts name `spoken-question`, the instructions of a model call of `homespeaker eval` are those that the voice gateway gives the agent for a spoken question that is no follow-up
+- AEV-AC31 (AEV-B25): `evals/README.md` gives the command `homespeaker eval misheard` and says that it asks with the lines of a spoken question
+- AEV-AC32 (AEV-B27): `homespeaker eval` given a name of no suite exits 2, prints the names of the suites and makes no model call
+- AEV-AC33 (AEV-B28): The golden case file names the suite and prompt `voice-agent`, and `evals/misheard.yaml` the suite `misheard` with the prompts `voice-agent` and `spoken-question`
+- AEV-AC34 (AEV-B38): After an evaluation of `voice-agent` and then one of `misheard`, the report of each suite can be accepted
+- AEV-AC35 (AEV-B29): The JSON report holds in `prompts` the fingerprint of `voice-agent` and, for `misheard`, of `spoken-question`, and an edit to the line on speech recognition changes only the report of `misheard`
+- AEV-AC36 (AEV-B30): The fingerprint of the tools in the JSON report changes when the description of a tool that the turns offer changes
+- AEV-AC37 (AEV-B31): Each tool call of the JSON report holds what the model was given as its result, keys masked, and null for a call whose result no model call held
+- AEV-AC38 (AEV-B32): The `asked_at` of every run that returned a result is the fixed moment, the same in evaluations made on different days
+- AEV-AC39 (AEV-B33): With a score file, a case that passes a smaller share of its runs than in the file gets 3 more runs, and without one no case does
+- AEV-AC40 (AEV-B34): `homespeaker eval` makes no run after the runs made cost 2 dollars, or the limit given in its place, and says that it stopped
+- AEV-AC41 (AEV-B10, AEV-B34): `homespeaker eval` that stopped at its limit exits 1
+- AEV-AC42 (AEV-B35): With a model without a held price and no request to run without a limit, `homespeaker eval` exits 2, says that the price is not known and makes no model call
+- AEV-AC43 (AEV-B36): With the request to run without a limit, every run that is due is made
+- AEV-AC44 (AEV-B37): With `--compare` and a path from which no report can be read, `homespeaker eval` exits 2, names the path, makes no model call and writes no report
 - AEV-AC27 (AEV-B23): An evaluation in which a case hands its question over sends nothing to a brain
 - AEV-AC25 (AEV-B21): A run that ends at the hand-over reaches the harness as handed over with an empty answer, and one that ends with an answer as not handed over
 - AEV-AC4 (AEV-B4): Two evaluations on different days give the same result to tool calls that have the same name and arguments

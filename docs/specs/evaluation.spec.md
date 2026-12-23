@@ -2,15 +2,20 @@
 
 ## Purpose
 
-The evaluation harness measures how a function that answers questions behaves on golden cases, so that a change to a prompt, a model or a tool can be judged before it is kept. A golden case is a question with expectations about the answer, the tool calls it leads to and whether it is handed over. A run is one call of the function under test with a case's question. The harness checks every run with plain code, reports what passed and how long the runs took, compares two reports and gives a pass or fail verdict.
+The evaluation harness measures how a function that answers questions behaves on golden cases, so that a change to a prompt, a model or a tool can be judged before it is kept. A golden case is a question with expectations about the answer, the tool calls it leads to and whether it is handed over. A run is one call of the function under test with a case's question. A suite is a case file with a name. The harness runs the cases, checks every run with plain code and keeps what a set of runs costs within a limit.
 
 ## Depends on
 
 - `conversation-memory.spec.md`: what an earlier exchange holds
-- `question-journal.spec.md`: when the higher prices of a long prompt apply
+- `evaluation-report.spec.md`: what the report gives of a case and what a run costs
 - Outside: YAML, the format of a case file
 - Outside: Python's regular expression syntax, in which a pattern is written
-- Outside: JSON, the format of a report file
+
+## Does not own
+
+- What a report holds, how two reports are compared and how the verdict is reached: `evaluation-report.spec.md`
+- The accepted score of a suite and the merge check: `evaluation-scores.spec.md`
+- The command that runs a suite against the text agent: `agent-evaluation.spec.md`
 
 ## Behaviours
 
@@ -43,6 +48,22 @@ WHEN a case of a case file has the field `earlier` THE harness SHALL take each i
 - GIVEN a case whose `earlier` lists two items WHEN the file is loaded THEN the case holds those two exchanges in the order written
 - GIVEN a case without `earlier` WHEN the file is loaded THEN the case holds no earlier exchange
 - GIVEN an item of `earlier` that has no `answer`, or a field other than `question` and `answer`, WHEN the file is loaded THEN it is refused and the message names that case (EVAL-B3)
+
+### EVAL-B37 A case file can name its suite and its prompts
+
+WHEN a case file has, beside `cases`, the key `suite` with a text or the key `prompts` with a list of texts THE harness SHALL take the first as the name of the file's suite and the second as the names of the prompts that its cases measure.
+
+- GIVEN a file with `suite: travel`, `prompts: [travel-agent]` and `cases` WHEN it is loaded THEN the harness has the suite `travel`, that one prompt name and the cases
+- GIVEN a file with `cases` alone WHEN it is loaded THEN it loads with no suite and no prompt name
+- GIVEN a file with `suite: 3` WHEN it is loaded THEN it is refused (EVAL-B3)
+
+### EVAL-B38 A case can say how it counts and what a judge should know
+
+WHEN a case of a case file has `must_pass` with true or false, `covers` with a text or `judge` with a list of texts THE harness SHALL keep them with the case as whether it must pass, what it covers and notes for a judge of its answers, none of which a check of a run reads.
+
+- GIVEN a case with all three WHEN its file is loaded THEN the case holds the three as written
+- GIVEN a case with none of them WHEN its file is loaded THEN it is not must-pass, covers nothing and has no note
+- GIVEN a case whose `judge` is one text or whose `covers` is a list WHEN its file is loaded THEN it is refused and the message names that case (EVAL-B3)
 
 ### EVAL-B4 Text is compared without regard to letter case or Polish diacritics
 
@@ -128,7 +149,7 @@ WHEN a case expects `max_words` with a whole number of at least 1 THE harness SH
 
 ### EVAL-B13 Each run comes from the function under test
 
-WHEN a run is made THE harness SHALL take its answer text, its tool calls, each with a name and arguments, whether it was handed over and its time taken in seconds from what the function under test, given by the caller, returns for the case's question and its earlier exchanges (EVAL-B33).
+WHEN a run is made THE harness SHALL take from what the caller's function under test returns for the case's question and earlier exchanges (EVAL-B33) the answer, each tool call's name, arguments and any result, whether the run was handed over, its time in seconds and any local date and time that the function says its agent was told.
 
 - GIVEN a function that returns a fixed answer and calls no model WHEN a case runs THEN the run is checked against that answer
 - GIVEN a function that returns at once and reports 2 seconds WHEN a case runs THEN the run's time is 2 seconds
@@ -136,10 +157,11 @@ WHEN a run is made THE harness SHALL take its answer text, its tool calls, each 
 
 ### EVAL-B14 A case runs as often as it says
 
-WHEN a case is run THE harness SHALL make the number of runs that its `runs` gives, a whole number of at least 1, or one run when the case has no `runs`.
+WHEN a case is run THE harness SHALL make the number of runs that its `runs` gives, a whole number of at least 1, or, when the case has no `runs`, three runs if its file names a suite (EVAL-B37) and one run if it does not.
 
-- GIVEN `runs: 3` WHEN the case runs THEN the function under test is called three times with its question
-- GIVEN a case without `runs` WHEN it runs THEN the function under test is called once
+- GIVEN `runs: 5` WHEN the case runs THEN the function under test is called five times with its question
+- GIVEN a case without `runs` in a file that names a suite WHEN it runs THEN the function under test is called three times
+- GIVEN a case without `runs` in a file that names no suite WHEN it runs THEN the function under test is called once
 
 ### EVAL-B15 A run passes only when every expectation holds
 
@@ -168,98 +190,34 @@ WHEN a run fails with an error THE harness SHALL still make every remaining run 
 - GIVEN two cases and a function that raises for the first question WHEN the cases run THEN the second case is run and checked
 - GIVEN a case with 2 runs of which the first raises WHEN it runs THEN the second run is made
 
-### EVAL-B19 The report gives each case's result
+### EVAL-B39 A case that did worse than accepted gets further runs
 
-WHEN the cases have run THE harness SHALL report for each case its id, whether it passed and the share of its runs that passed, from 0 to 1.
+WHEN the share of a case's runs that passed, once the runs of EVAL-B14 are made, is smaller than the share that the caller gives as accepted for the case THE harness SHALL make 3 more runs of that case.
 
-- GIVEN a case with 4 runs of which 3 passed WHEN the report is made THEN it gives the case as failed with a share of 0.75
+- GIVEN an accepted share of 1 and a case of 3 runs of which 2 passed WHEN the case runs THEN 3 more runs are made, and its share and pass mark count all 6 (EVAL-B16, EVAL-B19)
+- GIVEN an accepted share of 2 of 3 and a case of 3 runs of which 2 passed WHEN it runs THEN no further run is made
+- GIVEN a case for which the caller gives no accepted share WHEN it runs and every run fails THEN no further run is made
 
-### EVAL-B20 The report says why a run failed
+### EVAL-B40 The cost limit ends the runs
 
-WHEN a run failed THE harness SHALL report why: each expectation that did not hold, with what was expected and what was seen, or the error that the function under test raised.
+WHEN a run is due and the cost of the runs made (EVAL-B32, EVAL-B36) has reached the limit in US dollars that the caller gives THE harness SHALL start neither that run nor any later one.
 
-- GIVEN a run in which two expectations did not hold WHEN the report is made THEN it lists both, each with what was expected and what was seen
-- GIVEN a run in which the function under test raised an error WHEN the report is made THEN it gives that error
+- GIVEN runs that cost $0.60 each and a limit of $1.20 WHEN six runs are due THEN two are made
+- GIVEN runs that cost $0.60 each and a limit of $1.21 WHEN six runs are due THEN three are made
+- GIVEN runs that raise an error and so state no tokens WHEN they are made THEN they add nothing to the cost
 
-### EVAL-B21 The report gives the share of cases passed
+### EVAL-B41 A case that did not get its runs did not pass
 
-WHEN the cases have run THE harness SHALL report the share of cases passed, from 0 to 1: the number of cases that passed divided by the number of cases.
+WHEN the harness has stopped at the cost limit (EVAL-B40) THE harness SHALL count each case that did not get every run due to it as not passed.
 
-- GIVEN 4 cases of which 3 passed WHEN the report is made THEN the share is 0.75
-
-### EVAL-B22 The report gives the median and 95th percentile of time
-
-WHEN the cases have run THE harness SHALL report the median and the 95th percentile, in seconds, of the times of every run, of every case, for which the function under test returned a result.
-
-- GIVEN runs that took 1, 2 and 9 seconds WHEN the report is made THEN the median is 2 seconds
-- GIVEN runs that took 1 and 3 seconds and one that raised an error WHEN the report is made THEN the median is 2 seconds
-
-### EVAL-B23 The report comes as text and as JSON
-
-WHEN a report is made THE harness SHALL give it as text for a person and as a JSON file for a program, each holding what EVAL-B19, EVAL-B20, EVAL-B21 and EVAL-B22 report.
-
-- GIVEN a report with one failed case WHEN its text is read THEN it names that case and why it failed
-- GIVEN the same report WHEN a JSON parser reads its file THEN it holds the same case, reason, share and times
-- GIVEN 200 cases of which 199 passed WHEN the text is read THEN it says `199 of 200` beside the rounded share
-
-### EVAL-B31 The JSON report says what was measured
-
-WHEN the caller states the model and the instructions of the function under test THE harness SHALL record in the JSON report the model's name and a fingerprint of the instructions, a value computed from their text alone.
-
-- GIVEN a caller that states a model's name WHEN the JSON file is read THEN it holds that name
-- GIVEN two reports made with the same instructions WHEN their JSON files are read THEN both hold the same fingerprint
-- GIVEN instructions that differ by one character WHEN a report is made with each THEN the two fingerprints differ
-
-### EVAL-B24 A comparison lists the newly failing cases
-
-WHEN two JSON reports are compared, an earlier and a later one, THE harness SHALL list as newly failing each case, matched by its id, that passed in the earlier report and failed in the later.
-
-- GIVEN a case that passed earlier and failed later WHEN the reports are compared THEN it is listed
-- GIVEN a case that failed in both WHEN they are compared THEN it is not listed
-- GIVEN a failed case that only the later report has WHEN they are compared THEN it is not listed
-
-### EVAL-B25 A comparison lists the newly passing cases
-
-WHEN two JSON reports are compared, an earlier and a later one, THE harness SHALL list as newly passing each case, matched by its id, that failed in the earlier report and passed in the later.
-
-- GIVEN a case that failed earlier and passed later WHEN the reports are compared THEN it is listed
-- GIVEN a passed case that only the later report has WHEN they are compared THEN it is not listed
-
-### EVAL-B26 A comparison gives the change in median time
-
-WHEN two JSON reports are compared, an earlier and a later one, THE harness SHALL give the later report's median time minus the earlier report's median time, in seconds.
-
-- GIVEN medians of 2 seconds earlier and 3 seconds later WHEN they are compared THEN the change is +1 second
-
-### EVAL-B27 The verdict is a pass or a failure
-
-WHEN the caller asks for the verdict on a report, with a threshold from 0 to 1 and with or without a comparison, THE harness SHALL return a failure when the share of cases passed is below the threshold or the comparison lists a newly failing case, and a pass otherwise.
-
-- GIVEN a share of 0.75, a threshold of 0.75 and no comparison WHEN the verdict is asked THEN it is a pass
-- GIVEN a share of 0.5 and a threshold of 0.75 WHEN the verdict is asked THEN it is a failure
-- GIVEN a share above the threshold and a comparison that lists a newly failing case WHEN the verdict is asked THEN it is a failure
+- GIVEN a limit reached after the first of a case's 3 runs, which passed, WHEN the report is made THEN the case did not pass
+- GIVEN a case of which no run was made WHEN the report is made THEN it is given as not passed, with a share of runs passed of 0 (EVAL-B19)
 
 ### EVAL-B30 A run without cases is refused
 
 WHEN the caller asks to run an empty list of cases THE harness SHALL refuse it with an error that says there is no case to run.
 
 - GIVEN a caller that filters the loaded cases down to none WHEN it runs them THEN it gets that error and no report
-
-### EVAL-B32 The report gives the tokens and their cost
-
-WHEN a report is made THE harness SHALL give the sum of the input tokens and the sum of the output tokens of the runs whose result states them and, when the caller gives the model's price, their cost in US dollars; in a report without a run that states them, each is given as not known.
-
-- GIVEN two runs of 1,000 input and 100 output tokens each and a price of $0.10 and $0.50 per million WHEN the report is made THEN it gives 2,000 and 200 tokens and a cost of $0.0003
-- GIVEN no price WHEN the report is made THEN it gives the tokens and no cost
-- GIVEN a report file from before the tokens were given WHEN it is read for a comparison THEN it is accepted
-
-### EVAL-B36 Each model call of a run is priced on its own
-
-WHEN a report's cost is worked out from a price that has higher prices for a long prompt THE harness SHALL count each model call of a run at the prices that the input tokens of that call alone give (JRN-B16).
-
-- GIVEN a run with two model calls of 60,000 input tokens each WHEN the report is made THEN both are counted at the prices for a shorter prompt
-- GIVEN a run with one model call of 100,001 input tokens WHEN the report is made THEN it is counted at the prices for a long prompt
-- GIVEN an answer function that gives only the totals of a run WHEN the report is made THEN the run is counted as one call of those totals
 
 ### EVAL-B28 The repository holds a sample case file
 
@@ -274,6 +232,13 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 
 - GIVEN the repository WHEN the page on adding a case is read THEN it shows the steps to add a case and says why code, not a model, checks a tool call
 - GIVEN the same page WHEN it is read THEN it explains the field `earlier` of a case and shows an example of it
+
+### EVAL-B42 The page on evaluations explains how cases are judged
+
+WHEN the page on adding a case is read THE repository SHALL explain in it, to a person new to evaluations, what a suite is, why a case judges what the agent produced rather than the way it took and why a case is run several times, each with a link to a source of the practice.
+
+- GIVEN the page WHEN a reader looks for what a suite is THEN they find it, with a link to a source
+- GIVEN the page WHEN a reader looks for why a case runs several times THEN they find the reason, with a link to a source
 
 ## Acceptance criteria
 
@@ -291,26 +256,21 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 - EVAL-AC12 (EVAL-B3, EVAL-B11): A file whose `matches` is not a regular expression is refused before any case runs
 - EVAL-AC13 (EVAL-B12): `max_words: 3` holds for an answer of three words and not for one of four
 - EVAL-AC14 (EVAL-B13): A run against a function that returns a fixed answer and reports 2 seconds is checked against that answer and has 2 seconds as its time
-- EVAL-AC15 (EVAL-B14): A case with `runs: 3` calls the function under test three times, and a case without `runs` once
+- EVAL-AC15 (EVAL-B14): A case with `runs: 5` calls the function under test five times, and a case without `runs` three times in a file that names a suite and once in a file that names none
 - EVAL-AC16 (EVAL-B15): A run with one expectation that does not hold fails, whatever the others do
 - EVAL-AC17 (EVAL-B16): A case with 3 runs of which 1 fails is failed
 - EVAL-AC18 (EVAL-B17, EVAL-B18): With a function that raises for one case, that case is failed with the error and the other case is still checked
-- EVAL-AC19 (EVAL-B19): A case with 4 runs of which 3 passed is reported as failed with a share of runs passed of 0.75
-- EVAL-AC20 (EVAL-B20): The report of a failed run gives each expectation that did not hold with what was expected and what was seen, or the error raised
-- EVAL-AC21 (EVAL-B21): With 3 of 4 cases passed the report gives 0.75 as the share of cases passed
-- EVAL-AC22 (EVAL-B22): The report's median and 95th percentile are those of the times of the runs for which the function returned
-- EVAL-AC23 (EVAL-B23): The text report and the JSON file give the same cases, reasons, share of cases passed and times
-- EVAL-AC24 (EVAL-B24): Of two compared reports, the newly failing list holds the case that passed earlier and failed later, and no other
-- EVAL-AC25 (EVAL-B25): The newly passing list holds the case that failed earlier and passed later, and no other
-- EVAL-AC26 (EVAL-B26): For medians of 2 seconds and then 3 seconds the change in median time is +1 second
-- EVAL-AC27 (EVAL-B27): The verdict is a failure below the threshold or with a newly failing case, and a pass at the threshold with none
 - EVAL-AC28 (EVAL-B28): The sample case file loads without error, holds at least three cases and uses every kind of expectation
 - EVAL-AC29 (EVAL-B29): The page on adding a case gives the steps to add one, explains the field `earlier` with an example and says why code checks tool calls
 - EVAL-AC30 (EVAL-B30): Running an empty list of cases raises an error that says there is no case to run
-- EVAL-AC31 (EVAL-B31): The JSON report made with a stated model and instructions holds that model's name and a fingerprint that is the same for the same instructions and different for instructions that differ
-- EVAL-AC32 (EVAL-B32): The text report and the JSON file give the sums of the runs' input and output tokens and, with a price, their cost, and a report without them can still be read
 - EVAL-AC33 (EVAL-B33): A case that lists `earlier` exchanges loads them in the order written, and a file with an item that lacks a `question` or an `answer` or has another field is refused before any case runs, with a message that names the case
 - EVAL-AC34 (EVAL-B13): The function under test is given a case's earlier exchanges in the order written, and none for a case without them
 - EVAL-AC35 (EVAL-B13, EVAL-B34): `handed_over: true` holds for a run that the function reports as handed over and not for one it does not, and `handed_over: false` the other way round
 - EVAL-AC36 (EVAL-B35): A case file with a case that expects `handed_over` both as `true` and as `false` is refused before any case runs, with a message that names the case
-- EVAL-AC37 (EVAL-B36): With a price that has higher prices for a long prompt, the report's cost counts a model call of 100,001 input tokens at the higher prices and two calls of 60,000 at the others
+- EVAL-AC38 (EVAL-B37): A file with `suite` and `prompts` loads with that suite name and those prompt names, and a file with `cases` alone loads with neither
+- EVAL-AC39 (EVAL-B38): A case with `must_pass`, `covers` and `judge` loads with them, one without them is not must-pass and has no note, and a `judge` that is not a list refuses the file
+- EVAL-AC40 (EVAL-B13): The harness takes from the function's result each tool call's result and the date and time the agent was told, each absent when the function gives none
+- EVAL-AC41 (EVAL-B39): A case of 3 runs whose share passed is below the accepted share given for it gets 3 more runs, and one at or above it, or without one, none
+- EVAL-AC42 (EVAL-B40): No run is started once the cost of the runs made has reached the limit given, and runs that state no tokens count nothing
+- EVAL-AC43 (EVAL-B41): After a stop at the limit, a case without all the runs due to it is given as not passed
+- EVAL-AC44 (EVAL-B42): The page on adding a case explains what a suite is, why the result and not the path is judged and why cases run several times, each with a link
