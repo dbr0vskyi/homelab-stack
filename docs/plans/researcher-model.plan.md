@@ -1,7 +1,7 @@
 ---
 task: researcher-model
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/brain.spec.md, docs/specs/settings.spec.md, docs/specs/brain-service.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain-records.spec.md, docs/specs/question-journal.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/evaluation.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 
@@ -95,9 +95,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 1.1 | test | R5 | `tests/test_costs.py` | JRN-AC17 | With the held prices, a `claude-haiku-5-5` call of 100,001 input tokens (60,000 read from the cache, writes of both lifetimes, output) has every token counted at 0.50, 2.50, 0.05, 0.625 and 1.00, one of 100,000 and two of 60,000 added up together at the shorter prices, through `calls_cost` and `entries_cost`; each long price is above its shorter one (JRN-B17) | | |
+| 1.1 | test | R5 | `tests/test_costs.py` | JRN-AC17 | With the held prices, a `claude-haiku-5-5` call of 100,001 input tokens (60,000 read from the cache, writes of both lifetimes, output) has every token counted at 0.50, 2.50, 0.05, 0.625 and 1.00, one of 100,000 and two of 60,000 added up together at the shorter prices, through `calls_cost` and `entries_cost`; each long price is above its shorter one (JRN-B17) | ✓ 2026-12-23 | |
 | 1.2 | test | R6 | `tests/test_eval_report.py` | EVAL-AC37 | With a `Price` that has `long_prompt`, a run of one call of 100,001 input tokens costs it at the long prices and a run of two `CallTokens` of 60,000 each at the others, through `run_cases` with `AgentResult.calls`; the written report is read back equal, calls included, and a file without `calls` still loads | ✓ 2026-12-23 | |
-| 1.3 | test | R6 | `tests/test_agent_evaluation.py` | AEV-AC28 | `homespeaker eval` with `SPEAKER_LLM_MODEL=claude-haiku-5-5` and one model call of 100,001 input tokens among short ones reports a cost that counts that call alone at the long prices | | |
+| 1.3 | test | R6 | `tests/test_agent_evaluation.py` | AEV-AC28 | `homespeaker eval` with `SPEAKER_LLM_MODEL=claude-haiku-5-5` and one model call of 100,001 input tokens among short ones reports a cost that counts that call alone at the long prices | ✓ 2026-12-23 | |
 | 1.4 | test | R7 | `tests/test_telegram_watch.py` | ALR-AC11 | A recorded `claude-haiku-5-5` call with cached input, more than 100,000 input tokens and web searches adds to `cost` its input tokens at 0.10 and its output tokens at 0.50 per million, and nothing for its searches | ✓ 2026-12-23 | The month's alert keeps one input and one output price per model, those for a shorter prompt, and counts no web search |
 | 1.5 | code | R5, R6 | `src/homespeaker/evaluation/report.py` | | Add the constant `LONG_PROMPT_TOKENS = 100_000`, give `Price` a last field `long_prompt: Price \| None = None` and a method `for_prompt(input_tokens: int) -> Price` that returns `long_prompt` when there is one and `input_tokens > LONG_PROMPT_TOKENS`, else the price itself. The new field has a default and is last, so no test that builds a `Price` changes | ✓ 2026-12-23 | |
 | 1.6 | code | R6 | `src/homespeaker/evaluation/interface.py` | | Add the frozen dataclass `CallTokens(input_tokens: int, output_tokens: int)` and give `AgentResult` a last field `calls: Sequence[CallTokens] \| None = None`; tests that build an `AgentResult` by position stay valid | ✓ 2026-12-23 | |
