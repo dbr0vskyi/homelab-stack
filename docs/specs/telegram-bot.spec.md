@@ -6,7 +6,7 @@ The Telegram bot, `homespeaker telegram`, carries text between approved people a
 
 ## Depends on
 
-- `settings.spec.md`: the token, the approved accounts, the Claude key and the hiding of a secret's value
+- `settings.spec.md`: the token, the approved accounts, the Claude key, the home's position and the hiding of a secret's value
 - `text-agent.spec.md`: the answer to a question, its trace and the limits of its model calls
 - `outbox.spec.md`: which failures to send a message of the outbox are tried again
 - `question-journal.spec.md`: the entry that a question adds
@@ -236,7 +236,7 @@ WHEN the setup guide is read THE repository SHALL give in it the steps to create
 
 ### TGB-B16 The bot's service gets only the keys it uses
 
-WHEN the `telegram` service starts THE service SHALL give the bot exactly `TELEGRAM_BOT_TOKEN`, `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `GITHUB_ISSUES_TOKEN`, as Compose secrets and none of them as an environment variable.
+WHEN the `telegram` service starts THE service SHALL give the bot exactly `TELEGRAM_BOT_TOKEN`, `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `SPEAKER_HOME_POSITION` and `GITHUB_ISSUES_TOKEN`, as Compose secrets and none of them as an environment variable.
 
 - GIVEN the Compose file WHEN every service is read THEN only `telegram` names `TELEGRAM_BOT_TOKEN`
 - GIVEN the Compose file WHEN every service is read THEN only `telegram` names `GITHUB_ISSUES_TOKEN`
@@ -258,7 +258,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC1 (TGB-B1): `homespeaker telegram` without the token, an account or the Claude key exits 2, names what is missing and makes no request
 - TGB-AC2 (TGB-B2, TGB-B23): A text from an approved account in a private chat is asked of the agent once and the whole answer is sent to that chat
 - TGB-AC3 (TGB-B3): A message from another account, or from an approved one in a group, causes no message and no model call
-- TGB-AC4 (TGB-B4, TGB-B16, TGB-B17): The `telegram` service of `docker-compose.yml` publishes no port, has its own profile and a memory limit, names its five keys as secrets and no key in its environment, and no other service names the bot's token or the GitHub token
+- TGB-AC4 (TGB-B4, TGB-B16, TGB-B17): The `telegram` service of `docker-compose.yml` publishes no port, has its own profile and a memory limit, names its six secrets as secrets and none in its environment, and no other service names the bot's token or the GitHub token
 - TGB-AC5 (TGB-B5): With a question that the agent fails to answer, the account gets the apology and nothing of the cause
 - TGB-AC6 (TGB-B6): A command and a photo from an approved account each get their sentence and call no model
 - TGB-AC10 (TGB-B11): An alert whose sending fails is sent at the next check, once

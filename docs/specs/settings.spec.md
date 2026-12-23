@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the Telegram bot's token and accounts, the token for the GitHub issues, for how many days unanswered questions are kept, the amounts for spending alerts, the language, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values.
+The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the home's position, the Telegram bot's token and accounts, the token for the GitHub issues, for how many days unanswered questions are kept, the amounts for spending alerts, the language, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values. A secret setting is one that holds a key or a token, or `SPEAKER_HOME_POSITION`, which holds the home's position.
 
 ## Behaviours
 
@@ -18,9 +18,9 @@ WHEN `homespeaker` reads its settings THE settings SHALL take each value from th
 
 ### CFG-B2 The settings and their defaults
 
-WHEN a setting is not given THE settings SHALL use its default: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `SPEAKER_HOST`, `SPEAKER_API_KEY`, `SPEAKER_PLACE_NAMES`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ACCOUNTS` not set, `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
+WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
 
-- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com` and `ANTHROPIC_API_KEY` is not set
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6` and `ANTHROPIC_API_KEY` is not set
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_DATA_DIR` is the folder `.local/share/homespeaker` in the user's home folder
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_LANGUAGE` is `en`, and `SPEAKER_HOST` and `SPEAKER_API_KEY` are not set
 
@@ -40,17 +40,18 @@ WHEN a setting holds a value that is not valid for it THE `homespeaker` command 
 
 ### CFG-B5 A secret's value is never written out
 
-WHEN output, a log line, an error message or a trace of `homespeaker` would hold the value of a setting holding a key or secret THE `homespeaker` program SHALL put `**********` in place of that value.
+WHEN output, a log line, an error message or a trace of `homespeaker` would hold the value of a secret setting THE `homespeaker` program SHALL put `**********` in place of that value.
 
-- GIVEN `ANTHROPIC_API_KEY` set WHEN the settings object is printed THEN the output holds `**********` and not the key
+- GIVEN `ANTHROPIC_API_KEY` and `SPEAKER_HOME_POSITION` set WHEN the settings object is printed THEN the output holds `**********` for each and neither value
 - GIVEN `LANGFUSE_SECRET_KEY` set and `SPEAKER_LOG_LEVEL` invalid WHEN `homespeaker config` runs THEN the output does not hold the secret key
 - GIVEN a key set and a provider's error message that holds it WHEN that message is printed or traced THEN `**********` stands where the key was
 
 ### CFG-B6 The config command shows every setting
 
-WHEN `homespeaker config` runs with valid settings THE command SHALL print one line per setting with its variable name and its value, a secret shown as `**********` when set and as `not set` when not, and exit 0.
+WHEN `homespeaker config` runs with valid settings THE command SHALL print one line per setting with its variable name and its value, a secret setting shown as `**********` when set and as `not set` when not, and exit 0.
 
 - GIVEN `ANTHROPIC_API_KEY` set and `LANGFUSE_SECRET_KEY` not set WHEN `homespeaker config` runs THEN the lines read `ANTHROPIC_API_KEY=**********` and `LANGFUSE_SECRET_KEY=not set`
+- GIVEN `SPEAKER_HOME_POSITION` set WHEN `homespeaker config` runs THEN its line reads `SPEAKER_HOME_POSITION=**********`
 - GIVEN `GITHUB_ISSUES_TOKEN` set WHEN `homespeaker config` runs THEN its line reads `GITHUB_ISSUES_TOKEN=**********`
 
 ### CFG-B7 English is the only language
@@ -82,6 +83,21 @@ WHEN an item of `TELEGRAM_ACCOUNTS` is not a whole number, or an item of `SPEAKE
 - GIVEN `TELEGRAM_ACCOUNTS=100,abc` WHEN `homespeaker config` runs THEN it exits 2 and the output names `TELEGRAM_ACCOUNTS`
 - GIVEN `SPEAKER_SPEND_ALERTS=5,0` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_SPEND_ALERTS`
 
+### CFG-B11 The home's position is a latitude and a longitude
+
+WHEN `SPEAKER_HOME_POSITION` holds a value that is not a latitude from -90 to 90 and a longitude from -180 to 180, in decimal degrees with a comma between them, THE settings SHALL count the value as not valid (CFG-B4).
+
+- GIVEN `SPEAKER_HOME_POSITION=52.52,13.41` WHEN `homespeaker config` runs THEN it exits 0
+- GIVEN `SPEAKER_HOME_POSITION=91,13.41` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_HOME_POSITION`
+- GIVEN `SPEAKER_HOME_POSITION=52.52` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_HOME_POSITION`
+
+### CFG-B12 A refused position is not shown
+
+WHEN the settings refuse the value of `SPEAKER_HOME_POSITION` (CFG-B11) THE `homespeaker` program SHALL show no part of that value in its output, a log line or an error.
+
+- GIVEN `SPEAKER_HOME_POSITION=91,13.41` WHEN `homespeaker config` runs THEN what it prints holds neither `91` nor `13.41`
+- GIVEN the same value WHEN a program reads the settings and prints the error that they raise THEN it holds neither number
+
 ### CFG-B13 The days cases are kept are a whole number
 
 WHEN `SPEAKER_CASE_DAYS` holds a value that is not a whole number of 0 or more THE settings SHALL count the value as not valid (CFG-B4).
@@ -101,11 +117,13 @@ WHEN a setting for unanswered questions is not given THE settings SHALL use its 
 - CFG-AC2 (CFG-B2, CFG-B14): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2 or CFG-B14
 - CFG-AC3 (CFG-B3): Reading the settings from a `.env` that holds variables of the Compose stack succeeds
 - CFG-AC4 (CFG-B4): Every `homespeaker` command that reads the settings exits 2 and names the variable for an invalid log level and for an unknown time zone
-- CFG-AC5 (CFG-B5): With keys set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds a key's value, also when a provider's error message holds one
-- CFG-AC6 (CFG-B6): `homespeaker config` exits 0 and prints `**********` for a set secret and `not set` for a missing one
+- CFG-AC5 (CFG-B5): With the secret settings set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds one of their values, also when a provider's error message holds one
+- CFG-AC6 (CFG-B6): `homespeaker config` exits 0 and prints `**********` for a set secret setting and `not set` for a missing one
 - CFG-AC7 (CFG-B7): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_LANGUAGE` when it holds anything but `en`
 - CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not
 - CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set
 - CFG-AC10 (CFG-B9): A list setting with spaces around its items and an empty part holds the items without them, and one of commas only holds none
 - CFG-AC11 (CFG-B10): A `homespeaker` command that reads the settings exits 2 and names the variable for an account that is not a whole number and for an amount of 0
+- CFG-AC12 (CFG-B11): `homespeaker config` exits 0 for a position, and exits 2 and names `SPEAKER_HOME_POSITION` for a value that is none
+- CFG-AC13 (CFG-B12): For a refused `SPEAKER_HOME_POSITION`, neither the command's output nor the error that reading the settings raises holds any part of the value
 - CFG-AC14 (CFG-B13): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_CASE_DAYS` for a negative number and for a number that is not whole, and accepts 0
