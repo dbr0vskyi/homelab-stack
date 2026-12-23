@@ -29,10 +29,10 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 
 ### BRAIN-B1 The model is a setting
 
-WHEN the brain sends a model request THE brain SHALL ask for the model that `SPEAKER_BRAIN_MODEL` names (CFG-B2).
+WHEN the brain sends a model request of a run THE brain SHALL ask for the model that `SPEAKER_BRAIN_MODEL` names (CFG-B2).
 
-- GIVEN no `SPEAKER_BRAIN_MODEL` WHEN a message is answered THEN every request names `claude-sonnet-5-6`
-- GIVEN `SPEAKER_BRAIN_MODEL` naming another model that has a held price WHEN a message is researched THEN every request, those of the research included, names that model
+- GIVEN no `SPEAKER_BRAIN_MODEL` WHEN a message is answered THEN every request of the run names `claude-sonnet-5-6`
+- GIVEN `SPEAKER_BRAIN_MODEL` naming another model that has a held price WHEN a message is researched THEN every request of the run, those of the research included, names that model
 
 ### BRAIN-B2 A text answer is for a phone
 
