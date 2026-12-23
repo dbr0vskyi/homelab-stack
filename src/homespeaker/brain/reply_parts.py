@@ -7,7 +7,6 @@ module: it loads LangChain.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Sequence
 from dataclasses import replace
@@ -36,22 +35,15 @@ def _masked_and_cut(text: str, settings: Settings) -> str:
     return redact(text, settings)[:REPLY_TEXT_CHARS]
 
 
-def _argument(value: object, settings: Settings) -> object:
-    """A value that is not text is treated as its JSON text, if that changes anything."""
-    if isinstance(value, str):
-        return _masked_and_cut(value, settings)
-    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
-    sent = _masked_and_cut(text, settings)
-    return value if sent == text else sent
-
-
 def sent_calls(calls: Sequence[ToolCall], settings: Settings) -> tuple[ToolCall, ...]:
     """The tool calls as a reply holds them."""
     return tuple(
         replace(
             call,
             name=redact(call.name, settings),
-            arguments={key: _argument(value, settings) for key, value in call.arguments.items()},
+            arguments={  # the recorder gives every value as text
+                key: _masked_and_cut(str(value), settings) for key, value in call.arguments.items()
+            },
             output=_masked_and_cut(call.output, settings),
         )
         for call in calls

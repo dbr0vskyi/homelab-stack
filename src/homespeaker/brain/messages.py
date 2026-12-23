@@ -62,7 +62,7 @@ class Reply:
     # Whether `tool_calls` holds every one. Not said means that it may not.
     every_tool_call: bool = False
     # For text: the question and answer that the chat's memory ended with.
-    earlier: Exchange | None = None
+    earlier: Exchange | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
