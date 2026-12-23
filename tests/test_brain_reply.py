@@ -168,6 +168,31 @@ def test_a_failed_runs_reply_holds_its_calls_and_says_which_have_no_result(
     assert answered.every_tool_call is True
 
 
+# BREC-AC27, AC 1
+def test_a_research_task_refused_for_money_is_not_run(claude: FakeClaude, tmp_path: Path) -> None:
+    dear = {"input_tokens": 100, "output_tokens": 96_000}  # 0.96 of a message's dollars
+    # The request after the dear one is the closing one: not even a task's closing one fits.
+    claude.script = lambda body: (
+        reply("From what I have.")
+        if tool_results(body)
+        else reply(task("Find the hours."), usage=dear)
+    )
+
+    async def scenario() -> Reply:
+        async with service(tmp_path) as running:
+            return await running.handle(asked("research this"))
+
+    answered = asyncio.run(scenario())
+
+    assert not claude.of("research")
+    assert names(answered) == ["task"]
+    refused = the_call(answered, "task")
+    assert refused.output == "not run"
+    assert refused.failed is True
+    assert "Find the hours." in str(refused.arguments)
+    assert answered.every_tool_call is True
+
+
 # BREC-AC30, AC 1
 def test_an_answer_without_a_tool_says_that_the_empty_list_holds_every_call(
     claude: FakeClaude, tmp_path: Path
