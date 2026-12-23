@@ -97,6 +97,8 @@ def _readable(path: Path) -> bool:
                 return False
             tables = db.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0]
             version = db.execute("PRAGMA user_version").fetchone()[0]
+    except sqlite3.OperationalError:
+        raise  # locked, or a disk error: that may pass, and the tasks are sound
     except sqlite3.DatabaseError:
         return False
     return not tables or version == _VERSION

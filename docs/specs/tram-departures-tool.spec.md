@@ -7,18 +7,18 @@ The tram departures tool is what the text agent offers the model for questions a
 ## Depends on
 
 - `text-agent.spec.md`: the agent, its model calls and turns, how a tool is offered and the date and time tool
-- `tram-departures.spec.md`: the departures, the notices, the stop names, how alike a stop name is to an asked one and the errors of the departure board
+- `tram-departures.spec.md`: the departures, which lines never stop at a stop, the notices, the stop names, how alike a stop name is to an asked one, the requests for the live feed and the errors of the departure board
 
 ## Does not own
 
 - How a tool is described, offered, run and traced, and what a failed tool call does to a turn: `text-agent.spec.md`
-- Which departures a stop has, which stop a name selects, which stop names are offered and when live data or a timetable is unavailable: `tram-departures.spec.md`
+- Which departures a stop has, which lines stop at it, how a line number is compared, which stop a name selects, which stop names are offered, how the live feed is requested and when live data or a timetable is unavailable: `tram-departures.spec.md`
 
 ## Behaviours
 
 ### AGT-B28 The agent can tell the next trams
 
-WHEN the agent makes a model call THE agent SHALL offer the model the tram departures tool, which takes a stop name and an optional line and gives the departures that TRAM-B23 returns for them, or for the stop that TTOOL-B1 takes in place of the name.
+WHEN the agent makes a model call THE agent SHALL offer the model the tram departures tool, which takes a stop name and an optional line and gives the departures that TRAM-B23 returns for them, or for the stop that TTOOL-B1 takes in place of the name, except as TTOOL-B4 says for a line that never stops there.
 
 - GIVEN any question WHEN the turn calls the model THEN the model is offered the tram departures tool and the date and time tool of AGT-B20
 - GIVEN a stop that lines 4 and 10 leave from WHEN the model asks the tool for that stop and line `4` THEN the result holds departures of line 4 only (TRAM-B7)
@@ -56,7 +56,7 @@ WHEN the tram departures tool is asked for a name for which `homespeaker trams n
 
 ### TTOOL-B1 The tool answers for the clearly closest stop
 
-WHEN the tram departures tool is asked for a name that no stop name contains and that has at least 4 letters, not counting digits, spaces and signs, and one stop's likeness to it (TRAM-B40) is at least 0.8 and at least 0.1 above every other stop's, THE agent SHALL give the model that stop's departures, for the line asked for, as it would for the stop's own name.
+WHEN the tram departures tool is asked for a name that no stop name contains and that has at least 4 letters, not counting digits, spaces and signs, and one stop's likeness to it (TRAM-B40) is at least 0.8 and at least 0.1 above every other stop's, THE agent SHALL answer for that stop, with the line asked for, as it would for the stop's own name.
 
 - GIVEN a stop `Wierzbowa` that lines 4 and 10 leave, and no other stop similar to `vierzbova` WHEN the model asks for `vierzbova` and line `4` THEN the result holds the departures of line 4 from `Wierzbowa`
 - GIVEN one stop at a likeness of 0.8 to a name and every other at 0.7 or less WHEN the model asks the tool for that name THEN the result holds that stop's departures
@@ -84,23 +84,65 @@ WHEN the tram departures tool is asked while no timetable is available (TRAM-B26
 
 ### AGT-B33 The tram departures tool says when no tram leaves
 
-WHEN no departure that the tram departures tool is asked for leaves in the next 60 minutes THE agent SHALL continue the turn with a result that says so in words.
+WHEN the tram departures tool is asked for a stop, or for a stop and a line that stops there (TRAM-B44), and no departure asked for leaves in the next 60 minutes THE agent SHALL continue the turn with a result that says so in words.
 
 - GIVEN a stop whose next departure is 2 hours away WHEN the model asks the tool for it THEN the result says no tram leaves in the next 60 minutes and the turn ends with an answer
-- GIVEN a line with no departure from the stop in that time WHEN the model asks for that stop and line THEN the result says that no tram of that line leaves the stop in the next 60 minutes, as other lines may
+- GIVEN a line that stops there and has no departure from the stop in that time WHEN the model asks for that stop and line THEN the result says that no tram of that line leaves the stop in the next 60 minutes, as other lines may, and holds no departure of another line
+- GIVEN a line whose trips all end at the stop WHEN the model asks for that stop and line THEN the result says the same, and not that the line never stops there
+
+### TTOOL-B4 A line that never stops there gets the other lines' departures
+
+WHEN the tram departures tool is asked for a line that never stops at the stop it answers for (TRAM-B44) THE agent SHALL give the model, as the result's departures, those of every line at that stop (TRAM-B45), as it gives them when no line is asked for (AGT-B29).
+
+- GIVEN lines `1` and `2` that leave a stop in the next 60 minutes and a line `9` that never stops there WHEN the model asks for the stop and line `9` THEN the result holds the departures of lines `1` and `2`
+- GIVEN a line that stops at the stop, with no departure in the next 60 minutes while other lines leave WHEN the model asks for the stop and that line THEN the result holds no departure
+
+### TTOOL-B5 The result says that the line never stops there
+
+WHEN the tram departures tool has departures of other lines to give for a line that never stops at the stop (TTOOL-B4) THE agent SHALL make the result's message this text, with the line asked for as N and the timetable's name of the stop as S: `Line N never stops at S, and the line may have been misheard. These are the next trams of the other lines there. Say in one short sentence that line N does not stop there, and in another which tram leaves next, with its line, headsign and minutes.`
+
+- GIVEN a stop `Łagiewniki` that line `9` never stops at, with other lines leaving it, WHEN the model asks for `lagiewniki` and line `9` THEN the message names line `9` and `Łagiewniki`
+- GIVEN `Wierzbowa` taken in place of `vierzbova` and a line that never stops there WHEN the model asks for them THEN the message names `Wierzbowa` and stands beside the name asked for, the stop used and the instruction (TTOOL-B2)
+
+### TTOOL-B6 With no tram to name the message announces none
+
+WHEN the tram departures tool is asked for a line that never stops at the stop and no tram of any line leaves that stop in the next 60 minutes THE agent SHALL make the result's message one that names the line and the stop, says that the line never stops there and that no tram leaves that stop in that time, and announces no departure.
+
+- GIVEN a stop with no departure in the next 60 minutes and a line that never stops there WHEN the model asks for them THEN the result holds no departure, and its message names the line and the stop, says both and does not ask the model to name a tram
+- GIVEN the same stop taken in place of the name asked for WHEN the model asks THEN that message stands beside the name asked for, the stop used and the instruction (TTOOL-B2)
+
+### TTOOL-B7 One call fetches the live feed at most once
+
+WHEN the model calls the tram departures tool once THE agent SHALL fetch the live feed at most once for that call, whatever the result says, with the requests that TRAM-B33 and TRAM-B39 allow for one fetch.
+
+- GIVEN a live feed that arrives at once WHEN the model asks for a line that never stops at the stop THEN the feed is requested once
+- GIVEN a live feed that arrives at once WHEN the model asks for a misheard name and a line that never stops at the closest stop THEN the feed is requested once
+- GIVEN a live feed whose every request fails WHEN the model asks for a line that never stops at the stop THEN it is requested 3 times and no more
+
+### TTOOL-B8 The description tells of a line that never stops there
+
+WHEN the agent offers the model the tram departures tool THE agent SHALL say in the tool's description (AGT-B8): `When a line never stops at the stop, the result's message says so and the departures are those of the other lines.`
+
+- GIVEN any question WHEN the turn calls the model THEN the description of the offered tool holds that sentence
 
 ## Acceptance criteria
 
-- AGT-AC27 (AGT-B9, AGT-B28): A model call offers the tram departures tool beside the date and time tool, and the tool called with a stop and a line gives that line's departures from that stop
+- AGT-AC27 (AGT-B9, AGT-B28): A model call offers the tram departures tool beside the date and time tool, and the tool called with a stop and a line that stops there gives that line's departures from that stop
 - AGT-AC28 (AGT-B29): The tram departures tool's result holds for each of the 5 soonest departures and for the last one the line, the headsign, the departure time, the minutes from now and live or scheduled, and for every other one its minutes from now under its line and headsign
 - AGT-AC29 (AGT-B30): The tram departures tool's result tells whether the live data was unavailable and whether the timetable may be out of date
 - AGT-AC38 (AGT-B39): The tram departures tool logs one INFO line that says whether the live feed was used, and why when it was not, and that names neither the stop nor the line
 - AGT-AC30 (AGT-B31): For a name that fits several stops, and for a name with similar stop names and no stop taken in its place, the tool's result holds the stop names that `homespeaker trams next` would print, no departure and the instruction to ask which one is meant
-- TTOOL-AC1 (TTOOL-B1): For a name of at least 4 letters that no stop name contains, with one stop at a likeness of at least 0.8 and at least 0.1 above every other, the tool's result holds that stop's departures, of the line asked for when one is given
+- TTOOL-AC1 (TTOOL-B1): For a name of at least 4 letters that no stop name contains, with one stop at a likeness of at least 0.8 and at least 0.1 above every other, the tool's result holds that stop's departures, of the line asked for when one is given that stops there
 - TTOOL-AC2 (TTOOL-B1, AGT-B31): A misspelling between two stop names, a name of a place that is no stop but like some stop names, and a name of fewer than 4 letters like a stop name each give those stop names and no departure
 - TTOOL-AC3 (TTOOL-B1, AGT-B31): A name that several stop names contain gives their names and no departure, also when one of them is the closest to it
 - TTOOL-AC4 (TTOOL-B2): The result for a stop taken in place of the name asked for holds that name, the name of the stop used and the instruction, also when no tram leaves in the next 60 minutes
 - TTOOL-AC5 (TTOOL-B2): The result for a stop asked for by its whole name, or by a part that only one stop name contains, holds no name asked for, no stop used and no instruction
 - TTOOL-AC6 (TTOOL-B3): For a name that no stop name contains or is similar to, the result says that no tram stop in the current timetable has it or a similar one, that the timetable holds only stops trams serve now and that no other name is to be tried, and holds no stop name
 - AGT-AC31 (AGT-B32): With no timetable available the tool's result says so in words and the turn ends with an answer
-- AGT-AC32 (AGT-B33): With no departure asked for in the next 60 minutes the tool's result says so in words and the turn ends with an answer
+- AGT-AC32 (AGT-B33): With no departure asked for in the next 60 minutes, of the stop or of a line that stops there, the tool's result says so in words, holds no departure and the turn ends with an answer
+- TTOOL-AC7 (TTOOL-B4, TTOOL-B5): For a line that never stops at the stop, while other lines leave it in the next 60 minutes, the result holds the departures it would hold with no line given and the message of TTOOL-B5, with the line asked for and the stop's name as the timetable writes it
+- TTOOL-AC8 (TTOOL-B6): For a line that never stops at the stop, with no tram of any line in the next 60 minutes, the result holds no departure and a message that names the line and the stop, says that the line never stops there and that no tram leaves in that time, and announces no departure
+- TTOOL-AC9 (TTOOL-B5, TTOOL-B6, TTOOL-B2): For a clearly closest stop that the line never stops at, the result holds the message of TTOOL-B5, or of TTOOL-B6 when no tram leaves it, with the name of the stop used, beside the name asked for, the stop used and the instruction
+- TTOOL-AC10 (TTOOL-B7): With a live feed that arrives at once, one call of the tool requests it once, for a line that stops at the stop, for one that never does and for a clearly closest stop
+- TTOOL-AC11 (TTOOL-B8): The description of the tool that a model call offers holds the sentence of TTOOL-B8
+- TTOOL-AC12 (AGT-B33): A line that runs only on other dates, one whose next tram is more than 60 minutes away and one whose trips all end at the stop each get the result of AGT-AC32, not that of a line that never stops there

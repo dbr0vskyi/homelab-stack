@@ -1,7 +1,8 @@
-"""Send what a turn did to Langfuse, as one trace (text-agent.spec.md).
+"""Send what a turn did to Phoenix, as one trace (text-agent.spec.md).
 
-Langfuse accepts OpenTelemetry. A trace is a tree of "spans": one for the turn,
-with one below it for each model call and each tool call. The spans are built
+Phoenix accepts OpenTelemetry and reads the attribute names of OpenInference.
+A trace is a tree of "spans": one for the turn, with one below it for each
+model call, each tool call and each stage of the caller. The spans are built
 from the record of an ended turn and then sent in one go, so this module sets
 every attribute that leaves the program, and a failure here cannot change the
 answer. The program that ran the turn calls `send_trace` (AGT-B23).
@@ -9,19 +10,24 @@ answer. The program that ran the turn calls `send_trace` (AGT-B23).
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
 import threading
+import urllib.error
+import urllib.request
 from collections.abc import Callable, Sequence
+from http.client import HTTPMessage
+from typing import IO
 
 from opentelemetry import trace
 from opentelemetry.context import Context
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import Status, StatusCode
+from opentelemetry.util.types import AttributeValue
 
 from homespeaker.records import (
     FailedModelCall,
@@ -39,20 +45,68 @@ SEND_TIMEOUT_SECONDS = 5.0  # AGT-B25
 logger = logging.getLogger(__name__)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow no redirect: it could lead the trace and its key elsewhere (AGT-B50)."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> None:
+        """Make no new request, so the redirect is raised as an `HTTPError`."""
+
+
+def post_once(request: urllib.request.Request, *, timeout: float) -> None:
+    """Send `request` to the host it names and no other; raise if that fails.
+
+    `urlopen` is not used: it follows redirects and takes a proxy from the
+    environment (AGT-B49). The empty `ProxyHandler` turns proxies off.
+    """
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    # The opener raises for any status that is not a success.
+    with opener.open(request, timeout=timeout):
+        pass
+
+
+class PhoenixExporter(SpanExporter):
+    """Post spans to Phoenix, once.
+
+    OpenTelemetry's own HTTP sender only answers success or failure and writes
+    log lines of its own. This one lets the error out, so that the caller can
+    say why the trace was not delivered (AGT-B47).
+    """
+
+    def __init__(self, url: str, api_key: str) -> None:
+        self._url = f"{url.rstrip('/')}/v1/traces"
+        self._api_key = api_key
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        """Send the spans in OpenTelemetry's protobuf form; raise if that fails."""
+        # S310 warns of `file:` and other schemes: the settings accept only http and https.
+        request = urllib.request.Request(  # noqa: S310
+            self._url,
+            data=encode_spans(spans).SerializeToString(),
+            headers={
+                "Content-Type": "application/x-protobuf",
+                "Authorization": f"Bearer {self._api_key}",
+            },
+            method="POST",
+        )
+        post_once(request, timeout=SEND_TIMEOUT_SECONDS)
+        return SpanExportResult.SUCCESS
+
+
 def make_exporter(settings: Settings) -> SpanExporter:
-    """Build the sender for Langfuse's OpenTelemetry address. Tests replace it."""
-    public = settings.langfuse_public_key
-    secret = settings.langfuse_secret_key
-    if public is None or secret is None:
-        msg = "both Langfuse keys are needed"
+    """Build the sender for Phoenix. Tests replace it."""
+    key = settings.phoenix_api_key
+    if key is None:
+        msg = "the Phoenix key is needed"
         raise ValueError(msg)
-    pair = f"{public.get_secret_value()}:{secret.get_secret_value()}"
-    host = str(settings.langfuse_host).rstrip("/")
-    return OTLPSpanExporter(
-        endpoint=f"{host}/api/public/otel/v1/traces",
-        headers={"Authorization": f"Basic {base64.b64encode(pair.encode()).decode()}"},
-        timeout=SEND_TIMEOUT_SECONDS,
-    )
+    return PhoenixExporter(str(settings.phoenix_url), key.get_secret_value())
 
 
 def send_trace(
@@ -63,9 +117,9 @@ def send_trace(
     evaluation: bool = False,
     stages: Sequence[StageTime] = (),
 ) -> None:
-    """Send the trace of one ended turn, if both Langfuse keys are set.
+    """Send the trace of one ended turn, if the Phoenix key is set.
 
-    With `evaluation`, the trace is marked as an evaluation's (AGT-B36).
+    With `evaluation`, the trace goes to the evaluations' project (AGT-B36).
     `stages` are the times of the caller's own stages (AGT-B37).
     Waits for at most `SEND_TIMEOUT_SECONDS` and never raises.
     """
@@ -103,7 +157,7 @@ def send_run_trace(
     tool_calls: Sequence[ToolCall],
     answer: str | None,
 ) -> None:
-    """Send the trace of one run of the brain, if both Langfuse keys are set.
+    """Send the trace of one run of the brain, if the Phoenix key is set.
 
     A run may have failed, been cancelled or sent no request at all, so its times
     are given, and `answer` is `None` when it has none. Never raises.
@@ -123,31 +177,62 @@ def send_run_trace(
 
 
 def _send(settings: Settings, build: Callable[[], tuple[ReadableSpan, ...]]) -> None:
-    if settings.langfuse_public_key is None or settings.langfuse_secret_key is None:
+    if settings.phoenix_api_key is None:
         return
     try:
         spans = build()
         exporter = make_exporter(settings)
-        # A thread, so that waiting for an unreachable Langfuse has a limit.
+        # A thread, so that waiting for an unreachable Phoenix has a limit.
         # `daemon` lets the program exit while the thread is still waiting.
-        sender = threading.Thread(target=_export, args=(exporter, spans, settings), daemon=True)
+        sender = threading.Thread(target=_export, args=(exporter, spans), daemon=True)
         sender.start()
         sender.join(SEND_TIMEOUT_SECONDS)
+        if sender.is_alive():
+            _log_not_sent(f"no answer from Phoenix in {SEND_TIMEOUT_SECONDS:g} seconds")
     except Exception as error:
-        _log_failure(error, settings)
+        _log_not_sent(_reason(error))
 
 
-def _export(exporter: SpanExporter, spans: tuple[ReadableSpan, ...], settings: Settings) -> None:
+def _export(exporter: SpanExporter, spans: tuple[ReadableSpan, ...]) -> None:
     """Send the spans; this runs in the sending thread."""
     try:
-        outcome = exporter.export(spans)
-        logger.debug("Sending the trace ended with %s", outcome.name)
+        exporter.export(spans)
     except Exception as error:
-        _log_failure(error, settings)
+        _log_not_sent(_reason(error))
 
 
-def _log_failure(error: Exception, settings: Settings) -> None:
-    logger.debug("The trace was not sent: %s", redact(f"{type(error).__name__}: {error}", settings))
+def _reason(error: Exception) -> str:
+    """Say why a trace was not sent (AGT-B47).
+
+    An error's message and a reply's body can hold the key or the question, so
+    only fixed text, an HTTP status and the error's type name are used.
+    """
+    # `HTTPError` is a kind of `URLError`, so it is checked first.
+    if isinstance(error, urllib.error.HTTPError):
+        match error.code:
+            case 301 | 302 | 303 | 307 | 308:
+                text = "Phoenix answered with a redirect"
+                return f"{text} (HTTP {error.code}), which is not followed"
+            case 401 | 403:
+                text = "Phoenix refused the key"
+            case 503:
+                text = "Phoenix is too busy"
+            case 507:
+                text = "Phoenix's storage is full"
+            case _:
+                text = "Phoenix answered with an error"
+        return f"{text} (HTTP {error.code})"
+    # A time-out while connecting arrives wrapped in a `URLError`, a later one bare.
+    cause = error.reason if isinstance(error, urllib.error.URLError) else error
+    if isinstance(cause, TimeoutError):
+        return "no answer from Phoenix in time"
+    if isinstance(error, urllib.error.URLError):
+        return "Phoenix could not be reached"
+    return type(error).__name__
+
+
+def _log_not_sent(reason: str) -> None:
+    logger.debug("The trace was not sent: %s", reason)
 
 
 def _build_spans(
@@ -164,25 +249,22 @@ def _build_spans(
 ) -> tuple[ReadableSpan, ...]:
     """Turn the record of a turn or a run into finished spans, with no key in them."""
     finished = InMemorySpanExporter()
-    resource = {"service.name": "homespeaker"}
-    if evaluation:
-        # Resource attributes belong to every span, so this marks the whole trace.
-        resource["langfuse.environment"] = "evaluation"
+    # Resource attributes belong to every span, so this puts the whole trace in a project.
+    resource = {
+        "service.name": "homespeaker",
+        "openinference.project.name": "homespeaker-evaluation" if evaluation else "homespeaker",
+    }
     # A provider of its own: the global one is left for whoever else wants it.
     provider = TracerProvider(resource=Resource.create(resource), shutdown_on_exit=False)
     provider.add_span_processor(SimpleSpanProcessor(finished))
     tracer = provider.get_tracer("homespeaker")
 
-    asked = redact(question, settings)
     root_attributes = {
-        "langfuse.trace.name": "homespeaker.turn",
-        "langfuse.trace.input": asked,
-        "langfuse.observation.input": asked,
+        "openinference.span.kind": "AGENT",
+        "input.value": redact(question, settings),
     }
     if answer is not None:
-        answered = redact(answer, settings)
-        root_attributes["langfuse.trace.output"] = answered
-        root_attributes["langfuse.observation.output"] = answered
+        root_attributes["output.value"] = redact(answer, settings)
     # An empty context has no parent span, so each turn is a trace of its own.
     root = tracer.start_span(
         "turn", context=Context(), start_time=started_ns, attributes=root_attributes
@@ -194,46 +276,55 @@ def _build_spans(
             stage.name,
             context=below_root,
             start_time=stage.started_ns,
-            attributes={"langfuse.observation.type": "span"},
+            attributes={"openinference.span.kind": "CHAIN"},
         ).end(end_time=stage.ended_ns)
 
     for model_call in model_calls:
-        call_attributes = {
-            "langfuse.observation.type": "generation",
-            "langfuse.observation.model.name": model_call.model,
+        call_attributes: dict[str, AttributeValue] = {
+            "openinference.span.kind": "LLM",
+            "llm.model_name": model_call.model,
+            "llm.provider": "anthropic",
         }
-        if isinstance(model_call, FailedModelCall):
-            call_attributes["langfuse.observation.level"] = "ERROR"
-            call_attributes["langfuse.observation.status_message"] = redact(
-                model_call.cause, settings
-            )
-        else:
-            usage = {"input": model_call.input_tokens, "output": model_call.output_tokens}
-            call_attributes["langfuse.observation.usage_details"] = json.dumps(usage)
-        tracer.start_span(
+        if not isinstance(model_call, FailedModelCall):
+            call_attributes |= {
+                "llm.token_count.prompt": model_call.input_tokens,
+                "llm.token_count.completion": model_call.output_tokens,
+                "llm.token_count.total": model_call.input_tokens + model_call.output_tokens,
+            }
+        span = tracer.start_span(
             "model-call",
             context=below_root,
             start_time=model_call.started_ns,
             attributes=call_attributes,
-        ).end(end_time=model_call.ended_ns)
+        )
+        if isinstance(model_call, FailedModelCall):
+            span.set_status(Status(StatusCode.ERROR, redact(model_call.cause, settings)))
+        span.end(end_time=model_call.ended_ns)
 
     for tool_call in tool_calls:
-        attributes = {
-            "langfuse.observation.type": "tool",
-            "langfuse.observation.input": redact(
-                json.dumps(tool_call.arguments, ensure_ascii=False), settings
-            ),
-            "langfuse.observation.output": redact(tool_call.output, settings),
-        }
-        if tool_call.failed:
-            attributes["langfuse.observation.level"] = "ERROR"
         # The model chose the name, so it is redacted like any other of its text.
-        tracer.start_span(
-            redact(tool_call.name, settings),
+        name = redact(tool_call.name, settings)
+        span = tracer.start_span(
+            name,
             context=below_root,
             start_time=tool_call.started_ns,
-            attributes=attributes,
-        ).end(end_time=tool_call.ended_ns)
+            attributes={
+                "openinference.span.kind": "TOOL",
+                "tool.name": name,
+                "input.value": redact(
+                    json.dumps(tool_call.arguments, ensure_ascii=False), settings
+                ),
+                "output.value": redact(tool_call.output, settings),
+            },
+        )
+        if tool_call.failed:
+            span.set_status(Status(StatusCode.ERROR))
+        span.end(end_time=tool_call.ended_ns)
 
+    if answer is None:
+        # Only then has the whole failed (AGT-B45, BREC-B9): a run of the brain
+        # can answer although one of its calls failed.
+        causes = [call.cause for call in model_calls if isinstance(call, FailedModelCall)]
+        root.set_status(Status(StatusCode.ERROR, redact(causes[-1], settings) if causes else None))
     root.end(end_time=ended_ns)
     return finished.get_finished_spans()

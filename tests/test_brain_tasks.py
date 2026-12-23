@@ -21,7 +21,7 @@ import pytest
 from homespeaker import outbox
 from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
-from homespeaker.brain.service import BrainService
+from homespeaker.brain.service import NOT_FINISHED, BrainService
 from homespeaker.brain.tasks import Task, TaskStore
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
@@ -665,6 +665,38 @@ def test_an_unfinished_message_names_the_tasks_it_started_and_cancelled(
     assert left() == [(about("boats"), "chat-1")]
 
 
+# BTASK-AC12, AC 8
+def test_a_message_cut_short_by_a_stop_names_the_task_it_started(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    claude.script = chat_and_tasks
+    change = "Task 1 is started: boats"
+
+    def closing_words(body: Body) -> bool:
+        return role(body) == "text" and "start:boats" in turn(body)[0] and turn(body)[1] == 1
+
+    async def scenario() -> None:
+        gate.hold(of_task())
+        gate.hold(closing_words)
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            answer = await running.handle(replace(asked("start:boats"), wait_seconds=0))
+            assert answer.pending
+            await until(lambda: gate.of(closing_words) and gate.of(of_task()))
+            await running.close(grace=0)
+        async with service(tmp_path) as running:
+            await running.handle(asked("what now"))
+
+    asyncio.run(scenario())
+
+    [later] = gate.of(current("what now"))
+    assert f"(This message was not finished.)\n{change}" in said(later)
+    assert sorted(left()) == [
+        (f"{NOT_FINISHED}\n{change}", "chat-1"),
+        (about("boats", NOT_FINISHED), "chat-1"),
+    ]
+
+
 # BTASK-AC13
 def test_a_start_finishes_what_a_crash_left_of_an_ended_task(
     claude: FakeClaude, tmp_path: Path
@@ -731,6 +763,25 @@ def test_a_start_with_a_damaged_tasks_file_answers_and_warns_once(
     warnings = [record for record in caplog.records if record.levelno >= logging.WARNING]
     assert len(warnings) == 1
     assert "secret plan" not in caplog.text
+
+
+# BTASK-AC15, AC 8
+def test_a_sound_file_that_is_locked_is_not_set_aside(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "tasks.sqlite"
+    number = add(TaskStore(path))
+    connect = sqlite3.connect
+    # Without the 5 seconds that SQLite waits for a lock.
+    monkeypatch.setattr(sqlite3, "connect", lambda database: connect(database, timeout=0))
+
+    with closing(connect(path)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            TaskStore(path)
+
+    assert [file.name for file in tmp_path.iterdir()] == ["tasks.sqlite"]
+    assert kept(TaskStore(path), number).state == "waiting"
 
 
 def add(store: TaskStore, conversation: str = "chat-a", name: str = "boats") -> int:
@@ -819,8 +870,8 @@ def another_version(path: Path) -> None:
         db.execute("PRAGMA user_version = 7")
 
 
-# BTASK-AC15, AC 8
 @pytest.mark.parametrize("spoil", [garbage, another_version])
+# BTASK-AC15, AC 8
 def test_an_unreadable_store_is_set_aside(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, spoil: Callable[[Path], None]
 ) -> None:

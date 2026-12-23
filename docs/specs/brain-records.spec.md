@@ -10,7 +10,8 @@ What the brain records of its runs: the model calls with what they are billed fo
 - `telegram-bot.spec.md`: what a log line may hold
 - `brain-client.spec.md`: replies, `pending` and the cancelling of a message
 - `brain-tasks.spec.md`: background tasks and their task text
-- Outside: Langfuse
+- `trace-store.spec.md`: the Phoenix that keeps the traces
+- Outside: Phoenix
 
 ## Does not own
 
@@ -54,10 +55,10 @@ WHEN a run ends that was answered `pending`, cancelled, left by a lost connectio
 
 ### BREC-B5 Each run is one trace
 
-WHEN a run ends while both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set THE brain SHALL send one trace of it to the Langfuse at `LANGFUSE_HOST`.
+WHEN a run ends while `PHOENIX_API_KEY` is set THE brain SHALL send one trace of it to the Phoenix at `PHOENIX_URL`.
 
 - GIVEN a run that failed, reached a limit or was cancelled WHEN it ends THEN one trace of it is sent
-- GIVEN only one of the two keys set WHEN a run ends THEN nothing is sent
+- GIVEN no `PHOENIX_API_KEY` WHEN a run ends THEN nothing is sent
 
 ### BREC-B6 The trace holds every call
 
@@ -78,11 +79,12 @@ WHEN the brain writes a log line or a trace THE brain SHALL leave the conversati
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a message is remembered and a reminder is kept THEN no line holds the name
 - GIVEN a run that fails WHEN it is logged and traced THEN neither holds the name
 
-### BREC-B11 A background task's trace says what it is
+### BREC-B9 A run without an answer shows as failed
 
-WHEN the brain sends the trace of a background task's run THE brain SHALL give as its input `Background task: ` followed by the task text.
+WHEN the brain sends the trace of a run that has no answer THE brain SHALL mark the run's entry as an error, with the cause of its last failed model request if one failed.
 
-- GIVEN a message whose model starts a task WHEN both runs have ended THEN one trace has the message as its input and the other begins its input with `Background task: `
+- GIVEN a run that was cancelled or reached a limit before it had an answer WHEN its trace is read THEN the run's entry is an error
+- GIVEN a run that answered although a model request of a research task failed WHEN its trace is read THEN that request's entry is an error and the run's entry is not
 
 ### BREC-B10 A background task lost in a crash is journalled at the next start
 
@@ -92,14 +94,21 @@ WHEN the service starts after a crash or a power cut ended it before the run of 
 - GIVEN that service WHEN it is stopped and started once more THEN no further entry is added for the task
 - GIVEN a task whose run had ended when the power was cut, before its entry was added, WHEN the service starts THEN one entry holds its calls that got a reply, while a task that only waited had no run and gets no entry
 
+### BREC-B11 A background task's trace says what it is
+
+WHEN the brain sends the trace of a background task's run THE brain SHALL give as its input `Background task: ` followed by the task text.
+
+- GIVEN a message whose model starts a task WHEN both runs have ended THEN one trace has the message as its input and the other begins its input with `Background task: `
+
 ## Acceptance criteria
 
 - BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher and none of a background task it started, and a `pending` reply holds none
 - BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
 - BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, a stopped one, one of `think` and a background task's, answered, failed or cancelled, each add one journal entry with their calls and place, and a run whose caller waited adds none
-- BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with both keys set, and none with a key missing
+- BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with `PHOENIX_API_KEY` set, and none without it
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
-- BREC-AC10 (BREC-B5, BREC-B11): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `
+- BREC-AC8 (BREC-B9): In the traces of an answered, a failed and a cancelled run, the run's entry has the error status in the last two only, and a failed model request in an answered run has it on its own entry only
 - BREC-AC9 (BREC-B10): A service killed with a running background task, or after a task's run ended and before its entry was added, and started again adds one journal entry with the task's answered model calls; a further start adds none, and a task that only waited has none
+- BREC-AC10 (BREC-B5, BREC-B11): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `

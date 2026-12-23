@@ -175,6 +175,7 @@ WHEN a message about a background task is longer than 8,000 characters THE brain
 WHEN the service starts and its kept background tasks are damaged or of a version it does not read THE brain SHALL set their file aside under another name and go on with none, with one warning in the log that holds none of their words.
 
 - GIVEN a file of garbage where the tasks are kept WHEN the service starts THEN it starts with no task and the file stands under another name
+- GIVEN a sound file that another program holds locked WHEN the service starts THEN the file is not set aside
 
 ## Acceptance criteria
 
@@ -192,4 +193,4 @@ WHEN the service starts and its kept background tasks are damaged or of a versio
 - BTASK-AC12 (BTASK-B20): A chat message that started or cancelled a task and then failed, could not finish or was cut short names each such task in the reply, where one is given, and in the note that memory keeps of it, and a started task goes on
 - BTASK-AC13 (BTASK-B21): A service started after a crash that followed the end of a task's run sends and remembers what had not been, with no word that the task was not finished
 - BTASK-AC14 (BTASK-B22): A message about a task longer than 8,000 characters is whole in the outbox, and the chat's memory holds its first 8,000 characters with a note that it was cut
-- BTASK-AC15 (BTASK-B23): A service started with kept tasks that are damaged or of another version goes on with none, sets their file aside under another name and logs one warning that holds none of their words
+- BTASK-AC15 (BTASK-B23): A service started with kept tasks that are damaged or of another version goes on with none, sets their file aside under another name and logs one warning that holds none of their words, and a sound file that is locked is not set aside

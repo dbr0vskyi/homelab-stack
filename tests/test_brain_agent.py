@@ -344,8 +344,7 @@ def test_the_weather_of_the_home_is_told_without_its_position(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.5163,13.3777")  # made up
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-fake")
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-fake")
+    monkeypatch.setenv("PHOENIX_API_KEY", "phoenix-fake-key")
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     caplog.set_level(logging.DEBUG)
@@ -376,7 +375,9 @@ def test_the_weather_of_the_home_is_told_without_its_position(
     assert all("temperature" in str(found_there) for found_there in results)
     spans = exporter.get_finished_spans()
     assert any("weather" in span.name for span in spans)
-    traced = json.dumps([[span.name, dict(span.attributes or {})] for span in spans])
+    traced = json.dumps(
+        [[span.name, dict(span.attributes or {}), span.status.description] for span in spans]
+    )
     written = json.dumps(claude.bodies) + str(replies) + traced + caplog.text
     for secret in SECRETS:
         # Behind a digit or a colon it is the end of a time stamp in the log.
