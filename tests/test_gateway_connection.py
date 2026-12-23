@@ -232,6 +232,7 @@ def test_a_key_rejected_after_a_loss_adds_one_line(caplog: pytest.LogCaptureFixt
 
 @pytest.mark.parametrize("missing", ["barge_in", "speak"])
 def test_a_missing_control_is_a_warning(caplog: pytest.LogCaptureFixture, missing: str) -> None:
+    # GATE-AC23
     async def run() -> None:
         device, waits = Device(), Waits()
         setattr(device, f"has_{missing}", False)

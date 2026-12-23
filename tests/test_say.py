@@ -156,6 +156,7 @@ def test_say_alone_fails_with_one_line(
     capsys: pytest.CaptureFixture[str],
     why: str,
 ) -> None:
+    # GATE-AC25
     monkeypatch.setattr(say, "START_SECONDS", 0.2)
     if why == "unreachable":
         alone.device.on = False
@@ -216,6 +217,7 @@ def test_say_through_a_gateway_fails_with_one_line(
     capsys: pytest.CaptureFixture[str],
     why: str,
 ) -> None:
+    # GATE-AC25
     monkeypatch.setattr(say, "START_SECONDS", 0.2)
     loaded = threading.Event()
     if why == "loading models":
@@ -236,3 +238,4 @@ def test_say_through_a_gateway_fails_with_one_line(
     asyncio.run(run())
 
     assert TEXT not in fakes.voice.spoken
+    assert fakes.device.sent_audio == b""
