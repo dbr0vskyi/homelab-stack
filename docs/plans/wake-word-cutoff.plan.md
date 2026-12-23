@@ -1,7 +1,7 @@
 ---
 task: wake-word-cutoff
 complexity: simple
-status: planned
+status: completed
 specs: [docs/specs/speaker-voice.spec.md, docs/specs/speaker-setup.spec.md, docs/specs/dev-checks.spec.md]
 ---
 

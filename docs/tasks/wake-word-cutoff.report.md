@@ -12,7 +12,9 @@
 
 ## Verification
 
-The phases' own test runs:
+**AC 5 is not proven by this run: ESPHome has not been asked to accept the new configuration.** `make firmware-check` is not among the commands this step may run. The test of AC 5 runs `scripts/firmware-check.sh` with a stand-in `uv`, so it shows which configuration the check hands to ESPHome, not that ESPHome accepts it. CI runs the real check on the pull request, and a person can run `make firmware-check` on this branch.
+
+The visit after the trip back to the plan built no row: all seven kept their marks, and the diff from the run's start holds the change of each. No phase test run was made in that visit. The phases' own test runs of the earlier visit:
 
 - Phase 1, before row 1.5: `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py -q`: 3 failed, 147 passed. The tests of rows 1.1, 1.2 and 1.4 failed on the missing `probability_cutoff`. The test of row 1.3 passed, since discovery had already written the research note.
 - Phase 1, after row 1.5: the same command: 150 passed.
@@ -24,13 +26,11 @@ The plan's commands, run once after this report was written (the gate runs them 
 - `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py tests/test_readme.py tests/test_dev_checks.py tests/esphome_yaml.py`
 - `make check`
 
-`make firmware-check` was not run: it is not among the commands this step may run. The test of AC 5 runs `scripts/firmware-check.sh` with a stand-in `uv`, so it shows which configuration the check hands to ESPHome, not that ESPHome accepts it. CI runs the real check on the pull request.
-
 Nothing was compiled or flashed, and 0.90 was not tried on the speaker.
 
 ## Specs read outside the plan
 
-A search of `docs/specs/` for `speaker.yaml`, `micro_wake_word`, "wake word", "Jarvis" and "probability" found lines in `follow-up-turn.spec.md`, `overview.spec.md`, `question-cases.spec.md`, `question-journal.spec.md`, `text-agent.spec.md`, `voice-hand-over.spec.md` and `voice-turn.spec.md`. The behaviour lines it showed say what follows once a wake word is reported or missing, and none states how sure the detector must be, so the change makes none of them false. The long Purpose lines it cut off were not read.
+A search of `docs/specs/` for `speaker.yaml`, `micro_wake_word`, "wake word", "Jarvis", "probability", "cutoff", the speaker guide and `CHANGELOG` found lines in `follow-up-turn.spec.md`, `overview.spec.md`, `question-cases.spec.md`, `question-journal.spec.md`, `text-agent.spec.md`, `voice-hand-over.spec.md` and `voice-turn.spec.md`, beside the specs the plan names. Their matching behaviour lines and the matching Purpose lines say what follows once a wake word is reported or missing, and none states how sure the detector must be, so the change makes none of them false.
 
 ## Deviations
 
