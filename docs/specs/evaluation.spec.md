@@ -153,8 +153,8 @@ WHEN a case expects `max_words` with a whole number of at least 1 THE harness SH
 
 WHEN a case expects `not_matches` with a pattern (EVAL-B11) THE harness SHALL count that expectation as held exactly when the pattern matches nowhere in the run's answer, compared as EVAL-B11 compares.
 
-- GIVEN `not_matches: '\d:\d\d'` WHEN the answer is `It opens at 9:00.` THEN it does not hold
-- GIVEN the same WHEN the answer is `I could not find its hours.` THEN it holds
+- GIVEN `not_matches: '\d+ km'` WHEN the answer is `It is 5 km away.` THEN it does not hold
+- GIVEN the same WHEN the answer is `I do not know how far it is.` THEN it holds
 
 ### EVAL-B44 A text expectation can read the spoken part
 
@@ -235,7 +235,7 @@ WHEN a run is due and the cost of the runs made (EVAL-B32, EVAL-B36) has reached
 
 - GIVEN runs that cost $0.60 each and a limit of $1.20 WHEN six runs are due THEN two are made
 - GIVEN runs that cost $0.60 each and a limit of $1.21 WHEN six runs are due THEN three are made
-- GIVEN runs that raise an error and so state no tokens WHEN they are made THEN they add nothing to the cost
+- GIVEN runs that raise an error and state no model call (EREP-B18) WHEN they are made THEN they add nothing to the cost
 
 ### EVAL-B41 A case that did not get its runs did not pass
 

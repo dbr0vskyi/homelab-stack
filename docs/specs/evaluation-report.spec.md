@@ -167,7 +167,7 @@ WHEN the harness has stopped at the cost limit (EVAL-B40) THE harness SHALL say 
 
 ### EVAL-B32 The report gives the tokens and their cost
 
-WHEN a report is made THE harness SHALL give the sum of the input tokens, cached ones included, and the sum of the output tokens of the runs that state them and, when the caller gives the price of every model that their calls name, their cost in US dollars; in a report without a run that states them, each is given as not known.
+WHEN a report is made THE harness SHALL give the sum of the input tokens, cached ones included, and the sum of the output tokens of the runs that state them and, when the caller gives a price for each of their model calls, that of the model the call names or else of the model stated (EVAL-B31), their cost in US dollars; in a report without a run that states them, each is given as not known.
 
 - GIVEN two runs of 1,000 input and 100 output tokens each and a price of $0.10 and $0.50 per million WHEN the report is made THEN it gives 2,000 and 200 tokens and a cost of $0.0003
 - GIVEN no price WHEN the report is made THEN it gives the tokens and no cost

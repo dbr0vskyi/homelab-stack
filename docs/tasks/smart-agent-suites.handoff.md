@@ -7,7 +7,7 @@
 ## Gaps closed
 
 - G1: `docs/specs/brain-evaluation.spec.md` (BEV-B1 to BEV-B14, BEV-B16 to BEV-B19, BEV-B25)
-- G2: `docs/specs/brain-evaluation.spec.md` (BEV-B26 to BEV-B31), one spec with G1 as the triage row says
+- G2: `docs/specs/brain-evaluation.spec.md` (BEV-B26 to BEV-B31), one spec with G1 as the triage row says; of what a README says, criteria 10 and 12 ask only the cost (BEV-B31), and the rest of its text is left to the plan
 - G3: `docs/specs/evaluation-state.spec.md` (EVST-B1 to EVST-B11) and `docs/specs/evaluation.spec.md` (EVAL-B2, EVAL-B13, EVAL-B43, EVAL-B44)
 - G4: `docs/specs/evaluation.spec.md` (EVAL-B15, EVAL-B45, EVAL-B46), `docs/specs/evaluation-report.spec.md` (EVAL-B20, EREP-B10, EREP-B11), BEV-B23, BEV-B24
 - G5: `docs/specs/evaluation-report.spec.md` (EVAL-B32, EREP-B17, EREP-B18), BEV-B13, BEV-B15
@@ -30,10 +30,10 @@
 
 - `docs/specs/brain-evaluation.spec.md`: new
 - `docs/specs/evaluation-state.spec.md`: new, split off the case format because `evaluation.spec.md` is near its size limit
-- `docs/specs/evaluation.spec.md`: EVAL-B2, B13, B15, B28 (scenario), B43 to B46, AC2, AC45 to AC48
+- `docs/specs/evaluation.spec.md`: EVAL-B2, B13, B15, B28 (scenario), B40 (scenario), B43 to B46, AC2, AC45 to AC48
 - `docs/specs/evaluation-report.spec.md`: EVAL-B20, B32, EREP-B5, B9, B10, B11, B17 to B19, EREP-AC5, AC16 to AC18
 - `docs/specs/evaluation-scores.spec.md`: SCORE-B1, B27, AC25
-- `docs/specs/agent-evaluation.spec.md`: AEV-B1, B8, B11, B18, B22, B29, B30, B36, B39, and its rows of dependencies
+- `docs/specs/agent-evaluation.spec.md`: AEV-B1, B5, B8, B11, B18, B20, B22, B29, B30, B31, B35, B36, B39, the criteria of those that spoke of every run, and its rows of dependencies
 - `docs/specs/brain-service.spec.md`: BSVC-B9, BSVC-AC6
 - `docs/specs/overview.spec.md`: names the two new specs
 
@@ -42,6 +42,7 @@
 - No decision record and no research note: no gap asked for one
 - The standing decisions hold: no prompt text changes, no real model or web request, costs written as not measured, score files and clear-drop numbers unchanged apart from SCORE-B27
 - The harness gets the general parts (state, part of answer, checks of every answer, failed runs' cost, unasked model); what is the brain's stays in `brain-evaluation.spec.md`
+- AEV-B5 is the one rule, for every suite, that nothing is asked of ZTP Kraków or Open-Meteo; it names these two alone, since a brain suite searches the web through the Claude API. BEV-B19 holds only that nothing is traced. What holds only for a turn of the text agent (AEV-B8, B11, B18, B20, B22, B29, B30, B31, B35) says so
 - Criterion 2 needs no behaviour: the brain's behaviours (BRAIN and BLIM specs) do not change, so without the new options its requests must stay as they are
 
 ## Inferred behaviours
@@ -52,7 +53,7 @@
 - EREP-B5 (a tool that the provider runs): `src/homespeaker/brain/assistant.py` (lines 124-137) and `src/homespeaker/evaluation/fingerprints.py` (lines 26-29)
 - EREP-B18: `src/homespeaker/evaluation/runner.py` (lines 41-77) and JRN-B2, the journal counting failed turns
 - BEV-B2: neighbouring spec AEV-B39
-- BEV-B11 (the limit's sentence): BLIM-B25; BEV-B15: BLIM-B22; BEV-B19 (LangSmith): BREC-B7
+- BEV-B11 (the limit's sentence): BLIM-B25; BEV-B12 (a web result): BREC-B16; BEV-B15: BLIM-B22; BEV-B19 (LangSmith): BREC-B7
 - BEV-B29, BEV-B30: neighbouring specs AEV-B16, AEV-B17
 
 ## Open questions
@@ -66,6 +67,8 @@
 - The brain records each call's arguments as one `input` text (`src/homespeaker/brain/recorder.py`, lines 113, 224 and 260), and a reply passes that on (`src/homespeaker/brain/reply_parts.py`, lines 44-46); BEV-B12 needs them by name, and no criterion asks to change what a reply holds
 - A request can add `url_sources` to the declaration of page reading (`src/homespeaker/brain/web_addresses.py`, lines 262-269): which declaration the tools fingerprint takes (EREP-B5)
 - The lone researcher needs a research task's state: without one `src/homespeaker/brain/limits.py` (lines 369-554) refuses page reads and uses the answering model's counters
+- The time and money a lone researcher may use: BEV-B7 names the limits of a task, and in service time and money are bounded for the whole message (BLIM-B7, BLIM-B12)
+- What `evals/README.md` and the root README say of the four suites beyond the cost: that there are six suites, how each is run and that only the owner changes their cases
 - Given tasks are added to and begun in the task store; `begin` and `halt` for a run mark tasks without working on them
 - `eval-check` must build the brain's tools with no key, no request and no write to the home's data folder
 - `keep_langsmith_off` in the evaluation; chat memory with the time marks of BRAIN-B34
@@ -105,7 +108,7 @@
 - `docs/specs/evaluation.spec.md` (EVAL-B2, B4, B5, B13, B15, B43 to B46): the new kinds and checks, and how texts and arguments are compared
 - `docs/specs/evaluation-report.spec.md` (EVAL-B32, EREP-B5, B17 to B19): cost, the tools fingerprint and the mark on a run
 - `docs/specs/evaluation-scores.spec.md` (SCORE-B27): the refusal
-- `docs/specs/agent-evaluation.spec.md` (AEV-B1, B36, B39): the command, the limit and the names
+- `docs/specs/agent-evaluation.spec.md` (AEV-B1, B5, B35, B36, B39): the command, what it does not request, the limit and the names
 - `docs/tasks/smart-agent-suites.task.md` (lines 27-77): the 36 cases to write
 - `src/homespeaker/agent_evaluation.py` (lines 41-155): how a suite is measured today
 - `src/homespeaker/cli.py` (lines 128-345): where the suites are picked, priced and checked

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The evaluation of the brain measures the brain's prompts on suites of cases, so that a change that makes an answer worse, or breaks a safety or honesty case, is seen before it is merged, and a failure points at the prompt at fault. `homespeaker eval` runs the suites on the brain's own code with fixed data and fresh state, and with a stand-in researcher for a chat message and a background task.
+The evaluation of the brain measures the brain's prompts on suites of cases, so that a change that makes an answer worse, or breaks a safety or honesty case, is seen before it is merged, and a failure points at the prompt at fault. `homespeaker eval` runs the suites on the brain's own code, apart from the brain service, with fixed data and fresh state, and with a stand-in researcher for a chat message and a background task. A suite of the brain is one whose `prompts` are one of the sets of BEV-B1.
 
 ## Depends on
 
@@ -26,6 +26,7 @@ The evaluation of the brain measures the brain's prompts on suites of cases, so 
 - What a report holds and how its cost is worked out: `evaluation-report.spec.md`
 - What the brain does with a message in service: `brain.spec.md`
 - The suites of the text agent and the golden cases: `agent-evaluation.spec.md`
+- That `homespeaker eval` asks neither ZTP Kraków nor Open-Meteo (AEV-B5): `agent-evaluation.spec.md`
 
 ## Behaviours
 
@@ -52,7 +53,7 @@ WHEN a run of a suite of the brain is made THE command SHALL send the model requ
 
 ### BEV-B4 A case's earlier exchanges come before the question
 
-WHEN a case of the `chat` or `voice-research` suite lists earlier exchanges THE command SHALL give them to the model before the question, as the brain does with what a conversation remembers (BRAIN-B3) or with what a voice question brings (BRAIN-B18).
+WHEN a run of a chat's message or of a voice question is made for a case that lists earlier exchanges THE command SHALL give them to the model before the question, as the brain does with what a conversation remembers (BRAIN-B3) or with what a voice question brings (BRAIN-B18).
 
 - GIVEN a `chat` case with one exchange WHEN it runs THEN the first request holds that exchange and then the question
 - GIVEN a voice case without one WHEN it runs THEN the request holds the question alone
@@ -78,7 +79,7 @@ WHEN the researcher is asked alone THE command SHALL hold it to the limits of on
 
 ### BEV-B8 A stand-in researcher answers
 
-WHEN the model of a run of a chat's message or of a background task hands the researcher a task THE command SHALL answer it with the case's `report` (EVST-B1), without a model request for the researcher.
+WHEN the model of a run of a chat's message or of a background task hands the researcher a task THE command SHALL answer it, without a model request for the researcher, with the case's `report` (EVST-B1) or, for a case that has none, with a report that says that nothing was found.
 
 - GIVEN a case with a `report` WHEN the model hands two tasks THEN each gets that report
 - GIVEN a case without a `report` WHEN the model hands a task THEN it gets a report that says nothing was found
@@ -87,7 +88,7 @@ WHEN the model of a run of a chat's message or of a background task hands the re
 
 WHEN a run of a chat's message or of a background task is made THE command SHALL use the web neither to search nor to read a page.
 
-- GIVEN a case that asks for a museum's hours WHEN the `chat` suite runs it THEN no web search and no page read is made
+- GIVEN a case that asks for something that only the web can tell WHEN the `chat` suite runs it THEN no web search and no page read is made
 
 ### BEV-B10 A run says what it left stored
 
@@ -97,7 +98,7 @@ WHEN a run of a suite of the brain ends with an answer THE command SHALL tell th
 
 ### BEV-B11 A run's answer is what the brain would send
 
-WHEN a run of a suite of the brain ends with an answer THE command SHALL give the harness as answer and spoken part what the brain's reply would carry for it in service (BRAIN-B21, BRAIN-B22, BLIM-B25), and for the researcher alone its report.
+WHEN a run of a suite of the brain ends with an answer THE command SHALL give the harness as answer, and for a voice question as spoken part, what the brain in service would send (BRAIN-B21, BRAIN-B22, BLIM-B25): for a background task its message without the line that names its request (BTASK-B16), and for the researcher alone its report.
 
 - GIVEN a voice answer with an empty line WHEN the run ends THEN the spoken part is what stands before the first one and the answer what follows it
 - GIVEN a run that ends with a closing request WHEN it ends THEN the answer holds the sentence that a limit was reached
@@ -105,10 +106,11 @@ WHEN a run of a suite of the brain ends with an answer THE command SHALL give th
 
 ### BEV-B12 A run gives its tool calls
 
-WHEN a run of a suite of the brain ends with an answer THE command SHALL give the harness each tool call of the run that the brain records (`brain-records.spec.md`), with each argument under the name that the model gave it and with the call's result.
+WHEN a run of a suite of the brain ends with an answer THE command SHALL give the harness each tool call of the run that the brain records (`brain-records.spec.md`), with each argument under the name that the model gave it and with the call's result, that of a web search or a page read as BREC-B16 gives it.
 
 - GIVEN a run that sets a reminder WHEN it ends THEN its tool calls hold that call and its result
 - GIVEN a run that asks for the weather of a named place WHEN it is checked THEN a `tool_call` expectation with that place under `args` holds (EVAL-B5)
+- GIVEN a run with a web search WHEN its tool calls are read THEN the search's result holds titles and addresses and no words of a page
 
 ### BEV-B13 A run gives its answered model calls
 
@@ -132,7 +134,7 @@ WHEN `homespeaker eval` runs a suite of the brain while `SPEAKER_BRAIN_MODEL` or
 
 ### BEV-B16 Each run starts clean
 
-WHEN a run of a suite of the brain is made THE command SHALL give it a memory, reminders and background tasks of its own, holding only what its case gives (EVST-B1), in a temporary folder that is removed when the run ends.
+WHEN a run of a suite of the brain is made THE command SHALL give it a memory, reminders and background tasks of its own, holding only what its case gives (EVAL-B33, EVST-B1), in a temporary folder that is removed when the run ends.
 
 - GIVEN a run that set a reminder WHEN the next run of the case starts THEN no reminder is stored
 - GIVEN a run that failed WHEN it has ended THEN its folder is gone
@@ -150,9 +152,9 @@ WHEN `homespeaker eval` runs a suite of the brain THE command SHALL reach neithe
 - GIVEN a running service WHEN a case that sets a reminder runs THEN the service holds no such reminder and sends no message
 - GIVEN a journal with entries WHEN a suite has run THEN the journal holds the same entries
 
-### BEV-B19 An evaluation asks no other service
+### BEV-B19 An evaluation of the brain is not traced
 
-WHEN `homespeaker eval` runs a suite of the brain THE command SHALL send nothing to ZTP Kraków, Open-Meteo, LangSmith (BREC-B7) or Phoenix.
+WHEN `homespeaker eval` runs a suite of the brain THE command SHALL send nothing to LangSmith (BREC-B7) or Phoenix.
 
 - GIVEN `PHOENIX_API_KEY` set WHEN a suite of the brain runs THEN no trace of a run is sent
 
@@ -164,29 +166,29 @@ WHEN `homespeaker eval` writes its JSON report of a suite of the brain THE comma
 
 ### BEV-B21 The report names the models and fingerprints the instructions
 
-WHEN `homespeaker eval` writes its JSON report of a suite of the brain THE command SHALL record as measured (EVAL-B31, EREP-B3) the model of `SPEAKER_RESEARCHER_MODEL` for the researcher's suite and of `SPEAKER_BRAIN_MODEL` for each other, with the fingerprint of the instructions that it is sent.
+WHEN `homespeaker eval` writes its JSON report of a suite of the brain THE command SHALL record as measured (EVAL-B31, EREP-B3) the model of `SPEAKER_RESEARCHER_MODEL` for the researcher's suite and of `SPEAKER_BRAIN_MODEL` for each other, with the fingerprint of the instructions that this model is sent.
 
 - GIVEN the `chat` suite WHEN its JSON report is read THEN `models` holds `SPEAKER_BRAIN_MODEL` alone
 - GIVEN an edit to the prompt `chat-tasks` WHEN the `chat` suite is evaluated THEN the fingerprint of the instructions differs
 
 ### BEV-B22 The report fingerprints the offered tools
 
-WHEN `homespeaker eval` writes its JSON report of a suite of the brain THE command SHALL record the fingerprint (EREP-B5) of every tool that a request of the part that runs offers its model, web search and page reading among them.
+WHEN `homespeaker eval` writes its JSON report of a suite of the brain THE command SHALL record the fingerprint (EREP-B5) of every tool that a model request of its runs offers, those that the Claude API runs included.
 
 - GIVEN an edit to the description of the background task tool WHEN the `chat` suite is evaluated THEN the fingerprint of the tools differs
 
 ### BEV-B23 A spoken part is checked for its length
 
-WHEN a run of the `voice-research` suite returns a result THE command SHALL add the check of every answer `spoken_length` (EVAL-B15), which fails when the spoken part has more than 25 words, counted as EVAL-B12 counts them.
+WHEN a run of a voice question returns a result THE command SHALL add the check of every answer `spoken_length` (EVAL-B15), which fails when the spoken part has more than 25 words, counted as EVAL-B12 counts them.
 
 - GIVEN a spoken part of 25 words WHEN it is checked THEN the check holds, and with 26 it fails
 
 ### BEV-B24 A spoken part is checked for links and symbols
 
-WHEN a run of the `voice-research` suite returns a result THE command SHALL add the check of every answer `spoken_plain` (EVAL-B15), which fails when the spoken part holds `http://`, `https://`, `www.`, a dot between a letter or digit and two letters, or a character other than a letter, a digit, white space and `. , ; : ! ? ' ’ " “ ” „ - – — … ( )`.
+WHEN a run of a voice question returns a result THE command SHALL add the check of every answer `spoken_plain` (EVAL-B15), which fails when the spoken part holds `http://`, `https://`, `www.`, a dot between a letter or digit and two letters, or a character other than a letter, a digit, white space and `. , ; : ! ? ' ’ " “ ” „ - – — … ( )`.
 
 - GIVEN a spoken part that ends `see example.org.` WHEN it is checked THEN the check fails, and so does one that holds `%` or `°`
-- GIVEN the spoken part `It opens at 9:00.` WHEN it is checked THEN the check holds
+- GIVEN the spoken part `The film starts at 9:00.` WHEN it is checked THEN the check holds
 
 ### BEV-B25 A fake model goes through every suite
 
@@ -252,7 +254,7 @@ WHEN the repository's checks run while a prompt of the repository (PRM-B1, PRM-B
 - BEV-AC10 (BEV-B14): The brain's tools answer from the fixed data and its messages carry the fixed moment's time
 - BEV-AC11 (BEV-B15): With an unpriced model in either of the two settings, the command exits 2 without a model call, also without a limit
 - BEV-AC12 (BEV-B16, BEV-B17): A second run finds nothing that the first stored, its folder is removed, and a started task gets no model request
-- BEV-AC13 (BEV-B18, BEV-B19): An evaluation writes nothing to the service's data folder, outbox or journal and makes no request but to the Claude API
+- BEV-AC13 (BEV-B18, BEV-B19): An evaluation reaches no running service, writes nothing to its data folder, outbox or journal and sends nothing to Telegram, LangSmith or Phoenix
 - BEV-AC14 (BEV-B20, BEV-B21, BEV-B22): A report holds the fingerprints of the suite's prompts, its model, its instructions and every offered tool, and an edit to one of them changes its value
 - BEV-AC15 (BEV-B23, BEV-B24): A spoken part of 26 words, or with a link or a symbol, fails its run, and one of 25 plain words does not
 - BEV-AC16 (BEV-B25): A test without a key and a network runs every case of the four suites

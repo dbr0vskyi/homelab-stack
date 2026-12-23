@@ -14,7 +14,7 @@ A case of the evaluation harness can say what exists before its run and what mus
 
 ### EVST-B1 A case says what exists before its run
 
-WHEN a case of a case file has the field `reminders`, `tasks` or `report` THE harness SHALL keep with the case what exists before a run: the listed reminders (REM-B1) as stored, the listed background tasks (BTASK-B1) as running and the text of `report` as the words of a stand-in researcher.
+WHEN a case of a case file has `reminders`, each with a `text` and a `due`, `tasks`, each with a `name`, or a text `report` THE harness SHALL keep with the case what exists before a run: those reminders (REM-B1) as stored, those background tasks (BTASK-B1) as running and that text as the words of a stand-in researcher.
 
 - GIVEN `reminders` with one item with `text` and `due`, the latter a local date and time `YYYY-MM-DD HH:MM` WHEN the file is loaded THEN the case holds that reminder
 - GIVEN `tasks` with two items, each with a `name`, and a `report` with a text WHEN the file is loaded THEN the case holds the two tasks and the report
@@ -31,8 +31,8 @@ WHEN a run is made THE harness SHALL give the function under test, with the case
 
 WHEN a case expects `reminder` with a `text` and either `at` or both `from` and `to`, each a local date and time `YYYY-MM-DD HH:MM`, THE harness SHALL count it as held exactly when a reminder stored after the run holds the text, compared as EVAL-B4 compares, and is due at `at`, or from `from` to `to`, to the minute.
 
-- GIVEN `text: bread` and `at: "2026-03-10 12:20"` WHEN a reminder `Take the bread out` is stored as due then THEN it holds
-- GIVEN `from: "2026-03-11 06:00"` and `to: "2026-03-11 09:00"` WHEN the only such reminder is due at 09:00 on that day THEN it holds, and at 09:01 it does not
+- GIVEN `text: milk` and `at: "2026-06-03 17:45"` WHEN a reminder `Buy the milk` is stored as due then THEN it holds
+- GIVEN `text: milk` with `from: "2026-06-04 08:00"` and `to: "2026-06-04 10:00"` WHEN the only reminder with that text is due at 10:00 on that day THEN it holds, and at 10:01 it does not
 
 ### EVST-B4 A count of stored reminders is expected
 
@@ -43,7 +43,7 @@ WHEN a case expects `reminder_count` with a count THE harness SHALL count it as 
 
 ### EVST-B5 A count is a number or a bound
 
-WHEN a case states a count THE harness SHALL read it as exactly that many when it is a whole number of at least 0, and as that number or more, or that number or fewer, when it is a mapping with `at_least` or `at_most`.
+WHEN a case states a count THE harness SHALL read it as exactly that many when it is a whole number of at least 0, and as that number or more, or that number or fewer, when it is a mapping with `at_least` alone or `at_most` alone.
 
 - GIVEN the count `2` WHEN three are stored THEN it does not fit
 - GIVEN the count `{at_most: 2}` WHEN two are stored THEN it fits
@@ -66,7 +66,7 @@ WHEN a case expects `started_task_count` with a count (EVST-B5) THE harness SHAL
 
 WHEN a case expects `task_cancelled` or `task_left` with a text THE harness SHALL count it as held exactly when a task given before the run whose name holds that text, compared as EVAL-B4 compares, was, in that order, cancelled or not cancelled when the run ended.
 
-- GIVEN tasks `flights` and `museums` WHEN the run cancels `flights` THEN `task_cancelled: flights` and `task_left: museums` both hold
+- GIVEN tasks `flights` and `hotels` WHEN the run cancels `flights` THEN `task_cancelled: flights` and `task_left: hotels` both hold
 - GIVEN the same tasks WHEN the run cancels neither THEN `task_cancelled: flights` does not hold
 
 ### EVST-B9 The researcher is or is not given a task

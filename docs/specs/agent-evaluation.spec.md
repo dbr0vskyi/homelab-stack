@@ -31,7 +31,7 @@ The agent evaluation measures the text agent on a suite of cases with the real m
 - How a turn runs, which tools there are and what a trace holds: `text-agent.spec.md`
 - Which departures a stop has and when live data or a timetable is unavailable: `tram-departures.spec.md`
 - What the weather forecast gives and when the weather is not available: `weather-forecast.spec.md`
-- What a run of a suite of the brain does, what it reaches and what its report states: `brain-evaluation.spec.md`
+- What a run of a suite of the brain does, what of the home it reaches, what is traced of it and what its report states: `brain-evaluation.spec.md`
 
 ## Behaviours
 
@@ -116,9 +116,9 @@ WHEN the model calls the tram departures tool during `homespeaker eval` for a li
 - GIVEN fixed data in which line `1` leaves a stop WHEN the model asks for the stop and line ` 1 ` THEN the result holds the departure of line `1` and no message that the line never stops there
 - GIVEN a stop with no departure in the fixed data WHEN the model asks for it and a line THEN the result is that of TTOOL-B6
 
-### AEV-B5 An evaluation requests no data for its tools
+### AEV-B5 An evaluation asks neither ZTP Kraków nor Open-Meteo
 
-WHEN `homespeaker eval` runs THE command SHALL make no request to a service that a tool takes its data from, neither ZTP Kraków nor Open-Meteo.
+WHEN `homespeaker eval` runs THE command SHALL make no request to ZTP Kraków or to Open-Meteo.
 
 - GIVEN an empty data folder WHEN `homespeaker eval` runs a case about departures THEN no request for the timetable or the live feed is made
 - GIVEN a turn of `homespeaker eval` in which the model calls the weather tool for a named place WHEN it runs THEN no request is sent to the place search or to the forecast API of `weather-forecast.spec.md`
@@ -178,7 +178,7 @@ WHEN `homespeaker eval` writes its JSON report of a suite of the text agent THE 
 
 ### AEV-B31 A run gives what its tools told the model
 
-WHEN `homespeaker eval` gives the harness a run THE command SHALL give as each tool call's result the text that a later model call of the turn held for that call, keys masked (AGT-B14), and no result when no model call held it.
+WHEN `homespeaker eval` gives the harness a run of a suite of the text agent THE command SHALL give as each tool call's result the text that a later model call of the turn held for that call, keys masked (AGT-B14), and no result when no model call held it.
 
 - GIVEN a turn that called the tram departures tool and then answered WHEN its report is read THEN the call's `result` is what the second model call held for it
 - GIVEN a turn that ended at the hand-over tool WHEN its report is read THEN that call's `result` is null
@@ -206,7 +206,7 @@ WHEN `homespeaker eval` runs THE command SHALL stop it at a cost of 2 US dollars
 
 ### AEV-B35 A model without a price is refused
 
-WHEN `homespeaker eval` is to measure a model whose price the repository does not hold, and the caller has not asked to run without a limit, THE command SHALL exit with code 2, having run no case, and say that the price is not known.
+WHEN `homespeaker eval` is to measure a suite of the text agent with a model whose price the repository does not hold, and the caller has not asked to run without a limit, THE command SHALL exit with code 2, having run no case, and say that the price is not known.
 
 - GIVEN `SPEAKER_LLM_MODEL` naming a model without a held price WHEN `homespeaker eval` runs THEN it exits 2, says that the price is not known and makes no model call
 
@@ -248,7 +248,7 @@ WHEN a run of a suite of the text agent ends THE command SHALL have the agent tr
 
 ### AEV-B20 A run's time leaves out its trace
 
-WHEN `homespeaker eval` reports the time of a run THE command SHALL report the time of the agent's turn alone, without the time it took to send the run's trace.
+WHEN `homespeaker eval` reports the time of a run of a suite of the text agent THE command SHALL report the time of the agent's turn alone, without the time it took to send the run's trace.
 
 - GIVEN a Phoenix that takes 3 seconds to accept a trace and a turn that takes 1 second WHEN the run is reported THEN its time is 1 second
 
@@ -302,25 +302,25 @@ WHEN `homespeaker eval` has made its report of a suite of the text agent THE com
 
 ## Acceptance criteria
 
-- AEV-AC1 (AEV-B1): With a model that answers in words and no score file, `homespeaker eval` takes for each case of the suite as many turns as its `runs`, or three for a case without `runs`, with its question, its earlier exchanges and the model of `SPEAKER_LLM_MODEL`
+- AEV-AC1 (AEV-B1): With a model that answers in words and no score file, `homespeaker eval` takes for each case of a suite of the text agent as many turns as its `runs`, or three for a case without `runs`, with its question, its earlier exchanges and the model of `SPEAKER_LLM_MODEL`
 - AEV-AC29 (AEV-B1, AEV-B26): `homespeaker eval` given no suite runs the golden cases, and `homespeaker eval misheard` runs the cases of that suite in their place
 - AEV-AC2 (AEV-B2): Without `ANTHROPIC_API_KEY`, `homespeaker eval` exits 2, prints the name `ANTHROPIC_API_KEY` and makes no model call
-- AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers the tools of `homespeaker ask` and `ask_smart_agent`, each with the names, descriptions and argument types that `ask` and the voice gateway give them
-- AEV-AC26 (AEV-B22): For a suite whose prompts do not name `spoken-lines`, the instructions of a model call of `homespeaker eval` are those of `homespeaker ask`
+- AEV-AC3 (AEV-B3): A model call of a turn of `homespeaker eval` offers the tools of `homespeaker ask` and `ask_smart_agent`, each with the names, descriptions and argument types that `ask` and the voice gateway give them
+- AEV-AC26 (AEV-B22): For a suite of the text agent whose prompts do not name `spoken-lines`, the instructions of a model call of `homespeaker eval` are those of `homespeaker ask`
 - AEV-AC30 (AEV-B24): For a suite whose prompts name `spoken-lines`, the instructions of a model call of `homespeaker eval` are those that the voice gateway gives the agent for a spoken question that is no follow-up
 - AEV-AC31 (AEV-B25): `evals/README.md` gives the command `homespeaker eval misheard` and says that it asks with the lines of a spoken question
 - AEV-AC32 (AEV-B27): `homespeaker eval` given a name of no suite exits 2, prints the names of the suites and makes no model call
 - AEV-AC33 (AEV-B28): The golden case file names the suite and prompt `voice-agent`, and `evals/misheard.yaml` the suite `misheard` with the prompts `voice-agent` and `spoken-lines`
 - AEV-AC34 (AEV-B38): After an evaluation of `voice-agent` and then one of `misheard`, the report of each suite can be accepted
-- AEV-AC35 (AEV-B29): The JSON report holds in `prompts` the fingerprint of `voice-agent` and, for `misheard`, of `spoken-lines`, and an edit to the line on speech recognition changes only the report of `misheard`
+- AEV-AC35 (AEV-B29): The JSON report of a suite of the text agent holds in `prompts` the fingerprint of `voice-agent` and, for `misheard`, of `spoken-lines`, and an edit to the line on speech recognition changes only the report of `misheard`
 - AEV-AC36 (AEV-B30): The fingerprint of the tools in the JSON report changes when the description of a tool that the turns offer changes
-- AEV-AC37 (AEV-B31): Each tool call of the JSON report holds what the model was given as its result, keys masked, and null for a call whose result no model call held
+- AEV-AC37 (AEV-B31): Each tool call of the JSON report of a suite of the text agent holds what the model was given as its result, keys masked, and null for a call whose result no model call held
 - AEV-AC38 (AEV-B32): The `asked_at` of every run that returned a result is the fixed moment, the same in evaluations made on different days
 - AEV-AC39 (AEV-B33): With a score file, a case that passes a smaller share of its runs than in the file gets 3 more runs, and without one no case does
 - AEV-AC40 (AEV-B34): `homespeaker eval` makes no run after the runs made cost 2 dollars, or the limit given in its place, and says that it stopped
 - AEV-AC41 (AEV-B10, AEV-B34): `homespeaker eval` that stopped at its limit exits 1
-- AEV-AC42 (AEV-B35): With a model without a held price and no request to run without a limit, `homespeaker eval` exits 2, says that the price is not known and makes no model call
-- AEV-AC43 (AEV-B36): With the request to run without a limit, every run that is due is made
+- AEV-AC42 (AEV-B35): With a suite of the text agent, a model without a held price and no request to run without a limit, `homespeaker eval` exits 2, says that the price is not known and makes no model call
+- AEV-AC43 (AEV-B36): With the request to run without a limit, every run that is due is made, unless the suite is refused for a model's price
 - AEV-AC44 (AEV-B37): With `--compare` and a path from which no report can be read, `homespeaker eval` exits 2, names the path, makes no model call and writes no report
 - AEV-AC45 (AEV-B39): A suite whose `prompts` hold a name that is not measured makes `homespeaker eval` and the merge check exit 2, name it and make no model call
 - AEV-AC27 (AEV-B23): An evaluation in which a case hands its question over sends nothing to a brain
@@ -331,11 +331,11 @@ WHEN `homespeaker eval` has made its report of a suite of the text agent THE com
 - AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
 - AEV-AC23 (AEV-B19): During `homespeaker eval` a line with no fixed departure at the stop is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
 - AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
-- AEV-AC8 (AEV-B8): The JSON report of `homespeaker eval` names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes with the text of the prompt `voice-agent`, not with its front matter; it is the prompt's own, which begins with the version a trace of that text names, and another one with the lines of a spoken question
+- AEV-AC8 (AEV-B8): The JSON report of a suite of the text agent names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes with the text of the prompt `voice-agent`, not with its front matter; it is the prompt's own, which begins with the version a trace of that text names, and another one with the lines of a spoken question
 - AEV-AC9 (AEV-B9): With `--compare`, `homespeaker eval` prints the newly failing cases, the newly passing cases and the change in median time
 - AEV-AC10 (AEV-B10): `homespeaker eval` exits 0 when every case passes and 1 when one fails
 - AEV-AC11 (AEV-B10): With `--compare`, a case that newly fails makes `homespeaker eval` exit 1
-- AEV-AC12 (AEV-B11): With `PHOENIX_API_KEY` set, every run of `homespeaker eval` sends one trace to the project `homespeaker-evaluation`, also a run whose model call fails
+- AEV-AC12 (AEV-B11): With `PHOENIX_API_KEY` set, every run of a suite of the text agent sends one trace to the project `homespeaker-evaluation`, also a run whose model call fails
 - AEV-AC13 (AEV-B11): Without `PHOENIX_API_KEY`, `homespeaker eval` sends nothing to Phoenix
 - AEV-AC14 (AEV-B12): The golden case file loads without error and has exactly 20 cases
 - AEV-AC15 (AEV-B13): Each of the eleven situations of AEV-B13 has at least one golden case
@@ -344,6 +344,6 @@ WHEN `homespeaker eval` has made its report of a suite of the text agent THE com
 - AEV-AC18 (AEV-B15): Every golden case has a `max_words` expectation
 - AEV-AC19 (AEV-B16): The golden case file states that only the owner changes its cases and that nothing they measure edits them
 - AEV-AC20 (AEV-B17): Every question of a golden case is invented, the fixed weather is invented, and every stop name, line number, headsign and place name of the fixed data is public, apart from the one invented instruction that a tool result holds
-- AEV-AC21 (AEV-B18): The report of `homespeaker eval` holds the sums of the tokens of all model calls, with a cost for the default model and none for a model without a held price
+- AEV-AC21 (AEV-B18): The report of a suite of the text agent holds the sums of the tokens of all model calls, with a cost for the default model and none for a model without a held price
 - AEV-AC24 (AEV-B20): With a Phoenix that holds every trace for some seconds, the times that the report of `homespeaker eval` gives do not include them
 - AEV-AC28 (AEV-B18): A model call of `homespeaker eval` with more than 100,000 input tokens, of a model that has higher prices for a long prompt, is counted at them in the report's cost
