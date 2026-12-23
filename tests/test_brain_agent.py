@@ -16,8 +16,7 @@ import httpx2
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import tracing
-from homespeaker.brain import assistant as assistant_module
+from homespeaker import prompts, tracing
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.brain.messages import Request
 from homespeaker.brain.service import BrainService
@@ -268,13 +267,14 @@ def test_the_researcher_is_given_the_words_of_the_task_as_a_user_message(
     assert (first["role"], said(first)) == ("user", words)
 
 
-# BRAIN-AC5
+# BRAIN-AC5, PRM-AC10
 def test_changed_instructions_and_a_shortened_memory_stop_no_conversation(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    instructions = tmp_path / "instructions"
-    shutil.copytree(assistant_module.INSTRUCTIONS, instructions)
-    monkeypatch.setattr(assistant_module, "INSTRUCTIONS", instructions)
+    package = tmp_path / "package"
+    shutil.copytree(prompts.ROOT, package)
+    monkeypatch.setattr(prompts, "ROOT", package)
+    chat = package / prompts.FILES["chat-agent"]
 
     def strict(body: Body) -> Body | httpx2.Response:
         binding = body.get("thinking", {}).get("block_binding", {})
@@ -288,8 +288,10 @@ def test_changed_instructions_and_a_shortened_memory_stop_no_conversation(
     async def scenario() -> None:
         async with brain(tmp_path) as home:
             await home.text("first")
-            (instructions / "instructions.md").write_text("Answer in English. New rules.")
+            block = chat.read_text(encoding="utf-8").partition("\n---\n")[0]
+            chat.write_text(f"{block}\n---\nAnswer in English. New rules.", encoding="utf-8")
             assert await home.text("second") == "Fine."
+            assert "New rules." in system_text(claude.bodies[-1])
             for number in range(12):
                 await home.text(f"note-{number} " + "word " * 2_500)
             assert await home.text("after the summary") == "Fine."

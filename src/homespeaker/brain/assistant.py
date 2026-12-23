@@ -19,7 +19,6 @@ import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -40,6 +39,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import StateSnapshot
 
+from homespeaker import prompts
 from homespeaker.agent import default_tools
 from homespeaker.brain import limits
 from homespeaker.brain.messages import Incoming, Source
@@ -50,8 +50,6 @@ from homespeaker.clock import utc_now
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
-
-INSTRUCTIONS = Path(__file__).parent
 
 # The longest silence from the API. A search on the web can take a while.
 SILENCE_SECONDS = 90.0
@@ -260,15 +258,15 @@ class Assistant:
         if voice:
             graph = self._voice_graph(run_limits)
         else:
-            prompt = _read("instructions.md")
+            used = [prompts.load("chat-agent")]
             tools = self._text_tools(incoming.conversation, recorder, terminal=terminal)
             if tasks is not None and not terminal:  # the terminal has no chat (BTASK-B2)
-                prompt += _read("chat_tasks_instructions.md")
+                used.append(prompts.load("chat-tasks"))
                 tools += tasks.tools()
             # The `task` tool is made inside the graph, so it is not counted here.
             # `LimitMiddleware` counts it before the first request is sent.
-            limits.check_current_message(SystemMessage(prompt), asked, tools)
-            graph = self._text_graph(run_limits, tools=tools, prompt=prompt, memory=self.memory)
+            limits.check_current_message(SystemMessage(_system_text(used)), asked, tools)
+            graph = self._text_graph(run_limits, tools=tools, used=used, memory=self.memory)
             config["configurable"] = {
                 "thread_id": thread_id(incoming.conversation, terminal=terminal)
             }
@@ -287,7 +285,7 @@ class Assistant:
         graph = self._text_graph(
             self._limits(False, recorder, deadline),
             tools=list(self._shared_tools()),
-            prompt=_read("background_instructions.md"),
+            used=[prompts.load("background-task")],
             memory=None,
         )
         config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
@@ -332,9 +330,8 @@ class Assistant:
         """A graph to read and write memory with. No model is asked through it."""
         run_limits = self._limits(False, RunRecorder(self.settings), 0.0)
         tools = self._text_tools("", run_limits.recorder, terminal=False)
-        return self._text_graph(
-            run_limits, tools=tools, prompt=_read("instructions.md"), memory=self.memory
-        )
+        used = [prompts.load("chat-agent")]
+        return self._text_graph(run_limits, tools=tools, used=used, memory=self.memory)
 
     def _asked(self, incoming: Incoming) -> HumanMessage:
         """A message as the model gets it: with the time at which it is worked on."""
@@ -355,16 +352,18 @@ class Assistant:
         run_limits: limits.RunLimits,
         *,
         tools: list[BaseTool],
-        prompt: str,
+        used: Sequence[prompts.Prompt],
         memory: BaseCheckpointSaver[Any] | None,
     ) -> Graph:
         """The agent of a text message, and of a background task: one with a researcher."""
         backend = StateBackend()
+        # Read here, also for a run that asks no researcher (PRM-B9).
+        research_prompt = prompts.load("researcher")
         researcher: SubAgent = {
             "name": "researcher",
             "description": "Searches the web and reads pages, and reports what it found with "
             "links. Give it one complete task, with today's date.",
-            "system_prompt": _read("researcher_instructions.md"),
+            "system_prompt": research_prompt.text,
             # A model of its own: all but the name is as the answering model has it.
             "model": self.model.model_copy(update={"model": self.settings.researcher_model}),
             "tools": web_tools(
@@ -378,19 +377,19 @@ class Assistant:
                 _files(backend),
                 limits.ReportWords(),
                 AnthropicPauseTurnMiddleware(),
-                limits.LimitMiddleware(run_limits, "research"),
+                limits.LimitMiddleware(run_limits, "research", (research_prompt.carried,)),
             ],
         }
         return create_deep_agent(
             model=self.model,
             tools=tools,
-            system_prompt=prompt,
+            system_prompt=_system_text(used),
             subagents=[researcher],
             backend=backend,
             middleware=[
                 _files(backend),
                 _Summaries(self.model, backend, run_limits),
-                limits.LimitMiddleware(run_limits, "text"),
+                limits.LimitMiddleware(run_limits, "text", tuple(p.carried for p in used)),
             ],
             checkpointer=memory,
         )
@@ -402,15 +401,16 @@ class Assistant:
             pages=limits.VOICE_PAGES,
             page_tokens=limits.VOICE_PAGE_TOKENS,
         )
+        prompt = prompts.load("voice-research")
         return create_deep_agent(
             model=voice_model(self.model),
             tools=[*self._shared_tools(), *web],
-            system_prompt=_read("voice_instructions.md"),
+            system_prompt=prompt.text,
             backend=backend,
             middleware=[
                 _files(backend),
                 AnthropicPauseTurnMiddleware(),
-                limits.LimitMiddleware(run_limits, "voice"),
+                limits.LimitMiddleware(run_limits, "voice", (prompt.carried,)),
             ],
         )
 
@@ -434,9 +434,9 @@ class Assistant:
         return langchain_tools(default_tools(self.settings, now=self.now), self.settings)
 
 
-def _read(name: str) -> str:
-    # Read for every run, so an edit takes effect without a restart.
-    return (INSTRUCTIONS / name).read_text(encoding="utf-8")
+def _system_text(used: Sequence[prompts.Prompt]) -> str:
+    """The texts of an agent's prompts, one after the other with nothing between."""
+    return "".join(prompt.text for prompt in used)
 
 
 def _answer(messages: Sequence[BaseMessage]) -> str:

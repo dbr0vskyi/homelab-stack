@@ -22,7 +22,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import agent, tracing
+from homespeaker import agent, prompts, tracing
 from homespeaker.brain.client import Reply as BrainReply
 from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
 from homespeaker.hand_over_tool import INSTRUCTION_LINE
@@ -369,9 +369,7 @@ def test_eval_with_spoken_sends_the_instructions_of_a_spoken_question(
     assert main(command) == EXIT_OK
 
     # As the gateway sends for a spoken question that is no follow-up.
-    spoken = (
-        agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8") + f"{SPEECH_LINE}\n{INSTRUCTION_LINE}\n"
-    )
+    spoken = prompts.load("voice-agent").text + f"{SPEECH_LINE}\n{INSTRUCTION_LINE}\n"
     assert [request["system"] for request in claude.requests] == [spoken] * 3
 
 
@@ -539,22 +537,24 @@ def test_an_unreadable_earlier_report_exits_2_with_no_run(
     assert not (folder / "evals" / "reports" / "latest.json").exists()
 
 
-# AEV-AC8, AC 11
+# AEV-AC8, AC 11, AC 7
 def test_the_report_names_the_model_and_fingerprints_the_instructions(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    files = [("first", "Be brief."), ("other", "Be brief."), ("first", "Be very brief.")]
     fingerprints = []
-    for number, instructions in enumerate(["Be brief.", "Be very brief."]):
+    for number, (purpose, instructions) in enumerate(files):
         path = folder / f"instructions-{number}.md"
-        path.write_text(instructions, encoding="utf-8")
-        monkeypatch.setattr(agent, "INSTRUCTIONS_PATH", path)
+        path.write_text(f"---\npurpose: {purpose}\n---\n{instructions}", encoding="utf-8")
+        monkeypatch.setitem(prompts.FILES, "voice-agent", str(path))
         answer_with(monkeypatch, *PASSING)
         main(["eval"])
         report = report_in(folder)
         assert report["model"] == MODEL
         fingerprints.append(report["instructions_fingerprint"])
-    assert None not in fingerprints
-    assert fingerprints[0] != fingerprints[1]
+        assert report["instructions_fingerprint"].startswith(prompts.load("voice-agent").version)
+    brief, same_text, very_brief = fingerprints
+    assert brief == same_text != very_brief
 
 
 # AEV-AC21
