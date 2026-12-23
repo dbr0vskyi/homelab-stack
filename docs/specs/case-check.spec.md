@@ -162,6 +162,18 @@ WHEN a program checks a question THE program SHALL instruct the model that a too
 - GIVEN an answer with opening hours whose web search result holds only a title and an address (BREC-B16) WHEN it is checked THEN the instructions say that a web search's result holds titles and addresses only and does not contradict the answer
 - GIVEN a tool result that is cut off (BREC-B35) before what the answer says WHEN it is checked THEN the instructions say that a result may be cut off and that what it does not show contradicts nothing
 
+### CHK-B14 A contradicted claim about what was asked has its own cause
+
+WHEN a program checks a question THE program SHALL instruct the model to name the cause `contradicted by a tool` where a tool result contradicts what the answer says about the thing that was asked.
+
+- GIVEN an answer that says it will stay dry, and a forecast among the tool results that gives rain for the time asked about, WHEN it is checked THEN the instructions make its cause `contradicted by a tool`
+
+### CHK-B15 An answer about another thing is misunderstood
+
+WHEN a program checks a question THE program SHALL instruct the model to name the cause `misunderstood` for an answer about another thing than the one asked, also where a tool result shows it.
+
+- GIVEN an answer with the departures of another stop than the question names, that stop's board among the tool results, WHEN it is checked THEN the instructions make its cause `misunderstood`, not `contradicted by a tool`
+
 ## Acceptance criteria
 
 - CASE-AC7 (CASE-B7): The call of a check holds the question, the answer, the name and result of each known tool call and, where there is one, the exchange before the question
@@ -182,3 +194,5 @@ WHEN a program checks a question THE program SHALL instruct the model that a too
 - CHK-AC11 (CHK-B11): The instructions of a check say that a spoken question that makes sense as heard is judged by its words
 - CHK-AC12 (CHK-B12): The instructions of a check say that the tool results are used to see a misheard name
 - CHK-AC13 (CHK-B13): The instructions of a check say that a result may be cut off, that a web search's and a page read's hold titles and addresses only, and that a result which does not show what the answer says does not contradict it
+- CHK-AC14 (CHK-B14): The instructions of a check say that the cause is `contradicted by a tool` where a tool result contradicts what the answer says about the thing asked
+- CHK-AC15 (CHK-B15): The instructions of a check say that an answer about another thing than the one asked is `misunderstood`, also where a tool result shows it
