@@ -21,6 +21,25 @@ class CallTokens:
 
     input_tokens: int
     output_tokens: int
+    # None: the price of the evaluation's stated model is that of this call.
+    model: str | None = None
+    # The cached tokens are counted in `input_tokens` too.
+    cache_read_tokens: int = 0
+    cache_write_5m_tokens: int = 0
+    cache_write_1h_tokens: int = 0
+    web_searches: int = 0
+
+
+class RunFailedError(Exception):
+    """A run that failed after model calls that the function knows of (EREP-B18, EREP-B19).
+
+    Raise it `from` the real error, which is the one the report names.
+    """
+
+    def __init__(self, calls: Sequence[CallTokens], model_unasked: bool) -> None:
+        super().__init__("the run failed")
+        self.calls = tuple(calls)  # the answered ones
+        self.model_unasked = model_unasked
 
 
 @dataclass(frozen=True)

@@ -9,13 +9,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from homespeaker.agent_evaluation import PRICES
-from homespeaker.evaluation.report import Price
+from homespeaker.evaluation.report import DOLLARS_PER_SEARCH, Price, token_millionths
 from homespeaker.journal import Entry, Usage
 from homespeaker.records import ModelCall
-
-# 10 dollars per 1,000 web searches, whatever the model. From
-# https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-22.
-DOLLARS_PER_SEARCH = 0.01
 
 
 def calls_cost(calls: Iterable[ModelCall | Usage], prices: Mapping[str, Price] = PRICES) -> float:
@@ -24,24 +20,8 @@ def calls_cost(calls: Iterable[ModelCall | Usage], prices: Mapping[str, Price] =
     searches = 0
     for call in calls:
         searches += call.web_searches
-        if (price := prices.get(call.model)) is None:
-            continue
-        # A long prompt raises the price of every token of its call, cached ones too.
-        price = price.for_prompt(call.input_tokens)
-        # `input_tokens` counts the cached ones too, which have prices of their own.
-        uncached = (
-            call.input_tokens
-            - call.cache_read_tokens
-            - call.cache_write_5m_tokens
-            - call.cache_write_1h_tokens
-        )
-        tokens += (
-            uncached * price.input
-            + call.output_tokens * price.output
-            + call.cache_read_tokens * price.cache_read
-            + call.cache_write_5m_tokens * price.cache_write_5m
-            + call.cache_write_1h_tokens * price.cache_write_1h
-        )
+        if (price := prices.get(call.model)) is not None:
+            tokens += token_millionths(call, price)
     return tokens / 1_000_000 + searches * DOLLARS_PER_SEARCH
 
 

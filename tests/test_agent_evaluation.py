@@ -697,6 +697,32 @@ def test_every_run_sends_one_trace_to_the_evaluations_project(
     assert not [span for span in spans if "session.id" in (span.attributes or {})]
 
 
+# EREP-AC17, EREP-AC18, AC 10, AC 13
+def test_a_run_whose_model_call_fails_keeps_its_answered_calls_and_is_marked(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    exporter = InMemorySpanExporter()
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    # The first run makes a tool call, and its second model request fails.
+    answer_with(
+        monkeypatch,
+        asks(use("say_hello", {}), tokens=(1000, 100)),
+        httpx.ConnectError("no route"),
+        words("hello"),
+        words("bye"),
+    )
+
+    assert main(["eval"]) == EXIT_FAILED
+
+    failed, made = report_in(folder)["cases"][0]["runs"]
+    assert (failed["input_tokens"], failed["output_tokens"]) == (1000, 100)
+    assert failed["model_unasked"] is True
+    assert failed["error"].startswith("ModelCallError: ")
+    assert made["model_unasked"] is False
+    assert len([span for span in exporter.get_finished_spans() if span.name == "turn"]) == 3
+
+
 # AEV-AC13, AC 3
 def test_nothing_is_sent_without_the_phoenix_key(
     folder: Path, monkeypatch: pytest.MonkeyPatch

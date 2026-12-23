@@ -20,7 +20,13 @@ from homespeaker import prompts
 from homespeaker.agent import ModelCallError, default_tools, run_turn
 from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import CaseFile
-from homespeaker.evaluation.interface import AgentResult, AnswerFunction, CallTokens, ToolCall
+from homespeaker.evaluation.interface import (
+    AgentResult,
+    AnswerFunction,
+    CallTokens,
+    RunFailedError,
+    ToolCall,
+)
 from homespeaker.evaluation.report import Comparison, Price
 from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
 from homespeaker.fixed_weather import fixed_weather
@@ -133,7 +139,10 @@ def answer_function(
             )
         except ModelCallError as error:
             send_trace(question, error.turn, settings, evaluation=True)
-            raise
+            answered = [
+                CallTokens(call.input_tokens, call.output_tokens) for call in error.turn.model_calls
+            ]
+            raise RunFailedError(answered, model_unasked=True) from error
         send_trace(question, turn, settings, evaluation=True)
         return AgentResult(
             answer=turn.answer,
