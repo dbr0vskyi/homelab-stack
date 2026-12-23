@@ -12,7 +12,8 @@ specs: [docs/specs/tram-departures.spec.md, docs/specs/tram-departures-tool.spec
 - Triage note: `docs/tasks/tram-line-not-served.triage.md`; discovery's hand-off: `docs/tasks/tram-line-not-served.handoff.md`
 - Specs read: `docs/specs/tram-departures.spec.md`, `docs/specs/tram-departures-tool.spec.md`, `docs/specs/agent-evaluation.spec.md`, `docs/specs/tram-timetable.spec.md`, `docs/specs/overview.spec.md` and, of `docs/specs/text-agent.spec.md`, AGT-B6, AGT-B8, AGT-B9 and AGT-B42; also the research note `docs/research/line-never-stops-tool-message.rsrch.md` and the opening findings of `docs/research/gtfs-service-days-and-live-updates.rsrch.md`
 - Why this design: the departure board already reads the feed once and builds departures trip by trip, so it builds those of every line and picks the asked line's out of them afterwards. The other lines' departures then come from the same query and are, by construction, what a call without a line gives. Only when the asked line has no departure does the board ask the cached timetable whether the line stops there at all.
-- Files opened beyond the reading list: `src/homespeaker/trams/stops.py` (whether the platforms of a stop can write its name differently), `src/homespeaker/tools.py` (the description is the docstring, line breaks included), `tests/test_trams_board.py` beyond the listed lines (its `World` and the comparison of a whole `DepartureBoard`), `tests/test_agent_evaluation.py` and `tests/test_trams_speed.py` by search only (whether they ask for a line), `README.md` (whether the change makes it false), `tempergraph.commands.json` (the allowed commands).
+- Files opened beyond the reading list: `src/homespeaker/trams/stops.py` (whether the platforms of a stop can write its name differently), `src/homespeaker/tools.py` (the description is the docstring, line breaks included), `tests/test_trams_board.py` beyond the listed lines (its `World` and the comparison of a whole `DepartureBoard`), `tests/test_agent_evaluation.py` and `tests/test_trams_speed.py` by search only (whether they ask for a line), `README.md` (whether the change makes it false), `tempergraph.commands.json` (the allowed commands), `pyproject.toml` and `Makefile` (what a test run covers).
+- Verification runs the whole suite, because the edited specs' ids are carried by test files across the project, well beyond the tram tests. It leaves no test file out; the `real_models` tests stay deselected as the project configures, and `tests/test_real_models.py` carries no id of the specs read here.
 - Signature changes: `DepartureBoard` gains a last field with a default. The tests that build it by position (`tests/test_trams_tool.py`) and by keyword (`tests/test_trams_board.py`) stay valid. The private `_calls_to_list` loses its `line` parameter, and no test names it.
 - Left to the plan, settled:
   - U1, the words when no tram leaves: row 2.3 gives the text (R3).
@@ -77,22 +78,21 @@ Weight: light
 
 ## 3. Verification
 
-- `uv run pytest tests/test_trams_board.py tests/test_trams_cli.py`
-- `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py`
+- `uv run pytest`
 - `make check`
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_trams_tool.py` | `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py` |
-| AC 2 | `tests/test_trams_tool.py` | `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py` |
-| AC 3 | `tests/test_trams_tool.py` | `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py` |
-| AC 4 | `tests/test_trams_tool.py` | `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py` |
-| AC 5 | `tests/test_trams_tool.py` | `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py` |
-| AC 6 | `tests/test_trams_tool.py` | `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py` |
-| AC 7 | `tests/test_trams_board.py` | `uv run pytest tests/test_trams_board.py tests/test_trams_cli.py` |
-| AC 8 | `tests/test_trams_cli.py` | `uv run pytest tests/test_trams_board.py tests/test_trams_cli.py` |
-| AC 9 | `tests/test_trams_tool.py` | `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py` |
-| AC 10 | `tests/test_golden_cases.py` | `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py` |
+| AC 1 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 2 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 3 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 4 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 5 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 6 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 7 | `tests/test_trams_board.py` | `uv run pytest` |
+| AC 8 | `tests/test_trams_cli.py` | `uv run pytest` |
+| AC 9 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 10 | `tests/test_golden_cases.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
