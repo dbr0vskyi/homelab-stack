@@ -248,6 +248,27 @@ def test_a_missing_control_is_a_warning(caplog: pytest.LogCaptureFixture, missin
     assert missing in line
 
 
+@pytest.mark.parametrize("has_listen", [True, False], ids=["with listen", "without"])
+def test_only_a_device_with_listen_is_asked_to_listen_again(
+    caplog: pytest.LogCaptureFixture, has_listen: bool
+) -> None:
+    # GATE-AC24
+    async def run() -> None:
+        device, waits = Device(), Waits()
+        device.has_listen = has_listen
+        async with keeping(device, waits):
+            await wait_until(lambda: device.connected)
+            await device.wake()
+            await device.send_speech(SPOKEN)
+            await device.turns_ended()
+            assert device.received
+            assert device.pauses == ([300] if has_listen else [])
+
+    asyncio.run(run())
+
+    assert lines(caplog) == []
+
+
 def test_the_barge_in_event_reaches_the_turn() -> None:
     # The wake word during an answer arrives on the same connection.
     async def run() -> None:
