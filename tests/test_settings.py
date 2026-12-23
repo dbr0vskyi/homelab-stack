@@ -105,22 +105,25 @@ def test_defaults() -> None:
     assert settings.github_issues_token is None
 
 
-# CFG-AC2
+# CFG-AC2, AC 1
 def test_described_model_is_the_default_or_the_one_set(
-    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert "SPEAKER_LLM_MODEL=claude-haiku-5-5" in describe(Settings())
+    def shown() -> list[str]:
+        assert main(["config"]) == 0
+        return capsys.readouterr().out.splitlines()
+
+    assert "SPEAKER_LLM_MODEL=claude-haiku-5-5" in shown()
     monkeypatch.setenv("SPEAKER_LLM_MODEL", "claude-test-model")
-    assert "SPEAKER_LLM_MODEL=claude-test-model" in describe(Settings())
-    assert "SPEAKER_BRAIN_MODEL=claude-sonnet-5-6" in describe(Settings())
+    assert "SPEAKER_LLM_MODEL=claude-test-model" in shown()
+    assert "SPEAKER_BRAIN_MODEL=claude-sonnet-5-6" in shown()
     monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-other-test-model")
-    assert "SPEAKER_BRAIN_MODEL=claude-other-test-model" in describe(Settings())
-    assert "SPEAKER_RESEARCHER_MODEL=claude-haiku-5-5" in describe(Settings())
+    assert "SPEAKER_BRAIN_MODEL=claude-other-test-model" in shown()
+    assert "SPEAKER_RESEARCHER_MODEL=claude-haiku-5-5" in shown()
     monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", "claude-third-test-model")
-    assert "SPEAKER_RESEARCHER_MODEL=claude-third-test-model" in describe(Settings())
+    assert "SPEAKER_RESEARCHER_MODEL=claude-third-test-model" in shown()
 
 
-# CFG-AC15
 @pytest.mark.parametrize(
     ("variable", "default", "work"),
     [
@@ -128,6 +131,7 @@ def test_described_model_is_the_default_or_the_one_set(
         ("SPEAKER_RESEARCHER_MODEL", "claude-haiku-5-5", "research"),
     ],
 )
+# CFG-AC15, AC 1
 def test_the_documents_say_what_each_model_of_the_smart_agent_does(
     variable: str, default: str, work: str
 ) -> None:
