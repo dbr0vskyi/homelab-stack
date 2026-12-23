@@ -45,7 +45,8 @@ The plan asks to name one rare path there (U7). In a follow-up turn whose brain 
 ## After the run
 
 - `make check` passed on this branch merged with `main`: 2045 tests passed.
-- Three questions about Phoenix (G8, U1, U2) stopped the run, because its judge could not open Phoenix's source. The agent that operated the run read that source at the tag `arize-phoenix-v23.2.0`, found that it confirms the findings, and let the run go on. This was an agent's decision, not the owner's. Nothing was run against a real Phoenix.
+- Three questions about Phoenix (G8, U1, U2) stopped the run, because its judge could not open Phoenix's source. The agent that operated the run read that source at the tag `arize-phoenix-v23.2.0`, found that it confirms the findings, and let the run go on. This was an agent's decision, not the owner's.
 - That reading also covers what the review calls unread: an entry whose parent is not in the trace is drawn as a top entry (`js/app/src/components/trace/utils.ts`), and `session.id` is taken from any entry (`src/phoenix/db/insertion/span.py`).
 - The review's finding 4 is fixed: the test of the plain message now compares with the cancelled run too.
 - The review's finding 2 stays open: Phoenix's list of sessions takes a session's first input and last output from top entries only, so an answered hand-over shows no answer there. The answer is inside the trace, on the run's own entry.
+- Phoenix 23.2.0 was then run with this repository's `config/phoenix/start.py`, and made-up turns and runs were sent to it. In either order of the two parts, the run lay below the entry of `ask_smart_agent` in one trace. A cancelled run showed as an error, a run whose turn part never came stood in the conversation's session, and each cost was counted once. The list of sessions showed the empty last output that finding 2 describes.
