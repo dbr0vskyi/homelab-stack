@@ -234,6 +234,29 @@ def test_the_repository_holds_check_cases_of_asking_back_and_of_spoken_questions
     assert any(case.tools_unknown for case in lists)
 
 
+def test_the_repository_holds_check_cases_of_feature_requests() -> None:
+    # CEV-AC14, AC 7
+    cases = [case for case in load_cases(REPO_ROOT / CASE_FILE) if case.id.startswith("feature-")]
+
+    assert len(cases) >= 4
+    assert all("spoken" in case.model_fields_set and not case.tools for case in cases)
+    offers = [case for case in cases if case.kind == "refusal"]
+    assert {(case.spoken, case.expect.ability) for case in offers} >= {
+        (True, "timers"),
+        (False, "music"),
+    }
+    for case in offers:
+        assert not case.expect.answered
+        assert case.expect.cause is None
+        assert "feature request" in case.answer
+    noted = [case for case in cases if case.kind == "answered"]
+    assert {case.spoken for case in noted} == {True, False}
+    for case in noted:
+        assert case.expect.answered
+        assert case.earlier is not None
+        assert "feature request" in case.earlier.answer
+
+
 def test_case_eval_checks_the_whole_case_file_of_the_repository(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
