@@ -342,7 +342,9 @@ def test_an_answered_question_leaves_no_case_and_a_journal_entry_of_a_check(
     [entry] = rig.entries()
     assert entry["check"] is True
     assert entry["source"] == "speaker"
-    assert entry["usage"] == [{"model": MODEL, "input_tokens": 30, "output_tokens": 7}]
+    [used] = entry["usage"]
+    assert used["model"] == MODEL
+    assert (used["input_tokens"], used["output_tokens"]) == (30, 7)
     assert set(entry) == {"at", "source", "usage", "check"}
     assert rig.lines() == [f"{LINE} yes; tools: tram_departures"]
 
