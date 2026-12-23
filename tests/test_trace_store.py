@@ -243,6 +243,11 @@ def test_the_guide_says_how_to_start_read_and_empty_the_trace_store() -> None:
     first = given.index(emptied[0])
     assert given[first : first + len(emptied)] == emptied
     assert "docker compose --profile tracing stop phoenix" in given
+    # The gateway and the bot get the key only when they are recreated.
+    for name, profile in (("gateway", "gateway"), ("telegram", "telegram")):
+        recreate = f"docker compose --profile {profile} up -d --force-recreate {name}"
+        assert given.index(start) < given.index(recreate)
+    assert "docker compose --profile tracing up -d --force-recreate phoenix" in given
     for fact in (
         "`docker version`",
         "28.0.0",
@@ -260,6 +265,13 @@ def test_the_guide_says_how_to_start_read_and_empty_the_trace_store() -> None:
         "`PHOENIX_API_KEY`",
         "`manage.sh reset`",
         "`manage.sh update`",
+        "new password",
+        "not made up",
+        "store is new",
+        "no backup",
+        "users and passwords",
+        "signs everyone out",
+        "too short",
     ):
         assert fact in part, fact
 
