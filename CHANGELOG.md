@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The weather forecast sends the home's position exactly as `SPEAKER_HOME_POSITION` has it
+
 ### Removed
 
 - n8n, Ollama, their workflows, scripts, timeout patch, investigation reports and slash commands (ADR `remove-n8n-and-ollama-from-the-stack`)
@@ -17,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `SECURITY.md`: how to report a vulnerability privately
 - Dependabot opens weekly pull requests for actions, Python packages and Docker images
+- `./scripts/setup.sh position` asks for the home's position without showing it and stores it in `.env`
 - `homespeaker brain`: a larger agent on Claude Sonnet, built with Deep Agents, that remembers a conversation, sets reminders and researches on the web, within limits on requests, time and cost. Compose service `brain` in a profile of its own; `ENABLE_BRAIN=true` makes the scripts start it
 - `homespeaker think` asks the running service from a terminal
 - Settings `ENABLE_BRAIN` (read by the scripts) and `SPEAKER_BRAIN_MODEL`

@@ -3,6 +3,8 @@
 .env.local
 .env.production
 docker-compose.override.yml
+# A temporary copy of .env that a forced kill of `setup.sh position` can leave
+.env.position.*
 
 # Logs
 *.log
