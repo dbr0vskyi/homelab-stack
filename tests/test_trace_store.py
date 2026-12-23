@@ -261,6 +261,13 @@ def test_the_guide_says_how_to_start_read_and_empty_the_trace_store() -> None:
     assert "`admin@localhost`" in signing_in
     password = "`PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` in `.env`"
     assert f"first password is the value of {password}" in signing_in
+    # TRC-AC21
+    assert "asks for a new password" in signing_in
+    assert "value in `.env` no longer applies" in signing_in
+    # TRC-AC23
+    kept = subsection(part, "How long traces are kept")
+    assert "Once a week" in kept
+    assert "37 days" in kept
     opening = subsection(part, "Opening a trace")
     assert "open `homespeaker`" in opening
     assert "`homespeaker-evaluation`" in opening
@@ -286,6 +293,26 @@ def test_the_guide_says_how_to_start_read_and_empty_the_trace_store() -> None:
         "too short",
     ):
         assert fact in part, fact
+
+
+# TRC-AC24, TRC-AC25, TRC-AC26, AC 12
+def test_the_guide_says_what_a_reset_leaves_of_the_trace_store() -> None:
+    after = subsection(traces_part(), "After a reset")
+
+    for fact in (
+        "does not stop a running",
+        "keeps the volume with its traces",
+        "keeps its password",
+        "does not open it",
+        "Delete all traces",
+        "only once",
+    ):
+        assert fact in after, fact
+    assert commands(after) == [
+        "./scripts/setup.sh env",
+        "./scripts/setup.sh volumes",
+        "docker compose --profile tracing up -d --force-recreate phoenix",
+    ]
 
 
 # TRC-AC20, AC 9
