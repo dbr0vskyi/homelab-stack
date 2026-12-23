@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import tempfile
 from collections.abc import Awaitable, Callable, Iterator
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx2
@@ -23,7 +23,9 @@ from homespeaker.brain.limits import (
 from homespeaker.brain.messages import Request
 from homespeaker.brain.service import BrainService
 from homespeaker.costs import calls_cost
+from homespeaker.journal import Journal
 from homespeaker.records import ToolCall
+from homespeaker.settings import Settings
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
 from tests.fake_claude_brain import (
@@ -35,6 +37,7 @@ from tests.fake_claude_brain import (
     brain,
     closing,
     found,
+    moving_clock,
     refused_use,
     reply,
     role,
@@ -47,8 +50,29 @@ from tests.fake_claude_brain import (
     use,
 )
 from tests.fake_feeds import FakeWeb, live_feed, timetable_zip
+from tests.test_brain_tasks import (
+    COULD_NOT_DO,
+    Gate,
+    about,
+    arrives,
+    asked,
+    chat_and_tasks,
+    current,
+    left,
+    of_task,
+    settled,
+    start,
+    until,
+)
 
 AT_LIMIT = "A limit was reached, so this answer may be incomplete."
+
+
+def journalled_costs() -> list[float]:
+    """What each entry of the journal cost."""
+    today = date.today()
+    entries = Journal(Settings()).read(today - timedelta(days=1), today + timedelta(days=1))
+    return [calls_cost(entry.usage) for entry in entries]
 
 
 @pytest.fixture
@@ -389,7 +413,7 @@ def greedy(body: Body) -> Body:
     if closing(body) or role(body) == "research":
         return billed_most(body, reply("Words."))
     number = str(len(body["messages"]))
-    if role(body) == "text":
+    if role(body) in ("text", "background"):
         return billed_most(body, reply(*(task(call=f"{number}-{n}") for n in range(3))))
     return billed_most(body, reply(use("current_date_and_time", call=number)))
 
@@ -794,3 +818,219 @@ def test_tool_calls_and_the_summary_request_survive_the_cut(
     last = sent(claude.of("text")[-1])
     assert "SUMMARY" in last
     assert "] Research." not in last  # the first message is only in the summary
+
+
+# BLIM-AC19, AC 3
+def test_voice_questions_are_begun_beside_three_messages_and_two_tasks(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    gate = Gate(monkeypatch)
+
+    async def steps(home: Brain) -> None:
+        first = gate.hold(of_task("alpha"))
+        others = [gate.hold(of_task()), gate.hold(current("written")), gate.hold(current("spoken"))]
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta", "chat-0"))
+        await service.handle(asked("start:gamma", "chat-9"))
+        running = [
+            await arrives(service, asked(f"written {number}", f"chat-{number}"))
+            for number in (1, 2, 3)
+        ]
+        for words in ("spoken one", "spoken two"):
+            running.append(await arrives(service, asked(words, voice=True)))
+        await until(
+            lambda: (
+                len(gate.of(current("written"))) == 3
+                and len(gate.of(current("spoken"))) == 2
+                and len(gate.of(of_task())) == 2
+            )
+        )
+        assert not gate.of(of_task("gamma"))
+        first.set()
+        await until(lambda: gate.of(of_task("gamma")))
+        for released in others:
+            released.set()
+        await asyncio.gather(*running)
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+
+# BLIM-AC20, AC 3
+def test_a_task_too_many_is_not_started_and_waiting_ones_begin_in_order(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    gate = Gate(monkeypatch)
+    names = ["alpha", "beta", "delta", "epsilon", "zeta"]
+
+    def results(word: str) -> list[tuple[bool, str]]:
+        """What the model was told of the tasks it asked for in the message with `word`."""
+        *_, body = [body for body in claude.of("text") if word in sent(body)]
+        return [
+            (bool(result.get("is_error")), str(result["content"])) for result in tool_results(body)
+        ]
+
+    async def steps(home: Brain) -> None:
+        released = {name: gate.hold(of_task(name)) for name in names}
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta start:gamma", "chat-1"))
+        await service.handle(asked("start:delta start:epsilon", "chat-2"))
+        await service.handle(asked("start:zeta", "chat-3"))
+        await service.handle(asked("start:eta", "chat-4"))
+
+        async def ends_and_begins(ended: str, begun: str) -> None:
+            await until(lambda: len(gate.of(of_task())) == names.index(begun))
+            released[ended].set()
+            await until(lambda: gate.of(of_task(begun)))
+
+        await ends_and_begins("alpha", "delta")
+        await ends_and_begins("beta", "epsilon")
+        await ends_and_begins("delta", "zeta")
+        for event in released.values():
+            event.set()
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    third_of_a_message = results("start:gamma")
+    assert [failed for failed, _ in third_of_a_message] == [False, False, True]
+    assert "not started" in third_of_a_message[-1][1]
+    [(failed, told)] = results("start:eta")
+    assert failed
+    assert "not started" in told
+    begun = [str(body["messages"][0]["content"]) for body in claude.of("background")]
+    assert [next(name for name in names if name in text) for text in begun] == names
+    assert len(left()) == len(names)
+
+
+# BLIM-AC21, AC 9
+def test_billed_at_the_most_a_message_and_its_two_tasks_stay_within_their_spending(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "text" and not tool_results(body):
+            return billed_most(body, reply(start("alpha"), start("beta")))
+        return greedy(body)
+
+    claude.script = script
+    replies: list[Reply] = []
+
+    async def steps(home: Brain) -> None:
+        service = BrainService(home.assistant)
+        replies.append(await service.handle(asked("Spend it all.")))
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    tasks = journalled_costs()
+    assert len(tasks) == 2
+    assert all(0 < spent <= 1.06 for spent in tasks)
+    assert sum(tasks) + calls_cost(replies[0].model_calls) <= 3.18
+
+
+# BLIM-AC22, AC 9
+def test_a_task_has_its_own_requests_and_research_and_starts_no_task(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            return reply("A report.")
+        if closing(body):
+            return reply("Words.")
+        done = len(tool_results(body))
+        number = str(len(body["messages"]))
+        if role(body) == "background":
+            if "study" in str(body["messages"][0]):
+                return reply(task("for the study", call=f"study-{number}"))
+            return reply(use("current_date_and_time", call=f"loop-{number}"))
+        if done < 3:
+            return reply(task("for the message", call=f"message-{number}"))
+        return reply("Started.") if done > 3 else reply(start("study"), start("loop"))
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        service = BrainService(home.assistant)
+        await service.handle(asked("Do a lot."))
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    tasks = claude.of("background")
+    loop = [body for body in tasks if "loop" in str(body["messages"][0])]
+    assert [closing(body) for body in loop] == [False] * 11 + [True]
+    researched = [str(body["messages"][0]) for body in claude.of("research")]
+    assert sum("for the message" in text for text in researched) == 3
+    assert sum("for the study" in text for text in researched) == 3
+    assert all("start_background_task" not in tool_names(body) for body in tasks)
+
+
+# BLIM-AC23, AC 9
+def test_a_task_ends_at_900_seconds_of_work_not_counting_its_wait(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    gate = Gate(monkeypatch)
+
+    async def steps(home: Brain) -> None:
+        forward = moving_clock(monkeypatch)
+        for name in ("alpha", "beta", "delta"):
+            gate.hold(of_task(name))  # never released: only time ends them
+        gamma = gate.hold(of_task("gamma"))
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta"))
+        await service.handle(asked("start:gamma", "chat-2"))
+        await until(lambda: len(gate.of(of_task())) == 2)
+        forward(1_000)  # the two end at their limit, and the third has waited for so long
+        await until(lambda: gate.of(of_task("gamma")))
+        forward(899)
+        await service.handle(asked("meanwhile", "chat-3"))  # time enough for a limit to strike
+        gamma.set()
+        await until(lambda: len(left()) == 3)
+        await service.handle(asked("start:delta", "chat-4"))
+        await until(lambda: gate.of(of_task("delta")))
+        forward(901)
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    assert sorted(left()) == sorted(
+        [
+            (about("alpha", COULD_NOT_DO), "chat-1"),
+            (about("beta", COULD_NOT_DO), "chat-1"),
+            (about("gamma"), "chat-2"),
+            (about("delta", COULD_NOT_DO), "chat-4"),
+        ]
+    )
+
+
+# BLIM-AC18
+def test_only_the_message_of_a_closing_answer_says_that_a_limit_was_reached(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "background" and "alpha" in str(body["messages"][0]):
+            return keeps_asking(body)
+        return chat_and_tasks(body)
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta"))
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    assert sorted(left()) == [
+        (about("alpha", f"Closing words of background.\n\n{AT_LIMIT}"), "chat-1"),
+        (about("beta"), "chat-1"),
+    ]

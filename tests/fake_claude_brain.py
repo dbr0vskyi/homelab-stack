@@ -102,10 +102,13 @@ def reply(*blocks: Block | str, stop: str | None = None, usage: Body | None = No
 
 
 def role(body: Body) -> str:
-    """Who is asking: the text model, the researcher, the voice model or a summary."""
+    """Who is asking: the text model, a background task, the researcher, voice or a summary."""
     names = tool_names(body)
     if not names:
         return "summary"
+    # A background task hands work to the researcher too, so its instructions tell it apart.
+    if "You work on one background task" in system_text(body):
+        return "background"
     if "task" in names:
         return "text"
     return "voice" if "current_date_and_time" in names else "research"

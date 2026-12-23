@@ -47,6 +47,7 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
+from tests.test_brain_tasks import Gate, chat_and_tasks, has_result, settled, start
 
 
 @pytest.mark.parametrize(
@@ -527,3 +528,78 @@ def test_no_name_in_any_line_or_trace_and_no_words_above_debug(
     for word in ("QUESTIONWORD", "ANSWERWORD", ACCOUNT, CHAT):
         assert word not in written
         assert not [line for line in above if word in line]
+
+
+# BREC-AC1, BREC-AC3, AC 12
+def test_the_calls_of_a_task_are_in_its_own_entry_and_nowhere_else(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def script(body: Body) -> Body:
+        # The tasks' requests are billed a number of their own, to tell them apart.
+        task_call = role(body) == "background"
+        usage = {"input_tokens": 777 if task_call else 10, "output_tokens": 20}
+        if task_call and "failing" in str(body["messages"][0]):
+            return reply("half", stop="max_tokens", usage=usage)
+        if task_call:
+            if tool_results(body):
+                return reply("Done.", usage=usage)
+            return reply(use("current_date_and_time"), usage=usage)
+        if has_result(body["messages"][-1]):
+            return reply("Started.", usage=usage)
+        return reply(start("alpha"), start("failing"), usage=usage)
+
+    claude.script = script
+    gate = Gate(monkeypatch)
+
+    async def scenario() -> Reply:
+        released = gate.hold(lambda body: role(body) == "text" and bool(tool_results(body)))
+        async with service(tmp_path) as running:
+            asking = asyncio.create_task(running.handle(asked("Do both.")))
+            # Both tasks have had their replies before the message is replied to.
+            await until(lambda: len(journal()) == 2)
+            released.set()
+            reply_ = await asking
+            await settled()
+            return reply_
+
+    result = asyncio.run(scenario())
+
+    assert [call.input_tokens for call in result.model_calls] == [10, 10]
+    entries = journal()
+    assert [entry.source for entry in entries] == ["Telegram", "Telegram"]
+    assert sorted((len(entry.usage), entry.failed_stage or "") for entry in entries) == [
+        (1, "brain"),
+        (2, ""),
+    ]
+    assert {usage.input_tokens for entry in entries for usage in entry.usage} == {777}
+
+
+# BREC-AC8, AC 12
+def test_a_task_is_a_trace_of_its_own(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in KEYS.items():
+        monkeypatch.setenv(name, value)
+    claude.script = chat_and_tasks
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("start:alpha"))
+            await until(lambda: len(traces(exported)) == 2)
+            await settled()
+
+    asyncio.run(scenario())
+
+    inputs = sorted(
+        str((span.attributes or {})["langfuse.trace.input"])
+        for span in exported.get_finished_spans()
+        if span.name == "turn"
+    )
+    assert len(inputs) == 2
+    assert inputs[0].startswith("Background task: ")
+    assert "find out about alpha" in inputs[0]
+    assert inputs[1] == "start:alpha"
