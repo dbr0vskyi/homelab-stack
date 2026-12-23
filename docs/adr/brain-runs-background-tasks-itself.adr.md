@@ -56,7 +56,7 @@ We will run each background task as a run of the brain's own, in the service's p
 
 ## Consequences
 
-The tasks share the service's process: they end when it stops, and what must survive that, so that a chat can be told, is kept by the brain. A running task takes no further instructions, which the harness's `update_async_task` would give. The service's memory grows with the tasks at work, which the limit of `docker-compose.yml` has to cover (BSVC-B2).
+The tasks share the service's process: they end when it stops, and what must survive that, so that a chat can be told and a task's cost counted, is kept by the brain. A running task takes no further instructions, which the harness's `update_async_task` would give. The service's memory grows with the tasks at work, which the limit of `docker-compose.yml` has to cover (BSVC-B2).
 
 ## Risks
 

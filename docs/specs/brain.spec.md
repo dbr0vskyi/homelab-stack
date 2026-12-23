@@ -21,6 +21,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 - What is recorded, traced and logged of a run: `brain-records.spec.md`
 - Setting, listing, cancelling and sending reminders, and whose reminders a conversation gets: `reminders.spec.md`
 - Starting, listing and cancelling background tasks, and what a conversation is sent and remembers of them: `brain-tasks.spec.md`
+- What the research of a background task leaves in a conversation's memory (BTASK-B18): `brain-tasks.spec.md`
 - How a message is sent to the brain and how its reply comes back: `brain-client.spec.md`
 - Running the brain as a service of the stack: `brain-service.spec.md`
 
@@ -92,11 +93,11 @@ WHEN a research task begins THE brain SHALL give the researcher web search, page
 
 - GIVEN a conversation of several messages WHEN its model hands a task to the researcher THEN the researcher's requests hold the task and no earlier message
 
-### BRAIN-B11 Only the report of a research task is kept
+### BRAIN-B11 Of a message's research only the report is kept
 
-WHEN a research task ends THE brain SHALL add to the conversation's memory only its report, never its searches or the pages it read.
+WHEN a research task of a text message ends THE brain SHALL add to the conversation's memory only its report, never its searches or the pages it read.
 
-- GIVEN a research task with two searches WHEN the conversation's next message arrives THEN the model is sent the report and no search result
+- GIVEN a message's research task with two searches WHEN the conversation's next message arrives THEN the model is sent the report and no search result
 
 ### BRAIN-B12 Sources are named
 

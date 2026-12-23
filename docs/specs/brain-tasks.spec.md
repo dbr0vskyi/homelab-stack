@@ -73,10 +73,9 @@ WHEN the brain works on a background task THE brain SHALL offer its model the da
 
 ### BTASK-B9 A task is told how to write what a chat reads
 
-WHEN the brain asks a model to work on a background task THE brain SHALL give it what the instructions of a text message say about the form of an answer, sources, text that is data and the weather (BRAIN-B2, BRAIN-B12, BRAIN-B14, BRAIN-B25).
+WHEN the brain asks a model to work on a background task THE brain SHALL instruct it on the form of its answer as it instructs the model of a text message (BRAIN-B2).
 
 - GIVEN any background task WHEN its model is asked THEN its instructions ask for English plain text without Markdown
-- GIVEN a task about the weather WHEN its model is asked THEN its instructions say to use the weather tool and not the web
 
 ### BTASK-B10 A chat's messages do not wait for its tasks
 
@@ -116,10 +115,10 @@ WHEN the model asks to cancel a task that is not a running or waiting one of its
 
 ### BTASK-B15 The end of a task is sent to its chat
 
-WHEN the run of a background task ends with an answer or a failure THE brain SHALL leave one message in the outbox for its chat (TGB-B18), which holds the answer or says that the task could not be done.
+WHEN the run of a background task ends with an answer, with a failure or at a limit that leaves it no answer THE brain SHALL leave one message in the outbox for its chat (TGB-B18), which holds the answer or says that the task could not be done.
 
 - GIVEN a task that gives an answer WHEN its run ends THEN its chat gets the answer
-- GIVEN a task that fails or that no closing request fits (BLIM-B10) WHEN its run ends THEN its chat is told that it could not be done, with no part of an answer
+- GIVEN a task that fails, or that no closing request fits, WHEN its run ends THEN its chat is told that it could not be done, with no part of an answer and no text of an error
 - GIVEN a task whose answer is that of a closing request WHEN its run ends THEN the message holds the sentence of BLIM-B25
 
 ### BTASK-B16 What is sent about a task names its request
@@ -154,11 +153,11 @@ WHEN the service starts after a stop, a crash or a power cut ended a background 
 - BTASK-AC1 (BTASK-B3, BTASK-B15): A chat message whose model starts a task is replied to while the task is still at work, and the task's answer is then left in the outbox for that chat
 - BTASK-AC2 (BTASK-B1, BTASK-B2): The model of a chat message is offered the tools that start, list and cancel tasks, and the model of a `think` question none of them
 - BTASK-AC3 (BTASK-B4, BTASK-B5, BTASK-B6): The instructions of a chat message's model say to hand over only long work, to name in the answer what was started, not started or cancelled, and to ask which task is meant where a cancel fits several
-- BTASK-AC4 (BTASK-B7, BTASK-B8, BTASK-B9): The requests of a task hold its task text and no message of the chat, offer only the tools that look things up and the researcher, and carry the instructions on the form of an answer, sources, data and the weather
+- BTASK-AC4 (BTASK-B7, BTASK-B8, BTASK-B9): The requests of a task hold its task text and no message of the chat, offer only the tools that look things up and the researcher, and carry the instructions on the form of an answer and those on sources, data and the weather (BRAIN-B12, BRAIN-B14, BRAIN-B25)
 - BTASK-AC5 (BTASK-B10): While a task is held at work, two further messages of its chat are answered, in the order sent
 - BTASK-AC6 (BTASK-B11): A chat with running and waiting tasks is given each of them with its name, whether it runs and how long a running one has run, and none of another chat
 - BTASK-AC7 (BTASK-B12, BTASK-B13): A cancelled task, running or waiting, sends no further model request and leaves nothing in the outbox
 - BTASK-AC8 (BTASK-B14): A cancel of another chat's task, or of one that has ended, changes nothing and tells the model that there is no such task
-- BTASK-AC9 (BTASK-B15, BTASK-B16): A failed task, one that no closing request fits and one answered by a closing request each leave one message that names its request, and only the last holds an answer
+- BTASK-AC9 (BTASK-B15, BTASK-B16): A failed task, one that no closing request fits and one answered by a closing request each leave one message that names its request, only the last holds an answer and none holds the text of an error
 - BTASK-AC10 (BTASK-B17, BTASK-B18): A message after a task's result sends the model that result and nothing else of the task's work, also after a restart and after a message that failed while the result arrived
 - BTASK-AC11 (BTASK-B19): A service started again after an orderly stop or a kill asks no model about a task that was running or waiting

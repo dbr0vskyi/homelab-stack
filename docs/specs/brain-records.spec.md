@@ -84,6 +84,13 @@ WHEN the brain sends the trace of a background task's run THE brain SHALL give a
 
 - GIVEN a message whose model starts a task WHEN both runs have ended THEN one trace has the message as its input and the other begins its input with `Background task: `
 
+### BREC-B10 A background task lost in a crash is journalled at the next start
+
+WHEN the service starts after a crash or a power cut ended it while a background task was running THE brain SHALL add that task's journal entry (BREC-B4), as asked on Telegram, with the model calls of the task that got a reply.
+
+- GIVEN a service killed while a task runs, after two of its model requests got a reply, WHEN it is started THEN one entry holds those two calls
+- GIVEN that service WHEN it is stopped and started once more THEN no further entry is added for the task
+
 ## Acceptance criteria
 
 - BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher and none of a background task it started, and a `pending` reply holds none
@@ -94,3 +101,4 @@ WHEN the brain sends the trace of a background task's run THE brain SHALL give a
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
 - BREC-AC8 (BREC-B5, BREC-B9): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `
+- BREC-AC9 (BREC-B10): A service killed with a running background task and started again adds one journal entry with the task's answered model calls, and a further start adds none

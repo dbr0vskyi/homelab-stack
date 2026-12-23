@@ -84,7 +84,7 @@ WHEN only one more model request of a run, or of a research task, fits its limit
 
 ### BLIM-B10 The reply says that it could not finish
 
-WHEN no closing request fits a run's limits any more, or its closing request gives no answer in words, THE brain SHALL reply that it could not finish, with a `failure` (BASK-B9) and no part of an answer.
+WHEN no closing request fits the limits of a message's run, or its closing request gives no answer in words, THE brain SHALL reply that it could not finish, with a `failure` (BASK-B9) and no part of an answer.
 
 - GIVEN a text message whose time is up WHEN it is replied to THEN `text` says it could not finish and `failure` holds a stage and a kind
 - GIVEN a voice question whose time is up WHEN it is replied to THEN `spoken` says it could not finish
@@ -184,7 +184,7 @@ WHEN the brain sends a closing request THE brain SHALL allow at most 4,000 outpu
 
 ### BLIM-B25 An answer at a limit says so
 
-WHEN the answer of a run is that of a closing request THE brain SHALL add to the reply's `text`, and for a voice question to its `spoken` too, a sentence of its own which says that a limit was reached and that the answer may be incomplete.
+WHEN the answer of a run is that of a closing request THE brain SHALL add a sentence of its own, which says that a limit was reached and that the answer may be incomplete, to what carries that answer: a reply's `text`, a voice question's `spoken` too, or the outbox message of a background task (BTASK-B15).
 
 - GIVEN a text message whose twelfth request answers WHEN it is replied to THEN `text` holds the answer and the sentence, whatever the answer's words are
 - GIVEN a voice question answered by a closing request WHEN it is replied to THEN `spoken` ends with the sentence
@@ -212,17 +212,18 @@ WHEN a background task is asked for while two are running and three are waiting 
 
 ### BLIM-B29 A message starts at most two background tasks
 
-WHEN the model answering a message asks for a third background task for that message THE brain SHALL start none, saying to the model that it was not started.
+WHEN the model answering a message asks for a background task after two have been started for that message THE brain SHALL start none, saying to the model that it was not started.
 
 - GIVEN a message whose model has started two tasks WHEN it asks for a third THEN none is started, also when a place is free
 - GIVEN a conversation whose earlier message started two tasks WHEN its next message asks for one THEN it is started or waits
 
 ### BLIM-B30 A background task has the limits of a text message
 
-WHEN the brain works on a background task THE brain SHALL hold its run to the limits that a text message has on requests, research, web use, input, output and spending (BLIM-B1 to BLIM-B3, BLIM-B5, BLIM-B6, BLIM-B12, BLIM-B14, BLIM-B16, BLIM-B18, BLIM-B24), counted for that task alone, so at most 1.06 US dollars.
+WHEN the brain works on a background task THE brain SHALL hold its run to the limits that a text message has on requests, research, web use, input, output and spending (BLIM-B1 to BLIM-B3, BLIM-B5, BLIM-B6, BLIM-B12, BLIM-B14, BLIM-B16, BLIM-B18, BLIM-B24), the 1.06 US dollars of BLIM-B12 among them, each counted for that task alone.
 
 - GIVEN a message that has spent 0.90 dollars when it starts a task WHEN the task works THEN nothing of that spending counts against the task
 - GIVEN a task whose model asks for a tool in every reply WHEN it works THEN the twelfth request outside its research tasks is a closing request
+- GIVEN a task that reads no PDF and whose every request costs the most it can WHEN it has ended THEN it has cost 1.06 dollars or less
 
 ### BLIM-B31 Time of a background task
 
@@ -233,7 +234,7 @@ WHEN the brain has worked on a background task for 900 seconds THE brain SHALL e
 
 ### BLIM-B32 What one message may cause
 
-WHEN a message starts background tasks THE brain SHALL keep what the run of the message and those tasks spend together at 3.18 US dollars or less.
+WHEN a message starts background tasks and no PDF is read for it or for them THE brain SHALL keep what its run and theirs spend together at 3.18 US dollars or less.
 
 - GIVEN a message and its two tasks whose every request costs the most it can WHEN all three have ended THEN they have spent 3.18 dollars or less
 
@@ -245,7 +246,7 @@ WHEN a message starts background tasks THE brain SHALL keep what the run of the 
 - BLIM-AC4 (BLIM-B4, BLIM-B9): A voice question whose model keeps asking for tools sends 5 requests and no more, and the answer of the fifth, a closing request, is the reply
 - BLIM-AC5 (BLIM-B5, BLIM-B6): The web tools of a research task allow 4 searches and 3 page reads and those of a voice question 2 and 2, and a use that the API refuses does not end the run
 - BLIM-AC6 (BLIM-B7, BLIM-B8): A text message ends at 300 seconds of work and a voice question at 120, and the time spent waiting for its turn is not counted
-- BLIM-AC7 (BLIM-B10): A run whose time is up, one that no closing request fits and one whose closing request gives no words are replied to with a failure that says it could not finish and no part of an answer
+- BLIM-AC7 (BLIM-B10): A message's run whose time is up, one that no closing request fits and one whose closing request gives no words are replied to with a failure that says it could not finish and no part of an answer
 - BLIM-AC8 (BLIM-B11): Of four text messages of four conversations sent at once, three are worked on and the fourth begins when one of them ends
 - BLIM-AC9 (BLIM-B12, BLIM-B13): At the held prices, with every request billed at the most it can cost and no PDF read, no text message costs more than 1.06 dollars and no voice question more than 0.34, and each is still answered by a closing request; a voice question that searched twice and then asks for the tram is answered with its times
 - BLIM-AC10 (BLIM-B14, BLIM-B15): A request of a text message that would send more than 50,000 input tokens is replaced by a closing request, or not sent when it is the first, and a voice question whose first request would send more than 16,000 asks no model
@@ -256,7 +257,7 @@ WHEN a message starts background tasks THE brain SHALL keep what the run of the 
 - BLIM-AC15 (BLIM-B22): With a model that has no held price no request goes to the Claude API, the reply holds a failure, and a due reminder is still sent
 - BLIM-AC16 (BLIM-B9, BLIM-B23, BLIM-B24): A closing request offers the same tools with none allowed, so that the thinking of the run stays valid, asks for an answer that says what was not checked unless a web use is still open, allows at most 4,000 output tokens as text and 2,000 by voice, and takes the place of a request due in the last 60 seconds of a text message or of a background task, or 30 of a voice question
 - BLIM-AC17 (BLIM-B9): A closing request behind a reply with a web search or a page read still open holds no message behind that reply but the results of the brain's own tools, and a test's stand-in for the API refuses it otherwise, as the real one does
-- BLIM-AC18 (BLIM-B25): The reply of a run answered by a closing request says that a limit was reached, by voice in `spoken` too, and no other reply says so
+- BLIM-AC18 (BLIM-B25): The reply of a run answered by a closing request, and the outbox message of a background task answered by one, say that a limit was reached, by voice in `spoken` too, and no other reply or outbox message says so
 - BLIM-AC19 (BLIM-B26, BLIM-B27): With three text messages and two background tasks at work, two voice questions are both begun at once, and a third task is begun only when one of the two ends
 - BLIM-AC20 (BLIM-B28, BLIM-B29): With two tasks running and three waiting a further one is not started, nor is the third task of one message, and the model is told so each time
 - BLIM-AC21 (BLIM-B30, BLIM-B32): At the held prices, with every request billed at the most it can cost and no PDF read, a background task costs at most 1.06 US dollars, and a message with its two tasks at most 3.18
