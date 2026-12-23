@@ -8,6 +8,8 @@ A chat with the brain hands long work to the background and goes on talking: the
 
 - `brain.spec.md`: conversations and their memory, the researcher, and the tools and instructions of a text message
 - `brain-limits.spec.md`: a task that is not started, one that no closing request fits and the sentence of an answer at a limit
+- `brain-client.spec.md`: the word that a task was not finished, at a start
+- `brain-records.spec.md`: the journal entry of a task
 - `outbox.spec.md`: the outbox
 
 ## Does not own
@@ -120,7 +122,7 @@ WHEN the model asks to cancel a task that is not a running or waiting one of its
 WHEN the run of a background task ends with an answer, with a failure or at a limit that leaves it no answer THE brain SHALL leave one message in the outbox for its chat (TGB-B18), which holds the answer or says that the task could not be done.
 
 - GIVEN a task that gives an answer WHEN its run ends THEN its chat gets the answer
-- GIVEN a task that fails, or that no closing request fits, WHEN its run ends THEN its chat is told that it could not be done, with no part of an answer and no text of an error
+- GIVEN a task that fails, also because the kept tasks could not be read or written as its run began, or that no closing request fits, WHEN its run ends THEN its chat is told that it could not be done, with no part of an answer and no text of an error
 - GIVEN a task whose answer is that of a closing request WHEN its run ends THEN the message holds the sentence of BLIM-B25
 
 ### BTASK-B16 What is sent about a task names its request
@@ -136,6 +138,7 @@ WHEN the brain has left in the outbox a message about a background task THE brai
 
 - GIVEN a result that has been sent WHEN the chat asks about it, also after the service was restarted, THEN the model is sent the result with that message
 - GIVEN a message under way when a result is sent, whose run then fails WHEN the next message of the chat arrives THEN the model is sent the result
+- GIVEN a chat's memory that takes no write as a result is left WHEN the next message of the chat arrives after the service was restarted THEN the model is sent the result
 
 ### BTASK-B18 A task's work stays out of the chat's memory
 
@@ -157,12 +160,13 @@ WHEN a chat message's run started or cancelled a background task and then failed
 - GIVEN a run that has started a task WHEN it then fails THEN the reply says that the task was started, and the task goes on
 - GIVEN a message whose model has started a task WHEN its program cancels it before `pending` THEN the note that memory keeps of it names the task
 
-### BTASK-B21 The end of a task survives a crash
+### BTASK-B21 The kept end of a task survives a restart
 
-WHEN the service starts after a crash or a power cut ended it after a task's run had ended THE brain SHALL send and remember of that task's message what it had not yet (BTASK-B15, BTASK-B17), and no word that the task was not finished.
+WHEN the service starts and the kept tasks hold the end of a task whose message has not been both left in the outbox and remembered THE brain SHALL send and remember what is still to be done of it (BTASK-B15, BTASK-B17), and no word that the task was not finished (BASK-B14).
 
 - GIVEN a crash before the message of an answered task was in the outbox WHEN the service starts THEN its chat gets the answer
 - GIVEN a crash after the message was left and before that was recorded WHEN the service starts THEN the same message may be left once more
+- GIVEN a stop while the outbox took nothing WHEN the service starts and the outbox takes files THEN its chat gets the answer
 
 ### BTASK-B22 A long message is remembered cut
 
@@ -177,6 +181,36 @@ WHEN the service starts and its kept background tasks are damaged or of a versio
 - GIVEN a file of garbage where the tasks are kept WHEN the service starts THEN it starts with no task and the file stands under another name
 - GIVEN a sound file that another program holds locked WHEN the service starts THEN the file is not set aside
 
+### BTASK-B24 A task whose run is over holds no place
+
+WHEN the run of a background task has ended THE brain SHALL take the task as neither running nor waiting, also where the kept tasks could not be read or written as that run began, ran or ended.
+
+- GIVEN two running tasks and a waiting one WHEN a running one ends and the kept tasks do not take its end THEN the waiting one is begun
+- GIVEN two running tasks and three waiting ones, a running one having ended with its end not taken, WHEN the kept tasks take writes again and a further task is asked for THEN it is not refused (BLIM-B28)
+- GIVEN a task whose run has ended with its end not kept WHEN its chat asks for its tasks or cancels it THEN it is not listed (BTASK-B11) and the model is told that there is no such task (BTASK-B14)
+
+### BTASK-B25 A message about a task is not dropped
+
+WHEN a message about a background task cannot be left in the outbox THE brain SHALL try again while the service runs until it is left there.
+
+- GIVEN an outbox that takes no file WHEN a task ends with an answer and the outbox takes files later THEN its chat gets the answer once, with no restart, and each warning meanwhile holds none of its words
+- GIVEN an outbox that takes no file WHEN a task fails and the outbox takes files later THEN its chat is told once that it could not be done
+
+### BTASK-B26 A failing store or journal holds no message back
+
+WHEN the kept tasks or the journal cannot be read or written as a background task ends THE brain SHALL leave the task's message (BTASK-B15) in the outbox while the service runs, without waiting for them.
+
+- GIVEN a journal that takes nothing WHEN a task ends with an answer THEN its chat gets the answer while its entry is still to be written
+- GIVEN kept tasks that take no write and an outbox that does WHEN a task ends with an answer THEN its chat gets the answer while the service runs
+- GIVEN a message that was left while the kept tasks took no write WHEN they take writes again THEN no second message of the task is left
+
+### BTASK-B27 A stop tries once more
+
+WHEN a stop asked of the service arrives while the end, the message or the journal entry (BREC-B4) of a background task is still to be written THE brain SHALL try once more to write it before the service ends.
+
+- GIVEN a message that the outbox did not take WHEN the outbox takes files again and the service is then stopped THEN the message is in the outbox once the service has ended
+- GIVEN an outbox that still takes nothing WHEN the service is stopped THEN it ends all the same, and after the next start the message is sent where its end was kept (BTASK-B21)
+
 ## Acceptance criteria
 
 - BTASK-AC1 (BTASK-B3, BTASK-B15): A chat message whose model starts a task is replied to while the task is still at work, and the task's answer is then left in the outbox for that chat
@@ -188,9 +222,12 @@ WHEN the service starts and its kept background tasks are damaged or of a versio
 - BTASK-AC7 (BTASK-B12, BTASK-B13): A cancelled task, running or waiting, sends no further model request and leaves nothing in the outbox
 - BTASK-AC8 (BTASK-B14): A cancel of another chat's task, of one that has ended, or of one whose run has ended with its answer not yet in the outbox, changes nothing and tells the model that there is no such task, and the answer not yet sent is sent
 - BTASK-AC9 (BTASK-B15, BTASK-B16): A failed task, one that no closing request fits and one answered by a closing request each leave one message whose first line names its request, only the last holds an answer and none holds the text of an error
-- BTASK-AC10 (BTASK-B17, BTASK-B18): A message after a task's result sends the model that result and nothing else of the task's work, also after a restart and after a message that failed while the result arrived
+- BTASK-AC10 (BTASK-B17, BTASK-B18): A message after a task's result sends the model that result and nothing else of the task's work, also after a restart, after a message that failed while the result arrived and, once restarted, where the memory took no write as the result was left
 - BTASK-AC11 (BTASK-B19): A service started again after an orderly stop or a kill asks no model about a task that was running or waiting
 - BTASK-AC12 (BTASK-B20): A chat message that started or cancelled a task and then failed, could not finish or was cut short names each such task in the reply, where one is given, and in the note that memory keeps of it, and a started task goes on
-- BTASK-AC13 (BTASK-B21): A service started after a crash that followed the end of a task's run sends and remembers what had not been, with no word that the task was not finished
+- BTASK-AC13 (BTASK-B21): A service started after a crash or a stop, where the kept tasks hold the end of a task, sends and remembers what had not been, with no word that the task was not finished
 - BTASK-AC14 (BTASK-B22): A message about a task longer than 8,000 characters is whole in the outbox, and the chat's memory holds its first 8,000 characters with a note that it was cut
 - BTASK-AC15 (BTASK-B23): A service started with kept tasks that are damaged or of another version goes on with none, sets their file aside under another name and logs one warning that holds none of their words, and a sound file that is locked is not set aside
+- BTASK-AC16 (BTASK-B24): With the kept tasks failing as a task's run begins, while it runs and as it ends, the task holds no place once its run is over: a waiting task is begun, a further one is not refused, and neither the list nor a cancel of its chat knows it
+- BTASK-AC17 (BTASK-B15, BTASK-B25, BTASK-B26): With the kept tasks, the journal or the outbox failing as a task ends, its chat gets one message while the service runs, once the outbox takes files: the answer where the run had one, else that the task could not be done, and no log line above DEBUG holds its words
+- BTASK-AC18 (BTASK-B27): A stop while something of an ended task is still to be written tries once more, writes what the disk takes then, and ends the service also where it takes nothing

@@ -43,6 +43,7 @@ from tests.test_brain_limits import keeps_asking
 from tests.test_brain_service import arrives, asked, journal, left, outbox_holds
 from tests.test_brain_tasks import (
     NOW,
+    Disk,
     Gate,
     about,
     add,
@@ -54,6 +55,7 @@ from tests.test_brain_tasks import (
     of_task,
     start,
     tasks_kept,
+    tried_again,
     until,
 )
 from tests.test_unanswered_notes import Held, given, verdict
@@ -208,8 +210,9 @@ def test_nothing_is_noted_of_a_reply_that_was_waited_for_or_never_pending(
             cut = await arrives(running, asked("held and cut", "chat-7"))
             await until(lambda: gate.of(current("held and cut")))
             await running.close(grace=0)
-            with pytest.raises(asyncio.CancelledError):
-                await cut
+            failure = (await cut).failure  # the one who waited notes the question
+            assert failure is not None
+            assert failure.kind == "CancelledError"
 
     asyncio.run(scenario())
 
@@ -460,6 +463,44 @@ def test_a_task_whose_noting_a_crash_cut_off_has_one_case(
 
     assert sorted(questions(check)) == ["tell me about boats", "tell me about ships"]
     assert len([entry for entry in journal() if not entry.check]) == 1
+
+
+# CASE-AC30, BTASK-AC17
+@pytest.mark.parametrize("answered", [True, False], ids=["answered", "failed"])
+def test_a_task_whose_end_could_not_be_kept_at_first_has_one_case(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    answered: bool,
+) -> None:
+    if not answered:
+        claude.script = lambda body: (
+            reply("half", stop="max_tokens") if role(body) == "background" else chat_and_tasks(body)
+        )
+    check = CheckClaude(NOT_ANSWERED)
+    disk = Disk(monkeypatch)
+
+    async def scenario() -> None:
+        work = gate.hold(of_task())
+        async with service(tmp_path, check) as running:
+            await running.handle(asked("start:boats"))
+            await until(lambda: gate.of(of_task()))
+            disk.takes = "nothing"
+            work.set()
+            await outbox_holds(1)
+            disk.takes = "everything"
+            await tried_again(running, lambda: not tasks_kept())
+            await until(lambda: len(cases()) == 1)
+            await noted_all(store())
+        async with service(tmp_path, check) as running:  # after a restart
+            await running.recover_tasks()
+
+    asyncio.run(scenario())
+
+    assert len(left()) == 1
+    assert len(cases()) == 1
+    assert len(check.requests) == (1 if answered else 0)
 
 
 def test_with_no_days_at_the_start_a_held_note_is_dropped(

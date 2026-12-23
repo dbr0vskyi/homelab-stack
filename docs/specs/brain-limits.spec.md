@@ -139,6 +139,13 @@ WHEN the brain checks whether a request that can search the web or read a page f
 - GIVEN `claude-haiku-5-5` as the answering model and a voice question that has spent 0.275 dollars WHEN a request that can search the web is due THEN a closing request is sent in its place, and the question costs 0.34 dollars or less
 - GIVEN a model without prices for a long prompt WHEN its web request is checked THEN it is counted at the model's only prices
 
+### BLIM-B40 A first research request on Claude Haiku 5.5 is not a closing one
+
+WHEN the answering model, `claude-sonnet-5-6` or `claude-haiku-5-5`, hands a task to a researcher on `claude-haiku-5-5` in the first reply of a run of a text message or of a background task, a summary's reply not counted, with 60 seconds or more of the run's time left (BLIM-B23), THE brain SHALL not make the researcher's first request of that run a closing request.
+
+- GIVEN a first request on `claude-sonnet-5-6` of 50,000 input tokens and a reply of 8,000 output tokens that hands a task over WHEN the researcher's first request is due THEN it is sent with web search and page reading allowed
+- GIVEN the same with 50 seconds of the run's time left WHEN the researcher's first request is due THEN a closing request is sent in its place
+
 ### BLIM-B14 Input of a request of a text message
 
 WHEN a model request of a text message that is not a closing request would send more than 50,000 input tokens even with the memory shortened (BLIM-B21) THE brain SHALL not send it.
@@ -167,15 +174,21 @@ WHEN the brain sends a model request for a voice question THE brain SHALL allow 
 
 ### BLIM-B18 Pages read for a research task
 
-WHEN the brain offers the researcher page reading THE brain SHALL limit what is read of each page of text to 5,000 tokens.
+WHEN the brain offers the researcher page reading THE brain SHALL limit what is read of each page of text to 25,000 tokens.
 
-- GIVEN a research task WHEN the researcher's request is read THEN its page reading is limited to 5,000 tokens a page
+- GIVEN a research task WHEN the researcher's request is read THEN its page reading is limited to 25,000 tokens a page
 
 ### BLIM-B19 Pages read for a voice question
 
 WHEN the brain offers a voice question's model page reading THE brain SHALL limit what is read of each page of text to 2,500 tokens.
 
 - GIVEN a voice question WHEN its request is read THEN its page reading is limited to 2,500 tokens a page
+
+### BLIM-B39 The web tools are called directly
+
+WHEN the brain offers a model web search or page reading THE brain SHALL offer each of them to be called directly only, never from code that the model writes.
+
+- GIVEN a research task or a voice question WHEN its request is read THEN web search and page reading each allow direct calls only (`allowed_callers` is `["direct"]`)
 
 ### BLIM-B20 One request of a run at a time
 
@@ -292,7 +305,8 @@ WHEN a stop asked of the service has arrived THE brain SHALL begin no background
 - BLIM-AC9 (BLIM-B12, BLIM-B13): At the held prices, with the researcher on any model that has one, every request billed at the most it can cost and no PDF read, no text message costs more than 1.06 dollars and no voice question more than 0.34, and each is still answered by a closing request; a voice question that searched twice and then asks for the tram is answered with its times
 - BLIM-AC10 (BLIM-B14, BLIM-B15): A request of a text message that would send more than 50,000 input tokens is replaced by a closing request, or not sent when it is the first, and a voice question whose first request would send more than 16,000 asks no model
 - BLIM-AC11 (BLIM-B16, BLIM-B17): Every model request of a text message allows at most 8,000 output tokens, and every one of a voice question at most 4,000
-- BLIM-AC12 (BLIM-B18, BLIM-B19): Page reading is limited to 5,000 tokens a page for a research task and 2,500 for a voice question
+- BLIM-AC12 (BLIM-B18, BLIM-B19): Page reading is limited to 25,000 tokens a page for a research task and 2,500 for a voice question
+- BLIM-AC29 (BLIM-B39): The web search and page reading of the requests of a research task and of a voice question each allow direct calls only
 - BLIM-AC13 (BLIM-B20): With research tasks handed out at once, no two model requests of one run are under way at the same time
 - BLIM-AC14 (BLIM-B21): A conversation whose memory would put a request over its bound is sent a shortened memory and is answered, also after a message that was too long
 - BLIM-AC15 (BLIM-B22): With a model without a held price in either setting no request goes to the Claude API, the reply holds a failure, and a due reminder is still sent
@@ -301,7 +315,7 @@ WHEN a stop asked of the service has arrived THE brain SHALL begin no background
 - BLIM-AC18 (BLIM-B25): The reply of a run answered by a closing request, and the outbox message of a background task answered by one, say that a limit was reached, by voice in `spoken` too, and no other reply or outbox message says so
 - BLIM-AC19 (BLIM-B26, BLIM-B27): With three text messages and two background tasks at work, two voice questions are both begun at once, and a third task is begun only when one of the two ends
 - BLIM-AC20 (BLIM-B28, BLIM-B29): With two tasks running and three waiting a further one is not started, nor is the third task of one message, and the model is told so each time
-- BLIM-AC21 (BLIM-B30, BLIM-B32): At the held prices, with the researcher on any model that has one, every request billed at the most it can cost and no PDF read, a background task costs at most 1.06 US dollars, and a message with its two tasks at most 3.18
+- BLIM-AC21 (BLIM-B9, BLIM-B30, BLIM-B32): At the held prices, with the researcher on any model that has one, every request billed at the most it can cost and no PDF read, a background task costs at most 1.06 US dollars and is still answered by a closing request, and a message with its two tasks costs at most 3.18
 - BLIM-AC22 (BLIM-B30): A background task sends at most 12 requests outside its research tasks and runs at most 3 research tasks, whatever the message that started it had used
 - BLIM-AC23 (BLIM-B31): A background task ends at 900 seconds of work, and the time it waited for its place is not counted
 - BLIM-AC24 (BLIM-B33, BLIM-B34): Waiting background tasks are begun in the order they were started, and after a stop was asked of the service none of them is begun
@@ -309,3 +323,4 @@ WHEN a stop asked of the service has arrived THE brain SHALL begin no background
 - BLIM-AC26 (BLIM-B36): With the two models at different prices, whether a research request is sent or replaced by a closing request follows the researcher's prices for it and its closing request and the answering model's prices for the answering model's closing request
 - BLIM-AC27 (BLIM-B37): A request that can send more than 100,000 input tokens is priced wholly at its model's prices for a long prompt, and one that can send 100,000 or fewer at its other prices
 - BLIM-AC28 (BLIM-B38): With both models on `claude-haiku-5-5`, a web request at the edge of the run's money is replaced by a closing request, and billed at the most the run stays within 0.34 dollars by voice and 1.06 for a text message
+- BLIM-AC30 (BLIM-B40): With the researcher on `claude-haiku-5-5` and `claude-sonnet-5-6` or `claude-haiku-5-5` answering, the first research request that follows a first reply of 8,000 output tokens to 50,000 input tokens, billed at the most, is not a closing request

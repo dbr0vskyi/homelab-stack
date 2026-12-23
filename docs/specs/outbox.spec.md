@@ -56,6 +56,12 @@ WHEN the function cannot write a message into the data folder THE function SHALL
 
 - GIVEN a data folder that takes no file WHEN a program leaves a message THEN the call raises an operating system error
 
+### OUT-B14 A message that cannot be kept leaves no file
+
+WHEN writing or renaming the file of a message fails THE function SHALL leave no file of that message in the outbox.
+
+- GIVEN a disk that takes a new file and none of its words WHEN a program leaves a message THEN the call raises an operating system error and the outbox holds no file of it
+
 ### OUT-B4 Only its writer's user can read a waiting message
 
 WHEN a program leaves a message in the outbox THE function SHALL make the file that holds it readable and writable by the user it runs as and by no other.
@@ -120,6 +126,7 @@ WHEN only the first parts of a long message of the outbox (TGB-B23) have been se
 - OUT-AC1 (OUT-B1): A message left while no bot runs waits in the outbox, and a conversation passed by position is refused
 - OUT-AC2 (OUT-B2): An empty text and one of white space only are refused and keep nothing
 - OUT-AC3 (OUT-B3): With a data folder that takes no file, leaving a message raises an operating system error
+- OUT-AC16 (OUT-B14): Where writing or renaming the file of a message fails, the call raises that error and the outbox holds no file of the message
 - OUT-AC4 (OUT-B4): The file of a waiting message is readable and writable by its owner only
 - OUT-AC5 (OUT-B5): A damaged file in the outbox is deleted with a warning and the messages behind it arrive
 - OUT-AC6 (OUT-B6): While a message cannot be sent for the moment, none left after it for the same chat is sent
