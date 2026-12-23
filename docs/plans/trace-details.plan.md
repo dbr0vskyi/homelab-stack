@@ -151,6 +151,7 @@ Weight: light
 
 - `uv run pytest tests/test_tracing.py tests/test_brain_records.py tests/test_gateway_tracing.py tests/test_voice_check.py tests/test_agent_evaluation.py`
 - `uv run pytest tests/test_brain_limits.py tests/test_gateway_compose.py tests/test_readme.py tests/test_setup.py tests/test_stack.py tests/test_thermal_exporter.py`
+- `uv run pytest tests/test_costs.py tests/test_journal.py tests/test_telegram_bot.py tests/test_unanswered_gateway.py tests/test_unanswered_notes.py tests/test_unanswered_telegram.py`
 - `make check`
 
 | Criterion | Test | Command |
