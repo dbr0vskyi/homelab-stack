@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
+import logging
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
@@ -20,6 +22,8 @@ from homespeaker.telegram import watch
 from homespeaker.telegram.watch import Watch, speaker_connected
 from homespeaker.unanswered import WayIn
 from homespeaker.unanswered.cases import Ability, Cause
+from homespeaker.unanswered.requests import RequestStore
+from homespeaker.unanswered.requests import keep as keep_request
 from homespeaker.unanswered.store import CaseStore
 from tests.test_gateway_command import gateway_env
 from tests.test_unanswered_issues import FakeGitHub
@@ -549,6 +553,199 @@ def test_with_no_kept_days_no_case_is_told(home: Home, monkeypatch: pytest.Monke
     home.pass_time(1)
 
     assert home.sent == []
+
+
+def ask(
+    home: Home,
+    title: str,
+    what_it_should_do: str = "Do it.",
+    ability: Ability = Ability.TIMERS,
+) -> None:
+    """Keep a feature request now."""
+    keep_request(
+        Settings(),
+        title=title,
+        what_it_should_do=what_it_should_do,
+        ability=ability,
+        way_in=WayIn.SPEAKER,
+        now=lambda: home.now,
+    )
+
+
+def requests_told(count: int, *lines: str) -> str:
+    first = f"Feature requests since the last message: {count}"
+    return "\n".join([first, *lines])
+
+
+# ALR-AC15, ALR-AC16, ALR-AC4, AC 5
+def test_each_new_request_is_listed_once_from_nine(home: Home) -> None:
+    ask(home, "Egg  timer\nfor two", "Set a timer.\nSay when it ends.")
+    home.pass_time(1)
+    ask(home, "Tea timer")  # noted as `known`, and listed all the same
+
+    home.pass_time(119)  # until 9:00
+    assert home.sent == []
+    home.pass_time(1)
+    assert home.sent == [
+        requests_told(
+            2,
+            "• Egg timer for two",
+            "  Set a timer.",
+            "  Say when it ends.",
+            "• Tea timer",
+            "  Do it.",
+        )
+    ]
+
+    home.start()
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+    assert len(home.sent) == 1
+
+    ask(home, "Rice timer")
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+    assert home.sent[1:] == [requests_told(1, "• Rice timer", "  Do it.")]
+
+
+# ALR-AC8, ALR-AC9, ALR-AC16, AC 5
+def test_requests_stand_after_the_questions_and_bring_the_waiting_links(
+    home: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_ISSUES_TOKEN", "github-fake-token-for-tests")  # gitleaks:allow
+    github = FakeGitHub()
+    monkeypatch.setattr(urllib.request, "urlopen", github)
+    home.start()
+    home.now += timedelta(hours=2)  # 9:00
+    keep(home, Ability.OTHER, explanation="A joke was asked for.")
+    ask(home, "Set timers")
+
+    home.pass_time(1)
+
+    timers = github.issues[0]["html_url"]
+    questions = cases_told(1, "• other: 1", "Issues:", timers)
+    other = "Missing, as other:\n• A joke was asked for."
+    assert home.sent == [
+        "\n".join([questions, other, requests_told(1, "• Set timers", "  Do it.")])
+    ]
+
+    ask(home, "Play music", ability=Ability.MUSIC)
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+
+    music = github.issues[1]["html_url"]
+    assert home.sent[1:] == [
+        "\n".join(["Issues:", music, requests_told(1, "• Play music", "  Do it.")])
+    ]
+
+
+# ALR-AC15, AC 5
+def test_with_no_kept_days_requests_are_still_told(
+    home: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep(home, Ability.WEATHER)
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    home.start()
+    ask(home, "Tea timer")
+
+    home.pass_time(120)  # until 9:00
+    assert home.sent == []
+    home.pass_time(1)
+
+    assert home.sent == [requests_told(1, "• Tea timer", "  Do it.")]
+
+
+@pytest.mark.parametrize("told_first", [False, True], ids=["an empty nine", "a message"])
+# ALR-AC14, ALR-AC15
+def test_a_request_kept_after_the_days_look_waits_for_the_next_day(
+    home: Home, told_first: bool
+) -> None:
+    home.now += timedelta(hours=2)  # 9:00
+    if told_first:
+        keep(home, Ability.WEATHER)
+    home.pass_time(1)
+    before = list(home.sent)
+
+    ask(home, "Tea timer")
+    home.pass_time(60)
+    home.start()
+    home.pass_time(60)
+    assert home.sent == before
+
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+    assert home.sent[len(before) :] == [requests_told(1, "• Tea timer", "  Do it.")]
+
+
+# ALR-AC16, ALR-AC4
+def test_a_deleted_request_is_not_listed_and_an_older_state_file_loads(home: Home) -> None:
+    keep(home, Ability.WEATHER)
+    [told] = CaseStore(Settings(), now=lambda: home.now).kept()
+    state = Settings().data_dir / watch.STATE_FILE
+    # A state file that says nothing about feature requests.
+    state.write_text(json.dumps({"told_cases": [told.id]}), encoding="utf-8")
+    home.start()
+    ask(home, "Egg timer")
+    ask(home, "Tea timer")
+    store = RequestStore(Settings())
+    [egg] = [request for request in store.kept() if request.title == "Egg timer"]
+    store.delete(egg.id)
+    home.now += timedelta(hours=2)  # 9:00
+
+    home.pass_time(1)
+
+    assert home.sent == [requests_told(1, "• Tea timer", "  Do it.")]
+
+
+# FREQ-AC19
+def test_telling_a_request_puts_no_word_of_it_into_a_log_line(
+    home: Home, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
+    monkeypatch.setenv("GITHUB_ISSUES_TOKEN", "github-fake-token-for-tests")  # gitleaks:allow
+    monkeypatch.setattr(urllib.request, "urlopen", FakeGitHub())
+    caplog.set_level(logging.DEBUG)
+    home.start()
+    ask(home, "Quagga timer", "Time the Narwhal.")
+    home.now += timedelta(hours=2)  # 9:00
+    home.telegram_works = False
+    home.pass_time(1)
+    home.telegram_works = True
+    home.pass_time(1)
+
+    [message] = home.sent
+    assert "Quagga" in message
+    assert "An alert was not sent" in caplog.text
+    assert "Quagga" not in caplog.text
+    assert "Narwhal" not in caplog.text
+
+
+# ALR-AC17
+def test_an_alert_that_was_not_sent_whole_is_given_whole_again(home: Home) -> None:
+    ask(home, "Tea timer")
+    home.now += timedelta(hours=2)  # 9:00
+    given: list[str] = []
+    second_part_taken = False
+
+    async def send(text: str) -> None:
+        """A send of two parts that raises while Telegram does not take the second."""
+        given.append(text)
+        if not second_part_taken:
+            raise ConnectionError
+
+    def check() -> None:
+        """One check of a bot that was just started."""
+        asyncio.run(Watch(Settings(), home.journal, send, now=lambda: home.now).check())
+
+    check()
+    check()
+    second_part_taken = True
+    check()
+    check()
+    home.now += timedelta(days=1)
+    check()
+
+    assert given == [requests_told(1, "• Tea timer", "  Do it.")] * 3
 
 
 @pytest.mark.usefixtures("gateway_env")

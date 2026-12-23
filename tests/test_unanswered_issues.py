@@ -12,7 +12,7 @@ import json
 import logging
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from email.message import Message
 from pathlib import Path
@@ -28,6 +28,8 @@ from homespeaker.settings import Settings
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import WayIn, issues
 from homespeaker.unanswered.cases import CHECK_CAUSES, Ability, Case, Cause
+from homespeaker.unanswered.requests import FeatureRequest
+from homespeaker.unanswered.requests import keep as keep_request
 from homespeaker.unanswered.store import CaseStore, new_case_id
 from tests.conftest import REPO_ROOT
 
@@ -181,8 +183,89 @@ def case(
     )
 
 
-def run(*cases: Case) -> list[str]:
-    return issues.run(list(cases), issues.GitHub(SecretStr(TOKEN)))
+def request(ability: Ability = Ability.MUSIC, *, days_ago: float = 0) -> FeatureRequest:
+    at = NOW - timedelta(days=days_ago)
+    return FeatureRequest(
+        id=new_case_id(at),
+        at=at,
+        way_in=WayIn.SPEAKER,
+        ability=ability,
+        title="Quagga",
+        what_it_should_do="Play the Quagga song.",
+    )
+
+
+def run(*cases: Case, requests: Sequence[FeatureRequest] = ()) -> list[str]:
+    return issues.run(list(cases), issues.GitHub(SecretStr(TOKEN)), requests)
+
+
+# What an issue opens with where only feature requests miss the ability.
+ASKED_FOR = "The home was asked for something it cannot do yet."
+
+
+# ISS-AC1, ISS-AC13, ISS-AC21, AC 3
+def test_a_request_opens_the_issue_of_its_ability(github: FakeGitHub) -> None:
+    links = run(requests=[request(), request()])
+
+    assert github.states() == [(MUSIC, "open")]
+    assert links == [github.issues[0]["html_url"]]
+    assert github.issues[0]["body"] == f"{ASKED_FOR}\n\nAbility: music"
+
+
+# ISS-AC23, ISS-AC21, AC 3
+def test_a_case_and_a_request_of_one_ability_get_one_issue(github: FakeGitHub) -> None:
+    run(case(Ability.MUSIC), requests=[request()])
+
+    assert github.states() == [(MUSIC, "open")]
+    assert github.issues[0]["body"] == (
+        "The home could not answer a question.\n\nAbility: music\nCauses: lacked a tool or data"
+    )
+
+
+# ISS-AC2, AC 3
+def test_a_request_opens_no_second_issue(github: FakeGitHub) -> None:
+    github.add(MUSIC)
+
+    assert run(requests=[request()]) == []
+    assert github.sent("POST") == github.sent("PATCH") == []
+
+
+@pytest.mark.parametrize(
+    ("closed_days_ago", "state"),
+    [(1, "open"), (-1, "closed")],
+    ids=["later request", "earlier request"],
+)
+# ISS-AC3, ISS-AC20, AC 3
+def test_a_closed_issue_is_reopened_for_a_later_request(
+    github: FakeGitHub, closed_days_ago: int, state: str
+) -> None:
+    closed_at = NOW - timedelta(days=closed_days_ago)
+    issue = github.add(MUSIC, state="closed", closed_at=closed_at)
+    text = issue["body"]
+
+    links = run(requests=[request()])
+
+    assert (issue["title"], issue["state"], issue["body"]) == (MUSIC, state, text)
+    assert links == ([issue["html_url"]] if state == "open" else [])
+
+
+# ISS-AC4, AC 3
+def test_a_request_for_other_gets_no_issue(github: FakeGitHub) -> None:
+    github.add("Missing ability: other", state="closed", closed_at=NOW - timedelta(days=1))
+
+    assert run(requests=[request(Ability.OTHER)]) == []
+    assert github.states() == [("Missing ability: other", "closed")]
+
+
+# ISS-AC20
+def test_a_later_case_leaves_the_issue_of_a_request_as_written(github: FakeGitHub) -> None:
+    run(requests=[request()])
+    text = github.issues[0]["body"]
+
+    run(case(Ability.MUSIC), requests=[request()])
+
+    assert [(issue["title"], issue["body"]) for issue in github.issues] == [(MUSIC, text)]
+    assert github.sent("PATCH") == []
 
 
 # ISS-AC1, AC 8
@@ -625,6 +708,17 @@ class Bot:
             way_in=WayIn.SPEAKER, cause=cause, ability=ability, **texts
         )
 
+    def ask(self, ability: Ability, title: str = "A wish") -> None:
+        """Keep a feature request now."""
+        keep_request(
+            Settings(),
+            title=title,
+            what_it_should_do=f"{title}, every morning.",
+            ability=ability,
+            way_in=WayIn.SPEAKER,
+            now=lambda: self.now,
+        )
+
     def check(self, **later: float) -> None:
         self.now += timedelta(**later)
         asyncio.run(self.watch.check())
@@ -636,7 +730,7 @@ def token(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("token")
-# ISS-AC7, AC 9, AC 5
+# ISS-AC7, AC 9, AC 5; AC 4 (feature requests)
 def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) -> None:
     # `Any`: mypy would else check these strings against `cause` too.
     heard: dict[str, Any] = {"question": "Quagga?", "answer": "No Quagga."}
@@ -651,6 +745,8 @@ def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) ->
         # A failed question is a case by rule: no check explains it.
         bot.keep(stage="agent", kind="QuaggaError", **heard)
         bot.keep(stage="Quagga stage", kind="QuaggaError", **heard)
+    bot.ask(Ability.MUSIC, "Play Quagga")
+    bot.ask(Ability.TIMERS, "Time the Quagga")
 
     bot.check(hours=1)
 
@@ -659,7 +755,8 @@ def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) ->
         assert "Quagga" not in whole
     opened = {sent["title"]: sent["body"] for sent in github.sent("POST")}
     failures = ["Technical failure: agent, other", "Technical failure: other, other"]
-    assert sorted(opened) == sorted([WEATHER, *failures, MISUNDERSTOOD, CONTRADICTED])
+    timers = "Missing ability: timers"  # asked for by a feature request alone
+    assert sorted(opened) == sorted([WEATHER, timers, *failures, MISUNDERSTOOD, CONTRADICTED])
     assert "lacked a tool or data" in opened[WEATHER]
     for title, body in opened.items():
         assert not any(character.isdigit() for character in title + body)
@@ -735,6 +832,26 @@ def test_with_no_kept_days_nothing_goes_to_github(
 
     assert github.requests == []
     assert bot.sent == []
+
+
+@pytest.mark.usefixtures("token")
+# ISS-AC12, AC 3
+def test_with_no_kept_days_a_request_opens_and_reopens_its_issue(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    bot = Bot()
+    bot.ask(Ability.MUSIC)
+
+    bot.check(hours=1)
+
+    assert github.states() == [(MUSIC, "open")]
+    github.issues[0].update(state="closed", closed_at=bot.now.isoformat())
+    bot.now += timedelta(hours=1)  # asked for after the closing
+    bot.ask(Ability.MUSIC)
+    bot.check(days=1)
+
+    assert github.states() == [(MUSIC, "open")]
 
 
 # ISS-AC11, AC 14

@@ -234,10 +234,11 @@ def quick_tries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(bot, "_RETRY_SECONDS", 0.01)
 
 
-def alerting(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+def alerting(monkeypatch: pytest.MonkeyPatch, text: str, *, again: bool = False) -> None:
     """Have the bot send `text` as an alert, through its own sending to the owner.
 
-    A real alert needs set cases and a time of day, and none holds a link.
+    A real alert needs set cases and a time of day, and none holds a link. With
+    `again`, a send that fails is made once more, as `Watch` does at its next check.
     """
 
     class Alerting:
@@ -251,7 +252,12 @@ def alerting(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
             self.send = send
 
         async def run(self) -> None:
-            await self.send(text)
+            try:
+                await self.send(text)
+            except NetworkError:
+                if not again:
+                    raise
+                await self.send(text)
 
     monkeypatch.setattr(bot, "Watch", Alerting)
 
@@ -769,6 +775,19 @@ def test_a_partly_sent_message_is_sent_whole_again(monkeypatch: pytest.MonkeyPat
     telegram = FakeTelegram()
     telegram.failing_sends = {2}
     assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert telegram.sent == [(OWNER, first), (OWNER, first), (OWNER, second)]
+
+
+# ALR-AC17
+def test_a_partly_sent_alert_is_sent_whole_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second = "a" * 4096, "b"
+    alerting(monkeypatch, first + second, again=True)
+    telegram = FakeTelegram()
+    telegram.failing_sends = {2}
+    telegram.done = lambda: len(telegram.sent) == 3
+
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+
     assert telegram.sent == [(OWNER, first), (OWNER, first), (OWNER, second)]
 
 

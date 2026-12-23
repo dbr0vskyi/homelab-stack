@@ -1,8 +1,8 @@
-"""GitHub issues built from cases (ability-issues.spec.md).
+"""GitHub issues built from cases and feature requests (ability-issues.spec.md).
 
-The repository is public and a question can hold anything, so a title and a text
-are made of fixed words and the names on the closed lists, never of what a case
-says in free text.
+The repository is public and a question or a feature request can hold anything,
+so a title and a text are made of fixed words and the names on the closed lists,
+never of what anybody says in free text.
 
 An issue is found again, whatever its title, by its marker: the whole lines of its
 text that name the cause, the ability, or the stage and kind of failure. Only issues that the
@@ -25,6 +25,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, SecretStr, TypeAdapter
 
 from homespeaker.unanswered.cases import Ability, Case, Cause, WayIn, named_failure
+from homespeaker.unanswered.requests import FeatureRequest
 
 REPOSITORY = "dbr0vskyi/homelab-stack"
 _API = "https://api.github.com"
@@ -32,6 +33,8 @@ _ISSUES = f"/repos/{REPOSITORY}/issues"
 _TIMEOUT_SECONDS = 30.0
 _PAGE = 100
 _OPENING = "The home could not answer a question."
+# For an ability that only feature requests miss.
+_ASKED_FOR = "The home was asked for something it cannot do yet."
 # The causes that have an issue of their own: its title and its opening line.
 _CAUSE_ISSUES = {
     Cause.MISUNDERSTOOD: (
@@ -124,11 +127,13 @@ class GitHub:
         return body
 
 
-def run(cases: Sequence[Case], github: GitHub) -> list[str]:
-    """Open and reopen the issues the cases call for, and return their links.
+def run(
+    cases: Sequence[Case], github: GitHub, requests: Sequence[FeatureRequest] = ()
+) -> list[str]:
+    """Open and reopen the issues the cases and feature requests call for.
 
-    A request that fails is not tried again: the next day's run finds the same
-    cases and does what is still missing.
+    Returns their links. A request to GitHub that fails is not tried again: the
+    next day's run finds the same cases and does what is still missing.
     """
     try:
         issues = github.issues(github.login())
@@ -148,12 +153,24 @@ def run(cases: Sequence[Case], github: GitHub) -> list[str]:
         elif case.ability is not Ability.OTHER:
             abilities.setdefault(case.ability, []).append(case)
 
-    for ability, noted in abilities.items():
+    # Of a feature request only the ability and the time are read, never its words.
+    asked: dict[Ability, list[datetime]] = {}
+    for request in requests:
+        if request.ability is not Ability.OTHER:
+            asked.setdefault(request.ability, []).append(request.at)
+
+    # Each ability once, whether cases, feature requests or both miss it.
+    for ability in dict.fromkeys([*abilities, *asked]):
         title = f"Missing ability: {ability}"
-        named = ", ".join(sorted({case.cause.value for case in noted}))
         marker = f"Ability: {ability}"
-        body = "\n".join([_OPENING, "", marker, f"Causes: {named}"])
-        if link := _open_or_reopen(github, issues, title, marker, body, noted):
+        missed = abilities.get(ability, [])
+        if missed:
+            named = ", ".join(sorted({case.cause.value for case in missed}))
+            body = "\n".join([_OPENING, "", marker, f"Causes: {named}"])
+        else:
+            body = "\n".join([_ASKED_FOR, "", marker])
+        times = [case.at for case in missed] + asked.get(ability, [])
+        if link := _open_or_reopen(github, issues, title, marker, body, times):
             links.append(link)
 
     for cause, noted in causes.items():
@@ -162,7 +179,8 @@ def run(cases: Sequence[Case], github: GitHub) -> list[str]:
         # In the order of `WayIn`, each way in once.
         ways_in = ", ".join(way for way in WayIn if any(case.way_in is way for case in noted))
         body = "\n".join([opening, "", marker, f"Ways in: {ways_in}"])
-        if link := _open_or_reopen(github, issues, title, marker, body, noted):
+        times = [case.at for case in noted]
+        if link := _open_or_reopen(github, issues, title, marker, body, times):
             links.append(link)
 
     for (stage, kind), noted in failures.items():
@@ -187,9 +205,11 @@ def _open_or_reopen(
     title: str,
     marker: str,
     body: str,
-    noted: list[Case],
+    times: list[datetime],
 ) -> str | None:
-    """Open the subject's issue, or reopen it for a case noted after it was closed.
+    """Open the subject's issue, or reopen it for something noted after it was closed.
+
+    `times` says when the subject's cases and feature requests were noted.
 
     Returns the link of an issue opened or reopened. An issue is never edited.
     """
@@ -197,7 +217,7 @@ def _open_or_reopen(
     try:
         if issue is None:
             return github.open(title, body)
-        if (closed := _closed_at(issue)) and any(case.at > closed for case in noted):
+        if (closed := _closed_at(issue)) and any(at > closed for at in times):
             return github.reopen(issue.number)
     except _REQUEST_ERRORS as error:
         _warn(error)
