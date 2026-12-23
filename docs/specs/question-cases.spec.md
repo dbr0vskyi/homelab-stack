@@ -6,23 +6,24 @@ The home notes each question that got no useful answer, so that the agent's next
 
 ## Depends on
 
+- `case-check.spec.md`: what a check is given (CASE-B7)
 - `question-journal.spec.md`: which questions there are, where each was asked and the kind of a failure
-- `voice-turn.spec.md`: the failures of a spoken turn, its time limit and the exchanges that the agent is given
+- `voice-turn.spec.md`: the failures of a spoken turn and its time limit
 - `voice-gateway.spec.md`: a connection lost during a turn
 - `voice-hand-over.spec.md`: a handed-over question, its reply and a brain that cannot be reached
 - `follow-up-turn.spec.md`: a question that is not noted, as it was not meant for the speaker (FUP-B17)
 - `telegram-bot.spec.md`: a failed question of the bot, an answer that Telegram does not take, messages that are not text and the bot's stop
-- `text-agent.spec.md`: the answer that says the agent could not finish, the tool calls of a turn and the model
-- `conversation-memory.spec.md`: what an earlier exchange holds
+- `text-agent.spec.md`: the answer that says the agent could not finish and the model
 - `settings.spec.md`: `SPEAKER_CASE_DAYS`
 - `brain-client.spec.md`: a `pending` question of the brain, one that is given up and what is told of work a stop or a crash ended
 - `brain-tasks.spec.md`: background tasks, their messages and a task that is cancelled
-- `brain-limits.spec.md`: an answer at a limit and the time of a run
-- `brain-records.spec.md`: the journal entry of a background task
+- `brain-limits.spec.md`: the time of a run
+- `brain-records.spec.md`: the journal entry of a background task and whether a reply holds every tool call
 - Outside: the Claude API, which answers the call of a check
 
 ## Does not own
 
+- What a check is given about an answer and what the model is told to judge it by: `case-check.spec.md`
 - Where cases are kept and for how long, and reading and deleting them: `case-store.spec.md`
 - The GitHub issues made from cases: `ability-issues.spec.md`
 - What the owner is told about cases: `owner-alerts.spec.md`
@@ -78,22 +79,6 @@ WHEN a question that is no case by rule has been answered, with `SPEAKER_CASE_DA
 - GIVEN a spoken question WHEN the whole of its answer has been sent to the device THEN one check of it is made, and none before
 - GIVEN a question on Telegram WHEN its answer has arrived in the chat THEN one check of it is made
 - GIVEN a question whose model call failed WHEN it has been noted THEN no check is made (CASE-B1)
-
-### CASE-B7 The check is given what the answer rests on
-
-WHEN a program checks a question THE program SHALL give the model the question, the answer, the name and result of each tool call of a text agent's turn on it (AGT-B14) or, for a late result, of the brain's run and, for a spoken question, the latest earlier exchange (CONV-B1) that the agent was given with it (TURN-B30), except where CASE-B35 says otherwise.
-
-- GIVEN a spoken question asked a minute after another that was answered WHEN it is checked THEN the call holds that earlier question and its answer
-- GIVEN the second question of a chat on Telegram (TGB-B26), answered while the bot waits, WHEN it is checked THEN the call holds no earlier question or answer and no tool call
-- GIVEN a turn that ran the tram departures tool WHEN it is checked THEN the call holds that tool's name and what it gave back
-- GIVEN a handed-over question that the brain answered WHEN it is checked THEN the call holds the words that were spoken as the answer, and the brain's whole reply as the result of `ask_smart_agent`
-
-### CASE-B8 The model is told what counts as answered
-
-WHEN a program checks a question THE program SHALL instruct the model that "no" and "there are none" answer a question, and that it is not answered when the answer gives only a part of what was asked, says that the agent could not help or finish, shows that it lacked a tool or data, or answers another question than the one asked.
-
-- GIVEN a checked question WHEN the call is made THEN its instructions say that a "no" and a "there are none" are answers
-- GIVEN a checked question WHEN the call is made THEN its instructions name half answers, refusals, a missing tool or data and a misunderstood question as not answered
 
 ### CASE-B9 An answered question leaves no case
 
@@ -173,7 +158,7 @@ WHEN a program hands a question on to be answered later THE program SHALL keep n
 
 ### CASE-B20 A late result is noted when it is ready
 
-WHEN the function for late results is given a late result with its question, its answer or none, its tool calls, the earlier exchange or none, its way in, its failure or none and whether a limit was reached THE function SHALL note it as CASE-B1, CASE-B2, CASE-B6 and CASE-B7 say, taking its answer as given to the person.
+WHEN the function for late results is given a late result with its question, its answer or none, its tool calls and whether those are all that were made, the earlier exchange or none, its way in, its failure or none and whether a limit was reached THE function SHALL note it as CASE-B1, CASE-B2, CASE-B6 and CASE-B7 say, taking its answer as given to the person.
 
 - GIVEN a late result of a spoken question that names a failure WHEN the function is called THEN one case with the way in `speaker` holds it, and no check is made
 - GIVEN a late result with no failure WHEN the function is called THEN the question is checked once
@@ -187,9 +172,9 @@ WHEN `homespeaker ask`, `homespeaker eval`, `homespeaker voice-check`, `homespea
 
 ### CASE-B22 Each question leaves one line
 
-WHEN a program has handled a question, other than a background task, THE program SHALL write for it one log line at INFO level that says `yes`, `no`, `unchecked` or `pending` for whether it was answered, the cause (CASE-B11) when it says `no`, and the names of the tools that a text agent's turn on it used.
+WHEN a program has handled a question, other than a background task, THE program SHALL write for it one log line at INFO level that says `yes`, `no`, `unchecked` or `pending` for whether it was answered, the cause (CASE-B11) when it says `no`, and the names of the tools that it knows were used for it.
 
-- GIVEN a spoken question found answered after the tram departures tool ran WHEN its check ends THEN one INFO line says `yes` and names that tool, while the line of a question on Telegram names no tool
+- GIVEN a spoken question found answered after the tram departures tool ran, and a question of the bot found answered after a web search, WHEN their checks end THEN each line says `yes` and names the tool that ran for it
 - GIVEN an answered question, no case by rule, whose check failed, was dropped at a stop or was not made WHEN the program is done with it THEN its line says `unchecked`
 - GIVEN `SPEAKER_CASE_DAYS=0` WHEN a turn fails THEN its line says `no` and `failed`
 
@@ -201,9 +186,9 @@ WHEN a program hands a question on while its answer is pending THE program SHALL
 
 ### CASE-B24 Words stay out of the log
 
-WHEN a program checks or notes a question THE program SHALL keep the words of the question, of its answer and of the check's explanation out of every log line above DEBUG.
+WHEN a program checks or notes a question THE program SHALL keep the words of the question, of its answer, of the exchange before it, of its tool calls' arguments and results and of the check's explanation out of every log line above DEBUG.
 
-- GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN a question is checked and kept as a case THEN no log line holds a word of the question, of the answer or of the explanation
+- GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN a question is checked and kept as a case THEN no log line holds a word of the question, the answer, the exchange before it, a tool's result or the explanation
 - GIVEN a check that fails with a message that quotes the question WHEN the warning is logged THEN the warning holds no word of it
 
 ### CASE-B25 A check is not traced
@@ -241,14 +226,6 @@ WHEN the run of a background task ends with an answer or a failure THE brain SHA
 - GIVEN a task with a request longer than 200 characters and an answer that does not give what was asked WHEN its check ends THEN one case holds the request cut at 200, not its task text, and that answer
 - GIVEN a chat message that started a task WHEN both have ended THEN the task is a question apart from the message, and no line of CASE-B22 is written for it
 
-### CASE-B30 A check is told of a limit
-
-WHEN a program checks a late result whose answer came at a limit (BLIM-B25) THE program SHALL tell the model that a limit was reached.
-
-- GIVEN a late answer that a closing request gave WHEN it is checked THEN the call says that a limit was reached
-- GIVEN a late answer given before any limit WHEN it is checked THEN the call does not say that a limit was reached
-- GIVEN a task answered at a limit and a service killed before its check WHEN it is checked after the next start THEN the call says that a limit was reached
-
 ### CASE-B31 Noting a late result holds nothing up
 
 WHEN the brain notes a late result THE brain SHALL send the person what it would send without noting it, without waiting for the check.
@@ -281,23 +258,13 @@ WHEN a crash or a power cut ends the brain before it has finished noting a backg
 - GIVEN a service killed after a failed task's journal entry was added (BREC-B4) and before its case was kept WHEN it starts THEN one case of the task is kept
 - GIVEN a service killed after a task's case was kept WHEN it starts THEN no second case of the task is kept
 
-### CASE-B35 A check after a restart has no tool results
+### CASE-B38 A line tells unknown tools from none
 
-WHEN the brain checks a background task whose run ended before the service last started THE brain SHALL give the model the question and the answer and no tool result.
+WHEN a program writes the line of a question for which it knows of no tool call and cannot tell that none was made THE program SHALL write `unknown` for its tools, where it writes `none` for a question known to have used none.
 
-- GIVEN a task that ran a tool and a service killed after its run ended, before its check, WHEN the task is checked at the next start THEN the call holds no tool result
-
-### CASE-B36 Another stop or line names its tram ability
-
-WHEN a program checks a question THE program SHALL instruct the model to name `trams: stop not found` for an answer about another stop than the person probably meant, and `trams: line not served` for one about another line.
-
-- GIVEN a checked question WHEN the call is made THEN its instructions name the ability for a wrong stop and the one for a wrong line
-
-### CASE-B37 A bus or an unknown line is a line not served
-
-WHEN a program checks a question THE program SHALL instruct the model to name `trams: line not served`, not `other`, for a question about a bus or another line that the assistant's tram data does not hold.
-
-- GIVEN a checked question WHEN the call is made THEN its instructions say that a question about a bus misses `trams: line not served`
+- GIVEN a question of the bot whose reply holds no tool call and does not say that it holds every one (BREC-B37) WHEN its line is written THEN it says `unknown`
+- GIVEN a question of the bot that the brain answered `pending`, or one asked while the brain cannot be reached, WHEN its line is written THEN it says `unknown`
+- GIVEN a question whose reply holds no tool call and says that it holds every one WHEN its line is written THEN it says `none`
 
 ## Acceptance criteria
 
@@ -307,8 +274,6 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 - CASE-AC4 (CASE-B4): A case by rule of a question with text holds its time, way in, cause and the texts that there are
 - CASE-AC5 (CASE-B5, CASE-B27): A voice message and a photo of an approved account are each one case that names the kind of the message and holds nothing of its content, and a command, a service message and a stranger's message are none
 - CASE-AC6 (CASE-B6): Each answered question that is no case by rule gets one model call of the model of `SPEAKER_LLM_MODEL`, made after its answer reached the person, and only a task whose check a crash cut off gets a further one
-- CASE-AC7 (CASE-B7): The call of a check holds the question and the answer and, for a spoken question, each tool's name and result and the latest earlier exchange, and for a question that the bot checks neither of those two
-- CASE-AC8 (CASE-B8): The instructions of a check say that "no" and "there are none" are answers and name what leaves a question unanswered
 - CASE-AC9 (CASE-B9): A question that the check finds answered leaves no case
 - CASE-AC10 (CASE-B10, CASE-B12): A question that the check finds not answered is one case with time, way in, question, answer, cause, a missing ability of the closed list and an explanation
 - CASE-AC11 (CASE-B11): Every case and every line that says `no` names a cause of the closed list that matches how it was found
@@ -319,18 +284,16 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 - CASE-AC16 (CASE-B17): A turn ended before its whole answer was sent, whose question did not fail, gets no check and no case
 - CASE-AC17 (CASE-B18, CASE-B19, CASE-B20): A question handed on is noted at most once: not by the program that asked while it is pending, and by the function for late results when it is ready
 - CASE-AC18 (CASE-B21): `ask`, `eval`, `voice-check`, `say` and `think` lead to no case and no check
-- CASE-AC19 (CASE-B22): Each question but a background task leaves one INFO line that says whether it was answered, the cause for `no` and the names of the tools of a text agent's turn on it
+- CASE-AC19 (CASE-B22): Each question but a background task leaves one INFO line that says whether it was answered, the cause for `no` and the names of the tools that the program knows were used for it
+- CASE-AC34 (CASE-B38): The line of a question whose tools are not known says `unknown`, and that of one known to have used no tool says `none`
 - CASE-AC20 (CASE-B23): A pending question's line says `pending`, and its late result adds no line
-- CASE-AC21 (CASE-B24): With `SPEAKER_LOG_LEVEL` at `INFO`, no log line holds a word of a checked question, its answer or its explanation
+- CASE-AC21 (CASE-B24): With `SPEAKER_LOG_LEVEL` at `INFO`, no log line holds a word of a checked question, its answer, the exchange before it, a tool call's argument or result or its explanation
 - CASE-AC22 (CASE-B25): With `PHOENIX_API_KEY` set, a check sends nothing to Phoenix
 - CASE-AC23 (CASE-B1, CASE-B2, CASE-B3, CASE-B5, CASE-B6): With `SPEAKER_CASE_DAYS` 0, no check is made and no case is kept
 - CASE-AC24 (CASE-B28): A pending run that fails is one case with the stage `brain` and its kind, without a check, and one that answers is checked once, with its tool calls
 - CASE-AC25 (CASE-B29): A background task that ends with a failure or no useful answer is one case with the way in `Telegram` and the request line of its message as the question, and has no log line of its own
-- CASE-AC26 (CASE-B30): The check of a late answer given at a limit is told of the limit, also after a crash, and that of one given before any limit is not
 - CASE-AC27 (CASE-B31): With a check that is slow, fails or is dropped by a stop, a late result and a task's message reach the outbox as without noting, without waiting for the check
 - CASE-AC28 (CASE-B32): A cancelled task and a run that a stop or a crash cut short before it had an answer or a failure leave no case
 - CASE-AC29 (CASE-B33): The brain makes no check and keeps no case for a run whose caller was not told `pending`
 - CASE-AC30 (CASE-B34): A task whose noting was cut off by a crash or a power cut, its check included, has one case after the next start if it got no useful answer, and never two
-- CASE-AC31 (CASE-B35): A task checked after a restart is checked with its question and answer and no tool result
-- CASE-AC32 (CASE-B36, CASE-B37): The instructions of a check name the tram ability for a wrong stop, a wrong line, a bus and an unknown line
 - CASE-AC33 (CASE-B1): A question of the bot whose reply names a failure, that of a brain that cannot be reached included, is one case with that stage and kind, without a check

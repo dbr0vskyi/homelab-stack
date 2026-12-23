@@ -91,8 +91,10 @@ def asked(
     undelivered: str | None = None,
     sent: bool = True,
     pending: bool = False,
+    every_tool_call: bool = True,
 ) -> Question:
     return Question(
+        every_tool_call=every_tool_call,
         way_in=way_in,
         question=question,
         answer=answer,
@@ -317,17 +319,70 @@ def test_an_answered_question_gets_one_call_with_what_the_answer_rests_on(
     )
 
 
-# CASE-AC8, AC 2
+# CASE-AC8, AC 2; CHK-AC6, AC 4
 def test_the_model_is_told_what_counts_as_answered(caplog: pytest.LogCaptureFixture) -> None:
     rig = rig_with(caplog, verdict())
 
     rig.run(asked())
 
     [request] = rig.claude.requests
-    system = request["system"].lower()
+    system = " ".join(request["system"].lower().split())
     answers = ('"no"', '"there are none"')
-    unanswered = ("part", "could not help", "lacked", "another question")
-    for named in answers + unanswered:
+    unanswered = ("part", "could not help", "lacked", "another question", "contradict")
+    own_knowledge = ("by itself", "from the chat", "no reason to doubt")
+    unknown_tools = ("null", "`tools_incomplete`")
+    for named in answers + unanswered + own_knowledge + unknown_tools:
+        assert named in system
+
+
+# CHK-AC8, CHK-AC9, CHK-AC10, CHK-AC11, CASE-AC8, AC 1, AC 2
+def test_the_model_is_told_of_asking_back_and_of_misheard_words(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked())
+
+    [request] = rig.claude.requests
+    system = " ".join(request["system"].lower().split())
+    asking_back = (
+        "asks the person back",
+        "answers the question where the question and `earlier` leave that open",
+        "does not answer the question where it asks for what the question or `earlier` "
+        "already settles",
+        "nor does it where the assistant asks because it lacks the ability to do what was asked",
+    )
+    misheard = (
+        "a spoken question may be misheard",
+        "sound odd",
+        "similar-sounding everyday request to a home assistant",
+        "takes the odd words literally leaves it not answered",
+        "its cause is `misunderstood`",
+        "its missing ability is that of the likely request",
+    )
+    as_heard = (
+        "makes sense as heard is judged by its own words",
+        "not by a similar-sounding request",
+        "a written question is never read as another request",
+    )
+    for named in asking_back + misheard + as_heard:
+        assert named in system
+
+
+# CHK-AC12, CHK-AC13, AC 2
+def test_the_model_is_told_what_tool_results_show(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked())
+
+    [request] = rig.claude.requests
+    system = " ".join(request["system"].lower().split())
+    for named in (
+        "use the tool results to see a name that was misheard",
+        "may be cut off",
+        "holds only titles and addresses",
+        "does not show what the answer says does not contradict it",
+    ):
         assert named in system
 
 
@@ -585,6 +640,74 @@ async def late(rig: Rig, **changed: object) -> None:
     arguments: dict[str, Any] = {"way_in": WayIn.SPEAKER, "question": QUESTION, "answer": ANSWER}
     arguments.update(changed)
     await note_late_result(rig.notes, **arguments)
+
+
+# CHK-AC7, CASE-AC21, AC 2, AC 6
+def test_a_check_is_told_whether_the_question_was_spoken(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rig = rig_with(caplog, NOT_ANSWERED, NOT_ANSWERED, NOT_ANSWERED, NOT_ANSWERED)
+
+    async def go() -> None:
+        await rig.note(asked())
+        await rig.note(asked(way_in=WayIn.TELEGRAM))
+        await late(rig)
+        await late(rig, way_in=WayIn.TELEGRAM)  # a background task's way in
+        await rig.notes.close()
+
+    asyncio.run(go())
+
+    assert [given(request)["spoken"] for request in rig.claude.requests] == [
+        True,
+        False,
+        True,
+        False,
+    ]
+    everything = "\n".join(rig.logged()) + json.dumps(rig.entries())
+    for word in SECRET_WORDS:
+        assert word not in everything
+
+
+@pytest.mark.parametrize(
+    ("every_tool_call", "tool_calls", "tools", "names"),
+    [
+        (False, (), None, "unknown"),
+        (
+            False,
+            (ToolCall("web_search", {"query": "Quagga"}, "A page.", False, 1, 2),),
+            [{"name": "web_search", "result": "A page."}],
+            "web_search",
+        ),
+        (True, (), [], "none"),
+    ],
+    ids=["unknown", "some known", "none used"],
+)
+# CHK-AC5, CASE-AC34, CASE-AC7, AC 3
+def test_unknown_tool_calls_are_told_apart_from_none(
+    caplog: pytest.LogCaptureFixture,
+    every_tool_call: bool,
+    tool_calls: tuple[ToolCall, ...],
+    tools: list[dict[str, str]] | None,
+    names: str,
+) -> None:
+    rig = rig_with(caplog, verdict(), verdict())
+
+    async def go() -> None:
+        await rig.note(asked(tool_calls=tool_calls, every_tool_call=every_tool_call))
+        await late(rig, tool_calls=tool_calls, every_tool_call=every_tool_call)
+        await rig.notes.close()
+
+    asyncio.run(go())
+
+    assert len(rig.claude.requests) == 2
+    for request in rig.claude.requests:
+        sent = given(request)
+        assert sent["tools"] == tools
+        if every_tool_call:
+            assert "tools_incomplete" not in sent
+        else:
+            assert sent["tools_incomplete"] is True
+    assert rig.lines() == [f"{LINE} yes; tools: {names}"]
 
 
 # CASE-AC26, AC 2

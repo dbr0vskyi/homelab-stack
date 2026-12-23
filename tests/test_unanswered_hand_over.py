@@ -9,10 +9,12 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import AbstractContextManager, nullcontext
+from dataclasses import replace
 
 import pytest
 
 from homespeaker.brain.client import Reply
+from homespeaker.records import ToolCall
 from homespeaker.unanswered.cases import Cause
 from tests.fake_device import QUESTION, gateway, wait_until
 from tests.test_agent import words
@@ -68,6 +70,26 @@ def test_an_answered_hand_over_is_checked_once_with_what_the_brain_said(
     assert lines(caplog) == [f"{LINE} yes; {TOOLS}"]
 
 
+@pytest.mark.parametrize("every", [True, False], ids=["all known", "not all known"])
+# CHK-AC2, AC 2
+def test_a_hand_over_is_checked_with_the_tool_calls_of_both_agents(
+    caplog: pytest.LogCaptureFixture, every: bool
+) -> None:
+    claude = SortingClaude(HAND_OVER, verdicts=(verdict(),))
+    search = ToolCall("web_search", {"query": "quokka"}, "Quokka office", False, 1, 2)
+    reply = replace(REPLY, tool_calls=(search,), every_tool_call=every)
+
+    ask_once(claude, Brain(reply), caplog)
+
+    given = claude.given(0)
+    assert given["tools"] == [
+        {"name": "ask_smart_agent", "result": REPLY.text},
+        {"name": "web_search", "result": "Quokka office"},
+    ]
+    assert given.get("tools_incomplete", False) is not every
+    assert lines(caplog) == [f"{LINE} yes; {TOOLS}, web_search"]
+
+
 # CASE-AC17, CASE-AC20
 def test_a_pending_hand_over_leaves_one_line_and_no_case(
     caplog: pytest.LogCaptureFixture,
@@ -96,7 +118,7 @@ def test_a_failed_hand_over_is_one_case_by_rule(
     assert lines(caplog) == [f"{LINE} no ({Cause.FAILED}); {TOOLS}"]
 
 
-# CASE-AC7, CASE-AC10
+# CASE-AC7, CASE-AC10; CHK-AC2, AC 2
 def test_without_a_brain_the_agents_own_answer_is_checked(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -105,7 +127,11 @@ def test_without_a_brain_the_agents_own_answer_is_checked(
     ask_once(claude, None, caplog)
 
     assert len(claude.checks) == 1
-    assert claude.given(0)["answer"] == OWN_ANSWER
+    given = claude.given(0)
+    assert given["answer"] == OWN_ANSWER
+    # None of the brain's calls, and nothing is said to be missing.
+    assert [tool["name"] for tool in given["tools"]] == ["ask_smart_agent"]
+    assert "tools_incomplete" not in given
     [case] = cases()
     assert (case.question, case.answer) == (QUESTION, OWN_ANSWER)
 

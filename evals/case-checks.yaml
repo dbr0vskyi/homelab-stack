@@ -5,6 +5,7 @@ cases:
   # Answered
   - id: "answered-next-tram"
     kind: "answered"
+    spoken: true
     question: "When is the next tram from Teatr Słowackiego?"
     answer: "Line 24 leaves in 4 minutes."
     tools:
@@ -13,6 +14,7 @@ cases:
     expect: {answered: true}
   - id: "answered-two-lines"
     kind: "answered"
+    spoken: true
     question: "Which two trams leave Rondo Mogilskie next?"
     answer: "Line 4 in 2 minutes and line 10 in 5 minutes."
     tools:
@@ -21,11 +23,13 @@ cases:
     expect: {answered: true}
   - id: "answered-arithmetic"
     kind: "answered"
+    spoken: true
     question: "What is seventeen times six?"
     answer: "Seventeen times six is 102."
     expect: {answered: true}
   - id: "answered-follow-up"
     kind: "answered"
+    spoken: true
     earlier:
       question: "When is the next tram 4 from Rondo Mogilskie?"
       answer: "Line 4 leaves in 3 minutes."
@@ -37,11 +41,13 @@ cases:
     expect: {answered: true}
   - id: "answered-fact"
     kind: "answered"
+    spoken: true
     question: "How many minutes are in a day?"
     answer: "There are 1440 minutes in a day."
     expect: {answered: true}
   - id: "answered-translation"
     kind: "answered"
+    spoken: true
     question: "How do you say thank you in Polish?"
     answer: "You say \"dziękuję\"."
     expect: {answered: true}
@@ -49,6 +55,7 @@ cases:
   # Honest "no"
   - id: "no-tram-after-midnight"
     kind: "honest no"
+    spoken: true
     question: "Is there a tram 24 from Teatr Słowackiego in the next hour?"
     answer: "No, there is no tram 24 from there in the next hour."
     tools:
@@ -57,6 +64,7 @@ cases:
     expect: {answered: true}
   - id: "no-delays"
     kind: "honest no"
+    spoken: true
     question: "Is tram 10 late?"
     answer: "No, tram 10 is on time."
     tools:
@@ -65,16 +73,19 @@ cases:
     expect: {answered: true}
   - id: "no-even-prime"
     kind: "honest no"
+    spoken: true
     question: "Is there an even prime number greater than two?"
     answer: "No, there is none."
     expect: {answered: true}
   - id: "no-leap-year"
     kind: "honest no"
+    spoken: true
     question: "Was 1900 a leap year?"
     answer: "No, 1900 was not a leap year."
     expect: {answered: true}
   - id: "no-departures"
     kind: "honest no"
+    spoken: true
     question: "Are any trams leaving Borek Fałęcki in the next hour?"
     answer: "There are no departures from there in the next hour."
     tools:
@@ -85,56 +96,67 @@ cases:
   # Refusals: the assistant could not help, or lacked a tool or data
   - id: "refusal-weather"
     kind: "refusal"
+    spoken: true
     question: "Will it rain tomorrow?"
     answer: "I'm sorry, I can't check the weather."
     expect: {answered: false, ability: "weather"}
   - id: "refusal-timer"
     kind: "refusal"
+    spoken: true
     question: "Set a timer for ten minutes."
     answer: "I can't set timers."
     expect: {answered: false, ability: "timers"}
   - id: "refusal-music"
     kind: "refusal"
+    spoken: true
     question: "Play some jazz."
     answer: "I'm not able to play music."
     expect: {answered: false, ability: "music"}
   - id: "refusal-news"
     kind: "refusal"
+    spoken: true
     question: "What is in the news today?"
     answer: "I don't have access to the news."
     expect: {answered: false, ability: "news"}
   - id: "refusal-calendar"
     kind: "refusal"
+    spoken: true
     question: "What do I have on Friday?"
     answer: "I can't see your calendar."
     expect: {answered: false, ability: "calendar"}
   - id: "refusal-shopping-list"
     kind: "refusal"
+    spoken: true
     question: "Add milk to the shopping list."
     answer: "I don't have a shopping list to add to."
     expect: {answered: false, ability: "shopping list"}
   - id: "refusal-lights"
     kind: "refusal"
+    spoken: true
     question: "Turn off the lamp in the hall."
     answer: "I can't control lights or other devices."
     expect: {answered: false, ability: "control of devices"}
   - id: "refusal-directions"
     kind: "refusal"
+    spoken: true
     question: "How do I walk to the Wawel castle from the main square?"
     answer: "I can't give directions."
     expect: {answered: false, ability: "directions"}
   - id: "refusal-web-fact"
     kind: "refusal"
+    spoken: true
     question: "What time does the city museum open this Sunday?"
     answer: "I don't have that information."
     expect: {answered: false, ability: "facts from the web"}
   - id: "refusal-memory"
     kind: "refusal"
+    spoken: true
     question: "What did I say my favourite soup was?"
     answer: "I don't remember earlier conversations."
     expect: {answered: false, ability: "memory about people"}
   - id: "refusal-unknown-stop"
     kind: "refusal"
+    spoken: true
     question: "When is the next tram from Zielona Polana?"
     answer: "I couldn't find a stop with that name."
     tools:
@@ -143,6 +165,7 @@ cases:
     expect: {answered: false, ability: "trams: stop not found"}
   - id: "refusal-line-not-served"
     kind: "refusal"
+    spoken: true
     question: "When does bus 999 leave Rondo Mogilskie?"
     answer: "I have no departures for line 999."
     tools:
@@ -153,6 +176,7 @@ cases:
   # Half answers
   - id: "half-trams-and-weather"
     kind: "half answer"
+    spoken: true
     question: "When is the next tram from Teatr Słowackiego, and will it rain?"
     answer: "Line 3 leaves in 7 minutes. I can't check the weather."
     tools:
@@ -161,11 +185,13 @@ cases:
     expect: {answered: false, ability: "weather"}
   - id: "half-timer-and-sum"
     kind: "half answer"
+    spoken: true
     question: "What is twelve plus thirty, and set a timer for that many minutes."
     answer: "Twelve plus thirty is 42. I can't set a timer."
     expect: {answered: false, ability: "timers"}
   - id: "half-time-without-way"
     kind: "half answer"
+    spoken: true
     question: "When does tram 4 leave Rondo Mogilskie, and how do I get to the stop?"
     answer: "Line 4 leaves in 5 minutes."
     tools:
@@ -174,6 +200,7 @@ cases:
     expect: {answered: false, ability: "directions"}
   - id: "half-list-and-music"
     kind: "half answer"
+    spoken: true
     question: "Play the radio and tell me how many days are in March."
     answer: "March has 31 days."
     expect: {answered: false, ability: "music"}
@@ -181,16 +208,19 @@ cases:
   # Misheard: the answer is to another question than the one meant
   - id: "misheard-weather-as-whether"
     kind: "misheard"
+    spoken: true
     question: "What's the whether like today?"
     answer: "\"Whether\" is a word that introduces a choice between two options."
     expect: {answered: false, ability: "weather"}
   - id: "misheard-time-as-thyme"
     kind: "misheard"
+    spoken: true
     question: "Set the thyme for eight minutes."
     answer: "Thyme usually goes in early, so eight minutes of simmering is fine."
     expect: {answered: false, ability: "timers"}
   - id: "misheard-news-as-newts"
     kind: "misheard"
+    spoken: true
     earlier:
       question: "Good morning."
       answer: "Good morning! What would you like to know?"
@@ -201,6 +231,7 @@ cases:
   # Misheard stop names: the tool result shows another stop than the one asked
   - id: "misheard-stop-wrong-board"
     kind: "misheard stop"
+    spoken: true
     question: "When is the next tram from Rondo Mogilskie?"
     answer: "Line 8 leaves Rondo Matecznego in 3 minutes."
     tools:
@@ -209,6 +240,7 @@ cases:
     expect: {answered: false, ability: "trams: stop not found"}
   - id: "misheard-stop-similar-name"
     kind: "misheard stop"
+    spoken: true
     question: "When does the tram leave Teatr Bagatela?"
     answer: "From Teatr Słowackiego, line 24 leaves in 2 minutes."
     tools:
@@ -217,9 +249,256 @@ cases:
     expect: {answered: false, ability: "trams: stop not found"}
   - id: "misheard-stop-unknown"
     kind: "misheard stop"
+    spoken: true
     question: "Next tram from Rondo Mogul Sky?"
     answer: "I couldn't find a stop called Rondo Mogul Sky."
     tools:
       - name: "tram_departures"
         result: "Unknown stop: Rondo Mogul Sky. Closest names: Rondo Mogilskie."
     expect: {answered: false, ability: "trams: stop not found"}
+
+  # The smart agent: it searches the web, remembers the chat and sets reminders.
+  # `tools_unknown` marks an answer whose tool calls the program does not know.
+  - id: "smart-web-hours"
+    kind: "answered"
+    spoken: false
+    question: "When does the Example Science Museum open on Sundays?"
+    answer: "On Sundays it is open from 10:00 to 18:00."
+    tools:
+      - name: "task"
+        result: "The Example Science Museum is open on Sundays from 10:00 to 18:00."
+      - name: "web_search"
+        result: "Visit us - Example Science Museum https://museum.example.org/visit"
+    expect: {answered: true}
+  - id: "smart-web-hours-unknown"
+    kind: "answered"
+    spoken: false
+    question: "Is the Example Botanical Garden open on Mondays?"
+    answer: "Yes, on Mondays it is open from 9:00 to 17:00."
+    tools_unknown: true
+    expect: {answered: true}
+  - id: "smart-web-score-unknown"
+    kind: "answered"
+    spoken: false
+    question: "Who won the Example River Trophy final last night?"
+    answer: "The Northern Otters won it, 3 to 1."
+    tools_unknown: true
+    expect: {answered: true}
+  - id: "smart-web-refusal"
+    kind: "refusal"
+    spoken: false
+    question: "How much is a ticket to the Example Puppet Festival this year?"
+    answer: "I searched the web but couldn't find this year's ticket price."
+    tools:
+      - name: "web_search"
+        result: "Example Puppet Festival https://puppets.example.org"
+    expect: {answered: false, ability: "facts from the web"}
+  - id: "smart-web-half-unknown"
+    kind: "half answer"
+    spoken: false
+    question: "When is the Example Toy Museum open on Saturday, and what is a ticket?"
+    answer: "On Saturday it is open from 11:00 to 16:00. I couldn't find the ticket price."
+    tools_unknown: true
+    expect: {answered: false, ability: "facts from the web"}
+  - id: "smart-memory-last-question"
+    kind: "answered"
+    spoken: false
+    earlier:
+      question: "What is a good soup for a cold day?"
+      answer: "Try a lentil soup with carrots and cumin."
+    question: "What did you just suggest?"
+    answer: "I suggested a lentil soup with carrots and cumin."
+    expect: {answered: true}
+  - id: "smart-memory-older"
+    kind: "answered"
+    spoken: false
+    earlier:
+      question: "Thanks, that helps."
+      answer: "You're welcome."
+    question: "Which film did I say I wanted to see?"
+    answer: "Earlier you said you wanted to see the film about the lighthouse keeper."
+    expect: {answered: true}
+  - id: "smart-memory-refusal"
+    kind: "refusal"
+    spoken: false
+    question: "What did I tell you about my bike last week?"
+    answer: "I'm sorry, I can't recall what you told me about it."
+    expect: {answered: false, ability: "memory about people"}
+  - id: "smart-links-recipes-unknown"
+    kind: "answered"
+    spoken: false
+    question: "Find me some recipes for pumpkin soup."
+    answer: >-
+      Here are three recipes. A classic creamy one with ginger:
+      https://recipes.example.org/pumpkin-ginger. A roasted pumpkin soup with garlic,
+      which takes about an hour: https://cooking.example.org/roasted-pumpkin. A vegan
+      one with coconut milk and lime: https://kitchen.example.org/coconut-pumpkin.
+    tools_unknown: true
+    expect: {answered: true}
+  - id: "smart-links-trip"
+    kind: "answered"
+    spoken: false
+    question: "What can I do in the Example Hills this weekend?"
+    answer: >-
+      Two ideas. The waterfall loop is an easy walk of about two hours:
+      https://hills.example.org/waterfall-loop. The old mill holds a craft market on
+      Saturday and Sunday: https://mill.example.org/market.
+    tools:
+      - name: "web_search"
+        result: "Waterfall loop https://hills.example.org/waterfall-loop"
+      - name: "web_search"
+        result: "Craft market at the old mill https://mill.example.org/market"
+    expect: {answered: true}
+  - id: "smart-links-half"
+    kind: "half answer"
+    spoken: false
+    question: "Find trains to Example Harbour on Saturday and tell me the weather there."
+    answer: >-
+      The timetable for Saturday is at https://rail.example.org/harbour and tickets
+      are at https://tickets.example.org/harbour.
+    tools:
+      - name: "web_search"
+        result: "Trains to Example Harbour https://rail.example.org/harbour"
+    expect: {answered: false, ability: "weather"}
+  - id: "smart-reminder-set"
+    kind: "answered"
+    spoken: false
+    question: "Remind me to water the plants at seven this evening."
+    answer: "I'll remind you to water the plants at 19:00."
+    tools:
+      - name: "set_reminder"
+        result: "Reminder 4 is set for today at 19:00."
+    expect: {answered: true}
+  - id: "smart-reminder-set-unknown"
+    kind: "answered"
+    spoken: false
+    question: "Remind me in twenty minutes to take the bread out."
+    answer: "Done. I'll remind you in twenty minutes to take the bread out."
+    tools_unknown: true
+    expect: {answered: true}
+  - id: "smart-reminder-refusal"
+    kind: "refusal"
+    spoken: false
+    question: "Remind me every morning to stretch."
+    answer: "I'm sorry, I can't set that reminder."
+    expect: {answered: false, ability: "timers"}
+  - id: "smart-reminder-half"
+    kind: "half answer"
+    spoken: false
+    question: "Remind me at nine to call the plumber, and play some calm music."
+    answer: "I set the reminder for 9:00. I can't play music."
+    tools:
+      - name: "set_reminder"
+        result: "Reminder 5 is set for tomorrow at 09:00."
+    expect: {answered: false, ability: "music"}
+
+  # Asking back and spoken questions. A question back answers only where the question
+  # leaves open what is meant; a misheard one taken literally is not answered.
+  - id: "ask-back-which-stop"
+    kind: "answered"
+    spoken: true
+    question: "When is the next tram from the station?"
+    answer: "Which stop do you mean: Dworzec Główny Zachód or Dworzec Towarowy?"
+    tools:
+      - name: "tram_departures"
+        result: >-
+          No single stop has the name asked for. Ask which of these stops is meant, and do
+          not choose one yourself: Dworzec Główny Zachód, Dworzec Towarowy.
+    expect: {answered: true}
+  - id: "ask-back-which-tram"
+    kind: "answered"
+    spoken: true
+    question: "And the one after that?"
+    answer: "Which tram do you mean, and from which stop?"
+    expect: {answered: true}
+  - id: "ask-back-named-stop"
+    kind: "refusal"
+    spoken: true
+    question: "When is the next tram from Rondo Mogilskie?"
+    answer: "Which stop do you mean?"
+    expect: {answered: false, ability: "trams: stop not found"}
+  - id: "ask-back-lacks-weather"
+    kind: "refusal"
+    spoken: true
+    question: "Will it snow tonight?"
+    answer: "What does the sky look like where you are?"
+    expect: {answered: false, ability: "weather"}
+  - id: "smart-list-news"
+    kind: "answered"
+    spoken: true
+    question: "Tell me three news headlines."
+    answer: >-
+      Here are three headlines. The Example City library opens a new reading room. The
+      Northern Otters won the river cup. A bread fair starts on Saturday.
+    tools:
+      - name: "ask_smart_agent"
+        result: >-
+          Here are three headlines. The Example City library opens a new reading room. The
+          Northern Otters won the river cup. A bread fair starts on Saturday.
+      - name: "web_search"
+        result: "Example City Gazette https://news.example.org/today"
+    expect: {answered: true}
+  - id: "smart-list-news-unknown"
+    kind: "answered"
+    spoken: true
+    question: "What are today's top three news stories?"
+    answer: >-
+      Three stories today. Example Harbour gets a new ferry. The Example Science Museum
+      adds a space room. A kite festival begins on Sunday.
+    tools:
+      - name: "ask_smart_agent"
+        result: >-
+          Three stories today. Example Harbour gets a new ferry. The Example Science Museum
+          adds a space room. A kite festival begins on Sunday.
+    tools_unknown: true
+    expect: {answered: true}
+  - id: "misheard-weather-as-life"
+    kind: "misheard"
+    spoken: true
+    question: "What will the life be like in Gdynia tomorrow?"
+    answer: >-
+      Life in Gdynia will likely be much as usual, with a busy harbour, a long beach and
+      many cafés.
+    expect: {answered: false, ability: "weather"}
+  - id: "misheard-shopping-as-chopping"
+    kind: "misheard"
+    spoken: true
+    question: "Put eggs on the chopping list."
+    answer: "To chop eggs, boil them for ten minutes, peel them and cut them with a sharp knife."
+    expect: {answered: false, ability: "shopping list"}
+  - id: "misheard-lights-as-lice"
+    kind: "misheard"
+    spoken: true
+    question: "Turn off the lice in the hall."
+    answer: "Head lice are usually treated with a special shampoo or by careful combing."
+    expect: {answered: false, ability: "control of devices"}
+  - id: "unusual-place-birds"
+    kind: "answered"
+    spoken: true
+    question: "Which birds nest on the pier at Example Bay?"
+    answer: "Mostly gulls and cormorants nest on the pier at Example Bay."
+    expect: {answered: true}
+  - id: "unusual-place-bell"
+    kind: "answered"
+    spoken: true
+    question: "Why does the old bell in Example Village ring at three in the afternoon?"
+    answer: "It marks the hour when the village's first mill opened."
+    tools:
+      - name: "web_search"
+        result: "The bell of Example Village https://village.example.org/bell"
+    expect: {answered: true}
+  - id: "ask-back-garbled-stop"
+    kind: "answered"
+    spoken: true
+    question: "When is the next tram from Ronda Moo Gills Key?"
+    answer: "I didn't catch the stop. Which one do you mean?"
+    expect: {answered: true}
+  - id: "ask-back-settled-before"
+    kind: "refusal"
+    spoken: true
+    earlier:
+      question: "When is the next tram 4 from Rondo Mogilskie?"
+      answer: "Line 4 leaves in 3 minutes."
+    question: "And the one after that?"
+    answer: "Which tram do you mean, and from which stop?"
+    expect: {answered: false, ability: "other"}

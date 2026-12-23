@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from homespeaker import tracing
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.records import FailedTurn, StageTime, ToolCall, TurnResult
@@ -56,6 +57,15 @@ async def _ask_brain(turn: Turn, question: str, wait_seconds: float) -> Reply:
     ending = "cancelled"
     try:
         incoming = Incoming(question, CONVERSATION, Source.VOICE, turn.earlier)
+        # Without the key the turn sends no trace, so there is none to join.
+        if turn.parts.settings.phoenix_api_key is not None:
+            # Chosen now, so that neither program waits for the other's trace.
+            turn.trace_context = tracing.new_trace_context()
+            incoming = replace(
+                incoming,
+                trace_context=turn.trace_context.traceparent(),
+                session_name=turn.session,
+            )
         reply = await ask(incoming, wait_seconds=wait_seconds)
         failed = reply.failure is not None
         turn.hand_over_record = HandOverRecord(True, reply.pending, failed)
@@ -138,6 +148,7 @@ def given(
 
     The tool that hands over returns nothing, so its call is given the brain's
     whole reply as its result: a check then sees what the spoken words rest on.
+    The brain's own tool calls follow it.
     """
     if done is None:
         return None, ()
@@ -151,4 +162,15 @@ def given(
         replace(call, output=reply.text) if call.name == ask_smart_agent.__name__ else call
         for call in done.tool_calls
     )
-    return reply.spoken or reply.text, calls
+    return reply.spoken or reply.text, (*calls, *reply.tool_calls)
+
+
+def every_call_known(done: TurnResult | FailedTurn | None, reply: Reply | None) -> bool:
+    """Whether the calls that `given` returns are all that were made for the answer.
+
+    Only a handed-over question rests on calls of the brain, which its reply may
+    not name, or not all of them.
+    """
+    if not isinstance(done, TurnResult) or not done.handed_over:
+        return True
+    return reply is not None and reply.every_tool_call

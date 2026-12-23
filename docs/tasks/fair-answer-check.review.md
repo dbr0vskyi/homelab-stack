@@ -1,0 +1,27 @@
+# Review: fair-answer-check
+
+## Findings
+
+1. `src/homespeaker/brain/service.py:556` not blocking: a background task's result is a late result that the smart agent notes itself, but it gets no `earlier`. `docs/specs/case-check.spec.md` (CHK-B4) chooses this, while criterion 2 says without exception that such late results get the previous exchange too. The criterion's paragraph is about text messages, so a person should confirm that tasks are not meant.
+2. `src/homespeaker/brain/recorder.py:231` not blocking: when the run fails from inside a tool (for example the researcher's request is refused while `task` is at work), that call's result in the reply is the error's type name, not "no result". The example under BREC-B34 ("a run that failed while a tool was at work ... says that there was none") can be read to cover this case, and no test in `tests/test_brain_reply.py` fails a run from inside a tool.
+3. `tests/test_trams_live.py:202` not blocking: this change to a tram timing test has nothing to do with the task. It patches `NEXT_TRY_SECONDS` to 1.0 and widens the accepted gap from 0.38-0.55 s to 0.65-1.35 s, so it belongs in a change of its own or should be named in the pull request.
+4. `evals/case-checks.yaml:234` not blocking: the case gives a tool named `research`, but the smart agent's research tool is named `task`, so the check is measured on a tool name that a real reply never holds.
+
+## Examined
+
+
+1. `src/homespeaker/brain/reply_parts.py:98` an ended run's reply gets its tool calls, masked and then cut at 2000 characters, and `fitted` drops the last calls when the line would pass `LINE_BYTES`; the new fields of `Reply` have defaults. Tests read: `tests/test_brain_reply.py` (researched, failed, cut and too-long replies) and `tests/test_brain_client.py` (fewer and more parts).
+2. `src/homespeaker/telegram/bot.py:143` the bot passes the reply's tool calls, completeness mark and previous exchange to the note. I also read `previous_exchange` (its thread is that of the chat), `gateway/hand_over.py:155` (brain calls appended only for a handed-over turn, not on the unreachable path) and `brain/service.py:691` (late result of a message gets the exchange; for tasks see finding 1).
+3. `src/homespeaker/unanswered/check.py:70` unknown calls are sent as `tools: null` or with `tools_incomplete`; `unanswered/notes.py:263` writes `unknown` in place of `none`; a task noted after a restart passes `every_tool_call=False`.
+4. `src/homespeaker/unanswered/instructions.md:22` the text says that the assistant knows things by itself and from the chat, that a missing tool result is no reason for doubt, and that only the answer itself or a contradicting tool result leaves a question unanswered.
+5. `evals/case-checks.yaml:227` 15 cases with ids `smart-` are added (web with and without tool results, memory, links, reminders, with refusals and half answers among them); the diff of this file only appends, so no earlier verdict changes. Memory has no half answer and links have no refusal among them.
+6. `src/homespeaker/unanswered/evaluation.py:142` the command passes `tools_unknown` to the check. I saw no measurement with the real model: the test of the whole case file uses a fake model that returns each expected verdict, so it says nothing about misses or wrongly found cases.
+7. `src/homespeaker/brain/messages.py:61` `tool_calls` and `earlier` are left out of the printed form of `Reply` and `Question`; the line at `unanswered/notes.py:266` holds tool names only; the journal is given model calls and failure kinds only.
+
+## Earlier review
+
+1. `src/homespeaker/brain/recorder.py:228` blocking: wrong result against BREC-B34 and BREC-AC27. A function tool or research `task` that is still at work when the run's time limit or a stop cuts it off does not say `no result`. LangChain's `arun` catches `BaseException` (`langchain_core/tools/base.py:1258`) and calls `on_tool_error` with the `CancelledError`, so the call leaves `_running` with the output `CancelledError`, and `all_tool_calls` never labels it. The reply then holds `CancelledError` as that tool's result. Only a web search left open, which has no such callback, reads `no result`, and it is the only cut-off case the tests cover (`tests/test_brain_reply.py:145`). The voice cut-short test (`tests/test_brain_reply.py:238`) holds a model request, not a tool. Found by reading the code, not by running it. A test that cuts a run while a function tool is at work would show it. Visit: built
+2. `evals/case-checks.yaml:234` not blocking: the made-up web case names a tool `research`, but the brain's reply names that call `task` (`tests/test_brain_reply.py` expects `start_background_task`, `task`, `web_search`, `web_fetch`). The measured set therefore does not show the check the tool name it will really see.
+3. `docs/specs/brain.spec.md:293` not blocking: the change adds BRAIN-B34 and BRAIN-AC27, but no test carries `BRAIN-AC27`, although CLAUDE.md asks tests to carry the criterion id they prove.
+4. `tests/test_trams_live.py:202` not blocking: the change loosens the timing of a tram test, which has nothing to do with this task.
+5. `src/homespeaker/brain/reply_parts.py:39` not blocking: the branch of `_argument` for a value that is not text is never reached from a run, because the recorder stores every argument as `str` (`src/homespeaker/brain/recorder.py:260`). The code and its test (`tests/test_brain_reply.py:311`) add reading for a case that does not occur.
