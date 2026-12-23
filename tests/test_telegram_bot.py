@@ -16,8 +16,9 @@ import signal
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import nullcontext
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -226,6 +227,28 @@ def quick_tries(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make the bot look into the outbox, and try a failed send again, at once."""
     monkeypatch.setattr(bot, "_OUTBOX_SECONDS", 0.01)
     monkeypatch.setattr(bot, "_RETRY_SECONDS", 0.01)
+
+
+def alerting(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+    """Have the bot send `text` as an alert, through its own sending to the owner.
+
+    A real alert needs set cases and a time of day, and none holds a link.
+    """
+
+    class Alerting:
+        def __init__(
+            self,
+            settings: Settings,
+            journal: Journal,
+            send: Callable[[str], Awaitable[None]],
+            now: Callable[[], datetime],
+        ) -> None:
+            self.send = send
+
+        async def run(self) -> None:
+            await self.send(text)
+
+    monkeypatch.setattr(bot, "Watch", Alerting)
 
 
 def journalled() -> list[dict[str, Any]]:
@@ -1039,6 +1062,69 @@ def test_a_reply_under_way_is_sent_and_journalled_before_the_bot_stops(
         (entry.get("failed_stage"), entry.get("cause"), len(entry.get("usage", ())))
         for entry in journalled()
     ] == entries
+
+
+# TGB-AC50, AC 1
+def test_every_message_asks_for_no_link_preview(monkeypatch: pytest.MonkeyPatch) -> None:
+    short = "See https://example.org/tram"
+    long = "a" * 4096 + "b"
+    first, link = "c" * 4096, "https://example.org/outbox"
+    alert = "Look at https://example.org/alert"
+    outbox.send(Settings(), first + link)
+    alerting(monkeypatch, alert)
+    photo = [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]
+    telegram = FakeTelegram(
+        update(1, text="Tram?"),
+        update(2, text="A story?"),
+        update(3, **START),
+        update(4, photo=photo),
+        update(5, new_chat_title="Home"),
+    )
+    telegram.done = lambda: len(telegram.sent) == 9
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain(short, long)) == 0
+
+    assert sorted(text for _, text in telegram.sent) == sorted(
+        [short, "a" * 4096, "b", bot.GREETING, bot.TEXT_ONLY, bot.TEXT_ONLY, first, link, alert]
+    )
+    assert (OWNER, alert) in telegram.sent
+    asked = [
+        json.loads(data.get("link_preview_options", "null"))
+        for name, data in telegram.calls
+        if name == "sendMessage"
+    ]
+    assert asked == [{"is_disabled": True}] * 9
+
+
+# TGB-AC49, AC 2
+def test_a_message_is_sent_as_it_is_written(monkeypatch: pytest.MonkeyPatch) -> None:
+    answer = "Answer *now* <b> https://example.org/a?q=1&r=2"
+    left = "Left *now* <b> https://example.org/o?q=1&r=2"
+    alert = "Alert *now* <b> https://example.org/w?q=1&r=2"
+    outbox.send(Settings(), left)
+    alerting(monkeypatch, alert)
+    telegram = FakeTelegram(update(1, text="Link?"))
+    telegram.done = lambda: len(telegram.sent) == 3
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain(answer)) == 0
+
+    assert sorted(text for _, text in telegram.sent) == sorted([answer, left, alert])
+    assert all(
+        "parse_mode" not in data and "entities" not in data
+        for name, data in telegram.calls
+        if name == "sendMessage"
+    )
+
+
+# AC 3
+def test_the_spec_says_why_no_link_preview_is_asked_for() -> None:
+    spec = (REPO_ROOT / "docs/specs/telegram-bot.spec.md").read_text(encoding="utf-8")
+    behaviours = spec.split("## Behaviours")[1].split("## Acceptance criteria")[0]
+
+    [behaviour] = [each for each in behaviours.split("\n### ")[1:] if "no link preview" in each]
+
+    assert behaviour.startswith("TGB-B47 ")
+    assert "words of a chat" in behaviour
 
 
 def logged_at_info(caplog: pytest.LogCaptureFixture) -> str:
