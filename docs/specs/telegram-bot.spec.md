@@ -151,7 +151,7 @@ WHEN the bot runs THE bot SHALL get its messages by asking Telegram for them, wi
 WHEN the brain gives no answer to a question, because it cannot be reached or its run fails, THE bot SHALL send the chat the sentence of that reply, which says so (BASK-B8, BASK-B9).
 
 - GIVEN no brain running WHEN an approved account asks a question THEN it gets the sentence that the brain cannot be reached, and once the brain runs, its next question is answered
-- GIVEN a brain that is stopped while the bot waits, so that the run is cut short (BASK-B17) WHEN the connection closes THEN the account gets that same sentence
+- GIVEN a brain that is stopped while the bot waits, so that the run is cut short, WHEN the bot has the reply (BASK-B18) THEN the account gets the sentence that the brain could not finish, with each reminder and task that the run changed
 - GIVEN a brain whose model cannot be reached WHEN an approved account asks a question THEN it gets the sentence that the brain could not answer, which holds no cause
 
 ### TGB-B6 Other messages get a hint
