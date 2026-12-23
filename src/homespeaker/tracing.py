@@ -321,7 +321,13 @@ def _build_spans(
     # A span must exist before another can lie below it, so the calls of no
     # research task, the `task` calls among them, are started first.
     outer = [(call, start_tool_span(call, below_root)) for call in tool_calls if not call.task_id]
-    below_task = {call.call_id: trace.set_span_in_context(span, Context()) for call, span in outer}
+    # Refused calls and the light agent's have no id. They are no research task, and
+    # under the key "" every call of no task would be put below one of them.
+    below_task = {
+        call.call_id: trace.set_span_in_context(span, Context())
+        for call, span in outer
+        if call.call_id
+    }
 
     for model_call in model_calls:
         call_attributes: dict[str, AttributeValue] = {
