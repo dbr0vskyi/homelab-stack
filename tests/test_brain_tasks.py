@@ -677,6 +677,8 @@ def test_a_start_finishes_what_a_crash_left_of_an_ended_task(
             def ended(conversation: str, name: str) -> int:
                 number = add(store, conversation, name)
                 assert store.begin(number, NOW)
+                # An answered task has had a reply from its model.
+                store.add_call(number, ModelCall("a-model", 10, 2, 1, 2))
                 assert store.end(number, about(name), None)
                 return number
 
