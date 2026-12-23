@@ -44,7 +44,7 @@ generate_secure_credentials() {
 show_env_setup_instructions() {
     log_info "Please edit $ENV_FILE and add your API tokens:"
     echo "  - ANTHROPIC_API_KEY (voice assistant)"
-    echo "  - LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY (tracing)"
     echo "  - TAILSCALE_AUTH_KEY (optional)"
     echo "  - ALERT_WEBHOOK_URL (optional)"
+    log_info "'./scripts/setup.sh volumes' writes the Phoenix (tracing) values to $ENV_FILE"
 }
