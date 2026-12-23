@@ -5,7 +5,7 @@ are made of fixed words and the names on the closed lists, never of what a case
 says in free text.
 
 An issue is found again, whatever its title, by its marker: the whole lines of its
-text that name the ability, or the stage and kind of failure. Only issues that the
+text that name the cause, the ability, or the stage and kind of failure. Only issues that the
 token's account opened count. Nothing about them is kept here, so lost data or a
 lost reply gives no second one.
 """
@@ -24,7 +24,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, SecretStr, TypeAdapter
 
-from homespeaker.unanswered.cases import Ability, Case, named_failure
+from homespeaker.unanswered.cases import Ability, Case, Cause, WayIn, named_failure
 
 REPOSITORY = "dbr0vskyi/homelab-stack"
 _API = "https://api.github.com"
@@ -32,6 +32,17 @@ _ISSUES = f"/repos/{REPOSITORY}/issues"
 _TIMEOUT_SECONDS = 30.0
 _PAGE = 100
 _OPENING = "The home could not answer a question."
+# The causes that have an issue of their own: its title and its opening line.
+_CAUSE_ISSUES = {
+    Cause.MISUNDERSTOOD: (
+        "Questions are misunderstood",
+        "The home took a question for a different one.",
+    ),
+    Cause.CONTRADICTED: (
+        "Answers are contradicted by a tool",
+        "The home gave an answer that one of its own tools showed to be wrong.",
+    ),
+}
 # A technical failure gets an issue after this many cases within this time.
 _FAILURES = 3
 _WITHIN = timedelta(days=7)
@@ -125,33 +136,40 @@ def run(cases: Sequence[Case], github: GitHub) -> list[str]:
         _warn(error)
         return []
     links = []
+    causes: dict[Cause, list[Case]] = {}
     abilities: dict[Ability, list[Case]] = {}
     failures: dict[tuple[str, str], list[Case]] = {}
     for case in cases:
-        if case.ability is None:
+        # The cause comes first: such a case asks for no ability, whatever it names.
+        if case.cause in _CAUSE_ISSUES:
+            causes.setdefault(case.cause, []).append(case)
+        elif case.ability is None:
             failures.setdefault(named_failure(case), []).append(case)
         elif case.ability is not Ability.OTHER:
             abilities.setdefault(case.ability, []).append(case)
 
     for ability, noted in abilities.items():
         title = f"Missing ability: {ability}"
-        causes = ", ".join(sorted({case.cause.value for case in noted}))
-        marker = [f"Ability: {ability}"]
-        body = "\n".join([_OPENING, "", *marker, f"Causes: {causes}"])
-        issue = _find(issues, marker)
-        try:
-            if issue is None:
-                links.append(github.open(title, body))
-            elif (closed := _closed_at(issue)) and any(case.at > closed for case in noted):
-                links.append(github.reopen(issue.number))
-        except _REQUEST_ERRORS as error:
-            _warn(error)
+        named = ", ".join(sorted({case.cause.value for case in noted}))
+        marker = f"Ability: {ability}"
+        body = "\n".join([_OPENING, "", marker, f"Causes: {named}"])
+        if link := _open_or_reopen(github, issues, title, marker, body, noted):
+            links.append(link)
+
+    for cause, noted in causes.items():
+        title, opening = _CAUSE_ISSUES[cause]
+        marker = f"Cause: {cause}"
+        # In the order of `WayIn`, each way in once.
+        ways_in = ", ".join(way for way in WayIn if any(case.way_in is way for case in noted))
+        body = "\n".join([opening, "", marker, f"Ways in: {ways_in}"])
+        if link := _open_or_reopen(github, issues, title, marker, body, noted):
+            links.append(link)
 
     for (stage, kind), noted in failures.items():
         title = f"Technical failure: {stage}, {kind}"
-        marker = [f"Stage: {stage}", f"Kind of failure: {kind}"]
-        body = "\n".join([_OPENING, "", *marker])
-        issue = _find(issues, marker)
+        lines = [f"Stage: {stage}", f"Kind of failure: {kind}"]
+        body = "\n".join([_OPENING, "", *lines])
+        issue = _find(issues, lines)
         try:
             if issue is None:
                 if _repeated(noted):
@@ -161,6 +179,29 @@ def run(cases: Sequence[Case], github: GitHub) -> list[str]:
         except _REQUEST_ERRORS as error:
             _warn(error)
     return links
+
+
+def _open_or_reopen(
+    github: GitHub,
+    issues: list[_Issue],
+    title: str,
+    marker: str,
+    body: str,
+    noted: list[Case],
+) -> str | None:
+    """Open the subject's issue, or reopen it for a case noted after it was closed.
+
+    Returns the link of an issue opened or reopened. An issue is never edited.
+    """
+    issue = _find(issues, [marker])
+    try:
+        if issue is None:
+            return github.open(title, body)
+        if (closed := _closed_at(issue)) and any(case.at > closed for case in noted):
+            return github.reopen(issue.number)
+    except _REQUEST_ERRORS as error:
+        _warn(error)
+    return None
 
 
 def _find(issues: list[_Issue], marker: list[str]) -> _Issue | None:

@@ -24,7 +24,7 @@ from homespeaker.gateway import control
 from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
 from homespeaker.unanswered import issues
-from homespeaker.unanswered.cases import Ability, Case
+from homespeaker.unanswered.cases import Ability, Case, Cause
 from homespeaker.unanswered.store import CaseStore
 
 CHECK_SECONDS = 30.0
@@ -33,6 +33,11 @@ DOWN_FOR = timedelta(minutes=3)
 SUMMARY_TIME = time(9)
 STATE_FILE = "telegram-state.json"
 _STATUS_SECONDS = 5.0
+# The message about cases counts these apart, in this order.
+_COUNTED_BY_CAUSE = {
+    Cause.MISUNDERSTOOD: "Misunderstood questions",
+    Cause.CONTRADICTED: "Answers contradicted by a tool",
+}
 
 logger = logging.getLogger(__name__)
 
@@ -222,15 +227,24 @@ def summary(entries: list[Entry]) -> str | None:
 
 
 def case_message(cases: list[Case], links: tuple[str, ...]) -> str:
-    """What the owner is told about new cases: counts by group, links and explanations."""
-    groups = Counter(case.group for case in cases)
+    """What the owner is told about new cases: counts, links and explanations.
+
+    Cases of a cause in `_COUNTED_BY_CAUSE` are no missing ability: they are counted
+    under its words, the others by group.
+    """
+    others = [case for case in cases if case.cause not in _COUNTED_BY_CAUSE]
+    groups = Counter(case.group for case in others)
+    causes = Counter(case.cause for case in cases)
     lines = [f"Questions without a useful answer since the last message: {len(cases)}"]
     lines += [f"• {group}: {count}" for group, count in groups.most_common()]
+    lines += [
+        f"{words}: {causes[cause]}" for cause, words in _COUNTED_BY_CAUSE.items() if causes[cause]
+    ]
     if links:
         lines += ["Issues:", *links]
     other = [
         f"• {case.explanation}"
-        for case in cases
+        for case in others
         if case.ability is Ability.OTHER and case.explanation
     ]
     if other:
