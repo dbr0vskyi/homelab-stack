@@ -154,9 +154,7 @@ def test_case_eval_tells_the_check_when_the_tool_calls_are_not_known(
 
 def test_the_repository_holds_check_cases_of_the_smart_agent_s_answers() -> None:
     # CEV-AC6, AC 5
-    cases = [
-        case for case in load_cases(REPO_ROOT / CASE_FILE) if case.id.startswith("smart-")
-    ]
+    cases = [case for case in load_cases(REPO_ROOT / CASE_FILE) if case.id.startswith("smart-")]
 
     assert len(cases) >= 10
     for prefix in ("smart-web-", "smart-memory-", "smart-links-", "smart-reminder-"):
