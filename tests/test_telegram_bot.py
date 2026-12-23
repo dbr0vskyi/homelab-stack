@@ -29,7 +29,7 @@ from telegram.request import BaseRequest, RequestData
 from homespeaker import agent, cli, outbox
 from homespeaker.brain import server
 from homespeaker.brain.client import Reply, Source
-from homespeaker.brain.messages import Request, failed
+from homespeaker.brain.messages import NOT_REACHED, Request, failed
 from homespeaker.journal import FOLDER, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
@@ -338,13 +338,17 @@ def test_a_command_and_a_photo_get_their_sentence(monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.parametrize(
-    "cause",
-    [None, asyncio.CancelledError(), failure("Sorry, the run failed.", "Quagga")],
+    ("cause", "expected"),
+    [
+        (None, NOT_REACHED),
+        (asyncio.CancelledError(), NOT_REACHED),
+        (failure("Sorry, the run failed.", "Quagga"), "Sorry, the run failed."),
+    ],
     ids=["no brain", "stopped during the question", "failed run"],
 )
 # TGB-AC5, AC 2
 def test_a_question_the_brain_cannot_answer_gets_its_sentence(
-    monkeypatch: pytest.MonkeyPatch, cause: BaseException | Reply | None
+    monkeypatch: pytest.MonkeyPatch, cause: BaseException | Reply | None, expected: str
 ) -> None:
     brain = FakeBrain(*([] if cause is None else [cause]), "Fine.")
     telegram = FakeTelegram(update(1, text="One?"))
@@ -367,14 +371,10 @@ def test_a_question_the_brain_cannot_answer_gets_its_sentence(
         if cause is None:
             started.__exit__(None, None, None)
 
-    (chat, sentence), later = telegram.sent
-    assert chat == OWNER
-    assert sentence.startswith("Sorry")
-    assert "Quagga" not in sentence
-    assert later == (OWNER, "Fine.")
+    assert telegram.sent == [(OWNER, expected), (OWNER, "Fine.")]
 
 
-# JRN-AC3, JRN-AC20, TGB-AC42, AC 3
+# JRN-AC3, TGB-AC42, AC 3
 @pytest.mark.parametrize("send_failures", [0, 100], ids=["sent", "not sent"])
 def test_each_reply_that_is_not_pending_adds_one_entry(
     monkeypatch: pytest.MonkeyPatch, send_failures: int
@@ -404,7 +404,7 @@ def test_each_reply_that_is_not_pending_adds_one_entry(
     assert len(second["usage"]) == 2
 
 
-# JRN-AC21, AC 3
+# JRN-AC20, AC 3
 @pytest.mark.parametrize("send_failures", [0, 100], ids=["sent", "not sent"])
 def test_a_pending_reply_adds_no_entry(monkeypatch: pytest.MonkeyPatch, send_failures: int) -> None:
     brain = FakeBrain(Reply("Later.", pending=True))
@@ -417,7 +417,7 @@ def test_a_pending_reply_adds_no_entry(monkeypatch: pytest.MonkeyPatch, send_fai
     assert journalled() == []
 
 
-# JRN-AC20, AC 3
+# JRN-AC21, AC 3
 def test_a_stopped_brain_is_journalled_as_a_failure_without_a_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
