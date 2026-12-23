@@ -33,7 +33,7 @@ from langgraph.types import StateSnapshot
 
 from homespeaker import agent, outbox, tracing
 from homespeaker.agent_evaluation import PRICES
-from homespeaker.brain import limits, server
+from homespeaker.brain import limits, server, web_addresses
 from homespeaker.brain.assistant import Assistant, keep_langsmith_off, make_model, thread_id
 from homespeaker.brain.client import socket_path
 from homespeaker.brain.messages import (
@@ -73,11 +73,11 @@ TASK_CHECK_SECONDS = 5.0  # between two tries of what is left of an ended task
 COULD_NOT_FINISH = "Sorry, I could not finish that. Please try again."
 COULD_NOT_ANSWER = "Sorry, I could not answer that. Please try again."
 TOO_LATE = "Sorry, I could not finish that in time."
-NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
+NOT_FINISHED = web_addresses.NOT_FINISHED
 WORKING_ON_IT = "I'm looking into it. I'll send you the answer on Telegram."
 VOICE_BUSY = "I'm still working on an earlier question. Please ask again in a moment."
 AT_LIMIT = "A limit was reached, so this answer may be incomplete."
-TASK_FAILED = "Sorry, I could not do that task."
+TASK_FAILED = web_addresses.TASK_FAILED
 CUT_FOR_MEMORY = "\n[This was too long to keep whole.]"
 
 logger = logging.getLogger(__name__)

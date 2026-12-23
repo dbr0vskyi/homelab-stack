@@ -46,6 +46,7 @@ from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore, reminder_tools
 from homespeaker.brain.tasks import ChatTasks
+from homespeaker.brain.web_addresses import UNFINISHED
 from homespeaker.clock import utc_now
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
@@ -79,10 +80,6 @@ register_harness_profile(
 
 class NoAnswerError(Exception):
     """The run ended without an answer in words. The message is the kind of failure."""
-
-
-# What the memory keeps of a message whose run did not end with an answer.
-UNFINISHED = "(This message was not finished.)"
 
 
 def thread_id(conversation: str, *, terminal: bool = False) -> str:
