@@ -110,11 +110,11 @@ WHEN a case passed at least two thirds of its runs in the base branch's score an
 
 ### SCORE-B14 When a suite has clearly dropped
 
-WHEN the share of runs passed, over the cases that the base branch's score and the compared result both hold, is at least 10 percentage points lower in that result and a one-sided permutation test of that drop, swapping each case's two results, gives a chance below 5 percent THE comparison SHALL count the suite as clearly dropped.
+WHEN the share of runs passed, over the cases that the base branch's score and the compared result both hold, is at least 10 percentage points lower in that result and a one-sided paired permutation test, on the sum over those cases of how far each case's own share fell, each case's two shares being kept or swapped, gives a chance below 5 percent THE comparison SHALL count the suite as clearly dropped.
 
 - GIVEN 20 cases that passed 3 of 3 runs, of which 6 now pass 2 of 3, WHEN compared THEN the suite has clearly dropped by 10 points, the chance being 1 in 64
 - GIVEN four cases that did worse and none that did better WHEN compared THEN the suite has not clearly dropped, whatever the size of the drop
-- GIVEN a share 5 percentage points lower WHEN compared THEN the suite has not clearly dropped
+- GIVEN four cases that went from 3 of 3 to 3 of 6 and a fifth from 2 of 3 to 4 of 6 WHEN compared THEN the suite has not clearly dropped, because a case whose share is the same counts for nothing in the test
 
 ### SCORE-B15 A clear drop without a reason fails
 
