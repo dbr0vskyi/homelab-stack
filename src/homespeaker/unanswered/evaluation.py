@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from homespeaker.conversation import Exchange
 from homespeaker.settings import Settings
 from homespeaker.unanswered import check
-from homespeaker.unanswered.cases import Ability
+from homespeaker.unanswered.cases import CHECK_CAUSES, Ability, Cause
 
 CASES_PATH = Path("evals/case-checks.yaml")
 
@@ -45,12 +45,21 @@ class Tool(_Strict):
 class Expected(_Strict):
     answered: bool
     ability: Ability | None = None
+    # A case that names no cause is not compared by cause.
+    cause: Cause | None = None
 
     @model_validator(mode="after")
-    def _ability_only_when_not_answered(self) -> Expected:
+    def _ability_and_cause_fit_the_verdict(self) -> Expected:
         if self.answered == (self.ability is not None):
             msg = "an ability is given exactly when the case is not answered"
             raise ValueError(msg)
+        if self.cause is not None:
+            if self.answered:
+                msg = "an answered case has no cause"
+                raise ValueError(msg)
+            if self.cause not in CHECK_CAUSES:
+                msg = "the cause is not one that the check gives"
+                raise ValueError(msg)
         return self
 
 
@@ -58,7 +67,15 @@ class CheckCase(_Strict):
     """One made-up question and answer, with the verdict expected of the check."""
 
     id: str
-    kind: Literal["answered", "honest no", "refusal", "half answer", "misheard", "misheard stop"]
+    kind: Literal[
+        "answered",
+        "honest no",
+        "refusal",
+        "half answer",
+        "misheard",
+        "misheard stop",
+        "contradicted",
+    ]
     question: str
     answer: str
     earlier: Earlier | None = None
@@ -108,17 +125,25 @@ class Report:
     misses: list[str] = field(default_factory=list)
     wrongly_found: list[str] = field(default_factory=list)
     wrong_abilities: list[str] = field(default_factory=list)
+    wrong_causes: list[str] = field(default_factory=list)
     no_verdict: list[str] = field(default_factory=list)
 
     @property
     def passed(self) -> bool:
-        return not (self.misses or self.wrongly_found or self.wrong_abilities or self.no_verdict)
+        return not (
+            self.misses
+            or self.wrongly_found
+            or self.wrong_abilities
+            or self.wrong_causes
+            or self.no_verdict
+        )
 
     def lines(self) -> list[str]:
         listed = (
             ("Misses", self.misses),
             ("Wrongly found", self.wrongly_found),
             ("Wrong abilities", self.wrong_abilities),
+            ("Wrong causes", self.wrong_causes),
             ("No verdict", self.no_verdict),
         )
         return [
@@ -153,8 +178,14 @@ def evaluate(client: anthropic.Anthropic, settings: Settings, cases: Sequence[Ch
             report.misses.append(case.id)
         elif expected.answered and not verdict.answered:
             report.wrongly_found.append(case.id)
-        elif not expected.answered and verdict.ability != expected.ability:
-            report.wrong_abilities.append(
-                f"{case.id} (expected {expected.ability}, got {verdict.ability})"
-            )
+        elif not expected.answered:
+            # Two separate checks: one case can be wrong in both.
+            if verdict.ability != expected.ability:
+                report.wrong_abilities.append(
+                    f"{case.id} (expected {expected.ability}, got {verdict.ability})"
+                )
+            if expected.cause is not None and verdict.cause != expected.cause:
+                report.wrong_causes.append(
+                    f"{case.id} (expected {expected.cause}, got {verdict.cause})"
+                )
     return report

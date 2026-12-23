@@ -17,6 +17,7 @@ from homespeaker.evaluation.cases import (
     NotContains,
     NoToolCall,
     ToolCallExpected,
+    load_case_file,
     load_cases,
 )
 from homespeaker.evaluation.interface import AgentResult, ToolCall
@@ -114,6 +115,56 @@ def test_earlier_exchanges_load_in_the_order_written(tmp_path: Path) -> None:
         EarlierExchange(question="Say two.", answer="Two."),
     ]
     assert without.earlier == []
+
+
+# EVAL-B37, EVAL-AC38, AC 1
+def test_a_file_names_its_suite_and_prompts_or_neither(tmp_path: Path) -> None:
+    named = f"suite: travel\nprompts: [travel-agent]\ncases:\n{GOOD}"
+
+    with_names = load_case_file(write(tmp_path, named))
+    without = load_case_file(write(tmp_path, f"cases:\n{GOOD}"))
+
+    assert (with_names.suite, with_names.prompts) == ("travel", ["travel-agent"])
+    assert [case.id for case in with_names.cases] == ["a"]
+    assert (without.suite, without.prompts) == (None, [])
+
+
+# EVAL-B37, EVAL-AC38, AC 1
+def test_a_suite_that_is_not_a_text_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(CaseFileError, match="suite"):
+        load_case_file(write(tmp_path, f"suite: 3\ncases:\n{GOOD}"))
+
+
+# EVAL-B38, EVAL-AC39, AC 2
+def test_a_case_keeps_how_it_counts_and_the_notes_for_a_judge(tmp_path: Path) -> None:
+    extra = (
+        "    must_pass: true\n"
+        "    covers: saying the time\n"
+        "    judge: [Says noon., Is one sentence.]\n"
+    )
+    text = case_file("contains: noon", extra=extra)
+    text += "  - id: b\n    question: Hi?\n    expect:\n      - contains: a\n"
+
+    full, bare = load_cases(write(tmp_path, text))
+
+    assert (full.must_pass, full.covers, full.judge) == (
+        True,
+        "saying the time",
+        ["Says noon.", "Is one sentence."],
+    )
+    assert (bare.must_pass, bare.covers, bare.judge) == (False, None, [])
+
+
+# EVAL-B38, EVAL-AC39, AC 2
+@pytest.mark.parametrize(
+    ("extra", "field"),
+    [("    judge: Says noon.\n", "judge"), ("    covers: [time]\n", "covers")],
+)
+def test_notes_of_the_wrong_shape_refuse_the_file(tmp_path: Path, extra: str, field: str) -> None:
+    with pytest.raises(CaseFileError) as refusal:
+        load_cases(write(tmp_path, case_file("contains: a", extra=extra)))
+
+    assert f"case 'a': {field}" in str(refusal.value)
 
 
 @pytest.mark.parametrize(

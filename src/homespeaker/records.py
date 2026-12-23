@@ -80,6 +80,8 @@ class ToolCall:
     ended_ns: int
     call_id: str = ""
     task_id: str = ""  # the `call_id` of the research task it lies below, "" for none
+    # False when no model call held the output: the turn ended before one could.
+    sent: bool = True
 
 
 @dataclass(frozen=True)

@@ -27,7 +27,7 @@ from homespeaker.journal import Journal
 from homespeaker.settings import Settings
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import WayIn, issues
-from homespeaker.unanswered.cases import Ability, Case, Cause
+from homespeaker.unanswered.cases import CHECK_CAUSES, Ability, Case, Cause
 from homespeaker.unanswered.store import CaseStore, new_case_id
 from tests.conftest import REPO_ROOT
 
@@ -37,10 +37,20 @@ NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 WEATHER = "Missing ability: weather"
 MUSIC = "Missing ability: music"
 AGENT = "Technical failure: agent, TimeoutError"
+MISUNDERSTOOD = "Questions are misunderstood"
+CONTRADICTED = "Answers are contradicted by a tool"
+CAUSE_TITLES = {MISUNDERSTOOD: Cause.MISUNDERSTOOD, CONTRADICTED: Cause.CONTRADICTED}
+BOTH_CAUSES = pytest.mark.parametrize(
+    ("cause", "title"),
+    [(cause, title) for title, cause in CAUSE_TITLES.items()],
+    ids=["misunderstood", "contradicted"],
+)
 
 
 def marker_of(title: str) -> str:
     """The marker lines of an issue with this title; none for a title of another form."""
+    if title in CAUSE_TITLES:
+        return f"Cause: {CAUSE_TITLES[title]}"
     kind, _, subject = title.partition(": ")
     if kind == "Missing ability":
         return f"Ability: {subject}"
@@ -146,18 +156,25 @@ def github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
 def case(
     ability: Ability | None = None,
     *,
+    cause: Cause | None = None,
+    way_in: WayIn = WayIn.SPEAKER,
     days_ago: float = 0,
     stage: str | None = None,
     kind: str | None = None,
 ) -> Case:
-    if ability is None:
+    if cause is None:
+        cause = Cause.FAILED if ability is None else Cause.LACKED
+    if cause in CHECK_CAUSES:
+        # A case that a check finds always names an ability.
+        ability = ability or Ability.OTHER
+    if cause is Cause.FAILED:
         stage, kind = stage or "agent", kind or "TimeoutError"
     at = NOW - timedelta(days=days_ago)
     return Case(
         id=new_case_id(at),
         at=at,
-        way_in=WayIn.SPEAKER,
-        cause=Cause.FAILED if ability is None else Cause.LACKED,
+        way_in=way_in,
+        cause=cause,
         ability=ability,
         stage=stage,
         kind=kind,
@@ -181,10 +198,12 @@ def test_each_missing_ability_gets_one_issue(github: FakeGitHub) -> None:
     [
         (WEATHER, [case(Ability.WEATHER)]),
         (AGENT, [case(), case(), case()]),
+        (MISUNDERSTOOD, [case(Ability.WEATHER, cause=Cause.MISUNDERSTOOD)] * 2),
+        (CONTRADICTED, [case(Ability.WEATHER, cause=Cause.CONTRADICTED)] * 2),
     ],
-    ids=["ability", "failure"],
+    ids=["ability", "failure", "misunderstood", "contradicted"],
 )
-# ISS-AC2, AC 8
+# ISS-AC2, AC 8; ISS-AC16, AC 1, AC 2
 def test_an_open_issue_gets_no_second_one(
     github: FakeGitHub, title: str, cases: list[Case]
 ) -> None:
@@ -210,16 +229,130 @@ def test_a_pull_request_is_no_issue(github: FakeGitHub) -> None:
 @pytest.mark.parametrize(
     ("closed_days_ago", "state"), [(1, "open"), (-1, "closed")], ids=["later case", "earlier case"]
 )
-# ISS-AC3, AC 8
+@pytest.mark.parametrize(
+    ("title", "noted"),
+    [
+        (WEATHER, case(Ability.WEATHER)),
+        (MISUNDERSTOOD, case(Ability.WEATHER, cause=Cause.MISUNDERSTOOD)),
+        (CONTRADICTED, case(Ability.WEATHER, cause=Cause.CONTRADICTED)),
+    ],
+    ids=["ability", "misunderstood", "contradicted"],
+)
+# ISS-AC3, AC 8; ISS-AC17, AC 1, AC 2
 def test_a_closed_issue_is_reopened_for_a_later_case(
-    github: FakeGitHub, closed_days_ago: int, state: str
+    github: FakeGitHub, title: str, noted: Case, closed_days_ago: int, state: str
 ) -> None:
-    issue = github.add(WEATHER, state="closed", closed_at=NOW - timedelta(days=closed_days_ago))
+    issue = github.add(title, state="closed", closed_at=NOW - timedelta(days=closed_days_ago))
 
-    links = run(case(Ability.WEATHER))
+    links = run(noted)
 
-    assert github.states() == [(WEATHER, state)]
+    assert github.states() == [(title, state)]
     assert links == ([issue["html_url"]] if state == "open" else [])
+
+
+@BOTH_CAUSES
+@pytest.mark.parametrize("ability", [Ability.WEATHER, Ability.OTHER], ids=["an ability", "other"])
+# ISS-AC16, ISS-AC19, AC 1, AC 2
+def test_one_case_opens_the_issue_of_its_cause(
+    github: FakeGitHub, ability: Ability, cause: Cause, title: str
+) -> None:
+    links = run(case(ability, cause=cause))
+
+    assert github.states() == [(title, "open")]
+    assert links == [github.issues[0]["html_url"]]
+
+
+@BOTH_CAUSES
+# ISS-AC22, AC 1, AC 2
+def test_an_ability_issue_that_mentions_the_cause_does_not_stand_for_it(
+    github: FakeGitHub, cause: Cause, title: str
+) -> None:
+    github.add(WEATHER, body=f"Ability: weather\nCauses: {cause}")
+
+    run(case(Ability.WEATHER, cause=cause))
+
+    assert github.states() == [(WEATHER, "open"), (title, "open")]
+
+
+@BOTH_CAUSES
+# ISS-AC15, ISS-AC4, AC 1, AC 2
+def test_a_case_of_a_cause_asks_for_no_ability(
+    github: FakeGitHub, cause: Cause, title: str
+) -> None:
+    run(case(Ability.WEATHER, cause=cause), case(Ability.OTHER, cause=cause))
+
+    assert github.states() == [(title, "open")]
+
+    github.issues.clear()
+    github.add(WEATHER, state="closed", closed_at=NOW - timedelta(days=1))
+    run(case(Ability.WEATHER, cause=cause))
+
+    assert github.states() == [(WEATHER, "closed"), (title, "open")]
+
+
+# ISS-AC20, AC 1
+def test_reopening_the_issue_of_a_cause_keeps_its_title_and_text(github: FakeGitHub) -> None:
+    text = "Cause: misunderstood\nWays in: speaker"
+    issue = github.add(MISUNDERSTOOD, state="closed", closed_at=NOW - timedelta(days=1), body=text)
+
+    run(case(cause=Cause.MISUNDERSTOOD, way_in=WayIn.TELEGRAM))
+
+    assert (issue["title"], issue["state"], issue["body"]) == (MISUNDERSTOOD, "open", text)
+    assert github.sent("PATCH") == [{"state": "open", "state_reason": "reopened"}]
+
+
+# ISS-AC20
+def test_a_further_case_leaves_an_open_ability_issue_as_written(github: FakeGitHub) -> None:
+    text = "Ability: weather\nCauses: could not help"
+    issue = github.add(WEATHER, body=text)
+
+    run(case(Ability.WEATHER, cause=Cause.LACKED))
+
+    assert (issue["title"], issue["body"]) == (WEATHER, text)
+    assert github.sent("PATCH") == github.sent("POST") == []
+
+
+@pytest.mark.parametrize(
+    ("cause", "opening"),
+    [
+        (Cause.MISUNDERSTOOD, "The home took a question for a different one."),
+        (
+            Cause.CONTRADICTED,
+            "The home gave an answer that one of its own tools showed to be wrong.",
+        ),
+    ],
+    ids=["misunderstood", "contradicted"],
+)
+# ISS-AC18, ISS-AC13, AC 1, AC 2
+def test_the_issue_of_a_cause_holds_its_cause_and_the_ways_in(
+    github: FakeGitHub, cause: Cause, opening: str
+) -> None:
+    run(
+        case(Ability.WEATHER, cause=cause, way_in=WayIn.TELEGRAM),
+        case(Ability.TIMERS, cause=cause),
+        case(Ability.OTHER, cause=cause),
+    )
+
+    [sent] = github.sent("POST")
+    assert sent["body"] == f"{opening}\n\nCause: {cause}\nWays in: speaker, Telegram"
+
+
+@pytest.mark.parametrize(
+    ("other", "named"),
+    [
+        (Cause.MISUNDERSTOOD, ["could not help"]),
+        (Cause.LACKED, ["could not help", "lacked a tool or data"]),
+    ],
+    ids=["beside a misunderstood case", "two causes"],
+)
+# ISS-AC21, AC 1
+def test_the_issue_of_an_ability_names_the_causes_of_its_own_cases(
+    github: FakeGitHub, other: Cause, named: list[str]
+) -> None:
+    run(case(Ability.WEATHER, cause=Cause.COULD_NOT_HELP), case(Ability.WEATHER, cause=other))
+
+    [body] = [sent["body"] for sent in github.sent("POST") if sent["title"] == WEATHER]
+    assert f"Causes: {', '.join(named)}" in body.splitlines()
 
 
 # ISS-AC4, AC 8
@@ -299,24 +432,40 @@ def test_a_closed_failure_is_reopened_after_three_more_cases(
     assert github.states() == [(AGENT, state)]
 
 
-# ISS-AC8, AC 8
-def test_the_bot_finds_its_own_issue_and_no_other_accounts(github: FakeGitHub) -> None:
-    github.add(WEATHER, author="a-stranger", state="closed", closed_at=NOW - timedelta(days=1))
+@pytest.mark.parametrize(
+    ("title", "noted"),
+    [
+        (WEATHER, case(Ability.WEATHER)),
+        (MISUNDERSTOOD, case(cause=Cause.MISUNDERSTOOD)),
+        (CONTRADICTED, case(cause=Cause.CONTRADICTED)),
+    ],
+    ids=["ability", "misunderstood", "contradicted"],
+)
+# ISS-AC8, AC 8, AC 1, AC 2
+def test_the_bot_finds_its_own_issue_and_no_other_accounts(
+    github: FakeGitHub, title: str, noted: Case
+) -> None:
+    github.add(title, author="a-stranger", state="closed", closed_at=NOW - timedelta(days=1))
 
-    run(case(Ability.WEATHER))
-    run(case(Ability.WEATHER))  # nothing is kept from the first run
+    run(noted)
+    run(noted)  # nothing is kept from the first run
 
-    assert github.states() == [(WEATHER, "closed"), (WEATHER, "open")]
+    assert github.states() == [(title, "closed"), (title, "open")]
     assert github.issues[0]["user"]["login"] == "a-stranger"
 
 
 @pytest.mark.parametrize("state", ["open", "closed"])
 @pytest.mark.parametrize(
     ("title", "cases"),
-    [(WEATHER, [case(Ability.WEATHER)]), (AGENT, [case(), case(), case()])],
-    ids=["ability", "failure"],
+    [
+        (WEATHER, [case(Ability.WEATHER)]),
+        (AGENT, [case(), case(), case()]),
+        (MISUNDERSTOOD, [case(cause=Cause.MISUNDERSTOOD)]),
+        (CONTRADICTED, [case(cause=Cause.CONTRADICTED)]),
+    ],
+    ids=["ability", "failure", "misunderstood", "contradicted"],
 )
-# ISS-AC8, AC 7
+# ISS-AC8, AC 7, AC 1, AC 2
 def test_an_issue_is_found_by_its_marker_whatever_its_title(
     github: FakeGitHub, title: str, cases: list[Case], state: str
 ) -> None:
@@ -389,13 +538,30 @@ def test_a_run_that_cannot_look_ends_and_the_next_one_opens(
 
 
 @pytest.mark.parametrize("method", ["POST", "PATCH"], ids=["open", "reopen"])
-@pytest.mark.parametrize("status", [0, 500], ids=["unreachable", "error"])
-# ISS-AC9, AC 10
+@pytest.mark.parametrize("status", [0, 401, 500], ids=["unreachable", "refused", "error"])
+@pytest.mark.parametrize(
+    ("titles", "cases"),
+    [
+        ((WEATHER, MUSIC), [case(Ability.WEATHER), case(Ability.MUSIC)]),
+        (
+            (MISUNDERSTOOD, CONTRADICTED),
+            [case(cause=Cause.MISUNDERSTOOD), case(cause=Cause.CONTRADICTED)],
+        ),
+    ],
+    ids=["abilities", "causes"],
+)
+# ISS-AC9, AC 10, AC 1, AC 2
 def test_a_failed_change_waits_for_the_next_run_and_the_others_go_on(
-    github: FakeGitHub, caplog: pytest.LogCaptureFixture, method: str, status: int
+    github: FakeGitHub,
+    caplog: pytest.LogCaptureFixture,
+    titles: tuple[str, str],
+    cases: list[Case],
+    method: str,
+    status: int,
 ) -> None:
     if method == "PATCH":
-        github.add(WEATHER, state="closed", closed_at=NOW - timedelta(days=1))
+        for title in titles:
+            github.add(title, state="closed", closed_at=NOW - timedelta(days=1))
     failed: list[str] = []
 
     def fail_the_first(asked: str, path: str) -> int | None:
@@ -405,9 +571,6 @@ def test_a_failed_change_waits_for_the_next_run_and_the_others_go_on(
         return status
 
     github.fail = fail_the_first
-    cases = [case(Ability.WEATHER), case(Ability.MUSIC)]
-    if method == "PATCH":
-        github.add(MUSIC, state="closed", closed_at=NOW - timedelta(days=1))
 
     assert len(run(*cases)) == 1
     assert len(github.sent(method)) == 2  # one for each subject, none sent twice
@@ -416,17 +579,26 @@ def test_a_failed_change_waits_for_the_next_run_and_the_others_go_on(
     assert TOKEN not in warning
 
     assert len(run(*cases)) == 1
-    assert sorted(github.states()) == [(MUSIC, "open"), (WEATHER, "open")]
+    assert sorted(github.states()) == sorted((title, "open") for title in titles)
 
 
-# ISS-AC9, AC 10
-def test_a_lost_reply_gives_no_second_issue(github: FakeGitHub) -> None:
+@pytest.mark.parametrize(
+    ("title", "noted"),
+    [
+        (WEATHER, case(Ability.WEATHER)),
+        (MISUNDERSTOOD, case(cause=Cause.MISUNDERSTOOD)),
+        (CONTRADICTED, case(cause=Cause.CONTRADICTED)),
+    ],
+    ids=["ability", "misunderstood", "contradicted"],
+)
+# ISS-AC9, AC 10, AC 1, AC 2
+def test_a_lost_reply_gives_no_second_issue(github: FakeGitHub, title: str, noted: Case) -> None:
     github.loses_replies = True
-    assert run(case(Ability.WEATHER)) == []
+    assert run(noted) == []
 
     github.loses_replies = False
-    assert run(case(Ability.WEATHER)) == []
-    assert github.states() == [(WEATHER, "open")]
+    assert run(noted) == []
+    assert github.states() == [(title, "open")]
 
 
 class Bot:
@@ -444,8 +616,11 @@ class Bot:
         settings = Settings()
         self.watch = Watch(settings, Journal(settings), send, now=lambda: self.now)
 
-    def keep(self, ability: Ability | None = None, /, **texts: str) -> None:
-        cause = Cause.LACKED if ability else Cause.FAILED
+    def keep(
+        self, ability: Ability | None = None, /, cause: Cause | None = None, **texts: str
+    ) -> None:
+        if cause is None:
+            cause = Cause.LACKED if ability else Cause.FAILED
         CaseStore(Settings(), now=lambda: self.now).add(
             way_in=WayIn.SPEAKER, cause=cause, ability=ability, **texts
         )
@@ -461,19 +636,21 @@ def token(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("token")
-# ISS-AC7, AC 9
+# ISS-AC7, AC 9, AC 5
 def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) -> None:
-    words: dict[str, str] = {
-        "question": "Quagga?",
-        "answer": "No Quagga.",
-        "explanation": "Quagga is missing.",
-    }
+    # `Any`: mypy would else check these strings against `cause` too.
+    heard: dict[str, Any] = {"question": "Quagga?", "answer": "No Quagga."}
+    words: dict[str, Any] = {**heard, "explanation": "Quagga is missing."}
     github.add(MUSIC, state="closed", closed_at=NOW - timedelta(days=1))
     bot = Bot()
     bot.keep(Ability.WEATHER, **words)
     bot.keep(Ability.MUSIC, **words)
+    bot.keep(Ability.WEATHER, cause=Cause.MISUNDERSTOOD, **words)
+    bot.keep(Ability.WEATHER, cause=Cause.CONTRADICTED, **words)
     for _ in range(3):
-        bot.keep(stage="Quagga stage", kind="Quagga kind", **words)
+        # A failed question is a case by rule: no check explains it.
+        bot.keep(stage="agent", kind="QuaggaError", **heard)
+        bot.keep(stage="Quagga stage", kind="QuaggaError", **heard)
 
     bot.check(hours=1)
 
@@ -481,7 +658,8 @@ def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) ->
         whole = f"{request.full_url} {request.header_items()} {request.data!r}"
         assert "Quagga" not in whole
     opened = {sent["title"]: sent["body"] for sent in github.sent("POST")}
-    assert sorted(opened) == [WEATHER, "Technical failure: other, other"]
+    failures = ["Technical failure: agent, other", "Technical failure: other, other"]
+    assert sorted(opened) == sorted([WEATHER, *failures, MISUNDERSTOOD, CONTRADICTED])
     assert "lacked a tool or data" in opened[WEATHER]
     for title, body in opened.items():
         assert not any(character.isdigit() for character in title + body)
@@ -513,6 +691,21 @@ def test_the_bot_makes_one_run_a_day_from_nine(github: FakeGitHub, reachable: bo
 
     bot.check(days=1)
     assert sorted(github.states()) == [(MUSIC, "open"), (WEATHER, "open")]
+
+
+@pytest.mark.usefixtures("token")
+# ALR-AC9, AC 1, AC 2
+def test_the_message_about_cases_links_the_issues_of_the_causes(github: FakeGitHub) -> None:
+    bot = Bot()
+    bot.keep(Ability.WEATHER, cause=Cause.MISUNDERSTOOD)
+    bot.keep(Ability.WEATHER, cause=Cause.CONTRADICTED)
+
+    bot.check(hours=1)
+
+    assert sorted(github.states()) == [(CONTRADICTED, "open"), (MISUNDERSTOOD, "open")]
+    [message] = bot.sent
+    for issue in github.issues:
+        assert issue["html_url"] in message.splitlines()
 
 
 # ISS-AC10, AC 10

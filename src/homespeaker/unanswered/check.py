@@ -31,7 +31,9 @@ class Verdict(BaseModel):
 
     answered: bool
     # Only the causes a check may give (CASE-B11), not those found by rule.
-    cause: Literal[Cause.COULD_NOT_HELP, Cause.LACKED, Cause.MISUNDERSTOOD] | None
+    cause: (
+        Literal[Cause.COULD_NOT_HELP, Cause.LACKED, Cause.MISUNDERSTOOD, Cause.CONTRADICTED] | None
+    )
     ability: Ability | None
     explanation: str = Field(repr=False)
 
