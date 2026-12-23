@@ -8,12 +8,10 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 # The SDK is built on `httpx2`, the successor of `httpx`.
@@ -409,16 +407,14 @@ def test_nothing_is_sent_without_the_phoenix_key(
     assert exporter.get_finished_spans() == ()
 
 
-class HoldingExporter(SpanExporter):
-    """A Phoenix that holds every trace until the test releases it."""
+class SlowExporter(SpanExporter):
+    """A Phoenix that takes 3 seconds of the test's clock to accept a trace."""
 
-    def __init__(self) -> None:
-        self.release = threading.Event()
-        self.called = threading.Semaphore(0)
+    def __init__(self, pass_time: Callable[[float], None]) -> None:
+        self.pass_time = pass_time
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        self.called.release()
-        self.release.wait(30)
+        self.pass_time(3.0)
         return SpanExportResult.SUCCESS
 
 
@@ -427,25 +423,25 @@ def test_the_time_of_a_run_leaves_out_the_sending_of_its_trace(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
-    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 0.05)  # so that the test is quick
-    # The agent's clock moves only during a model call, by 1 second.
+    # Longer than any send here takes, so each one ends before `send_trace` returns.
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 30)
+    # A clock that moves only when the test moves it. It replaces the clocks of the
+    # `time` module, so a duration measured by any module of the program reads it.
     now = [0.0]
-    clock = SimpleNamespace(monotonic=lambda: now[0], time_ns=time.time_ns)
-    monkeypatch.setattr(agent, "time", clock)
-    exporter = HoldingExporter()
-    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+
+    def pass_time(seconds: float) -> None:
+        now[0] += seconds
+
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: SlowExporter(pass_time))
     claude = answer_with(monkeypatch, *PASSING)
+    claude.on_call = lambda: pass_time(1.0)
 
-    def take_a_second() -> None:
-        now[0] += 1.0
-
-    claude.on_call = take_a_second
-    try:
-        assert main(["eval"]) == EXIT_OK
-        assert all(exporter.called.acquire(timeout=10) for _ in PASSING)
-    finally:
-        exporter.release.set()
+    assert main(["eval"]) == EXIT_OK
 
     report = report_in(folder)
     assert [run["seconds"] for case in report["cases"] for run in case["runs"]] == [1.0] * 3
     assert (report["median_seconds"], report["p95_seconds"]) == (1.0, 1.0)
+    # 3 model calls of 1 second and 3 sends of 3 seconds: every trace was held.
+    assert now[0] == 12.0
