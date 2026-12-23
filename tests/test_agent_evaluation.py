@@ -232,13 +232,14 @@ def evaluate_tools(monkeypatch: pytest.MonkeyPatch, *calls: dict[str, Any]) -> l
     return [result["content"] for result in claude.results(1)]
 
 
-# AEV-AC3, AC 6
+# AEV-AC3, AC 6; AC 9 of weather-tool
 def test_eval_offers_the_tools_of_ask(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     asked = answer_with(monkeypatch, words())
     main(["ask", "What day is it?"])
     evaluated = answer_with(monkeypatch, *PASSING)
     main(["eval"])
     assert evaluated.requests[0]["tools"] == asked.requests[0]["tools"]
+    assert "weather" in [tool["name"] for tool in evaluated.requests[0]["tools"]]
 
 
 def set_today(monkeypatch: pytest.MonkeyPatch, day: int) -> None:
@@ -274,13 +275,46 @@ def test_tools_answer_from_one_fixed_moment_and_fixed_tram_data(
     )
 
 
-# AEV-AC6, AC 6
+# AEV-AC6, AC 6; AC 9 of weather-tool
 def test_eval_requests_no_tram_data(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEAKER_DATA_DIR", str(folder / "data"))
     web = FakeWeb(monkeypatch)
-    results = evaluate_tools(monkeypatch, use("tram_departures", {"stop": "Wawel"}))
+    results = evaluate_tools(
+        monkeypatch,
+        use("tram_departures", {"stop": "Wawel"}, "toolu_1"),
+        use("weather", {"when": "now", "place": "Paris"}, "toolu_2"),
+    )
     assert json.loads(results[0])["departures"]
+    assert json.loads(results[1])["place"]["name"] == "Paris"
     assert web.requests == []
+
+
+# AEV-AC22, AC 9
+def test_eval_gives_the_same_fixed_weather_everywhere(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = (
+        use("weather", {"when": "week"}, "toolu_1"),
+        use("weather", {"when": "today", "place": "Gdansk"}, "toolu_2"),
+        use("weather", {"when": "now", "place": "Atlantis"}, "toolu_3"),
+    )
+    set_today(monkeypatch, 1)
+    without_position = evaluate_tools(monkeypatch, *calls)
+    set_today(monkeypatch, 2)
+    monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.52,13.41")
+
+    assert evaluate_tools(monkeypatch, *calls) == without_position
+
+    week, gdansk, unknown = (json.loads(result) for result in without_position)
+    assert week["today"] == "Tuesday"
+    assert len(week["days"]) == 7
+    assert gdansk["place"] == {
+        "name": "Gdańsk",
+        "region": "Pomeranian Voivodeship",
+        "country": "Poland",
+    }
+    assert gdansk["blocks"]
+    assert unknown == {"message": "No place of this name was found."}
 
 
 # AEV-AC9, AEV-AC11, AC 7

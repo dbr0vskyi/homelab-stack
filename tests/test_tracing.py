@@ -22,7 +22,14 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import agent, cli, tracing
-from homespeaker.records import FailedTurn, StageTime, TurnResult
+from homespeaker.records import (
+    FailedModelCall,
+    FailedTurn,
+    ModelCall,
+    StageTime,
+    ToolCall,
+    TurnResult,
+)
 from homespeaker.settings import MASK, Settings
 from homespeaker.tools import ToolRegistry
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
@@ -415,6 +422,80 @@ def test_a_trace_holds_the_times_of_the_stages_it_is_given(
     assert attributes(root)["langfuse.trace.output"] == "It is noon."
     # The stages add times only: the turn's span holds what it held without them.
     assert attributes(root) == attributes(plain)
+
+
+@pytest.mark.parametrize("answer", ["It is noon.", None], ids=["answered", "not answered"])
+@pytest.mark.usefixtures("langfuse_keys")
+# BREC-AC4
+def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
+    exported: InMemorySpanExporter, answer: str | None
+) -> None:
+    settings = Settings()
+    calls: list[ModelCall | FailedModelCall] = [
+        ModelCall("claude-sonnet-5-6", 10, 5, 2_000, 3_000),
+        FailedModelCall("claude-sonnet-5-6", "CancelledError", 4_000, 5_000),
+    ]
+    tool = ToolCall("web_search", {"input": "a query"}, "a page", False, 3_000, 3_500)
+    send = tracing.send_run_trace
+    send(
+        "What is new?",
+        settings,
+        started_ns=1_000,
+        ended_ns=6_000,
+        model_calls=calls,
+        tool_calls=[tool],
+        answer=answer,
+    )
+
+    spans = {span.name: span for span in exported.get_finished_spans()}
+    assert len(exported.get_finished_spans()) == 4
+    assert len(named(exported, "model-call")) == 2
+    assert (spans["turn"].start_time, spans["turn"].end_time) == (1_000, 6_000)
+    assert attributes(spans["turn"]).get("langfuse.trace.output") == answer
+
+    # A run that sent no request is a trace too.
+    exported.clear()
+    send(
+        "What is new?",
+        settings,
+        started_ns=1_000,
+        ended_ns=2_000,
+        model_calls=[],
+        tool_calls=[],
+        answer=None,
+    )
+    assert [span.name for span in exported.get_finished_spans()] == ["turn"]
+
+
+# BREC-AC4
+def test_a_run_trace_needs_both_keys_and_never_raises(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def send() -> None:
+        tracing.send_run_trace(
+            "Hello",
+            Settings(),
+            started_ns=1,
+            ended_ns=2,
+            model_calls=[],
+            tool_calls=[],
+            answer=None,
+        )
+
+    made: list[Settings] = []
+
+    def make(settings: Settings) -> SpanExporter:
+        made.append(settings)
+        return RaisingExporter()
+
+    monkeypatch.setattr(tracing, "make_exporter", make)
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
+    send()
+    assert made == []
+
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    send()
+    assert len(made) == 1
 
 
 @pytest.mark.usefixtures("langfuse_keys")

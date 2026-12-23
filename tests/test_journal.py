@@ -59,6 +59,37 @@ def test_a_damaged_line_is_skipped() -> None:
     assert len(journal().read(TODAY, TODAY)) == 2
 
 
+@pytest.mark.usefixtures("clean_env")
+# JRN-AC9
+def test_a_call_is_read_back_with_every_billed_number() -> None:
+    call = ModelCall(
+        "claude-sonnet-5-6",
+        1000,
+        200,
+        0,
+        1,
+        cache_read_tokens=600,
+        cache_write_5m_tokens=300,
+        cache_write_1h_tokens=50,
+        web_searches=2,
+    )
+    journal().record("speaker", [call])
+    # A line written before the journal held the cache and search numbers.
+    with files()[0].open("a") as file:
+        file.write(
+            '{"at": "2026-12-22T12:00:00Z", "source": "speaker", "usage": '
+            '[{"model": "claude-haiku-5-5", "input_tokens": 100, "output_tokens": 20}]}\n'
+        )
+
+    full, old = (entry.usage[0] for entry in journal().read(TODAY, TODAY))
+
+    assert (full.model, full.input_tokens, full.output_tokens) == ("claude-sonnet-5-6", 1000, 200)
+    assert (full.cache_read_tokens, full.web_searches) == (600, 2)
+    assert (full.cache_write_5m_tokens, full.cache_write_1h_tokens) == (300, 50)
+    assert (old.input_tokens, old.cache_read_tokens, old.web_searches) == (100, 0, 0)
+    assert (old.cache_write_5m_tokens, old.cache_write_1h_tokens) == (0, 0)
+
+
 # TGB-AC13
 @pytest.mark.usefixtures("clean_env")
 def test_a_new_month_removes_the_oldest_file() -> None:
