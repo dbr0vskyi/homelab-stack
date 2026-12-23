@@ -25,10 +25,13 @@ The phases' own test runs:
 
 The plan's commands, `uv run pytest` and `make check`, were run through the preview. On the first run `make check` failed at lint on one comment line of 101 characters in `tests/test_trams_tool.py`; the line was shortened, and `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` and that test file (40 passed) then passed. The preview was run a second time after this edit; this report does not hold its result.
 
+After the review of the test comments, `uv run pytest tests/test_trams_board.py -q` showed 55 passed.
+
 `evals/golden.yaml` is not changed.
 
 Specs outside the plan's front matter, searched for what the changed source files give to someone outside, with no behaviour found false: `docs/specs/overview.spec.md` (SYS-B6), `docs/specs/text-agent.spec.md` (AGT-B42), `docs/specs/voice-turn.spec.md` (TURN-B34), `docs/specs/tram-timetable.spec.md`.
 
 ## Deviations
 
-- None
+- Row 1.1 asked for one comment on all the new board tests. `test_a_line_with_no_departure_may_still_stop_there` does not carry TRAM-AC58, because its lines all stop there and it asserts nothing about other lines' departures.
+- `test_a_line_can_be_picked` in `tests/test_trams_board.py` also carries TRAM-AC56 and AC 7, which no row asked for: it is the test that asserts the line's departures are listed for another case or outer spaces.
