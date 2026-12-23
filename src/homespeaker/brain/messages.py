@@ -14,7 +14,7 @@ import pydantic
 from pydantic.dataclasses import dataclass
 
 from homespeaker.conversation import Exchange
-from homespeaker.records import ModelCall
+from homespeaker.records import ModelCall, ToolCall
 
 NOT_REACHED = "Sorry, I can't be reached at the moment. Please try again in a minute."
 
@@ -70,6 +70,13 @@ class Reply:
     pending: bool = False
     failure: Failure | None = None
     model_calls: tuple[ModelCall, ...] = ()
+    # The tools of the run, their texts cut. `repr=False` keeps the words out of
+    # the printed form.
+    tool_calls: tuple[ToolCall, ...] = field(default=(), repr=False)
+    # Whether `tool_calls` holds every one. Not said means that it may not.
+    every_tool_call: bool = False
+    # For text: the question and answer that the chat's memory ended with.
+    earlier: Exchange | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

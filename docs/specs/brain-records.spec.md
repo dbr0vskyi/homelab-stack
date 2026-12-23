@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What the brain records of its runs: the model calls with what they are billed for, in its replies and in the journal, the trace of each run and what reaches the log. A conversation's name can hold the number of an account.
+What the brain records of its runs: the model calls with what they are billed for, in its replies and in the journal, the tool calls in its replies, the trace of each run and what reaches the log. A conversation's name can hold the number of an account.
 
 ## Depends on
 
@@ -21,6 +21,7 @@ What the brain records of its runs: the model calls with what they are billed fo
 
 - How the cost of recorded calls is added up: `question-journal.spec.md`
 - Which model each request of the brain asks for: `brain.spec.md`
+- Which exchange of a chat a reply holds: `brain.spec.md`
 - What of it is told to the owner: `owner-alerts.spec.md`
 - That the journal holds no words of a message or an answer: `question-journal.spec.md`
 - That no log line above DEBUG holds them: `telegram-bot.spec.md`
@@ -39,11 +40,48 @@ WHEN the brain replies to a message whose run has ended THE brain SHALL give in 
 - GIVEN a run that failed after one request got a reply WHEN it is replied to THEN `model_calls` holds that one
 - GIVEN a background task that had a reply to a model request before the message that started it was replied to WHEN that reply is read THEN its `model_calls` holds no call of the task
 
-### BREC-B2 A pending reply holds no model call
+### BREC-B2 A pending reply holds no call
 
-WHEN the brain replies `pending` (BASK-B3) THE brain SHALL put no model call in the reply.
+WHEN the brain replies `pending` (BASK-B3) THE brain SHALL put no model call and no tool call in the reply.
 
-- GIVEN a run with two requests answered when its caller is told `pending` WHEN the reply is read THEN its `model_calls` is empty
+- GIVEN a run with two requests answered and a tool run when its caller is told `pending` WHEN the reply is read THEN its `model_calls` and `tool_calls` are empty and it does not say that `tool_calls` holds every call
+
+### BREC-B38 A reply holds the run's tool calls
+
+WHEN the brain replies to a message whose run has ended THE brain SHALL give in `tool_calls` each tool call of the run with its name, arguments and result, those of research tasks included and none of a background task's run (`brain-tasks.spec.md`), as far as the reply has room for them (BASK-B19).
+
+- GIVEN a message researched with two searches WHEN it is replied to THEN `tool_calls` holds the research task's call and both searches
+- GIVEN a run that set a reminder and then failed WHEN it is replied to THEN `tool_calls` holds that call
+- GIVEN a message that started a background task, which ran a search before the reply, WHEN the reply is read THEN it holds the call that started the task and not the task's search
+
+### BREC-B34 A call without a tool's result says why
+
+WHEN the brain gives in a reply a tool call that was refused without running a tool, or that had no result when the run ended, THE brain SHALL give as its result that it was not run or that there is none.
+
+- GIVEN a model that asks for a tool that the agent does not have WHEN the message is replied to THEN that call's result says that it was not run
+- GIVEN a run that failed while a tool was at work WHEN it is replied to THEN that call's result says that there was none
+
+### BREC-B35 A reply cuts long texts
+
+WHEN the brain gives in a reply an argument or a result of a tool call, or a text of a conversation's memory, THE brain SHALL cut it at a fixed number of characters.
+
+- GIVEN a tool result longer than that number WHEN the reply is read THEN it holds the result's first characters, up to that number
+- GIVEN an argument shorter than that number WHEN the reply is read THEN it holds the argument whole
+
+### BREC-B36 A reply masks keys
+
+WHEN the brain gives in a reply a tool call, or a text of a conversation's memory, THE brain SHALL put `**********` in place of the value of every secret setting in it (CFG-B5).
+
+- GIVEN a set key and a page's address that holds it WHEN the reply is read THEN `**********` stands where the key was
+- GIVEN an earlier answer in a chat's memory that holds a set key WHEN the reply to the next message is read THEN its previous exchange holds `**********` in that place
+- GIVEN a set key that stands across the place where a text is cut (BREC-B35) WHEN the reply is read THEN it holds no part of the key
+
+### BREC-B37 A reply says whether it holds every tool call
+
+WHEN the brain replies to a message whose run has ended THE brain SHALL say in the reply whether `tool_calls` holds every tool call of the run, also when the list is empty.
+
+- GIVEN a message answered without a tool WHEN the reply is read THEN `tool_calls` is empty and the reply says that it holds every call
+- GIVEN a reply that leaves out some of its run's tool calls (BASK-B21) WHEN it is read THEN it does not say that it holds every call
 
 ### BREC-B3 Each billed count is recorded
 
@@ -205,10 +243,10 @@ WHEN a tool call of a run failed, was refused without running a tool or had no r
 
 ### BREC-B16 A search or a page read shows addresses, not pages
 
-WHEN the brain sends the trace of a run THE brain SHALL give as the result of each web search and page read that the API answered only titles and addresses, or the error's code where the answer is an error, with no words of any page.
+WHEN the brain gives, in a trace or a reply, the result of a web search or a page read that the API answered THE brain SHALL give only titles and addresses, or the error's code where the answer is an error, with no words of any page.
 
-- GIVEN a search that found two pages WHEN the trace is read THEN its result holds the two titles with their addresses and no words of the pages
-- GIVEN a page that was read WHEN the trace is read THEN its result holds the page's address and not its words
+- GIVEN a search that found two pages WHEN its result is read in the trace or the reply THEN it holds the two titles with their addresses and no words of the pages
+- GIVEN a page that was read WHEN its result is read in the trace or the reply THEN it holds the page's address and not its words
 - GIVEN a search that the API answered with an error WHEN the trace is read THEN its entry is an error and its result holds the error's code
 
 ### BREC-B17 A research task's calls lie below it
@@ -273,7 +311,12 @@ WHEN what a message gives as its trace context or session name is not text of th
 
 ## Acceptance criteria
 
-- BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher and none of a background task it started, and a `pending` reply holds none
+- BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher and none of a background task it started, and a `pending` reply holds no model call and no tool call
+- BREC-AC31 (BREC-B38): The reply of a researched message holds the name, arguments and result of the research task's call and of its searches and page reads, that of a failed run the tool calls it made, and none holds a call of a background task's run
+- BREC-AC27 (BREC-B34): In a reply, a tool call that was refused says that it was not run, and one that the run's end cut off says that there was no result
+- BREC-AC28 (BREC-B35): In a reply, an argument, a result or a text of a conversation's memory that is longer than the fixed number holds that many of its first characters, and a shorter one is whole
+- BREC-AC29 (BREC-B36): With a key set, no reply holds it, or a part of it, in a tool call or a previous exchange, and `**********` stands where it was
+- BREC-AC30 (BREC-B37): The reply of an ended run, a failed one included, says that it holds every tool call, also when the list is empty, and one that leaves a call out does not
 - BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
 - BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, one of `think` and a background task's, answered, failed or cancelled, each add one journal entry with their calls and place, also when a stop cuts the run short, and a spoken question or chat message whose caller waited adds none, also when a stop cuts it short
 - BREC-AC4 (BREC-B5): With `PHOENIX_API_KEY` set each run, failed and cancelled ones included, is sent once, as a trace of its own unless its message came with a trace context, and without the key nothing is sent
@@ -288,7 +331,7 @@ WHEN what a message gives as its trace context or session name is not text of th
 - BREC-AC10 (BREC-B5, BREC-B11): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `
 - BREC-AC21 (BREC-B28, BREC-B29, BREC-B12, BREC-B27): The run's entry of a trace is an agent that lasts from the message's arrival to the run's end and holds the question and, for an answered run, the answer, with keys masked, and the trace is in the project `homespeaker`
 - BREC-AC22 (BREC-B13, BREC-B24, BREC-B27): In the trace of a run, each model request that got a reply is a model call with the model's name, the provider and its tokens, and each tool call is a tool with its name, the arguments the model gave and its result
-- BREC-AC11 (BREC-B16): The result of a web search in the trace holds titles and addresses, that of a page read its address, that of one the API answered with an error the error's code, and none holds words of a page
+- BREC-AC11 (BREC-B16): The result of a web search in the trace and in a reply holds titles and addresses, that of a page read its address, that of one the API answered with an error the error's code, and none holds words of a page
 - BREC-AC12 (BREC-B17, BREC-B18): In the trace of a message with two research tasks worked at once, each task's model requests, searches and page reads are below the `task` entry that started it, and every other model request and tool call is directly below the run's entry
 - BREC-AC13 (BREC-B19): The run's entry of a researched message with 2 searches holds 2, and that of a run without a search holds 0
 - BREC-AC14 (BREC-B20): The run's entry of an answer by a closing request carries the limit mark and no error status, and that of an answer before any limit, also after a researcher's closing request, carries no mark

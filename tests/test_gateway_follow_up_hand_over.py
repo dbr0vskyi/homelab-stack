@@ -101,6 +101,7 @@ def test_speech_not_meant_for_the_speaker_is_not_noted(
     assert len(claude.checks) == 1
     assert cases() == []
     assert len(phoenix.named("turn")) == 1
-    # The journal still has it, with the failure where there was one.
+    # The journal still has it, with the failure where there was one. In any order: a turn
+    # writes its entry after its answer, by when the next turn may have written its own.
     asked = [entry for entry in journal() if not entry.check]
-    assert [bool(entry.failed_stage) for entry in asked] == [False, kind == "failed"]
+    assert sorted(bool(entry.failed_stage) for entry in asked) == [False, kind == "failed"]
