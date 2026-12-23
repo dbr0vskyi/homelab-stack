@@ -162,9 +162,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 4.1 | test | R12 | `tests/test_prompts_guide.py` | PRM-AC21, PRM-AC22 | New file, in the manner of `tests/test_readme.py`: `docs/prompts-guide.md` says why prompts are treated like code, why the version is made from the text, what a registry is and why there is none, and links the OpenInference conventions, the YAML and SHA-256 standards; it names `prompt.id`, `llm.prompt_template.version` and `metadata.prompts`, gives the Phoenix filter `metadata['prompts']` and the steps to change a prompt, with the rebuild and recreate of the services. Comments carry the PRM ids and `AC 10` | |
-| 4.2 | docs | R12 | `docs/prompts-guide.md` | | New guide, short and plain, with the content and links that the design of phases 3 and 4 lists | |
-| 4.3 | docs | R12 | `README.md` | | Add the guide to prompts to the list under Documentation | |
+| 4.1 | test | R12 | `tests/test_prompts_guide.py` | PRM-AC21, PRM-AC22 | New file, in the manner of `tests/test_readme.py`: `docs/prompts-guide.md` says why prompts are treated like code, why the version is made from the text, what a registry is and why there is none, and links the OpenInference conventions, the YAML and SHA-256 standards; it names `prompt.id`, `llm.prompt_template.version` and `metadata.prompts`, gives the Phoenix filter `metadata['prompts']` and the steps to change a prompt, with the rebuild and recreate of the services. Comments carry the PRM ids and `AC 10` | ✓ 2026-12-23 |
+| 4.2 | docs | R12 | `docs/prompts-guide.md` | | New guide, short and plain, with the content and links that the design of phases 3 and 4 lists | ✓ 2026-12-23 |
+| 4.3 | docs | R12 | `README.md` | | Add the guide to prompts to the list under Documentation | ✓ 2026-12-23 |
 
 ## 3. Verification
 
