@@ -490,7 +490,7 @@ def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) ->
 
 @pytest.mark.usefixtures("token")
 @pytest.mark.parametrize("reachable", [True, False], ids=["reachable", "unreachable"])
-# ISS-AC1, AC 8; ISS-AC9, AC 10
+# ISS-AC1, AC 8; ISS-AC9, AC 10; ISS-AC14
 def test_the_bot_makes_one_run_a_day_from_nine(github: FakeGitHub, reachable: bool) -> None:
     if not reachable:
         github.fail = lambda method, path: 0

@@ -25,11 +25,14 @@ from homespeaker.brain.messages import Request, failed
 from homespeaker.clock import utc_now
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot
+from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import WayIn, store
 from homespeaker.unanswered.cases import Ability, Case, Cause
 from homespeaker.unanswered.store import CaseStore
+from tests.conftest import set_clock
 from tests.test_agent import API_KEY
 from tests.test_telegram_bot import (
+    BEFORE_NINE,
     OWNER,
     START,
     STRANGER,
@@ -65,6 +68,7 @@ def environment(
     # Short enough for a Unix socket, and so that no test reaches a brain of this machine.
     home = Path(tempfile.mkdtemp(prefix="hs-", dir="/tmp"))
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(bot, "utc_now", lambda: BEFORE_NINE)
     yield
     shutil.rmtree(home, ignore_errors=True)
 
@@ -116,9 +120,9 @@ def test_a_failed_question_with_an_untaken_apology_is_the_brains_case(
 
 
 @pytest.mark.parametrize(
-    ("brain", "stage", "kind"),
+    ("reply", "stage", "kind"),
     [
-        (FakeBrain(failed("Sorry.", "brain", "limit")), "brain", "limit"),
+        (failed("Sorry.", "brain", "limit"), "brain", "limit"),
         (None, "connection", "FileNotFoundError"),
     ],
     ids=["failed run", "no brain"],
@@ -127,10 +131,12 @@ def test_a_failed_question_with_an_untaken_apology_is_the_brains_case(
 def test_a_reply_that_names_a_failure_is_a_case_without_a_check(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
-    brain: FakeBrain | None,
+    reply: Reply | None,
     stage: str,
     kind: str,
 ) -> None:
+    # Made here: a brain gives each reply once, and `--clock` runs this test once an hour.
+    brain = None if reply is None else FakeBrain(reply)
     claude = SortingClaude()
     telegram = Until(update(1, text="Trams?"), done=seen(caplog, 1))
 
@@ -307,6 +313,31 @@ def keep_case(question: str, *, days_old: int) -> None:
     CaseStore(Settings(), now=lambda: then).add(
         way_in=WayIn.TELEGRAM, cause=Cause.FAILED, question=question
     )
+
+
+@pytest.mark.parametrize("at", ["08:00", "10:00"])
+# DEV-AC11 (DEV-B11), AC 1, AC 2
+def test_the_hour_changes_no_message_of_a_test_of_the_bot(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, at: str
+) -> None:
+    set_clock(monkeypatch, at)
+    keep_case("Rain?", days_old=1)  # what the bot would tell on its own from 9:00
+    checks: list[None] = []
+    check = Watch.check
+
+    async def checked(watch: Watch) -> None:
+        await check(watch)
+        checks.append(None)
+
+    monkeypatch.setattr(Watch, "check", checked)
+    voice = {"file_id": "a", "file_unique_id": "b", "duration": 1}
+    # Stopped only after a whole check, so that a message of its own had its chance.
+    telegram = Until(update(1, voice=voice), done=lambda: bool(checks) and seen(caplog, 1)())
+
+    assert run(monkeypatch, telegram, SortingClaude()) == 0
+
+    assert checks
+    assert telegram.sent == [(OWNER, bot.TEXT_ONLY)]
 
 
 # ALR-AC8, AC 11
