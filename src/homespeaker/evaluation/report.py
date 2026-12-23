@@ -6,12 +6,15 @@ The models are pydantic models, and their field names are the names in the JSON 
 import hashlib
 import math
 import statistics
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from homespeaker.evaluation.cases import Case
 from homespeaker.evaluation.interface import CallTokens
 
 
@@ -50,6 +53,30 @@ class Price:
         return self
 
 
+class ReportedExchange(_Model):
+    """A question and its answer from before the case's question."""
+
+    question: str
+    answer: str
+
+
+class ReportedToolCall(_Model):
+    name: str
+    arguments: dict[str, object]
+    result: str | None = None  # None when the function did not give it
+
+
+class Score(_Model):
+    """One judgement of a run: by code here, by a model or a person when added later."""
+
+    name: str
+    annotator_kind: Literal["CODE", "LLM", "HUMAN"]
+    score: float | None = Field(default=None, ge=0, le=1)  # None: cannot tell
+    label: str | None = None
+    explanation: str | None = None
+    metadata: dict[str, str] = Field(default_factory=dict)
+
+
 class RunResult(_Model):
     passed: bool
     seconds: float | None  # None when the function raised
@@ -60,6 +87,13 @@ class RunResult(_Model):
     output_tokens: int | None = None
     # What each model call of the run took; None when the function did not say.
     calls: list[CallTokens] | None = None
+    # What the run was given and did. The defaults are for older reports.
+    question: str | None = None
+    earlier: list[ReportedExchange] = Field(default_factory=list)
+    asked_at: datetime | None = None
+    answer: str | None = None  # None also when the function raised
+    tool_calls: list[ReportedToolCall] = Field(default_factory=list)
+    scores: list[Score] = Field(default_factory=list)
 
 
 class CaseResult(_Model):
@@ -67,6 +101,10 @@ class CaseResult(_Model):
     passed: bool
     share_passed: float
     runs: list[RunResult]
+    # Copied from the case (EVAL-B38).
+    must_pass: bool = False
+    covers: str | None = None
+    judge: list[str] = Field(default_factory=list)
 
 
 class Report(_Model):
@@ -81,15 +119,28 @@ class Report(_Model):
     input_tokens: int | None = None
     output_tokens: int | None = None
     cost_dollars: float | None = None  # None also without a price
+    suite: str | None = None
+    prompts: dict[str, str] = Field(default_factory=dict)  # name to fingerprint
+    models: dict[str, str] = Field(default_factory=dict)  # setting to model
+    cases_fingerprint: str | None = None
+    tools_fingerprint: str | None = None
+    made_on: date | None = None
+    stopped_at_limit: bool = False
 
 
-def _case_result(case_id: str, runs: Sequence[RunResult]) -> CaseResult:
+def _case_result(
+    case_id: str, runs: Sequence[RunResult], case: Case | None, *, finished: bool
+) -> CaseResult:
+    """Sum up one case. `finished` is False when it did not get every run due to it."""
     passed = sum(run.passed for run in runs)
     return CaseResult(
         id=case_id,
-        passed=passed == len(runs),
-        share_passed=passed / len(runs),
+        passed=finished and passed == len(runs),
+        share_passed=passed / len(runs) if runs else 0.0,
         runs=list(runs),
+        must_pass=False if case is None else case.must_pass,
+        covers=None if case is None else case.covers,
+        judge=[] if case is None else list(case.judge),
     )
 
 
@@ -99,12 +150,25 @@ def _nearest_rank_95(times: Sequence[float]) -> float:
     return sorted(times)[rank - 1]
 
 
+def run_cost(run: RunResult, price: Price | None) -> float:
+    """What a run cost in US dollars: 0 without its tokens or without a price."""
+    if price is None or run.input_tokens is None or run.output_tokens is None:
+        return 0.0
+    # A run that states its totals alone counts as one call of them.
+    calls = run.calls or [CallTokens(run.input_tokens, run.output_tokens)]
+    # Call by call: whether a prompt is long is a matter of one call, not of the sum.
+    millionths = 0.0
+    for call in calls:
+        used = price.for_prompt(call.input_tokens)
+        millionths += call.input_tokens * used.input + call.output_tokens * used.output
+    return millionths / 1_000_000
+
+
 def _usage(
     runs: Sequence[RunResult], price: Price | None
 ) -> tuple[int | None, int | None, float | None]:
     """The input tokens, output tokens and cost of the runs that gave their tokens."""
     tokens_in = tokens_out = 0
-    calls: list[CallTokens] = []
     known = False
     for run in runs:
         if run.input_tokens is None or run.output_tokens is None:
@@ -112,18 +176,9 @@ def _usage(
         known = True
         tokens_in += run.input_tokens
         tokens_out += run.output_tokens
-        # A run that states its totals alone counts as one call of them.
-        calls += run.calls or [CallTokens(run.input_tokens, run.output_tokens)]
     if not known:
         return None, None, None
-    cost = None
-    if price is not None:
-        # Call by call: whether a prompt is long is a matter of one call, not of the sum.
-        millionths = 0.0
-        for call in calls:
-            used = price.for_prompt(call.input_tokens)
-            millionths += call.input_tokens * used.input + call.output_tokens * used.output
-        cost = millionths / 1_000_000
+    cost = None if price is None else sum(run_cost(run, price) for run in runs)
     return tokens_in, tokens_out, cost
 
 
@@ -133,16 +188,32 @@ def build_report(
     model: str | None = None,
     instructions: str | None = None,
     price: Price | None = None,
+    case_fields: Sequence[Case] = (),
+    suite: str | None = None,
+    prompts: Mapping[str, str] | None = None,
+    models: Mapping[str, str] | None = None,
+    cases_fingerprint: str | None = None,
+    tools_fingerprint: str | None = None,
+    unfinished: Collection[str] = (),
+    stopped_at_limit: bool = False,
 ) -> Report:
     """Sum up the runs of each case, given as pairs of a case id and its runs.
 
-    `model` and `instructions` say what was measured. The report holds a
-    fingerprint of the instructions, not their text. `price` turns tokens into cost.
+    `model`, `instructions`, `suite`, `prompts`, `models` and the fingerprints say
+    what was measured. The report holds a fingerprint of the instructions, not
+    their text. `price` turns tokens into cost. `case_fields` are the cases whose
+    own fields are copied into their results. `unfinished` are the ids of the cases
+    that did not get every run due to them: they did not pass. The report is dated
+    today.
     """
     fingerprint = None
     if instructions is not None:
         fingerprint = hashlib.sha256(instructions.encode()).hexdigest()
-    cases = [_case_result(case_id, runs) for case_id, runs in results]
+    by_id = {case.id: case for case in case_fields}
+    cases = [
+        _case_result(case_id, runs, by_id.get(case_id), finished=case_id not in unfinished)
+        for case_id, runs in results
+    ]
     times = [run.seconds for case in cases for run in case.runs if run.seconds is not None]
     tokens_in, tokens_out, cost = _usage([run for case in cases for run in case.runs], price)
     return Report(
@@ -155,6 +226,13 @@ def build_report(
         input_tokens=tokens_in,
         output_tokens=tokens_out,
         cost_dollars=cost,
+        suite=suite,
+        prompts=dict(prompts or {}),
+        models=dict(models or {}),
+        cases_fingerprint=cases_fingerprint,
+        tools_fingerprint=tools_fingerprint,
+        made_on=date.today(),
+        stopped_at_limit=stopped_at_limit,
     )
 
 
@@ -183,6 +261,8 @@ def to_text(report: Report) -> str:
         f"Tokens: {_tokens(report)}",
         "",
     ]
+    if report.stopped_at_limit:
+        lines.insert(0, "Stopped at the cost limit: not every run that was due was made.")
     for case in report.cases:
         verdict = "PASS" if case.passed else "FAIL"
         share = _share(case.share_passed, [run.passed for run in case.runs])
