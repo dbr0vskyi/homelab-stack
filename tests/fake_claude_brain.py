@@ -102,10 +102,13 @@ def reply(*blocks: Block | str, stop: str | None = None, usage: Body | None = No
 
 
 def role(body: Body) -> str:
-    """Who is asking: the text model, the researcher, the voice model or a summary."""
+    """Who is asking: the text model, a background task, the researcher, voice or a summary."""
     names = tool_names(body)
     if not names:
         return "summary"
+    # A background task hands work to the researcher too, so its instructions tell it apart.
+    if "You work on one background task" in system_text(body):
+        return "background"
     if "task" in names:
         return "text"
     return "voice" if "current_date_and_time" in names else "research"
@@ -218,6 +221,7 @@ class FakeClaude:
         # overlap, so a test about that sets one of these.
         self.linger = 0.0  # seconds that an answer takes, for a second request to arrive
         self.together: asyncio.Barrier | None = None  # holds answers until all have arrived
+        self.held: Callable[[Body], bool] = lambda body: True  # which requests `together` holds
         self.held_alone = ""  # why `together` gave up, for the test to show
 
         async def handle(transport: object, request: httpx2.Request) -> httpx2.Response:
@@ -229,7 +233,7 @@ class FakeClaude:
             self.under_way += 1
             self.most_under_way = max(self.most_under_way, self.under_way)
             try:
-                await self._hold()
+                await self._hold(body)
                 answer = self.script(body)
             finally:
                 self.under_way -= 1
@@ -239,9 +243,9 @@ class FakeClaude:
 
         monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
 
-    async def _hold(self) -> None:
+    async def _hold(self, body: Body) -> None:
         """Keep an answer back while other requests arrive."""
-        if self.together is None:
+        if self.together is None or not self.held(body):
             for _ in range(20):  # let anything else that is ready run
                 await asyncio.sleep(0)
             await asyncio.sleep(self.linger)

@@ -26,12 +26,15 @@ from aioesphomeapi import VoiceAssistantEventType
 from aioesphomeapi.core import APIConnectionError
 
 from homespeaker import agent, tracing
+from homespeaker.brain.client import Reply
 from homespeaker.conversation import Conversation, Exchange
+from homespeaker.gateway import hand_over
 from homespeaker.gateway.device import DeviceClient
 from homespeaker.gateway.pacing import Pacer
+from homespeaker.hand_over_tool import INSTRUCTION_LINE, ask_smart_agent
 from homespeaker.journal import Journal
 from homespeaker.logs import forward_loguru
-from homespeaker.records import AskedFrom, FailedTurn, StageTime
+from homespeaker.records import AskedFrom, FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.voice import stages
@@ -83,6 +86,7 @@ class TurnParts:
     detector: SpeechDetector
     journal: Journal
     apology: bytes  # its audio, made at start, so that a broken voice can say it
+    let_me_check: bytes  # the words of a hand-over, made at start too (HAND-B9)
     conversation: Conversation  # what the earlier turns said (TURN-B30)
     notes: Notes  # where the turn's question is noted (question-cases.spec.md)
     answer_seconds: float = ANSWER_SECONDS
@@ -124,6 +128,12 @@ class Turn:
         self.heard: StageTime | None = None
         self.agent: asyncio.Task[stages.Answered] | None = None
         self.speech_times: list[StageTime] = []
+        # A hand-over (hand_over.py): the question to the brain, the agent asked
+        # again without a brain, and what became of it (HAND-B19).
+        self.brain: asyncio.Task[Reply] | None = None
+        self.second: asyncio.Task[stages.Answered] | None = None
+        self.hand_over_record = hand_over.HandOverRecord()
+        self._words: asyncio.Task[None] | None = None  # `Let me check.` being sent
         # Read now, as the question is being asked: the time it takes to speak and
         # transcribe it does not count towards the quiet time (TURN-B30).
         self.earlier = parts.conversation.exchanges()
@@ -199,44 +209,61 @@ class Turn:
         if self._pipeline is not None:
             await asyncio.wait([self._pipeline])
         answered = None if self.agent is None else await self.agent
-        if answered is not None or self.failure is not None:
-            stage, cause = self.failure or (None, None)
-            # A turn ended before its model call failed: nothing was said about it.
-            if self.failure is None and answered and isinstance(answered.turn, FailedTurn):
-                stage, cause = stages.AGENT, _kind(answered.turn)
-            # In a thread: a slow disk must not hold up the next turn's audio.
-            await asyncio.to_thread(
-                self.parts.journal.record,
-                _SOURCE,
-                () if answered is None else answered.turn.model_calls,
-                failed_stage=stage,
-                cause=cause,
-            )
-            result = None if answered is None else answered.turn
-            await self.parts.notes.note(
-                Question(
-                    way_in=WayIn.SPEAKER,
-                    question=self.question or None,
-                    answer=None
-                    if result is None or isinstance(result, FailedTurn)
-                    else result.answer,
-                    tool_calls=() if result is None else result.tool_calls,
-                    earlier=self.earlier[-1] if self.earlier else None,
-                    failure=None if stage is None or cause is None else (stage, cause),
-                    sent=self.answer_sent,
-                )
-            )
-        if answered is None:
+        done: TurnResult | FailedTurn | None = None
+        agent_times: list[StageTime] = []
+        reply: Reply | None = None
+        if answered is not None:
+            done, agent_times, reply = await hand_over.outcome(self, answered)
+        if done is not None or self.failure is not None:
+            await self._note(done, reply)
+        if done is None:
             return
-        times = [self.heard, answered.time, *self.speech_times]
+        times = [self.heard, *agent_times, *self.speech_times]
         # In a thread: sending waits for Phoenix for some seconds at worst.
         await asyncio.to_thread(
             tracing.send_trace,
             self.question,
-            answered.turn,
+            done,
             self.parts.settings,
             stages=[time for time in times if time is not None],
             source=AskedFrom.VOICE,
+        )
+
+    async def _note(self, done: TurnResult | FailedTurn | None, reply: Reply | None) -> None:
+        """Add the ended turn to the journal and note its question, each at most once."""
+        stage, cause = self.failure or (None, None)
+        # A turn ended before its model call failed: nothing was said about it.
+        if self.failure is None and isinstance(done, FailedTurn):
+            stage, cause = stages.AGENT, _kind(done)
+        model_calls = () if done is None else done.model_calls
+        if reply is not None:
+            model_calls += reply.model_calls
+            # A brain that is not there is no failure: the agent answered.
+            if stage is None and reply.failure and reply.failure.stage != "connection":
+                stage, cause = reply.failure.stage, reply.failure.kind
+        # A question the brain still works on, or gave up on, is journalled by
+        # the brain itself (JRN-B14).
+        if self.brain is None or (reply is not None and not reply.pending):
+            # In a thread: a slow disk must not hold up the next turn's audio.
+            await asyncio.to_thread(
+                self.parts.journal.record,
+                _SOURCE,
+                model_calls,
+                failed_stage=stage,
+                cause=cause,
+            )
+        answer, tool_calls = hand_over.given(done, reply)
+        await self.parts.notes.note(
+            Question(
+                way_in=WayIn.SPEAKER,
+                question=self.question or None,
+                answer=answer,
+                tool_calls=tool_calls,
+                earlier=self.earlier[-1] if self.earlier else None,
+                failure=None if stage is None or cause is None else (stage, cause),
+                sent=self.answer_sent,
+                pending=reply is not None and reply.pending,
+            )
         )
 
     # ------------------------------------------------------ what stages call
@@ -253,8 +280,24 @@ class Turn:
         left = self.parts.answer_seconds - trailing_silence
         self._deadline.reschedule(asyncio.get_running_loop().time() + left)
 
+    def seconds_left(self) -> float:
+        """How long the turn still has for the first audio of its answer."""
+        when = None if self._deadline is None else self._deadline.when()
+        if when is None:
+            return self.parts.answer_seconds
+        return when - asyncio.get_running_loop().time()
+
+    def say_first(self, audio: bytes) -> None:
+        """Start to send words that come before the answer and are no part of it.
+
+        The deadline stays as it is: these words do not meet it (TURN-B12).
+        """
+        self._open_stream()
+        self._words = asyncio.create_task(self.pacer.send(audio, allowed=lambda: not self.over))
+
     async def play(self, audio: bytes) -> None:
         """Send a piece of the answer, at the pace the device plays it."""
+        await self._words_sent()
         if self.answer_closed or (self._deadline is not None and self._deadline.expired()):
             return
         # Answer audio is on its way: the deadline is met.
@@ -274,6 +317,12 @@ class Turn:
 
     # ---------------------------------------------------------------- inside
 
+    async def _words_sent(self) -> None:
+        """Wait until the words of `say_first` are sent: the pacer has one sender."""
+        if self._words is not None:
+            # Shielded: a stage that is cancelled must not cut the words off.
+            await asyncio.shield(self._words)
+
     async def _run(self) -> None:
         try:
             # The library first tells the device that the turn is accepted.
@@ -282,6 +331,7 @@ class Turn:
             await self._run_stages()
             if self._failed.is_set():
                 await self._apologise()
+            await self._words_sent()
             if not self.over:
                 self._close()
         finally:
@@ -309,6 +359,10 @@ class Turn:
             # Not waited for: the apology need not wait for the stages to stop.
             self._answer_closed = True
             pipeline.cancel()
+            # A question nobody waits for any more (HAND-B17). One that has had
+            # its reply, a pending one too, is done and is left as it is.
+            if self.brain is not None:
+                self.brain.cancel()
 
     async def _run_pipeline(self) -> None:
         pipeline = Pipeline(
@@ -337,6 +391,7 @@ class Turn:
     async def _apologise(self) -> None:
         self._end_listening()
         self._open_stream()
+        await self._words_sent()
         await self.pacer.send(self.parts.apology, allowed=lambda: not self.over)
 
     def _close(self) -> None:
@@ -374,7 +429,9 @@ class Turn:
             self._audio_lost = True
             self.answer_sent = False
         else:
-            self._audio_sent = True
+            # The words of a hand-over are no part of the answer (TURN-B32).
+            if self._words is None or self._words.done():
+                self._audio_sent = True
 
 
 class _Stage(FrameProcessor):
@@ -443,9 +500,21 @@ class _AgentStage(_Stage):
             settings=turn.parts.settings,
             client=turn.parts.client,
             earlier=turn.earlier,
+            hand_over=ask_smart_agent,
+            lines=(INSTRUCTION_LINE,),
         )
         # Shielded: the agent goes on when the turn ends, and is traced.
         answered = await asyncio.shield(turn.agent)
+        handed_over = isinstance(answered.turn, TurnResult) and answered.turn.handed_over
+        # A turn that is over asks no brain (HAND-B18).
+        if handed_over and not turn.answer_closed:
+            said = await hand_over.reply_to(turn, frame.text)
+            if not isinstance(said, stages.Answered):
+                if said:
+                    await self.push_frame(TextFrame(text=said))
+                return
+            # No brain: the agent's second answer is taken as a first one is.
+            answered = said
         if turn.answer_closed:  # too late: nothing of it is spoken (TURN-B15)
             return
         if isinstance(answered.turn, FailedTurn):

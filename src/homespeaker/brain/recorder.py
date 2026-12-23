@@ -11,6 +11,7 @@ the parents of a call of a researcher leads to the `task` call that started it.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -66,12 +67,18 @@ class RunRecorder(BaseCallbackHandler):
         self.failed_calls: list[FailedModelCall] = []
         # The answer is that of a closing request, which the reply says (BLIM-B25).
         self.answered_at_limit = False
-        # The reminders set or cancelled, which an unfinished run names (BRAIN-B24).
-        self.reminder_changes: list[str] = []
+        # The reminders and background tasks changed, which an unfinished run names
+        # (BRAIN-B24, BTASK-B20).
+        self.changes: list[str] = []
+        # Told of each call that got a reply, so that a task's calls survive a crash.
+        self.on_call: Callable[[ModelCall], None] | None = None
 
-    def all_model_calls(self, cause: str) -> list[ModelCall | FailedModelCall]:
-        """Every request of the run, in the order sent. `cause` is for one without an end."""
-        unanswered = [self._failed(asking, cause) for asking in self._asking.values()]
+    def all_model_calls(self, cause: str, ended_ns: int) -> list[ModelCall | FailedModelCall]:
+        """Every request of the run, in the order sent.
+
+        `cause` and `ended_ns`, the run's end, are for a request without an end.
+        """
+        unanswered = [self._failed(asking, cause, ended_ns) for asking in self._asking.values()]
         calls: list[ModelCall | FailedModelCall] = [
             *self.model_calls,
             *self.failed_calls,
@@ -79,11 +86,10 @@ class RunRecorder(BaseCallbackHandler):
         ]
         return sorted(calls, key=lambda call: call.started_ns)
 
-    def all_tool_calls(self) -> list[ToolCall]:
-        """Every tool call of the run, those that never got a result included."""
-        now = time.time_ns()
+    def all_tool_calls(self, ended_ns: int) -> list[ToolCall]:
+        """Every tool call of the run. One that got no result ends with it, at `ended_ns`."""
         unfinished = [
-            self._tool_call(running, "no result", now, failed=True)
+            self._tool_call(running, "no result", ended_ns, failed=True)
             for running in [*self._running.values(), *self._browsing.values()]
         ]
         return sorted([*self.tool_calls, *unfinished], key=lambda call: call.started_ns)
@@ -137,37 +143,38 @@ class RunRecorder(BaseCallbackHandler):
         details: dict[str, Any] = dict(usage.get("input_token_details", {})) if usage else {}
         billed = (response.llm_output or {}).get("usage") or {}
         server_tools = billed.get("server_tool_use") or {}
-        self.model_calls.append(
-            ModelCall(
-                model=self._settings.brain_model,
-                input_tokens=usage["input_tokens"] if usage else 0,
-                output_tokens=usage["output_tokens"] if usage else 0,
-                started_ns=asking.started_ns,
-                ended_ns=time.time_ns(),
-                cache_read_tokens=details.get("cache_read") or 0,
-                # Writes whose lifetime is named come under their own key, and
-                # LangChain then sets `cache_creation` to 0.
-                cache_write_5m_tokens=(details.get("ephemeral_5m_input_tokens") or 0)
-                + (details.get("cache_creation") or 0),
-                cache_write_1h_tokens=details.get("ephemeral_1h_input_tokens") or 0,
-                web_searches=server_tools.get("web_search_requests") or 0,
-                kind=asking.kind,
-                task_id=asking.task_id,
-            )
+        call = ModelCall(
+            model=self._settings.brain_model,
+            input_tokens=usage["input_tokens"] if usage else 0,
+            output_tokens=usage["output_tokens"] if usage else 0,
+            started_ns=asking.started_ns,
+            ended_ns=time.time_ns(),
+            cache_read_tokens=details.get("cache_read") or 0,
+            # Writes whose lifetime is named come under their own key, and
+            # LangChain then sets `cache_creation` to 0.
+            cache_write_5m_tokens=(details.get("ephemeral_5m_input_tokens") or 0)
+            + (details.get("cache_creation") or 0),
+            cache_write_1h_tokens=details.get("ephemeral_1h_input_tokens") or 0,
+            web_searches=server_tools.get("web_search_requests") or 0,
+            kind=asking.kind,
+            task_id=asking.task_id,
         )
+        self.model_calls.append(call)
+        if self.on_call is not None:
+            self.on_call(call)
 
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: object) -> None:
         asking = self._asking.pop(run_id, None)
         if asking is not None:
             # The type only: the text of an error could quote what was said.
-            self.failed_calls.append(self._failed(asking, type(error).__name__))
+            self.failed_calls.append(self._failed(asking, type(error).__name__, time.time_ns()))
 
-    def _failed(self, asking: _Asking, cause: str) -> FailedModelCall:
+    def _failed(self, asking: _Asking, cause: str, ended_ns: int) -> FailedModelCall:
         return FailedModelCall(
             self._settings.brain_model,
             cause,
             asking.started_ns,
-            time.time_ns(),
+            ended_ns,
             kind=asking.kind,
             task_id=asking.task_id,
         )

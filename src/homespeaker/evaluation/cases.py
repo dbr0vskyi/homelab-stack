@@ -23,7 +23,15 @@ from pydantic import (
 
 from homespeaker.evaluation.folding import strip_polish_marks_in_pattern
 
-_KINDS = ("tool_call", "no_tool_call", "contains", "not_contains", "matches", "max_words")
+_KINDS = (
+    "tool_call",
+    "no_tool_call",
+    "contains",
+    "not_contains",
+    "matches",
+    "max_words",
+    "handed_over",
+)
 
 
 class CaseFileError(ValueError):
@@ -80,6 +88,10 @@ class MaxWords(_Model):
     max_words: int = Field(ge=1)
 
 
+class HandedOver(_Model):
+    handed_over: bool
+
+
 def _kind(item: object) -> str | None:
     """The one kind key an expectation has, or None when it has none or several."""
     if isinstance(item, BaseModel):
@@ -97,7 +109,8 @@ type Expectation = Annotated[
     | Annotated[Contains, Tag("contains")]
     | Annotated[NotContains, Tag("not_contains")]
     | Annotated[Matches, Tag("matches")]
-    | Annotated[MaxWords, Tag("max_words")],
+    | Annotated[MaxWords, Tag("max_words")]
+    | Annotated[HandedOver, Tag("handed_over")],
     Discriminator(
         _kind,
         custom_error_type="expectation_kind",
@@ -120,6 +133,15 @@ class Case(_Model):
     earlier: list[EarlierExchange] = Field(default_factory=list)
     runs: int = Field(default=1, ge=1)
     expect: list[Expectation] = Field(min_length=1)
+
+    @field_validator("expect")
+    @classmethod
+    def _one_way_only(cls, expect: list[Expectation]) -> list[Expectation]:
+        # No run can be both handed over and not handed over.
+        if len({item.handed_over for item in expect if isinstance(item, HandedOver)}) > 1:
+            msg = "handed_over cannot be both true and false"
+            raise ValueError(msg)
+        return expect
 
 
 class CaseFile(_Model):
