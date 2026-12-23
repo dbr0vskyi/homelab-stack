@@ -6,7 +6,8 @@ import pytest
 
 from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import Case, Contains, EarlierExchange, Expectation, MaxWords
-from homespeaker.evaluation.interface import AgentResult
+from homespeaker.evaluation.interface import AgentResult, AnswerFunction
+from homespeaker.evaluation.report import Price
 from homespeaker.evaluation.runner import run_cases
 
 
@@ -128,6 +129,108 @@ def test_function_receives_the_earlier_exchanges_of_its_case() -> None:
 
     given = (Exchange("Say one.", "One."), Exchange("Say two.", "Two."))
     assert received == [("question a", given)] * 2 + [("question b", ())]
+
+
+def scripted(*answers: str, asked: list[str] | None = None) -> AnswerFunction:
+    """A function that gives these answers in turn, each run costing $0.60 at PRICE."""
+    remaining = iter(answers)
+
+    def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+        if asked is not None:
+            asked.append(question)
+        return AgentResult(next(remaining), [], 1.0, input_tokens=1_000_000, output_tokens=0)
+
+    return answer
+
+
+PRICE = Price(input=0.6, output=0.0)
+
+
+# EVAL-AC41, AC 18
+def test_case_that_did_worse_than_accepted_gets_three_more_runs() -> None:
+    asked: list[str] = []
+    answers = ["noon", "night", "noon", "noon", "noon", "night", "noon"]
+
+    report = run_cases(
+        [case("a", runs=3), case("b")],
+        scripted(*answers, asked=asked),
+        accepted={"a": 1.0},
+    )
+
+    first, second = report.cases
+    # The further runs are made before the next case, and all six count.
+    assert asked == ["question a"] * 6 + ["question b"]
+    assert [run.passed for run in first.runs] == [True, False, True, True, True, False]
+    assert (first.passed, second.passed) == (False, True)
+    assert first.share_passed == pytest.approx(4 / 6)
+
+
+# EVAL-AC41, AC 18
+@pytest.mark.parametrize("accepted", [{"a": 2 / 3}, {"a": 1 / 3}, {"other": 1.0}, None])
+def test_case_that_did_not_do_worse_gets_no_further_run(
+    accepted: dict[str, float] | None,
+) -> None:
+    report = run_cases([case("a", runs=3)], scripted("noon", "night", "noon"), accepted=accepted)
+
+    [result] = report.cases
+    assert len(result.runs) == 3
+
+
+# EVAL-AC42, EVAL-AC43, AC 9
+@pytest.mark.parametrize(("limit", "made"), [(1.20, 2), (1.21, 3), (0.0, 0), (-1.0, 0)])
+def test_no_run_starts_once_the_cost_has_reached_the_limit(limit: float, made: int) -> None:
+    asked: list[str] = []
+
+    report = run_cases(
+        [case("a", runs=3), case("b", runs=3)],
+        scripted(*["noon"] * 6, asked=asked),
+        price=PRICE,
+        limit_dollars=limit,
+    )
+
+    first, second = report.cases
+    assert len(asked) == made
+    assert (len(first.runs), len(second.runs)) == (made, 0)
+    # Every run made passed, but the cases did not get the runs due to them.
+    assert (first.passed, second.passed) == (made == 3, False)
+    assert (second.share_passed, report.share_passed) == (0, 0.5 if made == 3 else 0)
+    assert report.stopped_at_limit
+
+
+# EVAL-AC43, AC 9, AC 18
+def test_case_stopped_during_its_further_runs_did_not_pass() -> None:
+    report = run_cases(
+        [case("a", runs=3)],
+        scripted("noon", "night", "noon", "noon"),
+        price=PRICE,
+        limit_dollars=2.40,
+        accepted={"a": 1.0},
+    )
+
+    [result] = report.cases
+    assert (len(result.runs), result.passed, report.stopped_at_limit) == (4, False, True)
+
+
+# EVAL-AC42, AC 9
+def test_run_that_reaches_the_limit_with_no_run_left_due_is_no_stop() -> None:
+    report = run_cases(
+        [case("a", runs=2)], scripted("noon", "noon"), price=PRICE, limit_dollars=1.20
+    )
+
+    [result] = report.cases
+    assert (len(result.runs), result.passed, report.stopped_at_limit) == (2, True, False)
+
+
+# EVAL-AC42, AC 9
+def test_runs_that_state_no_tokens_count_nothing() -> None:
+    def broken(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+        msg = "no model"
+        raise RuntimeError(msg)
+
+    report = run_cases([case("a", runs=5)], broken, price=PRICE, limit_dollars=0.60)
+
+    [result] = report.cases
+    assert (len(result.runs), report.stopped_at_limit) == (5, False)
 
 
 # EVAL-B18, AC 6: an interrupt is not a failed run

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The home notes each question that got no useful answer, so that the agent's next abilities are chosen from real needs. Such a question is a case: its turn failed or ran out of time, the agent said that it could not help or could not finish, it lacked a tool or data, it misunderstood, Telegram did not take its answer, or the message was not text. A question here is a spoken turn that asked the agent or failed (JRN-B2), a text that the bot asked the brain (TGB-B24), a background task of the brain, or a message of an approved account that is neither text nor a service message. A service message is what Telegram writes itself about something that happened in a chat, such as a pinned message. A question's way in is where it was asked, `speaker` or `Telegram`. It is answered when the whole of its answer has been sent to the device, or Telegram has taken all of it. A check is one model call that judges an answered question, and it has a time limit. To note a question is to keep its case, if it is one. A late result is what became of a question that was pending, or of a background task, and the program that has it hands it to the function for late results.
+The home notes each question that got no useful answer, so that the agent's next abilities are chosen from real needs. Such a question is a case: its turn failed or ran out of time, the agent said that it could not help or could not finish, it lacked a tool or data, it misunderstood, a tool result contradicted its answer, Telegram did not take its answer, or the message was not text. A question here is a spoken turn that asked the agent or failed (JRN-B2), a text that the bot asked the brain (TGB-B24), a background task of the brain, or a message of an approved account that is neither text nor a service message. A service message is what Telegram writes itself about something that happened in a chat, such as a pinned message. A question's way in is where it was asked, `speaker` or `Telegram`. It is answered when the whole of its answer has been sent to the device, or Telegram has taken all of it. A check is one model call that judges an answered question, and it has a time limit. To note a question is to keep its case, if it is one. A late result is what became of a question that was pending, or of a background task, and the program that has it hands it to the function for late results.
 
 ## Depends on
 
@@ -94,10 +94,11 @@ WHEN the check finds a question not answered THE program SHALL keep a case with 
 
 ### CASE-B11 The cause is from a closed list
 
-WHEN a question is noted as not answered THE program SHALL name as its cause `failed`, `out of time`, `unfinished`, `not delivered` or `not text` by rule, or `could not help`, `lacked a tool or data` or `misunderstood` as its check found.
+WHEN a question is noted as not answered THE program SHALL name as its cause `failed`, `out of time`, `unfinished`, `not delivered` or `not text` by rule, or `could not help`, `lacked a tool or data`, `misunderstood` or `contradicted by a tool` as its check found.
 
 - GIVEN a turn that ran out of time (TURN-B12) WHEN it is noted THEN its cause is `out of time`
 - GIVEN an answer to another stop than the one asked about WHEN its check finds it not answered THEN its cause is `misunderstood`
+- GIVEN an answer that says no tram leaves the stop asked about, while a tool result lists one from it, WHEN its check finds it not answered THEN its cause is `contradicted by a tool`
 
 ### CASE-B12 The missing ability is from a closed list
 

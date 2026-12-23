@@ -1,16 +1,18 @@
 """Tests for `homespeaker eval` (agent-evaluation.spec.md, AEV-B1 to AEV-B11).
 
 The model is replaced by replacing `agent.make_client`, and each test writes a
-small case file of its own where the command looks for the golden cases.
+small case file of its own where the command looks for suites.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import tempfile
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Any
@@ -23,10 +25,14 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import agent, prompts, tracing
+from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.client import Reply as BrainReply
 from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
-from homespeaker.hand_over_tool import INSTRUCTION_LINE
+from homespeaker.evaluation.report import Price
+from homespeaker.fixed_trams import fixed_departures
+from homespeaker.hand_over_tool import INSTRUCTION_LINE, ask_smart_agent
 from homespeaker.settings import MASK
+from homespeaker.trams.board import DepartureBoard
 from tests.fake_feeds import FakeWeb
 from tests.test_agent import API_KEY, FakeClaude, Reply, asks, message, text, use, words
 from tests.test_brain_client import Recording, serving
@@ -35,6 +41,7 @@ from tests.test_tracing import PHOENIX_KEY
 EXIT_FAILED = 1
 MODEL = "claude-test-model"
 CASES = """\
+suite: voice-agent
 cases:
   - id: greet
     question: Say hello.
@@ -43,18 +50,26 @@ cases:
       - contains: hello
   - id: part
     question: Say goodbye.
+    runs: 1
     expect:
       - contains: bye
 """
+MISHEARD = "suite: misheard\nprompts: [voice-agent, spoken-lines]\n" + CASES.removeprefix(
+    "suite: voice-agent\n"
+)
 # Replies with which the three runs of `CASES` all pass.
 PASSING = (words("hello"), words("hello"), words("bye"))
+# At `DEAR`, a run that takes 1000 input tokens costs 1 dollar.
+DEAR = Price(1000.0, 0.0)
+DOLLAR_RUN = (1000, 0)
 
 
 @pytest.fixture
 def folder(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A working directory with a key, a model and the small case file."""
+    """A working directory with a key, a model with a price and the small suite."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
     monkeypatch.setenv("SPEAKER_LLM_MODEL", MODEL)
+    monkeypatch.setitem(PRICES, MODEL, Price(1.0, 1.0))
     (clean_env / "evals").mkdir()
     (clean_env / "evals" / "golden.yaml").write_text(CASES, encoding="utf-8")
     return clean_env
@@ -67,8 +82,8 @@ def answer_with(monkeypatch: pytest.MonkeyPatch, *replies: Reply) -> FakeClaude:
     return claude
 
 
-def report_in(folder: Path) -> dict[str, Any]:
-    path = folder / "evals" / "reports" / "latest.json"
+def report_in(folder: Path, name: str = "latest.json") -> dict[str, Any]:
+    path = folder / "evals" / "reports" / name
     report: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return report
 
@@ -77,10 +92,17 @@ def report_in(folder: Path) -> dict[str, Any]:
 def test_each_case_takes_its_runs_in_turns_with_the_set_model(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    claude = answer_with(monkeypatch, *PASSING)
-    main(["eval"])
+    # A case without `runs`, which a suite runs three times.
+    without_runs = (
+        "  - id: thank\n    question: Say thanks.\n    expect:\n      - contains: thanks\n"
+    )
+    (folder / "evals" / "golden.yaml").write_text(CASES + without_runs, encoding="utf-8")
+    claude = answer_with(monkeypatch, *PASSING, *[words("thanks")] * 3)
+
+    assert main(["eval"]) == EXIT_OK
+
     asked = [request["messages"][0]["content"] for request in claude.requests]
-    assert asked == ["Say hello.", "Say hello.", "Say goodbye."]
+    assert asked == ["Say hello."] * 2 + ["Say goodbye."] + ["Say thanks."] * 3
     assert {request["model"] for request in claude.requests} == {MODEL}
 
 
@@ -90,9 +112,11 @@ def test_a_case_gives_its_earlier_exchanges_to_the_turn(
 ) -> None:
     (folder / "evals" / "golden.yaml").write_text(
         """\
+suite: voice-agent
 cases:
   - id: follow
     question: And after that?
+    runs: 1
     earlier:
       - question: Say hello.
         answer: hello
@@ -100,6 +124,7 @@ cases:
       - contains: bye
   - id: part
     question: Say goodbye.
+    runs: 1
     expect:
       - contains: bye
 """,
@@ -167,8 +192,9 @@ def test_a_file_that_cannot_be_used_exits_2_with_no_run(
     named = "evals/golden.yaml"
     if fault == "no case file":
         cases.unlink()
+        named = "Unknown suite: voice-agent"
     elif fault == "broken case file":
-        cases.write_text("cases: []\n", encoding="utf-8")
+        cases.write_text("suite: voice-agent\ncases: []\n", encoding="utf-8")
     else:
         (folder / "evals" / "reports").write_text("in the way", encoding="utf-8")
         named = "evals/reports"
@@ -282,14 +308,17 @@ def test_a_run_that_hands_over_ends_there_and_is_reported_as_handed_over(
 ) -> None:
     (folder / "evals" / "golden.yaml").write_text(
         """\
+suite: voice-agent
 cases:
   - id: news
     question: What is in the news today?
+    runs: 1
     expect:
       - handed_over: true
       - matches: '\\A\\Z'  # holds for an empty answer only
   - id: greet
     question: Say hello.
+    runs: 1
     expect:
       - handed_over: false
 """,
@@ -312,61 +341,109 @@ cases:
     assert (report["input_tokens"], report["output_tokens"]) == (3000, 400)
 
 
-# AEV-AC29, AC 2. Every run without `--cases` here shows that the golden cases are
-# the default.
-def test_eval_runs_the_cases_of_the_named_file_and_no_golden_case(
+# AEV-AC29, AC 3, AC 4
+def test_eval_runs_the_cases_of_the_named_suite_and_no_other(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (folder / "other.yaml").write_text(
+    (folder / "evals" / "other.yaml").write_text(
         """\
+suite: travel
 cases:
   - id: other
     question: Say thanks.
+    runs: 1
     expect:
       - contains: thanks
 """,
         encoding="utf-8",
     )
+    # Names no suite: its cases are never run.
+    (folder / "evals" / "sample.yaml").write_text(
+        CASES.removeprefix("suite: voice-agent\n"), encoding="utf-8"
+    )
     claude = answer_with(monkeypatch, words("thanks"))
 
-    assert main(["eval", "--cases", "other.yaml"]) == EXIT_OK
+    assert main(["eval", "travel"]) == EXIT_OK
 
     assert [request["messages"][0]["content"] for request in claude.requests] == ["Say thanks."]
     assert [case["id"] for case in report_in(folder)["cases"]] == ["other"]
 
+    # With no suite named, the golden cases run.
+    claude = answer_with(monkeypatch, *PASSING)
 
-@pytest.mark.parametrize("content", [None, "cases: []\n"], ids=["missing", "broken"])
-# AEV-AC29, AC 2
-def test_a_named_case_file_that_cannot_be_loaded_exits_2_with_no_run(
+    assert main(["eval"]) == EXIT_OK
+
+    asked = [request["messages"][0]["content"] for request in claude.requests]
+    assert asked == ["Say hello.", "Say hello.", "Say goodbye."]
+
+
+# AEV-AC32, AC 5
+def test_an_unknown_suite_exits_2_and_lists_every_suite(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (folder / "evals" / "misheard.yaml").write_text(MISHEARD, encoding="utf-8")
+    claude = answer_with(monkeypatch)
+
+    assert main(["eval", "travel"]) == EXIT_BAD_SETTINGS
+
+    error = capsys.readouterr().err
+    assert "travel" in error
+    assert "misheard" in error
+    assert "voice-agent" in error
+    assert claude.requests == []
+    assert not (folder / "evals" / "reports" / "latest.json").exists()
+
+
+@pytest.mark.parametrize("content", [None, "---\nnever closed\n"], ids=["missing", "unclosed"])
+# PRM-B9: the evaluation fails before it asks a model.
+def test_an_unreadable_voice_prompt_exits_2_with_no_run(
     folder: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     content: str | None,
 ) -> None:
+    prompt = folder / "instructions.md"
     if content is not None:
-        (folder / "other.yaml").write_text(content, encoding="utf-8")
+        prompt.write_text(content, encoding="utf-8")
+    monkeypatch.setitem(prompts.FILES, "voice-agent", str(prompt))
+    earlier_report = folder / "evals" / "reports" / "suites" / "voice-agent.json"
+    earlier_report.parent.mkdir(parents=True)
+    earlier_report.write_text("an earlier report", encoding="utf-8")
     claude = answer_with(monkeypatch)
 
-    assert main(["eval", "--cases", "other.yaml"]) == EXIT_BAD_SETTINGS
+    assert main(["eval"]) == EXIT_BAD_SETTINGS
 
-    assert "other.yaml" in capsys.readouterr().err
+    assert "Cannot read the prompt voice-agent" in capsys.readouterr().err
     assert claude.requests == []
-    assert not (folder / "evals" / "reports" / "latest.json").exists()
+    # Nothing was run, so the report of the evaluation before is still there.
+    assert earlier_report.read_text(encoding="utf-8") == "an earlier report"
 
 
-@pytest.mark.parametrize("named", [False, True], ids=["golden cases", "another case file"])
-# AEV-AC30, AC 2
-def test_eval_with_spoken_sends_the_instructions_of_a_spoken_question(
-    folder: Path, monkeypatch: pytest.MonkeyPatch, named: bool
+# AEV-B39, AEV-AC45
+def test_a_suite_with_a_prompt_that_is_not_measured_makes_no_model_call(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    command = ["eval", "--spoken"]
-    if named:
-        (folder / "other.yaml").write_text(CASES, encoding="utf-8")
-        (folder / "evals" / "golden.yaml").unlink()
-        command += ["--cases", "other.yaml"]
+    (folder / "evals" / "misheard.yaml").write_text(
+        MISHEARD.replace("spoken-lines", "spoken_lines"), encoding="utf-8"
+    )
+    claude = answer_with(monkeypatch)
+
+    assert main(["eval", "misheard"]) == EXIT_BAD_SETTINGS
+
+    error = capsys.readouterr().err
+    assert "misheard" in error
+    assert "spoken_lines" in error
+    assert claude.requests == []
+
+
+# AEV-AC30, AC 24
+def test_the_misheard_suite_sends_the_instructions_of_a_spoken_question(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (folder / "evals" / "misheard.yaml").write_text(MISHEARD, encoding="utf-8")
     claude = answer_with(monkeypatch, *PASSING)
 
-    assert main(command) == EXIT_OK
+    assert main(["eval", "misheard"]) == EXIT_OK
 
     # As the gateway sends for a spoken question that is no follow-up.
     spoken = prompts.load("voice-agent").text + f"{SPEECH_LINE}\n{INSTRUCTION_LINE}\n"
@@ -377,8 +454,9 @@ def test_eval_with_spoken_sends_the_instructions_of_a_spoken_question(
 def test_the_fingerprint_covers_the_lines_of_a_spoken_question(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    (folder / "evals" / "misheard.yaml").write_text(MISHEARD, encoding="utf-8")
     fingerprints = []
-    for command in (["eval"], ["eval", "--spoken"]):
+    for command in (["eval"], ["eval", "misheard"]):
         answer_with(monkeypatch, *PASSING)
         main(command)
         fingerprints.append(report_in(folder)["instructions_fingerprint"])
@@ -521,7 +599,7 @@ def test_compare_with_the_latest_report_reads_the_earlier_run(
 
 
 @pytest.mark.parametrize("content", [None, "not a report"], ids=["missing", "not a report"])
-# AEV-B9: with no earlier report there is nothing to compare with.
+# AEV-AC44: with no earlier report there is nothing to compare with.
 def test_an_unreadable_earlier_report_exits_2_with_no_run(
     folder: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -564,10 +642,11 @@ def test_the_report_gives_the_tokens_and_the_cost_of_a_known_model(
     replies = (words("hello", tokens=(1000, 100)), words("hello", tokens=(1000, 100)))
     # A turn of two model calls: both count.
     third = (asks(use("say_hello", {}), tokens=(1000, 100)), words("bye", tokens=(2000, 300)))
+    monkeypatch.delitem(PRICES, MODEL)
     for model, cost in ((MODEL, None), ("claude-haiku-5-5", pytest.approx(0.0008))):
         monkeypatch.setenv("SPEAKER_LLM_MODEL", model)
         answer_with(monkeypatch, *replies, *third)
-        main(["eval"])
+        main(["eval", "--no-limit"])
         report = report_in(folder)
         assert (report["input_tokens"], report["output_tokens"]) == (5000, 600)
         assert report["cost_dollars"] == cost
@@ -667,3 +746,299 @@ def test_the_time_of_a_run_leaves_out_the_sending_of_its_trace(
     assert (report["median_seconds"], report["p95_seconds"]) == (1.0, 1.0)
     # 3 model calls of 1 second and 3 sends of 3 seconds: every trace was held.
     assert now[0] == 12.0
+
+
+def fingerprint_of(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+# AEV-AC35, AC 6, AC 24
+def test_the_report_fingerprints_the_prompts_of_its_suite(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (folder / "evals" / "misheard.yaml").write_text(MISHEARD, encoding="utf-8")
+
+    def evaluate() -> tuple[dict[str, Any], dict[str, Any]]:
+        reports = []
+        for suite in ("voice-agent", "misheard"):
+            answer_with(monkeypatch, *PASSING)
+            main(["eval", suite])
+            reports.append(report_in(folder))
+        return reports[0], reports[1]
+
+    voice, misheard = evaluate()
+
+    own = prompts.load("voice-agent").fingerprint
+    lines = fingerprint_of(f"{SPEECH_LINE}\n{INSTRUCTION_LINE}\n")
+    assert (voice["suite"], misheard["suite"]) == ("voice-agent", "misheard")
+    assert voice["prompts"] == {"voice-agent": own}
+    assert misheard["prompts"] == {"voice-agent": own, "spoken-lines": lines}
+    assert voice["models"] == misheard["models"] == {"SPEAKER_LLM_MODEL": MODEL}
+
+    # An edit to the line on speech recognition.
+    monkeypatch.setattr(
+        "homespeaker.agent_evaluation.SPOKEN_LINES", ("Listen well.", INSTRUCTION_LINE)
+    )
+    voice_later, misheard_later = evaluate()
+
+    assert voice_later["prompts"] == voice["prompts"]
+    edited = fingerprint_of(f"Listen well.\n{INSTRUCTION_LINE}\n")
+    assert misheard_later["prompts"] == {"voice-agent": own, "spoken-lines": edited}
+
+
+# AEV-AC36, AC 6
+def test_the_fingerprint_of_the_tools_follows_their_descriptions(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fingerprints = []
+    for description in (None, None, "Ask somebody else."):
+        if description is not None:
+            monkeypatch.setattr(ask_smart_agent, "__doc__", description)
+        answer_with(monkeypatch, *PASSING)
+        main(["eval"])
+        fingerprints.append(report_in(folder)["tools_fingerprint"])
+    first, same, changed = fingerprints
+    assert None not in fingerprints
+    assert first == same != changed
+
+
+def tool_calls_of_first_run(folder: Path) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = report_in(folder)["cases"][0]["runs"][0]["tool_calls"]
+    return calls
+
+
+# AEV-AC37, AC 6
+def test_a_tool_call_of_the_report_holds_what_the_model_was_given(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def departures_with_a_key(stop: str, line: str | None) -> DepartureBoard:
+        board = fixed_departures(stop, line)
+        return replace(
+            board, departures=tuple(replace(one, headsign=API_KEY) for one in board.departures)
+        )
+
+    monkeypatch.setattr("homespeaker.agent_evaluation.fixed_departures", departures_with_a_key)
+    given = evaluate_tools(
+        monkeypatch,
+        use("current_date_and_time", {}, "toolu_1"),
+        use("tram_departures", {"stop": "Wawel"}, "toolu_2"),
+    )
+
+    time_result, tram_result = (call["result"] for call in tool_calls_of_first_run(folder))
+    assert time_result == given[0]
+    assert API_KEY in given[1]
+    assert tram_result == given[1].replace(API_KEY, MASK)
+
+
+# AEV-AC37, AC 6
+def test_a_result_that_no_model_call_held_is_null(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    earlier_reply = asks(use("current_date_and_time", {}, "toolu_1"))
+    # The turn ends at this reply, so neither of its results reaches the model.
+    hands_over = asks(
+        use("ask_smart_agent", {}, "toolu_2"), use("current_date_and_time", {}, "toolu_3")
+    )
+    answer_with(monkeypatch, earlier_reply, hands_over, *PASSING[1:])
+
+    main(["eval"])
+
+    results = [call["result"] for call in tool_calls_of_first_run(folder)]
+    assert results == ["Tuesday, 10 March 2026, 12:00", None, None]
+
+
+@pytest.mark.parametrize(
+    ("zone", "told"),
+    [(None, "2026-03-10T12:00:00+01:00"), ("Asia/Tokyo", "2026-03-10T20:00:00+09:00")],
+    ids=["default zone", "another zone"],
+)
+# AEV-AC38, AC 6
+def test_every_run_is_dated_by_the_fixed_moment(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, zone: str | None, told: str
+) -> None:
+    if zone is not None:
+        monkeypatch.setenv("SPEAKER_TIMEZONE", zone)
+    for day in (1, 2):
+        set_today(monkeypatch, day)
+        answer_with(monkeypatch, *PASSING)
+        main(["eval"])
+        cases = report_in(folder)["cases"]
+        assert [run["asked_at"] for case in cases for run in case["runs"]] == [told] * 3
+
+
+def write_score(folder: Path, passed: dict[str, tuple[int, int]]) -> None:
+    """A score of `voice-agent`: for each case, how many of how many runs passed."""
+    score = {
+        "suite": "voice-agent",
+        "prompts": {"voice-agent": "0" * 64},
+        "cases_fingerprint": "0" * 64,
+        "tools_fingerprint": "0" * 64,
+        "models": {"SPEAKER_LLM_MODEL": MODEL},
+        "made_on": "2026-01-02",
+        "cost_dollars": None,
+        "reason": None,
+        "cases": [
+            {"id": case_id, "must_pass": False, "runs": runs, "passed": count}
+            for case_id, (count, runs) in passed.items()
+        ],
+    }
+    (folder / "evals" / "scores").mkdir(exist_ok=True)
+    path = folder / "evals" / "scores" / "voice-agent.json"
+    path.write_text(json.dumps(score), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("score", "runs_of_greet"),
+    [({"greet": (2, 2)}, 5), (None, 2), ({"part": (1, 1)}, 2)],
+    ids=["did worse", "no score file", "case not in the score"],
+)
+# AEV-AC39, AC 18
+def test_a_case_that_did_worse_than_its_accepted_score_runs_3_more_times(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    score: dict[str, tuple[int, int]] | None,
+    runs_of_greet: int,
+) -> None:
+    if score is not None:
+        write_score(folder, score)
+    # The second run of `greet` fails.
+    replies = [words("hello"), words("no")] + [words("hello")] * (runs_of_greet - 2)
+    claude = answer_with(monkeypatch, *replies, words("bye"))
+
+    assert main(["eval"]) == EXIT_FAILED
+
+    assert len(claude.requests) == runs_of_greet + 1
+    greet = report_in(folder)["cases"][0]
+    assert len(greet["runs"]) == runs_of_greet
+    assert greet["share_passed"] == (runs_of_greet - 1) / runs_of_greet
+
+
+@pytest.mark.parametrize("content", ["not a score", '{"suite": "voice-agent"}', None])
+# AEV-AC39, AC 18: a score that cannot be used must not be passed over in silence.
+def test_a_file_that_is_no_score_exits_2_with_no_run(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str | None,
+) -> None:
+    path = folder / "evals" / "scores" / "voice-agent.json"
+    if content is None:
+        path.mkdir(parents=True)
+    else:
+        path.parent.mkdir()
+        path.write_text(content, encoding="utf-8")
+    claude = answer_with(monkeypatch)
+
+    assert main(["eval"]) == EXIT_BAD_SETTINGS
+
+    assert "evals/scores/voice-agent.json" in capsys.readouterr().err
+    assert claude.requests == []
+
+
+@pytest.mark.parametrize(
+    ("options", "made", "code"),
+    [
+        ([], 2, EXIT_FAILED),
+        (["--limit", "1"], 1, EXIT_FAILED),
+        (["--limit", "3.5"], 3, EXIT_OK),
+        (["--no-limit"], 3, EXIT_OK),
+    ],
+    ids=["2 dollars by default", "a lower limit", "a higher limit", "no limit"],
+)
+# AEV-AC40, AEV-AC41, AEV-AC43, AC 9
+def test_no_run_starts_once_the_cost_limit_is_reached(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    options: list[str],
+    made: int,
+    code: int,
+) -> None:
+    monkeypatch.setitem(PRICES, MODEL, DEAR)
+    replies = [words("hello", tokens=DOLLAR_RUN)] * 2 + [words("bye", tokens=DOLLAR_RUN)]
+    claude = answer_with(monkeypatch, *replies)
+
+    assert main(["eval", *options]) == code
+
+    assert len(claude.requests) == made
+    assert report_in(folder)["stopped_at_limit"] is (made < 3)
+    assert ("Stopped at the cost limit" in capsys.readouterr().out) is (made < 3)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [["--limit", "1", "--no-limit"], ["--limit", "inf"], ["--limit", "nan"], ["--limit", "much"]],
+    ids=["both", "infinite", "not a number", "a word"],
+)
+# A limit that is no finite number, or that comes with --no-limit, is refused.
+def test_a_limit_that_cannot_be_used_exits_2_with_no_run(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, options: list[str]
+) -> None:
+    claude = answer_with(monkeypatch)
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["eval", *options])
+
+    assert stopped.value.code == EXIT_BAD_SETTINGS
+    assert claude.requests == []
+
+
+# AEV-AC42, AEV-AC43, AC 9
+def test_a_model_without_a_price_is_refused_unless_no_limit_is_asked(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delitem(PRICES, MODEL)
+    claude = answer_with(monkeypatch, *PASSING)
+
+    assert main(["eval"]) == EXIT_BAD_SETTINGS
+
+    error = capsys.readouterr().err
+    assert f"The price of {MODEL} is not known" in error
+    assert "--no-limit" in error
+    assert claude.requests == []
+
+    assert main(["eval", "--no-limit"]) == EXIT_OK
+    assert len(claude.requests) == 3
+
+
+# AEV-AC34, AC 10
+def test_each_suite_keeps_its_latest_report(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (folder / "evals" / "misheard.yaml").write_text(MISHEARD, encoding="utf-8")
+    for suite in ("voice-agent", "misheard"):
+        answer_with(monkeypatch, *PASSING)
+        main(["eval", suite])
+
+    assert report_in(folder, "suites/voice-agent.json")["suite"] == "voice-agent"
+    assert report_in(folder, "suites/misheard.json")["suite"] == "misheard"
+    assert report_in(folder)["suite"] == "misheard"
+
+
+# AEV-AC34, AC 10: an evaluation that breaks off must leave nothing to accept.
+def test_the_suites_earlier_report_is_removed_before_the_runs(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = folder / "evals" / "reports" / "suites" / "voice-agent.json"
+    path.parent.mkdir(parents=True)
+    path.write_text("an earlier report", encoding="utf-8")
+    there: list[bool] = []
+    claude = answer_with(monkeypatch, *PASSING)
+    claude.on_call = lambda: there.append(path.exists())
+
+    main(["eval"])
+
+    assert there == [False] * 3
+
+
+# AEV-AC34, AC 10
+def test_a_suite_report_that_cannot_be_written_keeps_the_verdict(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = folder / "evals" / "reports" / "suites" / "voice-agent.json"
+    claude = answer_with(monkeypatch, *PASSING)
+    # A folder where the file should be, made while the runs go on.
+    claude.on_call = lambda: path.mkdir(exist_ok=True)
+
+    assert main(["eval"]) == EXIT_OK
+
+    assert "evals/reports/suites/voice-agent.json" in capsys.readouterr().err
+    assert report_in(folder)["suite"] == "voice-agent"

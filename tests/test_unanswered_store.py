@@ -238,6 +238,31 @@ def test_the_command_shows_one_group_in_full(
     assert "photo" in capsys.readouterr().out
 
 
+# STORE-AC6, AC 4
+def test_the_command_keeps_a_misheard_or_contradicted_case_under_its_ability(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    causes = (Cause.MISUNDERSTOOD, Cause.CONTRADICTED)
+    cases = CaseStore(Settings())
+    for cause in causes:
+        cases.add(way_in=WayIn.SPEAKER, cause=cause, ability=Ability.WEATHER)
+    ids = [case.id for case in cases.kept()]
+
+    assert cli.main(["unanswered"]) == 0
+
+    listed = capsys.readouterr().out.splitlines()
+    assert listed[0] == "weather (2)"
+    assert sorted(line.split()[0] for line in listed[1:]) == sorted(ids)
+    for cause in causes:
+        assert any(line.endswith(f"  speaker  {cause}") for line in listed[1:])
+
+    assert cli.main(["unanswered", "show", "weather"]) == 0
+
+    shown = capsys.readouterr().out
+    for named in (*ids, *causes, "weather"):
+        assert named in shown
+
+
 # STORE-AC6, AC 7
 def test_the_command_says_when_there_is_no_case(
     data_dir: Path, capsys: pytest.CaptureFixture[str]

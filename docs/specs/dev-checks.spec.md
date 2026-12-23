@@ -2,10 +2,11 @@
 
 ## Purpose
 
-The development checks decide whether a change may be merged. `make check` runs the checks of the Python and shell code on a developer's machine, `make firmware-check` checks the speaker's firmware configuration, CI runs both on every pull request, and a secret scan stops a password, key or token from reaching the public repository.
+The development checks decide whether a change may be merged. `make check` runs the checks of the Python and shell code on a developer's machine, `make firmware-check` checks the speaker's firmware configuration, CI runs both on every pull request, with the merge check of evaluation scores, and a secret scan stops a password, key or token from reaching the public repository.
 
 ## Depends on
 
+- `evaluation-scores.spec.md`: the merge check of the scores
 - `speaker-setup.spec.md`: the pinned ESPHome version and the example secrets file
 - `owner-alerts.spec.md`: the hour from which the bot tells its daily messages
 - Outside: uv, which installs the Python tools and ESPHome at the versions in their lock files
@@ -89,6 +90,13 @@ WHEN the tests of the Telegram bot and of the questions that got no useful answe
 - GIVEN a clean tree WHEN those tests run before the hour from which the bot tells its daily messages (TGB-B9, ALR-B5) and again after it THEN they pass both times
 - GIVEN a test of the bot that is not about what the bot tells on its own WHEN it runs after the hour of the bot's daily messages THEN it gets the messages that it gets before that hour
 
+### DEV-B12 CI runs the merge check of scores
+
+WHEN a pull request is opened or updated THE CI SHALL run the merge check of evaluation scores against the pull request's base branch, with no key (SCORE-B9), and fail the run when the check fails.
+
+- GIVEN a pull request that edits a prompt that a score was taken for and brings no new score WHEN CI runs THEN the run fails
+- GIVEN a pull request that touches nothing a score was taken for WHEN CI runs THEN the merge check passes
+
 ## Acceptance criteria
 
 - DEV-AC1 (DEV-B1): `make check` exits 0 on the branch, and exits non-zero after an unused import is added to a file in `src/`
@@ -102,3 +110,4 @@ WHEN the tests of the Telegram bot and of the questions that got no useful answe
 - DEV-AC9 (DEV-B9): A test marked as using real speech models does not run with `make check` and runs when the marked tests are asked for
 - DEV-AC10 (DEV-B10): `make firmware-check` exits 0 in a clone without a secrets file of its own, compiles nothing, and exits non-zero after an unknown option is added to the configuration
 - DEV-AC11 (DEV-B11): The tests of the Telegram bot and of the questions that got no useful answer all pass with the clock set before the hour of the bot's daily messages (TGB-B9, ALR-B5), and all pass with it set after that hour
+- DEV-AC12 (DEV-B12): The CI workflow runs the merge check on every pull request with the base branch fetched and no secret given to it
