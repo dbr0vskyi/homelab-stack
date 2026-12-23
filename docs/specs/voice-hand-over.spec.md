@@ -169,7 +169,7 @@ WHEN the gateway has the reply to a handed-over question, or has cancelled the q
 
 WHEN the gateway has a handed-over turn traced (TURN-B21) THE gateway SHALL give the trace the question, every model call and tool call that the text agent made for it and any answer that the agent gave, and no word of the brain's reply.
 
-- GIVEN both Langfuse keys set WHEN the brain answers a question THEN the gateway's trace holds the question and the call of `ask_smart_agent`, and no answer
+- GIVEN `PHOENIX_API_KEY` set WHEN the brain answers a question THEN the gateway's trace holds the question and the call of `ask_smart_agent`, and no answer
 - GIVEN both keys set and no brain running WHEN a question is handed over and then answered by the text agent THEN one trace holds the model calls of both askings and that answer
 
 ### HAND-B22 The documents say what is handed over

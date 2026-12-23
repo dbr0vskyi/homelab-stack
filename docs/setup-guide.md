@@ -29,12 +29,12 @@ cd homelab-stack
 # or step by step
 ./scripts/setup.sh prereq     # check prerequisites
 ./scripts/setup.sh env        # create .env with generated passwords
-./scripts/setup.sh volumes    # create the Docker volumes
+./scripts/setup.sh volumes    # create the Docker volumes, write Phoenix's three values to .env
 ./scripts/setup.sh services   # start the services
 ./scripts/setup.sh ssl        # optional: TLS certificates (Tailscale or self-signed)
 ```
 
-`setup.sh env` copies `.env.example` to `.env` and fills in a random Postgres password. Add the remaining keys by hand. `.env` is git-ignored: never commit it.
+`setup.sh env` copies `.env.example` to `.env` and fills in a random Postgres password. `setup.sh volumes` writes the three Phoenix values (see [Traces](#traces)). Add the remaining keys by hand. `.env` is git-ignored: never commit it.
 
 ## The Python project
 
@@ -53,7 +53,7 @@ uv run homespeaker ask "<question>"
 
 `ask` needs `ANTHROPIC_API_KEY` in `.env`. These are optional:
 
-- `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`: with both set, each question is traced in Langfuse after the answer is printed, also when the model call failed.
+- `PHOENIX_API_KEY`: with it set, each question is traced in [Phoenix](#traces) after the answer is printed, also when the model call failed.
 - `SPEAKER_LLM_MODEL`: the Claude model the agent uses.
 - `SPEAKER_HOME_POSITION`: the position whose weather is given when no place is named.
 
@@ -90,7 +90,7 @@ An older `.env` has no line for `SPEAKER_HOME_POSITION`. Run `./scripts/setup.sh
 ### Starting it
 
 ```bash
-./scripts/setup.sh volumes                       # the volume and the socket folder
+./scripts/setup.sh volumes                       # the volumes, the socket folder, Phoenix's values
 sudo cp config/systemd/speaker.slice /etc/systemd/system/   # once
 sudo systemctl daemon-reload                                # once
 docker compose --profile gateway build           # again after each update of the code
@@ -100,7 +100,7 @@ docker compose logs -f gateway
 
 The first start downloads the speech models into the volume `homelab_gateway_data`, so it takes longer; later starts download nothing. The gateway uses the host's network, listens on no TCP port and runs as user 1000. The account that starts it must be user 1000 too, the first user of Raspberry Pi OS, or the gateway cannot make its control socket and says so in its log.
 
-The keys (`ANTHROPIC_API_KEY`, `SPEAKER_API_KEY` and the two Langfuse keys) and `SPEAKER_HOME_POSITION` stay in `.env` and reach the container as files in `/run/secrets`. Compose does not start the gateway while one of these names has no line in `.env`; an empty value means not set. `setup.sh volumes` adds missing names. After changing a key or the position, run `docker compose --profile gateway up -d --force-recreate gateway`.
+The keys (`ANTHROPIC_API_KEY`, `SPEAKER_API_KEY` and `PHOENIX_API_KEY`) and `SPEAKER_HOME_POSITION` stay in `.env` and reach the container as files in `/run/secrets`. Compose does not start the gateway while one of these names has no line in `.env`; an empty value means not set. `setup.sh volumes` adds missing names. After changing a key or the position, run `docker compose --profile gateway up -d --force-recreate gateway`.
 
 The two `sudo` lines give the gateway the first call on busy cores while it listens and answers. Without them it still runs, but slower beside other work.
 
@@ -193,7 +193,7 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
    | `SPEAKER_BRAIN_MODEL` | the Claude model it uses, `claude-sonnet-5-6` by default. A model without a price in the code is not asked |
    | `TELEGRAM_ACCOUNTS` | your account's number first, as for the bot: the owner |
    | `ANTHROPIC_API_KEY` | as for `ask` |
-   | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | optional: with both set, each run is traced |
+   | `PHOENIX_API_KEY` | optional: with it set, each run is [traced](#traces) |
    | `SPEAKER_HOME_POSITION` | optional: the position whose weather is given when no place is named, as for the gateway |
 
 2. Build and start it:
@@ -216,6 +216,121 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
 `think` needs no key, keeps a conversation of its own and cannot set reminders. Reminders and late answers reach Telegram through the bot, so they are sent only while the bot runs.
 
 The spending alerts price the input and output tokens of the runs the service records in the journal; they do not count web searches or the prompt cache's own prices yet, so the Claude Console has the exact figure.
+
+## Traces
+
+A trace records one question to the agent: the question, the answer, each model call with its tokens and cost, each tool call and how long each step took. The traces are kept on the Pi by [Arize Phoenix](https://github.com/Arize-ai/phoenix), the Compose service `phoenix`. It is optional and no script starts it.
+
+### Starting Phoenix
+
+Check first that `docker version` shows a server version of 28.0.0 or newer. Older versions let other machines on your home network reach a port that is published on `127.0.0.1` only.
+
+```bash
+docker version
+./scripts/setup.sh volumes                        # the volume, and Phoenix's three values in .env
+docker compose --profile tracing up -d phoenix
+```
+
+Then recreate the gateway, the bot and the smart agent, those that you run, so that they get the key. After an update of the code, build their images first.
+
+```bash
+docker compose --profile gateway up -d --force-recreate gateway
+docker compose --profile telegram up -d --force-recreate telegram
+docker compose --profile brain up -d --force-recreate brain
+```
+
+Compose does not start any of them while the line of one of its secrets is missing from `.env`; `setup.sh volumes` adds the missing lines.
+
+`setup.sh volumes` writes a random value for `PHOENIX_API_KEY`, `PHOENIX_SECRET` and `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` where `.env` has none, and prints none of them. It needs a `.env`, so run `setup.sh env` first on a new machine. Leave `PHOENIX_URL` empty: each program then finds Phoenix by itself.
+
+### Signing in the first time
+
+Open `http://127.0.0.1:6006` in a browser on the Pi, or see below for your other devices. Sign in as `admin@localhost`. The first password is the value of `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` in `.env`. Phoenix then asks for a new password. From then on the value in `.env` no longer applies.
+
+### Opening a trace
+
+On the Projects page open `homespeaker`, which holds the questions you asked, or `homespeaker-evaluation`, which holds the runs of `homespeaker eval`. Click a trace to see its entries, their times and the cost of each model call.
+
+### How long traces are kept
+
+- Once a week, on Sunday at 00:00 UTC, Phoenix deletes the traces that are more than 30 days old. So a trace can stay up to 37 days. A run that was missed because Phoenix was stopped is not made up. The age of 30 days is set when the store is new.
+- When the stored data takes more than 2 GiB, Phoenix takes no new traces. It checks once a minute and deletes nothing to make room.
+- Traces are in no backup. `manage.sh reset` keeps their volume.
+
+### Deleting all traces
+
+This also deletes Phoenix's users and passwords, so you sign in again as the first time.
+
+```bash
+docker compose --profile tracing rm -sf phoenix
+docker volume rm homelab_phoenix_data
+./scripts/setup.sh volumes
+docker compose --profile tracing up -d phoenix
+```
+
+### After a reset
+
+`./scripts/manage.sh reset` does not stop a running `phoenix` and keeps the volume with its traces. The kept store keeps its password, so the new first password in `.env` does not open it. Delete all traces, as above, for a store that takes the new one.
+
+The store takes the new `PHOENIX_API_KEY` only once `phoenix` is recreated:
+
+```bash
+./scripts/setup.sh env
+./scripts/setup.sh volumes
+docker compose --profile tracing up -d --force-recreate phoenix
+```
+
+Then recreate the gateway, the bot and the smart agent as under [Starting Phoenix](#starting-phoenix).
+
+### Changing, updating and stopping
+
+After you change a `PHOENIX_*` value in `.env`, recreate the services that use it: Phoenix with the command below, and the gateway, the bot and the smart agent as above. A new `PHOENIX_SECRET` signs everyone out. If Phoenix rejects a value as too short, empty its line and run `./scripts/setup.sh volumes`, which writes a new one.
+
+```bash
+docker compose --profile tracing up -d --force-recreate phoenix
+```
+
+The version of Phoenix is fixed in `docker-compose.yml`. `manage.sh update` does not update Phoenix, and neither does Watchtower. After the version in that file changes, `docker compose --profile tracing up -d phoenix` applies it.
+
+To stop Phoenix:
+
+```bash
+docker compose --profile tracing stop phoenix
+```
+
+The programs still try to send while `PHOENIX_API_KEY` is set; answers do not change. To stop sending, empty its line in `.env` and recreate the gateway, the bot and the smart agent. The next `./scripts/setup.sh volumes` fills it with a new value, which a running `phoenix` refuses until it is recreated. Phoenix itself does not start while the value is empty.
+
+### Opening it from your own devices
+
+Phoenix listens on the Pi's own loopback address only. [Tailscale Serve](tailscale-setup.md) can give the devices of your tailnet access to it, with one added entry on an HTTPS port of its own. MagicDNS and HTTPS certificates must be enabled. Never use Tailscale Funnel: it would publish the traces to the internet.
+
+First check that port 8446 is free. If the list shows an entry on it, choose another port and use it in the commands below. Then add the entry:
+
+```bash
+tailscale serve status
+sudo tailscale serve --bg --https=8446 http://127.0.0.1:6006
+```
+
+Open `https://<pi-name>.<tailnet-name>.ts.net:8446`, with the names of your Pi and your tailnet. To remove this entry and no other:
+
+```bash
+sudo tailscale serve --https=8446 off
+```
+
+Never use `tailscale serve reset`: it removes every entry, also those of other applications on the Pi.
+
+If Tailscale runs in the container `homelab-tailscale` and not on the host, run the same commands inside it. Check the port and add the entry:
+
+```bash
+docker exec homelab-tailscale tailscale serve status
+docker exec homelab-tailscale tailscale serve --bg --https=8446 http://127.0.0.1:6006
+```
+
+To remove this entry and no other:
+
+```bash
+docker exec homelab-tailscale tailscale serve --https=8446 off
+```
 
 ## Monitoring
 

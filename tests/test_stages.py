@@ -25,7 +25,7 @@ from tests.test_agent import API_KEY, FakeClaude, message, words
 from tests.test_brain_client import Recording, serving
 from tests.test_telegram_bot import OWNER, TOKEN, FakeTelegram, update
 from tests.test_telegram_bot import run as run_bot
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes, refused
+from tests.test_tracing import PHOENIX_KEY, attributes, refused
 from tests.test_voice_check import Voice, wav
 
 STAGES = ["speech-to-text", "agent", "text-to-speech"]
@@ -35,8 +35,7 @@ COULD_NOT_FINISH = "Sorry, I could not finish that."
 @pytest.fixture
 def settings(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     return Settings()
 
 
@@ -76,7 +75,7 @@ def test_ask_voice_check_and_the_bot_offer_no_hand_over_and_ask_no_brain(
 ) -> None:
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
     monkeypatch.setenv("TELEGRAM_ACCOUNTS", str(OWNER))
-    voice = Voice(monkeypatch)  # fake speech models, model and Langfuse
+    voice = Voice(monkeypatch)  # fake speech models, model and Phoenix
     voice.claude = FakeClaude(words("One."), words("Two."), words("Three."))
     recording = str(wav(clean_env / "question.wav"))
     telegram = FakeTelegram(update(1, text=QUESTION))
@@ -161,7 +160,7 @@ def test_a_turn_that_failed_is_traced_once_with_its_stages(
     failing: str,
     ran: list[str],
 ) -> None:
-    # TURN-AC21
+    # TURN-AC21, AC 1
     if failing == "the agent's instructions":
         monkeypatch.setattr(agent, "INSTRUCTIONS_PATH", clean_env / "missing.md")
 
@@ -178,5 +177,5 @@ def test_a_turn_that_failed_is_traced_once_with_its_stages(
 
     spans = exported.get_finished_spans()
     [turn] = [span for span in spans if span.name == "turn"]
-    assert attributes(turn)["langfuse.trace.input"] == QUESTION
+    assert attributes(turn)["input.value"] == QUESTION
     assert [span.name for span in spans if span.name in STAGES] == ran

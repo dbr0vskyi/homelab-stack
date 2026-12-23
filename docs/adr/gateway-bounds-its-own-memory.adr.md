@@ -1,5 +1,7 @@
 # The gateway bounds its own memory and also declares a limit
 
+Beside: `docs/adr/phoenix-replaces-langfuse.adr.md`
+
 ## Context
 
 The gateway holds speech models on a Pi that also runs Tempergraph, and the task asks for a memory limit on its service (`docs/specs/voice-gateway.spec.md`, GATE-B15). On this Pi a declared limit does not hold.

@@ -197,9 +197,9 @@ WHEN a program checks or notes a question THE program SHALL keep the words of th
 
 ### CASE-B25 A check is not traced
 
-WHEN a program checks a question THE program SHALL send nothing about the check to Langfuse.
+WHEN a program checks a question THE program SHALL send nothing about the check to Phoenix.
 
-- GIVEN both Langfuse keys set WHEN a spoken question has been answered and checked THEN Langfuse gets the turn's trace and nothing of the check
+- GIVEN `PHOENIX_API_KEY` set WHEN a spoken question has been answered and checked THEN Phoenix gets the turn's trace and nothing of the check
 
 ### CASE-B26 A failed check is warned about
 
@@ -230,5 +230,5 @@ WHEN a check fails (CASE-B13) THE program SHALL log one warning that holds no wo
 - CASE-AC19 (CASE-B22): Each question leaves one INFO line that says whether it was answered, the cause for `no` and the names of the tools used
 - CASE-AC20 (CASE-B23): A pending question's line says `pending`, and its late result adds no line
 - CASE-AC21 (CASE-B24): With `SPEAKER_LOG_LEVEL` at `INFO`, no log line holds a word of a checked question, its answer or its explanation
-- CASE-AC22 (CASE-B25): With both Langfuse keys set, a check sends nothing to Langfuse
+- CASE-AC22 (CASE-B25): With `PHOENIX_API_KEY` set, a check sends nothing to Phoenix
 - CASE-AC23 (CASE-B1, CASE-B2, CASE-B3, CASE-B5, CASE-B6): With `SPEAKER_CASE_DAYS` 0, no check is made and no case is kept

@@ -148,10 +148,10 @@ WHEN the `gateway` service is restarted or recreated after it has fetched its sp
 
 ### GATE-B20 The gateway service gets its secret settings as secret files
 
-WHEN the `gateway` service starts THE service SHALL give the gateway exactly `ANTHROPIC_API_KEY`, `SPEAKER_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `SPEAKER_HOME_POSITION`, as Compose secrets and none of them as an environment variable.
+WHEN the `gateway` service starts THE service SHALL give the gateway exactly `ANTHROPIC_API_KEY`, `SPEAKER_API_KEY`, `PHOENIX_API_KEY` and `SPEAKER_HOME_POSITION`, as Compose secrets and none of them as an environment variable.
 
 - GIVEN a running service with its keys and `SPEAKER_HOME_POSITION` set WHEN its environment and `docker inspect` are read THEN neither holds a key or the position
-- GIVEN `.env` with an empty `LANGFUSE_SECRET_KEY` WHEN the service starts THEN the gateway counts it as not set
+- GIVEN `.env` with an empty `PHOENIX_API_KEY` WHEN the service starts THEN the gateway counts it as not set
 - GIVEN `.env` with a `SPEAKER_HOME_POSITION` WHEN the service starts THEN the gateway counts it as set
 
 ### GATE-B21 The gateway comes first on busy cores
@@ -172,7 +172,7 @@ WHEN a program on the same computer asks the gateway for its status, through the
 
 WHEN `./scripts/setup.sh`, on its own or with `volumes` or `services`, runs with `ENABLE_GATEWAY` `true` and a `.env` that has no line for a secret of the `gateway` service THE script SHALL add that line to `.env`, with no value, and change no other line.
 
-- GIVEN `ENABLE_GATEWAY=true` in `.env`, no line for `LANGFUSE_SECRET_KEY` and a last line with no line end WHEN `./scripts/setup.sh volumes` runs THEN `LANGFUSE_SECRET_KEY=` is added on a line of its own
+- GIVEN `ENABLE_GATEWAY=true` in `.env`, no line for `SPEAKER_API_KEY` and a last line with no line end WHEN `./scripts/setup.sh volumes` runs THEN `SPEAKER_API_KEY=` is added on a line of its own
 - GIVEN `ENABLE_GATEWAY=false` in the same `.env` WHEN `./scripts/setup.sh volumes` runs THEN `.env` is as it was
 - GIVEN `ENABLE_GATEWAY=true` and the line `SPEAKER_HOME_POSITION=52.52,13.41` WHEN `./scripts/setup.sh services` runs THEN that line is as it was
 
@@ -210,7 +210,7 @@ WHEN the stack starts with the gateway's profile enabled and not the brain's (BS
 - GATE-AC17 (GATE-B17): The gateway image runs as a user other than root
 - GATE-AC18 (GATE-B18): The health check of the gateway service passes with loaded models and no device, and fails while models load and when the process hangs
 - GATE-AC19 (GATE-B19): The gateway's models are in a named volume, and a recreated service starts with no access to the model hosts
-- GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names the five secrets of GATE-B20 as secrets and none in its environment, and no other service names `SPEAKER_API_KEY`
+- GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names the four secrets of GATE-B20 as secrets and none in its environment, and no other service names `SPEAKER_API_KEY`
 - GATE-AC21 (GATE-B21): The gateway service of `docker-compose.yml` runs in `speaker.slice`, no other service does, and `config/systemd/speaker.slice` sets a `CPUWeight` of 1000
 - GATE-AC22 (GATE-B22): The status answered on the control socket is `connected` while the device is connected, also during a turn, and `not connected` after the connection is lost
 - GATE-AC23 (GATE-B23): With the gateway enabled, `setup.sh volumes` and `setup.sh services` add to `.env` an empty line for each secret of the gateway service that it does not name and change no other line, and with the gateway not enabled they leave `.env` as it is
