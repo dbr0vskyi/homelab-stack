@@ -159,6 +159,7 @@ Weight: light
 ## 3. Verification
 
 - `make check`
+- `uv run pytest tests/test_agent.py tests/test_agent_evaluation.py tests/test_audio.py tests/test_cli.py tests/test_detector.py tests/test_dev_checks.py tests/test_eval_sample.py tests/test_gateway_command.py tests/test_gateway_compose.py tests/test_gateway_connection.py tests/test_gateway_ending.py tests/test_gateway_failures.py tests/test_gateway_health.py tests/test_gateway_memory.py tests/test_gateway_pacing.py tests/test_gateway_privacy.py tests/test_gateway_tracing.py tests/test_gateway_turn.py tests/test_golden_cases.py tests/test_journal.py tests/test_logs.py tests/test_models.py tests/test_piper.py tests/test_readme.py tests/test_say.py tests/test_settings.py tests/test_setup.py tests/test_speaker_setup.py tests/test_speech_to_text.py tests/test_stack.py tests/test_stages.py tests/test_telegram_bot.py tests/test_telegram_watch.py tests/test_text_to_speech.py tests/test_thermal_exporter.py tests/test_tools.py tests/test_trace_store.py tests/test_tracing.py tests/test_voice_check.py`
 
 | Criterion | Test | Command |
 |---|---|---|
