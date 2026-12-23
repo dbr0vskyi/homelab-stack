@@ -18,29 +18,23 @@
 
 The phases ran only the test files of their rows:
 
-- Phase 1: `tests/test_telegram_bot.py`, `tests/test_unanswered_telegram.py`, `tests/test_brain_service.py`, `tests/test_stages.py` and `tests/test_tracing.py` passed, as did `ruff check`, `ruff format --check` and `mypy`.
-- Phase 2: `tests/test_telegram_watch.py` and `tests/test_telegram_bot.py` showed 2 expected failures before the code change and 92 passes after it.
-- Phase 3: `tests/test_gateway_compose.py` and `tests/test_trace_store.py` passed, 36 tests, as did `ruff check` and `ruff format --check` on both.
+- Phase 1: `tests/test_telegram_bot.py`, `tests/test_unanswered_telegram.py`, `tests/test_brain_service.py`, `tests/test_stages.py` and `tests/test_tracing.py`, 185 passed.
+- Phase 2: `tests/test_telegram_watch.py` and `tests/test_telegram_bot.py`, 92 passed.
+- Phase 3: `tests/test_gateway_compose.py` and `tests/test_trace_store.py`, 36 passed.
+- Phase 4: `tests/test_unanswered_issues.py`, 10 new cases failed before the change to `cases.py`, then 40 passed.
 
-After the phases, the comments that carry the criterion ids of the AC 2 and AC 8 tests were moved to directly above the `def` lines, as a gate finding named both rows; `uv run pytest tests/test_telegram_bot.py tests/test_unanswered_telegram.py` then passed, 85 tests.
-
-The gate's `make check` then failed on one line of 102 characters in `src/homespeaker/telegram/watch.py`, which is now wrapped. After that, `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` passed, and `tests/test_telegram_watch.py` passed, 23 tests.
-
-A later visit corrected `tests/test_telegram_bot.py` on a person's feedback: the ids `JRN-AC20` and `JRN-AC21` now sit on the tests that prove them, and the test of `TGB-AC5` asserts each reply's exact sentence. After that, `uv run pytest tests/test_telegram_bot.py` passed, 69 tests, and `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` passed.
-
-The next visit fixed the rejected finding and the two earlier review notes in `tests/test_telegram_bot.py`: `TGB-AC42` now sits only on the stop test, which sends SIGTERM during an answer; that test now also asserts each entry's failed stage, cause and number of model calls; and criterion comments that stood above a decorator now stand directly above their `def`. After that, `uv run pytest tests/test_telegram_bot.py` passed, 69 tests, and `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` passed.
-
-The code step did not run the plan's two commands, `make check` and the `uv run pytest` run over the listed test files, as plain commands. Their evidence is the gate's own run, not this report. The wording fix in `README.md` was made after the phases' runs.
+The plan's two commands, `make check` and the `uv run pytest` run over the listed test files, were not run by the code step. The preview, `tempergraph self-check`, exited 127 with "the engine is not installed" and ran neither. Their only evidence is the gate's own run.
 
 ## Deviations
 
-- Row 1.3 and the other bot tests: `FakeTelegram` got a `done` condition with a 10 second deadline, which `Until` now uses, so that a failing test cannot hang.
+- Phases 1 to 3: the changes of their rows were already in the files from earlier visits, so no test of theirs was seen failing first in this visit.
+- Row 1.3 and the other bot tests: `FakeTelegram` has a `done` condition with a 10 second deadline, which `Until` uses, so that a failing test cannot hang.
 - Row 1.2: the case of TGB-AC5 with no brain starts the fake brain during the run, after the first reply, to show that the same bot answers the next question.
-- Row 1.13: the phase left `src/homespeaker/telegram/brain.py` empty for the workflow to delete.
-- Row 3.7: the `telegram` service's comment "Only makes requests to Telegram and Claude" was also corrected, to name GitHub and the smart agent's socket (a note of an earlier review).
-- The repeated commands of the plan's proof table, noted by an earlier review, are unchanged, as no row covers them.
-- Row 3.10: `README.md` says "the smart agent" where it said "that larger agent" (a note of the last review).
+- Row 3.1: a comment in `tests/test_gateway_compose.py` on the services that offer the weather tool was corrected from three to both.
+- Row 3.7: the `telegram` service's comment "Only makes requests to Telegram and Claude" was also corrected, to name GitHub and the smart agent's socket.
+- Row 3.10: `README.md` says "the smart agent" where it said "that larger agent".
+- The plan's proof table repeats one command for every criterion; it is unchanged, as no row covers it.
 
 ## Specs outside the plan
 
-Searched for what the changed files give to someone outside (the bot, its service, the alert and the settings they name), and read the lines found in `ability-issues.spec.md`, `agent-evaluation.spec.md`, `brain.spec.md`, `brain-limits.spec.md`, `case-store.spec.md`, `outbox.spec.md` and `settings.spec.md`. The change makes none of them false.
+Searched for what the changed files give to someone outside (the bot, its service, the alert, the settings they name and the stages and kinds of failures), and read the lines found in `agent-evaluation.spec.md`, `brain.spec.md`, `brain-limits.spec.md`, `case-store.spec.md`, `follow-up-turn.spec.md`, `outbox.spec.md`, `settings.spec.md`, `text-agent.spec.md` and `voice-turn.spec.md`. The change makes none of them false.
