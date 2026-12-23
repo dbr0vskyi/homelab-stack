@@ -1,7 +1,7 @@
 ---
 task: talking-on
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/follow-up-turn.spec.md, docs/specs/speaker-voice.spec.md, docs/specs/voice-turn.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/text-agent.spec.md, docs/specs/settings.spec.md, docs/specs/question-journal.spec.md, docs/specs/speaker-setup.spec.md]
 ---
 
@@ -114,12 +114,12 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R1 | `tests/test_settings.py` | CFG-AC2 | `test_defaults` also asserts the defaults 5, 300 and 8 of `follow_up_seconds`, `follow_up_pause_ms` and `follow_up_turns`; comment `# CFG-AC2, AC 12` | |
-| 1.2 | test | R1 | `tests/test_settings.py` | CFG-AC12 | `homespeaker config` exits 2 and names the variable for 16, -1 and 2.5 seconds, a pause of 5001 and -1, 21 and 2.5 turns and a word; it exits 0 and prints the value at each end: seconds 0 and 15, pause 0 and 5000, turns 0 and 20; comment `# CFG-AC12, AC 12` | |
+| 1.1 | test | R1 | `tests/test_settings.py` | CFG-AC2 | `test_defaults` also asserts the defaults 5, 300 and 8 of `follow_up_seconds`, `follow_up_pause_ms` and `follow_up_turns`; comment `# CFG-AC2, AC 12` | ✓ 2026-12-23 |
+| 1.2 | test | R1 | `tests/test_settings.py` | CFG-AC12 | `homespeaker config` exits 2 and names the variable for 16, -1 and 2.5 seconds, a pause of 5001 and -1, 21 and 2.5 turns and a word; it exits 0 and prints the value at each end: seconds 0 and 15, pause 0 and 5000, turns 0 and 20; comment `# CFG-AC12, AC 12` | ✓ 2026-12-23 |
 | 1.3 | test | R2 | `tests/test_gateway_compose.py` | GATE-AC26 | The gateway's environment names every variable of GATE-B26, each of the three follow-up ones as `NAME=${NAME:-}`, so that a value not in `.env` is empty and the default holds | ✓ 2026-12-23 |
-| 1.4 | test | R3 | `tests/test_agent.py` | AGT-AC42 | A model call's instructions hold the sentence of AGT-B43 word for word and still ask for at most two short sentences and 25 words; comment `# AGT-AC42, AGT-AC6` | |
-| 1.5 | test | R4 | `tests/test_agent.py` | AGT-AC43, AGT-AC5 | With `follow_up=True` every model call of the turn, the one after a tool round too, carries the file's text followed by the tried follow-up wording (who may be speaking, what to answer, that a question about the home or the people in it was said to somebody else, only `SILENT` and no tool); without it the instructions are the file's text alone and hold no `SILENT`; comment `# AGT-AC43, AGT-AC5, FUP-AC9, AC 13` | |
-| 1.6 | test | R13 | `tests/test_agent.py` | FUP-AC11 | `run_turn` calls `on_tool_call` before the tool's function runs, once for each tool it runs, also when a later model call fails, and not at all in a turn without a tool; comment `# FUP-AC11` | |
+| 1.4 | test | R3 | `tests/test_agent.py` | AGT-AC42 | A model call's instructions hold the sentence of AGT-B43 word for word and still ask for at most two short sentences and 25 words; comment `# AGT-AC42, AGT-AC6` | ✓ 2026-12-23 |
+| 1.5 | test | R4 | `tests/test_agent.py` | AGT-AC43, AGT-AC5 | With `follow_up=True` every model call of the turn, the one after a tool round too, carries the file's text followed by the tried follow-up wording (who may be speaking, what to answer, that a question about the home or the people in it was said to somebody else, only `SILENT` and no tool); without it the instructions are the file's text alone and hold no `SILENT`; comment `# AGT-AC43, AGT-AC5, FUP-AC9, AC 13` | ✓ 2026-12-23 |
+| 1.6 | test | R13 | `tests/test_agent.py` | FUP-AC11 | `run_turn` calls `on_tool_call` before the tool's function runs, once for each tool it runs, also when a later model call fails, and not at all in a turn without a tool; comment `# FUP-AC11` | ✓ 2026-12-23 |
 | 1.7 | test | R4, R13 | `tests/test_stages.py` | FUP-AC9 | `stages.answer` hands `follow_up` and `on_tool_call` to the agent: the request carries the follow-up instruction and the callback is called for a tool; comment `# FUP-AC9` | ✓ 2026-12-23 |
 | 1.8 | code | R1 | `src/homespeaker/settings.py` | | Add the whole-number fields `follow_up_seconds` (`SPEAKER_FOLLOW_UP_SECONDS`, default 5, 0 to 15), `follow_up_pause_ms` (`SPEAKER_FOLLOW_UP_PAUSE_MS`, default 300, 0 to 5000) and `follow_up_turns` (`SPEAKER_FOLLOW_UP_TURNS`, default 8, 0 to 20), with the ranges as pydantic `Field` limits; no test constructs `Settings` by position | ✓ 2026-12-23 |
 | 1.9 | code | R2 | `docker-compose.yml` | | The `gateway` service's environment gains `SPEAKER_FOLLOW_UP_SECONDS`, `SPEAKER_FOLLOW_UP_PAUSE_MS` and `SPEAKER_FOLLOW_UP_TURNS`, each as `NAME=${NAME:-}` | ✓ 2026-12-23 |
