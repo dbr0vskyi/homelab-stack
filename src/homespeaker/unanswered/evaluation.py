@@ -63,6 +63,10 @@ class CheckCase(_Strict):
     answer: str
     earlier: Earlier | None = None
     tools: tuple[Tool, ...] = ()
+    # The check is told that there may have been more calls than `tools` lists.
+    tools_unknown: bool = False
+    # The question was said to the speaker. A case without it is a written question.
+    spoken: bool = False
     expect: Expected
 
 
@@ -137,6 +141,8 @@ def evaluate(client: anthropic.Anthropic, settings: Settings, cases: Sequence[Ch
                 case.answer,
                 [(tool.name, tool.result) for tool in case.tools],
                 None if earlier is None else Exchange(earlier.question, earlier.answer),
+                spoken=case.spoken,
+                every_tool_call=not case.tools_unknown,
             )
             verdict = check.verdict_of(reply)
         except Exception:  # as in the home, any failure means there is no verdict

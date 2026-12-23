@@ -2,11 +2,13 @@
 
 ## Purpose
 
-A spoken turn turns a question said to the home speaker into an answer spoken on the same device, with speech handled on the computer that runs `homespeaker`. The device is the home speaker, which detects the wake word itself. In this spec a turn is a spoken turn: it runs from the moment the device starts it, on a wake word, as a follow-up turn or for `say`, until the gateway ends it, and the agent's turn of `text-agent.spec.md` is the part of it that answers. A recording is the speech of one question, sent by the device or read by `voice-check` from a file, and a transcript is the words that speech-to-text writes from it. The end pause is the fixed length of silence after speech that the gateway takes as the end of a question. The speech models are the speech detector, speech-to-text and text-to-speech. In a turn that hands its question to the brain (`voice-hand-over.spec.md`) the answer is what the gateway speaks of the brain's reply or, where the brain cannot be reached, the text agent's second answer. The words `Let me check.` are no part of any answer.
+A spoken turn turns a question said to the home speaker into an answer spoken on the same device, with speech handled on the computer that runs `homespeaker`. The device is the home speaker, which detects the wake word itself. In this spec a turn is a spoken turn: it runs from the moment the device starts it, on a wake word, as a follow-up turn or for `say`, until the gateway ends it, and the agent's turn of `text-agent.spec.md` is the part of it that answers. A recording is the speech of one question, sent by the device or read by `voice-check` from a file, and a transcript is the words that speech-to-text writes from it. Where the gateway's recording of a question begins and ends, and what the end pause is, is in `question-recording.spec.md`. The speech models are the speech detector, speech-to-text and text-to-speech. In a turn that hands its question to the brain (`voice-hand-over.spec.md`) the answer is what the gateway speaks of the brain's reply or, where the brain cannot be reached, the text agent's second answer. The words `Let me check.` are no part of any answer.
 
 ## Depends on
 
+- `question-recording.spec.md`: where the recording of a question begins and ends, and the end pause
 - `text-agent.spec.md`: the answer to a transcript, the earlier exchanges it takes, its trace and the times of its stages
+- `text-agent-instructions.spec.md`: the lines that a program adds to a turn's instructions
 - `voice-hand-over.spec.md`: which questions go to the brain, what is said while the reply is awaited and what is spoken of it
 - `conversation-memory.spec.md`: the exchanges of a conversation, how many it gives and when it forgets them
 - `settings.spec.md`: the language, the log level and how the list of place names is read
@@ -18,6 +20,7 @@ A spoken turn turns a question said to the home speaker into an answer spoken on
 
 ## Does not own
 
+- Where the recording of a question begins and ends, and what is no question: `question-recording.spec.md`
 - The connection to the device, running the gateway and the `say` command: `voice-gateway.spec.md`
 - How a question is answered, the limits of its model calls and what a trace holds: `text-agent.spec.md`
 - Handing a question to the brain and speaking what it replies: `voice-hand-over.spec.md`
@@ -27,40 +30,28 @@ A spoken turn turns a question said to the home speaker into an answer spoken on
 
 ## Behaviours
 
-### TURN-B1 A wake word starts a question
-
-WHEN the device starts a turn on its wake word THE gateway SHALL take the speech that the device then sends as the recording of that turn.
-
-- GIVEN a connected device WHEN it starts a turn on its wake word and sends a spoken question THEN the gateway records that question
-
-### TURN-B2 The end pause ends a question
-
-WHEN the speech detector, after it has heard speech in a turn, hears none for the end pause THE gateway SHALL end the recording by itself.
-
-- GIVEN a spoken question followed by 3 seconds in which nobody speaks WHEN those seconds have passed THEN the recording has ended and the question is being answered
-- GIVEN a spoken question followed by the hum of a fan and no speech WHEN 3 seconds have passed THEN the recording has ended
-
-### TURN-B3 A question holds at most 15 seconds of speech
-
-WHEN the speech of a turn has lasted 15 seconds from where it began THE gateway SHALL take what it has recorded as the whole question.
-
-- GIVEN a user who speaks for 20 seconds without a pause WHEN the turn runs THEN the recording holds the first 15 seconds of the speech and the answer is to that part
-- GIVEN a user who speaks for 14 seconds and then stops WHEN the turn runs THEN the recording holds the whole question
-
-### TURN-B4 A turn without words ends in silence
-
-WHEN no speech begins within 5 seconds of the start of a turn on a wake word, or speech-to-text writes no word from its recording, THE gateway SHALL end the turn without an answer and without a model call.
-
-- GIVEN a wake word followed by 5 seconds in which nobody speaks WHEN the 5 seconds have passed THEN the turn ends, nothing is spoken and no model is called
-- GIVEN a wake word WHEN speech begins 4 seconds later THEN the turn goes on and the question is answered
-- GIVEN a recording of a cough from which speech-to-text writes no word WHEN it has been transcribed THEN the turn ends with nothing spoken and no model call
-
 ### TURN-B5 The text agent answers the transcript
 
 WHEN speech-to-text writes words from the recording of a turn, other than words of ending in a follow-up turn (FUP-B7), THE gateway SHALL have the text agent answer them as the question.
 
 - GIVEN a transcript that asks for the time WHEN the turn runs THEN the agent is asked exactly that transcript
 - GIVEN a follow-up turn whose words come from a television WHEN the turn runs THEN the agent is asked that transcript, and decides whether it was meant for the speaker
+
+### TURN-B40 The agent is told that speech recognition wrote a spoken question
+
+WHEN the gateway has the text agent answer a spoken turn's transcript, but for the second asking of HAND-B15, THE gateway SHALL add to the instructions of the agent's turn (AGT-B5), as one line and word for word, the line on speech recognition that the first scenario below quotes.
+
+- GIVEN a spoken question WHEN the model is asked THEN its instructions hold, as one line: `The question was written down by speech recognition, which often puts a wrong word that sounds alike. When its words do not fit together, or name a thing that people do not speak of, take the everyday question that sounds the same: 'set the tie burr' is 'set the timer', 'a bed thyme story' is 'a bedtime story'. Answer that question without a word about the mistake. When you cannot tell what was meant, ask back in one short question. Take a question that makes sense just as it is written. Give a tool the name of a stop or place as it was heard, however odd it is.`
+- GIVEN a follow-up turn WHEN the model is asked THEN its instructions hold that line too
+- GIVEN no brain running and a handed-over question WHEN the text agent is asked a second time (HAND-B15) THEN its instructions do not hold the line
+
+### TURN-B41 Typed questions and voice-check are not told of speech recognition
+
+WHEN `homespeaker ask`, the Telegram bot or `homespeaker voice-check` has a question answered THE program SHALL give the model no instruction line on speech recognition.
+
+- GIVEN `homespeaker ask` WHEN the model is asked THEN its instructions do not hold the line of TURN-B40
+- GIVEN a message to the Telegram bot WHEN it is answered THEN no model call holds that line
+- GIVEN a WAV file WHEN `voice-check` runs on it THEN the instructions of its model calls do not hold that line
 
 ### TURN-B6 The answer is spoken on the device
 
@@ -302,11 +293,9 @@ WHEN a turn fails, ends with no part of a finished answer sent to the device, or
 
 ## Acceptance criteria
 
-- TURN-AC1 (TURN-B1): What a device sends after starting a turn on its wake word is the recording that speech-to-text receives
-- TURN-AC2 (TURN-B2): A spoken question followed by silence is answered without any further action of the user
-- TURN-AC3 (TURN-B3): A user who speaks for 20 seconds gets an answer to the first 15 seconds of the speech
-- TURN-AC4 (TURN-B4): With no speech within 5 seconds, and with a recording from which no word is written, the turn ends with no answer and no model call
 - TURN-AC5 (TURN-B5): The agent receives the transcript as its question, save a follow-up transcript of words of ending only
+- TURN-AC41 (TURN-B40): Every spoken turn that asks the agent, a follow-up turn included, sends the line of TURN-B40, word for word as one line, in the model calls of its first asking, beside the line of HAND-B5
+- TURN-AC42 (TURN-B41): The model calls of `homespeaker ask`, of the Telegram bot and of `homespeaker voice-check` do not hold that line
 - TURN-AC6 (TURN-B6): The answer of the agent, the word of silence aside, is spoken on the device that sent the question
 - TURN-AC7 (TURN-B7): With an answer of two sentences, the first sentence's audio reaches the device before the second sentence has been turned into speech
 - TURN-AC8 (TURN-B8): The device is told to stop listening before it receives any answer audio

@@ -10,8 +10,10 @@ the parents of a call of a researcher leads to the `task` call that started it.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -21,9 +23,16 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.runnables.config import ensure_config
 
-from homespeaker.records import CallKind, FailedModelCall, ModelCall, ToolCall
+from homespeaker.records import CallKind, Carried, FailedModelCall, ModelCall, ToolCall
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
+
+# The error of a research task that the money limit refuses before its first
+# request. It is told by its name: `limits` imports this module, not the other way.
+_REFUSED_TASK = "_NoRoomForTaskError"
+# What the request that the running code is sending carries. The limits set it. A
+# context variable, because research tasks run side by side, each with its own.
+CARRIED: ContextVar[tuple[Carried, ...]] = ContextVar("carried", default=())
 
 
 @dataclass(frozen=True)
@@ -34,6 +43,7 @@ class _Asking:
     started_ns: int
     kind: CallKind
     task_id: str
+    carried: tuple[Carried, ...]
 
 
 @dataclass(frozen=True)
@@ -135,7 +145,9 @@ class RunRecorder(BaseCallbackHandler):
         # LangChain says here which model the request asks for. Should it ever not, the
         # call still counts, under the answering model.
         model = (metadata or {}).get("ls_model_name") or self._settings.brain_model
-        self._asking[run_id] = _Asking(model, time.time_ns(), kind, self._task_of(parent_run_id))
+        self._asking[run_id] = _Asking(
+            model, time.time_ns(), kind, self._task_of(parent_run_id), CARRIED.get()
+        )
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: object) -> None:
         asking = self._asking.pop(run_id)
@@ -162,6 +174,7 @@ class RunRecorder(BaseCallbackHandler):
             web_searches=server_tools.get("web_search_requests") or 0,
             kind=asking.kind,
             task_id=asking.task_id,
+            carried=asking.carried,
         )
         self.model_calls.append(call)
         if self.on_call is not None:
@@ -181,6 +194,7 @@ class RunRecorder(BaseCallbackHandler):
             ended_ns,
             kind=asking.kind,
             task_id=asking.task_id,
+            carried=asking.carried,
         )
 
     def _task_of(self, run_id: UUID | None) -> str:
@@ -219,7 +233,13 @@ class RunRecorder(BaseCallbackHandler):
         self._tool_ended(run_id, str(getattr(output, "content", output)), failed=failed)
 
     def on_tool_error(self, error: BaseException, *, run_id: UUID, **kwargs: object) -> None:
-        self._tool_ended(run_id, type(error).__name__, failed=True)
+        # The run's end cut the call off. It stays open, so that `all_tool_calls`
+        # says that it has no result and ends it with the run.
+        if isinstance(error, asyncio.CancelledError):
+            return
+        kind = type(error).__name__
+        # A refused task has started its tool call, and reads like any call not run.
+        self._tool_ended(run_id, "not run" if kind == _REFUSED_TASK else kind, failed=True)
 
     def _tool_ended(self, run_id: UUID, output: str, *, failed: bool) -> None:
         running = self._running.pop(run_id)

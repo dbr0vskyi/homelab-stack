@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from aioesphomeapi import UserService
 
-from homespeaker import agent
+from homespeaker import agent, prompts
 from homespeaker.gateway.turn import APOLOGY
 from homespeaker.hand_over_tool import INSTRUCTION_LINE
 from homespeaker.journal import Entry, Journal
@@ -33,6 +33,7 @@ from tests.fake_device import (
 )
 from tests.fake_speech import FakeTranscriber, louder, peak, silence
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
+from tests.test_agent_evaluation import SPEECH_LINE
 from tests.test_gateway_tracing import STAGES, Phoenix, phoenix
 from tests.test_tracing import refused
 
@@ -454,7 +455,7 @@ def test_a_wake_word_turn_answered_with_silence_is_traced_and_journalled(
 
 
 def test_only_a_follow_up_turn_tells_the_model_that_no_wake_word_was_said() -> None:
-    # FUP-AC9, AC 13
+    # FUP-AC9, TURN-AC41, AGT-AC59, AC 13
     claude = FakeClaude(words("One."), words("Two."), words("Three."))
 
     async def run() -> None:
@@ -468,7 +469,7 @@ def test_only_a_follow_up_turn_tells_the_model_that_no_wake_word_was_said() -> N
 
     asyncio.run(run())
 
-    plain = agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8") + f"{INSTRUCTION_LINE}\n"
+    plain = prompts.load("voice-agent").text + f"{SPEECH_LINE}\n{INSTRUCTION_LINE}\n"
     assert [request["system"] for request in claude.requests] == [
         plain,
         plain + agent.FOLLOW_UP_INSTRUCTIONS,

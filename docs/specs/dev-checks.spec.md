@@ -7,6 +7,7 @@ The development checks decide whether a change may be merged. `make check` runs 
 ## Depends on
 
 - `speaker-setup.spec.md`: the pinned ESPHome version and the example secrets file
+- `owner-alerts.spec.md`: the hour from which the bot tells its daily messages
 - Outside: uv, which installs the Python tools and ESPHome at the versions in their lock files
 - Outside: ESPHome, which validates the firmware configuration
 - Outside: gitleaks, the secret scanner
@@ -81,6 +82,13 @@ WHEN a developer runs `make firmware-check` THE checks SHALL validate the speake
 - GIVEN a clone with no secrets file of its own WHEN `make firmware-check` runs THEN it exits 0
 - GIVEN a configuration that ESPHome accepts and cannot compile WHEN `make firmware-check` runs THEN it exits 0
 
+### DEV-B11 The time of day changes no result of the bot's tests
+
+WHEN the tests of the Telegram bot and of the questions that got no useful answer run THE checks SHALL pass or fail each of those tests the same at every time of day.
+
+- GIVEN a clean tree WHEN those tests run before the hour from which the bot tells its daily messages (TGB-B9, ALR-B5) and again after it THEN they pass both times
+- GIVEN a test of the bot that is not about what the bot tells on its own WHEN it runs after the hour of the bot's daily messages THEN it gets the messages that it gets before that hour
+
 ## Acceptance criteria
 
 - DEV-AC1 (DEV-B1): `make check` exits 0 on the branch, and exits non-zero after an unused import is added to a file in `src/`
@@ -93,3 +101,4 @@ WHEN a developer runs `make firmware-check` THE checks SHALL validate the speake
 - DEV-AC8 (DEV-B8): The tests of `make check` pass with no sound device and no speech model file
 - DEV-AC9 (DEV-B9): A test marked as using real speech models does not run with `make check` and runs when the marked tests are asked for
 - DEV-AC10 (DEV-B10): `make firmware-check` exits 0 in a clone without a secrets file of its own, compiles nothing, and exits non-zero after an unknown option is added to the configuration
+- DEV-AC11 (DEV-B11): The tests of the Telegram bot and of the questions that got no useful answer all pass with the clock set before the hour of the bot's daily messages (TGB-B9, ALR-B5), and all pass with it set after that hour

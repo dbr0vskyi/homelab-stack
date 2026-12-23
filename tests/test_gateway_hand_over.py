@@ -15,25 +15,31 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import StatusCode
 
-from homespeaker import agent, tracing
+from homespeaker import prompts, tracing
 from homespeaker.brain import server
 from homespeaker.brain.client import Incoming, Reply, Source, socket_path
 from homespeaker.brain.messages import Request, failed
 from homespeaker.brain.service import WORKING_ON_IT, BrainService
 from homespeaker.conversation import Exchange
+from homespeaker.costs import calls_cost
 from homespeaker.gateway import service as gateway_service
 from homespeaker.gateway.hand_over import HandOverRecord
 from homespeaker.gateway.pacing import Pacer
+from homespeaker.gateway.service import CONVERSATION_QUIET_SECONDS
 from homespeaker.gateway.turn import APOLOGY, Turn, TurnParts
 from homespeaker.journal import Entry, Journal
 from homespeaker.records import ModelCall
@@ -45,11 +51,11 @@ from tests.fake_claude_brain import service_on_socket, tool_results
 from tests.fake_claude_brain import use as brain_use
 from tests.fake_device import QUESTION, Gateway, LabelledVoice, gateway, tone, wait_until
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
-from tests.test_agent_evaluation import HAND_OVER_DESCRIPTION
+from tests.test_agent_evaluation import HAND_OVER_DESCRIPTION, SPEECH_LINE
 from tests.test_brain_client import serving
 from tests.test_brain_service import Gate, left, outbox_holds
 from tests.test_gateway_tracing import Phoenix
-from tests.test_tracing import PHOENIX_KEY, attributes
+from tests.test_tracing import PHOENIX_KEY, attributes, spans_named
 
 WORDS = "Let me check."
 HAND_OVER = asks(use("ask_smart_agent", {}))
@@ -131,10 +137,9 @@ def turns(monkeypatch: pytest.MonkeyPatch) -> list[Turn]:
             self,
             parts: TurnParts,
             on_finished: Callable[[Turn], None],
-            *,
-            follow_up: bool = False,
+            **options: bool,
         ) -> None:
-            super().__init__(parts, on_finished, follow_up=follow_up)
+            super().__init__(parts, on_finished, **options)
             started.append(self)
 
     monkeypatch.setattr(gateway_service, "Turn", Kept)
@@ -173,7 +178,7 @@ def loud_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [record.getMessage() for record in caplog.records if record.levelno >= logging.INFO]
 
 
-# HAND-AC1, HAND-AC2, AC 1
+# HAND-AC1, HAND-AC2, TURN-AC41, AC 1
 def test_the_first_asking_offers_the_hand_over_and_asks_for_it() -> None:
     claude = FakeClaude(HAND_OVER)
 
@@ -188,7 +193,7 @@ def test_the_first_asking_offers_the_hand_over_and_asks_for_it() -> None:
     tool = offered(request)["ask_smart_agent"]
     assert tool["input_schema"]["properties"] == {}
     assert tool["description"] == HAND_OVER_DESCRIPTION
-    assert request["system"].endswith(f"\n{LINE}\n")
+    assert request["system"].endswith(f"\n{SPEECH_LINE}\n{LINE}\n")
 
 
 # HAND-AC4, AC 2
@@ -338,7 +343,7 @@ def test_a_pending_reply_of_the_brain_is_spoken_and_its_result_is_not(
 @pytest.mark.parametrize(
     ("missing", "kind"), [("absent", "FileNotFoundError"), ("broken", "ValidationError")]
 )
-# HAND-AC11, HAND-AC12, AC 5
+# HAND-AC11, HAND-AC12, TURN-AC41, AGT-AC5, AC 5
 def test_without_a_brain_the_agent_answers_as_before(
     missing: str, kind: str, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -358,9 +363,9 @@ def test_without_a_brain_the_agent_answers_as_before(
     _, first, second, following = claude.requests
     assert said_in(second) == said_in(first)
     assert "ask_smart_agent" not in offered(second)
-    assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert second["system"] == prompts.load("voice-agent").text
     assert "ask_smart_agent" in offered(following)
-    assert following["system"].endswith(f"\n{LINE}\n")
+    assert following["system"].endswith(f"\n{SPEECH_LINE}\n{LINE}\n")
     [warning] = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert "connection" in warning
     assert kind in warning
@@ -369,7 +374,7 @@ def test_without_a_brain_the_agent_answers_as_before(
     assert "next tram" not in logged
 
 
-# HAND-AC11, BASK-AC14, AC 8
+# HAND-AC11, BASK-AC14, AGT-AC5, AC 8
 def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journalled_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -399,9 +404,9 @@ def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journall
 
     _, second, following = claude.requests
     assert "ask_smart_agent" not in offered(second)
-    assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert second["system"] == prompts.load("voice-agent").text
     assert "ask_smart_agent" in offered(following)
-    assert following["system"].endswith(f"\n{LINE}\n")
+    assert following["system"].endswith(f"\n{SPEECH_LINE}\n{LINE}\n")
     # One entry for each question, in either order. The first holds two calls of
     # the text agent and one of the brain.
     entries = journal()
@@ -649,26 +654,32 @@ def test_the_record_and_the_log_line_of_a_hand_over(
         assert word not in logged
 
 
-# HAND-AC17, AC 10
+# HAND-AC17, AC 10, AC 7
 @pytest.mark.parametrize("ending", ["answered", "no brain"])
 def test_the_trace_holds_the_work_of_the_text_agent_only(
-    ending: str, exported: InMemorySpanExporter
+    ending: str, exported: InMemorySpanExporter, turns: list[Turn]
 ) -> None:
     claude = FakeClaude(HAND_OVER, words(OWN_ANSWER))
+    brain = Brain(replace(REPLY, model_calls=(BRAIN_CALL, BRAIN_CALL)))
 
     async def run() -> None:
         async with gateway(claude) as rig:
             await turn(rig)
 
-    with nullcontext() if ending == "no brain" else serving(Brain()):
+    with nullcontext() if ending == "no brain" else serving(brain):
         asyncio.run(run())
 
     spans = exported.get_finished_spans()
+    # The turn's entry costs the text agent's calls, and none of the brain's.
+    agents = [turns[0].agent, turns[0].second]
+    made = [call for agent_ in agents if agent_ for call in agent_.result().turn.model_calls]
     [root] = [span for span in spans if span.name == "turn"]
     names = [span.name for span in spans]
     assert attributes(root)["input.value"] == QUESTION
     assert "ask_smart_agent" in names
     assert "quokka" not in json.dumps([span.to_json() for span in spans])
+    cost = json.loads(attributes(root)["metadata"])["cost_usd"]
+    assert cost == calls_cost(made) > 0
     if ending == "answered":
         assert not attributes(root).get("output.value")
         assert names.count("model-call") == 1
@@ -678,7 +689,7 @@ def test_the_trace_holds_the_work_of_the_text_agent_only(
         assert names.count("agent") == 2
 
 
-# TURN-AC21, TURN-AC39
+# TURN-AC21, TURN-AC39, AC 8
 def test_a_handed_over_turn_is_traced_once_and_waits_for_no_trace(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -701,4 +712,179 @@ def test_a_handed_over_turn_is_traced_once_and_waits_for_no_trace(
         asyncio.run(run())
 
     assert len(brain.requests) == 2
+    for request in brain.requests:
+        assert request.incoming is not None
+        assert request.incoming.text == QUESTION
+        assert request.wait_seconds is not None
+        assert 0 < request.wait_seconds <= 12
     assert len(phoenix.named("turn")) == 2
+
+
+def told_of_traces(brain: Brain) -> list[tuple[str | None, str | None]]:
+    """The trace context and the session name that came with each question."""
+    incoming = [request.incoming for request in brain.requests]
+    return [(sent.trace_context, sent.session_name) for sent in incoming if sent is not None]
+
+
+# HAND-AC20, AC 1
+def test_the_brain_is_told_where_the_turns_trace_is(exported: InMemorySpanExporter) -> None:
+    brain = Brain()
+
+    async def run() -> None:
+        async with gateway(FakeClaude(HAND_OVER, HAND_OVER)) as rig:
+            await turn(rig)
+            await turn(rig, 2)
+
+    with serving(brain):
+        asyncio.run(run())
+
+    calls = spans_named(exported, "ask_smart_agent")
+    expected = [
+        f"00-{span.context.trace_id:032x}-{span.context.span_id:016x}-01"
+        for span in calls
+        if span.context is not None
+    ]
+    assert [context for context, _ in told_of_traces(brain)] == expected
+    assert len({span.context.trace_id for span in calls if span.context}) == 2
+
+
+# HAND-AC20, AC 1
+def test_without_the_phoenix_key_the_brain_is_told_of_no_trace() -> None:
+    brain = Brain()
+
+    async def run() -> None:
+        async with gateway(FakeClaude(HAND_OVER)) as rig:
+            await turn(rig)
+
+    with serving(brain):
+        asyncio.run(run())
+
+    assert told_of_traces(brain) == [(None, None)]
+
+
+# HAND-AC21, AC 5
+def test_the_brain_is_told_the_conversations_session(exported: InMemorySpanExporter) -> None:
+    brain = Brain()
+    now = time.monotonic()
+
+    def clock() -> float:
+        return now
+
+    async def run() -> None:
+        nonlocal now
+        async with gateway(FakeClaude(HAND_OVER, HAND_OVER, HAND_OVER), clock=clock) as rig:
+            await turn(rig)
+            await turn(rig, 2)
+            now += CONVERSATION_QUIET_SECONDS + 1
+            await turn(rig, 3)
+
+    with serving(brain):
+        asyncio.run(run())
+
+    held = [attributes(span).get("session.id") for span in spans_named(exported, "turn")]
+    assert [name for _, name in told_of_traces(brain)] == held
+    assert held[0] == held[1] != held[2]
+    assert None not in held
+
+
+class OneFirst(Phoenix):
+    """Takes the run's part of a trace first, or the turn's, by holding the other's."""
+
+    def __init__(self, *, run_first: bool) -> None:
+        super().__init__()
+        self.run_first = run_first
+        self.first_taken = threading.Event()
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        [own] = [span for span in spans if span.name == "turn"]
+        # A run's own entry lies below another, a turn's below none.
+        first = (own.parent is not None) == self.run_first
+        if not first:
+            self.first_taken.wait(10)
+        result = super().export(spans)
+        if first:
+            self.first_taken.set()
+        return result
+
+
+@pytest.mark.parametrize("run_first", [True, False], ids=["run first", "turn first"])
+@pytest.mark.parametrize("ending", ["answered", "pending", "failed", "cancelled"])
+# TRACE-AC6, TRACE-AC13, TRACE-AC19, AC 1, AC 2
+def test_the_run_of_a_handed_over_question_joins_the_turns_trace(
+    ending: str, run_first: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")  # a late result has someone to go to
+    if ending == "pending":
+        monkeypatch.setattr("homespeaker.gateway.hand_over.WAIT_SECONDS", 0.1)
+    phoenix = OneFirst(run_first=run_first)
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: phoenix)
+    brain_model = BrainClaude(monkeypatch)
+    refusal = {"type": "error", "error": {"type": "invalid_request_error", "message": "no"}}
+    brain_model.script = lambda body: (
+        httpx2.Response(400, json=refusal) if ending == "failed" else brain_reply(SAID)
+    )
+    gate = Gate(brain_model, monkeypatch)
+    if ending in ("pending", "cancelled"):
+        gate.hold = lambda body: True
+
+    async def run() -> None:
+        async with service_on_socket(), gateway(FakeClaude(HAND_OVER)) as rig:
+            await rig.ask()
+            if ending == "cancelled":
+                await gate.requests(1)
+                rig.device.barge_in()
+                async with asyncio.timeout(10):
+                    await gate.cancelled.wait()
+            await rig.device.turns_ended()
+            if ending == "pending":
+                gate.open()
+                await outbox_holds(1)
+            await wait_until(lambda: len(phoenix.named("turn")) == 2, 15)
+
+    asyncio.run(run())
+
+    first, second = phoenix.named("turn")
+    assert (first.parent is not None) == run_first
+    of_run, of_turn = (first, second) if run_first else (second, first)
+    assert of_turn.parent is None
+    assert of_run.parent is not None
+    [hand_over_entry] = phoenix.named("ask_smart_agent")
+    assert hand_over_entry.context is not None
+    assert of_run.parent.span_id == hand_over_entry.context.span_id
+    traces = {span.context.trace_id for span in phoenix.spans if span.context}
+    assert traces == {hand_over_entry.context.trace_id}
+    assert (of_run.status.status_code == StatusCode.ERROR) == (ending in ("failed", "cancelled"))
+
+    # Each part of the trace names the prompts of its own requests.
+    for own, name in ((of_turn, "voice-agent"), (of_run, "voice-research")):
+        sent = json.loads(str(attributes(own)["metadata"]))["prompts"]
+        assert sent == {name: prompts.load(name).version}
+    named = {attributes(span).get("prompt.id") for span in phoenix.spans} - {None}
+    assert named == {"voice-agent,speech-recognition,hand-over", "voice-research"}
+
+
+# TRACE-AC12, AC 6
+def test_no_log_line_holds_the_session_name(
+    exported: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "INFO")
+    caplog.set_level(logging.INFO)
+    brain_model = BrainClaude(monkeypatch)
+    brain_model.script = lambda body: brain_reply(SAID)
+
+    async def run() -> None:
+        async with service_on_socket(), gateway(FakeClaude(words("Noon."), HAND_OVER)) as rig:
+            await turn(rig)
+            await turn(rig, 2)
+
+    asyncio.run(run())
+
+    own = [s for s in spans_named(exported, "turn") if s.parent is None]
+    names = {str(attributes(span)["session.id"]) for span in own}
+    [name] = names
+    logged = loud_lines(caplog)
+    assert any("handed over" in line for line in logged)
+    assert name not in " ".join(logged)

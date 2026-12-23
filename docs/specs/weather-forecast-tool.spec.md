@@ -13,7 +13,7 @@ The weather forecast tool is what the text agent offers the model for questions 
 ## Does not own
 
 - How a tool is described, offered, run and traced, and what a failed tool call does to a turn: `text-agent.spec.md`
-- What the model is told about questions on the weather and how it words the answer: `text-agent.spec.md`
+- What the model is told about questions on the weather and how it words the answer: `text-agent-instructions.spec.md`
 - What is sent to the weather services, the time zone, the hour a value belongs to, the time limit and what is kept: `weather-forecast.spec.md`
 - The fixed weather of an evaluation: `agent-evaluation.spec.md`
 

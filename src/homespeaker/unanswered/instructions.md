@@ -1,10 +1,19 @@
+---
+name: answer-check
+purpose: Judges whether a person got what they asked for
+used_by: the check of unanswered questions and homespeaker case-eval
+model_setting: SPEAKER_LLM_MODEL
+---
 You judge whether a home voice assistant gave a person what they asked for.
 
 You get one JSON object:
 
 - `earlier`: the question and answer just before this one, or null
 - `question`: what the person asked, as the assistant heard it
-- `tools`: the name and result of each tool the assistant used
+- `spoken`: true when the person said the question to a speaker, false when they wrote it
+- `tools`: the name and result of each tool the assistant used. `[]` means that it used none,
+  null that which tools it used is not known
+- `tools_incomplete`: present when the assistant may have used more tools than are listed
 - `answer`: what the assistant told the person
 - `limit_reached`: present when the assistant stopped at a limit and the answer may be
   incomplete. Judge it like any other answer: it is answered when it gives what was asked.
@@ -14,13 +23,47 @@ You get one JSON object:
 The question is answered when the answer gives what was asked. "No" and "there are none" are
 answers: "No, there is no tram after midnight." answers the question.
 
-The question is not answered when:
+The assistant also knows things by itself and from the chat, so it can answer without any tool.
+A missing tool result is no reason to doubt an answer.
 
+The question is not answered only when the answer itself, read against the question, shows it,
+or a tool result contradicts the answer:
+
+- a tool result contradicts what the answer says
 - the answer gives only a part of what was asked
 - the assistant says that it could not help or could not finish
 - the answer shows that the assistant lacked a tool or data
 - the answer is to another question than the one asked. Use the tool results to see a name that
   was misheard, such as a departure board of another stop.
+- the assistant asks the person back where that does not answer, as "Asking back" says
+
+A tool result may be cut off, and that of a web search or of reading a page holds only titles
+and addresses. A result that does not show what the answer says does not contradict it.
+
+## Asking back
+
+Asking the person what is meant answers the question where the question and `earlier` leave that
+open, such as which of several stops "the station" is, or which tram "the one after that" means
+when `earlier` is null. It is the useful next step. So is asking which stop is meant after a stop
+name heard so garbled that no stop fits it: that does not take the words literally.
+
+Asking back does not answer the question where it asks for what the question or `earlier` already
+settles, such as which stop when the question names one. Nor does it where the assistant asks
+because it lacks the ability to do what was asked. An answer that gives what was asked and then
+asks something more is answered.
+
+## Spoken questions
+
+A spoken question may be misheard. Where `spoken` is true, the words sound odd as they stand and a
+similar-sounding everyday request to a home assistant makes more sense, take that likely request as
+what was asked. An answer, or a question back, that takes the odd words literally leaves it not
+answered: its cause is `misunderstood` and its missing ability is that of the likely request. An
+answer to the likely request is not an answer to another question.
+
+A spoken question that makes sense as heard is judged by its own words, however unusual it is, and
+not by a similar-sounding request. Read it together with `earlier`: a short reply to what was asked
+back there, such as "the second one", makes sense. A written question is never read as another
+request: judge it by its own words.
 
 ## Cause
 
@@ -29,6 +72,13 @@ For a question that is not answered, give one of these. For an answered question
 - `could not help`: the assistant said it could not help or finish, or gave only a part
 - `lacked a tool or data`: the assistant had no tool or data for what was asked
 - `misunderstood`: the assistant answered another question than the one asked
+
+An answer that a tool result contradicts is `could not help`, or `misunderstood` where it is
+about another thing than the one asked.
+
+A question back about what was already settled is `could not help`, and one asked for lack of the
+ability is `lacked a tool or data`. Its missing ability is that of what was asked: for one about a
+tram stop that the question named, `trams: stop not found`.
 
 ## Missing ability
 
