@@ -92,19 +92,67 @@ TGB-AC45, AC46, AC47, AC48; JRN-AC20, AC21; CASE-AC24; ALR-AC12, AC13; BASK-AC14
 Goal: a text of an approved account is answered, journalled and noted from the brain's reply, pending, failed and absent ones included, with the text agent path removed (R1, R2, R3, R6, R8).
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 1.1 | test | R1 | `tests/test_telegram_bot.py` | TGB-AC2, TGB-AC23, TGB-AC24, TGB-AC25, TGB-AC26, AC 1 | Add a fake brain (a `server.Handler` that keeps the requests and gives set replies) served with `serving` of `tests/test_brain_client.py`; `run` takes `brain: server.Handler \| None = None` and serves it for the command; the autouse fixture sets `HOME` to a short folder under `/tmp`. Every test that answered through `FakeClaude` or patched `bot.voice_agent` answers through the fake brain (`answering` and the `telegram.brain` import go); handlers signal with `threading.Event` awaited by `asyncio.to_thread`. The brain is given the text, `telegram-<account>`, `Source.TELEGRAM`, `wait_seconds` 60 and nothing earlier; a reply with a failure and model calls sends its text only; the typing sign shows while it waits. Remove the tests of TGB-AC27, TGB-AC28 and TGB-AC44 with `HeldExporter` and the imports only they used; `test_any_failure_is_apologised_for` goes, row 1.2 covers TGB-AC5. The spending test's first reply holds a model call whose cost passes the amount. Tests carry `AC 1` beside the spec ids | | |
+| 1.2 | test | R2 | `tests/test_telegram_bot.py` | TGB-AC5, TGB-AC11, AC 2 | With no brain served, with a handler that raises `asyncio.CancelledError` and with a reply of `failed(text, "brain", kind)`, the account gets the reply's sentence and no cause, and the next question is answered; the log tests use a failed reply of the brain instead of `refused` and `APOLOGY`. Tests carry `AC 2` | | |
+| 1.3 | test | R3 | `tests/test_telegram_bot.py` | JRN-AC3, JRN-AC20, JRN-AC21, TGB-AC42, AC 3 | One entry for each reply that is not pending, sent or not, with its model calls and its failure as stage `brain` and kind; none for a command, a photo or a stranger; none for a pending reply, sent or not; a handler that raises `asyncio.CancelledError` gives an entry that names the failure with no model call; a SIGTERM sent by the handler leaves the entry in the journal, and none for a pending reply. Tests carry `AC 3` | | |
+| 1.4 | test | R6 | `tests/test_telegram_bot.py` | TGB-AC48, TGB-AC41, TGB-AC29, TGB-AC18, AC 6 | A pending reply's text reaches its chat and the result left with `outbox.send` to the request's conversation arrives, also in a second run of the bot; the result arrives although Telegram did not take the pending text; a SIGTERM sent by the handler lets the reply, pending or not or a failure's sentence, be sent before exit code 0; a second question of a chat is asked while the first's late result is still out. Tests carry `AC 6` | | |
+| 1.5 | test | R1, R5 | `tests/test_telegram_bot.py` | TGB-AC45, AC 5 | With cases kept the fake Claude gets one request for an answered question, the check, and with `SPEAKER_CASE_DAYS=0` none. The test carries `AC 5` | | |
+| 1.6 | test | R1 | `tests/test_telegram_bot.py` | AC 9 | `src/homespeaker/telegram/brain.py` under `REPO_ROOT` is absent or holds only white space. The test carries `AC 9` | | |
+| 1.7 | test | R8 | `tests/test_unanswered_telegram.py` | CASE-AC24, CASE-AC7, CASE-AC17, CASE-AC19, CASE-AC20, AC 8 | The autouse fixture sets `HOME` to a short folder under `/tmp`; every test with an answer runs with the fake brain of `tests/test_telegram_bot.py`, and `SortingClaude` answers checks only. A failed reply of the brain, the reply for a brain that is not running included, is one case with its stage (`brain`, or the one for not reached) and kind and no check; the check of an answered question gets no tool and no earlier exchange; the line of an answered question says `tools: none`; a pending reply is no case, makes no check and leaves one line that says `pending`; the stop test sends SIGTERM from the handler, not from `claude.on_call`. Tests carry `AC 8` | | |
+| 1.8 | test | R2 | `tests/test_brain_service.py` | BASK-AC14 | Serve `BrainService.handle` on `socket_path()` with `server.serve`, close the service while a caller of `ask` waits for a held run: the caller gets the reply of a brain that cannot be reached with a failure, and the outbox holds nothing of the run | | A stop of the brain that cuts short a waited-for run gives the caller the cannot-be-reached reply |
+| 1.9 | test | R1 | `tests/test_stages.py` | HAND-AC3 | The hand-over test runs `voice-check` and `ask` only: two model requests, no brain request; remove the bot run, its settings and the imports of `tests.test_telegram_bot`, and rename the test | | `homespeaker ask` and `voice-check` offer no hand-over and ask no brain |
+| 1.10 | test | R1 | `tests/test_tracing.py` | TRACE-AC1 | Remove the `voice_agent` part of `test_a_trace_says_where_its_question_came_from` and the import of `homespeaker.telegram.brain`; `tests/test_brain_records.py` proves that the bot's run says `telegram` | | The traces of `ask` and of an evaluation say where their question came from |
+| 1.11 | code | R1, R2, R6 | `src/homespeaker/telegram/bot.py` | | Import `Incoming`, `Source` and `ask` from `homespeaker.brain.client` only; add `WAIT_SECONDS = 60.0`; `Chat.__init__(settings, journal, notes)` takes no brain; `answer` awaits `ask(Incoming(message.text or "", _conversation(message.chat_id), Source.TELEGRAM), wait_seconds=WAIT_SECONDS)` inside the chat lock and typing sign and sends `reply.text` as it is; `build` no longer calls `voice_agent`; no time limit and no failure sentence of its own | | |
+| 1.12 | code | R3, R8 | `src/homespeaker/telegram/bot.py` | | Turn `reply.failure` (`.stage`, `.kind`) into `(stage, kind)` or `None`; record one journal entry unless `reply.pending`, also when sending failed; note the `Question` with `pending=reply.pending`, `answer=None` for a failed or pending reply, the failure pair and no `tool_calls` | | |
+| 1.13 | remove | R1 | `src/homespeaker/telegram/brain.py` | | Delete the file (the bot's `Incoming`, `Reply`, `APOLOGY` and `voice_agent`); a step that cannot delete it leaves it empty | | |
+
 ### Phase 2: The alert counts the full cost
 
 Goal: the spending alert and the start warning count and say what `homespeaker.costs` counts (R4).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 2.1 | test | R4 | `tests/test_telegram_watch.py` | ALR-AC12, TGB-AC9, ALR-AC2, ALR-AC7, AC 4 | Remove the import of `cost` and the ALR-AC11 test. `Home.spend` records `claude-sonnet-5-6` input tokens, 500,000 a dollar; the check's call of the ALR-AC7 test is 50,000 such tokens; the ALR-AC2 test uses that model and count and `homespeaker.costs.entries_cost`. New ALR-AC12 test: one `claude-haiku-5-5` call of 150,000 input tokens (90,000 cache reads, 20,000 five-minute and 10,000 one-hour cache writes), 10,000 output tokens and 1,000 web searches makes the alert `Claude has cost about $10.07 this month. That is past your $10 mark.` It carries `AC 4` | | |
+| 2.2 | test | R4 | `tests/test_telegram_bot.py` | ALR-AC3 | The start warning of an unpriced model names it and says that the tokens of its calls count as costing nothing | | |
+| 2.3 | code | R4 | `src/homespeaker/telegram/watch.py` | | `_check_spending` takes the month's cost from `homespeaker.costs.entries_cost`; remove `cost` and the import of `PRICES` | | |
+| 2.4 | code | R4 | `src/homespeaker/telegram/bot.py` | | The start warning says that the tokens of its calls count as costing nothing; it still names `SPEAKER_LLM_MODEL` only | | |
 
 ### Phase 3: The service and the texts
 
 Goal: the `telegram` service has only what the bot uses, and the guide, README and file comments are true (R5, R6, R7).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 3.1 | test | R5 | `tests/test_gateway_compose.py` | TGB-AC4, AC 5 | In both secrets tests `telegram` has exactly `TELEGRAM_BOT_TOKEN`, `ANTHROPIC_API_KEY` and `GITHUB_ISSUES_TOKEN`; its environment names no `SPEAKER_HOME_POSITION`, `PHOENIX_API_KEY` or `PHOENIX_URL`. Tests carry `AC 5` | | |
+| 3.2 | test | R5 | `tests/test_gateway_compose.py` | TGB-AC46 | `telegram` and `brain` mount the same host folder under `${HOME}/` at `/home/gateway` joined with the parent of `client.SOCKET_PATH` | | The `telegram` service reaches the folder of the brain's socket |
+| 3.3 | test | R6 | `tests/test_gateway_compose.py` | TGB-AC43 | The stop grace period of `telegram` is longer than `bot.WAIT_SECONDS`; the import of `agent` goes | | |
+| 3.4 | test | R7 | `tests/test_gateway_compose.py` | TGB-AC47, ALR-AC13, AC 7 | The guide's part on the bot says that the smart agent has to run, links to `#the-smart-agent` and names `ENABLE_BRAIN=true`; no part says that the bot does not ask it; the bot's and the smart agent's cost paragraphs name web searches, cached tokens and long prompts as counted and say of none that it is left out. Tests carry `AC 7` | | |
+| 3.5 | test | R5, R7 | `tests/test_trace_store.py` | TRC-AC11, TRC-AC19 | `telegram` has no `PHOENIX_URL` in its environment, and `brain` alone of the two is expected to have the `phoenix` address; the guide's Traces part gives the recreate commands of `gateway` and `brain` after the start command and none for `telegram` | | |
+| 3.6 | code | R5 | `docker-compose.yml` | | In `telegram` remove the `PHOENIX_URL` line and the `PHOENIX_API_KEY` and `SPEAKER_HOME_POSITION` secrets, with the home position's comment; the mounts, profile, memory limit and no `depends_on` stay | | |
+| 3.7 | chore | R6, R7 | `docker-compose.yml` | | Make the comments true: the `telegram` heading names the smart agent; `stop_grace_period` stays `300s` and its comment counts the 60-second wait under way and three queued behind it in one chat (240 seconds), leaving 60 to send and journal; the volume comments of `telegram` and `brain` say that the bot shares the journal, the outbox and the cases, not the timetable, and uses the brain's socket | | |
+| 3.8 | chore | R7 | `.env.example` | | The comment on `PHOENIX_URL` names the host, the gateway and the smart agent, not the bot | | |
+| 3.9 | docs | R7 | `docs/setup-guide.md` | | Part "The Telegram bot": the bot answers with the smart agent, which remembers the chat, sets reminders and researches; it has to run, with a link to "The smart agent" and `ENABLE_BRAIN=true` beside `ENABLE_TELEGRAM=true`; an answer longer than 60 seconds is announced and sent later; drop the sentence on `SPEAKER_HOME_POSITION` for the bot; `ANTHROPIC_API_KEY` is for the check of unanswered questions; keep the commands and words the tests assert. Both cost paragraphs (the bot's and the smart agent's): the alerts count every model call in the journal (speaker, bot, smart agent, checks), web searches, cached tokens at the prompt cache's prices and long prompts at their higher prices; `ask`, `eval` and `case-eval` stay uncounted; the voice gateway's paragraph on the sum stays. Part "The smart agent": the Telegram bot asks it. Part "Traces": remove the bot's recreate command and name only the gateway and the smart agent where the three are named | | |
+| 3.10 | docs | R7 | `README.md` | | The description of `homespeaker telegram`, the "Smart agent" section and the `telegram` row of the table say that the bot answers with the smart agent and needs the `brain` profile | | |
+
 ## 3. Verification
 
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_telegram_bot.py` | `make check` |
+| AC 2 | `tests/test_telegram_bot.py` | `make check` |
+| AC 3 | `tests/test_telegram_bot.py` | `make check` |
+| AC 4 | `tests/test_telegram_watch.py` | `make check` |
+| AC 5 | `tests/test_gateway_compose.py` | `make check` |
+| AC 6 | `tests/test_telegram_bot.py` | `make check` |
+| AC 7 | `tests/test_gateway_compose.py` | `make check` |
+| AC 8 | `tests/test_unanswered_telegram.py` | `make check` |
+| AC 9 | `tests/test_telegram_bot.py` | `make check` |
 
 ## 4. Docs to update
 
