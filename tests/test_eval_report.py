@@ -525,6 +525,17 @@ def test_written_report_is_read_back(tmp_path: Path) -> None:
     assert read_report(path) == report
 
 
+# EREP-AC16
+def test_writing_a_report_replaces_what_the_file_held(tmp_path: Path) -> None:
+    report = build_report([("a", [passed()])])
+    path = tmp_path / "report.json"
+    path.write_text("other text, longer than nothing\n" * 100, encoding="utf-8")
+
+    write_report(report, path)
+
+    assert read_report(path) == report
+
+
 # EVAL-AC31, AC 11
 def test_report_names_the_model_and_fingerprints_the_instructions(tmp_path: Path) -> None:
     golden = [Case(id="a", question="When?", expect=[Contains(contains="noon")])]
@@ -623,6 +634,29 @@ def test_verdict(threshold: float, a_passed_earlier: bool | None, verdict: bool)
         comparison = compare(report_of(a=a_passed_earlier, b=True, c=True, d=True), report)
 
     assert passes(report, threshold=threshold, comparison=comparison) is verdict
+
+
+# EREP-AC17, AC 9
+@pytest.mark.parametrize("threshold", [0.5, 0.8])
+def test_scores_that_others_add_change_no_verdict(tmp_path: Path, threshold: float) -> None:
+    earlier = report_of(a=True, b=True, c=False, d=True)
+    later = report_of(a=False, b=True, c=True, d=True)
+    path = tmp_path / "report.json"
+    data = saved(later, path)
+    for case in data["cases"]:
+        for run in case["runs"]:
+            run["scores"].append({"name": "helpful", "annotator_kind": "LLM", "score": 0})
+            run["scores"].append({"name": "tone", "annotator_kind": "HUMAN", "score": 1})
+    path.write_text(json.dumps(data), encoding="utf-8")
+    scored = read_report(path)
+
+    before, after = compare(earlier, later), compare(earlier, scored)
+
+    assert after == before
+    assert passes(scored, threshold=threshold) is passes(later, threshold=threshold)
+    assert passes(scored, threshold=threshold, comparison=after) is passes(
+        later, threshold=threshold, comparison=before
+    )
 
 
 @pytest.mark.parametrize("threshold", [-0.1, 1.1, 75])
