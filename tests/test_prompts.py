@@ -14,6 +14,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from homespeaker import agent, cli, prompts, tracing
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.gateway.turn import APOLOGY
+from homespeaker.settings import Settings
 from tests.fake_claude_brain import FakeClaude as FakeBrainClaude
 from tests.fake_claude_brain import brain, reply
 from tests.fake_device import gateway, tone
@@ -322,3 +323,125 @@ def test_a_block_that_is_not_yaml_gives_no_fields(
 
     assert prompt.text == "Text.\n"
     assert [getattr(prompt.metadata, field) for field in FIELDS] == [None] * 4
+
+
+def listed(output: str) -> dict[str, dict[str, str]]:
+    """What `homespeaker prompts` printed: each name with its indented lines."""
+    prompts_of: dict[str, dict[str, str]] = {}
+    name = ""
+    for line in output.splitlines():
+        if line.startswith(" "):
+            key, _, value = line.strip().partition(":")
+            prompts_of[name][key] = value.strip()
+        else:
+            name = line
+            prompts_of[name] = {}
+    return prompts_of
+
+
+def list_prompts(capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, dict[str, str]]]:
+    code = cli.main(["prompts"])
+    return code, listed(capsys.readouterr().out)
+
+
+# PRM-AC19, PRM-AC20, AC 8: no key is set.
+@pytest.mark.usefixtures("clean_env")
+def test_the_prompts_command_lists_each_prompt_without_a_key(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-other-brain")
+    settings = Settings()
+    models = {
+        "SPEAKER_LLM_MODEL": settings.llm_model,
+        "SPEAKER_BRAIN_MODEL": "claude-other-brain",
+        "SPEAKER_RESEARCHER_MODEL": settings.researcher_model,
+    }
+
+    code, shown = list_prompts(capsys)
+
+    assert code == cli.EXIT_OK
+    for name, setting in HOME_PROMPTS.items():
+        prompt = prompts.load(name)
+        assert shown[name] == {
+            "version": prompt.version,
+            "purpose": prompt.metadata.purpose,
+            "used_by": prompt.metadata.used_by,
+            "model": models[setting],
+        }
+
+
+# PRM-AC20, AC 8: with keys set, no part of one is printed.
+@pytest.mark.usefixtures("keys")
+def test_the_prompts_command_prints_no_part_of_a_key(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["prompts"]) == cli.EXIT_OK
+
+    printed = capsys.readouterr()
+    assert set(HOME_PROMPTS) <= set(listed(printed.out))
+    for key in (API_KEY, PHOENIX_KEY):
+        parts = [key[start : start + 8] for start in range(len(key) - 7)]
+        assert not [part for part in parts if part in printed.out + printed.err]
+
+
+# PRM-AC5, PRM-AC19, AC 8
+@pytest.mark.usefixtures("clean_env")
+def test_the_prompts_command_shows_an_added_prompt_and_an_edit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = put(tmp_path / "another" / "folder" / "one.md", front_matter() + "Before.\n")
+    redirect(monkeypatch, "one", path)
+
+    assert list_prompts(capsys)[1]["one"]["version"] == sha256("Before.\n")[:12]
+
+    put(path, front_matter() + "After.\n")
+
+    assert list_prompts(capsys)[1]["one"]["version"] == sha256("After.\n")[:12]
+
+
+# PRM-AC19, AC 8: a fact that is not given fails nothing.
+@pytest.mark.usefixtures("clean_env")
+@pytest.mark.parametrize(
+    ("field", "line"),
+    [("purpose", "purpose"), ("used_by", "used_by"), ("model_setting", "model")],
+)
+def test_the_prompts_command_shows_a_missing_field_as_not_set(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    field: str,
+    line: str,
+) -> None:
+    content = front_matter(**{field: None}) + "Text.\n"
+    redirect(monkeypatch, "voice-agent", put(tmp_path / "voice.md", content))
+
+    code, shown = list_prompts(capsys)
+
+    assert code == cli.EXIT_OK
+    assert shown["voice-agent"][line] == "not set"
+
+
+# PRM-AC19, AC 8: one file that cannot be read hides none of the others.
+@pytest.mark.usefixtures("clean_env")
+@pytest.mark.parametrize(
+    "content",
+    [None, b"---\nname: voice-agent\n", b"\xff\xfe"],
+    ids=["missing", "unclosed", "not UTF-8"],
+)
+def test_the_prompts_command_names_a_prompt_it_cannot_read(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    content: bytes | None,
+) -> None:
+    path = tmp_path / "voice.md"
+    if content is not None:
+        path.write_bytes(content)
+    redirect(monkeypatch, "voice-agent", path)
+
+    assert cli.main(["prompts"]) == 1
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[lines.index("voice-agent") + 1].strip() == "cannot be read"
+    assert set(HOME_PROMPTS) <= set(lines)
+    assert any(line.strip() == f"version: {prompts.load('answer-check').version}" for line in lines)

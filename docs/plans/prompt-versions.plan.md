@@ -152,8 +152,8 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 3.1 | test | R10 | `tests/test_prompts.py` | PRM-AC19, PRM-AC20, PRM-AC5 | `homespeaker prompts` prints each of the seven with name, version, purpose, `used_by` and the model its setting holds now (a changed `SPEAKER_BRAIN_MODEL` shows for the four brain prompts) and exits 0, shows the new version after an edit, lists an added prompt of another folder; with no key it lists all and exits 0, with keys set it prints no part of one; a missing field shows `not set`; an unreadable file shows `cannot be read`, the rest are listed and it exits 1. Comments carry the PRM ids and `AC 8` | |
-| 3.2 | code | R10 | `src/homespeaker/cli.py` | | Add the subcommand `prompts` with no argument, as the design says: `_load_settings()`, no key check, in the order of `FILES` the name and indented `version:`, `purpose:`, `used_by:`, `model:` (only for a setting in `MODEL_SETTINGS`), `not set` and `cannot be read`, exit 1 when a file cannot be read and 0 otherwise | |
+| 3.1 | test | R10 | `tests/test_prompts.py` | PRM-AC19, PRM-AC20, PRM-AC5 | `homespeaker prompts` prints each of the seven with name, version, purpose, `used_by` and the model its setting holds now (a changed `SPEAKER_BRAIN_MODEL` shows for the four brain prompts) and exits 0, shows the new version after an edit, lists an added prompt of another folder; with no key it lists all and exits 0, with keys set it prints no part of one; a missing field shows `not set`; an unreadable file shows `cannot be read`, the rest are listed and it exits 1. Comments carry the PRM ids and `AC 8` | ✓ 2026-12-23 |
+| 3.2 | code | R10 | `src/homespeaker/cli.py` | | Add the subcommand `prompts` with no argument, as the design says: `_load_settings()`, no key check, in the order of `FILES` the name and indented `version:`, `purpose:`, `used_by:`, `model:` (only for a setting in `MODEL_SETTINGS`), `not set` and `cannot be read`, exit 1 when a file cannot be read and 0 otherwise | ✓ 2026-12-23 |
 
 ### Phase 4: The guide
 
