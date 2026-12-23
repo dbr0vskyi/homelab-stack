@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import logging
 import stat
 from pathlib import Path
@@ -73,6 +74,23 @@ def test_a_message_that_cannot_be_kept_raises(
     monkeypatch.setenv("SPEAKER_DATA_DIR", str(taken))
     with pytest.raises(OSError, match="a-file"):
         outbox.send(Settings(), "One.")
+
+
+# OUT-AC16
+@pytest.mark.parametrize("failing", ["write_text", "replace"], ids=["writing", "renaming"])
+def test_a_message_that_could_not_be_kept_leaves_no_file(
+    monkeypatch: pytest.MonkeyPatch, failing: str
+) -> None:
+    full = OSError(errno.ENOSPC, "No space left on device")
+
+    def refuse(*arguments: object) -> None:
+        raise full
+
+    monkeypatch.setattr(Path, failing, refuse)
+    with pytest.raises(OSError, match="No space left") as raised:
+        outbox.send(Settings(), "One.")
+    assert raised.value is full
+    assert list((Settings().data_dir / outbox.FOLDER).iterdir()) == []
 
 
 # OUT-AC4
