@@ -26,6 +26,7 @@ The plan's commands are `make check` and `uv run pytest`. What the phases' own t
 - Phase 4: `tests/test_readme.py`: the new tests failed first, then 4 passed.
 - After the review of the tests: `tests/test_weather_forecast.py`, `tests/test_weather_tool.py` and `tests/test_settings.py`: 150 passed. With the zone setting ignored in `agent.py` for one run, the three FCST-AC4 cases failed; `agent.py` was then restored.
 - After the half-hour rule went into the spec: `tests/test_weather_tool.py`: 60 passed, the new test included without a change to the source of the tool.
+- After review finding 1 (a week one hour short): the new test `tests/test_weather_forecast.py::test_the_week_is_whole_from_an_answer_kept_over_midnight` failed first (the last date's highest was 9, not 25); after the fix `tests/test_weather_forecast.py` and `tests/test_weather_tool.py`: 114 passed.
 
 ## Deviations
 
@@ -38,8 +39,11 @@ The plan's commands are `make check` and `uv run pytest`. What the phases' own t
 - WTOOL-B17 counts one hour to two dates, as the code does: between 00:00 and 00:30 in `Asia/Kolkata`, the running hour began at 23:30 the date before and is still part of the rest of today.
 - In `weather-forecast.spec.md`, the definition of an hour now says "one full hour of UTC" instead of "one full clock hour", which did not hold in such a zone.
 - The two docstrings of `src/homespeaker/redaction.py` now name the home's position beside the keys. No plan row names the file.
+- Rows 2.1 and 2.8, after review finding 1: the forecast request holds `forecast_days=10`, not the plan's 9, and an answer needs at least 240 hourly entries, not 216. The plan's statement that 9 days cover the new week is wrong where `SPEAKER_TIMEZONE` is at UTC offset 0: an answer kept over midnight lacked 23:00 to 00:00 of the 7th date, against WTOOL-B11. The plan's text still says 9 and 216, since the code step changes only its marks and status.
 
 No row is left unmarked.
+
+Review findings 2 to 5 are marked not blocking and were not sent back; nothing was changed for them.
 
 ## Specs outside the plan
 
