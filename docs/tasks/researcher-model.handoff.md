@@ -7,8 +7,8 @@ The brain's researcher gets a model setting of its own, `SPEAKER_RESEARCHER_MODE
 ## Gaps closed
 
 - G1: `docs/specs/brain.spec.md` (BRAIN-B1, BRAIN-B27, BRAIN-B28; BRAIN-AC3, BRAIN-AC20)
-- G2: `docs/specs/settings.spec.md` (CFG-B2, CFG-B15) and `docs/specs/brain-service.spec.md` (BSVC-B10); the lines of `.env.example`, `docker-compose.yml` and `docs/setup-guide.md` are the code step's
-- G3: `docs/specs/brain-records.spec.md` (BREC-B12)
+- G2: `docs/specs/settings.spec.md` (CFG-B2, CFG-B17) and `docs/specs/brain-service.spec.md` (BSVC-B10); the lines of `.env.example`, `docker-compose.yml` and `docs/setup-guide.md` are the code step's
+- G3: `docs/specs/brain-records.spec.md` (BREC-B30)
 - G4: `docs/specs/question-journal.spec.md` (JRN-B16, JRN-B17); the prices are in `docs/research/claude-haiku-5-5-prices.rsrch.md`
 - G5: `docs/specs/owner-alerts.spec.md` (ALR-B8): by the ruling on U1 the alert keeps the lower price, and the spec says so
 - G6: `docs/specs/owner-alerts.spec.md` (ALR-B8, ALR-B9)
@@ -31,11 +31,11 @@ The brain's researcher gets a model setting of its own, `SPEAKER_RESEARCHER_MODE
 ## Changed documents
 
 - `docs/specs/brain.spec.md`: Depends on, BRAIN-B1, BRAIN-AC3, new BRAIN-B27 to BRAIN-B32 and BRAIN-AC20 to BRAIN-AC24
-- `docs/specs/settings.spec.md`: CFG-B2 and its first scenario, new CFG-B15 and CFG-AC15
+- `docs/specs/settings.spec.md`: CFG-B2 and its first scenario, new CFG-B17 and CFG-AC16
 - `docs/specs/brain-service.spec.md`: Depends on, new BSVC-B10 and BSVC-AC8
 - `docs/specs/brain-limits.spec.md`: Depends on, BLIM-B22, new BLIM-B35 to BLIM-B37, BLIM-AC9, BLIM-AC15, BLIM-AC21, new BLIM-AC25 to BLIM-AC27
-- `docs/specs/brain-records.spec.md`: Does not own, new BREC-B12 and BREC-AC11
-- `docs/specs/question-journal.spec.md`: Does not own, new JRN-B16, JRN-B17 and JRN-AC17
+- `docs/specs/brain-records.spec.md`: Does not own, new BREC-B30 and BREC-AC23
+- `docs/specs/question-journal.spec.md`: Does not own, new JRN-B16, JRN-B17 and JRN-AC19
 - `docs/specs/owner-alerts.spec.md`: Depends on, new ALR-B8, ALR-B9 and ALR-AC11
 - `docs/specs/evaluation.spec.md`: Depends on, new EVAL-B36 and EVAL-AC37
 - `docs/specs/agent-evaluation.spec.md`: AEV-B18, new AEV-AC28
@@ -57,12 +57,12 @@ The brain's researcher gets a model setting of its own, `SPEAKER_RESEARCHER_MODE
 - BRAIN-B31: read, `src/homespeaker/brain/researcher_instructions.md` (line 5), sent at `src/homespeaker/brain/assistant.py` (lines 355-359); gap G12
 - ALR-B8 and ALR-B9: read, `src/homespeaker/telegram/watch.py` (lines 239-246); gap G6 and the ruling on U1
 - BSVC-B10: the intent of the triage note and gap G2; `docker-compose.yml` (line 416) passes the answering model's variable this way
-- CFG-B15, its setup-guide part: gap G2 (criterion 1 asks only for `.env.example`); `docs/setup-guide.md` (lines 184-197)
+- CFG-B17, its setup-guide part: gap G2 (criterion 1 asks only for `.env.example`); `docs/setup-guide.md` (lines 184-197)
 - BLIM-B35, failed reads of any kind: research F23; criterion 8 speaks only of refused addresses
 
 ## Open questions
 
-- Criterion 4 names the journal for a failed call too, while the journal holds no call without a reply (BREC-B1, BREC-B4, BREC-B10), and the task forbids changing `_finish` and `_settle`. Options: a) the journal keeps answered calls only, and a failed call's asked model is in the trace (BREC-B12); b) the journal also gets each failed call, with its model and zero counts, which needs changes to `service.py` that the task excludes. Until answered: a
+- Criterion 4 names the journal for a failed call too, while the journal holds no call without a reply (BREC-B1, BREC-B4, BREC-B10), and the task forbids changing `_finish` and `_settle`. Options: a) the journal keeps answered calls only, and a failed call's asked model is in the trace (BREC-B30); b) the journal also gets each failed call, with its model and zero counts, which needs changes to `service.py` that the task excludes. Until answered: a
 
 ## Left to the plan
 
@@ -98,11 +98,11 @@ The brain's researcher gets a model setting of its own, `SPEAKER_RESEARCHER_MODE
 ## Reading list
 
 - `docs/specs/brain.spec.md` (BRAIN-B1, BRAIN-B27 to BRAIN-B32, BRAIN-AC3, BRAIN-AC20 to BRAIN-AC24): each request's model and the researcher's instructions
-- `docs/specs/settings.spec.md` (CFG-B2, CFG-B15, CFG-AC15): the setting and its documents
+- `docs/specs/settings.spec.md` (CFG-B2, CFG-B17, CFG-AC16): the setting and its documents
 - `docs/specs/brain-service.spec.md` (BSVC-B10, BSVC-AC8): the setting in the service
 - `docs/specs/brain-limits.spec.md` (BLIM-B6, BLIM-B22, BLIM-B35 to BLIM-B37, BLIM-AC9, BLIM-AC15, BLIM-AC21, BLIM-AC25 to BLIM-AC27): limits with two models
-- `docs/specs/brain-records.spec.md` (BREC-B12, BREC-AC11): the model of each record
-- `docs/specs/question-journal.spec.md` (JRN-B9, JRN-B16, JRN-B17, JRN-AC17): the sum and the long-prompt prices
+- `docs/specs/brain-records.spec.md` (BREC-B30, BREC-AC23): the model of each record
+- `docs/specs/question-journal.spec.md` (JRN-B9, JRN-B16, JRN-B17, JRN-AC19): the sum and the long-prompt prices
 - `docs/specs/owner-alerts.spec.md` (ALR-B8, ALR-B9, ALR-AC11): the alert's sum, unchanged code that needs proving
 - `docs/specs/evaluation.spec.md` (EVAL-B32, EVAL-B36, EVAL-AC37): cost per call in a report
 - `docs/specs/agent-evaluation.spec.md` (AEV-B18, AEV-AC28): the same for `homespeaker eval`

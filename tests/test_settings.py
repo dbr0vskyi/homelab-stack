@@ -81,7 +81,7 @@ def test_config_hides_the_github_token(
 
 
 @pytest.mark.usefixtures("clean_env")
-# CFG-AC2
+# CFG-AC2, AC 12
 def test_defaults() -> None:
     settings = Settings()
     assert settings.anthropic_api_key is None
@@ -101,8 +101,65 @@ def test_defaults() -> None:
     assert settings.telegram_bot_token is None
     assert settings.telegram_accounts == ()
     assert settings.spend_alerts == (5.0, 10.0, 20.0)
+    assert settings.follow_up_seconds == 5
+    assert settings.follow_up_pause_ms == 300
+    assert settings.follow_up_turns == 8
     assert settings.case_days == 30
     assert settings.github_issues_token is None
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("SPEAKER_FOLLOW_UP_SECONDS", "16"),
+        ("SPEAKER_FOLLOW_UP_SECONDS", "-1"),
+        ("SPEAKER_FOLLOW_UP_SECONDS", "2.5"),
+        ("SPEAKER_FOLLOW_UP_PAUSE_MS", "5001"),
+        ("SPEAKER_FOLLOW_UP_PAUSE_MS", "-1"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "21"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "2.5"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "many"),
+    ],
+)
+# CFG-AC15, AC 12
+def test_a_follow_up_setting_outside_its_range_is_named(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    assert main(["config"]) == EXIT_BAD_SETTINGS
+
+    assert variable in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("SPEAKER_FOLLOW_UP_SECONDS", "0"),
+        ("SPEAKER_FOLLOW_UP_SECONDS", "15"),
+        ("SPEAKER_FOLLOW_UP_PAUSE_MS", "0"),
+        ("SPEAKER_FOLLOW_UP_PAUSE_MS", "5000"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "0"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "20"),
+    ],
+)
+# CFG-AC15, AC 12
+def test_a_follow_up_setting_takes_each_end_of_its_range(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    assert main(["config"]) == 0
+
+    assert f"{variable}={value}" in capsys.readouterr().out.splitlines()
 
 
 # CFG-AC2, AC 1
@@ -131,7 +188,7 @@ def test_described_model_is_the_default_or_the_one_set(
         ("SPEAKER_RESEARCHER_MODEL", "claude-haiku-5-5", "research"),
     ],
 )
-# CFG-AC15, AC 1
+# CFG-AC16, AC 1
 def test_the_documents_say_what_each_model_of_the_smart_agent_does(
     variable: str, default: str, work: str
 ) -> None:

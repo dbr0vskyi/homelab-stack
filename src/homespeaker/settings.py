@@ -196,6 +196,12 @@ class Settings(BaseSettings):
     language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
     # Where the home is, as `latitude,longitude`: a secret, as this is personal.
     home_position: Position | None = Field(default=None, alias="SPEAKER_HOME_POSITION")
+    # Listening again after an answer, without the wake word (CFG-B15, CFG-B16):
+    # how long to wait for speech, the pause before it, and how many follow-up
+    # answers in a row. 0 seconds or 0 turns turns it off.
+    follow_up_seconds: int = Field(default=5, ge=0, le=15, alias="SPEAKER_FOLLOW_UP_SECONDS")
+    follow_up_pause_ms: int = Field(default=300, ge=0, le=5000, alias="SPEAKER_FOLLOW_UP_PAUSE_MS")
+    follow_up_turns: int = Field(default=8, ge=0, le=20, alias="SPEAKER_FOLLOW_UP_TURNS")
     # The Telegram bot: its token, and the numbers of the accounts it answers. The
     # first one also gets the alerts.
     telegram_bot_token: SecretStr | None = Field(default=None, alias="TELEGRAM_BOT_TOKEN")

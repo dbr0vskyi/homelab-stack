@@ -8,6 +8,7 @@ count the connections it opens, `socket.create_connection`.
 
 from __future__ import annotations
 
+import asyncio
 import email.message
 import io
 import json
@@ -30,7 +31,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import StatusCode
 
 from homespeaker import agent, cli, tracing
+from homespeaker.costs import calls_cost
 from homespeaker.records import (
+    AskedFrom,
     FailedModelCall,
     FailedTurn,
     ModelCall,
@@ -39,6 +42,7 @@ from homespeaker.records import (
     TurnResult,
 )
 from homespeaker.settings import MASK, Settings
+from homespeaker.telegram.brain import Incoming, voice_agent
 from homespeaker.tools import ToolRegistry
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 
@@ -136,7 +140,9 @@ def test_each_turn_is_one_trace_with_question_and_answer(
     assert len(trace_ids(spans)) == 1
     [root] = [span for span in spans if span.parent is None]
     assert root.name == "turn"
-    assert attributes(root) == {
+    held = attributes(root)
+    assert json.loads(held.pop("metadata"))["source"] == "terminal"
+    assert held == {
         "openinference.span.kind": "AGENT",
         "input.value": QUESTION,
         "output.value": "It is noon.",
@@ -222,6 +228,12 @@ def test_each_tool_call_is_an_entry_with_input_and_output(
     assert failed.status.description is None
     others = [span for span in exported.get_finished_spans() if span is not failed]
     assert {span.status.status_code for span in others} == {StatusCode.UNSET}
+    # The light agent has no research task: every call lies directly below the turn.
+    [root] = spans_named(exported, "turn")
+    assert root.context is not None
+    calls_of_turn = [span for span in exported.get_finished_spans() if span is not root]
+    assert len(calls_of_turn) == 4
+    assert {span.parent.span_id for span in calls_of_turn if span.parent} == {root.context.span_id}
 
 
 def refused(text: str) -> httpx.Response:
@@ -244,7 +256,9 @@ def test_a_failed_model_call_leaves_a_trace_with_the_calls_before_it(
     spans = exported.get_finished_spans()
     assert len(trace_ids(spans)) == 1
     [root] = spans_named(exported, "turn")
-    assert attributes(root) == {"openinference.span.kind": "AGENT", "input.value": QUESTION}
+    held = attributes(root)
+    assert json.loads(held.pop("metadata"))["source"] == "terminal"
+    assert held == {"openinference.span.kind": "AGENT", "input.value": QUESTION}
 
     *succeeded, failed = spans_named(exported, "model-call")
     assert attributes(failed) == {
@@ -364,6 +378,8 @@ def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
         model_calls=calls,
         tool_calls=[tool],
         answer=answer,
+        source=AskedFrom.TELEGRAM,
+        failure="brain: CancelledError",
     )
 
     spans = {span.name: span for span in exported.get_finished_spans()}
@@ -377,9 +393,30 @@ def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
     assert bad.status.status_code is StatusCode.ERROR
     status = spans["turn"].status
     if answer is None:
-        assert (status.status_code, status.description) == (StatusCode.ERROR, "CancelledError")
+        assert (status.status_code, status.description) == (
+            StatusCode.ERROR,
+            "brain: CancelledError",
+        )
     else:
         assert status.status_code is StatusCode.UNSET
+    # BREC-AC14: only an answer at a limit is marked, and it is no error.
+    assert "answered_at_limit" not in json.loads(attributes(spans["turn"])["metadata"])
+    if answer is not None:
+        exported.clear()
+        send(
+            "What is new?",
+            settings,
+            started_ns=1_000,
+            ended_ns=2_000,
+            model_calls=[],
+            tool_calls=[],
+            answer=answer,
+            source=AskedFrom.TELEGRAM,
+            answered_at_limit=True,
+        )
+        assert own_metadata(exported)["answered_at_limit"] is True
+        [limited] = exported.get_finished_spans()
+        assert limited.status.status_code is StatusCode.UNSET
 
     # A run that sent no request is a trace too.
     exported.clear()
@@ -391,9 +428,11 @@ def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
         model_calls=[],
         tool_calls=[],
         answer=None,
+        source=AskedFrom.TELEGRAM,
     )
     [only] = exported.get_finished_spans()
     assert (only.name, only.status.status_code) == ("turn", StatusCode.ERROR)
+    assert only.status.description is None  # no failure was named
 
 
 # BREC-AC4
@@ -409,6 +448,7 @@ def test_a_run_trace_needs_the_key_and_never_raises(
             model_calls=[],
             tool_calls=[],
             answer=None,
+            source=AskedFrom.TERMINAL,
         )
 
     made: list[Settings] = []
@@ -748,3 +788,196 @@ def test_ask_waits_at_most_5_seconds_for_phoenix(
     assert "no answer from Phoenix in 0.05 seconds" in line
     assert PHOENIX_KEY not in line
     assert QUESTION not in line
+
+
+def send_turn(calls: Sequence[ModelCall], failed: FailedModelCall | None = None) -> None:
+    """Trace a turn made of these records."""
+    turn: TurnResult | FailedTurn = (
+        TurnResult("It is noon.", (), tuple(calls), 1.0)
+        if failed is None
+        else FailedTurn(failed, (), tuple(calls))
+    )
+    tracing.send_trace(QUESTION, turn, Settings())
+
+
+def send_run(calls: Sequence[ModelCall | FailedModelCall]) -> None:
+    """Trace a run made of these records."""
+    tracing.send_run_trace(
+        QUESTION,
+        Settings(),
+        started_ns=1,
+        ended_ns=9,
+        model_calls=calls,
+        tool_calls=[],
+        answer="It is noon.",
+        source=AskedFrom.TELEGRAM,
+    )
+
+
+def own_metadata(exporter: InMemorySpanExporter) -> dict[str, Any]:
+    """The `metadata` of the only turn's or run's own entry."""
+    [own] = named(exporter, "turn")
+    held: dict[str, Any] = json.loads(own["metadata"])
+    return held
+
+
+@pytest.mark.parametrize("send", [send_turn, send_run], ids=["turn", "run"])
+@pytest.mark.usefixtures("phoenix_key")
+def test_a_call_entry_shows_cached_tokens_as_parts_of_its_input(
+    exported: InMemorySpanExporter, send: Callable[[list[ModelCall]], None]
+) -> None:
+    # TRACE-AC2, AC 1, AC 7
+    model = "claude-sonnet-5-6"
+    send(
+        [
+            ModelCall(
+                model,
+                1_500,
+                40,
+                1,
+                2,
+                cache_read_tokens=1_000,
+                cache_write_5m_tokens=200,
+                cache_write_1h_tokens=300,
+            ),
+            ModelCall(model, 1_500, 40, 3, 4, cache_read_tokens=1_000),
+            ModelCall(model, 1_500, 40, 5, 6, cache_write_1h_tokens=300),
+        ]
+    )
+
+    both, only_read, only_wrote = named(exported, "model-call")
+    read = "llm.token_count.prompt_details.cache_read"
+    write = "llm.token_count.prompt_details.cache_write"
+    assert both["llm.token_count.prompt"] == 1_500
+    assert (both[read], both[write]) == (1_000, 500)
+    assert only_read[read] == 1_000
+    assert write not in only_read
+    assert only_wrote[write] == 300
+    assert read not in only_wrote
+
+
+@pytest.mark.usefixtures("phoenix_key")
+def test_a_call_entry_shows_its_web_searches_when_it_ran_any(
+    exported: InMemorySpanExporter,
+) -> None:
+    # TRACE-AC3, AC 1, AC 7
+    model = "claude-sonnet-5-6"
+    send_run([ModelCall(model, 10, 5, 1, 2, web_searches=2), ModelCall(model, 10, 5, 3, 4)])
+
+    searched, plain = named(exported, "model-call")
+    assert json.loads(searched["metadata"]) == {"web_searches": 2}
+    assert "metadata" not in plain
+
+
+@pytest.mark.usefixtures("phoenix_key")
+def test_the_own_entry_holds_the_cost_of_the_calls_with_a_reply(
+    exported: InMemorySpanExporter,
+) -> None:
+    # TRACE-AC4, AC 4, AC 7
+    priced = ModelCall(
+        "claude-sonnet-5-6",
+        1_500,
+        40,
+        1,
+        2,
+        cache_read_tokens=1_000,
+        cache_write_5m_tokens=200,
+        cache_write_1h_tokens=300,
+        web_searches=2,
+    )
+    unpriced = ModelCall("claude-unknown", 5_000, 500, 3, 4)
+    failed = FailedModelCall("claude-sonnet-5-6", "CancelledError", 5, 6)
+    cost = calls_cost([priced])
+    assert cost > 0
+
+    send_turn([priced, unpriced], failed)
+    held = own_metadata(exported)
+    assert held["cost_usd"] == cost
+    assert "web_searches" not in held
+
+    exported.clear()
+    send_run([priced, unpriced, failed])
+    assert own_metadata(exported)["cost_usd"] == cost
+
+    # No priced call and no search.
+    exported.clear()
+    send_turn([], failed)
+    assert own_metadata(exported)["cost_usd"] == 0
+    exported.clear()
+    send_run([unpriced])
+    assert own_metadata(exported)["cost_usd"] == 0
+
+
+@pytest.mark.parametrize(("searches", "total"), [((1, 1), 2), ((0, 0), 0)], ids=["two", "none"])
+@pytest.mark.usefixtures("phoenix_key")
+def test_a_runs_entry_holds_its_number_of_web_searches(
+    exported: InMemorySpanExporter, searches: tuple[int, int], total: int
+) -> None:
+    # BREC-AC13, AC 4
+    send_run(
+        [
+            ModelCall("claude-sonnet-5-6", 10, 5, start, start + 1, web_searches=number)
+            for start, number in zip((1, 3), searches, strict=True)
+        ]
+    )
+
+    assert own_metadata(exported)["web_searches"] == total
+
+
+@pytest.mark.usefixtures("phoenix_key")
+def test_a_trace_says_where_its_question_came_from(
+    monkeypatch: pytest.MonkeyPatch, exported: InMemorySpanExporter
+) -> None:
+    # TRACE-AC1, AC 3, AC 7
+    # TRACE-AC4, AC 4: the cost of what the model reported for `ask`.
+    answer_ask_with(monkeypatch, words("It is noon.", tokens=(10, 5)))
+    assert cli.main(["ask", QUESTION]) == cli.EXIT_OK
+    assert own_metadata(exported)["source"] == "terminal"
+    reported = ModelCall("claude-haiku-5-5", 10, 5, 0, 0)
+    assert own_metadata(exported)["cost_usd"] == calls_cost([reported]) > 0
+
+    exported.clear()
+    settings = Settings()
+    turn = agent.run_turn(
+        QUESTION,
+        settings=settings,
+        client=FakeClaude(words("It is noon.")).client,
+        tools=ToolRegistry([]),
+    )
+    tracing.send_trace(QUESTION, turn, settings, evaluation=True)
+    assert own_metadata(exported)["source"] == "evaluation"
+
+    exported.clear()
+    conversation = "zebra-conversation-4711"
+
+    async def ask_the_bot() -> None:
+        await voice_agent(settings)(Incoming(QUESTION, conversation, "telegram"))
+        # The trace is sent beside the answer.
+        async with asyncio.timeout(10):
+            while not exported.get_finished_spans():
+                await asyncio.sleep(0.01)
+
+    answer_ask_with(monkeypatch, words("It is noon."))
+    asyncio.run(ask_the_bot())
+
+    assert own_metadata(exported)["source"] == "telegram"
+    assert not [s for s in exported.get_finished_spans() if conversation in s.to_json()]
+
+
+@pytest.mark.parametrize("broken", ["homespeaker.costs.calls_cost", "homespeaker.tracing.redact"])
+@pytest.mark.usefixtures("phoenix_key")
+def test_ask_answers_although_its_trace_cannot_be_built(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    exported: InMemorySpanExporter,
+    broken: str,
+) -> None:
+    # TRACE-AC5, AC 9
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("cannot be built")
+
+    monkeypatch.setattr(broken, fail)
+    answer_ask_with(monkeypatch, words("It is noon."))
+
+    assert cli.main(["ask", QUESTION]) == cli.EXIT_OK
+    assert capsys.readouterr().out == "It is noon.\n"

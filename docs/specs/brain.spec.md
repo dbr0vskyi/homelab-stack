@@ -240,7 +240,7 @@ WHEN a run uses the weather tool for the home THE brain SHALL keep the position 
 
 - BRAIN-AC1 (BRAIN-B2, BRAIN-B3): A text message gets the model's answer as `text` under instructions that ask for plain text, and a later message of its conversation sends the model both, also after the service was restarted
 - BRAIN-AC2 (BRAIN-B4): With two conversations that each have messages, no model request of one holds a word of the other's memory
-- BRAIN-AC3 (BRAIN-B1, BRAIN-B27): Every model request of the researcher, continuations and closing requests included, names the model of `SPEAKER_RESEARCHER_MODEL`, and every other request of a run, a summary's included, names that of `SPEAKER_BRAIN_MODEL`
+- BRAIN-AC3 (BRAIN-B1, BRAIN-B27): Every model request of the researcher, continuations, closing requests and summaries of its own history included, names the model of `SPEAKER_RESEARCHER_MODEL`, and every other request of a run, a summary of the conversation included, names that of `SPEAKER_BRAIN_MODEL`
 - BRAIN-AC20 (BRAIN-B28): With the two settings on one model and on two, the researcher's requests hold the same thinking, effort and cache marker as the answering model's requests of a text message
 - BRAIN-AC21 (BRAIN-B29): The researcher's instructions say to read a page only at an address that a search result or the task has given, its path unchanged, and to search first where there is none
 - BRAIN-AC22 (BRAIN-B30): The researcher's instructions say to write the address of a page it reads with `https://` or `http://`

@@ -2,7 +2,11 @@
 
 ## Purpose
 
-The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the home's position, the Telegram bot's token and accounts, the token for the GitHub issues, for how many days unanswered questions are kept, the amounts for spending alerts, the language, the address and key of the trace store and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values. A secret setting is one that holds a key or a token, or `SPEAKER_HOME_POSITION`, which holds the home's position.
+The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the home's position, the Telegram bot's token and accounts, the token for the GitHub issues, for how many days unanswered questions are kept, the amounts for spending alerts, the language, how the speaker listens again after an answer, the address and key of the trace store and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values. A secret setting is one that holds a key or a token, or `SPEAKER_HOME_POSITION`, which holds the home's position.
+
+## Depends on
+
+- `follow-up-turn.spec.md`: when a follow-up turn counts as meant for the speaker
 
 ## Behaviours
 
@@ -63,11 +67,11 @@ WHEN `SPEAKER_LANGUAGE` holds a value other than `en` THE settings SHALL count t
 
 ### CFG-B8 The log level picks the log lines
 
-WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher.
+WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher, save that a DEBUG line logged in the agent's turn on a follow-up question, whatever it holds, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13).
 
-- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a library logs a debug line THEN the line is written
-- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line THEN the line is not written
-- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs a warning THEN the line is written
+- GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line and a warning THEN only the warning is written
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a follow-up question gets a finished answer in words THEN a debug line that a library logged in the agent's turn on it is written
+- GIVEN the same level WHEN a follow-up question is answered with the word of silence THEN a debug line that quotes nothing and that a library logged in the agent's turn on it is not written
 
 ### CFG-B9 Lists are separated by commas
 
@@ -111,7 +115,21 @@ WHEN a setting for unanswered questions is not given THE settings SHALL use its 
 
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `GITHUB_ISSUES_TOKEN` is not set and `SPEAKER_CASE_DAYS` is 30
 
-### CFG-B15 The documents say what each model of the smart agent does
+### CFG-B15 The follow-up settings have defaults
+
+WHEN a follow-up setting is not given THE settings SHALL use its default: `SPEAKER_FOLLOW_UP_SECONDS` `5`, `SPEAKER_FOLLOW_UP_PAUSE_MS` `300`, `SPEAKER_FOLLOW_UP_TURNS` `8`.
+
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN the three are 5, 300 and 8
+
+### CFG-B16 A follow-up setting has a range
+
+WHEN `SPEAKER_FOLLOW_UP_SECONDS` is not a whole number from 0 to 15, `SPEAKER_FOLLOW_UP_PAUSE_MS` is not one from 0 to 5000, or `SPEAKER_FOLLOW_UP_TURNS` is not one from 0 to 20, THE settings SHALL count the value as not valid (CFG-B4).
+
+- GIVEN `SPEAKER_FOLLOW_UP_SECONDS=16` WHEN `homespeaker config` runs THEN it exits 2 and the output names it, and with `15` it exits 0
+- GIVEN `SPEAKER_FOLLOW_UP_PAUSE_MS=5001` WHEN `homespeaker config` runs THEN it exits 2 and the output names it
+- GIVEN `SPEAKER_FOLLOW_UP_TURNS=2.5` WHEN `homespeaker config` runs THEN it exits 2 and the output names it
+
+### CFG-B17 The documents say what each model of the smart agent does
 
 WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in it which work of the smart agent the models of `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` do, with the default of each.
 
@@ -121,17 +139,18 @@ WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in
 ## Acceptance criteria
 
 - CFG-AC1 (CFG-B1): A value in the environment wins over the same variable in `.env`, and a value in `.env` wins over the default
-- CFG-AC2 (CFG-B2, CFG-B14): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2 or CFG-B14
+- CFG-AC2 (CFG-B2, CFG-B14, CFG-B15): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2, CFG-B14 or CFG-B15
 - CFG-AC3 (CFG-B3): Reading the settings from a `.env` that holds variables of the Compose stack succeeds
 - CFG-AC4 (CFG-B4): Every `homespeaker` command that reads the settings exits 2 and names the variable for an invalid log level and for an unknown time zone
 - CFG-AC5 (CFG-B5): With the secret settings set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds one of their values, also when a provider's error message holds one
 - CFG-AC6 (CFG-B6): `homespeaker config` exits 0 and prints `**********` for a set secret setting and `not set` for a missing one
 - CFG-AC7 (CFG-B7): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_LANGUAGE` when it holds anything but `en`
-- CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not
+- CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not, save that a DEBUG line logged in the agent's turn on a follow-up question, one that quotes nothing included, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13)
 - CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set
 - CFG-AC10 (CFG-B9): A list setting with spaces around its items and an empty part holds the items without them, and one of commas only holds none
 - CFG-AC11 (CFG-B10): A `homespeaker` command that reads the settings exits 2 and names the variable for an account that is not a whole number and for an amount of 0
 - CFG-AC12 (CFG-B11): `homespeaker config` exits 0 for a position, and exits 2 and names `SPEAKER_HOME_POSITION` for a value that is none
 - CFG-AC13 (CFG-B12): For a refused `SPEAKER_HOME_POSITION`, neither the command's output nor the error that reading the settings raises holds any part of the value
 - CFG-AC14 (CFG-B13): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_CASE_DAYS` for a negative number and for a number that is not whole, and accepts 0
-- CFG-AC15 (CFG-B15): `.env.example` and the setup guide each say what the models of `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` are used for, with their defaults
+- CFG-AC15 (CFG-B16): A `homespeaker` command that reads the settings exits 2 and names the variable for a follow-up setting outside its range or not a whole number, and takes each end of its range
+- CFG-AC16 (CFG-B17): `.env.example` and the setup guide each say what the models of `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` are used for, with their defaults

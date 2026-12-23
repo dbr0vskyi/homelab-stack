@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `homespeaker think` asks the running service from a terminal
 - Settings `ENABLE_BRAIN` (read by the scripts) and `SPEAKER_BRAIN_MODEL`
 - `SPEAKER_RESEARCHER_MODEL` setting: the model that researches on the web for the smart agent, `claude-haiku-5-5` by default, for existing installs too
-- A Claude Haiku 5.5 call with more than 100,000 input tokens is counted at its higher prices in the journal's sum, the limits and the evaluation report
+- A Claude Haiku 5.5 call with more than 100,000 input tokens is counted at its higher prices in the traces, the limits and the evaluation report; the month's spending alerts still take the lower ones
 - The journal records the tokens read from and written to the prompt cache and the number of web searches
 - The agent answers questions about the weather, at home or in a named place, with a weather tool (data: Open-Meteo, place names: GeoNames, both CC BY 4.0)
 - `SPEAKER_HOME_POSITION` setting: the secret position whose weather is given when no place is named
@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The speaker understands follow-up questions, such as "and the one after that?": it remembers the last 4 questions and answers, in memory only, until 5 minutes pass without a new one
 - A case of the evaluation may list `earlier` questions and answers
 - The speaker listens for "Hey Jarvis" instead of "Okay Nabu"
+- Talking on: after an answer the speaker listens again, so a follow-up question needs no "Hey Jarvis". Settings `SPEAKER_FOLLOW_UP_SECONDS`, `SPEAKER_FOLLOW_UP_PAUSE_MS` and `SPEAKER_FOLLOW_UP_TURNS`; 0 seconds or 0 turns turns it off
 - `SPEAKER_PLACE_NAMES`: more place names that speech-to-text gets as hints
 - The evaluation report gives the tokens used and what they cost
 - `homespeaker gateway`: hears questions from the speaker, asks the agent and speaks the answer, with Whisper `base.en`, Silero VAD and Piper on the machine itself

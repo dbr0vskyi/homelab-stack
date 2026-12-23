@@ -165,7 +165,7 @@ def most_cost(
 
 
 def send_price(price: Price, *, web: bool) -> Price:
-    """The prices at which to check whether a request still fits the run's money.
+    """The prices at which to check whether a request still fits (BLIM-B38).
 
     The API's count of a web request adds up its passes, so the sum can take the
     long prices although the request is not estimated that long.
