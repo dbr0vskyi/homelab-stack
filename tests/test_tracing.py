@@ -460,6 +460,7 @@ class RaisingExporter(SpanExporter):
 @pytest.mark.usefixtures("phoenix_key")
 def test_a_failed_send_is_explained_at_debug_only(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
     error: Exception,
     line: str,
@@ -469,10 +470,12 @@ def test_a_failed_send_is_explained_at_debug_only(
         raise error
 
     monkeypatch.setattr(urllib.request, "urlopen", fail)
+    answer_ask_with(monkeypatch, words("It is noon."))
     caplog.set_level("DEBUG", logger="homespeaker")
 
-    assert run(FakeClaude(words("It is noon."))).answer == "It is noon."
+    assert cli.main(["ask", QUESTION]) == cli.EXIT_OK
 
+    assert capsys.readouterr().out == "It is noon.\n"
     assert_only_debug_lines(caplog, line)
 
 

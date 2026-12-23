@@ -220,6 +220,13 @@ def traces_part() -> str:
     return found[1]
 
 
+def subsection(part: str, title: str) -> str:
+    """One `###` subsection of a part, without its heading."""
+    found = re.search(rf"^### {title}\n(.*?)(?=^### |\Z)", part, re.MULTILINE | re.DOTALL)
+    assert found is not None, f"the guide has no subsection '### {title}'"
+    return found[1]
+
+
 def commands(part: str) -> list[str]:
     """The command lines that the part gives to run, without their comments."""
     blocks = re.findall(r"^ *```bash\n(.*?)```", part, re.MULTILINE | re.DOTALL)
@@ -248,15 +255,20 @@ def test_the_guide_says_how_to_start_read_and_empty_the_trace_store() -> None:
         recreate = f"docker compose --profile {profile} up -d --force-recreate {name}"
         assert given.index(start) < given.index(recreate)
     assert "docker compose --profile tracing up -d --force-recreate phoenix" in given
+
+    signing_in = subsection(part, "Signing in the first time")
+    assert "`http://127.0.0.1:6006`" in signing_in
+    assert "`admin@localhost`" in signing_in
+    password = "`PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` in `.env`"
+    assert f"first password is the value of {password}" in signing_in
+    opening = subsection(part, "Opening a trace")
+    assert "open `homespeaker`" in opening
+    assert "`homespeaker-evaluation`" in opening
+    assert "Click a trace" in opening
+
     for fact in (
         "`docker version`",
         "28.0.0",
-        "`http://127.0.0.1:6006`",
-        "`admin@localhost`",
-        "`PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD`",
-        "`.env`",
-        "`homespeaker`",
-        "`homespeaker-evaluation`",
         "Sunday",
         "00:00 UTC",
         "37 days",

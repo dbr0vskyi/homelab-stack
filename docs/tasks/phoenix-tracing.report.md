@@ -30,6 +30,7 @@ The two commands of the plan are `make check` and the `uv run pytest` run over t
 - After the last change to the guide: `tests/test_trace_store.py`, 12 passed.
 - Later visit of the phases: `tests/test_tracing.py`, 24 passed; the seven test files of the callers, 141 passed; `tests/test_setup.py`, 21 passed; `tests/test_trace_store.py`, `tests/test_stack.py` and `tests/test_gateway_compose.py`, 33 passed; `tests/test_trace_store.py`, 12 passed.
 - Join, after the guide test was extended: `tests/test_trace_store.py`, 12 passed.
+- After the review of the guide test and the failed-send test: `tests/test_tracing.py` and `tests/test_trace_store.py`, 36 passed.
 
 Not run: nothing was tried in a running Phoenix or on a Pi, and no container was started. The owner checks these on the Pi:
 
@@ -56,3 +57,13 @@ Searched `conversation-memory`, `evaluation`, `outbox`, `owner-alerts`, `questio
 - Row 2.9: the rewritten test of AEV-AC22 passed at once, as the behaviour was already built; no source file changed.
 - Phase 4: the later change to `tests/test_trace_store.py` was to test comments only (the B ids the rows name), so no failing run preceded it.
 - Row 5.1: after review, and after the row was marked, its test also asserts the recreation of the gateway, the bot and Phoenix and more of the facts of R17 (new password, a missed run is not made up, the age is set when the store is new, no backup, users and passwords are deleted too, sign-out after a new secret, a value that is too short). It passed at once, as the guide already stated them.
+- Row 5.1: after a second review, its test reads the subsections "Signing in the first time" and "Opening a trace", and asserts in them where the first password is and the step that opens a trace. It passed at once, as the guide already stated both.
+- Row 1.5: after review, the failed-send test of AGT-AC19 runs `ask` and asserts its exit code and output, where it called `run_turn` before. It passed at once, as the behaviour was already built.
+
+## Noted in review, not changed
+
+No row or finding asks for a change here, so the code is as the plan describes it. The owner decides whether any of these is worth a task.
+
+- `PhoenixExporter` uses `urllib`'s default redirect handling. A 301, 302 or 303 from a proxy in front of `PHOENIX_URL` would be followed as a GET that keeps the `Authorization` header, and a 2xx answer would count as sent, with no DEBUG line.
+- `urlopen` honours `HTTP_PROXY` and `HTTPS_PROXY`. On a host with a proxy set and no exception for loopback, traces could go through the proxy.
+- `write_phoenix_secrets` finds only lines that start with `NAME=`. After a hand-written `NAME = value` line it would append a new line with a generated value.
