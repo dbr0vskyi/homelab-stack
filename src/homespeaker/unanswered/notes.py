@@ -44,6 +44,7 @@ class Question:
     pending: bool = False  # the answer comes later
     at_limit: bool = False  # the run stopped at a limit and answered all the same
     case_id: str | None = None  # the id of its case, chosen in advance
+    every_tool_call: bool = True  # `tool_calls` holds all that were made
 
 
 class Notes:
@@ -202,6 +203,7 @@ class Notes:
             [(tool.name, tool.output) for tool in question.tool_calls],
             question.earlier,
             at_limit=question.at_limit,
+            every_tool_call=question.every_tool_call,
         )
         # Before the verdict is read: a reply that holds none has cost money too.
         self._journal.record(
@@ -257,7 +259,9 @@ class Notes:
     def _line(self, answered: str, question: Question | None, cause: Cause | None = None) -> None:
         """The one line of a question (CASE-B22): no word anybody said."""
         calls: Sequence[ToolCall] = question.tool_calls if question else ()
-        names = ", ".join(dict.fromkeys(call.name for call in calls)) or "none"
+        # A message that is not text has no question, and no tool ran for it.
+        nothing = "unknown" if question and not question.every_tool_call else "none"
+        names = ", ".join(dict.fromkeys(call.name for call in calls)) or nothing
         why = f" ({cause})" if cause else ""
         logger.info("Question answered: %s%s; tools: %s", answered, why, names)
 
@@ -286,6 +290,7 @@ async def note_late_result(
     failure: tuple[str, str] | None = None,
     at_limit: bool = False,
     case_id: str | None = None,
+    every_tool_call: bool = True,
 ) -> None:
     """Note the result of a question that was `pending` when it was asked (CASE-B20).
 
@@ -301,5 +306,6 @@ async def note_late_result(
             failure=failure,
             at_limit=at_limit,
             case_id=case_id,
+            every_tool_call=every_tool_call,
         )
     )
