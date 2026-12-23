@@ -7,7 +7,7 @@ The bot tells the owner on its own what needs attention: that the speaker is dow
 ## Depends on
 
 - `telegram-bot.spec.md`: the bot that sends the alerts and tries again what could not be sent
-- `question-journal.spec.md`: the questions of a day, their failures and their model calls, those of checks too
+- `question-journal.spec.md`: the questions of a day, their failures and their model calls, those of checks too, and the held prices
 - `question-cases.spec.md`: the cases, their missing abilities and the explanations of the check
 - `ability-issues.spec.md`: the issues that are opened or reopened
 - `voice-gateway.spec.md`: whether the speaker is connected
@@ -59,6 +59,19 @@ WHEN the cost of the current calendar month by the time zone of `SPEAKER_TIMEZON
 WHEN the cost of a month is worked out THE bot SHALL count as costing nothing each model call of a model for which the repository holds no price.
 
 - GIVEN calls of a model with no price and calls of a priced one WHEN the cost is worked out THEN it is the cost of the priced calls alone
+
+### ALR-B8 The alert takes one input and one output price per model
+
+WHEN the cost of a month is worked out THE bot SHALL count each call of a priced model as its input tokens, cached ones included, at the model's input price plus its output tokens at its output price, taking those for a shorter prompt where the model has prices for a long one (JRN-B17).
+
+- GIVEN a `claude-haiku-5-5` call with 200,000 input tokens WHEN the cost is worked out THEN they are counted at its input price for a prompt of up to 100,000 tokens
+- GIVEN a call of which 600,000 input tokens were read from the cache WHEN the cost is worked out THEN those are counted at the input price, as the others are
+
+### ALR-B9 The alert counts no web search
+
+WHEN the cost of a month is worked out THE bot SHALL count nothing for the web searches of a call.
+
+- GIVEN two calls that differ only in how many web searches they ran WHEN the cost of each is worked out THEN it is the same
 
 ### ALR-B2 A start with an unpriced model is warned about
 
@@ -118,3 +131,4 @@ WHEN the message about cases counts cases whose missing ability is `other` THE b
 - ALR-AC8 (ALR-B5): A day with cases kept since the last message gives one message that counts them by missing ability and by stage and kind, and a day without gives none
 - ALR-AC9 (ALR-B6): The message about cases holds the link of each issue opened or reopened since the last one, and a link alone sends no message
 - ALR-AC10 (ALR-B7): The message about cases holds the explanation of each case of `other` that it counts
+- ALR-AC11 (ALR-B8, ALR-B9): A call with cached input, more than 100,000 input tokens and web searches adds to the month's cost its input tokens at the input price and its output tokens at the output price, both those for a shorter prompt, and nothing for its searches

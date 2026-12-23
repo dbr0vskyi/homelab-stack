@@ -31,7 +31,7 @@ class RunRecorder(BaseCallbackHandler):
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         # What has started and not ended: model calls, our tools, the web's tools.
-        self._asking: dict[UUID, int] = {}
+        self._asking: dict[UUID, tuple[int, str]] = {}  # a model call's start and its model
         self._running: dict[UUID, tuple[int, str, dict[str, object]]] = {}
         self._browsing: dict[str, tuple[int, str, dict[str, object]]] = {}
         self.model_calls: list[ModelCall] = []
@@ -47,7 +47,9 @@ class RunRecorder(BaseCallbackHandler):
 
     def all_model_calls(self, cause: str) -> list[ModelCall | FailedModelCall]:
         """Every request of the run, in the order sent. `cause` is for one without an end."""
-        unanswered = [self._failed(started, cause) for started in self._asking.values()]
+        unanswered = [
+            self._failed(started, model, cause) for started, model in self._asking.values()
+        ]
         calls: list[ModelCall | FailedModelCall] = [
             *self.model_calls,
             *self.failed_calls,
@@ -76,12 +78,14 @@ class RunRecorder(BaseCallbackHandler):
         messages: list[list[BaseMessage]],
         *,
         run_id: UUID,
+        metadata: dict[str, Any] | None = None,
         **kwargs: object,
     ) -> None:
-        self._asking[run_id] = time.time_ns()
+        # LangChain says here which model the request asks for.
+        self._asking[run_id] = (time.time_ns(), str((metadata or {})["ls_model_name"]))
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: object) -> None:
-        started = self._asking.pop(run_id)
+        started, model = self._asking.pop(run_id)
         generation = response.generations[0][0]
         message = generation.message if isinstance(generation, ChatGeneration) else None
         if message is not None:
@@ -91,7 +95,7 @@ class RunRecorder(BaseCallbackHandler):
         billed = (response.llm_output or {}).get("usage") or {}
         server_tools = billed.get("server_tool_use") or {}
         call = ModelCall(
-            model=self._settings.brain_model,
+            model=model,
             input_tokens=usage["input_tokens"] if usage else 0,
             output_tokens=usage["output_tokens"] if usage else 0,
             started_ns=started,
@@ -109,13 +113,13 @@ class RunRecorder(BaseCallbackHandler):
             self.on_call(call)
 
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: object) -> None:
-        started = self._asking.pop(run_id, None)
-        if started is not None:
+        asked = self._asking.pop(run_id, None)
+        if asked is not None:
             # The type only: the text of an error could quote what was said.
-            self.failed_calls.append(self._failed(started, type(error).__name__))
+            self.failed_calls.append(self._failed(*asked, type(error).__name__))
 
-    def _failed(self, started: int, cause: str) -> FailedModelCall:
-        return FailedModelCall(self._settings.brain_model, cause, started, time.time_ns())
+    def _failed(self, started: int, model: str, cause: str) -> FailedModelCall:
+        return FailedModelCall(model, cause, started, time.time_ns())
 
     def on_tool_start(
         self,

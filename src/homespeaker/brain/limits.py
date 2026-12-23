@@ -158,8 +158,21 @@ def most_cost(
 ) -> float:
     """The most a request can cost, in dollars, with all its input written to the cache."""
     tokens = input_tokens + searches * SEARCH_TOKENS + pages * page_tokens
+    # A request that can be long is priced wholly as long (BLIM-B37).
+    price = price.for_prompt(tokens)
     per_million = tokens * price.cache_write_5m + output_tokens * price.output
     return per_million / 1_000_000 + searches * DOLLARS_PER_SEARCH + read_again
+
+
+def send_price(price: Price, *, web: bool) -> Price:
+    """The prices at which to check whether a request still fits the run's money.
+
+    The API's count of a web request adds up its passes, so the sum can take the
+    long prices although the request is not estimated that long.
+    """
+    if web and price.long_prompt is not None:
+        return price.long_prompt
+    return price
 
 
 def closing_after_cost(
@@ -268,10 +281,20 @@ _TASK: ContextVar[_ResearchTask | None] = ContextVar("research_task", default=No
 class RunLimits:
     """What one run has used, and what it still may. Every agent of the run shares it."""
 
-    def __init__(self, *, voice: bool, model: str, recorder: RunRecorder, deadline: float) -> None:
+    def __init__(
+        self,
+        *,
+        voice: bool,
+        model: str,
+        researcher_model: str,
+        recorder: RunRecorder,
+        deadline: float,
+    ) -> None:
         self.voice = voice
         # A model without a price is never asked (the service sees to that).
-        self.price = PRICES.get(model, Price(input=0, output=0))
+        unpriced = Price(input=0, output=0)
+        self.price = PRICES.get(model, unpriced)
+        self.research_price = PRICES.get(researcher_model, unpriced)
         self.recorder = recorder
         self.deadline = deadline  # on the event loop's clock
         self.dollars = VOICE_DOLLARS if voice else TEXT_DOLLARS
@@ -355,6 +378,8 @@ class LimitMiddleware(AgentMiddleware):
         if first and count > (VOICE_INPUT_TOKENS if limits.voice else TEXT_INPUT_TOKENS):
             raise LimitReached
         searches, pages = _open_web_calls(messages)
+        # Each request is priced at the model it goes to (BLIM-B36).
+        price = limits.research_price if role == "research" else limits.price
 
         number = (task.requests if task else limits.requests) + 1
         closing = (
@@ -365,8 +390,10 @@ class LimitMiddleware(AgentMiddleware):
         )
         if not closing:
             all_searches, all_pages = bounds.searches + searches, bounds.pages + pages
+            # The closing request after it too: it may run a use that was left open.
+            checked = send_price(price, web=all_searches > 0 or all_pages > 0)
             this = most_cost(
-                limits.price,
+                checked,
                 count,
                 bounds.output_tokens,
                 searches=all_searches,
@@ -375,7 +402,7 @@ class LimitMiddleware(AgentMiddleware):
                 read_again=bounds.read_again,
             )
             after = closing_after_cost(
-                limits.price,
+                checked,
                 count,
                 bounds,
                 searches=all_searches,
@@ -398,7 +425,7 @@ class LimitMiddleware(AgentMiddleware):
             if not searches and not pages:
                 messages = [*messages, HumanMessage(_CLOSE_REPORT if task else _CLOSE)]
             own = most_cost(
-                limits.price,
+                send_price(price, web=searches > 0 or pages > 0),
                 count_input(request.system_message, messages, tools),
                 bounds.closing_tokens,
                 searches=searches,

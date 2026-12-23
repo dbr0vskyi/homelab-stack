@@ -7,6 +7,7 @@ The evaluation harness measures how a function that answers questions behaves on
 ## Depends on
 
 - `conversation-memory.spec.md`: what an earlier exchange holds
+- `question-journal.spec.md`: when the higher prices of a long prompt apply
 - Outside: YAML, the format of a case file
 - Outside: Python's regular expression syntax, in which a pattern is written
 - Outside: JSON, the format of a report file
@@ -252,6 +253,13 @@ WHEN a report is made THE harness SHALL give the sum of the input tokens and the
 - GIVEN no price WHEN the report is made THEN it gives the tokens and no cost
 - GIVEN a report file from before the tokens were given WHEN it is read for a comparison THEN it is accepted
 
+### EVAL-B36 Each model call of a run is priced on its own
+
+WHEN a report's cost is worked out from a price that has higher prices for a long prompt THE harness SHALL count each model call of a run at the prices that the input tokens of that call alone give (JRN-B16).
+
+- GIVEN a run with two model calls of 60,000 input tokens each WHEN the report is made THEN both are counted at the prices for a shorter prompt
+- GIVEN a run with one model call of 100,001 input tokens WHEN the report is made THEN it is counted at the prices for a long prompt
+
 ### EVAL-B28 The repository holds a sample case file
 
 WHEN the sample case file is read THE repository SHALL hold in it at least three cases that together use every kind of expectation that EVAL-B2 lists.
@@ -304,3 +312,4 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 - EVAL-AC34 (EVAL-B13): The function under test is given a case's earlier exchanges in the order written, and none for a case without them
 - EVAL-AC35 (EVAL-B13, EVAL-B34): `handed_over: true` holds for a run that the function reports as handed over and not for one it does not, and `handed_over: false` the other way round
 - EVAL-AC36 (EVAL-B35): A case file with a case that expects `handed_over` both as `true` and as `false` is refused before any case runs, with a message that names the case
+- EVAL-AC37 (EVAL-B36): With a price that has higher prices for a long prompt, the report's cost counts a model call of 100,001 input tokens at the higher prices and two calls of 60,000 at the others
