@@ -133,11 +133,9 @@ class Settings(BaseSettings):
         return (*sources, _SecretFiles(settings_cls, secrets_dir=SECRETS_DIR))
 
     anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
-    langfuse_public_key: SecretStr | None = Field(default=None, alias="LANGFUSE_PUBLIC_KEY")
-    langfuse_secret_key: SecretStr | None = Field(default=None, alias="LANGFUSE_SECRET_KEY")
-    langfuse_host: HttpUrl = Field(
-        default=HttpUrl("https://cloud.langfuse.com"), alias="LANGFUSE_HOST"
-    )
+    # The trace store: Phoenix's address, and the key without which nothing is traced.
+    phoenix_url: HttpUrl = Field(default=HttpUrl("http://127.0.0.1:6006"), alias="PHOENIX_URL")
+    phoenix_api_key: SecretStr | None = Field(default=None, alias="PHOENIX_API_KEY")
     log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
     llm_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_LLM_MODEL")
