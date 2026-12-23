@@ -21,7 +21,7 @@ from collections import defaultdict
 from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -36,7 +36,15 @@ from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain import limits, server
 from homespeaker.brain.assistant import Assistant, keep_langsmith_off, make_model, thread_id
 from homespeaker.brain.client import socket_path
-from homespeaker.brain.messages import Failure, Incoming, Reply, Request, Source, failed
+from homespeaker.brain.messages import (
+    NOT_REACHED,
+    Failure,
+    Incoming,
+    Reply,
+    Request,
+    Source,
+    failed,
+)
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
 from homespeaker.brain.tasks import (
@@ -48,7 +56,7 @@ from homespeaker.brain.tasks import (
 )
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
-from homespeaker.records import AskedFrom, ToolCall
+from homespeaker.records import AskedFrom, ModelCall, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, WayIn, note_late_result
 from homespeaker.unanswered.store import new_case_id
@@ -60,6 +68,7 @@ MAX_TEXT_RUNS = 3  # text messages at the same time, over all conversations (BLI
 MAX_VOICE_RUNS = 2  # voice questions at the same time, in places of their own (BRAIN-B23)
 STOP_SECONDS = 10.0  # what a stop gives the runs under way
 REMINDER_CHECK_SECONDS = 5.0
+TASK_CHECK_SECONDS = 5.0  # between two tries of what is left of an ended task
 
 COULD_NOT_FINISH = "Sorry, I could not finish that. Please try again."
 COULD_NOT_ANSWER = "Sorry, I could not answer that. Please try again."
@@ -93,6 +102,7 @@ class _Run:
     terminal: bool
     recorder: RunRecorder
     number: int | None = None  # of a background task; a message has none
+    begun: datetime | None = None  # of a background task: when its turn came
     started_ns: int = field(default_factory=time.time_ns)
     task: asyncio.Task[Any] | None = None  # the asyncio task that carries the run
     working: bool = False  # it has its turn and the agent may be at work
@@ -100,6 +110,7 @@ class _Run:
     given_up: bool = False  # nobody wants its answer: no model is to be asked
     lost: bool = False  # its caller cancelled it or went away
     stopped: bool = False  # a stop of the service cut it short
+    cancelled: bool = False  # a background task that its chat cancelled
     pending: bool = False  # its caller was told that the answer will follow
     settled: bool = False  # it has decided what to do about its end
 
@@ -127,6 +138,50 @@ class _Run:
         """The question of the run's trace, which tells a task from the message (BREC-B11)."""
         text = self.incoming.text
         return text if self.number is None else f"Background task: {text}"
+
+
+@dataclass(eq=False)
+class _Ending:
+    """What is still to be done for a background task whose run is over.
+
+    It is held in memory until all of it is done. The store keeps a copy for a
+    restart, where the store takes one.
+    """
+
+    number: int
+    conversation: str
+    message: str | None  # none for a cancelled task, which sends nothing
+    failed: str | None  # the kind of failure, where it ended with one
+    calls: list[ModelCall]
+    request: str
+    begun: datetime | None = None  # when its turn came, by which its journal entry is found
+    kept: bool = False  # the store has the end
+    journalled: bool = False  # the entry is written, or none is due
+    sent: bool = False  # the message is in the outbox
+    remembered: bool = False  # and in the chat's memory
+    note: TaskNote | None = None  # what is to be noted about it, until that has begun
+    # Kept in memory alone: a task noted after a restart has none (CASE-B35).
+    tools: tuple[ToolCall, ...] = ()
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one try at a time
+    warned: set[str] = field(default_factory=set)  # the steps that have said they failed
+
+    @property
+    def memory_id(self) -> str:
+        """The id of the message in the chat's memory, the same also after a restart.
+
+        A start that does not know of a kept answer says that the work was not
+        finished. That notice has an id of its own, so it does not replace the answer.
+        """
+        turn = self.begun.isoformat() if self.begun else self.request
+        unfinished = self.message == _task_message(self.request, NOT_FINISHED)
+        return f"task-{self.number}-{turn}" + ("-unfinished" if unfinished else "")
+
+
+def _warn_once(ending: _Ending, words: str, error: Exception) -> None:
+    """Say once for a task that a step failed, by the error's type only."""
+    if words not in ending.warned:
+        ending.warned.add(words)
+        logger.warning("%s: %s", words, type(error).__name__)
 
 
 def _with_changes(sentence: str, run: _Run) -> str:
@@ -169,6 +224,7 @@ class BrainService:
         # It hands out its places in the order asked, which is the order started (BLIM-B33).
         self._task_places = asyncio.Semaphore(limits.TASKS_AT_ONCE)
         self._task_runs: dict[int, _Run] = {}  # by the task's number
+        self._endings: dict[int, _Ending] = {}  # what is left of ended tasks, by number
         # One message at a time in a conversation: its memory is one thread of messages.
         self._turns: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._slots = asyncio.Semaphore(MAX_TEXT_RUNS)
@@ -177,8 +233,6 @@ class BrainService:
         client = client or agent.make_client(self._settings)
         self._notes = Notes(self._settings, client, self._journal)
         self._noting: set[int] = set()  # the tasks whose note is being worked on
-        # Kept in memory alone: a task noted after a restart has none (CASE-B35).
-        self._task_tools: dict[int, list[ToolCall]] = {}
         self._runs: set[_Run] = set()
         self._background: set[asyncio.Task[None]] = set()
 
@@ -205,15 +259,11 @@ class BrainService:
                     return await self._too_late(run, task)
                 run.pending = True
                 return Reply(text=WORKING_ON_IT, spoken=WORKING_ON_IT, pending=True)
-            reply = await asyncio.shield(task)
+            return await asyncio.shield(task)
         except asyncio.CancelledError:  # the caller cancelled, or its connection was lost
             run.lost = True
             run.give_up()
             raise
-        if run.stopped:
-            # The brain records it, so the caller gets no reply that it would record too.
-            raise asyncio.CancelledError
-        return reply
 
     async def _too_late(self, run: _Run, task: asyncio.Task[Reply]) -> Reply:
         working = run.working
@@ -317,23 +367,32 @@ class BrainService:
             changed=run.recorder.changes.append,
         )
 
-    def _begin_task(self, number: int) -> None:
-        """Start the run of a task that was just added to the store."""
-        task = self._store.get(number)
-        assert task is not None  # noqa: S101 (it was added just before)
-        incoming = Incoming(task.text, task.conversation, Source.TELEGRAM)
+    def _begin_task(self, number: int, conversation: str, request: str, text: str) -> None:
+        """Start the run of a task that was just added to the store.
+
+        It reads nothing from the store, so that no added task is left without a run.
+        """
+        incoming = Incoming(text, conversation, Source.TELEGRAM)
         recorder = RunRecorder(self._settings)
-        recorder.on_call = partial(self._store.add_call, number)
+        recorder.on_call = partial(self._keep_call, number)
         run = _Run(incoming, terminal=False, recorder=recorder, number=number)
         # An empty context: no callback or limit of the starting message reaches the task.
         run.task = asyncio.create_task(
-            self._carry_task(run, number, task.request), context=contextvars.Context()
+            self._carry_task(run, number, request), context=contextvars.Context()
         )
         self._task_runs[number] = run
         run.task.add_done_callback(lambda _: self._task_ended(number))
 
+    def _keep_call(self, number: int, call: ModelCall) -> None:
+        """Keep a task's model call for a restart. The run goes on where the store fails."""
+        try:
+            self._store.add_call(number, call)
+        except sqlite3.Error as error:
+            logger.warning("A model call cannot be kept: %s", type(error).__name__)
+
     def _halt_task(self, number: int) -> None:
         if run := self._task_runs.get(number):
+            run.cancelled = True
             run.give_up()
 
     def _task_ended(self, number: int) -> None:
@@ -344,125 +403,234 @@ class BrainService:
 
     async def _carry_task(self, run: _Run, number: int, request: str) -> None:
         """Run one background task from its place to its end."""
+        ending: _Ending | None
         try:
             async with self._task_places:
                 if self._stopping:  # no task begins once a stop is asked (BLIM-B34)
                     await asyncio.Event().wait()  # until `close` cuts it
-                if not self._store.begin(number, self._assistant.now()):
-                    return  # cancelled while it waited
-                answer, kind = await self._work(run)
-                self._end_task(run, number, request, answer, kind)
+                now = self._assistant.now()
+                # Made as the kept tasks make it from their seconds, so that a start
+                # of the service finds the task's journal entry by the very same time.
+                run.begun = datetime.fromtimestamp(now.timestamp(), UTC)
+                try:
+                    waiting = self._store.begin(number, now)
+                except sqlite3.Error as error:  # it cannot begin, so it has failed
+                    ending = self._end_task(run, number, request, None, type(error).__name__)
+                else:
+                    if not waiting:
+                        return  # cancelled while it waited
+                    answer, kind = await self._work(run)
+                    ending = self._end_task(run, number, request, answer, kind)
         except asyncio.CancelledError:  # cancelled or stopped before it began
             _carry_on()
-            self._end_task(run, number, request, None, "")
+            ending = self._end_task(run, number, request, None, "")
         # Without the place: the chat may be busy for minutes, and another task can begin.
-        await self._settle(number)
+        if ending is not None:
+            await self._settle(ending)
 
     def _end_task(
         self, run: _Run, number: int, request: str, answer: str | None, kind: str
-    ) -> None:
-        """Keep how a task ended, with what is to be said about it."""
+    ) -> _Ending | None:
+        """Note how a task ended and what is left to do about it.
+
+        `None` for a task cancelled before it began: nothing is left of it.
+        """
         run.settled = True
+        if run.cancelled and not run.began:
+            return None
+        self._store.run_over(number)
+        # A task that could not begin has a kind: it is recorded as a failed one.
+        recorded = run.began or bool(kind)
         if kind:
             logger.warning("A background task failed: %s", kind)
-        if run.began:
+        if recorded:
             self._keep(self._trace(run, answer, kind or "CancelledError"))
-        if answer is None:
-            body = TASK_FAILED if kind else NOT_FINISHED  # without a kind it was stopped
-        else:
-            body = answer + (f"\n\n{AT_LIMIT}" if run.recorder.answered_at_limit else "")
-        note = None
-        # Work that was cut short has neither, and is no question to note (CASE-B32).
-        if self._settings.case_days > 0 and (answer is not None or kind):
-            note = TaskNote(
-                case_id=new_case_id(utc_now()),
-                question=_request_line(request),
-                answer=None if kind else body,
-                failed=kind or None,
-                at_limit=run.recorder.answered_at_limit,
-            )
-            self._task_tools[number] = run.recorder.all_tool_calls(time.time_ns())
-        # This changes nothing for a cancelled task.
-        self._store.end(number, _task_message(request, body), kind or None, note=note)
+        message = note = None
+        if not run.cancelled:
+            if answer is None:
+                body = TASK_FAILED if kind else NOT_FINISHED  # without a kind it was stopped
+            else:
+                body = answer + (f"\n\n{AT_LIMIT}" if run.recorder.answered_at_limit else "")
+            message = _task_message(request, body)
+            # Work that was cut short has neither, and is no question to note (CASE-B32).
+            if self._settings.case_days > 0 and (answer is not None or kind):
+                note = TaskNote(
+                    case_id=new_case_id(utc_now()),
+                    question=_request_line(request),
+                    answer=None if kind else body,
+                    failed=kind or None,
+                    at_limit=run.recorder.answered_at_limit,
+                )
+        ending = _Ending(
+            number,
+            run.incoming.conversation,
+            message,
+            failed=None if run.cancelled else kind or None,
+            calls=list(run.recorder.model_calls),
+            request=request,
+            begun=run.begun,
+            kept=run.cancelled,  # the cancel has already changed the store
+            journalled=not recorded,
+            note=note,
+            tools=tuple(run.recorder.all_tool_calls(time.time_ns())),
+        )
+        self._endings[number] = ending
+        self._write_kept(ending)
+        return ending
+
+    def _write_kept(self, ending: _Ending) -> None:
+        """Bring the store up to what is done. Where it fails, a later call goes on."""
+        try:
+            if not ending.kept and ending.message is not None:
+                if not self._store.end(
+                    ending.number,
+                    ending.message,
+                    ending.failed,
+                    started=ending.begun,
+                    note=ending.note,
+                ):
+                    ending.note = None  # it was no longer open: a cancelled task has none
+                ending.kept = True
+            if ending.kept and ending.journalled:
+                self._note_ending(ending)
+            # No mark is written before the end is: a failure above leaves these out.
+            if ending.journalled:
+                self._store.mark_journalled(ending.number)
+            if ending.sent:
+                self._store.mark_sent(ending.number)
+        except sqlite3.Error as error:
+            _warn_once(ending, "The kept tasks cannot be written", error)
 
     async def recover_tasks(self) -> None:
         """Finish what a stop or a crash left of the kept tasks. None is begun again."""
         for task in self._store.all():
+            message, kept = task.message, True
             if task.state in ("waiting", "running"):
-                message = _task_message(task.request, NOT_FINISHED)
-                self._store.end(task.number, message, None)
-            await self._settle(task.number)
+                message, kept = _task_message(task.request, NOT_FINISHED), False
+            # A task that could not begin may have no start, but it has the kind of its failure.
+            due = task.started is not None or task.failed is not None
+            ending = _Ending(
+                task.number,
+                task.conversation,
+                message,
+                task.failed,
+                calls=self._store.calls(task.number),
+                request=task.request,
+                begun=task.started,
+                kept=kept,
+                journalled=task.journalled or not due,
+                sent=task.sent,
+            )
+            self._store.run_over(task.number)
+            self._endings[task.number] = ending
+            await self._settle(ending)
         # A note outlives its task's row: a crash may have cut its check off (CASE-B34).
         for number in self._store.noted():
-            self._note_task(number)
+            if (note := self._store.note_of(number)) is not None:
+                self._note_task(number, note, ())
 
-    def _note_task(self, number: int) -> None:
-        """Note an ended task in the background, unless that is under way already."""
+    def _note_ending(self, ending: _Ending) -> None:
+        """Note an ended task, once."""
+        if ending.note is not None:
+            self._note_task(ending.number, ending.note, ending.tools)
+            ending.note = None
+
+    def _note_task(self, number: int, note: TaskNote, tools: tuple[ToolCall, ...]) -> None:
+        """Note a task in the background, unless that is under way already."""
         if number not in self._noting:
             self._noting.add(number)
-            self._keep(self._note_held(number))
+            self._keep(self._note_held(number, note, tools))
 
-    async def _note_held(self, number: int) -> None:
-        note = self._store.note_of(number)
-        if note is not None:
+    async def _note_held(self, number: int, note: TaskNote, tools: tuple[ToolCall, ...]) -> None:
+        try:
             await note_late_result(
                 self._notes,
                 way_in=WayIn.TELEGRAM,
                 question=note.question,
                 answer=note.answer,
-                tool_calls=tuple(self._task_tools.pop(number, ())),
+                tool_calls=tools,
                 failure=None if note.failed is None else (STAGE, note.failed),
                 at_limit=note.at_limit,
                 case_id=note.case_id,
             )
             # Not in a `finally`: a kill or a cancel must leave the note for the next start.
             self._store.delete_note(number)
-        self._noting.discard(number)
+        except sqlite3.Error as error:  # the next start finds it, and its case has its id
+            logger.warning("A kept note cannot be removed: %s", type(error).__name__)
+        finally:
+            self._noting.discard(number)
 
-    async def _settle(self, number: int) -> None:
+    async def _settle(self, ending: _Ending) -> None:
         """Do what is left to do for a task that has ended: record, send and remember it.
 
-        The store says after each step that it is done, so a later call goes on
-        from there.
+        A step that is done is not done again, so a later call goes on from where
+        one failed. Nothing is read from the store, which may be the thing that fails.
         """
-        task = self._store.get(number)
-        if task is None:
-            return
-        if task.started is not None and not task.journalled:
-            await asyncio.to_thread(
-                self._journal.record,
-                "Telegram",
-                self._store.calls(number),
-                failed_stage=STAGE if task.failed else None,
-                cause=task.failed,
-            )
-            self._note_task(number)
-            self._store.mark_journalled(number)
-        if task.state == "cancelled":
-            self._store.delete(number)
-            return
-        assert task.message is not None  # noqa: S101 (an ended task has one)
-        if not task.sent:
-            send = partial(
-                outbox.send, self._settings, task.message, conversation=task.conversation
-            )
-            try:
-                await asyncio.to_thread(send)
-            except OSError as error:
-                logger.warning("A result cannot be sent: %s", type(error).__name__)
-                self._store.delete(number)
-                return
-            self._store.mark_sent(number)
-        text = task.message
-        if len(text) > REMEMBERED_CHARS:
-            text = text[:REMEMBERED_CHARS] + CUT_FOR_MEMORY
-        async with self._turns[thread_id(task.conversation)]:
-            try:
-                await self._assistant.remember_sent(task.conversation, text)
-            except Exception as error:  # the row stays, for the next start
-                logger.warning("A result cannot be remembered: %s", type(error).__name__)
-                return
-            self._store.delete(number)
+        async with ending.lock:
+            if self._endings.get(ending.number) is not ending:
+                return  # an earlier call has done it all
+            self._write_kept(ending)
+            if not ending.journalled:
+                # It does not raise. A failure stops no other step. The entry does
+                # not wait for the store: should the store not take the mark, the
+                # next start gives the same time, and no second entry is added.
+                record = partial(
+                    self._journal.record,
+                    "Telegram",
+                    ending.calls,
+                    failed_stage=STAGE if ending.failed else None,
+                    cause=ending.failed,
+                    task_began=ending.begun,
+                )
+                ending.journalled = await asyncio.to_thread(record)
+                self._write_kept(ending)
+            if ending.message is not None:  # a cancelled task sends and remembers nothing
+                if not ending.sent:
+                    send = partial(
+                        outbox.send,
+                        self._settings,
+                        ending.message,
+                        conversation=ending.conversation,
+                    )
+                    try:
+                        await asyncio.to_thread(send)
+                    except OSError as error:
+                        _warn_once(ending, "A result cannot be sent", error)
+                        return
+                    ending.sent = True
+                    self._write_kept(ending)
+                if not ending.remembered:
+                    text = ending.message
+                    if len(text) > REMEMBERED_CHARS:
+                        text = text[:REMEMBERED_CHARS] + CUT_FOR_MEMORY
+                    async with self._turns[thread_id(ending.conversation)]:
+                        try:
+                            await self._assistant.remember_sent(
+                                ending.conversation, text, message_id=ending.memory_id
+                            )
+                        except Exception as error:
+                            _warn_once(ending, "A result cannot be remembered", error)
+                            return
+                    ending.remembered = True
+            if ending.journalled:
+                try:
+                    self._store.delete(ending.number)
+                except sqlite3.Error as error:  # the end may be unwritten: it is tried again
+                    _warn_once(ending, "The kept tasks cannot be written", error)
+                else:
+                    del self._endings[ending.number]  # only once the row is gone
+                    self._note_ending(ending)  # where the store never took the end
+
+    def settle_ended_tasks(self) -> None:
+        """Try again, in the background, what is left of each ended task."""
+        for ending in self._endings.values():
+            if not ending.lock.locked():  # one that waits for a busy chat delays no other
+                self._keep(self._settle(ending))
+
+    async def watch_tasks(self) -> None:
+        while True:
+            await asyncio.sleep(TASK_CHECK_SECONDS)
+            self.settle_ended_tasks()
 
     async def _finish(self, run: _Run, answer: str | None, kind: str) -> Reply:
         """The one place where every run ends: its reply, trace, journal entry and late message."""
@@ -471,7 +639,8 @@ class BrainService:
         # be told `pending` after this has been decided.
         run.settled = True
         pending = run.pending
-        journalled = pending or run.lost or run.stopped or run.terminal
+        # A waiting caller records its own question; `think` leaves that to the brain.
+        journalled = pending or run.lost or run.terminal
         if kind:
             logger.warning("A run failed: %s", kind)
         self._keep(self._trace(run, answer, kind or "CancelledError"))
@@ -514,6 +683,11 @@ class BrainService:
     def _reply(self, run: _Run, answer: str | None, kind: str) -> Reply:
         calls = tuple(run.recorder.model_calls)
         if answer is None:
+            # A stop cut a spoken question short: to its caller the brain went away,
+            # so the gateway asks the quick agent. A run that failed has a `kind`.
+            if run.stopped and not kind and run.incoming.source is Source.VOICE:
+                failure = Failure("connection", "CancelledError")
+                return Reply(NOT_REACHED, NOT_REACHED, failure=failure, model_calls=calls)
             could_not_finish = kind in ("limit", "TimeoutError", "")
             text = _with_changes(COULD_NOT_FINISH if could_not_finish else COULD_NOT_ANSWER, run)
             failure = Failure(STAGE, kind or "CancelledError")
@@ -640,7 +814,14 @@ class BrainService:
                     run.stopped = True
                     run.give_up()
             await asyncio.wait([run.task for run in runs if run.task is not None])
-        while self._background:  # traces and reminders being remembered
+        await self._finish_background()
+        # What a failing disk left of ended tasks is tried once more, whatever it gives.
+        for ending in list(self._endings.values()):
+            await self._settle(ending)
+        await self._finish_background()
+
+    async def _finish_background(self) -> None:
+        while self._background:  # traces, reminders being remembered and ended tasks
             await asyncio.wait(self._background)
 
     def _all_runs(self) -> list[_Run]:
@@ -698,6 +879,7 @@ async def run(settings: Settings, model: BaseChatModel | None = None) -> int:
             logger.error("The agent is already running on this computer")
             return 1
         reminders = asyncio.create_task(service.watch_reminders())
+        tasks = asyncio.create_task(service.watch_tasks())
         logger.info("The agent is ready")
         try:
             await stop.wait()
@@ -705,6 +887,7 @@ async def run(settings: Settings, model: BaseChatModel | None = None) -> int:
             listening.close()
             path.unlink(missing_ok=True)
             reminders.cancel()
+            tasks.cancel()
             await service.close()
             # The callers that waited get their replies, or see the connection close.
             with contextlib.suppress(TimeoutError):

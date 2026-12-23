@@ -26,9 +26,10 @@ import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import agent, tracing
-from homespeaker.brain.client import Incoming, Reply, Source
+from homespeaker.brain import server
+from homespeaker.brain.client import Incoming, Reply, Source, socket_path
 from homespeaker.brain.messages import Request, failed
-from homespeaker.brain.service import WORKING_ON_IT
+from homespeaker.brain.service import WORKING_ON_IT, BrainService
 from homespeaker.conversation import Exchange
 from homespeaker.gateway import service as gateway_service
 from homespeaker.gateway.hand_over import HandOverRecord
@@ -38,8 +39,10 @@ from homespeaker.journal import Entry, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from tests.fake_claude_brain import FakeClaude as BrainClaude
+from tests.fake_claude_brain import brain as brain_home
 from tests.fake_claude_brain import reply as brain_reply
-from tests.fake_claude_brain import service_on_socket
+from tests.fake_claude_brain import service_on_socket, tool_results
+from tests.fake_claude_brain import use as brain_use
 from tests.fake_device import QUESTION, Gateway, LabelledVoice, gateway, tone, wait_until
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 from tests.test_agent_evaluation import HAND_OVER_DESCRIPTION
@@ -364,6 +367,46 @@ def test_without_a_brain_the_agent_answers_as_before(
     logged = " ".join(loud_lines(caplog))
     assert "Zanzibar" not in logged
     assert "next tram" not in logged
+
+
+# HAND-AC11, BASK-AC14, AC 8
+def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journalled_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The brain here is the service itself, stopped while the speaker waits for it."""
+    brain_model = BrainClaude(monkeypatch)
+    brain_model.script = lambda body: brain_reply(brain_use("current_date_and_time"))
+    gate = Gate(brain_model, monkeypatch)
+    gate.hold = lambda body: bool(tool_results(body))  # the run has had one reply
+    claude = FakeClaude(HAND_OVER, words(OWN_ANSWER), words("Noon."))
+
+    async def run() -> None:
+        async with brain_home(tmp_path) as home_, gateway(claude) as rig:
+            service = BrainService(home_.assistant)
+            listening = await server.serve(service.handle, socket_path())
+            try:
+                await rig.ask()
+                await gate.requests(2)
+                await service.close(grace=0)
+                await rig.device.turns_ended()
+            finally:
+                listening.close()
+                await listening.wait_closed()
+            assert rig.device.sent_audio == tone(WORDS) + tone(OWN_ANSWER)
+            await turn(rig, 2)
+
+    asyncio.run(run())
+
+    _, second, following = claude.requests
+    assert "ask_smart_agent" not in offered(second)
+    assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert "ask_smart_agent" in offered(following)
+    assert following["system"].endswith(f"\n{LINE}\n")
+    # One entry for each question, in either order. The first holds two calls of
+    # the text agent and one of the brain.
+    entries = journal()
+    assert sorted(len(entry.usage) for entry in entries) == [1, 3]
+    assert [(entry.failed_stage, entry.cause) for entry in entries] == [(None, None)] * 2
 
 
 @pytest.mark.parametrize(

@@ -27,7 +27,7 @@ MESSAGES = 3  # text messages worked on at once
 TASKS = 2  # background tasks at work at once
 QUESTIONS = 2  # voice questions worked on at once
 RUNS = MESSAGES + TASKS + QUESTIONS
-PAGE = "a sentence of a page that was read. " * 1000  # about 9,000 tokens
+PAGE = "a sentence of a page that was read. " * 3000  # about 27,000 tokens, more than a page holds
 
 
 def peak_mib() -> int:

@@ -165,7 +165,7 @@ def cache_markers(value: object) -> set[str]:
 @pytest.mark.parametrize(
     "researcher", ["claude-sonnet-5-6", "claude-haiku-5-5"], ids=["one model", "two models"]
 )
-# BRAIN-AC20, AC 3
+# BRAIN-AC20, BLIM-AC12, AC 3
 def test_the_researcher_is_asked_the_way_the_answering_model_is(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, researcher: str
 ) -> None:
@@ -211,10 +211,60 @@ def test_the_researcher_is_asked_the_way_the_answering_model_is(
                 "type": "web_fetch_20260318",
                 "name": "web_fetch",
                 "max_uses": 3,
-                "max_content_tokens": 5_000,
+                "max_content_tokens": 25_000,
                 "allowed_callers": ["direct"],
             },
         ]
+
+
+# BRAIN-AC25, AC 1, AC 4
+def test_both_answering_models_are_told_to_give_the_complete_address_of_a_page(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(tmp_path / "data"))
+    claude.script = chat_and_tasks
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            service = BrainService(home.assistant)
+            request = Request(Incoming("start:boats", "chat-1", Source.TELEGRAM), None, False)
+            await service.handle(request)
+            await settled()
+            await service.close(grace=1)
+
+    asyncio.run(scenario())
+
+    line = (
+        "- When you know the address of an official page that should hold the answer, give it "
+        "to the researcher in full, beginning with https://. It can open an address that your "
+        "task gives, and searches when the page is not there."
+    )
+    assert line in system_text(claude.of("text")[0])
+    assert line in system_text(claude.of("background")[0])
+
+
+# BRAIN-AC26, AC 1
+def test_the_researcher_is_given_the_words_of_the_task_as_a_user_message(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    words = (
+        "Find the current fact.\n\n"
+        "- Start at https://example.org/official/page?year=2026\n"
+        "- Say what you could not check."
+    )
+    claude.script = lambda body: (
+        reply(task(words)) if role(body) == "text" and not tool_results(body) else reply("Fine.")
+    )
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Research this.")
+
+    asyncio.run(scenario())
+
+    [research] = claude.of("research")
+    first = research["messages"][0]
+    assert (first["role"], said(first)) == ("user", words)
 
 
 # BRAIN-AC5
