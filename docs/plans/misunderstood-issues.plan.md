@@ -1,7 +1,7 @@
 ---
 task: misunderstood-issues
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/ability-issues.spec.md, docs/specs/question-cases.spec.md, docs/specs/case-check.spec.md, docs/specs/case-check-evaluation.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/case-store.spec.md]
 ---
 
