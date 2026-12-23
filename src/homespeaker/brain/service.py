@@ -102,6 +102,9 @@ class _Run:
     terminal: bool
     recorder: RunRecorder
     number: int | None = None  # of a background task; a message has none
+    # What a background task took over from its chat. Closed where nothing was
+    # read, and `repr=False`: the person's hosts must not end up in a log.
+    web: web_addresses.WebText = field(default_factory=web_addresses.WebText, repr=False)
     begun: datetime | None = None  # of a background task: when its turn came
     started_ns: int = field(default_factory=time.time_ns)
     task: asyncio.Task[Any] | None = None  # the asyncio task that carries the run
@@ -338,7 +341,7 @@ class BrainService:
                     )
                 else:
                     answer = await self._assistant.run_task(
-                        run.incoming.text, run.recorder, deadline=deadline
+                        run.incoming.text, run.recorder, deadline=deadline, web=run.web
                     )
         except asyncio.CancelledError:
             _carry_on()
@@ -367,7 +370,14 @@ class BrainService:
             changed=run.recorder.changes.append,
         )
 
-    def _begin_task(self, number: int, conversation: str, request: str, text: str) -> None:
+    def _begin_task(
+        self,
+        number: int,
+        conversation: str,
+        request: str,
+        text: str,
+        web: web_addresses.WebText,
+    ) -> None:
         """Start the run of a task that was just added to the store.
 
         It reads nothing from the store, so that no added task is left without a run.
@@ -375,7 +385,7 @@ class BrainService:
         incoming = Incoming(text, conversation, Source.TELEGRAM)
         recorder = RunRecorder(self._settings)
         recorder.on_call = partial(self._keep_call, number)
-        run = _Run(incoming, terminal=False, recorder=recorder, number=number)
+        run = _Run(incoming, terminal=False, recorder=recorder, number=number, web=web)
         # An empty context: no callback or limit of the starting message reaches the task.
         run.task = asyncio.create_task(
             self._carry_task(run, number, request), context=contextvars.Context()

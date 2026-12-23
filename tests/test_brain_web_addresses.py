@@ -37,8 +37,10 @@ from tests.fake_claude_brain import (
     role,
     search,
     task,
+    tool_results,
     use,
 )
+from tests.test_brain_tasks import Gate, asked, of_task, service, settled
 
 STAMP = "[Monday, 05 January 2026, 09:30] "
 NO_HOSTS: frozenset[str] = frozenset()
@@ -256,6 +258,8 @@ ADDRESS = "https://example.net/a?q=teal"
 @pytest.fixture
 def claude(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    # Where the service keeps its tasks and leaves what it sends.
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
     return FakeClaude(monkeypatch)
 
 
@@ -578,6 +582,114 @@ def test_every_request_of_a_voice_question_refuses_the_addresses_of_user_message
         **NONE_OF_THE_USERS,
     }
     assert [fetch(body) for body in claude.bodies] == [declared, declared]
+
+
+def starting(task_text: str, *researches: str) -> Callable[[Body], Body]:
+    """A model that starts a background task, which hands these over one after another.
+
+    A chat message with `start` starts the task. With `research` it first hands
+    over research of its own.
+    """
+    start = use(
+        "start_background_task",
+        {"name": "boats", "request": "tell me about boats", "task": task_text},
+        call="start",
+    )
+
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            return reply("A report.")
+        if role(body) == "background":
+            done = len(tool_results(body))
+            if done < len(researches):
+                return reply(task(researches[done], call=f"background-{done}"))
+            return reply("All about boats.")
+        current = body["messages"][-1]
+        if "tool_result" in json.dumps(current):
+            results = json.dumps(current)
+            return reply(start) if "A report." in results else reply("Fine.")
+        if "start" not in said(current):
+            return reply("Fine.")
+        if "research" in said(current):
+            return reply(task("Look it up.", call="chat"))
+        return reply(start)
+
+    return script
+
+
+# BTASK-AC19, AC 5
+@pytest.mark.parametrize(
+    ("message", "report_before"),
+    [("start", True), ("research, then start", False)],
+)
+def test_a_task_started_after_web_text_refuses_from_its_first_research(
+    claude: FakeClaude, tmp_path: Path, message: str, report_before: bool
+) -> None:
+    claude.script = starting("Find boats.", f"Read {ADDRESS}")
+
+    async def scenario() -> None:
+        if report_before:
+            async with brain(tmp_path) as home:
+                await remember_result(home)
+        async with service(tmp_path) as running:
+            await running.handle(asked(message))
+            await settled()
+
+    asyncio.run(scenario())
+
+    assert research_of(claude)[-1] == (f"Read \n\n{SEARCH_FIRST}", NONE_OF_THE_USERS)
+
+
+# BTASK-AC19, AC 5
+def test_a_task_started_without_web_text_is_open_until_its_first_report(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    words = f"Read {ADDRESS}"
+    claude.script = starting("Find boats.", words, words)
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("start"))
+            await settled()
+
+    asyncio.run(scenario())
+
+    assert research_of(claude) == [
+        (words, {}),
+        (f"Read \n\n{SEARCH_FIRST}", NONE_OF_THE_USERS),
+    ]
+
+
+# BTASK-AC20
+def test_a_task_has_the_hosts_that_its_chat_had_when_it_started(
+    claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    gate = Gate(monkeypatch)
+    claude.script = starting(
+        "Find boats at example.com.",
+        "Read example.org.",
+        "Read example.net.",
+        "Read example.com.",
+    )
+
+    async def scenario() -> None:
+        released = gate.hold(of_task())
+        async with brain(tmp_path) as home:
+            await remember_result(home)
+        async with service(tmp_path) as running:
+            await running.handle(asked("Look at https://example.org/a"))
+            await running.handle(asked("start"))
+            await running.handle(asked("Also https://example.net/b"))
+            released.set()
+            await settled()
+
+    asyncio.run(scenario())
+
+    assert [found_reading for _, found_reading in research_of(claude)] == [
+        {"allowed_domains": ["example.org"]},
+        NONE_OF_THE_USERS,
+        NONE_OF_THE_USERS,
+    ]
 
 
 # AC 7. Whether the real models answer the questions from official pages is the
