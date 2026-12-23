@@ -22,6 +22,7 @@ EXIT_NO_TIMETABLE = 1
 EXIT_SAY_FAILED = 1
 EXIT_BAD_SETTINGS = 2  # also wrong arguments, as argparse uses 2 for those
 EXIT_UNKNOWN_STOP = 2
+EXIT_UNKNOWN_CASE = 2  # no group or no case of that name
 
 
 def _load_settings() -> Settings | None:
@@ -262,6 +263,42 @@ def _say(args: argparse.Namespace) -> int:
     return EXIT_SAY_FAILED
 
 
+def _unanswered(args: argparse.Namespace) -> int:
+    """`homespeaker unanswered`: list the cases, show one group, or delete."""
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from zoneinfo import ZoneInfo
+
+    from homespeaker.unanswered.store import CaseStore
+    from homespeaker.unanswered.text import in_full, listing
+
+    store = CaseStore(settings)
+    store.tidy()  # STORE-B5: with 0 days every form deletes every case first
+    zone = ZoneInfo(settings.timezone)
+    action: str | None = args.action
+    if action == "delete":
+        if args.all:
+            store.delete_all()
+        elif not store.delete(args.id):
+            print(f"No case has the id {args.id}.", file=sys.stderr)
+            return EXIT_UNKNOWN_CASE
+        return EXIT_OK
+    cases = store.kept()
+    if action == "show":
+        group = [case for case in cases if case.group == args.group]
+        if not group:
+            print(f"No case is in the group {args.group}.", file=sys.stderr)
+            return EXIT_UNKNOWN_CASE
+        lines = in_full(group, zone)
+    else:
+        lines = listing(cases, zone) or ["No cases."]
+    for line in lines:
+        print(line)
+    return EXIT_OK
+
+
 def _trams_next(args: argparse.Namespace) -> int:
     # Report a bad setting here, before the function reads the settings itself.
     if _load_settings() is None:
@@ -329,6 +366,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="only print the number of each account that wrote to the bot in the last day",
     )
     telegram.set_defaults(handler=_telegram)
+
+    unanswered = commands.add_parser(
+        "unanswered", help="list, show and delete the questions without a useful answer"
+    )
+    unanswered.set_defaults(handler=_unanswered, action=None)
+    actions = unanswered.add_subparsers(dest="action")
+    show = actions.add_parser("show", help="print the cases of one group in full")
+    show.add_argument("group", help='group as listed; quote a name with spaces, as "shopping list"')
+    delete = actions.add_parser("delete", help="delete one case or all of them")
+    which = delete.add_mutually_exclusive_group(required=True)
+    which.add_argument("id", nargs="?", help="the id of one case, as listed")
+    which.add_argument("--all", action="store_true", help="delete every case")
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)
