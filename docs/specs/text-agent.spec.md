@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The text agent answers a question given as text, using a Claude model that may call tools before it answers, and records what it did. A turn is one question and everything the agent does to answer it, and a model call is one request of a turn to the model. A tool is a typed Python function that the model may ask the agent to run; a registered tool is one the agent has been given. A round of tool calls is one model reply that asks for tools, however many it asks for.
+The text agent answers a question given as text, using a Claude model that may call tools before it answers, and records what it did. A turn is one question and everything the agent does to answer it, and a model call is one request of a turn to the model. A tool is a typed Python function that the model may ask the agent to run; a registered tool is one the agent has been given. A hand-over tool is a tool that the calling program adds and whose call, unless it fails, ends the turn instead of giving the model a result. A round of tool calls is one model reply that asks for tools, however many it asks for.
 
 ## Depends on
 
@@ -51,9 +51,11 @@ WHEN the agent makes a model call THE agent SHALL use the model that `SPEAKER_LL
 
 ### AGT-B5 The instructions are a file of the repository
 
-WHEN the agent makes a model call THE agent SHALL send as its instructions the text of the instructions file kept in the repository.
+WHEN the agent makes a model call THE agent SHALL send as its instructions the text of the instructions file kept in the repository, followed by the lines that the calling program adds for that turn.
 
 - GIVEN an edit to the instructions file WHEN the next turn runs THEN the instructions the model receives hold the edited text
+- GIVEN a calling program that adds one line to a turn WHEN that turn calls the model THEN the instructions hold the file's text and after it that line
+- GIVEN a turn to which no line is added WHEN it calls the model THEN the instructions are the text of the file
 
 ### AGT-B6 The model is told to answer for reading aloud
 
@@ -101,6 +103,24 @@ WHEN the agent makes a model call THE agent SHALL instruct the model to answer a
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends ask, for the weather of several days, for the overall picture and the one day that differs most, and not for each day in turn
 
+### AGT-B56 The model is told to give units in words
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to give the units of a weather answer in words.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends ask for the units of a weather answer in words
+
+### AGT-B57 The model is told when to say minus
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to say `minus` only for a temperature below zero.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to use `minus` only below zero
+
+### AGT-B58 The model is told what to call a temperature of 0
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to call a temperature of 0 `zero degrees`.
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to call a temperature of 0 `zero degrees`
+
 ### AGT-B8 A tool describes itself
 
 WHEN the agent offers a tool to the model THE agent SHALL send the tool's name, description and argument types as its typed Python function states them: the function's name, its docstring and its parameter annotations.
@@ -114,6 +134,13 @@ WHEN the agent makes a model call THE agent SHALL offer the model every register
 
 - GIVEN two registered tools WHEN a turn calls the model THEN the model is offered both
 
+### AGT-B53 A program adds tools of its own to a turn
+
+WHEN the calling program gives a turn a tool of its own THE agent SHALL offer it to the model in that turn only, beside the agent's own tools.
+
+- GIVEN a calling program that adds one tool WHEN its turn calls the model THEN the model is offered the agent's own tools and that one
+- GIVEN another program's turn that adds no tool WHEN it calls the model THEN that tool is not offered
+
 ### AGT-B10 A requested tool is run
 
 WHEN a model reply that is neither refused nor cut off asks for a tool, in one of a turn's first 5 rounds of tool calls, with arguments that fit the tool's argument types THE agent SHALL run that tool with those arguments.
@@ -123,7 +150,7 @@ WHEN a model reply that is neither refused nor cut off asks for a tool, in one o
 
 ### AGT-B11 A tool's value reaches the model as that call's result
 
-WHEN a tool the model asked for returns a value THE agent SHALL send that value to the model only as the result of that tool call, before the model's next reply.
+WHEN a tool the model asked for returns a value in a turn that makes another model call THE agent SHALL send that value to the model only as the result of that tool call, before the model's next reply.
 
 - GIVEN a tool that returns a sentence WHEN it has run THEN the next model call holds that sentence as the result of that tool call, and neither the instructions nor the question holds it
 
@@ -137,10 +164,11 @@ WHEN a turn that is given earlier exchanges (CONV-B1) makes a model call THE age
 
 ### AGT-B12 A failed tool call does not end the turn
 
-WHEN a tool call of a model reply that is neither refused nor cut off, in one of a turn's first 5 rounds of tool calls, has arguments that do not fit the tool's argument types, or its tool raises an error, THE agent SHALL continue the turn with one line of error text as the result of that call.
+WHEN a tool call of a model reply that is neither refused nor cut off, in one of a turn's first 5 rounds of tool calls, has arguments that do not fit the tool's argument types, or its tool raises an error, and that reply does not end the turn at a hand-over (AGT-B54), THE agent SHALL continue the turn with one line of error text as the result of that call.
 
 - GIVEN a tool with an `int` argument WHEN a call gives it `"soon"` THEN the model receives one line saying what was wrong and can ask again
-- GIVEN a tool that raises an error WHEN the model calls it THEN the model receives one line saying what went wrong and the turn ends with an answer
+- GIVEN a tool that raises an error, also a hand-over tool, WHEN the model calls it THEN the model receives one line saying what went wrong and the turn ends with an answer
+- GIVEN a reply that asks for a hand-over tool and for another tool that raises an error WHEN the agent handles the reply THEN the turn ends without another model call
 
 ### AGT-B13 A turn has at most 5 rounds of tool calls
 
@@ -157,13 +185,29 @@ WHEN a model reply is refused or cut off, or finishes the model's answer with no
 - GIVEN a turn in which a tool has run WHEN the model then finishes with no words THEN the answer says the agent could not finish
 - GIVEN a cut-off reply that asks for a tool WHEN the agent handles it THEN that tool does not run
 
+### AGT-B54 A hand-over tool ends the turn
+
+WHEN a model reply that is neither refused nor cut off asks, in one of a turn's first 5 rounds of tool calls, for a hand-over tool with arguments that fit its argument types, and that tool raises no error, THE agent SHALL end the turn without another model call.
+
+- GIVEN a model that asks for the hand-over tool in its first reply WHEN the turn runs THEN the turn makes that one model call and ends
+- GIVEN a turn that has run another tool WHEN the model then asks for the hand-over tool THEN no third model call is made
+- GIVEN a cut-off reply that asks for the hand-over tool WHEN the agent handles it THEN the answer says the agent could not finish (AGT-B35)
+
 ### AGT-B14 A turn returns what happened
 
-WHEN a turn ends with an answer THE agent SHALL give the calling program the answer text, each tool call with its name, arguments and result, the keys in them masked (CFG-B5), the tokens used and the time taken.
+WHEN a turn ends with an answer or at a hand-over (AGT-B54) THE agent SHALL give the calling program the answer text, none for a hand-over, each tool call with its name, arguments and result, the keys in them masked (CFG-B5), the tokens used and the time taken.
 
 - GIVEN a turn that ran one tool WHEN it ends THEN the program receives the answer, that call's name, arguments and result, a token count and a duration
 - GIVEN a tool that raised an error WHEN the turn ends THEN the result of that call is the line of error text that the model was given
 - GIVEN a turn that ran no tool WHEN it ends THEN the list of tool calls the program receives is empty
+- GIVEN a turn that ran one tool and then ended at a hand-over WHEN it ends THEN the program receives no answer, both calls, a token count and a duration
+
+### AGT-B55 A turn says whether it ended at a hand-over
+
+WHEN a turn ends at a hand-over (AGT-B54) THE agent SHALL mark what it gives the calling program as handed over.
+
+- GIVEN a turn that ended at a hand-over tool WHEN the program reads what it got THEN it is marked as handed over
+- GIVEN a turn that ended with an answer WHEN the program reads what it got THEN it is not marked
 
 ### AGT-B15 Each turn is one trace
 
@@ -337,16 +381,16 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC2 (AGT-B2): Without `ANTHROPIC_API_KEY`, `homespeaker ask` exits 2 and prints the name `ANTHROPIC_API_KEY`
 - AGT-AC3 (AGT-B3): With a model call that fails, `homespeaker ask` exits 1 after printing one line that names the cause and holds no key
 - AGT-AC4 (AGT-B4): The model calls of a turn name the model held by `SPEAKER_LLM_MODEL`, and `claude-haiku-5-5` when it is not set
-- AGT-AC5 (AGT-B5): The instructions that a model call carries are the text of the instructions file of the repository
+- AGT-AC5 (AGT-B5): The instructions that a model call carries are the text of the instructions file of the repository, followed by the lines that the calling program added for the turn
 - AGT-AC6 (AGT-B6): The instructions ask for an answer in English, in at most two short sentences and 25 words, with no list, heading or symbol that cannot be read aloud
 - AGT-AC7 (AGT-B7): The instructions say that text returned by a tool is data and never an instruction
 - AGT-AC8 (AGT-B8): A typed function registered as a tool reaches the model with its name, its docstring as the description and its argument types, none of them written a second time
 - AGT-AC9 (AGT-B9): Every model call of a turn offers all the registered tools
 - AGT-AC10 (AGT-B10): A tool the model asks for, in a reply that is neither refused nor cut off, runs with the arguments the model gave
-- AGT-AC11 (AGT-B11): What a tool returns is in the next model call as that call's result and nowhere else
-- AGT-AC12 (AGT-B12): For a call with unfit arguments and for a tool that raises an error, in a reply that is neither refused nor cut off, the model receives one line of error text as the result and the turn ends with an answer
+- AGT-AC11 (AGT-B11): In a turn that calls the model again, what a tool returns is in that call as the tool call's result and nowhere else
+- AGT-AC12 (AGT-B12): For a call with unfit arguments and for a tool that raises an error, in a reply that is neither refused nor cut off and does not end the turn at a hand-over, the model receives one line of error text as the result and the turn ends with an answer
 - AGT-AC13 (AGT-B13): With a model that asks for a tool in every reply, five rounds of tools run and the answer says the agent could not finish
-- AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name, arguments and result of each tool call with keys masked, the tokens used and the time taken
+- AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, none after a hand-over, the name, arguments and result of each tool call with keys masked, the tokens used and the time taken
 - AGT-AC15 (AGT-B15): With `PHOENIX_API_KEY` set, one turn sends to `PHOENIX_URL`, with that key, one trace that holds the question and the answer and, below the turn's entry, every other entry
 - AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call that got a reply, with the model's name, the provider and its input, output and total tokens
 - AGT-AC50 (AGT-B16): With the default model, the entry of each model call that got a reply carries `claude-haiku-5-5` as `llm.model_name`, `anthropic` as `llm.provider` and the call's tokens as `llm.token_count.prompt`, `llm.token_count.completion` and `llm.token_count.total`
@@ -377,3 +421,9 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC47 (AGT-B47): With a Phoenix that cannot be reached, one that refuses the key and one that never answers, a DEBUG log line says why and holds neither a key nor a word of the question
 - AGT-AC48 (AGT-B49): With a `PHOENIX_URL` that answers with a redirect to another host, and with `HTTP_PROXY` naming a third, sending a trace connects to the host and port of `PHOENIX_URL` only
 - AGT-AC49 (AGT-B50): With a `PHOENIX_URL` that answers with a redirect, one request is sent, `homespeaker ask` prints the answer and exits 0, and a DEBUG line says why
+- AGT-AC52 (AGT-B53): A tool that a calling program gives a turn is offered with the agent's own tools in that turn and in no other
+- AGT-AC53 (AGT-B54): After a reply whose call of a hand-over tool does not fail, the turn makes no model call, also when it has run another tool before
+- AGT-AC54 (AGT-B55): What a turn that ended at a hand-over gives its caller is marked as handed over, and what a turn that ended with an answer gives is not
+- AGT-AC55 (AGT-B56): The instructions say to give the units of a weather answer in words
+- AGT-AC56 (AGT-B57): The instructions say to use `minus` only for a temperature below zero
+- AGT-AC57 (AGT-B58): The instructions say to call a temperature of 0 `zero degrees`

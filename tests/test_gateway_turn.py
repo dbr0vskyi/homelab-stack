@@ -105,6 +105,18 @@ def test_a_turn_without_words_ends_in_silence(
     asyncio.run(run())
 
 
+def test_a_question_the_agent_answers_itself_gets_no_words_first() -> None:
+    # HAND-AC7, AC 3
+    async def run() -> None:
+        async with gateway(FakeClaude(words(ANSWER))) as rig:
+            await rig.ask()
+            await rig.device.turns_ended()
+
+            assert rig.device.sent_audio == tone(ANSWER)
+
+    asyncio.run(run())
+
+
 def test_the_first_sentence_plays_before_the_last_is_made() -> None:
     # TURN-AC7, AC 3
     async def run() -> None:
