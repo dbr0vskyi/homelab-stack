@@ -115,7 +115,6 @@ def test_a_failed_question_with_an_untaken_apology_is_the_brains_case(
     assert (case.cause, case.stage, case.answer) == (Cause.FAILED, "brain", None)
 
 
-# CASE-AC24, CASE-AC19, AC 8
 @pytest.mark.parametrize(
     ("brain", "stage", "kind"),
     [
@@ -124,6 +123,7 @@ def test_a_failed_question_with_an_untaken_apology_is_the_brains_case(
     ],
     ids=["failed run", "no brain"],
 )
+# CASE-AC24, CASE-AC19, AC 8
 def test_a_reply_that_names_a_failure_is_a_case_without_a_check(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
