@@ -140,9 +140,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 4.1 | test | R8 | `tests/test_logs.py` | FREQ-AC19 | `withheld("a.library")`: inside the block no record of any level of the named logger reaches a handler, other loggers and another context (a task started outside) still write, after the block the logger writes again, and entering twice adds one filter | |
-| 4.2 | test | R8 | `tests/test_telegram_bot.py` | FREQ-AC19, AC 4 | With `alerting`, `SPEAKER_LOG_LEVEL=DEBUG` and `caplog` at DEBUG, send a text with marker words three times over: taken, refused, and answered with a reply that is no JSON (`FakeTelegram` returns such bytes for the send); no captured line holds a marker word | |
-| 4.3 | code | R8 | `src/homespeaker/logs.py` | | Add the context manager `withheld(*logger_names: str) -> Iterator[None]`: it adds to each named logger one shared filter (adding it again does nothing) and sets a `ContextVar` for the block; the filter drops every record while the variable is set | |
+| 4.1 | test | R8 | `tests/test_logs.py` | FREQ-AC19 | `withheld("a.library")`: inside the block no record of any level of the named logger reaches a handler, other loggers and another context (a task started outside) still write, after the block the logger writes again, and entering twice adds one filter | ✓ 2026-12-23 |
+| 4.2 | test | R8 | `tests/test_telegram_bot.py` | FREQ-AC19, AC 4 | With `alerting`, `SPEAKER_LOG_LEVEL=DEBUG` and `caplog` at DEBUG, send a text with marker words three times over: taken, refused, and answered with a reply that is no JSON (`FakeTelegram` returns such bytes for the send); no captured line holds a marker word | ✓ 2026-12-23 |
+| 4.3 | code | R8 | `src/homespeaker/logs.py` | | Add the context manager `withheld(*logger_names: str) -> Iterator[None]`: it adds to each named logger one shared filter (adding it again does nothing) and sets a `ContextVar` for the block; the filter drops every record while the variable is set | ✓ 2026-12-23 |
 | 4.4 | code | R8 | `src/homespeaker/telegram/bot.py` | | Wrap the loop of `send` in `build` in `withheld("telegram.ext.ExtBot", "telegram.Bot", "telegram.request.BaseRequest")`; read the installed `telegram/request/_baserequest.py` for the name of the logger that writes the line of an unreadable reply and use that name as the third | |
 
 ### Phase 5: The check of unanswered questions

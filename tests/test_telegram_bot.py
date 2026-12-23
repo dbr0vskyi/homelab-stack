@@ -80,6 +80,8 @@ class FakeTelegram(BaseRequest):
         self.send_failures = 0
         self.failing_sends: set[int] = set()  # the sends to refuse, counted from 1
         self.send_attempts = 0
+        # Answer a send with no JSON, quoting its text, as an error page might.
+        self.unreadable_sends = False
         # The chat and text of each send, whether Telegram took it or not.
         self.attempts: list[tuple[int, str]] = []
         # The error code for a send, 0 for no connection, `None` for no error of its own.
@@ -146,6 +148,9 @@ class FakeTelegram(BaseRequest):
             self.send_attempts += 1
             chat = int(data["chat_id"])
             self.attempts.append((chat, data["text"]))
+            if self.unreadable_sends:
+                self.calls.pop()
+                return 200, f"<html>{data['text']}</html>".encode()
             code = self.answer_for(chat, data["text"])
             if code is not None:
                 self.calls.pop()
@@ -789,6 +794,29 @@ def test_a_partly_sent_alert_is_sent_whole_again(monkeypatch: pytest.MonkeyPatch
     assert run(monkeypatch, telegram, FakeClaude()) == 0
 
     assert telegram.sent == [(OWNER, first), (OWNER, first), (OWNER, second)]
+
+
+# FREQ-AC19 (FREQ-B19), AC 4
+@pytest.mark.parametrize("outcome", ["taken", "refused", "unreadable"])
+def test_sending_an_alert_puts_no_word_of_it_into_the_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, outcome: str
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
+    caplog.set_level(logging.DEBUG)
+    alerting(monkeypatch, "Water the Quagga and feed the Narwhal")
+    telegram = FakeTelegram()
+    telegram.send_failures = 1 if outcome == "refused" else 0
+    telegram.unreadable_sends = outcome == "unreadable"
+    telegram.done = lambda: telegram.send_attempts == 1
+
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+
+    assert telegram.send_attempts == 1
+    lines = logging.Formatter()
+    logged = "\n".join(lines.format(record) for record in caplog.records)
+    assert "getUpdates" in logged  # the library did write its DEBUG lines
+    assert "Quagga" not in logged
+    assert "Narwhal" not in logged
 
 
 # TGB-AC18, AC 6
