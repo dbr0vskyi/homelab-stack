@@ -86,10 +86,11 @@ WHEN the brain sends the trace of a background task's run THE brain SHALL give a
 
 ### BREC-B10 A background task lost in a crash is journalled at the next start
 
-WHEN the service starts after a crash or a power cut ended it while a background task was running THE brain SHALL add that task's journal entry (BREC-B4), as asked on Telegram, with the model calls of the task that got a reply.
+WHEN the service starts after a crash or a power cut ended it before the run of a background task had its journal entry THE brain SHALL add that entry (BREC-B4), as asked on Telegram, with the model calls of the task that got a reply.
 
 - GIVEN a service killed while a task runs, after two of its model requests got a reply, WHEN it is started THEN one entry holds those two calls
 - GIVEN that service WHEN it is stopped and started once more THEN no further entry is added for the task
+- GIVEN a task whose run had ended when the power was cut, before its entry was added, WHEN the service starts THEN one entry holds its calls that got a reply, while a task that only waited had no run and gets no entry
 
 ## Acceptance criteria
 
@@ -101,4 +102,4 @@ WHEN the service starts after a crash or a power cut ended it while a background
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
 - BREC-AC8 (BREC-B5, BREC-B9): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `
-- BREC-AC9 (BREC-B10): A service killed with a running background task and started again adds one journal entry with the task's answered model calls, and a further start adds none
+- BREC-AC9 (BREC-B10): A service killed with a running background task, or after a task's run ended and before its entry was added, and started again adds one journal entry with the task's answered model calls; a further start adds none, and a task that only waited has none

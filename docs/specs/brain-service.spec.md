@@ -33,7 +33,7 @@ WHEN Compose starts the stack without the profile `brain`, whatever other profil
 WHEN the Compose file is read THE `brain` service SHALL declare a memory limit above the memory measured with the most runs at once at work, with that measurement written beside it.
 
 - GIVEN the Compose file WHEN the `brain` service is read THEN it sets a limit, and a comment there gives the memory measured and how it was measured
-- GIVEN three text messages, two voice questions and two background tasks, each researching at the same time, WHEN the memory of the service is measured THEN its peak is below the limit
+- GIVEN three text messages and two background tasks, each researching, and two voice questions, each searching the web, at the same time WHEN the memory of the service is measured THEN its peak is below the limit
 - GIVEN a Raspberry Pi whose kernel runs with `cgroup_disable=memory` WHEN the service runs THEN the limit is not enforced, and the numbers of runs at once (BLIM-B11, BRAIN-B23, BLIM-B27) are what bound its memory
 
 ### BSVC-B3 No port is open
@@ -91,4 +91,4 @@ WHEN a `homespeaker` command other than `brain` starts, or a program loads the b
 - BSVC-AC4 (BSVC-B7): Conversations and reminders survive a recreated service, and they and the background tasks kept lie in a folder that only its user can read
 - BSVC-AC5 (BSVC-B8): With `ENABLE_BRAIN=true` the scripts make what the service needs and start it, and without it they do not
 - BSVC-AC6 (BSVC-B9): Starting each `homespeaker` command but `brain`, and loading the client, loads neither LangChain nor Deep Agents
-- BSVC-AC7 (BSVC-B2): With three text messages, two voice questions and two background tasks at work at once, each researching, the peak memory of the service's process is below the limit of `docker-compose.yml`
+- BSVC-AC7 (BSVC-B2): With three text messages and two background tasks, each researching, and two voice questions, each searching the web, at work at once, the peak memory of the service's process is below the limit of `docker-compose.yml`

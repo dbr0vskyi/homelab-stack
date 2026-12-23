@@ -198,7 +198,7 @@ WHEN a voice question that is not turned away (BRAIN-B23) arrives THE brain SHAL
 
 ### BLIM-B27 Two background tasks at a time
 
-WHEN a background task has been started (`brain-tasks.spec.md`) THE brain SHALL begin it as soon as fewer than two background tasks are running, whatever messages are being worked on.
+WHEN a background task has been started (`brain-tasks.spec.md`) THE brain SHALL begin it as soon as fewer than two background tasks are running, whatever messages are being worked on, except where BLIM-B34 says otherwise.
 
 - GIVEN two running tasks of one chat WHEN another chat starts a third THEN no model is asked about it until one of the two has ended
 - GIVEN three text messages at work and one running task WHEN a second task is started THEN it is begun at once
@@ -238,6 +238,18 @@ WHEN a message starts background tasks and no PDF is read for it or for them THE
 
 - GIVEN a message and its two tasks whose every request costs the most it can WHEN all three have ended THEN they have spent 3.18 dollars or less
 
+### BLIM-B33 Waiting tasks begin in the order started
+
+WHEN a place for a background task becomes free while more than one waits THE brain SHALL begin the one that was started first.
+
+- GIVEN two running tasks and two waiting ones WHEN one of the running ones ends THEN the waiting one that was started first is begun
+
+### BLIM-B34 No task begins once a stop is asked
+
+WHEN a stop asked of the service has arrived THE brain SHALL begin no background task.
+
+- GIVEN two running tasks and a waiting one WHEN a stop is asked and a running one ends within the 10 seconds of BASK-B15 THEN no model is asked about the waiting one
+
 ## Acceptance criteria
 
 - BLIM-AC1 (BLIM-B1, BLIM-B9): A text message whose model keeps asking for tools sends 12 requests outside research tasks and no more, a summary's counted, and the answer of the twelfth, a closing request, is the reply
@@ -263,3 +275,4 @@ WHEN a message starts background tasks and no PDF is read for it or for them THE
 - BLIM-AC21 (BLIM-B30, BLIM-B32): At the held prices, with every request billed at the most it can cost and no PDF read, a background task costs at most 1.06 US dollars, and a message with its two tasks at most 3.18
 - BLIM-AC22 (BLIM-B30): A background task sends at most 12 requests outside its research tasks and runs at most 3 research tasks, whatever the message that started it had used
 - BLIM-AC23 (BLIM-B31): A background task ends at 900 seconds of work, and the time it waited for its place is not counted
+- BLIM-AC24 (BLIM-B33, BLIM-B34): Waiting background tasks are begun in the order they were started, and after a stop was asked of the service none of them is begun
