@@ -28,6 +28,8 @@ The gate's `make check` then failed on one line of 102 characters in `src/homesp
 
 A later visit corrected `tests/test_telegram_bot.py` on a person's feedback: the ids `JRN-AC20` and `JRN-AC21` now sit on the tests that prove them, and the test of `TGB-AC5` asserts each reply's exact sentence. After that, `uv run pytest tests/test_telegram_bot.py` passed, 69 tests, and `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` passed.
 
+The next visit fixed the rejected finding and the two earlier review notes in `tests/test_telegram_bot.py`: `TGB-AC42` now sits only on the stop test, which sends SIGTERM during an answer; that test now also asserts each entry's failed stage, cause and number of model calls; and criterion comments that stood above a decorator now stand directly above their `def`. After that, `uv run pytest tests/test_telegram_bot.py` passed, 69 tests, and `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` passed.
+
 The code step did not run the plan's two commands, `make check` and the `uv run pytest` run over the listed test files, as plain commands. Their evidence is the gate's own run, not this report. The wording fix in `README.md` was made after the phases' runs.
 
 ## Deviations
