@@ -2,7 +2,7 @@
 
 The repository has seven prompts. Two of them are measured, each in a format of its own, and nothing stops a pull request that makes one worse. This task turns `src/homespeaker/evaluation/` into the shared base: suites of cases, a report that a person, a judge and Phoenix can read, and a check in CI that needs no key. The cases of the smart agent follow in a task of their own (`smart-agent-suites`), so nothing in `src/homespeaker/brain/` changes here.
 
-A **suite** is a case file with a name. This task has one suite, `voice-agent`, which is `evals/golden.yaml`.
+A **suite** is a case file with a name. This task has two suites. `voice-agent` is `evals/golden.yaml`. `misheard` is `evals/misheard.yaml`, whose cases are asked with the instruction lines of a spoken question (`src/homespeaker/spoken_lines.py`), which are part of what its score is taken for. The suites replace the options `--cases` and `--spoken` of `homespeaker eval`.
 
 Chosen, each with a decision record where the reasons matter later:
 
@@ -25,7 +25,7 @@ Starting points, to be verified and not decisions:
 - CI checks out one commit. To compare with the score file of the base branch it needs that branch too.
 - With few cases, a test on the whole suite rarely finds a small drop. The docs should say what the check can and cannot see.
 
-Out of scope: the smart agent's cases, the judge itself, uploading to Phoenix, `homespeaker case-eval`, and any change to a golden case's question or expectations. A header above the cases is allowed.
+Out of scope: the smart agent's cases, the judge itself, uploading to Phoenix, `homespeaker case-eval`, and any change to the question or expectations of a case in `evals/golden.yaml` or `evals/misheard.yaml`. A header above the cases is allowed.
 
 Tests never touch the network. The repository is public: score files hold no answer, question, error text or name, and reports stay ignored by git. The owner is learning evals and Python, so the README explains the practice behind each part in a few sentences, with a link to its source, and the code stays plain.
 
@@ -62,3 +62,4 @@ Acceptance criteria:
 21. A pull request that touches no prompt, model, tool definition or case passes the check without a new score.
 22. `evals/README.md` explains for a learner what a suite is, why the result is scored and not the path, why cases run several times, how must-pass cases differ, and what the merge check can and cannot see, also for a case that passes only sometimes.
 23. `evals/README.md` gives the steps from an edited prompt to a merged pull request.
+24. `homespeaker eval misheard` asks the misheard questions with the lines of a spoken question, as `--cases evals/misheard.yaml --spoken` does today, and a change to those lines asks for a new score of that suite only.
