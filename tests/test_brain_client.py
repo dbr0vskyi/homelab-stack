@@ -9,17 +9,26 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
 from homespeaker import cli
-from homespeaker.brain import server
-from homespeaker.brain.client import Failure, Incoming, Reply, Source, ask, socket_path
+from homespeaker.brain import client, server
+from homespeaker.brain.client import (
+    Failure,
+    Incoming,
+    Reply,
+    Source,
+    ask,
+    ask_from_terminal,
+    socket_path,
+)
 from homespeaker.brain.messages import Request
 from homespeaker.conversation import Exchange
+from tests.fake_claude_brain import moving_clock
 
 HELLO = Incoming("What day is it?", "chat-1", Source.TELEGRAM)
 
@@ -154,6 +163,104 @@ def test_think_refuses_a_blank_question(capsys: pytest.CaptureFixture[str]) -> N
     assert code == 2
     assert capsys.readouterr().err
     assert handler.requests == []
+
+
+@pytest.mark.parametrize("service", ["never answers", "never reads", "sends part of a line"])
+# BASK-AC16, AC 9
+def test_the_client_gives_up_on_a_service_that_hangs(
+    monkeypatch: pytest.MonkeyPatch, service: str
+) -> None:
+    assert client.MARGIN_SECONDS == 15
+    monkeypatch.setattr(client, "MARGIN_SECONDS", 1.0)
+    # A request of a few megabytes does not fit into the socket of a service that does not read.
+    text = "x" * 3_000_000 if service == "never reads" else HELLO.text
+
+    async def scenario() -> None:
+        forward = moving_clock(monkeypatch)
+        absent = await ask(HELLO)
+        under_way, returned = asyncio.Event(), asyncio.Event()
+        rest: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
+
+        async def hang(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            if service == "never reads":
+                await reader.readexactly(1)  # the client is sending
+                under_way.set()
+                await returned.wait()
+            else:
+                await reader.readline()
+                if service == "sends part of a line":
+                    writer.write(b'{"text": "Hal')
+                under_way.set()
+            rest.set_result(await reader.read())  # ends when the connection is closed
+            writer.close()
+
+        socket_path().parent.mkdir(parents=True)
+        async with await asyncio.start_unix_server(hang, socket_path()):
+            asking = asyncio.create_task(
+                ask(Incoming(text, "chat-1", Source.TELEGRAM), wait_seconds=1000)
+            )
+            async with asyncio.timeout(30):
+                await under_way.wait()
+            forward(1002)  # past the wait and the margin
+            async with asyncio.timeout(30):
+                result = await asking
+                returned.set()
+                received = await rest
+
+        assert (result.text, result.spoken) == (absent.text, absent.spoken)
+        assert result.failure == Failure("connection", "TimeoutError")
+        assert not result.pending
+        if service == "never reads":
+            assert not received.endswith(b"\n")  # the request never arrived whole
+
+    asyncio.run(scenario())
+
+
+async def answered_late(
+    monkeypatch: pytest.MonkeyPatch, asking: Callable[[], Awaitable[Reply]], seconds: float
+) -> Reply:
+    """Ask a service that replies only after `seconds` have passed on the clock."""
+    forward = moving_clock(monkeypatch)
+    under_way, release = asyncio.Event(), asyncio.Event()
+
+    async def late(request: Request) -> Reply:
+        under_way.set()
+        await release.wait()
+        return Reply(text="Late, but here.")
+
+    async with await server.serve(late, socket_path()):
+        waiting = asyncio.ensure_future(asking())
+        async with asyncio.timeout(30):
+            await under_way.wait()
+        forward(seconds)
+        for _ in range(10):  # a limit that is over ends the wait now
+            await asyncio.sleep(0)
+        release.set()
+        async with asyncio.timeout(30):
+            return await waiting
+
+
+# BASK-AC17, AC 10
+def test_a_reply_within_the_margin_is_returned_as_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = asyncio.run(
+        answered_late(monkeypatch, lambda: ask(HELLO, wait_seconds=1000), seconds=1010)
+    )
+
+    assert result == Reply(text="Late, but here.")
+
+
+@pytest.mark.parametrize(
+    "asking",
+    [lambda: ask(HELLO), lambda: ask_from_terminal("What day is it?")],
+    ids=["no wait", "think"],
+)
+# BASK-AC18, AC 11
+def test_without_a_wait_the_client_waits_for_hours(
+    monkeypatch: pytest.MonkeyPatch, asking: Callable[[], Awaitable[Reply]]
+) -> None:
+    result = asyncio.run(answered_late(monkeypatch, asking, seconds=5 * 3600))
+
+    assert result == Reply(text="Late, but here.")
 
 
 # Every command but `brain`, with what it imports when it runs.
