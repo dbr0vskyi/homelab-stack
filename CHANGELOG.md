@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `homespeaker eval-send` and `homespeaker eval --send` send a saved evaluation report to Phoenix as a dataset and an experiment
 - Evaluation suites: a case file names its `suite` and `prompts`, and a case may have `must_pass`, `covers` and `judge`
 - `homespeaker eval-accept` keeps a suite's latest report as its committed score in `evals/scores/`
 - `homespeaker eval-check` checks the committed scores with no key and no request, and CI runs it on every pull request
