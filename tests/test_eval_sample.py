@@ -2,9 +2,15 @@
 
 import ast
 import re
+import shutil
 from pathlib import Path
 
+import pytest
+
+from homespeaker import agent, prompts
+from homespeaker.cli import build_parser, main
 from homespeaker.evaluation.cases import (
+    Case,
     Contains,
     HandedOver,
     Matches,
@@ -14,7 +20,10 @@ from homespeaker.evaluation.cases import (
     ToolCallExpected,
     load_cases,
 )
+from homespeaker.hand_over_tool import INSTRUCTION_LINE
 from tests.conftest import REPO_ROOT
+from tests.test_agent import API_KEY, FakeClaude, words
+from tests.test_agent_evaluation import SPEECH_LINE
 
 
 def _section(page: str, heading: str) -> str:
@@ -45,11 +54,99 @@ def test_sample_file_loads_and_uses_every_kind() -> None:
     }
 
 
-# AEV-AC31, AC 2
-def test_page_says_how_to_run_the_misheard_cases() -> None:
-    page = (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
+def _page() -> str:
+    return (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
 
-    assert "uv run homespeaker eval --cases evals/misheard.yaml --spoken" in page
+
+def _words(text: str) -> str:
+    """The text with its lines joined, so that a wrapped sentence is still found."""
+    return " ".join(text.split()).lower()
+
+
+# AEV-AC31
+def test_page_says_how_to_run_the_misheard_cases() -> None:
+    section = _section(_page(), "Run the misheard cases")
+
+    assert "uv run homespeaker eval misheard" in section
+    assert "lines of a spoken question" in _words(section)
+
+
+# AC 24
+def test_the_command_of_the_page_asks_the_misheard_questions_as_spoken_ones(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    section = _section(_page(), "Run the misheard cases")
+    [command, *_] = re.findall(r"uv run homespeaker (eval misheard)", section)
+    # The suite that the repository ships, run where its report harms nothing.
+    suite = REPO_ROOT / "evals" / "misheard.yaml"
+    (clean_env / "evals").mkdir()
+    shutil.copy(suite, clean_env / "evals")
+    cases = load_cases(suite)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    # More answers than the runs need: what the model says does not matter here.
+    claude = FakeClaude(*[words("hello")] * 10 * len(cases))
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+
+    main(command.split())
+
+    assert {request["messages"][-1]["content"] for request in claude.requests} == {
+        case.question for case in cases
+    }
+    spoken = prompts.load("voice-agent").text + f"{SPEECH_LINE}\n{INSTRUCTION_LINE}\n"
+    assert {request["system"] for request in claude.requests} == {spoken}
+
+
+# EVAL-AC44, AC 22
+def test_page_explains_suites_results_and_several_runs() -> None:
+    section = _section(_page(), "Suites, results and runs")
+
+    # Of each subject, what its paragraph has to tell beside its name.
+    subjects = {
+        "suite": [],
+        # The reason why the result is judged and not the path.
+        "path": ["did not foresee", "good answers"],
+        "several times": [],
+    }
+    for subject, reason in subjects.items():
+        [paragraph] = [
+            part
+            for part in section.strip().split("\n\n")
+            if part.startswith(f"**{subject.capitalize()}")
+        ]
+        assert all(told in _words(paragraph) for told in [subject, *reason])
+        assert "](https://" in paragraph
+
+
+# SCORE-AC21, AC 22
+def test_page_explains_must_pass_cases_and_the_merge_check() -> None:
+    section = _section(_page(), "The merge check")
+
+    for told in ("must-pass", "10 percentage points", "only sometimes"):
+        assert told in _words(section)
+    assert "](https://" in section
+
+
+# SCORE-AC22, AC 23
+def test_page_leads_from_an_edited_prompt_to_a_merged_pull_request() -> None:
+    steps = _section(_page(), "From an edited prompt to a merged pull request")
+
+    commands = re.findall(r"uv run homespeaker (eval[^\n`]*)", steps)
+    parsed = [build_parser().parse_args(command.split()) for command in commands]
+
+    assert [command.split()[0] for command in commands] == ["eval", "eval-accept", "eval-check"]
+    assert len(parsed) == 3
+    assert "pull request" in _words(steps)
+    assert "merge" in _words(steps.rsplit("uv run homespeaker eval-check", 1)[1])
+
+
+# EVAL-AC29
+# The table of case fields names every field a case may have.
+def test_page_names_every_field_of_a_case() -> None:
+    steps = _section(_page(), "Add a case")
+
+    named = set(re.findall(r"^\| `(\w+)` \|", steps, re.MULTILINE))
+
+    assert named == set(Case.model_fields)
 
 
 # EVAL-AC29, AC 9, AC 11

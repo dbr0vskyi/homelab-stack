@@ -852,16 +852,18 @@ def test_with_no_days_a_late_result_with_a_case_id_is_not_checked(
 
 
 GOLDEN = """\
+suite: voice-agent
 cases:
   - id: greet
     question: Say hello.
+    runs: 1
     expect:
       - contains: hello
 """
 
 
 @pytest.mark.parametrize("command", ["ask", "eval", "voice-check", "say"])
-# CASE-AC18, AC 4
+# CASE-AC18, AC 4, AC 3
 def test_the_other_commands_note_nothing(
     folder: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, command: str
 ) -> None:
@@ -886,7 +888,8 @@ def test_the_other_commands_note_nothing(
         monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
         (folder / "evals").mkdir()
         (folder / "evals" / "golden.yaml").write_text(GOLDEN, encoding="utf-8")
-        assert cli.main(["eval"]) == cli.EXIT_OK
+        # No price is held for the model of this test's settings.
+        assert cli.main(["eval", "--no-limit"]) == cli.EXIT_OK
     elif command == "voice-check":
         Voice(monkeypatch)
         assert cli.main(["voice-check", str(wav(folder / "question.wav"))]) == cli.EXIT_OK
