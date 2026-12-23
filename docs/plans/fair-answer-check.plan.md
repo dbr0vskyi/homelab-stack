@@ -1,7 +1,7 @@
 ---
 task: fair-answer-check
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/case-check.spec.md, docs/specs/question-cases.spec.md, docs/specs/brain-records.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain.spec.md, docs/specs/case-check-evaluation.spec.md, docs/specs/question-journal.spec.md, docs/specs/telegram-bot.spec.md]
 ---
 
