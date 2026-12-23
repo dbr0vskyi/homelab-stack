@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import contextvars
 import logging
+import math
 import signal
 import sqlite3
 import time
@@ -33,7 +34,8 @@ from langgraph.types import StateSnapshot
 
 from homespeaker import agent, outbox, tracing
 from homespeaker.agent_evaluation import PRICES
-from homespeaker.brain import limits, server
+from homespeaker.brain import client as brain_client
+from homespeaker.brain import limits, server, web_addresses
 from homespeaker.brain.assistant import Assistant, keep_langsmith_off, make_model, thread_id
 from homespeaker.brain.client import socket_path
 from homespeaker.brain.messages import (
@@ -75,11 +77,11 @@ TASK_CHECK_SECONDS = 5.0  # between two tries of what is left of an ended task
 COULD_NOT_FINISH = "Sorry, I could not finish that. Please try again."
 COULD_NOT_ANSWER = "Sorry, I could not answer that. Please try again."
 TOO_LATE = "Sorry, I could not finish that in time."
-NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
+NOT_FINISHED = web_addresses.NOT_FINISHED
 WORKING_ON_IT = "I'm looking into it. I'll send you the answer on Telegram."
 VOICE_BUSY = "I'm still working on an earlier question. Please ask again in a moment."
 AT_LIMIT = "A limit was reached, so this answer may be incomplete."
-TASK_FAILED = "Sorry, I could not do that task."
+TASK_FAILED = web_addresses.TASK_FAILED
 CUT_FOR_MEMORY = "\n[This was too long to keep whole.]"
 
 logger = logging.getLogger(__name__)
@@ -105,6 +107,9 @@ class _Run:
     recorder: RunRecorder
     number: int | None = None  # of a background task; a message has none
     earlier: Exchange | None = None  # of a text message: what its chat's memory ended with
+    # What a background task took over from its chat. Closed where nothing was
+    # read, and `repr=False`: the person's hosts must not end up in a log.
+    web: web_addresses.WebText = field(default_factory=web_addresses.WebText, repr=False)
     begun: datetime | None = None  # of a background task: when its turn came
     started_ns: int = field(default_factory=time.time_ns)
     task: asyncio.Task[Any] | None = None  # the asyncio task that carries the run
@@ -112,6 +117,7 @@ class _Run:
     began: bool = False  # it has had its turn
     given_up: bool = False  # nobody wants its answer: no model is to be asked
     lost: bool = False  # its caller cancelled it or went away
+    left_to_caller: bool = False  # its client gave up, so the caller journals it
     stopped: bool = False  # a stop of the service cut it short
     cancelled: bool = False  # a background task that its chat cancelled
     pending: bool = False  # its caller was told that the answer will follow
@@ -254,17 +260,25 @@ class BrainService:
         run.task = task
         self._runs.add(run)
         task.add_done_callback(lambda _: self._ended(run))
+        # When the caller's client has given up for certain (BASK-B23).
+        loop = asyncio.get_running_loop()
+        wait = request.wait_seconds
+        given_up_at = math.inf if wait is None else loop.time() + wait + brain_client.MARGIN_SECONDS
         try:
-            await asyncio.wait([task], timeout=request.wait_seconds)
-            if not task.done() and not run.settled:
+            await asyncio.wait([task], timeout=wait)
+            # A client that has given up is not told `pending`. After a stall its byte
+            # already waits, and cancels this handler as at any other time (BREC-B39).
+            if not task.done() and not run.settled and loop.time() < given_up_at:
                 # Without an owner to write to, nobody would ever get the result (BASK-B5).
                 if voice and not self._settings.telegram_accounts:
                     return await self._too_late(run, task)
                 run.pending = True
                 return Reply(text=WORKING_ON_IT, spoken=WORKING_ON_IT, pending=True)
             return await asyncio.shield(task)
-        except asyncio.CancelledError:  # the caller cancelled, or its connection was lost
+        # The caller cancelled, gave up, or its connection was lost.
+        except asyncio.CancelledError as error:
             run.lost = True
+            run.left_to_caller = server.CLIENT_GAVE_UP in error.args
             run.give_up()
             raise
 
@@ -346,7 +360,7 @@ class BrainService:
                     )
                 else:
                     answer = await self._assistant.run_task(
-                        run.incoming.text, run.recorder, deadline=deadline
+                        run.incoming.text, run.recorder, deadline=deadline, web=run.web
                     )
         except asyncio.CancelledError:
             _carry_on()
@@ -375,7 +389,14 @@ class BrainService:
             changed=run.recorder.changes.append,
         )
 
-    def _begin_task(self, number: int, conversation: str, request: str, text: str) -> None:
+    def _begin_task(
+        self,
+        number: int,
+        conversation: str,
+        request: str,
+        text: str,
+        web: web_addresses.WebText,
+    ) -> None:
         """Start the run of a task that was just added to the store.
 
         It reads nothing from the store, so that no added task is left without a run.
@@ -383,7 +404,7 @@ class BrainService:
         incoming = Incoming(text, conversation, Source.TELEGRAM)
         recorder = RunRecorder(self._settings)
         recorder.on_call = partial(self._keep_call, number)
-        run = _Run(incoming, terminal=False, recorder=recorder, number=number)
+        run = _Run(incoming, terminal=False, recorder=recorder, number=number, web=web)
         # An empty context: no callback or limit of the starting message reaches the task.
         run.task = asyncio.create_task(
             self._carry_task(run, number, request), context=contextvars.Context()
@@ -652,7 +673,7 @@ class BrainService:
         run.settled = True
         pending = run.pending
         # A waiting caller records its own question; `think` leaves that to the brain.
-        journalled = pending or run.lost or run.terminal
+        journalled = pending or run.terminal or (run.lost and not run.left_to_caller)
         if kind:
             logger.warning("A run failed: %s", kind)
         self._keep(self._trace(run, answer, kind or "CancelledError"))

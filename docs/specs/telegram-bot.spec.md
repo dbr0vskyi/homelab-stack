@@ -282,7 +282,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a profile that n
 
 ### TGB-B40 A stop of the service leaves time for an answer
 
-WHEN the Compose file is read THE `telegram` service SHALL have a stop grace period longer than the 60 seconds that the bot waits for a reply (TGB-B24).
+WHEN the Compose file is read THE `telegram` service SHALL have a stop grace period longer than the 75 seconds that the bot can wait for a reply: the 60 seconds it gives the brain (TGB-B24) and the client's margin (BASK-B23).
 
 - GIVEN a question asked just before the service is stopped, whose run takes 90 seconds WHEN 60 seconds have passed THEN the bot has not been killed, and the chat gets the sentence that the answer will follow
 
@@ -321,7 +321,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC40 (TGB-B38): After `--list-accounts` has run with 101 messages waiting, Telegram still holds all 101 for the bot
 - TGB-AC41 (TGB-B39): With SIGTERM sent while a question is being answered, the chat gets the reply's text, that of a pending reply included, and the command then exits with code 0
 - TGB-AC42 (TGB-B41): With SIGTERM sent while a question is being answered, the journal holds, when the command has exited, the entry that JRN-B3 gives that question
-- TGB-AC43 (TGB-B40): The stop grace period of the `telegram` service is longer than the wait that the bot gives the brain
+- TGB-AC43 (TGB-B40): The stop grace period of the `telegram` service is longer than the wait that the bot gives the brain and the client's margin together
 - TGB-AC45 (TGB-B43): With cases kept, the only request that the bot sends to the Claude API for a question is its check, and with `SPEAKER_CASE_DAYS=0` it sends none
 - TGB-AC46 (TGB-B44): The `telegram` and `brain` services of `docker-compose.yml` mount the same host folder at the place where the client looks for the brain's socket
 - TGB-AC47 (TGB-B45): The setup guide says that the bot needs the smart agent to answer and leads to the steps that start both, and nowhere says that the bot does not ask it

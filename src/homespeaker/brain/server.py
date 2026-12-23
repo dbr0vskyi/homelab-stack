@@ -11,10 +11,12 @@ import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
-from homespeaker.brain.client import LINE_BYTES
+from homespeaker.brain.client import GIVEN_UP, LINE_BYTES
 from homespeaker.brain.messages import Reply, Request, reply_to_line, request_from_line
 
 Handler = Callable[[Request], Awaitable[Reply]]
+# The message of a handler's cancellation when its client gave up waiting.
+CLIENT_GAVE_UP = "the client gave up"
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +64,11 @@ async def _answer(
     handler: Handler, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
 ) -> None:
     line = await reader.readline()
-    if not line:
+    if not line.endswith(b"\n"):  # nothing, or a request that was cut off
         return
     work = asyncio.ensure_future(handler(request_from_line(line)))
-    # A client sends nothing after its request, so this ends when the client goes away.
+    # After its request a client sends only the byte that says it gave up, so this
+    # ends when the client goes away.
     gone = asyncio.create_task(reader.read(1))
     try:
         await asyncio.wait([work, gone], return_when=asyncio.FIRST_COMPLETED)
@@ -74,7 +77,14 @@ async def _answer(
             writer.write(reply_to_line(work.result()))
             await writer.drain()
     finally:
-        work.cancel()
+        gave_up = (
+            gone.done()
+            and not gone.cancelled()
+            and gone.exception() is None
+            and gone.result() == GIVEN_UP
+        )
+        # Cancelled once: a second cancel would replace the message of the first.
+        work.cancel(CLIENT_GAVE_UP if gave_up else None)
         gone.cancel()
         with contextlib.suppress(asyncio.CancelledError, OSError):
             await gone
