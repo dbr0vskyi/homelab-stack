@@ -17,7 +17,9 @@
 - `uv run pytest`
 - `make check`
 
-The preview of the gate's check did not run: `tempergraph self-check` exited 127, "the engine is not installed". Both commands are run directly, after this report is written; the gate's run is the evidence.
+The gate's run of these commands is the evidence.
+
+An earlier gate run of `make check` had 1 failure and 1969 passes. The failing test was the timing test of TRAM-AC51 in `tests/test_trams_live.py` (see Deviations). After its change it passed 10 times in a row while other test runs and a type check ran at the same time, and it failed when `trams/web.py` was briefly changed to pause after every failure.
 
 The phases' own test runs showed:
 
@@ -39,6 +41,9 @@ The AC 6 test in `tests/test_unanswered_eval.py` is support only: it runs `case-
 - Row 3.3: the case with no brain is asserted in the existing `test_without_a_brain_the_agents_own_answer_is_checked`.
 - Row 3.5 is a guard: its test passed before the code change.
 - Row 4.2: after phase 4, `ruff format --check` failed on one statement of `tests/test_unanswered_eval.py`. The join put it on one line; the test is otherwise unchanged.
+
+- No row names `tests/test_trams_live.py`; it changed to fix the gate's failure. This task changes no tram code. `test_a_failure_beside_an_unanswered_request_brings_no_pause` measured real time between two threads with 0.02 s of room below and 0.15 s above, so a busy machine could fail it. The test now sets the 0.4 s interval to 1 s, so that the right time (1 s) and a wrong pause (0.3 s) are far apart. TRAM-AC47 and TRAM-AC50 still check the 0.4 s itself.
+- The "refused at once" and "refused after 0.2 s" cases of `test_a_failed_request_is_followed_soon`, in the same file, have about 0.1 s of room and could fail in the same way. They did not fail and are unchanged.
 
 `brain/client.py`, `brain/assistant.py` and `brain/limits.py` are unchanged.
 
