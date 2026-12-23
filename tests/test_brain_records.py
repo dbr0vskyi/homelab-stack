@@ -1865,7 +1865,7 @@ def test_a_failed_task_journalled_after_the_morning_summary_is_told_the_next_mor
     assert sent == ["Yesterday 1 of 1 questions failed:\n• Telegram, brain: NoAnswerError (1x)"]
 
 
-# TGB-B10, ALR-AC1, BREC-B10, AC 7
+# TGB-B10, BREC-B10, AC 7
 def test_a_task_journalled_in_the_month_after_it_began_counts_there_and_only_once(
     home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
