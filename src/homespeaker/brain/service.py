@@ -144,7 +144,7 @@ class _Ending:
     message: str | None  # none for a cancelled task, which sends nothing
     failed: str | None  # the kind of failure, where it ended with one
     calls: list[ModelCall]
-    begun: datetime | None = None  # when its turn came, which dates its journal entry
+    begun: datetime | None = None  # when its turn came, by which its journal entry is found
     kept: bool = False  # the store has the end
     journalled: bool = False  # the entry is written, or none is due
     sent: bool = False  # the message is in the outbox
@@ -377,8 +377,8 @@ class BrainService:
                 if self._stopping:  # no task begins once a stop is asked (BLIM-B34)
                     await asyncio.Event().wait()  # until `close` cuts it
                 now = self._assistant.now()
-                # Made as the kept tasks make it from their seconds, so that a
-                # start of the service dates the entry with the very same time.
+                # Made as the kept tasks make it from their seconds, so that a start
+                # of the service finds the task's journal entry by the very same time.
                 run.begun = datetime.fromtimestamp(now.timestamp(), UTC)
                 try:
                     waiting = self._store.begin(number, now)
@@ -491,7 +491,7 @@ class BrainService:
                     ending.calls,
                     failed_stage=STAGE if ending.failed else None,
                     cause=ending.failed,
-                    at=ending.begun,
+                    task_began=ending.begun,
                 )
                 ending.journalled = await asyncio.to_thread(record)
                 self._write_kept(ending)

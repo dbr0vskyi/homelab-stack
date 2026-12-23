@@ -191,16 +191,27 @@ def test_an_entry_after_a_torn_line_is_read_whole() -> None:
     assert [entry.source for entry in journal().read(TODAY, TODAY)] == ["speaker", "Telegram"]
 
 
-# BREC-B10
+# JRN-AC20
 @pytest.mark.usefixtures("clean_env")
-def test_an_entry_dated_by_its_writer_is_written_once() -> None:
-    began = NOON - timedelta(hours=1)
+def test_the_entry_of_a_task_is_written_once_whatever_month_holds_it() -> None:
+    # The task's turn came in October, and its entry was written in November.
+    began = datetime(2026, 10, 31, 12, 0, tzinfo=UTC)
+    in_november = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
 
-    assert journal().record("Telegram", [CALL], at=began) is True
-    assert journal().record("Telegram", [CALL], at=began) is True  # it holds it already
-    assert journal().record("Telegram", [CALL], at=NOON) is True  # another question
+    assert journal(in_november).record("Telegram", [CALL], task_began=began) is True
+    # Tried again in December, as after a restart: the journal holds it already.
+    assert journal().record("Telegram", [CALL], task_began=began) is True
+    assert journal().record("Telegram", [CALL], task_began=NOON) is True  # another task
+    assert journal().record("Telegram", [CALL]) is True  # not a task
 
-    assert [entry.at for entry in journal().read(TODAY, TODAY)] == [began, NOON]
+    entries = journal().read(date(2026, 11, 1), TODAY)
+    assert [(entry.at, entry.task_began) for entry in entries] == [
+        (in_november, began),
+        (NOON, NOON),
+        (NOON, None),
+    ]
+    lines = [line for file in files() for line in file.read_text().splitlines()]
+    assert ["task_began" in json.loads(line) for line in lines] == [True, True, False]
 
 
 # BREC-AC24, AC 7

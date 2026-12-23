@@ -1825,9 +1825,9 @@ def test_a_task_that_could_not_begin_is_journalled_once_where_its_mark_was_not_k
     asyncio.run(scenario())
 
 
-# TGB-B9, BREC-B31, AC 7
-def test_the_morning_summary_counts_a_failed_task_on_the_day_it_began(
-    home: Path, claude: FakeClaude, tmp_path: Path
+# TGB-B9, BREC-B31, BREC-AC24, AC 7
+def test_a_failed_task_journalled_after_the_morning_summary_is_told_the_next_morning(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def script(body: Body) -> Body:
         if role(body) == "background":
@@ -1835,9 +1835,58 @@ def test_the_morning_summary_counts_a_failed_task_on_the_day_it_began(
         return chat_and_tasks(body)
 
     claude.script = script
-    # A day long past, a minute before its end at home. The entry is written now,
-    # days later, as that of a task whose journal took nothing for a long time.
-    began = datetime(2026, 3, 10, 23, 59, tzinfo=ZoneInfo(Settings().timezone))
+    gate = Gate(monkeypatch)
+    zone = ZoneInfo(Settings().timezone)
+    today = datetime.now(zone).date()
+    clock = [datetime(today.year, today.month, today.day, 9, tzinfo=zone)]
+    began = clock[0] - timedelta(hours=9, minutes=1)  # a minute before the day began
+    sent: list[str] = []
+
+    async def send(text: str) -> None:
+        sent.append(text)
+
+    async def scenario() -> None:
+        watch = Watch(Settings(), Journal(Settings()), send, now=lambda: clock[0])
+        work = gate.hold(of_task())
+        async with brain(tmp_path) as home_:
+            running = BrainService(replace(home_.assistant, now=lambda: began))
+            await running.handle(asked("start:boats"))
+            await until(lambda: gate.of(of_task()))
+            await watch.check()  # 9:00, and the task is still at work
+            work.set()
+            await settled()
+            await running.close()
+        [entry] = journal()
+        clock[0] = entry.at.astimezone(zone).replace(hour=9, minute=0) + timedelta(days=1)
+        await watch.check()
+
+    asyncio.run(scenario())
+
+    assert sent == ["Yesterday 1 of 1 questions failed:\n• Telegram, brain: NoAnswerError (1x)"]
+
+
+# TGB-B10, ALR-AC1, BREC-B10, BREC-AC9, AC 7
+def test_a_task_journalled_in_the_month_after_it_began_counts_there_and_only_once(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "background":  # 2 dollars of input
+            usage = {"input_tokens": 1_000_000, "output_tokens": 20}
+            return reply("All about boats.", usage=usage)
+        return chat_and_tasks(body)
+
+    def full(*_: object) -> None:
+        msg = "database or disk is full"
+        raise sqlite3.OperationalError(msg)
+
+    claude.script = script
+    monkeypatch.setenv("SPEAKER_SPEND_ALERTS", "1")
+    zone = ZoneInfo(Settings().timezone)
+    month = datetime.now(zone).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    began = month - timedelta(minutes=1)  # before midnight at the end of a month
+    tried = sending(monkeypatch)
+    # The message cannot be left, so the task is still kept when the service starts again.
+    out = blocked("outbox")
     sent: list[str] = []
 
     async def send(text: str) -> None:
@@ -1846,15 +1895,23 @@ def test_the_morning_summary_counts_a_failed_task_on_the_day_it_began(
     async def scenario() -> None:
         async with brain(tmp_path) as home_:
             running = BrainService(replace(home_.assistant, now=lambda: began))
-            await running.handle(asked("start:boats"))
-            await settled()
+            with monkeypatch.context() as disk:
+                disk.setattr(TaskStore, "mark_journalled", full)
+                await running.handle(asked("start:boats"))
+                await until(lambda: tried)
+                await running.close(grace=1)
+            watch = Watch(Settings(), Journal(Settings()), send, now=lambda: datetime.now(UTC))
+            await watch.check()
+            [message] = sent
+            assert "$2.00 this month" in message
+            [written] = journal()
+            out.unlink()
+            running = BrainService(home_.assistant)  # a start in the new month
+            await running.recover_tasks()
             await running.close()
-        next_morning = began + timedelta(hours=10)
-        await Watch(Settings(), Journal(Settings()), send, now=lambda: next_morning).check()
+            assert journal() == [written]
 
     asyncio.run(scenario())
-
-    assert sent == ["Yesterday 1 of 1 questions failed:\n• Telegram, brain: NoAnswerError (1x)"]
 
 
 # BREC-AC8, BREC-AC10, TRACE-AC1, TRACE-AC4, AC 12
