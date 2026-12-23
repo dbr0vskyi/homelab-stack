@@ -149,12 +149,12 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 5.1 | test | R16, R17 | `tests/test_trace_store.py` | TRC-AC19, TRC-AC20, AC 9, AC 12 | Read the guide's `## Traces` part: the steps and facts of R17 (start command, `setup.sh volumes`, first sign-in and where the first password is, opening a trace, deleting all), the one `tailscale serve` command on port 8446 with the placeholder host name, its `off` removal, `tailscale serve status`, the `homelab-tailscale` container, and no `funnel` command and no `serve reset` command |  |
-| 5.2 | test | R10, R18 | `tests/test_trace_store.py` | AC 7, AC 13 | Scan the files of `git ls-files` for `langfuse` in any case, leaving out `docs/adr/`, `docs/research/`, `docs/tasks/`, `docs/plans/` and `tests/`, and assert that none names it; the comment carries both criteria, the second as part of the tree that `make check` passes on |  |
-| 5.3 | docs | R10, R14 | `docs/setup-guide.md` |  | Remove the Langfuse keys from the `ask` and gateway parts: `ask` names `PHOENIX_API_KEY` as optional, the gateway's keys paragraph names it in place of them, and the setup steps say that `setup.sh volumes` creates the volumes and writes the three Phoenix values to `.env` |  |
-| 5.4 | docs | R17 | `docs/setup-guide.md` |  | Add the part `## Traces` with everything R17 lists, each step and limit in plain words |  |
-| 5.5 | docs | R16 | `docs/setup-guide.md` |  | In `## Traces`, give access from the owner's devices as R16 says, with `<pi-name>.<tailnet-name>.ts.net`, the added entry, its removal, the port check, running both through the `homelab-tailscale` container, never `serve reset`, and no Funnel command |  |
-| 5.6 | docs | R11 | `README.md` |  | Add `phoenix` (profile `tracing`, the trace store) to the stack's service table and to the infrastructure line |  |
+| 5.1 | test | R16, R17 | `tests/test_trace_store.py` | TRC-AC19, TRC-AC20, AC 9, AC 12 | Read the guide's `## Traces` part: the steps and facts of R17 (start command, `setup.sh volumes`, first sign-in and where the first password is, opening a trace, deleting all), the one `tailscale serve` command on port 8446 with the placeholder host name, its `off` removal, `tailscale serve status`, the `homelab-tailscale` container, and no `funnel` command and no `serve reset` command | ✓ 2026-12-23 |
+| 5.2 | test | R10, R18 | `tests/test_trace_store.py` | AC 7, AC 13 | Scan the files of `git ls-files` for `langfuse` in any case, leaving out `docs/adr/`, `docs/research/`, `docs/tasks/`, `docs/plans/` and `tests/`, and assert that none names it; the comment carries both criteria, the second as part of the tree that `make check` passes on | ✓ 2026-12-23 |
+| 5.3 | docs | R10, R14 | `docs/setup-guide.md` |  | Remove the Langfuse keys from the `ask` and gateway parts: `ask` names `PHOENIX_API_KEY` as optional, the gateway's keys paragraph names it in place of them, and the setup steps say that `setup.sh volumes` creates the volumes and writes the three Phoenix values to `.env` | ✓ 2026-12-23 |
+| 5.4 | docs | R17 | `docs/setup-guide.md` |  | Add the part `## Traces` with everything R17 lists, each step and limit in plain words | ✓ 2026-12-23 |
+| 5.5 | docs | R16 | `docs/setup-guide.md` |  | In `## Traces`, give access from the owner's devices as R16 says, with `<pi-name>.<tailnet-name>.ts.net`, the added entry, its removal, the port check, running both through the `homelab-tailscale` container, never `serve reset`, and no Funnel command | ✓ 2026-12-23 |
+| 5.6 | docs | R11 | `README.md` |  | Add `phoenix` (profile `tracing`, the trace store) to the stack's service table and to the infrastructure line | ✓ 2026-12-23 |
 
 ## 3. Verification
 
