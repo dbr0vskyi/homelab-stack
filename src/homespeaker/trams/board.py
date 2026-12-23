@@ -34,6 +34,14 @@ class Departure:
 
 
 @dataclass(frozen=True)
+class LineNeverStops:
+    """The asked line never stops at the stop: what leaves there instead."""
+
+    stop_name: str  # as the timetable writes it
+    other_departures: tuple[Departure, ...]  # of every line, as with no line given
+
+
+@dataclass(frozen=True)
 class DepartureBoard:
     """The departures of the next 60 minutes, soonest first, and what to warn about."""
 
@@ -42,11 +50,18 @@ class DepartureBoard:
     timetable_may_be_out_of_date: bool
     # Whether the live feed was used, why not, and how long it took: for the log.
     live_feed_report: str = field(default="", compare=False)
+    # Set only when a line was asked for that never stops at the stop.
+    line_never_stops: LineNeverStops | None = None
 
 
 def utc_now() -> datetime:
     """The clock. Tests replace it."""
     return datetime.now(UTC)
+
+
+def line_key(line: str) -> str:
+    """The form in which line numbers are compared: case and outer spaces do not count."""
+    return line.strip().casefold()
 
 
 def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
@@ -65,6 +80,9 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
         `live_data_unavailable` says that every time is the timetable's because
         the live feed could not be used. `timetable_may_be_out_of_date` says
         that today's timetable could not be downloaded and an older one answered.
+        `line_never_stops` is set when no trip of `line` calls at the stop on any
+        date the timetable covers: it holds the stop's name and the departures of
+        every line, as a call with no line gives them.
 
     Raises:
         UnknownStopError: `stop` selects no single stop. Its `stop_names` holds
@@ -85,7 +103,8 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
     today = now.astimezone(WARSAW).date()
     days = [today + timedelta(days=offset) for offset in (-1, 0, 1)]
     active = {day: timetable.active_services(day) for day in days}
-    calls = _calls_to_list(timetable, platforms, set().union(*active.values()), line)
+    # The calls of every line: a line that never stops here gets the others' trams.
+    calls = _calls_to_list(timetable, platforms, set().union(*active.values()))
 
     found: list[tuple[datetime, Departure]] = []
     for day, run, live in _runs(timetable, feed, calls, active):
@@ -114,27 +133,41 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
 
     # Sorted by the UTC time: wall-clock times repeat when the clocks go back.
     found.sort(key=lambda pair: (pair[0], pair[1].line, pair[1].headsign))
+    departures = tuple(departure for _, departure in found)
+    never_stops = None
+    if line is not None:
+        wanted = line_key(line)
+        of_the_line = tuple(each for each in departures if line_key(each.line) == wanted)
+        # No departure in the next 60 minutes: does the line stop here at all?
+        if not of_the_line:
+            services = {
+                service
+                for number, service in timetable.lines_at(platforms)
+                if line_key(number) == wanted
+            }
+            if not timetable.runs_on_some_date(services):
+                stop_name = min(names[platform] for platform in platforms)
+                never_stops = LineNeverStops(stop_name, departures)
+        departures = of_the_line
     return DepartureBoard(
-        departures=tuple(departure for _, departure in found),
+        departures=departures,
         live_data_unavailable=feed is None,
         timetable_may_be_out_of_date=timetable.may_be_out_of_date,
         live_feed_report=report,
+        line_never_stops=never_stops,
     )
 
 
 def _calls_to_list(
-    timetable: Timetable, platforms: set[str], services: set[str], line: str | None
+    timetable: Timetable, platforms: set[str], services: set[str]
 ) -> dict[str, list[Call]]:
     """The calls at the stop, by trip, of the trips that could be listed."""
     calls = timetable.calls_at(platforms, services)
     # A trip that ends at the stop takes nobody anywhere.
     ending = {call.trip_id for call in calls if call.stop_sequence == call.last_sequence}
-    wanted = None if line is None else line.strip().casefold()
     by_trip: dict[str, list[Call]] = {}
     for call in calls:
         if call.trip_id in ending:
-            continue
-        if wanted is not None and call.line.strip().casefold() != wanted:
             continue
         by_trip.setdefault(call.trip_id, []).append(call)
     return by_trip

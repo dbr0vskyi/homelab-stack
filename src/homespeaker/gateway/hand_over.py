@@ -17,7 +17,8 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from homespeaker.brain.client import Incoming, Reply, Source, ask
-from homespeaker.records import FailedTurn, StageTime, TurnResult
+from homespeaker.hand_over_tool import ask_smart_agent
+from homespeaker.records import FailedTurn, StageTime, ToolCall, TurnResult
 from homespeaker.voice import stages
 
 if TYPE_CHECKING:  # `turn.py` imports this module
@@ -128,3 +129,26 @@ async def outcome(
         tool_calls=(*answered.turn.tool_calls, *second.turn.tool_calls),
     )
     return both, [answered.time, second.time], reply
+
+
+def given(
+    done: TurnResult | FailedTurn | None, reply: Reply | None
+) -> tuple[str | None, tuple[ToolCall, ...]]:
+    """The answer the person was given, or `None`, and the tool calls it rests on.
+
+    The tool that hands over returns nothing, so its call is given the brain's
+    whole reply as its result: a check then sees what the spoken words rest on.
+    """
+    if done is None:
+        return None, ()
+    if isinstance(done, FailedTurn):
+        return None, done.tool_calls
+    if not done.handed_over:
+        return done.answer, done.tool_calls
+    if reply is None:
+        return None, done.tool_calls
+    calls = tuple(
+        replace(call, output=reply.text) if call.name == ask_smart_agent.__name__ else call
+        for call in done.tool_calls
+    )
+    return reply.spoken or reply.text, calls
