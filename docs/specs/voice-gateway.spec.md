@@ -8,6 +8,8 @@ The voice gateway, `homespeaker gateway`, is the long-running program that holds
 
 - `voice-turn.spec.md`: what happens during a spoken turn
 - `settings.spec.md`: the device's address and key, the Claude key, the secret settings and the hiding of a secret's value
+- `brain-client.spec.md`: the socket that the brain answers on
+- `brain-service.spec.md`: the profile under which the brain runs
 - Outside: the device, which speaks ESPHome's native API
 - Outside: Docker with Compose v2
 - Outside: the hosts that serve the speech models
@@ -16,6 +18,7 @@ The voice gateway, `homespeaker gateway`, is the long-running program that holds
 
 - Listening, answering, speaking and what is kept of a turn: `voice-turn.spec.md`
 - The list of the services the stack defines: `overview.spec.md`
+- Handing a question to the brain: `voice-hand-over.spec.md`
 - The settings, their defaults and the hiding of a secret's value: `settings.spec.md`
 
 ## Behaviours
@@ -173,6 +176,19 @@ WHEN `./scripts/setup.sh`, on its own or with `volumes` or `services`, runs with
 - GIVEN `ENABLE_GATEWAY=false` in the same `.env` WHEN `./scripts/setup.sh volumes` runs THEN `.env` is as it was
 - GIVEN `ENABLE_GATEWAY=true` and the line `SPEAKER_HOME_POSITION=52.52,13.41` WHEN `./scripts/setup.sh services` runs THEN that line is as it was
 
+### GATE-B24 The gateway reaches the brain's socket
+
+WHEN the `gateway` and `brain` services run on one host THE `gateway` service SHALL reach the socket of BASK-B1 through a folder of the host that both services mount.
+
+- GIVEN both services running WHEN a program in the `gateway` service asks the brain THEN the brain receives the message
+
+### GATE-B25 The gateway runs without the brain
+
+WHEN the stack starts with the gateway's profile enabled and not the brain's (BSVC-B1) THE stack SHALL start the `gateway` service.
+
+- GIVEN only the gateway's profile enabled WHEN the stack starts THEN the gateway runs and reports healthy
+- GIVEN the Compose file WHEN the `gateway` service is read THEN it declares no dependency on the `brain` service
+
 ## Acceptance criteria
 
 - GATE-AC1 (GATE-B1): `homespeaker gateway` without `SPEAKER_HOST`, `SPEAKER_API_KEY` or `ANTHROPIC_API_KEY` exits 2, names what is missing and connects to nothing
@@ -198,3 +214,5 @@ WHEN `./scripts/setup.sh`, on its own or with `volumes` or `services`, runs with
 - GATE-AC21 (GATE-B21): The gateway service of `docker-compose.yml` runs in `speaker.slice`, no other service does, and `config/systemd/speaker.slice` sets a `CPUWeight` of 1000
 - GATE-AC22 (GATE-B22): The status answered on the control socket is `connected` while the device is connected, also during a turn, and `not connected` after the connection is lost
 - GATE-AC23 (GATE-B23): With the gateway enabled, `setup.sh volumes` and `setup.sh services` add to `.env` an empty line for each secret of the gateway service that it does not name and change no other line, and with the gateway not enabled they leave `.env` as it is
+- GATE-AC24 (GATE-B24): The `gateway` and `brain` services of `docker-compose.yml` mount the same host folder at the place where the client looks for the brain's socket
+- GATE-AC25 (GATE-B25): The `gateway` service of `docker-compose.yml` declares no dependency on the `brain` service and starts without it

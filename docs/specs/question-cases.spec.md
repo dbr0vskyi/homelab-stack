@@ -9,6 +9,7 @@ The home notes each question that got no useful answer, so that the agent's next
 - `question-journal.spec.md`: which questions there are, where each was asked and the kind of a failure
 - `voice-turn.spec.md`: the failures of a spoken turn, its time limit and the exchanges that the agent is given
 - `voice-gateway.spec.md`: a connection lost during a turn
+- `voice-hand-over.spec.md`: a handed-over question, its reply and a brain that cannot be reached
 - `telegram-bot.spec.md`: a failed question of the bot, an answer that Telegram does not take, messages that are not text and the bot's stop
 - `text-agent.spec.md`: the answer that says the agent could not finish, the tool calls of a turn and the model
 - `conversation-memory.spec.md`: what an earlier exchange holds
@@ -32,6 +33,7 @@ WHEN a question fails, or its spoken turn runs out of time (TURN-B12, TGB-B5), w
 - GIVEN a spoken question whose model call fails WHEN the turn has ended THEN one case holds the stage `agent`, that kind and no missing ability, and no check is made
 - GIVEN a speech-to-text that fails WHEN the turn has ended THEN one case holds that stage
 - GIVEN a wake word followed by silence WHEN the turn has ended THEN no case is kept
+- GIVEN a handed-over question whose reply names a failure of the brain (HAND-B13) WHEN the turn has ended THEN one case holds the stage and kind of that failure, and no check is made
 
 ### CASE-B2 An unfinished answer is a case by rule
 
@@ -76,6 +78,7 @@ WHEN a program checks a question THE program SHALL give the model the question, 
 - GIVEN a spoken question asked a minute after another that was answered WHEN it is checked THEN the call holds that earlier question and its answer
 - GIVEN the second question of a chat on Telegram (TGB-B26) WHEN it is checked THEN the call holds no earlier question or answer
 - GIVEN a turn that ran the tram departures tool WHEN it is checked THEN the call holds that tool's name and what it gave back
+- GIVEN a handed-over question that the brain answered WHEN it is checked THEN the call holds the words that were spoken as the answer, and the brain's whole reply as the result of `ask_smart_agent`
 
 ### CASE-B8 The model is told what counts as answered
 
