@@ -30,7 +30,7 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
-from homespeaker import agent, cli, tracing
+from homespeaker import agent, cli, prompts, tracing
 from homespeaker.costs import calls_cost
 from homespeaker.records import (
     AskedFrom,
@@ -187,6 +187,9 @@ def test_each_model_call_is_an_entry_with_model_provider_and_tokens(
         "openinference.span.kind": "LLM",
         "llm.model_name": "claude-haiku-5-5",
         "llm.provider": "anthropic",
+        # TRACE-AC13
+        "prompt.id": "voice-agent",
+        "llm.prompt_template.version": prompts.load("voice-agent").version,
     }
     assert named(exported, "model-call") == [
         shared
@@ -264,6 +267,9 @@ def test_a_failed_model_call_leaves_a_trace_with_the_calls_before_it(
         "openinference.span.kind": "LLM",
         "llm.model_name": "claude-haiku-5-5",
         "llm.provider": "anthropic",
+        # TRACE-AC13
+        "prompt.id": "voice-agent",
+        "llm.prompt_template.version": prompts.load("voice-agent").version,
     }
     for span in (root, failed):
         assert span.status.status_code is StatusCode.ERROR

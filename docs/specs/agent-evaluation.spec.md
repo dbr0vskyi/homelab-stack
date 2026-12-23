@@ -7,7 +7,10 @@ The agent evaluation measures the text agent on a file of cases with the real mo
 ## Depends on
 
 - `evaluation.spec.md`: the case file, the checks, the report, the comparison and the verdict
-- `text-agent.spec.md`: the turn, its tools, its model, its instructions, the hand-over tool that ends a turn and its traces
+- `text-agent.spec.md`: the turn, its tools, its model, the hand-over tool that ends a turn and its traces
+- `text-agent-instructions.spec.md`: the instructions of a turn
+- `prompts.spec.md`: a prompt's fingerprint and version
+- `agent-traces.spec.md`: what a trace names of a turn's prompts
 - `voice-hand-over.spec.md`: the hand-over tool of the voice gateway and its line for the instructions
 - `voice-turn.spec.md`: the line on speech recognition of a spoken question
 - `tram-departures.spec.md`: what the departure board answers and what it requests
@@ -116,10 +119,12 @@ WHEN every case of `homespeaker eval` has run THE command SHALL write the report
 
 ### AEV-B8 The JSON report says what was measured
 
-WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what was measured (EVAL-B31): the model that `SPEAKER_LLM_MODEL` names and a fingerprint of the instructions that the agent sends (AGT-B5).
+WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what was measured (EVAL-B31): the model that `SPEAKER_LLM_MODEL` names and, as the fingerprint of the instructions that the agent sends (AGT-B5), the fingerprint of the prompt `voice-agent` (PRM-B7) or, with the lines of a spoken question (AEV-B24), that of the prompt's text followed by those lines.
 
 - GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN the JSON report is read THEN it names that model
-- GIVEN an edit to the instructions file between two evaluations WHEN their JSON reports are read THEN their fingerprints differ
+- GIVEN an edit to the prompt's text between two evaluations WHEN their JSON reports are read THEN their fingerprints differ, and an edit to its front matter alone leaves them alike
+- GIVEN an evaluation with the lines of a spoken question and one without WHEN their JSON reports are read THEN their fingerprints differ
+- GIVEN a report made without those lines and the trace of a turn of the same text WHEN both are read THEN the fingerprint begins with the version of `voice-agent` that the trace names (TRACE-B19)
 
 ### AEV-B9 A comparison with an earlier report is printed
 
@@ -214,7 +219,7 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
 - AEV-AC23 (AEV-B19): During `homespeaker eval` a line with no fixed departure at the stop is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
 - AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
-- AEV-AC8 (AEV-B8): The JSON report of `homespeaker eval` names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes when the instructions file changes
+- AEV-AC8 (AEV-B8): The JSON report of `homespeaker eval` names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes with the text of the prompt `voice-agent`, not with its front matter; it is the prompt's own, which begins with the version a trace of that text names, and another one with the lines of a spoken question
 - AEV-AC9 (AEV-B9): With `--compare`, `homespeaker eval` prints the newly failing cases, the newly passing cases and the change in median time
 - AEV-AC10 (AEV-B10): `homespeaker eval` exits 0 when every case passes and 1 when one fails
 - AEV-AC11 (AEV-B10): With `--compare`, a case that newly fails makes `homespeaker eval` exit 1
