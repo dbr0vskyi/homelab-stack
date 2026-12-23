@@ -19,7 +19,7 @@ from homespeaker.settings import Settings
 from homespeaker.voice import stages
 from tests.fake_device import QUESTION, gateway, tone, wait_until
 from tests.fake_speech import FakeSynthesizer, FakeTranscriber, speech
-from tests.test_agent import API_KEY, FakeClaude, message, words
+from tests.test_agent import API_KEY, FakeClaude, asks, message, use, words
 from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes, refused
 
 STAGES = ["speech-to-text", "agent", "text-to-speech"]
@@ -62,6 +62,27 @@ def test_each_stage_returns_its_name_and_time(settings: Settings) -> None:
     assert synthesizer.spoken == ["In 3 minutes."]
     assert [time.name for time in times] == STAGES
     assert all(0 < time.started_ns <= time.ended_ns for time in times)
+
+
+# FUP-AC9
+def test_the_agent_is_told_of_a_follow_up_and_tells_of_a_tool_call(settings: Settings) -> None:
+    claude = FakeClaude(asks(use("current_date_and_time", {})), words("It is noon."))
+    told: list[str] = []
+
+    async def turn() -> stages.Answered:
+        return await stages.answer(
+            QUESTION,
+            settings=settings,
+            client=claude.client,
+            follow_up=True,
+            on_tool_call=lambda: told.append("tool"),
+        )
+
+    result = asyncio.run(turn())
+
+    assert isinstance(result.turn, TurnResult)
+    assert all("SILENT" in request["system"] for request in claude.requests)
+    assert told == ["tool"]
 
 
 @pytest.mark.usefixtures("settings", "exported")
