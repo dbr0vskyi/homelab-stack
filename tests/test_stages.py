@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import agent, tracing
+from homespeaker import agent, cli, tracing
 from homespeaker.gateway.turn import APOLOGY
 from homespeaker.records import FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
@@ -62,6 +62,26 @@ def test_each_stage_returns_its_name_and_time(settings: Settings) -> None:
     assert synthesizer.spoken == ["In 3 minutes."]
     assert [time.name for time in times] == STAGES
     assert all(0 < time.started_ns <= time.ended_ns for time in times)
+
+
+# HAND-AC3, AC 1
+@pytest.mark.usefixtures("exported")
+def test_ask_and_a_call_without_a_hand_over_keep_their_tools_and_instructions(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude = FakeClaude(words("One."), words("Two."))
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+
+    assert cli.main(["ask", QUESTION]) == cli.EXIT_OK
+
+    async def as_voice_check_and_the_bot_call_it() -> None:
+        await stages.answer(QUESTION, settings=settings, client=claude.client)
+
+    asyncio.run(as_voice_check_and_the_bot_call_it())
+
+    for request in claude.requests:
+        assert request["tools"] == agent.default_tools(settings).definitions()
+        assert request["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
 
 
 @pytest.mark.usefixtures("settings", "exported")
