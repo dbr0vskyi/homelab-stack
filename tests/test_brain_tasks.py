@@ -751,7 +751,7 @@ def test_the_store_holds_five_open_tasks_and_their_calls(tmp_path: Path) -> None
 
     assert store.add("chat-a", "trains", "request", "text") is None
 
-    assert store.end(first, "done", None)
+    assert store.end(first, about("boats"), None)
     sixth = add(store)
     calls = [
         ModelCall("a-model", 10, 2, 1, 2, web_searches=1),
@@ -781,7 +781,7 @@ def test_only_an_open_task_of_the_conversation_is_cancelled(tmp_path: Path) -> N
     ended = add(store)
     assert store.begin(running, NOW)
     assert not store.begin(running, NOW)
-    assert store.end(ended, "the answer", None)
+    assert store.end(ended, about("boats"), None)
     before = store.all()
 
     assert store.cancel("chat-b", running) is None
@@ -795,14 +795,14 @@ def test_only_an_open_task_of_the_conversation_is_cancelled(tmp_path: Path) -> N
     assert cancelled is not None
     assert cancelled.number == running
     assert kept(store, running).state == "cancelled"
-    assert not store.end(running, "too late", None)
+    assert not store.end(running, about("boats"), None)
     assert kept(store, running).message is None
     assert not store.begin(running, NOW)
     assert store.cancel("chat-a", running) is None
 
     assert store.cancel("chat-a", waiting) is not None
     assert store.get(waiting) is None
-    assert not store.end(waiting, "too late", None)
+    assert not store.end(waiting, about("boats"), None)
     assert store.open_of("chat-a") == []
 
 

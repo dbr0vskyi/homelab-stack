@@ -1159,14 +1159,18 @@ def test_a_stop_gives_tasks_the_same_time_to_end(
                 # Both tasks have a request under way, and so has the late message.
                 while not all(any(map(match, asked_for)) for match in matching.values()):
                     await asyncio.sleep(0.01)
-            closing = asyncio.create_task(running.close(grace=1_000))
+            closing = asyncio.create_task(running.close())  # with the grace of a real stop
             await asyncio.sleep(0)  # the stop has been asked
             released["late"].set()  # it starts a task during the grace
             assert (await late).text == "I have started it."
+            forward(5)  # within the 10 seconds
+            await asyncio.sleep(0.1)  # a run whose time is up ends now
             released["alpha"].set()
             await outbox_holds(1)
-            forward(1_001)  # the grace is over
-            await closing
+            assert left() == [(about("alpha"), "chat-1")]
+            forward(6)  # 11 seconds in all: the grace is over
+            async with asyncio.timeout(5):  # so what is left is cut now, not later
+                await closing
 
     asyncio.run(scenario())
 

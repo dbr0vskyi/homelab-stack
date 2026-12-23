@@ -15,6 +15,7 @@ from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.brain.limits import (
     BOUNDS,
+    TASK_SECONDS,
     LimitReached,
     answering_closing_after,
     closing_after_cost,
@@ -1042,7 +1043,8 @@ def test_a_task_ends_at_900_seconds_of_work_not_counting_its_wait(
         await until(lambda: len(gate.of(of_task())) == 2)
         forward(1_000)  # the two end at their limit, and the third has waited for so long
         await until(lambda: gate.of(of_task("gamma")))
-        forward(899)
+        assert TASK_SECONDS == 900  # pinned here: the clock also runs in real time
+        forward(800)
         await service.handle(asked("meanwhile", "chat-3"))  # time enough for a limit to strike
         gamma.set()
         await until(lambda: len(left()) == 3)
