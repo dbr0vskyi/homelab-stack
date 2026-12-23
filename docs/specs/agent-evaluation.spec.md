@@ -39,14 +39,14 @@ WHEN `homespeaker eval` runs with `ANTHROPIC_API_KEY` not set THE command SHALL 
 
 ### AEV-B3 An evaluated agent has the tools of ask and a hand-over stand-in
 
-WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the tools of `homespeaker ask`, a stand-in hand-over tool (AGT-B46) for that of the voice gateway and no other, each described to the model as `ask` or the gateway describes it (AGT-B8, AGT-B9).
+WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the tools of `homespeaker ask`, a stand-in for the hand-over tool of the voice gateway (AGT-B46) and no other tool, each named and described to the model as `ask` or the gateway names and describes it (AGT-B8, AGT-B9).
 
 - GIVEN the tools that a model call of `homespeaker ask` names WHEN `homespeaker eval` runs a case THEN its model calls name those tools and `ask_smart_agent`
 - GIVEN the description of `ask_smart_agent` that the voice gateway offers (HAND-B2) WHEN `homespeaker eval` runs a case THEN its model calls describe the tool in the same words
 
 ### AEV-B19 An evaluated agent has the instructions of ask
 
-WHEN a turn of `homespeaker eval` calls the model THE command SHALL send it the instructions that a turn of `homespeaker ask` sends, without the line that the voice gateway adds (HAND-B5).
+WHEN a turn of `homespeaker eval` calls the model THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5).
 
 - GIVEN a case WHEN `homespeaker eval` runs it THEN the instructions of its model calls do not name `ask_smart_agent`
 
