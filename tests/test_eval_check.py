@@ -182,7 +182,6 @@ def edit_case(monkeypatch: pytest.MonkeyPatch) -> None:
     write_suite("travel", ["safe", "other"])  # `safe` is no longer must-pass
 
 
-# SCORE-B11, SCORE-AC10, AC 13
 @pytest.mark.parametrize(
     ("edit", "changed"),
     [
@@ -192,6 +191,7 @@ def edit_case(monkeypatch: pytest.MonkeyPatch) -> None:
         (edit_case, "cases"),
     ],
 )
+# SCORE-B11, SCORE-AC10, AC 13
 def test_a_stale_score_fails_naming_the_suite_and_the_command(
     edit: Callable[[pytest.MonkeyPatch], None],
     changed: str,
@@ -369,10 +369,10 @@ def break_prompt() -> str:
     return "voice-agent"
 
 
-# SCORE-B20, SCORE-AC19
 @pytest.mark.parametrize(
     "damage", [lose_base, break_score, break_base_score, break_case_file, break_prompt]
 )
+# SCORE-B20, SCORE-AC19
 def test_what_cannot_be_read_is_named_and_is_no_pass(
     damage: Callable[[], str], capsys: pytest.CaptureFixture[str]
 ) -> None:
