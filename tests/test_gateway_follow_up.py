@@ -479,7 +479,7 @@ ASKED_ON = "Is the quokka asleep?"
 def test_a_follow_up_turn_not_meant_for_the_speaker_leaves_no_line_that_quotes_it(
     capsys: pytest.CaptureFixture[str], kind: str
 ) -> None:
-    # FUP-AC13, AC 6
+    # FUP-AC13, CFG-AC8, AC 6
     configure_logging("DEBUG")
     forward_loguru()
     reply = refused("cannot read the quokka wombat") if kind == "failed" else words("SILENT wombat")
@@ -488,6 +488,7 @@ def test_a_follow_up_turn_not_meant_for_the_speaker_leaves_no_line_that_quotes_i
     async def run() -> None:
         async with talking(claude) as rig:
             await turn(rig)
+            capsys.readouterr()  # from here on: the lines of the follow-up turn alone
             if kind == "ended while the agent works":
                 release = hold_call(claude, 2)
                 rig.transcriber.text = ASKED_ON
@@ -505,13 +506,15 @@ def test_a_follow_up_turn_not_meant_for_the_speaker_leaves_no_line_that_quotes_i
     assert "DEBUG" in logged
     assert "quokka" not in logged
     assert "wombat" not in logged
+    # The Claude client's line that quotes nothing is dropped with the rest (CFG-B8).
+    assert "Sending HTTP Request" not in logged
 
 
 @pytest.mark.parametrize("level", ["DEBUG", "INFO"])
 def test_a_follow_up_turn_meant_for_the_speaker_is_logged_at_debug(
     capsys: pytest.CaptureFixture[str], level: str
 ) -> None:
-    # TURN-AC20 at INFO; at DEBUG a turn meant for the speaker is quoted (FUP-B13)
+    # CFG-AC8; TURN-AC20 at INFO; at DEBUG a turn meant for the speaker is quoted (FUP-B13)
     configure_logging(level)
     forward_loguru()
 
@@ -531,6 +534,7 @@ def test_a_follow_up_turn_meant_for_the_speaker_is_logged_at_debug(
         assert f"Transcript: {ASKED_ON}" in logged
         assert "Answer: A wombat." in logged
         assert [line for line in logged.splitlines() if "Request options" in line]
+        assert "Sending HTTP Request" in logged
 
 
 @pytest.mark.parametrize("reply", ["silent", "failed"])
