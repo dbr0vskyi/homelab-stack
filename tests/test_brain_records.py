@@ -2051,7 +2051,9 @@ def test_a_run_of_a_message_with_a_trace_context_joins_that_trace(
         assert parent_of(own) == int(digit * 16, 16)
         assert (own.status.status_code is StatusCode.ERROR) == (text != "answered")
     assert parent_of(runs["plain"]) is None
-    assert trace_of(runs["plain"]) not in {trace_of(runs[t]) for t in ("answered", "failing")}
+    assert trace_of(runs["plain"]) not in {
+        trace_of(runs[t]) for t in ("answered", "failing", "cancelled")
+    }
 
 
 async def ask_raw(message: dict[str, object]) -> Reply:
