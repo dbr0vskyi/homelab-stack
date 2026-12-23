@@ -69,7 +69,6 @@ def request_files(data_dir: Path) -> list[Path]:
     return sorted(folder.iterdir()) if folder.is_dir() else []
 
 
-# FREQ-AC1, AC 1
 @pytest.mark.parametrize(
     ("ability", "way_in"),
     [
@@ -78,6 +77,7 @@ def request_files(data_dir: Path) -> list[Path]:
         (Ability.OTHER, "speaker"),
     ],
 )
+# FREQ-AC1, AC 1
 def test_a_feature_request_is_kept_with_what_was_asked(
     data_dir: Path, ability: str, way_in: str
 ) -> None:
@@ -250,7 +250,6 @@ def test_a_full_disk_is_failed(
     assert listed() == []
 
 
-# FREQ-AC6, FREQ-AC7, FREQ-AC18, AC 2
 @pytest.mark.parametrize(
     ("title", "text", "ability", "way_in"),
     [
@@ -262,6 +261,7 @@ def test_a_full_disk_is_failed(
         (TITLE, TEXT, "timers", "pigeon"),
     ],
 )
+# FREQ-AC6, FREQ-AC7, FREQ-AC18, AC 2
 def test_blank_and_unknown_values_are_refused(
     data_dir: Path,
     caplog: pytest.LogCaptureFixture,
