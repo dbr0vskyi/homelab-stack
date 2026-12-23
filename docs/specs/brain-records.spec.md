@@ -113,7 +113,7 @@ WHEN the service starts after it ended before the run of a background task had i
 WHEN the journal entry of a background task cannot be written, unless its month's journal is full (JRN-B6), THE brain SHALL try again while the service runs until it is written.
 
 - GIVEN a journal that takes nothing as a task ends WHEN it takes entries again THEN it holds one entry of the task, with no restart
-- GIVEN a month's journal over 5,000,000 bytes WHEN a task ends THEN its entry is not tried again, also once the next month has begun
+- GIVEN a month's journal that is full (JRN-B6) WHEN a task ends THEN its entry is not tried again, also once the next month has begun
 - GIVEN a service stopped while the journal still takes nothing WHEN it starts again and the journal takes entries THEN one entry of the task is added (BREC-B10)
 
 ### BREC-B32 A task's entry holds every call that the brain knows
@@ -271,7 +271,7 @@ WHEN a run ends THE brain SHALL give its reply without waiting for the run's tra
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
 - BREC-AC8 (BREC-B9): In the traces of an answered, a failed, a cancelled and a stopped run, the run's entry has the error status in the last three only, naming the stage and the kind of the failure and no word of the question, and a failed model request in an answered run has it on its own entry only
 - BREC-AC9 (BREC-B10): A service killed with a running background task, or ended after a task's run and before its entry was added, by a kill or by a stop with a journal that takes nothing, and started again adds one journal entry with the task's kept answered model calls; a further start adds none, and a task that only waited has none
-- BREC-AC24 (BREC-B31): With a journal that takes nothing as a background task ends, it holds exactly one entry of the task once it can be written, while the service still runs, and a month over 5,000,000 bytes gets none of it, also later
+- BREC-AC24 (BREC-B31): With a journal that takes nothing as a background task ends, it holds exactly one entry of the task once it can be written, while the service still runs, and a full month (JRN-B6) gets none of it, also later
 - BREC-AC25 (BREC-B32): With kept tasks that take no model call of a task, the task's entry, added while the service still runs, holds every call of the task that got a reply
 - BREC-AC10 (BREC-B5, BREC-B11): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `
 - BREC-AC21 (BREC-B28, BREC-B29, BREC-B12, BREC-B27): The run's entry of a trace is an agent that lasts from the message's arrival to the run's end and holds the question and, for an answered run, the answer, with keys masked, and the trace is in the project `homespeaker`

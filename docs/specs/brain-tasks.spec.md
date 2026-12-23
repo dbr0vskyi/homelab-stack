@@ -162,7 +162,7 @@ WHEN a chat message's run started or cancelled a background task and then failed
 
 ### BTASK-B21 The kept end of a task survives a restart
 
-WHEN the service starts and the kept tasks hold the end of a task whose message has not been both left in the outbox and remembered THE brain SHALL send and remember what is still to be done of it (BTASK-B15, BTASK-B17), and no word that the task was not finished.
+WHEN the service starts and the kept tasks hold the end of a task whose message has not been both left in the outbox and remembered THE brain SHALL send and remember what is still to be done of it (BTASK-B15, BTASK-B17), and no word that the task was not finished (BASK-B14).
 
 - GIVEN a crash before the message of an answered task was in the outbox WHEN the service starts THEN its chat gets the answer
 - GIVEN a crash after the message was left and before that was recorded WHEN the service starts THEN the same message may be left once more
@@ -210,7 +210,6 @@ WHEN a stop asked of the service arrives while the end, the message or the journ
 
 - GIVEN a message that the outbox did not take WHEN the outbox takes files again and the service is then stopped THEN the message is in the outbox once the service has ended
 - GIVEN an outbox that still takes nothing WHEN the service is stopped THEN it ends all the same, and after the next start the message is sent where its end was kept (BTASK-B21)
-- GIVEN kept tasks that never took the end of a task WHEN the service is stopped and started again THEN the task's chat is told that it was not finished (BASK-B14)
 
 ## Acceptance criteria
 
