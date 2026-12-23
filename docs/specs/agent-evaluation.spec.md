@@ -61,6 +61,12 @@ WHEN the case files of `evals/` are read THE repository SHALL hold the golden ca
 - GIVEN the golden case file WHEN it is loaded THEN it names the suite `voice-agent` and the prompt `voice-agent`
 - GIVEN `evals/misheard.yaml` WHEN it is loaded THEN it names the suite `misheard` and both prompts
 
+### AEV-B39 A suite names only prompts that are measured
+
+WHEN `homespeaker eval` or the merge check reads a suite of `evals/` whose `prompts` hold a name other than `voice-agent` and `spoken-lines` THE command SHALL exit with code 2 and name the suite and that name, having run no case.
+
+- GIVEN a suite with `prompts: [voice-agent, spoken_lines]` WHEN it is evaluated THEN the command exits 2, names `spoken_lines` and makes no model call
+
 ### AEV-B2 Evaluating needs the Claude API key
 
 WHEN `homespeaker eval` runs with `ANTHROPIC_API_KEY` not set THE command SHALL exit with code 2 and print the name `ANTHROPIC_API_KEY`, having run no case.
@@ -314,6 +320,7 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC42 (AEV-B35): With a model without a held price and no request to run without a limit, `homespeaker eval` exits 2, says that the price is not known and makes no model call
 - AEV-AC43 (AEV-B36): With the request to run without a limit, every run that is due is made
 - AEV-AC44 (AEV-B37): With `--compare` and a path from which no report can be read, `homespeaker eval` exits 2, names the path, makes no model call and writes no report
+- AEV-AC45 (AEV-B39): A suite whose `prompts` hold a name that is not measured makes `homespeaker eval` and the merge check exit 2, name it and make no model call
 - AEV-AC27 (AEV-B23): An evaluation in which a case hands its question over sends nothing to a brain
 - AEV-AC25 (AEV-B21): A run that ends at the hand-over reaches the harness as handed over with an empty answer, and one that ends with an answer as not handed over
 - AEV-AC4 (AEV-B4): Two evaluations on different days give the same result to tool calls that have the same name and arguments
