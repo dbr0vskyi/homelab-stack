@@ -116,12 +116,8 @@ def _with_changes(sentence: str, run: _Run) -> str:
     return "\n".join([sentence, *run.recorder.changes])
 
 
-def _task_message(request: str, run: _Run, answer: str | None, kind: str) -> str:
+def _task_message(request: str, body: str) -> str:
     """What a chat gets about a background task: its request, then what became of it."""
-    if answer is None:
-        body = TASK_FAILED if kind else NOT_FINISHED  # without a kind it was stopped
-    else:
-        body = answer + (f"\n\n{AT_LIMIT}" if run.recorder.answered_at_limit else "")
     line = " ".join(request.split())[:REQUEST_CHARS]
     return f"Your request: {line}\n\n{body}"
 
@@ -320,25 +316,42 @@ class BrainService:
     async def _carry_task(self, run: _Run, number: int, request: str) -> None:
         """Run one background task from its place to its end."""
         try:
-            await self._task_places.acquire()
-        except asyncio.CancelledError:  # given up while it waited
+            async with self._task_places:
+                if self._stopping:  # no task begins once a stop is asked (BLIM-B34)
+                    await asyncio.Event().wait()  # until `close` cuts it
+                if not self._store.begin(number, self._assistant.now()):
+                    return  # cancelled while it waited
+                answer, kind = await self._work(run)
+                self._end_task(run, number, request, answer, kind)
+        except asyncio.CancelledError:  # cancelled or stopped before it began
             _carry_on()
-            return
-        try:
-            if not self._store.begin(number, self._assistant.now()):
-                return  # cancelled while it waited
-            answer, kind = await self._work(run)
-            run.settled = True
-            if kind:
-                logger.warning("A background task failed: %s", kind)
-            if run.began:
-                self._keep(self._trace(run, answer, kind or "CancelledError"))
-            message = _task_message(request, run, answer, kind)
-            self._store.end(number, message, kind or None)  # not for a cancelled one
-        finally:
-            self._task_places.release()
+            self._end_task(run, number, request, None, "")
         # Without the place: the chat may be busy for minutes, and another task can begin.
         await self._settle(number)
+
+    def _end_task(
+        self, run: _Run, number: int, request: str, answer: str | None, kind: str
+    ) -> None:
+        """Keep how a task ended, with what is to be said about it."""
+        run.settled = True
+        if kind:
+            logger.warning("A background task failed: %s", kind)
+        if run.began:
+            self._keep(self._trace(run, answer, kind or "CancelledError"))
+        if answer is None:
+            body = TASK_FAILED if kind else NOT_FINISHED  # without a kind it was stopped
+        else:
+            body = answer + (f"\n\n{AT_LIMIT}" if run.recorder.answered_at_limit else "")
+        # This changes nothing for a cancelled task.
+        self._store.end(number, _task_message(request, body), kind or None)
+
+    async def recover_tasks(self) -> None:
+        """Finish what a stop or a crash left of the kept tasks. None is begun again."""
+        for task in self._store.all():
+            if task.state in ("waiting", "running"):
+                message = _task_message(task.request, NOT_FINISHED)
+                self._store.end(task.number, message, None)
+            await self._settle(task.number)
 
     async def _settle(self, number: int) -> None:
         """Do what is left to do for a task that has ended: record, send and remember it.
@@ -505,18 +518,29 @@ class BrainService:
     async def close(self, grace: float = STOP_SECONDS) -> None:
         """Give the runs `grace` seconds, cut off the rest and wait for every ending."""
         self._stopping = True
-        tasks = [run.task for run in self._runs if run.task is not None]
+        tasks = [run.task for run in self._all_runs() if run.task is not None]
         if tasks:
             await asyncio.wait(tasks, timeout=grace)
-        for run in list(self._runs):
-            # One already given up is lost or answered to its caller: not the stop's to record.
-            if not run.settled and not run.given_up:
-                run.stopped = True
-                run.give_up()
-        while left := [run.task for run in self._runs if run.task is not None]:
-            await asyncio.wait(left)
+        # Repeated, because a run that was still ending may have started a task.
+        while True:
+            # So that every task run has taken its first step and ends through its
+            # own code: one cancelled before that step would run none of it.
+            await asyncio.sleep(0)
+            runs = self._all_runs()
+            if not runs:
+                break
+            for run in runs:
+                # One already given up is lost or answered to its caller: not the stop's to record.
+                if not run.settled and not run.given_up:
+                    run.stopped = True
+                    run.give_up()
+            await asyncio.wait([run.task for run in runs if run.task is not None])
         while self._background:  # traces and reminders being remembered
             await asyncio.wait(self._background)
+
+    def _all_runs(self) -> list[_Run]:
+        """The runs of messages and of background tasks that have not ended."""
+        return [*self._runs, *self._task_runs.values()]
 
     def _keep(self, work: Coroutine[Any, Any, None]) -> None:
         task = asyncio.create_task(work)
@@ -556,10 +580,14 @@ async def run(settings: Settings, model: BaseChatModel | None = None) -> int:
             memory,
         )
         service = BrainService(assistant)
-        # Before the socket opens, so that no message finds its reminder missing.
-        await service.remember_sent_reminders()
         path = socket_path()
         try:
+            # First, so that a second brain takes over nothing of the one that runs.
+            await server.ensure_free(path)
+            # Before the socket opens, so that no message finds in its memory a
+            # reminder or the result of a task missing.
+            await service.recover_tasks()
+            await service.remember_sent_reminders()
             listening = await server.serve(service.handle, path)
         except server.AlreadyRunningError:
             logger.error("The agent is already running on this computer")

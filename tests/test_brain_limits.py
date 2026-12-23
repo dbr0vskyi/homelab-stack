@@ -62,6 +62,7 @@ from tests.test_brain_tasks import (
     of_task,
     settled,
     start,
+    tasks_kept,
     until,
 )
 
@@ -905,6 +906,35 @@ def test_a_task_too_many_is_not_started_and_waiting_ones_begin_in_order(
     begun = [str(body["messages"][0]["content"]) for body in claude.of("background")]
     assert [next(name for name in names if name in text) for text in begun] == names
     assert len(left()) == len(names)
+
+
+# BLIM-AC24
+def test_a_waiting_task_is_not_begun_once_a_stop_is_asked(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    gate = Gate(monkeypatch)
+
+    async def steps(home: Brain) -> None:
+        forward = moving_clock(monkeypatch)
+        first = gate.hold(of_task("alpha"))
+        gate.hold(of_task("beta"))  # never released: the stop cuts it
+        service = BrainService(home.assistant)
+        await service.handle(asked("start:alpha start:beta"))
+        await service.handle(asked("start:gamma", "chat-2"))  # it waits
+        await until(lambda: len(gate.of(of_task())) == 2)
+        closing = asyncio.create_task(service.close(grace=1_000))
+        await asyncio.sleep(0)  # the stop has been asked
+        first.set()  # a place becomes free within the grace
+        await until(lambda: len(left()) == 1)
+        # The place passed on before that message was sent, so it had its chance to begin.
+        assert {kept.name: kept.state for kept in tasks_kept()}["gamma"] == "waiting"
+        forward(1_001)
+        await closing
+        assert not gate.of(of_task("gamma"))
+        assert len(left()) == 3  # the stop itself has told of the two it cut
+
+    run(tmp_path, steps)
 
 
 # BLIM-AC21, AC 9

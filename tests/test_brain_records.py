@@ -28,7 +28,9 @@ from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService, run
+from homespeaker.brain.tasks import TaskStore
 from homespeaker.journal import Entry, Journal
+from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from tests.fake_claude_brain import (
     Block,
@@ -47,6 +49,7 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
+from tests.test_brain_service import killed_with_tasks
 from tests.test_brain_tasks import Gate, cancel, chat_and_tasks, has_result, settled, start, turn
 
 
@@ -613,6 +616,40 @@ def test_a_cancelled_task_is_journalled_once_if_it_ran(
 
     # The one that was left to go on added its own entry, and nothing else did.
     assert sorted(len(entry.usage) for entry in journal()) == [1, 2]
+
+
+# BREC-AC9, AC 12
+def test_a_task_lost_in_a_crash_is_journalled_once_at_the_next_start(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    # Two tasks at work after two replies each, and one that only waits.
+    killed_with_tasks(monkeypatch, replies=2)
+    assert journal() == []
+
+    # And one whose run had ended, with its entry not yet added.
+    store = TaskStore(Settings().data_dir / "brain" / "tasks.sqlite")
+    ended = store.add("chat-3", "trains", "tell me about trains", "find out about trains")
+    assert ended is not None
+    assert store.begin(ended, datetime.now(UTC))
+    store.add_call(ended, ModelCall("claude-sonnet-5", 555, 20, 1, 2))
+    assert store.end(ended, "All about trains.", None)
+
+    async def start_and_stop() -> None:
+        async with service_on_socket():
+            pass
+
+    asyncio.run(start_and_stop())
+
+    entries = journal()
+    assert [(e.source, e.failed_stage, e.cause) for e in entries] == [("Telegram", None, None)] * 3
+    assert sorted([usage.input_tokens for usage in e.usage] for e in entries) == [
+        [555],
+        [777, 777],
+        [777, 777],
+    ]
+    asyncio.run(start_and_stop())
+    assert len(journal()) == 3
 
 
 # BREC-AC8, AC 12
