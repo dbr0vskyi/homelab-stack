@@ -105,24 +105,93 @@ specs: [docs/specs/question-cases.spec.md, docs/specs/brain-service.spec.md, doc
 Goal: the late function takes a limit flag and a case id, drops its checks at `close`, and the check knows the limit and the two tram rules (R3, R4, R5, R11).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R3 | `tests/test_unanswered_notes.py` | CASE-AC26 | New test, commented `# CASE-AC26, AC 2`: through `note_late_result`, a late answer given with `at_limit=True` is checked once and the call's user JSON holds `"limit_reached": true`; with the default it has no `limit_reached` key | |
+| 1.2 | test | R11 | `tests/test_unanswered_notes.py` | CASE-AC32 | New test, commented `# CASE-AC32, AC 9`: the system text of a check names `trams: stop not found` for an answer about another stop than the person probably meant, `trams: line not served` for another line and for a bus or a line the tram data does not hold (not `other`), and describes `limit_reached` | |
+| 1.3 | test | R4 | `tests/test_unanswered_notes.py` | CASE-AC15 | New test, commented `# CASE-AC15, AC 3`, with `Held`: `close` while `note_late_result` is under check returns without the verdict, `note_late_result` returns normally and no case is kept, also once the held call is released; a later call after `close` starts no model call and returns normally; a late failure after `close` is still a case by rule | |
+| 1.4 | test | R5 | `tests/test_unanswered_notes.py` | CASE-AC30 | New test, commented `# CASE-AC30, AC 10`: `note_late_result` with a `case_id` from `new_case_id` keeps the case under that id, for a verdict and for a failure; a second call with that id makes no model call and leaves one case; `CaseStore.add` twice with one `case_id` leaves one file and `CaseStore.has` says whether it is kept; with `SPEAKER_CASE_DAYS=0` a call with a `case_id` makes no check and keeps nothing | |
+| 1.5 | code | R5 | `src/homespeaker/unanswered/store.py` | | Add `new_case_id(at: datetime) -> str` with today's id format; `CaseStore.add` takes `case_id: str \| None = None`, uses it for the case and the file name (a second write replaces the file) and else makes one with `new_case_id`; add `CaseStore.has(case_id: str) -> bool`, true when that case is kept, false for a text that is no id. No test pins the signature, as the new parameter has a default | |
+| 1.6 | code | R3, R5 | `src/homespeaker/unanswered/notes.py` | | `Question` and `note_late_result` gain `at_limit: bool = False` and `case_id: str \| None = None`, passed through; `note_late` returns without a check or a case when its `case_id` is kept already; `_keep_by_rule` and `_keep_verdict` pass `case_id` to `CaseStore.add`; `_ask` passes `at_limit` to `check.call`. No test constructs `Question` by position | |
+| 1.7 | code | R4 | `src/homespeaker/unanswered/notes.py` | | `note_late` runs its check (lock, then `_check`) as a task that `Notes` owns, waits for it with `asyncio.wait` and keeps a verdict only if that task was not cancelled; `close` sets a closed flag and cancels these tasks besides what it does today, without waiting for a verdict; a later `note_late` starts no check but still keeps a case by rule; in both cases `note_late` returns normally. `check_later` works as today | |
+| 1.8 | code | R3 | `src/homespeaker/unanswered/check.py` | | `call` gains `at_limit: bool = False` and adds `"limit_reached": true` to the user JSON only when it is true, so that every other check, `evaluation.py`'s too, sends the JSON of today. No test pins the signature | |
+| 1.9 | code | R3, R11 | `src/homespeaker/unanswered/instructions.md` | | In the list of the JSON's fields add `limit_reached` (present when the assistant stopped at a limit and the answer may be incomplete; judge it like any other answer, answered when it gives what was asked). Under Missing ability: `trams: stop not found` also for an answer about another stop than the person probably meant; `trams: line not served` also for an answer about another line, and for a question about a bus or another line that the tram data does not hold, never `other` | |
+
 ### Phase 2: The brain notes late results
 
 Goal: pending messages and background tasks are noted as section 0 says, across a stop and a crash, without holding anything up (R1 to R6).
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | chore | R1, R2 | `tests/conftest.py` | | `no_noting` also replaces `Notes.note_late` with `nothing`, so that no brain test with a late result uses a real API client | |
+| 2.2 | chore | R4 | `tests/test_brain_memory.py` | | The environment of the measuring subprocess, which `pytest-socket` does not guard, gets `SPEAKER_CASE_DAYS=0`, so that it makes no check and measures what it measures today | |
+| 2.3 | test | R1 | `tests/test_brain_noting.py` | CASE-AC24 | New file, `pytestmark` uses `noting`; the brain's model is `tests.fake_claude_brain.FakeClaude`, the check's `tests.test_agent.FakeClaude(...).client` passed to `BrainService` as `client`; pending runs use `wait_seconds=0`, voice ones with `TELEGRAM_ACCOUNTS` set; orders are forced with events, never sleeps. Test `# CASE-AC24, AC 1`: a pending run that fails is one case with `failed`, stage `brain`, its kind and no check; a voice one that reaches its time limit is `failed`, not `out of time`; a pending answer is checked once with its tool calls, the answer as sent, the latest earlier exchange for voice and none for Telegram | |
+| 2.4 | test | R1 | `tests/test_brain_noting.py` | CASE-AC29 | Test `# CASE-AC29, AC 1`: no check and no case for a reply that was waited for, for a `terminal` run, also a pending or failed one, for a run cut by a stop before `pending` and for one given up before `pending` | |
+| 2.5 | test | R2 | `tests/test_brain_noting.py` | CASE-AC25 | Test `# CASE-AC25, AC 10`: a task that fails is one case with `Telegram`, stage `brain`, the kind, no answer and as question the request line of its message cut at 200, without `Your request: `; an answer found not answered is one case with that line and the body as sent; no `Question answered:` line is written for the task, and the message that started it is noted apart | |
+| 2.6 | test | R2 | `tests/test_brain_noting.py` | CASE-AC28 | Test `# CASE-AC28, AC 10`: a cancelled running task, a cancelled waiting one, a task and a pending message cut short by a stop, and a task that a crash left running or waiting leave no case and no check | |
+| 2.7 | test | R3 | `tests/test_brain_noting.py` | CASE-AC26 | Test `# CASE-AC26, AC 2`: the check of a pending answer and of a task's answer given at a limit says `limit_reached`, also for a held note with the limit flag checked after a restart; one given before any limit does not | |
+| 2.8 | test | R4 | `tests/test_brain_noting.py` | CASE-AC27 | Test `# CASE-AC27, AC 3`: while the check is held, the result of a pending run and the message of a task are in the outbox; with a failing check the message is the one sent without noting and no case is kept; a stop asked during a check leaves the result in the outbox | |
+| 2.9 | test | R4 | `tests/test_brain_noting.py` | CASE-AC15 | Test `# CASE-AC15, AC 3`: `BrainService.close` returns while the check of a pending run and of a task is held; neither has a case, then or after a new service has run `recover_tasks` and closed; the task's note is gone | |
+| 2.10 | test | R5 | `tests/test_brain_noting.py` | CASE-AC30 | Test `# CASE-AC30, AC 10`: a crash is set up as held rows (`TaskStore.end` with a `TaskNote`, as `test_brain_tasks.py` sets up its crash): killed during the check, after the journal entry of a failed task and before its case, and after its case was kept each give exactly one case after `recover_tasks`; no second journal entry; with `SPEAKER_CASE_DAYS=0` at the start no check is made and the note is deleted | |
+| 2.11 | test | R5 | `tests/test_brain_noting.py` | CASE-AC31 | Test `# CASE-AC31, AC 10`: a task that ran a tool, its held note checked by a later service, is checked with its question and answer and an empty list of tools | |
+| 2.12 | test | R6 | `tests/test_brain_noting.py` | CASE-AC21 | Test `# CASE-AC21, AC 5`: with `SPEAKER_LOG_LEVEL=INFO`, after a pending message and a task are checked and kept, and after a check that fails with a message quoting the question, neither the journal files nor a log record above DEBUG holds a word of a question, answer or explanation | |
+| 2.13 | test | R2, R5 | `tests/test_brain_noting.py` | CASE-AC30 | Test `# CASE-AC30, AC 10` of the store: `end` with a note holds it, a cancelled task gets none, `delete` of the task leaves it, `noted`, `note_of` and `delete_note` read and remove it, and a file of today's tables with kept tasks gains the `notes` table and is not set aside | |
+| 2.14 | code | R2, R5 | `src/homespeaker/brain/tasks.py` | | Add table `notes (task INTEGER PRIMARY KEY, case_id TEXT NOT NULL, question TEXT NOT NULL, answer TEXT, failed TEXT, at_limit INTEGER NOT NULL DEFAULT 0)` with `IF NOT EXISTS`, `_VERSION` stays 1; frozen dataclass `TaskNote` of those fields but the task (question and answer with `repr=False`); `TaskStore.end` takes `note: TaskNote \| None = None` and inserts it in the same transaction only when the update changed a row; add `note_of(number)`, `noted()` and `delete_note(number)`; `delete` leaves notes. The positional form of `end`, which tests call, stays | |
+| 2.15 | code | R1, R3, R4, R6 | `src/homespeaker/brain/service.py` | | `BrainService` gains `client: anthropic.Anthropic \| None = None`, by default `agent.make_client(settings)`, and builds `Notes(settings, client, self._journal)`. In `_finish`, after `Journal.record` and before `_send_late`, if `pending and not run.terminal and (answer is not None or kind)`, start `note_late_result` with `self._keep`, never awaited: way in `speaker` for voice, else `Telegram`; question `incoming.text`; answer `None` if `kind`, else `reply.text`; `run.recorder.all_tool_calls()`; earlier `incoming.earlier[-1]` for voice where there is one; failure `(STAGE, kind)` if `kind`, which decides, not `reply.failure`; `at_limit` from `run.recorder.answered_at_limit`. Existing constructions of `BrainService` keep working | |
+| 2.16 | code | R2, R3 | `src/homespeaker/brain/service.py` | | In `_end_task`, when `case_days > 0` and `answer is not None or kind`, pass a `TaskNote` to `store.end`: a new case id, the request line that `_task_message` writes (cut at `REQUEST_CHARS`, without `Your request: `), the body as sent or `None` for a failure, the kind, the limit flag; keep the run's `all_tool_calls()` in a dictionary by task number, in memory only | |
+| 2.17 | code | R4, R5 | `src/homespeaker/brain/service.py` | | In `_settle`, inside `if task.started is not None and not task.journalled:`, between `Journal.record` and `mark_journalled`, call `self._note_task(number)`. `_note_task` is synchronous: nothing if the number is in the set `self._noting`, else add it and `self._keep(self._note_held(number))`. `_note_held` reads the note and, if there is one, awaits `note_late_result` (`Telegram`, the tool calls popped from the dictionary, none after a restart, the note's `case_id`), then `delete_note`, after a normal return only and never in a `finally`; then drops the number from the set. `recover_tasks` calls `_note_task` for each of `noted()` after all tasks are settled. `close` awaits `self._notes.close()` right after `self._stopping = True` | |
 
 ### Phase 3: Service messages and the issue marker
 
 Goal: the bot keeps no case of a service message, and issues are found by their marker lines (R8, R9).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 3.1 | test | R8 | `tests/test_unanswered_telegram.py` | CASE-AC5 | New test, commented `# CASE-AC5, AC 6`: an approved account's pinned message and changed timer of disappearing messages each get the hint `TEXT_ONLY`, leave no case and write no `Question answered:` line, while a voice message and a photo sent in the same run are still one case each | | |
+| 3.2 | test | R9 | `tests/test_unanswered_issues.py` | ISS-AC8 | `FakeGitHub` keeps bodies: `add` takes `body`, by default the marker lines of the title's form (none for another title), and `POST` stores the sent one, which `test_telegram_watch.py`, using this fake, needs no change for. New test `# ISS-AC8, AC 7`: with a changed title, an open issue gets no second one and a closed one is reopened after a later case, for an ability and for a failure, also with CRLF line ends and `body` null on another issue; a stranger's issue with the title and the marker is not taken; a marker line that is only part of a longer line does not match | | |
+| 3.3 | test | R9 | `tests/test_unanswered_issues.py` | ISS-AC13 | New test `# ISS-AC13, AC 7`: the body of an opened issue holds the line `Ability: weather`, or the lines `Stage: agent` and `Kind of failure: TimeoutError`, as whole lines, and a kind on no closed list is written `other` | | The marker lines that an opened issue already holds in its text |
+| 3.4 | code | R8 | `src/homespeaker/telegram/bot.py` | | Add a handler for `approved & filters.StatusUpdate.ALL`, registered before `refuse`, that replies `TEXT_ONLY`, notes nothing and writes no question line | | |
+| 3.5 | code | R9 | `src/homespeaker/unanswered/issues.py` | | `_Issue` gains `body: str \| None = None`; the marker lines are built once per issue and used for the body and for `_find`, which takes the issues whose `(body or "").splitlines()` hold every marker line, whatever the title, and keeps its choice among several; the module docstring says an issue is found by its marker. No test calls `_find` or builds `_Issue` | | |
+
 ### Phase 4: Settings of the service and the setup guide
 
 Goal: the `brain` service has the two settings and the guide serves a home with only the gateway (R7, R10).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R7 | `tests/test_brain_compose.py` | BSVC-AC8 | New test, commented `# BSVC-AC8, AC 4`: the `brain` service's environment holds `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`, and its environment and secrets name no `GITHUB_ISSUES_TOKEN` | |
+| 4.2 | test | R7 | `tests/test_gateway_compose.py` | BSVC-AC8 | The test of the number of days that the programs get covers `brain` beside `gateway` and `telegram`, is named for all three and adds `BSVC-AC8` to its comment | |
+| 4.3 | test | R10 | `tests/test_unanswered_store.py` | STORE-AC11 | New test, commented `# STORE-AC11, AC 8`: the part `## The Telegram bot` of the setup guide holds `docker compose --profile gateway exec gateway homespeaker unanswered` alone on a line or before a comment, and the same with `show weather`, `delete <id>` and `delete --all` | |
+| 4.4 | code | R7 | `docker-compose.yml` | | The `brain` service's environment gets `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`; no secret and no limit changes | |
+| 4.5 | docs | R7, R10 | `docs/setup-guide.md` | | Inside `## The Telegram bot`, under Unanswered questions: say that the smart agent keeps questions too, and give the four commands (list, `show weather`, `delete <id>`, `delete --all`) also as `docker compose --profile gateway exec gateway homespeaker unanswered` for a home without the bot, keeping the words that the guide's tests read. The table under `## The smart agent` gets `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` | |
+
 ## 3. Verification
 
 - `make check`
+- `uv run pytest tests/test_unanswered_notes.py`
+- `uv run pytest tests/test_brain_noting.py`
+- `uv run pytest tests/test_unanswered_telegram.py`
+- `uv run pytest tests/test_unanswered_issues.py`
+- `uv run pytest tests/test_brain_compose.py`
+- `uv run pytest tests/test_unanswered_store.py`
+
+`make check` runs the whole of `tests/`, so every test file that carries an id of a spec of this plan or reads a file that a row changes is run, beside the lint and the types.
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_brain_noting.py` | `uv run pytest tests/test_brain_noting.py` |
+| AC 2 | `tests/test_brain_noting.py` | `uv run pytest tests/test_brain_noting.py` |
+| AC 3 | `tests/test_brain_noting.py` | `uv run pytest tests/test_brain_noting.py` |
+| AC 4 | `tests/test_brain_compose.py` | `uv run pytest tests/test_brain_compose.py` |
+| AC 5 | `tests/test_brain_noting.py` | `uv run pytest tests/test_brain_noting.py` |
+| AC 6 | `tests/test_unanswered_telegram.py` | `uv run pytest tests/test_unanswered_telegram.py` |
+| AC 7 | `tests/test_unanswered_issues.py` | `uv run pytest tests/test_unanswered_issues.py` |
+| AC 8 | `tests/test_unanswered_store.py` | `uv run pytest tests/test_unanswered_store.py` |
+| AC 9 | `tests/test_unanswered_notes.py` | `uv run pytest tests/test_unanswered_notes.py` |
+| AC 10 | `tests/test_brain_noting.py` | `uv run pytest tests/test_brain_noting.py` |
 
 ## 4. Docs to update
 
