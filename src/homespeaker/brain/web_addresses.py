@@ -197,8 +197,11 @@ def _without_following_signs(address: str) -> str:
 
 def _authority(address: str) -> str:
     """The host of an address, with its user part and port if it has them."""
-    _, scheme, rest = address.partition("://")
-    return re.split(r"[/?#]", rest if scheme else address, maxsplit=1)[0]
+    # Only a scheme at the start is the address's own. A `://` further inside
+    # belongs to another address, which stands in the path or the query.
+    scheme = re.match(r"https?://", address, re.IGNORECASE)
+    rest = address[scheme.end() :] if scheme else address
+    return re.split(r"[/?#]", rest, maxsplit=1)[0]
 
 
 def _is_plain_name(host: str) -> bool:

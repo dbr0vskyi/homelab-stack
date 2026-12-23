@@ -6,6 +6,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
@@ -20,6 +21,7 @@ from homespeaker.brain.web_addresses import (
     SEARCH_FIRST,
     TASK_FAILED,
     UNFINISHED,
+    _host,
     holds_web_text,
     persons_hosts,
     research_task,
@@ -134,6 +136,9 @@ def test_anything_else_is_web_text(sent: list[AnyMessage]) -> None:
         ("**https://example.org**", "example.org"),
         ("https://example.org—the docs", "example.org"),
         ("[docs](https://example.org).Then", "example.org"),
+        # An address inside another is a part of it, and gives no host of its own.
+        ("www.example.net/share?u=https://example.org/x", "www.example.net"),
+        ("web.archive.org/web/2026/https://example.org/a", "web.archive.org"),
     ],
 )
 # BADDR-AC3
@@ -306,6 +311,8 @@ def test_the_named_hosts_are_sorted() -> None:
         "Read example.org_x",
         "Write to name@example.org",
         "Read example.org@evil.test",
+        "Read www.example.net/share?u=https://example.org/x",
+        "Read web.archive.org/web/2026/https://example.org/a",
     ],
 )
 # BADDR-AC3
@@ -382,6 +389,10 @@ def test_a_named_hosts_addresses_stay_and_no_sentence_is_added() -> None:
             "Read https://example.org/a_www.example.net",
             "Read https://example.org/a_www.example.net",
         ),
+        (
+            "Read example.org/r?to=https://example.net/b",
+            "Read example.org/r?to=https://example.net/b",
+        ),
     ],
 )
 # BADDR-AC4
@@ -390,6 +401,45 @@ def test_each_address_is_judged_by_its_own_host(words: str, left: str) -> None:
 
     assert text == left
     assert reading == {"allowed_domains": ["example.org"]}
+
+
+# The ways an address begins: with a scheme, with `www.` and with a name and a path.
+BEGINNINGS = [
+    "https://docs.example.org",
+    "HTTP://Docs.Example.org",
+    "https://name:word@docs.example.org",
+    "www.example.org",
+    "www.example.org@docs.example.org",
+    "docs.example.org",
+]
+# What may stand after the host, another address included.
+RESTS = [
+    "/a",
+    ":8443/a",
+    "/a:b",
+    "/a//b",
+    "/a://b",
+    *[
+        f"/a{part}{sign}{inner}"
+        for part in ("/p", "?q", "#f")
+        for sign in "/=@"
+        for inner in ("https://example.net/b", "www.example.net/b")
+    ],
+]
+
+
+@pytest.mark.parametrize("rest", RESTS)
+@pytest.mark.parametrize("beginning", BEGINNINGS)
+# BADDR-AC3, AC 3, BADDR-AC4
+def test_the_host_of_an_address_is_the_one_that_a_url_parser_reads(
+    beginning: str, rest: str
+) -> None:
+    address = beginning + rest
+    has_scheme = address.lower().startswith(("http://", "https://"))
+
+    parsed = urlsplit(address if has_scheme else f"https://{address}")
+
+    assert _host(address) == parsed.hostname
 
 
 # Runs of the brain against a fake of the API: what each request declares.

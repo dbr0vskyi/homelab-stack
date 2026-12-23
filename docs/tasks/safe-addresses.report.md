@@ -31,7 +31,9 @@ What the phases' own test runs showed. They ran single files at different points
 
 The final run of the four commands is made after this report is written and is the gate's evidence.
 
-After the change for the shared rule of where a name begins and ends (below): `uv run pytest tests/test_brain_web_addresses.py` passed, 298 tests; its new cases failed before the change to the code. `uv run pytest tests/test_gateway_compose.py` passed, 23 tests. `mypy`, `ruff check` and `ruff format --check` were clean. The paragraphs below are about an earlier visit.
+After the fix for the last review's finding 1 (below): `uv run pytest tests/test_brain_web_addresses.py` passed, 441 tests; its new cases failed before the change to the code. The paragraphs below are about earlier visits.
+
+After the change for the shared rule of where a name begins and ends (below): `uv run pytest tests/test_brain_web_addresses.py` passed, 298 tests; its new cases failed before the change to the code. `uv run pytest tests/test_gateway_compose.py` passed, 23 tests. `mypy`, `ruff check` and `ruff format --check` were clean.
 
 After the test added for the caller's journal entry (below): `uv run pytest tests/test_brain_client.py tests/test_brain_service.py` passed, 70 tests; the new cases passed in each of 10 runs of `tests/test_brain_service.py` started side by side; `mypy` and `ruff format --check` were clean, and `ruff check` was clean once the new import was sorted.
 
@@ -61,9 +63,15 @@ The load of the machine during the full run is therefore the likely cause; this 
 - `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md`, which no row names (review finding 1): its risk now lists a link preview as something this decision does not prevent.
 
 
+## Fixes for the last review
+
+- Finding 1: a scheme is taken off an address only where the address begins with it, so a `://` in a path or a query no longer gives the inner host. A new test compares the host that the code reads with the one `urllib.parse.urlsplit` reads, for every way an address begins with every kind of content after the host. It calls the private `_host`, as the review asked for that comparison. The review's two addresses of the person's are new cases for the person's message and for a task, and its task address is a new case for a task.
+- Finding 2: no change of code. BREC-B33 and BREC-AC26 of `docs/specs/brain-records.spec.md` now say that there are two journal entries where the brain tells the client `pending` only as, or after, the client has given up.
+- Finding 3: the line under `Current state` of the decision record now says that it was so before this decision.
+
 ## Review findings not fixed
 
-None. The findings of the last review and of the one before it are fixed or, for the missing test of the caller's one journal entry, closed by the test under Deviations.
+None.
 
 ## Specs outside the plan
 
