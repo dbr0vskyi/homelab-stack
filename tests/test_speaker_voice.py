@@ -442,15 +442,24 @@ def test_the_answer_plays_through_the_echo_canceller_uncut() -> None:
         assert cut not in keys(config)
 
 
-# SPK-AC6
+# SPK-AC6, SPK-AC7: a follow-up turn is due only if it was asked for and speech played
 @pytest.mark.parametrize(
-    "flags",
-    [("turn_recording",), ("turn_is_say",), ("stream_open",), ("stream_open", "speech_playing")],
+    ("flags", "follow_up_due"),
+    [
+        (("turn_recording",), False),
+        (("turn_is_say",), False),
+        (("stream_open",), False),
+        (("stream_open", "speech_playing"), False),
+        (("stream_open", "listen_asked"), False),
+        (("stream_open", "speech_playing", "listen_asked"), True),
+    ],
 )
-def test_the_end_of_a_turn_clears_the_flags(flags: tuple[str, ...]) -> None:
+def test_the_end_of_a_turn_clears_the_flags(flags: tuple[str, ...], follow_up_due: bool) -> None:
     device = Device(flags=flags)
     device.tick()
-    assert not any(device.flags.values())
+    running = ("turn_recording", "turn_is_say", "stream_open", "speech_playing")
+    assert not any(device.flags[name] for name in running)
+    assert device.due is follow_up_due
     assert ("script.execute", "apply_mute") in device.log
     assert "speaker.play" not in keys(speaker())  # no sounds of its own
 
@@ -819,6 +828,12 @@ def test_listen_in_a_turn_that_plays_no_speech_starts_nothing(stream_opens: bool
     turn_over(device)
     device.pause_passes()
     assert device.starts() == ["Hey Jarvis"]
+
+    # Nor after a later turn that plays an answer and does not ask.
+    answer_plays(device)
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis", "Hey Jarvis"]
 
 
 # SPK-AC31: what holds only while `listen` is called
