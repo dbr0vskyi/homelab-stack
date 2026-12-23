@@ -190,7 +190,7 @@ def test_an_entry_after_a_torn_line_is_read_whole() -> None:
     assert [entry.source for entry in journal().read(TODAY, TODAY)] == ["speaker", "Telegram"]
 
 
-# JRN-AC20
+# JRN-AC22
 @pytest.mark.usefixtures("clean_env")
 def test_the_entry_of_a_task_is_written_once_whatever_month_holds_it() -> None:
     # The task's turn came in October, and its entry was written in November.

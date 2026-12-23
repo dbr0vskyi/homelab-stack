@@ -56,7 +56,7 @@ WHEN the voice gateway asks the text agent about a transcript, but for the secon
 
 ### HAND-B6 Only the gateway offers the hand-over
 
-WHEN `homespeaker ask`, `homespeaker voice-check` or the Telegram bot has the text agent answer a question THE program SHALL give the agent neither the hand-over tool nor the gateway's line.
+WHEN `homespeaker ask` or `homespeaker voice-check` has the text agent answer a question THE program SHALL give the agent neither the hand-over tool nor the gateway's line.
 
 - GIVEN `homespeaker ask` WHEN the model is asked THEN it is offered no `ask_smart_agent` and its instructions do not name it
 - GIVEN a recording with a question about today's news WHEN `voice-check` runs on it THEN no brain is asked
@@ -188,7 +188,7 @@ WHEN a document of HAND-B22 describes what the speaker's questions cost THE repo
 
 - HAND-AC1 (HAND-B1, HAND-B2, HAND-B3, HAND-B4): The model calls of the first asking about a spoken question offer `ask_smart_agent` with no argument and a description that says what it is, when to use it and when not to
 - HAND-AC2 (HAND-B5): The instructions of the model calls of the first asking about a spoken question end with the line that asks for the hand-over
-- HAND-AC3 (HAND-B6): `homespeaker ask`, `voice-check` and the Telegram bot offer no `ask_smart_agent`, send no line about it and ask no brain
+- HAND-AC3 (HAND-B6): `homespeaker ask` and `voice-check` offer no `ask_smart_agent`, send no line about it and ask no brain
 - HAND-AC4 (HAND-B7): A handed-over question reaches the brain once, with the transcript, the source `voice`, the earlier exchanges of the agent's turn and a conversation name that is the same for every turn
 - HAND-AC5 (HAND-B8): The brain is given a wait of 12 seconds, and a shorter one that ends before the 20 seconds do when less than that is left
 - HAND-AC6 (HAND-B9, HAND-B10): `Let me check.` is sent from audio made at the start, without waiting for the brain, and the brain receives the question without waiting for the words

@@ -1,7 +1,8 @@
 """The chat of telegram-bot.spec.md.
 
 Telegram is replaced below python-telegram-bot's network layer, so the library's
-own fetching, filters and message objects are part of what is tested.
+own fetching, filters and message objects are part of what is tested. The brain is
+replaced at its socket.
 """
 
 from __future__ import annotations
@@ -10,30 +11,33 @@ import asyncio
 import json
 import logging
 import os
+import shutil
 import signal
+import tempfile
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 import pytest
-from opentelemetry.sdk.trace import ReadableSpan
-from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from telegram.error import NetworkError
 from telegram.ext import ApplicationBuilder
 from telegram.request import BaseRequest, RequestData
 
-from homespeaker import agent, cli, outbox, tracing
+from homespeaker import agent, cli, outbox
+from homespeaker.brain import server
+from homespeaker.brain.client import Reply, Source
+from homespeaker.brain.messages import NOT_REACHED, Request, failed
 from homespeaker.journal import FOLDER, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot
-from homespeaker.telegram.brain import APOLOGY, Brain, Failure, Incoming, Reply
-from homespeaker.voice import stages
-from tests.test_agent import API_KEY, FakeClaude, words
-from tests.test_tracing import PHOENIX_KEY, attributes, refused, send_to
+from tests.conftest import REPO_ROOT
+from tests.test_agent import API_KEY, FakeClaude
+from tests.test_brain_client import serving
+from tests.test_unanswered_notes import verdict
 
 TOKEN = "123456:fake-token-for-tests"  # gitleaks:allow (fake value for tests)
 OWNER, STRANGER = 1001, 2002
@@ -43,6 +47,7 @@ START: dict[str, Any] = {
     "text": "/start",
     "entities": [{"type": "bot_command", "offset": 0, "length": 6}],
 }
+CALL = ModelCall("claude-sonnet-5-6", 10, 5, 1, 2)
 
 
 def update(
@@ -77,6 +82,9 @@ class FakeTelegram(BaseRequest):
         self.network_failures = 0  # the first requests that do not reach Telegram
         self.typing_works = True
         self.on_send: Callable[[int], None] = lambda chat: None
+        # Whether the bot may be stopped once no update is left, and until when to wait for it.
+        self.done: Callable[[], object] = lambda: True
+        self.deadline = time.monotonic() + 10
         self.idle = 0  # requests for updates when there was none left
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
@@ -126,7 +134,7 @@ class FakeTelegram(BaseRequest):
             if not result:
                 await asyncio.sleep(0.05)
                 # Every message is handled before the library stops.
-                self.idle += 1
+                self.idle = self.idle + 1 if self.done() or time.monotonic() > self.deadline else 0
                 if self.idle == 5:
                     os.kill(os.getpid(), signal.SIGTERM)
         elif name == "sendMessage":
@@ -156,30 +164,75 @@ class FakeTelegram(BaseRequest):
         return 200, json.dumps({"ok": True, "result": result}).encode()
 
 
+class FakeBrain:
+    """The handler of the brain's socket: it keeps the requests and gives set replies.
+
+    A reply is the text to answer, a `Reply`, or an exception to raise.
+    `asyncio.CancelledError` closes the connection without a reply, as a brain that goes away does.
+    """
+
+    def __init__(self, *replies: str | Reply | BaseException) -> None:
+        self.replies = list(replies)
+        self.requests: list[Request] = []
+
+    async def __call__(self, request: Request) -> Reply:
+        self.requests.append(request)
+        reply = self.replies.pop(0)
+        if isinstance(reply, BaseException):
+            raise reply
+        return Reply(reply) if isinstance(reply, str) else reply
+
+    @property
+    def texts(self) -> list[str]:
+        return [request.incoming.text for request in self.requests if request.incoming]
+
+
+def failure(text: str = "Sorry, I could not answer that.", kind: str = "SomeError") -> Reply:
+    """What the brain says about a run that failed."""
+    return failed(text, "brain", kind)
+
+
 @pytest.fixture(autouse=True)
-def environment(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def environment(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
     monkeypatch.setenv("TELEGRAM_ACCOUNTS", f"{OWNER}, 1002")
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    # Short enough for a Unix socket, and so that no test reaches a brain of this machine.
+    home = Path(tempfile.mkdtemp(prefix="hs-", dir="/tmp"))
+    monkeypatch.setenv("HOME", str(home))
+    yield
+    shutil.rmtree(home, ignore_errors=True)
 
 
 def run(
-    monkeypatch: pytest.MonkeyPatch, telegram: FakeTelegram, claude: FakeClaude, *arguments: str
+    monkeypatch: pytest.MonkeyPatch,
+    telegram: FakeTelegram,
+    claude: FakeClaude,
+    *arguments: str,
+    brain: server.Handler | None = None,
 ) -> int:
-    """`homespeaker telegram` with a fake Telegram and a fake Claude."""
+    """`homespeaker telegram` with a fake Telegram, a fake Claude and `brain` on the socket."""
 
     def builder(settings: Settings) -> ApplicationBuilder[Any, Any, Any, Any, Any, Any]:
         return ApplicationBuilder().token(TOKEN).request(telegram).get_updates_request(telegram)
 
     monkeypatch.setattr(bot, "_builder", builder)
     monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
-    return cli.main(["telegram", *arguments])
+    with nullcontext() if brain is None else serving(brain):
+        return cli.main(["telegram", *arguments])
 
 
 def quick_tries(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make the bot look into the outbox, and try a failed send again, at once."""
     monkeypatch.setattr(bot, "_OUTBOX_SECONDS", 0.01)
     monkeypatch.setattr(bot, "_RETRY_SECONDS", 0.01)
+
+
+def journalled() -> list[dict[str, Any]]:
+    """The entries of the journal, all of one month."""
+    folder = Settings().data_dir / FOLDER
+    files = list(folder.glob("*.jsonl"))
+    return [json.loads(line) for file in files for line in file.read_text().splitlines()]
 
 
 # TGB-AC1, AC 2
@@ -199,10 +252,10 @@ def test_a_missing_setting_is_named(
     assert telegram.calls == []
 
 
-# ALR-AC3
 @pytest.mark.parametrize(
     ("model", "warnings"), [("claude-test-model", 1), (None, 0)], ids=["unpriced", "default"]
 )
+# ALR-AC3
 def test_an_unpriced_model_is_warned_about_at_start(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
@@ -215,25 +268,24 @@ def test_an_unpriced_model_is_warned_about_at_start(
     assert run(monkeypatch, FakeTelegram(), FakeClaude()) == 0
 
     named = [
-        record
+        record.getMessage()
         for record in caplog.records
         if record.levelname == "WARNING" and Settings().llm_model in record.getMessage()
     ]
     assert len(named) == warnings
+    # Only the tokens: the web searches of such a model are still counted (ALR-B1).
+    assert all("the tokens of its calls count as costing nothing" in text for text in named)
 
 
 # TGB-AC2, AC 1
 def test_an_approved_account_gets_the_whole_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     long = "tram " * 1000 + "end"
-    claude = FakeClaude(words("It is noon."), words(long))
+    brain = FakeBrain("It is noon.", long)
     telegram = FakeTelegram(update(1, text="What time is it?"), update(2, text="And trams?"))
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
 
-    assert [request["messages"][0]["content"] for request in claude.requests] == [
-        "What time is it?",
-        "And trams?",
-    ]
+    assert brain.texts == ["What time is it?", "And trams?"]
     assert telegram.sent[0] == (OWNER, "It is noon.")
     assert {chat for chat, _ in telegram.sent[1:]} == {OWNER}
     assert "".join(part for _, part in telegram.sent[1:]) == long
@@ -244,15 +296,16 @@ def test_an_approved_account_gets_the_whole_answer(monkeypatch: pytest.MonkeyPat
 
 # TGB-AC3, AC 2
 def test_strangers_and_groups_get_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    claude = FakeClaude()
+    claude, brain = FakeClaude(), FakeBrain()
     telegram = FakeTelegram(
         update(1, STRANGER, text="Hello?"),
         update(2, STRANGER, **START),
         update(3, OWNER, chat="group", text="Hello?"),
         update(4, STRANGER, photo=[]),
     )
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
     assert claude.requests == []
+    assert brain.requests == []
     # No answer and no typing sign either.
     assert {name for name, _ in telegram.calls} <= {"getMe", "getUpdates", "deleteWebhook"}
     assert not (Settings().data_dir / FOLDER).exists()
@@ -260,7 +313,7 @@ def test_strangers_and_groups_get_nothing(monkeypatch: pytest.MonkeyPatch) -> No
 
 # TGB-AC6
 def test_a_command_and_a_photo_get_their_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
-    claude = FakeClaude()
+    claude, brain = FakeClaude(), FakeBrain()
     photo = [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]
     sticker = {
         "file_id": "c",
@@ -276,39 +329,62 @@ def test_a_command_and_a_photo_get_their_sentence(monkeypatch: pytest.MonkeyPatc
         update(2, photo=photo, caption="What is this?"),
         update(3, sticker=sticker),
     )
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
     assert telegram.sent == [(OWNER, bot.GREETING), (OWNER, bot.TEXT_ONLY), (OWNER, bot.TEXT_ONLY)]
     assert claude.requests == []
+    assert brain.requests == []
     assert "sendChatAction" not in [name for name, _ in telegram.calls]
     assert not (Settings().data_dir / FOLDER).exists()
 
 
-# TGB-AC5, TGB-AC11, JRN-AC1
-def test_a_failure_is_apologised_for_and_no_words_are_kept(
-    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("cause", "expected"),
+    [
+        (None, NOT_REACHED),
+        (asyncio.CancelledError(), NOT_REACHED),
+        (failed("Sorry, not finished.", "brain", "CancelledError"), "Sorry, not finished."),
+        (failure("Sorry, the run failed.", "Quagga"), "Sorry, the run failed."),
+    ],
+    ids=["no brain", "gone during the question", "stopped during the question", "failed run"],
+)
+# TGB-AC5, AC 2
+def test_a_question_the_brain_cannot_answer_gets_its_sentence(
+    monkeypatch: pytest.MonkeyPatch, cause: BaseException | Reply | None, expected: str
 ) -> None:
-    claude = FakeClaude(refused("cannot read Quagga"), words("Zanzibar."))
-    telegram = FakeTelegram(update(1, text="Quagga?"), update(2, text="Quagga again?"))
+    brain = FakeBrain(*([] if cause is None else [cause]), "Fine.")
+    telegram = FakeTelegram(update(1, text="One?"))
+    started = serving(brain)
 
-    assert run(monkeypatch, telegram, claude) == 0
+    def ask_again(_: int) -> None:
+        """Once the first question is answered, start an absent brain and ask again."""
+        if len(telegram.attempts) == 1:
+            if cause is None:
+                started.__enter__()
+            telegram.updates.append(update(2, text="Two?"))
 
-    assert telegram.sent == [(OWNER, APOLOGY), (OWNER, "Zanzibar.")]
-    (file,) = (Settings().data_dir / FOLDER).iterdir()
-    failed, answered = (json.loads(line) for line in file.read_text().splitlines())
-    assert (failed["source"], failed["failed_stage"]) == ("Telegram", "agent")
-    assert failed["cause"] == "the Claude API answered 500"
-    assert len(answered["usage"]) == 1
-    kept = file.read_text() + "".join(capsys.readouterr())
-    for private in ("Quagga", "Zanzibar", str(OWNER), NAME, TOKEN):
-        assert private not in kept
+    telegram.on_send = ask_again
+    telegram.done = lambda: len(telegram.sent) == 2
+    handler = None if cause is None else brain
+
+    try:
+        assert run(monkeypatch, telegram, FakeClaude(), brain=handler) == 0
+    finally:
+        if cause is None:
+            started.__exit__(None, None, None)
+
+    assert telegram.sent == [(OWNER, expected), (OWNER, "Fine.")]
 
 
-# JRN-AC3
 @pytest.mark.parametrize("send_failures", [0, 100], ids=["sent", "not sent"])
-def test_each_question_of_the_bot_adds_one_entry(
+# JRN-AC3, AC 3
+def test_each_reply_that_is_not_pending_adds_one_entry(
     monkeypatch: pytest.MonkeyPatch, send_failures: int
 ) -> None:
-    claude = FakeClaude(refused("no"), words("Zanzibar."))
+    failed_reply = failed("Sorry.", "brain", "limit")
+    brain = FakeBrain(
+        Reply("Sorry.", failure=failed_reply.failure, model_calls=(CALL,)),
+        Reply("Zanzibar.", model_calls=(CALL, CALL)),
+    )
     photo = [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]
     telegram = FakeTelegram(
         update(1, text="One?"),
@@ -319,14 +395,42 @@ def test_each_question_of_the_bot_adds_one_entry(
     )
     telegram.send_failures = send_failures
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
 
-    (file,) = (Settings().data_dir / FOLDER).iterdir()
-    failed, answered = (json.loads(line) for line in file.read_text().splitlines())
-    assert (failed["source"], answered["source"]) == ("Telegram", "Telegram")
-    assert (failed["failed_stage"], failed["cause"]) == ("agent", "the Claude API answered 500")
-    assert "failed_stage" not in answered
-    assert len(answered["usage"]) == 1
+    first, second = journalled()
+    assert (first["source"], second["source"]) == ("Telegram", "Telegram")
+    assert (first["failed_stage"], first["cause"]) == ("brain", "limit")
+    assert len(first["usage"]) == 1
+    assert "failed_stage" not in second
+    assert len(second["usage"]) == 2
+
+
+@pytest.mark.parametrize("send_failures", [0, 100], ids=["sent", "not sent"])
+# JRN-AC20, AC 3
+def test_a_pending_reply_adds_no_entry(monkeypatch: pytest.MonkeyPatch, send_failures: int) -> None:
+    brain = FakeBrain(Reply("Later.", pending=True))
+    telegram = FakeTelegram(update(1, text="One?"))
+    telegram.send_failures = send_failures
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+
+    assert telegram.attempts == [(OWNER, "Later.")]
+    assert journalled() == []
+
+
+# JRN-AC21, AC 3
+def test_a_run_cut_short_by_a_stop_is_journalled_with_its_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stopped = failed("Sorry.", "brain", "CancelledError").failure
+    brain = FakeBrain(Reply("Sorry.", failure=stopped, model_calls=(CALL,)))
+    telegram = FakeTelegram(update(1, text="One?"))
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+
+    [entry] = journalled()
+    assert (entry["failed_stage"], entry["cause"]) == ("brain", "CancelledError")
+    assert len(entry["usage"]) == 1
 
 
 # TGB-AC19, AC 10
@@ -349,7 +453,9 @@ def test_a_running_bot_tells_the_owner_of_a_passed_amount_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     asked = FakeTelegram(update(1, text="What time is it?"))
-    assert run(monkeypatch, asked, FakeClaude(words("Noon."))) == 0
+    costly = ModelCall("claude-sonnet-5-6", 10_000, 5_000, 1, 2)
+    brain = FakeBrain(Reply("Noon.", model_calls=(costly,)))
+    assert run(monkeypatch, asked, FakeClaude(), brain=brain) == 0
     monkeypatch.setenv("SPEAKER_SPEND_ALERTS", "0.000001")  # that question cost more
 
     told, restarted = FakeTelegram(), FakeTelegram()
@@ -429,7 +535,7 @@ def test_a_listed_text_is_still_answered(monkeypatch: pytest.MonkeyPatch) -> Non
     telegram = FakeTelegram(update(1, text="Hello?"))
     assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
 
-    assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain("Hi.")) == 0
 
     assert telegram.sent == [(OWNER, "Hi.")]
 
@@ -634,109 +740,101 @@ def test_a_partly_sent_message_is_sent_whole_again(monkeypatch: pytest.MonkeyPat
     assert telegram.sent == [(OWNER, first), (OWNER, first), (OWNER, second)]
 
 
-def answering(monkeypatch: pytest.MonkeyPatch, brain: Brain) -> None:
-    """Make `brain` answer the bot's questions in place of the agent."""
-    monkeypatch.setattr(bot, "voice_agent", lambda settings: brain)
-
-
-# TGB-AC18, AC 5
+# TGB-AC18, AC 6
 def test_a_long_answer_holds_up_only_its_own_chat(monkeypatch: pytest.MonkeyPatch) -> None:
-    other_answered = asyncio.Event()
+    other_answered = threading.Event()
+    waited: list[bool] = []
 
-    async def brain(message: Incoming) -> Reply:
-        if message.text == "one":
+    async def brain(request: Request) -> Reply:
+        assert request.incoming is not None
+        if request.incoming.text == "one":
             # Ends only once the other chat has its answer.
-            await asyncio.wait_for(other_answered.wait(), 5)
-        return Reply(message.text)
+            waited.append(await asyncio.to_thread(other_answered.wait, 5))
+        return Reply(request.incoming.text)
 
     def on_send(chat: int) -> None:
         if chat == 1002:
             other_answered.set()
 
-    answering(monkeypatch, brain)
     telegram = FakeTelegram(update(1, text="one"), update(2, text="two"), update(3, 1002, text="x"))
     telegram.on_send = on_send
-    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+    assert waited == [True]
     assert telegram.sent == [(1002, "x"), (OWNER, "one"), (OWNER, "two")]
 
 
-# TGB-AC23
-def test_the_agent_is_given_the_text_and_its_conversation(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[Incoming] = []
+# TGB-AC18, TGB-AC48, AC 6
+def test_a_chats_next_question_is_asked_while_a_late_result_is_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    quick_tries(monkeypatch)
+    brain = FakeBrain(Reply("Later.", pending=True), "Two.")
+    telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"))
 
-    async def brain(message: Incoming) -> Reply:
-        seen.append(message)
-        return Reply("Yes.")
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
 
-    answering(monkeypatch, brain)
+    assert telegram.sent == [(OWNER, "Later."), (OWNER, "Two.")]
+
+
+# TGB-AC23, AC 1
+def test_the_brain_is_given_the_text_and_its_conversation(monkeypatch: pytest.MonkeyPatch) -> None:
+    brain = FakeBrain("Yes.", "Yes.", "Yes.")
     telegram = FakeTelegram(
         update(1, text="one"), update(2, text="two"), update(3, 1002, text="three")
     )
-    assert run(monkeypatch, telegram, FakeClaude()) == 0
-    assert sorted((m.text, m.source, m.conversation) for m in seen) == [
-        ("one", "telegram", "telegram-1001"),
-        ("three", "telegram", "telegram-1002"),
-        ("two", "telegram", "telegram-1001"),
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+
+    given = [
+        (incoming.text, incoming.source, incoming.conversation)
+        for request in brain.requests
+        if (incoming := request.incoming)
     ]
+    assert sorted(given) == [
+        ("one", Source.TELEGRAM, "telegram-1001"),
+        ("three", Source.TELEGRAM, "telegram-1002"),
+        ("two", Source.TELEGRAM, "telegram-1001"),
+    ]
+    assert [request.wait_seconds for request in brain.requests] == [60, 60, 60]
 
 
-# TGB-AC24
+# TGB-AC24, AC 1
 def test_only_the_words_of_a_reply_reach_the_chat(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def brain(_: Incoming) -> Reply:
-        call = ModelCall("claude-test-model", 10, 5, 1, 2)
-        return Reply("Only this.", Failure("agent", "SomeKind"), (call,))
-
-    answering(monkeypatch, brain)
+    reply = Reply("Only this.", failure=failure().failure, model_calls=(CALL,))
     telegram = FakeTelegram(update(1, text="Hello?"))
-    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain(reply)) == 0
     assert telegram.sent == [(OWNER, "Only this.")]
 
 
-# TGB-AC25
-def test_the_model_is_given_no_earlier_message(monkeypatch: pytest.MonkeyPatch) -> None:
-    claude = FakeClaude(words("The stop is near."), words("In five minutes."))
+# TGB-AC25, AC 1
+def test_the_brain_is_given_no_earlier_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    brain = FakeBrain("The stop is near.", "In five minutes.")
     telegram = FakeTelegram(
         update(1, text="When is the tram at Quagga?"), update(2, text="And the next one?")
     )
-    assert run(monkeypatch, telegram, claude) == 0
-    assert claude.requests[1]["messages"] == [{"role": "user", "content": "And the next one?"}]
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+
+    second = brain.requests[1].incoming
+    assert second is not None
+    assert (second.text, second.earlier) == ("And the next one?", ())
 
 
-# TGB-AC5
-def test_any_failure_is_apologised_for(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    def broken(settings: Settings) -> object:
-        raise RuntimeError("Quagga")
-
-    # `stages` imports the function by name, so it is replaced there.
-    monkeypatch.setattr(stages, "default_tools", broken)
-    claude = FakeClaude()
-    telegram = FakeTelegram(update(1, text="Hello?"))
-    assert run(monkeypatch, telegram, claude) == 0
-    assert claude.requests == []  # it failed before the model was asked
-    assert telegram.sent == [(OWNER, APOLOGY)]
-    assert "Quagga" not in "".join(capsys.readouterr())
-
-
-# TGB-AC26
 @pytest.mark.parametrize("sign_works", [True, False], ids=["sign shown", "sign refused"])
+# TGB-AC26, AC 1
 def test_the_typing_sign_is_shown_while_an_answer_is_made(
     monkeypatch: pytest.MonkeyPatch, sign_works: bool
 ) -> None:
-    async def brain(_: Incoming) -> Reply:
+    async def brain(_: Request) -> Reply:
         await asyncio.sleep(0.2)
         return Reply("Done.")
 
     monkeypatch.setattr(bot, "_TYPING_SECONDS", 0.01)
-    answering(monkeypatch, brain)
     photo = [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]
     telegram = FakeTelegram(
         update(1, text="Hello?"), update(2, 1002, **START), update(3, 1002, photo=photo)
     )
     telegram.typing_works = sign_works
 
-    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
 
     assert (OWNER, "Done.") in telegram.sent
     signs = [int(data["chat_id"]) for name, data in telegram.calls if name == "sendChatAction"]
@@ -747,76 +845,29 @@ def test_the_typing_sign_is_shown_while_an_answer_is_made(
     assert "sendChatAction" not in [name for name, _ in names[answered:]]
 
 
-# TGB-AC27, AC 1
-def test_each_question_is_traced_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
-    exporter = InMemorySpanExporter()
-    send_to(monkeypatch, exporter)
-    claude = FakeClaude(words("Noon."), refused("no"))
-    telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"), update(3, **START))
+@pytest.mark.usefixtures("noting")
+@pytest.mark.parametrize(("days", "checks"), [("30", 1), ("0", 0)], ids=["cases", "no cases"])
+# TGB-AC45, AC 5
+def test_the_bot_asks_claude_for_the_check_only(
+    monkeypatch: pytest.MonkeyPatch, days: str, checks: int
+) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", days)
+    claude = FakeClaude(verdict())
+    telegram = FakeTelegram(update(1, text="What time is it?"))
+    # The stop drops a check that has not ended, so wait until it was asked.
+    telegram.done = lambda: len(claude.requests) >= checks
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, claude, brain=FakeBrain("Noon.")) == 0
 
-    roots = [attributes(span) for span in exporter.get_finished_spans() if span.parent is None]
-    assert sorted((root["input.value"], root.get("output.value")) for root in roots) == [
-        ("One?", "Noon."),
-        ("Two?", None),
-    ]
-
-
-# TGB-AC44, AC 6
-def test_a_trace_holds_nothing_of_the_account(monkeypatch: pytest.MonkeyPatch) -> None:
-    account = 987654321
-    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
-    monkeypatch.setenv("TELEGRAM_ACCOUNTS", str(account))
-    exporter = InMemorySpanExporter()
-    send_to(monkeypatch, exporter)
-    question = "Is 4711 a prime number?"
-    telegram = FakeTelegram(update(1, account, text=question))
-
-    assert run(monkeypatch, telegram, FakeClaude(words("No."))) == 0
-
-    assert telegram.sent == [(account, "No.")]
-    spans = exporter.get_finished_spans()
-    [root] = [span for span in spans if span.parent is None]
-    assert attributes(root)["input.value"] == question
-    sent: list[object] = []
-    for span in spans:
-        sent.append(span.name)
-        sent += attributes(span).values()
-        sent += span.resource.attributes.values()
-    # The conversation, `telegram-987654321`, holds the number too.
-    for private in (str(account), NAME):
-        assert not [value for value in sent if private in str(value)]
+    assert telegram.sent == [(OWNER, "Noon.")]
+    assert len(claude.requests) == checks
+    assert all("output_config" in request for request in claude.requests)
 
 
-class HeldExporter(SpanExporter):
-    """A Phoenix that keeps a trace until it is released."""
-
-    def __init__(self) -> None:
-        self.release = threading.Event()
-        self.released: list[bool] = []
-
-    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        self.released.append(self.release.wait(10))
-        return SpanExportResult.SUCCESS
-
-
-# TGB-AC28
-def test_the_answer_does_not_wait_for_phoenix(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
-    # Longer than the hold: an answer that waited for the send could not release it in time.
-    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 60.0)
-    exporter = HeldExporter()
-    send_to(monkeypatch, exporter)
-    telegram = FakeTelegram(update(1, text="Hello?"))
-    telegram.on_send = lambda chat: exporter.release.set()
-
-    assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0
-
-    assert telegram.sent == [(OWNER, "Hi.")]
-    # Released by the answer, not by the end of the hold.
-    assert exporter.released == [True]
+# AC 9
+def test_the_bots_text_agent_is_gone() -> None:
+    module = REPO_ROOT / "src/homespeaker/telegram/brain.py"
+    assert not module.exists() or not module.read_text(encoding="utf-8").strip()
 
 
 # TGB-AC21
@@ -832,18 +883,58 @@ def test_a_text_that_waited_for_the_bot_is_answered(monkeypatch: pytest.MonkeyPa
         },
     }
     telegram = FakeTelegram(waiting)
-    assert run(monkeypatch, telegram, FakeClaude(words("Yes."))) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain("Yes.")) == 0
     assert telegram.sent == [(OWNER, "Yes.")]
     assert all(data.get("drop_pending_updates") != "true" for _, data in telegram.calls)
 
 
-# TGB-AC29
-def test_a_lost_answer_is_not_sent_later(monkeypatch: pytest.MonkeyPatch) -> None:
-    claude = FakeClaude(words("First."), words("Second."))
+@pytest.mark.parametrize("pending", [False, True], ids=["answer", "pending"])
+# TGB-AC29, AC 6
+def test_a_lost_reply_is_not_sent_later(monkeypatch: pytest.MonkeyPatch, pending: bool) -> None:
+    brain = FakeBrain(Reply("First.", pending=pending), "Second.")
     telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"))
     telegram.send_failures = 1
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
     assert telegram.sent == [(OWNER, "Second.")]
+
+
+@pytest.mark.parametrize("restarted", [False, True], ids=["same run", "after a restart"])
+@pytest.mark.parametrize("taken", [True, False], ids=["pending sent", "pending not taken"])
+# TGB-AC48, AC 6
+def test_the_result_of_a_pending_reply_arrives_through_the_outbox(
+    monkeypatch: pytest.MonkeyPatch, restarted: bool, taken: bool
+) -> None:
+    quick_tries(monkeypatch)
+    brain = FakeBrain(Reply("Later.", pending=True))
+    telegram = FakeTelegram(update(1, text="One?"))
+
+    def leave_result() -> None:
+        """As the brain does when the run has ended."""
+        incoming = brain.requests[0].incoming
+        assert incoming is not None
+        outbox.send(Settings(), "The result.", conversation=incoming.conversation)
+
+    def answer_for(chat: int, text: str) -> int | None:
+        if text != "Later.":
+            return None
+        if not restarted:
+            leave_result()
+        return None if taken else 500
+
+    telegram.answer_for = answer_for
+    if not restarted:
+        telegram.done = lambda: (OWNER, "The result.") in telegram.sent
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+    sent = telegram.sent
+    if restarted:
+        leave_result()
+        later = FakeTelegram()
+        assert run(monkeypatch, later, FakeClaude()) == 0
+        sent = sent + later.sent
+
+    pending = [(OWNER, "Later.")] if taken else []
+    assert sent == [*pending, (OWNER, "The result.")]
 
 
 # TGB-AC30
@@ -859,11 +950,12 @@ def test_an_edited_message_is_not_answered(monkeypatch: pytest.MonkeyPatch) -> N
             "text": "Hello again?",
         },
     }
-    claude = FakeClaude()
+    claude, brain = FakeClaude(), FakeBrain()
     telegram = FakeTelegram(edited)
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
     assert telegram.sent == []
     assert claude.requests == []
+    assert brain.requests == []
     asked = next(data for name, data in telegram.calls if name == "getUpdates" and data)
     assert json.loads(asked["allowed_updates"]) == ["message"]
 
@@ -871,7 +963,7 @@ def test_an_edited_message_is_not_answered(monkeypatch: pytest.MonkeyPatch) -> N
 # TGB-B4, AC 3
 def test_the_bot_only_makes_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     telegram = FakeTelegram(update(1, text="Hello?"))
-    assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain("Hi.")) == 0
     names = [name for name, _ in telegram.calls]
     assert "setWebhook" not in names
     assert "getUpdates" in names
@@ -882,7 +974,7 @@ def test_the_bot_only_makes_requests(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_start_waits_for_telegram(monkeypatch: pytest.MonkeyPatch) -> None:
     telegram = FakeTelegram(update(1, text="Hello?"))
     telegram.network_failures = 2
-    assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain("Hi.")) == 0
     assert telegram.network_failures == 0
     assert telegram.sent == [(OWNER, "Hi.")]
 
@@ -896,69 +988,57 @@ def test_a_slow_journal_write_holds_up_no_other_chat(monkeypatch: pytest.MonkeyP
         writing.set()
         released.append(release.wait(10))
 
-    async def brain(message: Incoming) -> Reply:
-        if message.conversation == "telegram-1002":
+    async def brain(request: Request) -> Reply:
+        assert request.incoming is not None
+        if request.incoming.conversation == "telegram-1002":
             # Asked for only once the first chat's write is held.
             await asyncio.to_thread(writing.wait, 5)
-        return Reply(message.text)
+        return Reply(request.incoming.text)
 
     def on_send(chat: int) -> None:
         if chat == 1002:
             release.set()
 
     monkeypatch.setattr(Journal, "record", held_record)
-    answering(monkeypatch, brain)
     telegram = FakeTelegram(update(1, text="one"), update(2, 1002, text="x"))
     telegram.on_send = on_send
 
-    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
 
     assert telegram.sent == [(OWNER, "one"), (1002, "x")]
     assert released == [True, True]
 
 
-def journalled() -> list[dict[str, Any]]:
-    """The entries of the journal, all of one month."""
-    (file,) = (Settings().data_dir / FOLDER).iterdir()
-    return [json.loads(line) for line in file.read_text().splitlines()]
-
-
-# TGB-AC41, TGB-AC42, AC 4
-def test_an_answer_under_way_is_sent_and_journalled_before_the_bot_stops(
+@pytest.mark.parametrize(
+    ("reply", "entries"),
+    [
+        # Each entry: the failed stage, the cause and the number of model calls.
+        (Reply("Done.", model_calls=(CALL,)), [(None, None, 1)]),
+        (Reply("Later.", pending=True), []),
+        (failure("Sorry, the run failed."), [("brain", "SomeError", 0)]),
+    ],
+    ids=["answer", "pending", "failure"],
+)
+# TGB-AC41, TGB-AC42, AC 3, AC 6
+def test_a_reply_under_way_is_sent_and_journalled_before_the_bot_stops(
     monkeypatch: pytest.MonkeyPatch,
+    reply: Reply,
+    entries: list[tuple[str | None, str | None, int]],
 ) -> None:
-    async def brain(_: Incoming) -> Reply:
+    async def brain(_: Request) -> Reply:
         os.kill(os.getpid(), signal.SIGTERM)  # as `docker compose stop` does
         await asyncio.sleep(0.3)
-        return Reply("Done.")
+        return reply
 
-    answering(monkeypatch, brain)
     telegram = FakeTelegram(update(1, text="Hello?"))
 
-    assert run(monkeypatch, telegram, FakeClaude()) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
 
-    assert telegram.sent == [(OWNER, "Done.")]
-    assert len(journalled()) == 1
-
-
-# TGB-AC41, TGB-AC42, AC 4
-def test_an_apology_under_way_is_sent_and_journalled_before_the_bot_stops(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    claude = FakeClaude(refused("no"))
-
-    def stop_during_the_call() -> None:
-        os.kill(os.getpid(), signal.SIGTERM)
-        time.sleep(0.3)  # the agent works in a thread of its own
-
-    claude.on_call = stop_during_the_call
-    telegram = FakeTelegram(update(1, text="Hello?"))
-
-    assert run(monkeypatch, telegram, claude) == 0
-
-    assert telegram.sent == [(OWNER, APOLOGY)]
-    (entry,) = journalled()
-    assert entry["failed_stage"] == "agent"
+    assert telegram.sent == [(OWNER, reply.text)]
+    assert [
+        (entry.get("failed_stage"), entry.get("cause"), len(entry.get("usage", ())))
+        for entry in journalled()
+    ] == entries
 
 
 def logged_at_info(caplog: pytest.LogCaptureFixture) -> str:
@@ -969,21 +1049,21 @@ def logged_at_info(caplog: pytest.LogCaptureFixture) -> str:
     )
 
 
-# TGB-AC11, TGB-B12, AC 10
+# TGB-AC11, TGB-B12, AC 2, AC 10
 def test_a_question_leaves_no_words_in_the_log(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     monkeypatch.setenv("SPEAKER_LOG_LEVEL", "INFO")
     caplog.set_level(logging.INFO)
-    claude = FakeClaude(words("Zanzibar."), refused("cannot read Quagga"))
+    brain = FakeBrain("Zanzibar.", failure("Sorry, no Narwhal."))
     telegram = FakeTelegram(update(1, text="Quagga?"), update(2, text="Quagga again?"))
 
-    assert run(monkeypatch, telegram, claude) == 0
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
 
-    assert telegram.sent == [(OWNER, "Zanzibar."), (OWNER, APOLOGY)]
+    assert telegram.sent == [(OWNER, "Zanzibar."), (OWNER, "Sorry, no Narwhal.")]
     logged = logged_at_info(caplog)
     assert logged  # the libraries did write lines
-    for private in ("Quagga", "Zanzibar", str(OWNER), TOKEN):
+    for private in ("Quagga", "Zanzibar", "Narwhal", str(OWNER), TOKEN):
         assert private not in logged
 
 

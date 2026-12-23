@@ -651,6 +651,8 @@ def test_a_stop_tells_a_waiting_text_caller_that_the_work_was_not_finished(
     assert result.failure == Failure("brain", "CancelledError")
     assert not result.pending
     assert len(result.model_calls) == 1
+    # The caller got it: only the background task has a message of its own.
+    assert [text for text, _ in left() if not text.startswith("Your request: ")] == []
 
 
 def test_a_stop_while_a_voice_question_is_given_up_does_not_record_it_twice(
