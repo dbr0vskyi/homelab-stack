@@ -8,7 +8,7 @@
 | AC 2 | done | `tests/test_brain_web_addresses.py::test_after_a_report_the_addresses_of_user_messages_are_refused` |
 | AC 3 | done | `tests/test_brain_web_addresses.py::test_a_host_that_the_person_wrote_stays_open` |
 | AC 4 | done | `tests/test_brain_web_addresses.py::test_after_a_report_the_words_lose_their_addresses_and_say_to_search` |
-| AC 5 | done | `tests/test_brain_web_addresses.py::test_a_task_started_without_web_text_is_open_until_its_first_report` `tests/test_brain_web_addresses.py::test_a_task_started_after_web_text_refuses_from_its_first_research` |
+| AC 5 | done | `tests/test_brain_web_addresses.py::test_a_task_started_after_web_text_refuses_from_its_first_research` |
 | AC 6 | done | `tests/test_brain_web_addresses.py::test_every_request_of_a_voice_question_refuses_the_addresses_of_user_messages` |
 | AC 7 | done | `tests/test_brain_web_addresses.py::test_an_official_address_is_open_in_a_new_chat_and_searched_for_after_a_report` |
 | AC 8 | done | The criterion is about what a decision record says, which no user or caller runs, so no test of it can start at a public entry point. |
@@ -31,6 +31,8 @@ What the phases' own test runs showed. They ran single files at different points
 
 The final run of the four commands is made after this report is written and is the gate's evidence.
 
+After the change for the shared rule of where a name begins and ends (below): `uv run pytest tests/test_brain_web_addresses.py` passed, 298 tests; its new cases failed before the change to the code. `uv run pytest tests/test_gateway_compose.py` passed, 23 tests. `mypy`, `ruff check` and `ruff format --check` were clean. The paragraphs below are about an earlier visit.
+
 After the test added for the caller's journal entry (below): `uv run pytest tests/test_brain_client.py tests/test_brain_service.py` passed, 70 tests; the new cases passed in each of 10 runs of `tests/test_brain_service.py` started side by side; `mypy` and `ruff format --check` were clean, and `ruff check` was clean once the new import was sorted.
 
 After the review's fixes, `uv run pytest` had one failure, also at the gate: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast` (1 failed, 2067 passed), which limits a tram query to half a second. Checked afterwards:
@@ -43,7 +45,10 @@ The load of the machine during the full run is therefore the likely cause; this 
 
 ## Deviations
 
-- Row 1.6, `persons_hosts`: an address without a scheme (`www.` or `name.ending/path`) gives a host only at the start of the text or after blank space, an opening bracket or quote, or `,`, `;`, `:`. So `name@example.org/a` and names with other signs give none (U5).
+- Row 1.6, where a name begins and ends: one rule, used for a person's hosts, for where an address ends and for the hosts that a task names. Only letters and digits of any script and `.`, `-`, `@`, `/`, `\`, `=`, `%`, `&`, `?`, `#`, `+`, `~` belong to an address or a name. `_` does too where a letter or digit stands on its other side, and a run of two or more dots never does. So `name@example.org/a` gives no person's host (U5), and `**www.example.org**` gives one. A task names a host also where an address that stays in its words leads there.
+- Row 1.6, a `www.` that is cut from a task is taken more widely than one that gives a person's host: also after a single `.` or `-`, or another sign of a name, unless a letter or digit stands before the run of `.`, `-`, `_`. So `-www.example.net` and `...www.example.net` are cut. `my-www.example.net` and `my.www.example.net` are one longer name, not an address that begins with `www.`, and stay.
+- Row 1.6, a person's host has at least two labels, so `http://grafana/d/x` gives none. BADDR-B4 and BADDR-AC3 of `docs/specs/brain-web-addresses.spec.md`, which no row names, say so.
+- `docs/specs/telegram-bot.spec.md` (TGB-B40, TGB-AC43) and `tests/test_gateway_compose.py`, which no row names: the stop grace period is compared with the bot's wait and the client's margin together, 75 seconds. No source under `src/homespeaker/telegram/` changed.
 - Row 1.6, the address pattern: the "start of a host" after `http://` or `https://` is a letter, a digit or one of `_ [ % @ : -`.
 - Row 2.2, "memory from before": covered by the case of a memory opened anew, as nothing new is stored.
 - Row 2.11: a `task` call without a string `description` is passed on unchanged, and its page reading stays refused.
@@ -51,25 +56,20 @@ The load of the machine during the full run is therefore the likely cause; this 
 - Rows 4.4 and 4.5: the cancelled caller and the connection closed with no byte are one parametrized test, which carries BASK-AC5, AC 12, BREC-AC26 and AC 13.
 - Row 4.5, a test beyond the row: the other given-up cases show only that the brain adds no entry. The added one asks through `homespeaker telegram` and finds the caller's one entry, where the service never runs the question and where it notices the give-up later. It moves the bot's clock past its limit instead of shortening the margin.
 - Row 4.7: `server.py` cancels the handler once, in its `finally`, with `CLIENT_GAVE_UP` or no message, as a second bare cancel would replace the message before `BrainService.handle` sees it.
-- Rows 1.6 and the design, where an address ends (review findings 2 and 3): besides blank space, `<`, `>`, `"` and a backtick, it ends at `|`, `“`, `”`, `„`, `«`, `»`, `—`, `…`, at a closing bracket that it did not open, before an address that follows a comma or a semicolon, and before a further `http://`, `https://` or `www.` that does not follow `/`, `=` or `@`. `*`, `_`, `~` and `‘` after an address are not part of it. Each address is judged by its own host.
+- Rows 1.6 and the design, where an address ends: besides blank space, `<`, `>`, `"` and a backtick, it ends at `|`, `“`, `”`, `„`, `«`, `»`, `‹`, `›`, `–`, `—`, `…`, at a closing bracket that it did not open, before an address that follows a comma or a semicolon, before a further `http://` or `https://` that does not follow `/`, `=` or `@`, and before a further `www.` where a name may begin. Signs after an address that cannot end one, such as a full stop, a quote, `*` or an emoji, are not part of it. Each address is judged by its own host.
 - `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md`, which no row names (review finding 1): its risk now lists a link preview as something this decision does not prevent.
 
-- Row 1.6, part of review finding 5: `www.` right after `_`, as in `_www.example.net_`, was left in a refused task's words. The plan excludes only a letter, digit, dot or hyphen before it, so the code now matches the plan. Inside another address `_www.` stays a part of that address. The new case failed before the fix.
 
 ## Review findings not fixed
 
-The review marks findings 4 to 7 as not blocking. Finding 7, no test of the caller's one journal entry, is closed by the test under Deviations.
-
-- 4: a name with no dot counts as a host of the person's.
-- 5, in part: `www.` right after `.` or `-` stays in a refused task's words. Row 1.6 of the plan says so, while BADDR-B5 takes out what begins with `www.`. The API still refuses to open it from the user message.
-- 6: TGB-B40 and its test compare the grace period with 60 seconds, not with 75.
+None. The findings of the last review and of the one before it are fixed or, for the missing test of the caller's one journal entry, closed by the test under Deviations.
 
 ## Specs outside the plan
 
 Searched for what the changed source files give to someone outside, and read the behaviours found. None is made false.
 
 - `docs/specs/brain-limits.spec.md`: BLIM-B6, BLIM-B9, BLIM-B35
-- `docs/specs/telegram-bot.spec.md`: TGB-B24, TGB-B40
+- `docs/specs/telegram-bot.spec.md`: TGB-B24, TGB-B40 (corrected, see Deviations)
 - `docs/specs/voice-hand-over.spec.md`: HAND-B8, HAND-B15, HAND-B17
 - `docs/specs/brain-service.spec.md`: the health check of the service
 - `docs/specs/question-cases.spec.md`: the cases of questions given up or pending
