@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The home notes each question that got no useful answer, so that the agent's next abilities are chosen from real needs. Such a question is a case: its turn failed or ran out of time, the agent said that it could not help or could not finish, it lacked a tool or data, it misunderstood, Telegram did not take its answer, or the message was not text. A question here is a spoken turn that asked the agent or failed (JRN-B2), a text that the bot asked the agent (JRN-B3), a background task of the brain, or a message of an approved account that is neither text nor a service message. A service message is what Telegram writes itself about something that happened in a chat, such as a pinned message. A question's way in is where it was asked, `speaker` or `Telegram`. It is answered when the whole of its answer has been sent to the device, or Telegram has taken all of it. A check is one model call that judges an answered question, and it has a time limit. To note a question is to keep its case, if it is one. A late result is what became of a question that was pending, or of a background task, and the program that has it hands it to the function for late results.
+The home notes each question that got no useful answer, so that the agent's next abilities are chosen from real needs. Such a question is a case: its turn failed or ran out of time, the agent said that it could not help or could not finish, it lacked a tool or data, it misunderstood, Telegram did not take its answer, or the message was not text. A question here is a spoken turn that asked the agent or failed (JRN-B2), a text that the bot asked the brain (TGB-B24), a background task of the brain, or a message of an approved account that is neither text nor a service message. A service message is what Telegram writes itself about something that happened in a chat, such as a pinned message. A question's way in is where it was asked, `speaker` or `Telegram`. It is answered when the whole of its answer has been sent to the device, or Telegram has taken all of it. A check is one model call that judges an answered question, and it has a time limit. To note a question is to keep its case, if it is one. A late result is what became of a question that was pending, or of a background task, and the program that has it hands it to the function for late results.
 
 ## Depends on
 
@@ -39,20 +39,21 @@ WHEN a question fails, or its spoken turn runs out of time (TURN-B12, TGB-B5), w
 - GIVEN a spoken question whose model call fails WHEN the turn has ended THEN one case holds the stage `agent`, that kind and no missing ability, and no check is made
 - GIVEN a speech-to-text that fails WHEN the turn has ended THEN one case holds that stage
 - GIVEN a wake word followed by silence WHEN the turn has ended THEN no case is kept
-- GIVEN a handed-over question whose reply names a failure of the brain (HAND-B13) WHEN the turn has ended THEN one case holds the stage and kind of that failure, and no check is made
+- GIVEN a handed-over question whose reply names a failure of the brain (HAND-B13), or a question of the bot whose reply names a failure (TGB-B5), WHEN the turn has ended or the bot has its reply THEN one case holds the stage and kind of that failure, and no check is made
 
 ### CASE-B2 An unfinished answer is a case by rule
 
 WHEN a question is answered with the sentence that says the agent could not finish (AGT-B13, AGT-B35), with `SPEAKER_CASE_DAYS` above 0, THE program SHALL keep it as a case with the stage `agent` and the kind `unfinished answer`, without a model call.
 
 - GIVEN a model that asks for a tool in every reply WHEN the question has been answered THEN one case holds the stage `agent` and the kind `unfinished answer`, and no check is made
+- GIVEN a question of the bot whose run could not finish WHEN the bot has the reply, which names a failure, THEN its case is that of a failed question (CASE-B1) and not one of an unfinished answer
 
 ### CASE-B3 An answer that Telegram does not take is a case by rule
 
-WHEN Telegram does not take the agent's answer to a question, or a part of it (TGB-B30), with `SPEAKER_CASE_DAYS` above 0, THE bot SHALL keep the question as a case with the stage `sending the answer` and the kind of Telegram's error, without a model call.
+WHEN Telegram does not take the brain's answer to a question, or a part of it (TGB-B30), with `SPEAKER_CASE_DAYS` above 0, THE bot SHALL keep the question as a case with the stage `sending the answer` and the kind of Telegram's error, without a model call.
 
 - GIVEN an answer of two messages of which Telegram does not take the second WHEN the bot has tried to send it THEN one case holds that stage and the kind of the error
-- GIVEN a question whose model call failed and whose apology Telegram does not take WHEN the bot has tried THEN one case holds the stage `agent` (CASE-B1), and none the stage `sending the answer`
+- GIVEN a question whose reply names a failure and whose text Telegram does not take WHEN the bot has tried THEN one case holds the stage of that failure (CASE-B1), and none the stage `sending the answer`
 
 ### CASE-B4 A case by rule keeps what was said
 
@@ -80,10 +81,10 @@ WHEN a question that is no case by rule has been answered, with `SPEAKER_CASE_DA
 
 ### CASE-B7 The check is given what the answer rests on
 
-WHEN a program checks a question THE program SHALL give the model the question, the answer, the name and result of each tool call of its turn or run (AGT-B14) and, for a spoken question, the latest earlier exchange (CONV-B1) that the agent was given with it (TURN-B30), except where CASE-B35 says otherwise.
+WHEN a program checks a question THE program SHALL give the model the question, the answer, the name and result of each tool call of a text agent's turn on it (AGT-B14) or, for a late result, of the brain's run and, for a spoken question, the latest earlier exchange (CONV-B1) that the agent was given with it (TURN-B30), except where CASE-B35 says otherwise.
 
 - GIVEN a spoken question asked a minute after another that was answered WHEN it is checked THEN the call holds that earlier question and its answer
-- GIVEN the second question of a chat on Telegram (TGB-B26) WHEN it is checked THEN the call holds no earlier question or answer
+- GIVEN the second question of a chat on Telegram (TGB-B26), answered while the bot waits, WHEN it is checked THEN the call holds no earlier question or answer and no tool call
 - GIVEN a turn that ran the tram departures tool WHEN it is checked THEN the call holds that tool's name and what it gave back
 - GIVEN a handed-over question that the brain answered WHEN it is checked THEN the call holds the words that were spoken as the answer, and the brain's whole reply as the result of `ask_smart_agent`
 
@@ -186,9 +187,9 @@ WHEN `homespeaker ask`, `homespeaker eval`, `homespeaker voice-check`, `homespea
 
 ### CASE-B22 Each question leaves one line
 
-WHEN a program has handled a question, other than a background task, THE program SHALL write for it one log line at INFO level that says `yes`, `no`, `unchecked` or `pending` for whether it was answered, the cause (CASE-B11) when it says `no`, and the names of the tools used.
+WHEN a program has handled a question, other than a background task, THE program SHALL write for it one log line at INFO level that says `yes`, `no`, `unchecked` or `pending` for whether it was answered, the cause (CASE-B11) when it says `no`, and the names of the tools that a text agent's turn on it used.
 
-- GIVEN a question found answered after the tram departures tool ran WHEN its check ends THEN one INFO line says `yes` and names that tool
+- GIVEN a spoken question found answered after the tram departures tool ran WHEN its check ends THEN one INFO line says `yes` and names that tool, while the line of a question on Telegram names no tool
 - GIVEN an answered question, no case by rule, whose check failed, was dropped at a stop or was not made WHEN the program is done with it THEN its line says `unchecked`
 - GIVEN `SPEAKER_CASE_DAYS=0` WHEN a turn fails THEN its line says `no` and `failed`
 
@@ -306,7 +307,7 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 - CASE-AC4 (CASE-B4): A case by rule of a question with text holds its time, way in, cause and the texts that there are
 - CASE-AC5 (CASE-B5, CASE-B27): A voice message and a photo of an approved account are each one case that names the kind of the message and holds nothing of its content, and a command, a service message and a stranger's message are none
 - CASE-AC6 (CASE-B6): Each answered question that is no case by rule gets one model call of the model of `SPEAKER_LLM_MODEL`, made after its answer reached the person, and only a task whose check a crash cut off gets a further one
-- CASE-AC7 (CASE-B7): The call of a check holds the question, the answer, each tool's name and result and, for a spoken question, the latest earlier exchange, and none for a question on Telegram
+- CASE-AC7 (CASE-B7): The call of a check holds the question and the answer and, for a spoken question, each tool's name and result and the latest earlier exchange, and for a question that the bot checks neither of those two
 - CASE-AC8 (CASE-B8): The instructions of a check say that "no" and "there are none" are answers and name what leaves a question unanswered
 - CASE-AC9 (CASE-B9): A question that the check finds answered leaves no case
 - CASE-AC10 (CASE-B10, CASE-B12): A question that the check finds not answered is one case with time, way in, question, answer, cause, a missing ability of the closed list and an explanation
@@ -318,7 +319,7 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 - CASE-AC16 (CASE-B17): A turn ended before its whole answer was sent, whose question did not fail, gets no check and no case
 - CASE-AC17 (CASE-B18, CASE-B19, CASE-B20): A question handed on is noted at most once: not by the program that asked while it is pending, and by the function for late results when it is ready
 - CASE-AC18 (CASE-B21): `ask`, `eval`, `voice-check`, `say` and `think` lead to no case and no check
-- CASE-AC19 (CASE-B22): Each question but a background task leaves one INFO line that says whether it was answered, the cause for `no` and the names of the tools used
+- CASE-AC19 (CASE-B22): Each question but a background task leaves one INFO line that says whether it was answered, the cause for `no` and the names of the tools of a text agent's turn on it
 - CASE-AC20 (CASE-B23): A pending question's line says `pending`, and its late result adds no line
 - CASE-AC21 (CASE-B24): With `SPEAKER_LOG_LEVEL` at `INFO`, no log line holds a word of a checked question, its answer or its explanation
 - CASE-AC22 (CASE-B25): With `PHOENIX_API_KEY` set, a check sends nothing to Phoenix
@@ -332,3 +333,4 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 - CASE-AC30 (CASE-B34): A task whose noting was cut off by a crash or a power cut, its check included, has one case after the next start if it got no useful answer, and never two
 - CASE-AC31 (CASE-B35): A task checked after a restart is checked with its question and answer and no tool result
 - CASE-AC32 (CASE-B36, CASE-B37): The instructions of a check name the tram ability for a wrong stop, a wrong line, a bus and an unknown line
+- CASE-AC33 (CASE-B1): A question of the bot whose reply names a failure, that of a brain that cannot be reached included, is one case with that stage and kind, without a check

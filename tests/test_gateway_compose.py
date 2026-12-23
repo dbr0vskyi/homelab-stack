@@ -21,10 +21,10 @@ from typing import Any
 import pytest
 import yaml
 
-from homespeaker import agent
 from homespeaker.brain import client
 from homespeaker.gateway import control
 from homespeaker.settings import Settings
+from homespeaker.telegram import bot
 from tests.conftest import REPO_ROOT
 from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
 
@@ -175,7 +175,7 @@ def test_the_gateway_gets_every_setting_it_reads_from_the_env_file() -> None:
         assert given[name] == f"${{{name}:-}}"
 
 
-# GATE-AC20, TGB-AC4, BSVC-AC2, AC 10, AC 11, AC 12
+# GATE-AC20, TGB-AC4, BSVC-AC2, AC 5, AC 10, AC 11, AC 12
 def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment() -> None:
     keys = {
         field.alias
@@ -183,10 +183,11 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
         if "SecretStr" in str(field.annotation)
     }
     shared = {"ANTHROPIC_API_KEY", "PHOENIX_API_KEY"}
-    shared |= {"SPEAKER_HOME_POSITION"}  # all three offer the weather tool
+    shared |= {"SPEAKER_HOME_POSITION"}  # both offer the weather tool
     programs = {
         "gateway": shared | {"SPEAKER_API_KEY"},
-        "telegram": shared | {"TELEGRAM_BOT_TOKEN", "GITHUB_ISSUES_TOKEN"},
+        # The bot asks the smart agent: its own Claude request is the check.
+        "telegram": {"TELEGRAM_BOT_TOKEN", "ANTHROPIC_API_KEY", "GITHUB_ISSUES_TOKEN"},
         "brain": shared,
     }
     own = {"PHOENIX_SECRET", "PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD"}
@@ -208,7 +209,7 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
         assert name in text
 
 
-# TGB-AC4, AC 3, AC 10, AC 11
+# TGB-AC4, AC 3, AC 5, AC 10, AC 11
 def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
     telegram = services["telegram"]
@@ -225,10 +226,10 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
     assert set(telegram["secrets"]) == {
         "TELEGRAM_BOT_TOKEN",
         "ANTHROPIC_API_KEY",
-        "PHOENIX_API_KEY",
-        "SPEAKER_HOME_POSITION",
         "GITHUB_ISSUES_TOKEN",
     }
+    given = {str(item).split("=")[0] for item in telegram["environment"]}
+    assert not given & {"SPEAKER_HOME_POSITION", "PHOENIX_API_KEY", "PHOENIX_URL"}
     for token in ("TELEGRAM_BOT_TOKEN", "GITHUB_ISSUES_TOKEN"):
         assert not any(token in str(other) for other in others)
 
@@ -244,13 +245,25 @@ def test_gateway_telegram_and_brain_get_the_number_of_days_cases_are_kept() -> N
     assert any(line.startswith("SPEAKER_CASE_DAYS=") for line in example)
 
 
+# TGB-AC46
+def test_the_telegram_service_reaches_the_folder_of_the_brains_socket() -> None:
+    # The image's user is `gateway`, whose `HOME` this is.
+    socket = PurePosixPath("/home/gateway") / client.SOCKET_PATH.removeprefix("~/")
+
+    def host_folder(service: str) -> str:
+        volumes = compose()["services"][service]["volumes"]
+        mounts = {item.split(":")[1]: item.split(":")[0] for item in volumes}
+        return str(mounts[str(socket.parent)])
+
+    assert host_folder("telegram") == host_folder("brain")
+    assert host_folder("telegram").startswith("${HOME}/")
+
+
 # TGB-AC43, AC 4
 def test_a_stop_of_the_telegram_service_leaves_time_for_an_answer() -> None:
     period = str(compose()["services"]["telegram"]["stop_grace_period"])
     assert period.endswith("s")
-    tries = agent.MAX_RETRIES + 1
-    model_calls = agent.MAX_TOOL_ROUNDS + 1  # one more than the rounds: the answer itself
-    assert float(period.removesuffix("s")) >= agent.TRY_TIMEOUT_SECONDS * tries * model_calls
+    assert float(period.removesuffix("s")) > bot.WAIT_SECONDS
 
 
 # TGB-AC36, AC 12
@@ -266,6 +279,27 @@ def test_the_setup_guide_gives_the_steps_to_run_the_bot() -> None:
         "docker compose --profile telegram up -d telegram",
     ):
         assert step in part
+
+
+# TGB-AC47, ALR-AC13, AC 7
+def test_the_setup_guide_says_the_bot_needs_the_smart_agent_and_what_the_alerts_count() -> None:
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+
+    def part(heading: str) -> str:
+        return guide.split(f"\n## {heading}\n")[1].split("\n## ")[0]
+
+    bot_part = part("The Telegram bot")
+    for needed in ("smart agent", "has to run", "(#the-smart-agent)", "ENABLE_BRAIN=true"):
+        assert needed in bot_part
+    assert "does not ask it" not in guide
+
+    for text in (bot_part, part("The smart agent")):
+        [cost] = [line for line in text.split("\n\n") if "spending alerts" in line.lower()]
+        for counted in ("web search", "cached tokens", "long prompt"):
+            sentences = [sentence for sentence in cost.split(". ") if counted in sentence]
+            assert sentences, counted
+            for left_out in (" not ", "leaves out", "left out"):
+                assert not any(left_out in sentence for sentence in sentences), counted
 
 
 def run_setup(folder: Path, env_file: str, *commands: str) -> list[str]:

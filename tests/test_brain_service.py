@@ -651,6 +651,31 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
     assert "tool_use" not in later
 
 
+# BASK-AC14
+def test_a_stop_that_cuts_a_waited_for_run_reads_as_a_brain_that_cannot_be_reached(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    async def scenario() -> Reply:
+        async with service(tmp_path) as running:
+            listening = await server.serve(running.handle, socket_path())
+            gate.hold = holding("slow")
+            incoming = Incoming("slow", "chat-1", Source.TELEGRAM)
+            asking = asyncio.create_task(ask(incoming, wait_seconds=30))
+            await gate.requests(1)
+            listening.close()
+            await running.close(grace=0.1)
+            return await asking
+
+    result = asyncio.run(scenario())
+    socket_path().unlink(missing_ok=True)
+    unreached = asyncio.run(ask(Incoming("next", "chat-1", Source.TELEGRAM)))
+
+    assert result.text == unreached.text
+    assert result.failure is not None
+    assert result.pending is False
+    assert left() == []
+
+
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
 # BASK-AC6, AC 4
 def test_a_stop_says_where_the_result_was_due_that_the_work_was_not_finished(

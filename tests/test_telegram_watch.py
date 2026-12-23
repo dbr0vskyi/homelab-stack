@@ -11,12 +11,13 @@ from pathlib import Path
 
 import pytest
 
+from homespeaker.costs import entries_cost
 from homespeaker.gateway import control
 from homespeaker.journal import Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from homespeaker.telegram import watch
-from homespeaker.telegram.watch import Watch, cost, speaker_connected
+from homespeaker.telegram.watch import Watch, speaker_connected
 from homespeaker.unanswered import WayIn
 from homespeaker.unanswered.cases import Ability, Cause
 from homespeaker.unanswered.store import CaseStore
@@ -61,9 +62,9 @@ class Home:
             self.now += timedelta(minutes=1)
 
     def spend(self, dollars: float) -> None:
-        # Haiku's price for a million tokens that are read is 0.10 dollars.
-        tokens = round(dollars * 10_000_000)
-        self.journal.record("speaker", [ModelCall("claude-haiku-5-5", tokens, 0, 0, 1)])
+        # Sonnet's price for a million tokens that are read is 2 dollars, for any prompt.
+        tokens = round(dollars * 500_000)
+        self.journal.record("speaker", [ModelCall("claude-sonnet-5-6", tokens, 0, 0, 1)])
 
 
 @pytest.fixture
@@ -142,9 +143,9 @@ def test_yesterdays_errors_are_told_once_after_nine(home: Home) -> None:
     assert len(home.sent) == 2
 
 
-# TGB-AC8, ALR-AC7, AC 12
+# TGB-AC8, ALR-AC7, AC 12, AC 4
 def test_the_entries_of_checks_count_towards_the_cost_and_not_the_summary(home: Home) -> None:
-    check = ModelCall("claude-haiku-5-5", 1_000_000, 0, 0, 1)  # 0.10 dollars
+    check = ModelCall("claude-sonnet-5-6", 50_000, 0, 0, 1)  # 0.10 dollars
     home.now -= timedelta(days=1)
     for _ in range(3):
         home.journal.record("speaker", failed_stage="agent", cause="TimeoutError")
@@ -164,7 +165,7 @@ def test_the_entries_of_checks_count_towards_the_cost_and_not_the_summary(home: 
     assert home.sent[1:] == ["Claude has cost about $5.70 this month. That is past your $5 mark."]
 
 
-# TGB-AC9, AC 8
+# TGB-AC9, AC 8, AC 4
 def test_each_amount_is_told_once_a_month_and_only_the_highest_passed(home: Home) -> None:
     home.spend(4)
     home.pass_time(1)
@@ -318,28 +319,28 @@ def test_the_month_of_the_cost_is_the_homes(home: Home) -> None:
     ]
 
 
-# ALR-AC2
+# ALR-AC2, AC 4
 def test_a_model_without_a_price_costs_nothing(home: Home) -> None:
-    priced = ModelCall("claude-haiku-5-5", 1_000_000, 0, 0, 1)
+    priced = ModelCall("claude-sonnet-5-6", 50_000, 0, 0, 1)  # 0.10 dollars
     unpriced = ModelCall("claude-test-model", 1_000_000, 1_000_000, 0, 1)
     home.journal.record("speaker", [priced, unpriced])
     home.journal.record("speaker", [unpriced])
     today = home.now.date()
 
-    assert cost(home.journal.read(today, today)) == pytest.approx(0.10)
+    assert entries_cost(home.journal.read(today, today)) == pytest.approx(0.10)
 
 
-# ALR-AC11 (ALR-B8, ALR-B9)
-def test_the_month_counts_a_long_cached_call_at_one_input_and_one_output_price(
-    home: Home,
-) -> None:
-    # 150,000 input tokens, cached ones included, 10,000 output tokens and 3 searches.
-    long = ModelCall("claude-haiku-5-5", 150_000, 10_000, 0, 1, 90_000, 20_000, 10_000, 3)
+# ALR-AC12, AC 4
+def test_the_alert_counts_cached_tokens_long_prompts_and_searches(home: Home) -> None:
+    # 150,000 input tokens, the cached ones included (90,000 read, 20,000 written for
+    # five minutes and 10,000 for an hour), 10,000 output tokens and 1,000 searches:
+    # 0.067 dollars for the tokens at the long prompt's prices and 10 for the searches.
+    long = ModelCall("claude-haiku-5-5", 150_000, 10_000, 0, 1, 90_000, 20_000, 10_000, 1_000)
     home.journal.record("speaker", [long])
-    today = home.now.date()
 
-    expected = (150_000 * 0.10 + 10_000 * 0.50) / 1_000_000
-    assert cost(home.journal.read(today, today)) == pytest.approx(expected)
+    home.pass_time(1)
+
+    assert home.sent == ["Claude has cost about $10.07 this month. That is past your $10 mark."]
 
 
 def keep(home: Home, ability: Ability | None = None, **fields: str) -> None:

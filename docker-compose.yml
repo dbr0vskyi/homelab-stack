@@ -354,7 +354,7 @@ services:
       # The first start downloads the models.
       start_period: 15m
 
-  # Telegram bot (Optional) - chat with the agent, and alerts
+  # Telegram bot (Optional) - chat with the smart agent, and alerts
   telegram:
     build:
       context: .
@@ -362,7 +362,8 @@ services:
     command: ["homespeaker", "telegram"]
     container_name: homelab-telegram
     restart: unless-stopped
-    # Only makes requests to Telegram and Claude: no port, no webhook.
+    # Only makes requests, to Telegram, Claude, GitHub and, over its socket, the
+    # smart agent: no port, no webhook.
     networks:
       - homelab
     profiles:
@@ -378,21 +379,20 @@ services:
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_DATA_DIR=/data
       - SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}
-      - PHOENIX_URL=${PHOENIX_URL:-http://phoenix:6006}
     secrets:
       - TELEGRAM_BOT_TOKEN
       - ANTHROPIC_API_KEY
-      - PHOENIX_API_KEY
-      # The bot's agent tells the weather too, as the gateway's does.
-      - SPEAKER_HOME_POSITION
       - GITHUB_ISSUES_TOKEN
-    # Time to send an answer under way and journal it, above the 180 seconds of
-    # silence that the model calls of one turn may take.
+    # The bot waits 60 seconds for the smart agent. A stop leaves time for the
+    # wait under way and three queued behind it in one chat (240 seconds), and 60
+    # seconds to send and journal.
     stop_grace_period: 300s
     volumes:
-      # Shared with the gateway: the tram timetable, and the journal of both.
+      # Shared with the gateway and the smart agent: the journal, the outbox and
+      # the unanswered cases.
       - gateway_data:/data
-      # The gateway's control socket, to ask whether the speaker is connected.
+      # The smart agent's socket, to ask it, and the gateway's control socket, to
+      # ask whether the speaker is connected.
       - ${HOME}/.local/share/homespeaker/run:/home/gateway/.local/share/homespeaker/run:ro
     deploy:
       resources:
@@ -433,7 +433,8 @@ services:
     # A stop gives the runs under way 10 seconds, then ends each one.
     stop_grace_period: 45s
     volumes:
-      # Shared with the bot: the tram timetable, the journal and the outbox.
+      # The tram timetable, shared with the gateway; the journal and the outbox,
+      # shared with the bot, whose unanswered cases are here too.
       - gateway_data:/data
       # The agent's socket, for the bot, the gateway and `homespeaker think`.
       - ${HOME}/.local/share/homespeaker/run:/home/gateway/.local/share/homespeaker/run

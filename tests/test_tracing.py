@@ -8,7 +8,6 @@ count the connections it opens, `socket.create_connection`.
 
 from __future__ import annotations
 
-import asyncio
 import email.message
 import io
 import json
@@ -42,7 +41,6 @@ from homespeaker.records import (
     TurnResult,
 )
 from homespeaker.settings import MASK, Settings
-from homespeaker.telegram.brain import Incoming, voice_agent
 from homespeaker.tools import ToolRegistry
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 
@@ -946,22 +944,6 @@ def test_a_trace_says_where_its_question_came_from(
     )
     tracing.send_trace(QUESTION, turn, settings, evaluation=True)
     assert own_metadata(exported)["source"] == "evaluation"
-
-    exported.clear()
-    conversation = "zebra-conversation-4711"
-
-    async def ask_the_bot() -> None:
-        await voice_agent(settings)(Incoming(QUESTION, conversation, "telegram"))
-        # The trace is sent beside the answer.
-        async with asyncio.timeout(10):
-            while not exported.get_finished_spans():
-                await asyncio.sleep(0.01)
-
-    answer_ask_with(monkeypatch, words("It is noon."))
-    asyncio.run(ask_the_bot())
-
-    assert own_metadata(exported)["source"] == "telegram"
-    assert not [s for s in exported.get_finished_spans() if conversation in s.to_json()]
 
 
 @pytest.mark.parametrize("broken", ["homespeaker.costs.calls_cost", "homespeaker.tracing.redact"])
