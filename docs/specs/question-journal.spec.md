@@ -6,7 +6,8 @@ The journal is the record of the questions asked of the voice gateway, of the Te
 
 ## Depends on
 
-- `telegram-bot.spec.md`: the questions that the bot asks the agent
+- `telegram-bot.spec.md`: the questions that the bot asks the brain
+- `brain-client.spec.md`: the replies to the bot's questions, a pending one and that of a brain that cannot be reached included
 - `voice-turn.spec.md`: the spoken turns and their failures
 - `follow-up-turn.spec.md`: the follow-up turns that fail without a sound
 - `voice-hand-over.spec.md`: handed-over turns and the brain's replies to them
@@ -18,7 +19,6 @@ The journal is the record of the questions asked of the voice gateway, of the Te
 ## Does not own
 
 - What is told from the entries of the journal: `owner-alerts.spec.md`
-- Which prices the month's spending alert takes: `owner-alerts.spec.md`
 - Keeping message texts and account numbers out of the log: `telegram-bot.spec.md`
 - When a question is checked and what a check finds: `question-cases.spec.md`
 
@@ -62,11 +62,18 @@ WHEN the reply to a handed-over question names a failure other than that the bra
 
 ### JRN-B3 A question asked of the bot adds one entry
 
-WHEN the agent has replied to a question that the bot asked it (TGB-B24) THE bot SHALL add one entry to the journal as a question asked on Telegram, whether or not the reply can be sent.
+WHEN the bot has a reply that is not pending (BASK-B3) to a question that it asked the brain (TGB-B24) THE bot SHALL add one entry to the journal as a question asked on Telegram, whether or not the reply can be sent.
 
-- GIVEN an answered question of an approved account WHEN the answer is sent THEN one entry holds the model calls of the reply
-- GIVEN a reply that names a failure WHEN the bot has answered THEN the entry holds its stage and kind
+- GIVEN a question of an approved account that the brain answers, or fails at, within the wait WHEN the bot has the reply THEN one entry holds the reply's model calls and, for a failure, its stage and kind
+- GIVEN a run that a stop of the brain cuts short while the bot waits for it (BASK-B17) WHEN the bot has the reply THEN the bot's entry names that failure and holds no model call, while the brain's entry holds the run's calls (BREC-B4)
 - GIVEN a command, a photo or a message of an account that is not approved WHEN it arrives THEN no entry is added
+
+### JRN-B18 A pending question of the bot is left to the brain
+
+WHEN the brain replies `pending` (BASK-B3) to a question that the bot asked it THE bot SHALL add no entry to the journal for that question.
+
+- GIVEN a pending reply WHEN the bot has sent its text THEN the bot adds no entry, and the brain's entry of that run is the only one (BREC-B4)
+- GIVEN a pending reply whose text Telegram does not take WHEN the bot has tried to send it THEN the bot adds no entry all the same
 
 ### JRN-B4 Other commands add no entry
 
@@ -155,7 +162,7 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 
 - GIVEN a spoken question answered with the sentence that the agent could not finish WHEN its entry is read THEN it names no stage
 - GIVEN an answer on Telegram that Telegram does not take WHEN its entry is read THEN it names no stage
-- GIVEN a question whose model call failed and whose apology Telegram does not take WHEN its entry is read THEN it names the stage `agent` and no other
+- GIVEN a question of the bot whose reply names a failure and whose text Telegram does not take WHEN its entry is read THEN it names the stage and kind of that reply and no other
 
 ## Acceptance criteria
 
@@ -167,7 +174,9 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 - JRN-AC14 (JRN-B13): The turn's entry names the stage and the kind of the failure that a reply of the brain names, and none for a brain that cannot be reached
 - JRN-AC1 (JRN-B1): After an answered and a failed question the journal holds no word of a question or an answer, no account number and no message of an error
 - JRN-AC2 (JRN-B2): A turn that hears no speech adds no entry
-- JRN-AC3 (JRN-B3): Each question the bot asks the agent adds one entry of a question as asked on Telegram, and a command, a photo and a stranger's message add none
+- JRN-AC3 (JRN-B3): Each question of the bot whose reply is not pending adds one entry of a question as asked on Telegram, with the reply's model calls and any failure, and a command, a photo and a stranger's message add none
+- JRN-AC20 (JRN-B18): A question of the bot whose reply is pending adds no entry of the bot
+- JRN-AC21 (JRN-B3): With a run that a stop of the brain cuts short while the bot waits for it, the bot's entry names the failure and holds no model call
 - JRN-AC4 (JRN-B4): A run of `homespeaker ask` adds no entry
 - JRN-AC5 (JRN-B5): Entries that two processes add at once are all readable
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one

@@ -6,6 +6,8 @@ You get one JSON object:
 - `question`: what the person asked, as the assistant heard it
 - `tools`: the name and result of each tool the assistant used
 - `answer`: what the assistant told the person
+- `limit_reached`: present when the assistant stopped at a limit and the answer may be
+  incomplete. Judge it like any other answer: it is answered when it gives what was asked.
 
 ## Answered or not
 
@@ -44,8 +46,11 @@ answered question, give null.
 - `reading voice messages or photos`: what is in a voice message or a picture
 - `facts from the web`: facts that need a search
 - `memory about people`: what the household said or prefers
-- `trams: stop not found`: a tram stop the assistant did not find
-- `trams: line not served`: a tram line the assistant has no departures for
+- `trams: stop not found`: a tram stop the assistant did not find, or an answer about
+  another stop than the person probably meant
+- `trams: line not served`: a tram line the assistant has no departures for, or an answer
+  about another line. A question about a bus or another line that the tram data does not hold
+  is this one too, never `other`
 - `other`: none of the above
 
 ## Explanation

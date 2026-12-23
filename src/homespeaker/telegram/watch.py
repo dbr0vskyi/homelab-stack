@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ValidationError
 
-from homespeaker.agent_evaluation import PRICES
+from homespeaker.costs import entries_cost
 from homespeaker.gateway import control
 from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
@@ -150,7 +150,9 @@ class Watch:
         told = self._state.spending_mark if self._state.spending_month == month else 0.0
         if not any(mark > told for mark in self._marks):
             return
-        spent = cost(await asyncio.to_thread(self._journal.read, today.replace(day=1), today))
+        spent = entries_cost(
+            await asyncio.to_thread(self._journal.read, today.replace(day=1), today)
+        )
         # Only the highest one, when several were passed since the last check.
         passed = max((mark for mark in self._marks if told < mark <= spent), default=None)
         if passed is None:
@@ -234,13 +236,3 @@ def case_message(cases: list[Case], links: tuple[str, ...]) -> str:
     if other:
         lines += ["Missing, as other:", *other]
     return "\n".join(lines)
-
-
-def cost(entries: list[Entry]) -> float:
-    """What the questions cost in US dollars. A model with no known price counts as 0."""
-    total = 0.0
-    for entry in entries:
-        for used in entry.usage:
-            if (price := PRICES.get(used.model)) is not None:
-                total += used.input_tokens * price.input + used.output_tokens * price.output
-    return total / 1_000_000
