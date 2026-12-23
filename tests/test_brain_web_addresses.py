@@ -621,6 +621,7 @@ def starting(task_text: str, *researches: str) -> Callable[[Body], Body]:
 @pytest.mark.parametrize(
     ("message", "report_before"),
     [("start", True), ("research, then start", False)],
+    ids=["after-an-earlier-result", "after-its-own-research"],
 )
 def test_a_task_started_after_web_text_refuses_from_its_first_research(
     claude: FakeClaude, tmp_path: Path, message: str, report_before: bool
