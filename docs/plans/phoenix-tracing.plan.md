@@ -1,7 +1,7 @@
 ---
 task: phoenix-tracing
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/trace-store.spec.md, docs/specs/text-agent.spec.md, docs/specs/overview.spec.md, docs/specs/settings.spec.md, docs/specs/telegram-bot.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/voice-turn.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/dev-checks.spec.md]
 ---
 
