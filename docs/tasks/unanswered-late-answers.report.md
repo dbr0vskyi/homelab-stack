@@ -17,7 +17,7 @@
 
 ## Verification
 
-The counts below are from the phases' own test runs, made before the later change of test comments and of one assertion (see Deviations). After that change, `uv run pytest tests/test_gateway_compose.py` passed, 20 tests. The plan's commands run on the finished tree through the preview and the gate, after this report.
+The counts below are from the phases' own test runs, made before the later changes of test comments and of one assertion (see Deviations). After the assertion was added, `uv run pytest tests/test_gateway_compose.py` passed, 20 tests. The preview could not run in this session (`tempergraph: the engine is not installed`, exit 127), so the plan's commands have not run on the finished tree; the gate runs them.
 
 - `make check`: not run by any phase
 - `uv run pytest tests/test_unanswered_notes.py`: phase 1, 40 passed
@@ -31,9 +31,9 @@ Phase 2 also ran `tests/test_brain_memory.py`, which passed.
 
 ## Specs outside the plan
 
-For the commands, settings, files and messages that the changed source files give to someone outside, the spec folder was searched beyond the plan's front matter. Read where the search found something: `brain.spec.md`, `owner-alerts.spec.md`, `overview.spec.md`, `trace-store.spec.md`. No behaviour was found made false, and none of these specs was edited.
+For the commands, settings, files and messages that the changed source files give to someone outside, the spec folder was searched beyond the plan's front matter. Read where the search found something: `brain.spec.md`, `owner-alerts.spec.md`, `overview.spec.md`, `trace-store.spec.md`. One behaviour was found made false, named below. None of these specs was edited.
 
-One wording a reader could take more widely: BRAIN-B1 says that a model request of the brain names the model of `SPEAKER_BRAIN_MODEL`. The check that the brain's service now makes (row 2.15) names the model of `SPEAKER_LLM_MODEL`, as CASE-B6 and the scenario in `brain-service.spec.md` say. BRAIN-B1 was read as covering the requests of a run, as its criterion BRAIN-AC3 does, and a check is not part of a run.
+The plan is at fault on one behaviour: BRAIN-B1 in `brain.spec.md`, with row 2.15. BRAIN-B1 says that every model request the brain sends names the model of `SPEAKER_BRAIN_MODEL`. The check that the brain's service now sends names the model of `SPEAKER_LLM_MODEL`, as CASE-B6 and the scenario in `brain-service.spec.md` say. The plan has no row that narrows BRAIN-B1 to the requests of a run, which its criterion BRAIN-AC3 already covers. The spec was not edited and the code was not changed to fit it.
 
 ## Deviations
 
@@ -41,3 +41,4 @@ One wording a reader could take more widely: BRAIN-B1 says that a model request 
 - Rows 2.1 to 2.17: the completed marks of phase 2 were written in two edits, not one.
 - Rows 1.4, 2.10, 2.13 and 3.2: some tests of these rows carry no criterion id, because each would pass without the criterion's result. These are the tests of the stores alone, of a late result with `SPEAKER_CASE_DAYS=0` and of a marker inside a longer line. The tests are kept, and another test in the same file carries each id.
 - Row 4.2: the test also asserts that `brain` gets `SPEAKER_LLM_MODEL`, so that it shows the whole of BSVC-AC8, whose id the row puts on it.
+- Row 2.4: the test also carries CASE-AC18, because its terminal runs are the ones that show that `think` leads to no case and no check.

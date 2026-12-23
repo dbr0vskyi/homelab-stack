@@ -177,7 +177,7 @@ def test_a_pending_answer_is_checked_once(claude: FakeClaude, tmp_path: Path, vo
     assert (case.question, case.answer) == ("the question", "The full answer.")
 
 
-# CASE-AC29, AC 1
+# CASE-AC29, CASE-AC18, AC 1
 def test_nothing_is_noted_of_a_reply_that_was_waited_for_or_never_pending(
     claude: FakeClaude, gate: Gate, tmp_path: Path
 ) -> None:
