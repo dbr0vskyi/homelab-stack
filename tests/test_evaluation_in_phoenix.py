@@ -210,7 +210,7 @@ def _send_report(
 def test_the_first_sending_makes_a_dataset_with_an_example_for_each_case(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
-    # PHX-AC3
+    # PHX-AC3, AC 3
     suite = _suite()
     price = Price(input=1_000_000, output=0)
 
@@ -243,7 +243,7 @@ def test_the_first_sending_makes_a_dataset_with_an_example_for_each_case(
 def test_a_later_report_of_unchanged_cases_adds_nothing_to_the_dataset(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
-    # PHX-AC4
+    # PHX-AC4, AC 4
     _send_report(tmp_path, _report(_suite()))
     dataset = phoenix.datasets[SUITE]
     node_ids = dict(dataset.node_ids)
@@ -258,8 +258,10 @@ def test_a_later_report_of_unchanged_cases_adds_nothing_to_the_dataset(
 def test_the_dataset_follows_the_case_file(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
-    # PHX-AC5
+    # PHX-AC5, PHX-AC6, AC 5
     _send_report(tmp_path, _report(_suite()))
+    [earlier] = phoenix.experiments
+    held = copy.deepcopy(earlier)
     node_id = phoenix.datasets[SUITE].node_ids["kettle-on"]
     changed = {**CASES[0], "question": "Is the kettle still on?"}
     added: dict[str, object] = {
@@ -275,6 +277,8 @@ def test_the_dataset_follows_the_case_file(
     assert list(dataset.examples) == ["kettle-on", "kettle-again", "kettle-full"]
     assert dataset.examples["kettle-on"]["input"]["question"] == "Is the kettle still on?"
     assert dataset.node_ids["kettle-on"] == node_id
+    assert len(phoenix.experiments) == 2
+    assert phoenix.experiments[0] == held
 
 
 def _other_case_id(report: Report) -> Report:
@@ -490,7 +494,7 @@ def test_two_different_reports_are_two_experiments(
 def test_a_report_with_added_scores_reaches_its_experiment(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
-    # PHX-AC14
+    # PHX-AC14, AC 9
     for answer in (_other_answer, _other_time):
         _send_report(tmp_path, run_cases(_suite().cases, answer, suite=SUITE))
     report = _report(_suite())
@@ -504,6 +508,8 @@ def test_a_report_with_added_scores_reaches_its_experiment(
     _send_report(tmp_path, judged)
 
     assert len(phoenix.experiments) == 3
+    assert len(phoenix.datasets[SUITE].versions) == 1
+    assert len(experiment.runs) == 3
     run = _run_of(phoenix, experiment, "kettle-on")
     assert sorted(_evaluations(experiment, run)) == ["helpful", "liked"]
 
@@ -538,7 +544,7 @@ def test_the_experiment_is_named_for_the_suite_and_its_prompts(
 def test_the_metadata_of_the_experiment_says_what_was_measured(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix, priced: bool
 ) -> None:
-    # PHX-AC9
+    # PHX-AC9, AC 6
     def answer(_question: str, _earlier: Sequence[Exchange]) -> AgentResult:
         return AgentResult("yes", [], 1.0, input_tokens=1, output_tokens=0)
 
@@ -556,6 +562,7 @@ def test_the_metadata_of_the_experiment_says_what_was_measured(
     _send_report(tmp_path, report)
 
     [experiment] = phoenix.experiments
+    assert experiment.name == f"{SUITE}: voice-agent {'a' * 12}"
     metadata = dict(experiment.metadata)
     assert len(metadata.pop("report")) == 64
     assert metadata == {
@@ -602,7 +609,7 @@ def _uneven_report() -> Report:
 def test_every_run_is_a_run_of_the_experiment(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix, made_on: date | None, day: str
 ) -> None:
-    # PHX-AC10
+    # PHX-AC10, AC 7
     report = _uneven_report().model_copy(update={"made_on": made_on})
 
     _send_report(tmp_path, report, cases=[{**CASES[0], "runs": 3}, CASES[1], CASES[2]])
@@ -652,7 +659,7 @@ def test_the_experiment_has_room_for_the_most_runs(
 def test_every_score_of_a_run_is_an_evaluation(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
-    # PHX-AC12
+    # PHX-AC12, AC 8
     judged = Score(
         name="helpful",
         annotator_kind="LLM",
@@ -780,21 +787,6 @@ def test_a_changed_added_score_replaces_its_evaluation(
     assert evaluations["helpful"]["result"] == {"score": 0.75}
 
 
-def test_an_earlier_experiment_keeps_what_it_held(
-    tmp_path: Path, settings: Settings, phoenix: FakePhoenix
-) -> None:
-    # PHX-AC6
-    _send_report(tmp_path, _report(_suite()))
-    [earlier] = phoenix.experiments
-    held = copy.deepcopy(earlier)
-    changed = [{**CASES[0], "question": "Is the kettle still on?"}, CASES[1]]
-
-    _send_report(tmp_path, _report(_suite(changed)), cases=changed)
-
-    assert len(phoenix.experiments) == 2
-    assert phoenix.experiments[0] == held
-
-
 def test_secrets_in_runs_and_scores_are_masked_and_the_report_kept(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
@@ -861,7 +853,7 @@ def test_eval_send_sends_a_saved_report_of_the_suite(
     options: list[str],
     output: str,
 ) -> None:
-    # PHX-AC1, PHX-AC2
+    # PHX-AC1, PHX-AC2, AC 1
     write_report(run_cases(_loaded().cases, _other_answer, suite=SUITE), Path("kept.json"))
 
     assert cli.main(["eval-send", SUITE, *options]) == cli.EXIT_OK
@@ -876,7 +868,7 @@ def test_eval_send_sends_a_saved_report_of_the_suite(
 def test_eval_send_refuses_a_name_that_is_no_suite(
     repository: Path, phoenix: FakePhoenix, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
-    # PHX-AC16
+    # PHX-AC16, AC 11
     _case_file(repository / "evals" / "kitchen.yaml", "kitchen")
     _case_file(repository / "elsewhere" / "toaster.yaml", "toaster")
 
@@ -894,6 +886,10 @@ def _no_report(_monkeypatch: pytest.MonkeyPatch, _phoenix: FakePhoenix) -> None:
 
 def _refusing(_monkeypatch: pytest.MonkeyPatch, phoenix: FakePhoenix) -> None:
     phoenix.fail(401)
+
+
+def _unreachable(_monkeypatch: pytest.MonkeyPatch, phoenix: FakePhoenix) -> None:
+    phoenix.fail(urllib.error.URLError(KEY))
 
 
 def _no_key(monkeypatch: pytest.MonkeyPatch, _phoenix: FakePhoenix) -> None:
@@ -914,10 +910,11 @@ def _bad_suite(_monkeypatch: pytest.MonkeyPatch, _phoenix: FakePhoenix) -> None:
         (_no_report, 2, "Not sent to Phoenix: there is no report"),
         (_no_key, 2, "Not sent to Phoenix: PHOENIX_API_KEY is not set"),
         (_refusing, 1, "Not sent to Phoenix: Phoenix refused the key (HTTP 401)"),
+        (_unreachable, 1, "Not sent to Phoenix: Phoenix could not be reached"),
         (_bad_setting, 2, "PHOENIX_URL"),
         (_bad_suite, 2, "broken.yaml"),
     ],
-    ids=["no report", "no key", "refused", "bad settings", "bad suites"],
+    ids=["no report", "no key", "refused", "unreachable", "bad settings", "bad suites"],
 )
 def test_eval_send_says_why_nothing_was_sent(
     repository: Path,
@@ -928,8 +925,10 @@ def test_eval_send_says_why_nothing_was_sent(
     code: int,
     said: str,
 ) -> None:
-    # PHX-AC16, PHX-AC18, PHX-AC19
+    # PHX-AC16, PHX-AC18, PHX-AC19, AC 10
     break_it(monkeypatch, phoenix)
+    report = suite_report_path(SUITE)
+    before = report.read_bytes() if report.exists() else None
 
     assert cli.main(["eval-send", SUITE]) == code
 
@@ -937,6 +936,9 @@ def test_eval_send_says_why_nothing_was_sent(
     assert out == ""
     assert said in err
     assert KEY not in err
+    if said.startswith("Not sent to Phoenix: "):
+        assert len(err.splitlines()) == 1
+    assert (report.read_bytes() if report.exists() else None) == before
 
 
 @pytest.mark.parametrize("arrives", [True, False], ids=["sent", "refused"])
@@ -997,7 +999,7 @@ def test_eval_with_send_sends_its_report_and_keeps_the_verdict(
     code: int,
     sending: str,
 ) -> None:
-    # AEV-AC46
+    # AEV-AC46, AC 2, AC 10
     edited = [{**ONE_CASE[0], "question": "Is it still on?"}]
     if sending == "cases edited":
         _model_says(monkeypatch, said, lambda: _case_file(evaluating, SUITE, edited))
@@ -1010,7 +1012,12 @@ def test_eval_with_send_sends_its_report_and_keeps_the_verdict(
     assert cli.main(["eval", SUITE, *options]) == code
 
     err = capsys.readouterr().err
-    assert ("Not sent to Phoenix: " in err) == (sending in ("refused", "cases edited"))
+    said_why = [line for line in err.splitlines() if line.startswith("Not sent to Phoenix: ")]
+    assert len(said_why) == (1 if sending in ("refused", "cases edited") else 0)
+    assert KEY not in err
+    # The report is the one of this evaluation, whatever became of the sending.
+    kept = report_module.read_report(suite_report_path(SUITE))
+    assert kept.cases[0].runs[0].answer == said
     if sending == "sent":
         [experiment] = phoenix.experiments
         assert _run_of(phoenix, experiment, "kettle-on")["output"] == said
@@ -1043,7 +1050,7 @@ def test_eval_with_send_sends_nothing_when_its_report_was_not_written(
 
 
 def test_the_page_leads_from_sending_reports_to_comparing_them() -> None:
-    # PHX-AC21
+    # PHX-AC21, AC 12
     page = (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
     # The part about Phoenix is the page's last section.
     section = page.rpartition("\n## ")[2]

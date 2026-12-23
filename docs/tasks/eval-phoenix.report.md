@@ -8,7 +8,7 @@
 | AC 2 | done | `tests/test_evaluation_in_phoenix.py::test_eval_with_send_sends_its_report_and_keeps_the_verdict` |
 | AC 3 | done | `tests/test_evaluation_in_phoenix.py::test_the_first_sending_makes_a_dataset_with_an_example_for_each_case` |
 | AC 4 | done | `tests/test_evaluation_in_phoenix.py::test_a_later_report_of_unchanged_cases_adds_nothing_to_the_dataset` |
-| AC 5 | done | `tests/test_evaluation_in_phoenix.py::test_an_earlier_experiment_keeps_what_it_held` |
+| AC 5 | done | `tests/test_evaluation_in_phoenix.py::test_the_dataset_follows_the_case_file` |
 | AC 6 | done | `tests/test_evaluation_in_phoenix.py::test_the_metadata_of_the_experiment_says_what_was_measured` |
 | AC 7 | done | `tests/test_evaluation_in_phoenix.py::test_every_run_is_a_run_of_the_experiment` |
 | AC 8 | done | `tests/test_evaluation_in_phoenix.py::test_every_score_of_a_run_is_an_evaluation` |
@@ -45,7 +45,10 @@ No phase reports a deviation from the plan's design. Details the notes name:
 Changed in this visit, in `tests/test_evaluation_in_phoenix.py` only:
 
 - The tests of the dataset and the experiment called `send_report` directly. Those that send successfully now run `homespeaker eval-send`, so that each acceptance criterion has a test that starts at a command. The tests of refusals and failed requests still call `send_report`.
-- The test of what `eval-send` says when nothing is sent gained the case without `PHOENIX_API_KEY` (PHX-AC18).
+- The test of what `eval-send` says when nothing is sent gained the cases without `PHOENIX_API_KEY` (PHX-AC18) and with Phoenix unreachable, and checks for one line and an unchanged report.
+- Each test named under Rows carries its task criterion id (`AC <n>`); the test of `eval --send` also carries `AC 10`, and now checks the one line, the absent key and the kept report.
+- The tests of the experiment's metadata (its name too) and of added scores (nothing twice) assert more of their task criteria.
+- The separate test of PHX-AC6 was merged into `test_the_dataset_follows_the_case_file`, so that the one test of `AC 5` shows both the changed dataset and the unchanged earlier experiment.
 
 ## Not tried against a real Phoenix
 
