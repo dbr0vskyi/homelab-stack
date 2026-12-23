@@ -7,24 +7,36 @@ returns. That function is made here (agent-evaluation.spec.md).
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
 
 import anthropic
 
+from homespeaker import prompts
 from homespeaker.agent import ModelCallError, default_tools, run_turn
 from homespeaker.conversation import Exchange
+from homespeaker.evaluation.cases import CaseFile
 from homespeaker.evaluation.interface import AgentResult, AnswerFunction, CallTokens, ToolCall
 from homespeaker.evaluation.report import Comparison, Price
 from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
 from homespeaker.fixed_weather import fixed_weather
 from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.settings import Settings
+from homespeaker.spoken_lines import SPOKEN_LINES
+from homespeaker.tools import ToolRegistry
 from homespeaker.tracing import send_trace
 
-# Both from the working directory, as `.env` is: run `eval` in the repository.
-CASES_PATH = Path("evals/golden.yaml")
-REPORT_PATH = Path("evals/reports/latest.json")
+# All from the working directory, as `.env` is: run `eval` in the repository.
+SUITES_PATH = Path("evals")
+REPORT_PATH = Path("evals/reports/latest.json")  # of the latest evaluation of any suite
+SUITE_REPORTS_PATH = Path("evals/reports/suites")  # the latest one of each suite
+
+# The name a suite gives to the lines that a spoken question adds.
+_SPOKEN_LINES_NAME = "spoken-lines"
 
 # US dollars per million tokens. From
 # https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-22.
@@ -40,6 +52,45 @@ PRICES = {
 }
 
 
+def suite_report_path(suite: str) -> Path:
+    """Where the latest report of a suite is kept."""
+    return SUITE_REPORTS_PATH / f"{suite}.json"
+
+
+def _fixed_tools(settings: Settings) -> ToolRegistry:
+    """The agent's tools, with a fixed clock, departures and weather."""
+    return default_tools(
+        settings, now=lambda: FIXED_NOW, departures=fixed_departures, weather=fixed_weather
+    )
+
+
+@dataclass(frozen=True)
+class Measured:
+    """What an evaluation of a suite measures, apart from its cases."""
+
+    lines: tuple[str, ...]  # added to the instructions of every turn
+    prompts: dict[str, str]  # name to fingerprint
+    models: dict[str, str]  # setting to model
+    tools: list[dict[str, Any]]  # the definitions that a turn sends to the model
+
+
+def measured(suite: CaseFile, settings: Settings) -> Measured:
+    """What is measured of the voice agent for this suite, with these settings."""
+    fingerprints = {"voice-agent": prompts.load("voice-agent").fingerprint}
+    lines: tuple[str, ...] = ()
+    if _SPOKEN_LINES_NAME in suite.prompts:
+        lines = SPOKEN_LINES
+        # The lines are no prompt file, so their text is hashed here, as it is appended.
+        appended = "".join(f"{line}\n" for line in lines)
+        fingerprints[_SPOKEN_LINES_NAME] = hashlib.sha256(appended.encode()).hexdigest()
+    return Measured(
+        lines=lines,
+        prompts=fingerprints,
+        models={"SPEAKER_LLM_MODEL": settings.llm_model},
+        tools=_fixed_tools(settings).with_tool(ask_smart_agent).definitions(),
+    )
+
+
 def answer_function(
     settings: Settings, client: anthropic.Anthropic, lines: Sequence[str] = ()
 ) -> AnswerFunction:
@@ -47,9 +98,8 @@ def answer_function(
 
     `lines` are added to the instructions of every turn (AGT-B5).
     """
-    tools = default_tools(
-        settings, now=lambda: FIXED_NOW, departures=fixed_departures, weather=fixed_weather
-    )
+    tools = _fixed_tools(settings)
+    asked_at = FIXED_NOW.astimezone(ZoneInfo(settings.timezone))
 
     def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         try:
@@ -71,13 +121,17 @@ def answer_function(
         send_trace(question, turn, settings, evaluation=True)
         return AgentResult(
             answer=turn.answer,
-            tool_calls=[ToolCall(call.name, call.arguments) for call in turn.tool_calls],
+            tool_calls=[
+                ToolCall(call.name, call.arguments, call.output if call.sent else None)
+                for call in turn.tool_calls
+            ],
             # The time of the turn only, without the time it took to send the trace.
             seconds=turn.seconds,
             input_tokens=sum(call.input_tokens for call in turn.model_calls),
             output_tokens=sum(call.output_tokens for call in turn.model_calls),
             handed_over=turn.handed_over,
             calls=[CallTokens(call.input_tokens, call.output_tokens) for call in turn.model_calls],
+            asked_at=asked_at,
         )
 
     return answer
