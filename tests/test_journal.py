@@ -243,6 +243,28 @@ def test_a_disk_that_cuts_a_tasks_entry_short_leaves_one_whole_entry_of_it(
     assert len(brain_tasks.journal()) == 1
 
 
+# AC 6, AC 7
+def test_a_byte_that_is_not_utf_8_harms_only_its_own_line(
+    claude: fake_brain.FakeClaude, tmp_path: Path
+) -> None:
+    # Dated by the real clock, so that they share the month of the task's entry.
+    Journal(Settings()).record("speaker", [CALL])
+    with files()[0].open("ab") as file:
+        file.write(b'{"at": "\xff\n')  # as a damaged card leaves it
+    Journal(Settings()).record("speaker", [CALL])
+
+    async def scenario() -> None:
+        async with brain_tasks.service(tmp_path) as running:
+            await running.handle(brain_tasks.asked("start:boats"))
+            await brain_tasks.settled()
+
+    asyncio.run(scenario())
+
+    assert len(brain_tasks.left()) == 1  # the task's message
+    sources = [entry.source for entry in brain_tasks.journal()]
+    assert sources == ["speaker", "speaker", "Telegram"]
+
+
 def _write_many(number: int) -> None:
     for _ in range(200):
         journal().record(f"process {number}", [CALL])
