@@ -41,7 +41,8 @@ from homespeaker.settings import Settings
 FOLDER = "brain"
 STAGE = "brain"
 
-MAX_RUNS = 3  # at the same time, over all conversations (BLIM-B11)
+MAX_TEXT_RUNS = 3  # text messages at the same time, over all conversations (BLIM-B11)
+MAX_VOICE_RUNS = 2  # voice questions at the same time, in places of their own (BRAIN-B23)
 STOP_SECONDS = 10.0  # what a stop gives the runs under way
 REMINDER_CHECK_SECONDS = 5.0
 
@@ -80,14 +81,13 @@ class _Run:
     def give_up(self) -> None:
         """Stop the work.
 
-        A text message still waiting keeps its place, to write its note in turn.
-        A voice question has no note, so it stops waiting at once.
+        Only a run at work is cancelled. A text message still waiting keeps its
+        place, to write its note in turn, and a run not yet at work asks no model.
         """
         if self.given_up:
             return
         self.given_up = True
-        voice = self.incoming.source is Source.VOICE
-        if self.task is not None and (self.working or (voice and not self.began)):
+        if self.task is not None and self.working:
             self.task.cancel()
 
     @property
@@ -121,8 +121,7 @@ class BrainService:
         self._seconds = {Source.TELEGRAM: text_seconds, Source.VOICE: voice_seconds}
         # One message at a time in a conversation: its memory is one thread of messages.
         self._turns: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
-        self._slots = asyncio.Semaphore(MAX_RUNS)
-        self._voice: _Run | None = None  # the voice question whose run has not ended
+        self._slots = asyncio.Semaphore(MAX_TEXT_RUNS)
         self._stopping = False
         self._journal = Journal(self._settings)
         self._runs: set[_Run] = set()
@@ -136,13 +135,11 @@ class BrainService:
         if self._stopping:
             raise asyncio.CancelledError
         voice = incoming.source is Source.VOICE
-        if voice and self._voice is not None and not self._voice.dropped:
+        if voice and self._voice_runs() >= MAX_VOICE_RUNS:
             return failed(VOICE_BUSY, STAGE, "busy")
         run = _Run(incoming, request.terminal, RunRecorder(self._settings))
         task = run.task = asyncio.create_task(self._carry(run))
         self._runs.add(run)
-        if voice:
-            self._voice = run
         task.add_done_callback(lambda _: self._ended(run))
         try:
             await asyncio.wait([task], timeout=request.wait_seconds)
@@ -165,7 +162,7 @@ class BrainService:
     async def _too_late(self, run: _Run, task: asyncio.Task[Reply]) -> Reply:
         working = run.working
         run.give_up()
-        # A run that never began has no calls, and may wait long for its turn.
+        # A run that never began has no calls, so there is nothing to wait for.
         if working:
             await asyncio.wait([task])
         return Reply(
@@ -175,10 +172,12 @@ class BrainService:
             model_calls=tuple(run.recorder.model_calls),
         )
 
+    def _voice_runs(self) -> int:
+        """How many voice questions have a run that still counts."""
+        return sum(run.incoming.source is Source.VOICE and not run.dropped for run in self._runs)
+
     def _ended(self, run: _Run) -> None:
         self._runs.discard(run)
-        if run is self._voice:
-            self._voice = None
         assert run.task is not None  # noqa: S101 (it is this task that ended)
         if not run.task.cancelled() and (error := run.task.exception()) is not None:
             logger.warning("A run ended badly: %s", type(error).__name__)
@@ -186,17 +185,9 @@ class BrainService:
     async def _carry(self, run: _Run) -> Reply:
         """Run one message from its turn to its end. It raises for nothing that a run does."""
         incoming = run.incoming
-        if incoming.source is Source.VOICE:
-            try:
-                await self._slots.acquire()
-            except asyncio.CancelledError:  # given up while it waited for a place
-                _carry_on()
-                return await self._finish(run, None, "")
-            try:
-                answer, kind = await self._work(run)
-                return await self._finish(run, answer, kind)
-            finally:
-                self._slots.release()
+        if incoming.source is Source.VOICE:  # it waits for no place
+            answer, kind = await self._work(run)
+            return await self._finish(run, answer, kind)
         thread = thread_id(incoming.conversation, terminal=run.terminal)
         # The conversation first: a message that waits for it holds no slot of the three.
         async with self._turns[thread], self._slots:

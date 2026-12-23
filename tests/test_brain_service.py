@@ -48,6 +48,8 @@ from tests.fake_claude_brain import (
 
 NOTE = "(This message was not finished.)"
 FAKE_KEY = "sk-ant-fake"
+# Only tools that look things up, and so no reminders.
+VOICE_TOOLS = {"current_date_and_time", "tram_departures", "weather", "web_search", "web_fetch"}
 
 
 @pytest.fixture(autouse=True)
@@ -155,29 +157,49 @@ async def outbox_holds(number: int, seconds: float = 10) -> None:
             await asyncio.sleep(0.01)
 
 
-# BRAIN-AC6
-def test_two_messages_of_one_conversation_run_in_order(
+async def arrives(running: BrainService, request: Request) -> asyncio.Task[Reply]:
+    """Send a request and return once the service has queued its run."""
+    queued = asyncio.Event()
+    asking = asyncio.create_task(running.handle(request))
+    # The loop takes its callbacks in order: `handle` has started the run before this one.
+    asyncio.get_running_loop().call_soon(queued.set)
+    await queued.wait()
+    return asking
+
+
+# BRAIN-AC6, AC 2
+def test_three_messages_of_one_conversation_run_in_order(
     claude: FakeClaude, gate: Gate, tmp_path: Path
 ) -> None:
-    claude.script = lambda body: reply(
-        "Second answer." if holding("second")(body) else "First answer."
-    )
+    def script(body: Body) -> Body:
+        for word in ("third", "second", "first"):
+            if holding(word)(body):
+                return reply(f"The {word} answer.")
+        return reply("Elsewhere.")
+
+    claude.script = script
 
     async def scenario() -> None:
         async with service(tmp_path) as running:
             gate.hold = holding("first")
-            first = asyncio.create_task(running.handle(asked("first question")))
-            second = asyncio.create_task(running.handle(asked("second question")))
+            first = await arrives(running, asked("first question"))
             await gate.requests(1)
-            await asyncio.sleep(0.2)
-            assert len(gate.asked) == 1
+            second = await arrives(running, asked("second question"))
+            third = await arrives(running, asked("third question"))
+            # A whole run of another chat: whatever did not wait has asked its model by now.
+            await running.handle(asked("another chat", "chat-2"))
+            assert len(gate.asked) == 2
             gate.open()
-            assert (await first).text == "First answer."
-            assert (await second).text == "Second answer."
+            replies = [(await asking).text for asking in (first, second, third)]
+            assert replies == ["The first answer.", "The second answer.", "The third answer."]
 
     asyncio.run(scenario())
 
-    assert "First answer." in sent(gate.asked[1])
+    second_request, third_request = gate.asked[2:]
+    assert "second question" in json.dumps(second_request["messages"][-1])
+    assert "The first answer." in sent(second_request)
+    assert "third question" in json.dumps(third_request["messages"][-1])
+    assert "The second answer." in sent(third_request)
 
 
 # BRAIN-AC13, AC 7
@@ -190,31 +212,28 @@ def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, gate: Ga
             kept.add("chat-1", "Feed the heron", datetime.now(UTC) + timedelta(days=1))
             claude.script = lambda body: reply("Noon.\n\nIt is exactly noon.")
             gate.hold = holding("otter")
-            otter = Incoming("spoken otter question", "chat-1", Source.VOICE)
-            first = asyncio.create_task(ask(otter))
-            await gate.requests(2)
+            otters = []
+            for words in ("spoken otter question", "second otter question"):
+                asking = ask(Incoming(words, "chat-1", Source.VOICE))
+                otters.append(asyncio.create_task(asking))
+            await gate.requests(3)
             busy = await ask(Incoming("another question", "chat-1", Source.VOICE))
             assert busy.spoken == busy.text
             assert "earlier question" in busy.spoken
             gate.open()
-            answer = await first
-            assert (answer.spoken, answer.text) == ("Noon.", "It is exactly noon.")
+            for answer in await asyncio.gather(*otters):
+                assert (answer.spoken, answer.text) == ("Noon.", "It is exactly noon.")
             await ask(Incoming("And again?", "chat-1", Source.TELEGRAM))
 
     asyncio.run(scenario())
 
-    _, voice, later = claude.bodies
-    # Only tools that look things up, and so no reminders.
-    assert set(tool_names(voice)) == {
-        "current_date_and_time",
-        "tram_departures",
-        "weather",
-        "web_search",
-        "web_fetch",
-    }
-    assert "25 words" in system_text(voice)
-    assert "teal" not in sent(voice)
-    assert "heron" not in sent(voice)
+    _, *voices, later = claude.bodies
+    assert len(voices) == 2
+    for voice in voices:
+        assert set(tool_names(voice)) == VOICE_TOOLS
+        assert "25 words" in system_text(voice)
+        assert "teal" not in sent(voice)
+        assert "heron" not in sent(voice)
     assert "otter" not in sent(later)
 
 
@@ -243,63 +262,96 @@ def test_a_voice_answer_is_split_at_the_first_empty_line(
     assert re.search(asked_for, system_text(claude.bodies[0]), re.DOTALL)
 
 
-# BRAIN-AC16
-def test_a_second_voice_question_is_turned_away_while_the_first_still_runs(
+# BRAIN-AC16, AC 10
+def test_two_voice_questions_run_and_a_third_is_turned_away(
     claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
 
     async def scenario() -> None:
         async with service(tmp_path) as running:
-            gate.hold = holding("first")
+            gate.hold = holding("first", "second")
             first = await running.handle(asked("first", voice=True, wait=0.05))
             assert first.pending
             await gate.requests(1)
-            busy = await running.handle(asked("second", voice=True))
+            second = asyncio.create_task(running.handle(asked("second", voice=True)))
+            await gate.requests(2)
+            busy = await running.handle(asked("third", voice=True))
             assert busy.spoken == busy.text
             assert "earlier question" in busy.spoken
-            assert len(gate.asked) == 1
+            assert len(gate.asked) == 2
             gate.open()
+            assert (await second).failure is None
             await outbox_holds(1)
-            assert (await running.handle(asked("third", voice=True))).failure is None
+            assert (await running.handle(asked("fourth", voice=True))).failure is None
 
     asyncio.run(scenario())
 
 
-# Nobody is set as the owner, so a voice question is given up on when its wait ends (BRAIN-B23).
-def test_a_voice_question_given_up_while_it_waits_for_a_place_no_longer_counts(
+# BRAIN-AC16, AC 10
+def test_two_voice_questions_are_worked_on_beside_three_text_messages(
     claude: FakeClaude, gate: Gate, tmp_path: Path
 ) -> None:
     async def scenario() -> None:
         async with service(tmp_path) as running:
-            gate.hold = holding("question")
+            gate.hold = holding("written", "spoken")
             texts = [
-                asyncio.create_task(running.handle(asked(f"question {n}", f"chat-{n}")))
+                asyncio.create_task(running.handle(asked(f"written {n}", f"chat-{n}")))
                 for n in range(3)
             ]
             await gate.requests(3)
-            late = await running.handle(asked("too late", voice=True, wait=0.05))
-            assert "in time" in late.spoken
-            gone = asyncio.create_task(running.handle(asked("gone", voice=True)))
-            await asyncio.sleep(0.2)
-            assert not gone.done()  # not turned away: it waits for a place
+            voices = [
+                asyncio.create_task(running.handle(asked(f"spoken {n}", voice=True)))
+                for n in range(2)
+            ]
+            await gate.requests(5)
+            for body in gate.asked[3:]:
+                assert holding("spoken")(body)
+                assert set(tool_names(body)) == VOICE_TOOLS
+            gate.open()
+            await asyncio.gather(*texts, *voices)
+
+    asyncio.run(scenario())
+
+
+# Nobody is set as the owner, so each voice question's caller is the only one who waits for it.
+# BRAIN-AC16, AC 10
+def test_a_voice_question_given_up_by_its_caller_no_longer_counts(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            gate.hold = holding("written", "spoken")
+            texts = [
+                asyncio.create_task(running.handle(asked(f"written {n}", f"chat-{n}")))
+                for n in range(3)
+            ]
+            await gate.requests(3)
+            kept = asyncio.create_task(running.handle(asked("spoken, kept", voice=True)))
+            gone = asyncio.create_task(running.handle(asked("spoken, gone", voice=True)))
+            await gate.requests(5)  # neither waits for a place of the text messages
             gone.cancel()
             await asyncio.gather(gone, return_exceptions=True)
-            # It stops waiting at once: its end is journalled while all places are taken.
             async with asyncio.timeout(10):
                 while not journal():
                     await asyncio.sleep(0.01)
-            last = asyncio.create_task(running.handle(asked("still wanted", voice=True)))
-            await asyncio.sleep(0.2)
-            assert not last.done()
+                # The run ends a moment after its entry is written. Turning away takes
+                # no wait, so a question that is still running after one turn was taken.
+                while True:
+                    third = asyncio.create_task(running.handle(asked("spoken, third", voice=True)))
+                    await asyncio.sleep(0)
+                    if not third.done():
+                        break
+                    await asyncio.sleep(0.01)
+            await gate.requests(6)
             gate.open()
-            assert (await last).failure is None
+            assert (await third).failure is None
+            assert (await kept).failure is None
             await asyncio.gather(*texts)
 
     asyncio.run(scenario())
 
     assert [entry.source for entry in journal()] == ["speaker"]
-    assert len(gate.asked) == 4  # nothing was asked about the two that were given up
 
 
 @pytest.mark.parametrize(
