@@ -7,6 +7,7 @@ their value when printed or logged (CFG-B5).
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
@@ -90,6 +91,32 @@ AccountNumbers = Annotated[tuple[int, ...], NoDecode, BeforeValidator(_split_nam
 Amounts = Annotated[tuple[PositiveFloat, ...], NoDecode, BeforeValidator(_split_names)]
 
 
+# A plain decimal number: `float` alone would also accept `nan`, `inf` and `1e3`.
+_NUMBER = r"\s*([+-]?[0-9]+(?:\.[0-9]+)?)\s*"
+_POSITION = re.compile(f"{_NUMBER},{_NUMBER}")
+# One message for every refusal, so that it can never quote the value (CFG-B12).
+_NOT_A_POSITION = "not a position: a latitude and a longitude with a comma between them"
+
+
+def parse_position(text: str) -> tuple[float, float]:
+    """Read `latitude,longitude`, such as the home's position (CFG-B11)."""
+    match = _POSITION.fullmatch(text)
+    if match is not None:
+        latitude, longitude = float(match[1]), float(match[2])
+        if -90 <= latitude <= 90 and -180 <= longitude <= 180:
+            return latitude, longitude
+    raise ValueError(_NOT_A_POSITION)
+
+
+def _known_position(secret: SecretStr) -> SecretStr:
+    """Accept only a position, and keep it wrapped as a secret."""
+    parse_position(secret.get_secret_value())
+    return secret
+
+
+Position = Annotated[SecretStr, AfterValidator(_known_position)]
+
+
 class _SecretFiles(SecretsSettingsSource):
     """Secret files, of which an empty one counts as not set.
 
@@ -115,6 +142,8 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         # Settings do not change while the program runs.
         frozen=True,
+        # An error's text would else quote the refused value (CFG-B12).
+        hide_input_in_errors=True,
     )
 
     @classmethod
@@ -155,6 +184,8 @@ class Settings(BaseSettings):
     # list in this public repository holds only well-known places.
     place_names: PlaceNames = Field(default=(), alias="SPEAKER_PLACE_NAMES")
     language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
+    # Where the home is, as `latitude,longitude`: a secret, as this is personal.
+    home_position: Position | None = Field(default=None, alias="SPEAKER_HOME_POSITION")
     # The Telegram bot: its token, and the numbers of the accounts it answers. The
     # first one also gets the alerts.
     telegram_bot_token: SecretStr | None = Field(default=None, alias="TELEGRAM_BOT_TOKEN")

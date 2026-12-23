@@ -51,10 +51,11 @@ uv run pre-commit install     # secret scan and lint before each commit
 uv run homespeaker ask "<question>"
 ```
 
-`ask` needs `ANTHROPIC_API_KEY` in `.env`. Two more things are optional:
+`ask` needs `ANTHROPIC_API_KEY` in `.env`. These are optional:
 
 - `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`: with both set, each question is traced in Langfuse after the answer is printed, also when the model call failed.
 - `SPEAKER_LLM_MODEL`: the Claude model the agent uses.
+- `SPEAKER_HOME_POSITION`: the position whose weather is given when no place is named.
 
 ## The voice gateway
 
@@ -72,8 +73,13 @@ Add to `.env`:
 | `SPEAKER_LANGUAGE` | `en`, the only language for now |
 | `SPEAKER_PLACE_NAMES` | place names you often say, separated by commas, so that they are heard right; the list in the repository is public |
 | `ANTHROPIC_API_KEY` | as for `ask` |
+| `SPEAKER_HOME_POSITION` | the position whose weather is given when no place is named: latitude and longitude with a comma between them |
 
-The gateway does not start without `SPEAKER_HOST`, `SPEAKER_API_KEY` and `ANTHROPIC_API_KEY`.
+The gateway does not start without `SPEAKER_HOST`, `SPEAKER_API_KEY` and `ANTHROPIC_API_KEY`. `SPEAKER_HOME_POSITION` may stay empty: then only weather questions that name a place are answered.
+
+The weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) and the place names from GeoNames (CC BY 4.0).
+
+An older `.env` has no line for `SPEAKER_HOME_POSITION`. Run `./scripts/setup.sh volumes` before the gateway starts: it adds the line with an empty value.
 
 ### Starting it
 
@@ -88,7 +94,7 @@ docker compose logs -f gateway
 
 The first start downloads the speech models into the volume `homelab_gateway_data`, so it takes longer; later starts download nothing. The gateway uses the host's network, listens on no TCP port and runs as user 1000. The account that starts it must be user 1000 too, the first user of Raspberry Pi OS, or the gateway cannot make its control socket and says so in its log.
 
-The keys (`ANTHROPIC_API_KEY`, `SPEAKER_API_KEY` and the two Langfuse keys) stay in `.env` and reach the container as files in `/run/secrets`. Compose does not start the gateway while one of these names has no line in `.env`; an empty value means not set. `setup.sh volumes` adds missing names. After changing a key, run `docker compose --profile gateway up -d --force-recreate gateway`.
+The keys (`ANTHROPIC_API_KEY`, `SPEAKER_API_KEY` and the two Langfuse keys) and `SPEAKER_HOME_POSITION` stay in `.env` and reach the container as files in `/run/secrets`. Compose does not start the gateway while one of these names has no line in `.env`; an empty value means not set. `setup.sh volumes` adds missing names. After changing a key or the position, run `docker compose --profile gateway up -d --force-recreate gateway`.
 
 The two `sudo` lines give the gateway the first call on busy cores while it listens and answers. Without them it still runs, but slower beside other work.
 
@@ -131,7 +137,7 @@ uv run pytest -m real_models
    ```
 
 3. Put the number in `.env` as `TELEGRAM_ACCOUNTS`. More accounts follow after commas; each has to write to the bot first. The first account gets the alerts. Everybody else gets no answer.
-4. The bot also needs `ANTHROPIC_API_KEY` in `.env`, as `ask` does. Set `ENABLE_TELEGRAM=true` in `.env` and start it:
+4. The bot also needs `ANTHROPIC_API_KEY` in `.env`, as `ask` does. With `SPEAKER_HOME_POSITION` it knows the weather at home too. Set `ENABLE_TELEGRAM=true` in `.env` and start it:
 
    ```bash
    ./scripts/setup.sh volumes
