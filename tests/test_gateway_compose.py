@@ -183,7 +183,7 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
         if "SecretStr" in str(field.annotation)
     }
     shared = {"ANTHROPIC_API_KEY", "PHOENIX_API_KEY"}
-    shared |= {"SPEAKER_HOME_POSITION"}  # all three offer the weather tool
+    shared |= {"SPEAKER_HOME_POSITION"}  # both offer the weather tool
     programs = {
         "gateway": shared | {"SPEAKER_API_KEY"},
         # The bot asks the smart agent: its own Claude request is the check.
