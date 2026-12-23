@@ -37,6 +37,8 @@ def no_noting(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(Notes, "note", nothing)
     monkeypatch.setattr(Notes, "note_message", nothing)
+    # The brain notes late results with a client of its own, which would call the API.
+    monkeypatch.setattr(Notes, "note_late", nothing)
 
 
 @pytest.fixture(autouse=True)
