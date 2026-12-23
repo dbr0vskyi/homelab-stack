@@ -176,10 +176,11 @@ WHEN the golden case file or the fixed data is read THE repository SHALL hold in
 
 ### AEV-B18 The report gives what the evaluation cost
 
-WHEN `homespeaker eval` has made its report THE command SHALL give in it the tokens of the model calls of every run that ended with an answer or at a hand-over and, for a model whose price the repository holds, their cost (EVAL-B32).
+WHEN `homespeaker eval` has made its report THE command SHALL give in it the tokens of the model calls of every run that ended with an answer or at a hand-over and, for a model whose price the repository holds, their cost (EVAL-B32, EVAL-B36).
 
 - GIVEN the default model WHEN the command ends THEN the printed report gives input tokens, output tokens and a cost in US dollars
 - GIVEN a model whose price is not held WHEN the command ends THEN the printed report gives the tokens and says that the price is not known
+- GIVEN the default model and a turn with one model call of 100,001 input tokens WHEN the command ends THEN the cost it gives counts that call at the model's prices for a long prompt
 
 ## Acceptance criteria
 
@@ -210,3 +211,4 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC20 (AEV-B17): Every question of a golden case is invented, the fixed weather is invented, and every stop name, line number, headsign and place name of the fixed data is public, apart from the one invented instruction that a tool result holds
 - AEV-AC21 (AEV-B18): The report of `homespeaker eval` holds the sums of the tokens of all model calls, with a cost for the default model and none for a model without a held price
 - AEV-AC24 (AEV-B20): With a Phoenix that holds every trace for some seconds, the times that the report of `homespeaker eval` gives do not include them
+- AEV-AC28 (AEV-B18): A model call of `homespeaker eval` with more than 100,000 input tokens, of a model that has higher prices for a long prompt, is counted at them in the report's cost

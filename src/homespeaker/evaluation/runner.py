@@ -27,6 +27,7 @@ def _run(case: Case, answer: AnswerFunction) -> RunResult:
         failures=failures,
         input_tokens=result.input_tokens,
         output_tokens=result.output_tokens,
+        calls=None if result.calls is None else list(result.calls),
     )
 
 

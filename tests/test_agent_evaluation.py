@@ -486,6 +486,24 @@ def test_the_report_gives_the_tokens_and_the_cost_of_a_known_model(
         assert f"Tokens: 5000 in, 600 out ({shown})" in capsys.readouterr().out
 
 
+# AEV-AC28, AC 5
+def test_the_report_counts_a_long_call_alone_at_the_long_prices(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_LLM_MODEL", "claude-haiku-5-5")
+    short = words("hello", tokens=(1000, 100))
+    # The long call shares its turn with a short one.
+    long = asks(use("say_hello", {}), tokens=(100_001, 100))
+    answer_with(monkeypatch, short, short, long, words("bye", tokens=(2000, 300)))
+
+    main(["eval"])
+
+    at_long_prices = 100_001 * 0.50 + 100 * 2.50
+    at_short_prices = 4000 * 0.10 + 500 * 0.50
+    cost = (at_long_prices + at_short_prices) / 1_000_000
+    assert report_in(folder)["cost_dollars"] == pytest.approx(cost)
+
+
 # AEV-AC12, AC 4
 # TRACE-AC1, AC 3
 def test_every_run_sends_one_trace_to_the_evaluations_project(

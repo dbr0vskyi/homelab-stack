@@ -6,7 +6,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 
 ## Depends on
 
-- `settings.spec.md`: the name of the model
+- `settings.spec.md`: the names of the two models
 - `text-agent.spec.md`: the date and time tool
 - `tram-departures-tool.spec.md`: the tram departures tool
 - `weather-forecast-tool.spec.md`: the weather tool
@@ -29,10 +29,25 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 
 ### BRAIN-B1 The model is a setting
 
-WHEN the brain sends a model request THE brain SHALL ask for the model that `SPEAKER_BRAIN_MODEL` names (CFG-B2).
+WHEN the brain sends a model request that is not one of its researcher's (BRAIN-B9) THE brain SHALL ask for the model that `SPEAKER_BRAIN_MODEL` names (CFG-B2).
 
-- GIVEN no `SPEAKER_BRAIN_MODEL` WHEN a message is answered THEN every request names `claude-sonnet-5-6`
-- GIVEN `SPEAKER_BRAIN_MODEL` naming another model that has a held price WHEN a message is researched THEN every request, those of the research included, names that model
+- GIVEN no `SPEAKER_BRAIN_MODEL` WHEN a message is answered THEN every request outside its research names `claude-sonnet-5-6`
+- GIVEN `SPEAKER_BRAIN_MODEL` naming another model that has a held price WHEN a message is researched THEN every request outside the research, a summary's included, names that model
+
+### BRAIN-B27 The researcher's model is a setting of its own
+
+WHEN the brain sends a model request of its researcher (BRAIN-B9), a continuation or a closing request (BLIM-B9) included, THE brain SHALL ask for the model that `SPEAKER_RESEARCHER_MODEL` names (CFG-B2).
+
+- GIVEN no `SPEAKER_RESEARCHER_MODEL` WHEN a message is researched THEN every request of the researcher names `claude-haiku-5-5`
+- GIVEN a research task whose reply was paused WHEN it is continued THEN the continuation names the researcher's model
+- GIVEN `SPEAKER_RESEARCHER_MODEL` naming the model of `SPEAKER_BRAIN_MODEL` WHEN a message is researched THEN every request of the run names that one model
+
+### BRAIN-B28 The researcher is asked the way the answering model is
+
+WHEN the brain sends a model request of its researcher THE brain SHALL give it the thinking, the effort and the cache marker that a request of the model answering a text message has, whichever models the two settings name.
+
+- GIVEN the two settings naming one model WHEN a researcher's request and the answering model's are read THEN both hold the same thinking, effort and cache marker
+- GIVEN the two settings naming different models WHEN a researcher's request and the answering model's are read THEN both hold the same thinking, effort and cache marker
 
 ### BRAIN-B2 A text answer is for a phone
 
@@ -92,6 +107,31 @@ WHEN the brain asks a model to answer a text message THE brain SHALL offer it th
 WHEN a research task begins THE brain SHALL give the researcher web search, page reading, its own instructions and the task, and nothing else of the conversation.
 
 - GIVEN a conversation of several messages WHEN its model hands a task to the researcher THEN the researcher's requests hold the task and no earlier message
+
+### BRAIN-B29 A page is read only at a given address
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to read a page only at an address that a search result or the task has given, with its path unchanged, and to search first where neither has given one.
+
+- GIVEN any research task WHEN the researcher is asked THEN its instructions forbid an address that it made up or whose path it changed
+- GIVEN a task that names a page and gives no address WHEN the researcher is asked THEN its instructions tell it to search for the page before it reads one
+
+### BRAIN-B30 A page's address is written in full
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to write the address of a page that it reads in full, beginning with `https://` or `http://`.
+
+- GIVEN a task that holds the address `www.example.org/page` WHEN the researcher is asked THEN its instructions tell it to write `https://` or `http://` before such an address
+
+### BRAIN-B31 A page is read for what the search results lack
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to read a page only when the search results do not show what the task asks for.
+
+- GIVEN any research task WHEN the researcher is asked THEN its instructions say not to read a page for what a search result already shows
+
+### BRAIN-B32 A figure, a date or a quotation is taken from its page
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to read the page when a figure, a date or a quotation that its report needs is not shown in the search excerpt.
+
+- GIVEN any research task WHEN the researcher is asked THEN its instructions name a missing figure, date or quotation as a reason to read the page
 
 ### BRAIN-B11 Of a message's research only the report is kept
 
@@ -200,7 +240,12 @@ WHEN a run uses the weather tool for the home THE brain SHALL keep the position 
 
 - BRAIN-AC1 (BRAIN-B2, BRAIN-B3): A text message gets the model's answer as `text` under instructions that ask for plain text, and a later message of its conversation sends the model both, also after the service was restarted
 - BRAIN-AC2 (BRAIN-B4): With two conversations that each have messages, no model request of one holds a word of the other's memory
-- BRAIN-AC3 (BRAIN-B1): Every model request of a run, a researcher's and a summary's included, names the model of `SPEAKER_BRAIN_MODEL`
+- BRAIN-AC3 (BRAIN-B1, BRAIN-B27): Every model request of the researcher, continuations, closing requests and summaries of its own history included, names the model of `SPEAKER_RESEARCHER_MODEL`, and every other request of a run, a summary of the conversation included, names that of `SPEAKER_BRAIN_MODEL`
+- BRAIN-AC20 (BRAIN-B28): With the two settings on one model and on two, the researcher's requests hold the same thinking, effort and cache marker as the answering model's requests of a text message
+- BRAIN-AC21 (BRAIN-B29): The researcher's instructions say to read a page only at an address that a search result or the task has given, its path unchanged, and to search first where there is none
+- BRAIN-AC22 (BRAIN-B30): The researcher's instructions say to write the address of a page it reads with `https://` or `http://`
+- BRAIN-AC23 (BRAIN-B31): The researcher's instructions say to read a page only when the search results do not show what the task asks for
+- BRAIN-AC24 (BRAIN-B32): The researcher's instructions say to read the page for a figure, a date or a quotation that the search excerpt does not show
 - BRAIN-AC4 (BRAIN-B5): A conversation past the length at which it is shortened sends the model a summary and its latest messages unchanged, and a shorter one sends every message
 - BRAIN-AC5 (BRAIN-B6): With a model that refuses a changed prefix unless told to drop the earlier thinking, the next message after edited instructions, and after a shortened memory, is answered
 - BRAIN-AC6 (BRAIN-B7): Of three messages of one conversation sent one after another while the first is worked on, each one's first model request comes after the one before it is answered and holds that answer

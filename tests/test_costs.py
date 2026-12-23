@@ -85,6 +85,37 @@ def test_the_calls_and_the_entries_are_added_up() -> None:
     assert entries_cost([entry(made, made), entry(made)], TEST_PRICES) == pytest.approx(6.00)
 
 
+# JRN-AC19 (JRN-B16, JRN-B17), AC 5
+def test_a_long_prompt_is_counted_at_its_higher_prices_call_by_call() -> None:
+    model = "claude-haiku-5-5"
+
+    def cached(input_tokens: int) -> ModelCall:
+        return call(model, input_tokens, 1000, read=60_000, write_5m=10_000, write_1h=5_000)
+
+    # 25,001 of the 100,001 input tokens are not cached; every token has the long price.
+    long = (25_001 * 0.50 + 1000 * 2.50 + 60_000 * 0.05 + 10_000 * 0.625 + 5_000 * 1.00) / MILLION
+    assert calls_cost([cached(100_001)]) == pytest.approx(long)
+    assert entries_cost([entry(cached(100_001))]) == pytest.approx(long)
+
+    short = (25_000 * 0.10 + 1000 * 0.50 + 60_000 * 0.01 + 10_000 * 0.125 + 5_000 * 0.20) / MILLION
+    assert calls_cost([cached(100_000)]) == pytest.approx(short)
+    assert entries_cost([entry(cached(100_000))]) == pytest.approx(short)
+
+    # Together above 100,000, but neither call is.
+    two = [call(model, 60_000), call(model, 60_000)]
+    assert calls_cost(two) == pytest.approx(120_000 * 0.10 / MILLION)
+    assert entries_cost([entry(*two)]) == pytest.approx(120_000 * 0.10 / MILLION)
+
+    price = PRICES[model]
+    higher = price.long_prompt
+    assert higher is not None
+    assert higher.input > price.input
+    assert higher.output > price.output
+    assert higher.cache_read > price.cache_read
+    assert higher.cache_write_5m > price.cache_write_5m
+    assert higher.cache_write_1h > price.cache_write_1h
+
+
 # ALR-AC2
 def test_a_model_without_a_price_counts_only_its_searches() -> None:
     made = call("claude-test-model", MILLION, MILLION, read=1000, write_5m=1000, searches=3)
@@ -98,7 +129,8 @@ def test_both_default_models_have_every_price(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("SPEAKER_SPEND_ALERTS", "1")
     settings = Settings()
     assert settings.brain_model == "claude-sonnet-5-6"
-    for model in (settings.llm_model, settings.brain_model):
+    assert settings.researcher_model == "claude-haiku-5-5"
+    for model in (settings.llm_model, settings.brain_model, settings.researcher_model):
         price = PRICES[model]
         assert min(price.input, price.output, price.cache_read) > 0
         assert min(price.cache_write_5m, price.cache_write_1h) > 0

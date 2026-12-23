@@ -329,6 +329,19 @@ def test_a_model_without_a_price_costs_nothing(home: Home) -> None:
     assert cost(home.journal.read(today, today)) == pytest.approx(0.10)
 
 
+# ALR-AC11 (ALR-B8, ALR-B9)
+def test_the_month_counts_a_long_cached_call_at_one_input_and_one_output_price(
+    home: Home,
+) -> None:
+    # 150,000 input tokens, cached ones included, 10,000 output tokens and 3 searches.
+    long = ModelCall("claude-haiku-5-5", 150_000, 10_000, 0, 1, 90_000, 20_000, 10_000, 3)
+    home.journal.record("speaker", [long])
+    today = home.now.date()
+
+    expected = (150_000 * 0.10 + 10_000 * 0.50) / 1_000_000
+    assert cost(home.journal.read(today, today)) == pytest.approx(expected)
+
+
 def keep(home: Home, ability: Ability | None = None, **fields: str) -> None:
     """Keep a case now: of a missing ability or, without one, of a failed stage."""
     CaseStore(Settings(), now=lambda: home.now).add(
