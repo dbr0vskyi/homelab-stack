@@ -13,7 +13,7 @@ specs: [docs/specs/voice-turn.spec.md, docs/specs/question-recording.spec.md, do
 - Task and discovery hand-off: `docs/tasks/clearer-hearing.task.md`, `docs/tasks/clearer-hearing.handoff.md`
 - Specs read: `docs/specs/voice-turn.spec.md`, `docs/specs/question-recording.spec.md`, `docs/specs/stop-names.spec.md`, `docs/specs/tram-departures-tool.spec.md`, `docs/specs/agent-evaluation.spec.md`, `docs/specs/voice-hand-over.spec.md`; by id only, `docs/specs/speaker-voice.spec.md` (SPK-B10, SPK-B11), `docs/specs/text-agent.spec.md` (AGT-B5) and `docs/specs/tram-departures.spec.md` (TRAM-B31)
 - Files opened beside the reading list: the tests under `tests/` that reach the changed code, to find what pins it; `tempergraph.commands.json` and `Makefile` for the commands; `src/homespeaker/voice/stages.py` and `src/homespeaker/telegram/bot.py` to see which programs reach the text agent; `src/homespeaker/evaluation/report.py` for what `--compare` matches
-- Complexity: more than 12 task rows, more than 6 test rows and more than 10 files, so `complex`
+- Complexity: `complex`, as phase 1 is heavy (large-context): it reads the CLI, the agent, the gateway's turn, the long follow-up, agent and evaluation tests and the specs of the turn, the hand-over and the evaluation, much more than phase 2 or 3. The design also names 10 files before any test file, over the limit of 10 once the tests are counted
 - Why this design: the two lines of a spoken turn get one home that the gateway and `eval` share, so the two cannot drift apart. Likeness by sound only widens what is offered, while the stop taken by itself keeps reading spelling alone. A scrap is dropped inside the recorder, which already counts the turn's audio and owns the 5 second wait.
 
 ### Design: lines and `eval` (R1 to R4)
@@ -93,7 +93,7 @@ specs: [docs/specs/voice-turn.spec.md, docs/specs/question-recording.spec.md, do
 ### Phase 1: The line of spoken turns and its measurement
 
 Goal: a spoken turn tells the agent that speech recognition wrote the question, and `homespeaker eval` can run another case file with the lines of a spoken turn, as `evals/README.md` says (R1 to R4).
-Weight: light
+Weight: heavy (large-context)
 
 ### Phase 2: Stop names by likeness of spelling or sound
 
