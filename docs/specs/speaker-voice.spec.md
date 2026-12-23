@@ -147,9 +147,10 @@ WHEN an unmuted speaker on a Wi-Fi network with a gateway records a voice turn o
 
 ### SPK-B20 Thinking
 
-WHEN an unmuted speaker on a Wi-Fi network with a gateway runs a voice turn whose recording has ended and in which none of the gateway's speech has played yet, or whose speech the wake word has just stopped, THE speaker SHALL show thinking.
+WHEN an unmuted speaker on a Wi-Fi network with a gateway runs a voice turn whose recording has ended and in which none of the gateway's speech has played yet, in whose speech nothing has played for a second, or whose speech the wake word has just stopped, THE speaker SHALL show thinking.
 
 - GIVEN a listening speaker WHEN the gateway ends the recording THEN the ring shows thinking until the answer starts to play
+- GIVEN a gateway that has said `Let me check.` WHEN it sends nothing for 5 seconds THEN the ring shows thinking from the second second on, and speaking once the answer goes on
 
 ### SPK-B21 Ready
 
@@ -280,3 +281,4 @@ WHEN the mute button mutes the microphones during a follow-up turn THE speaker S
 - SPK-AC33 (SPK-B31): "Hey Jarvis" during a follow-up turn that sends sound fires `barge_in` with `wake_word_in_follow_up` and starts no further voice turn, and nothing is fired once the recording has ended
 - SPK-AC34 (SPK-B32): The ring shows follow-up listening while a follow-up turn sends sound and at no other time, the pause before it included
 - SPK-AC35 (SPK-B33): After mute is pressed during a follow-up turn no sound of the microphones reaches the gateway for the rest of that turn, also after unmuting
+- SPK-AC36 (SPK-B20): While nothing of an answer has played for a second, an unmuted speaker shows thinking, a muted one shows muted, both show speaking once it goes on, and "Hey Jarvis" stops the answer as during its speech

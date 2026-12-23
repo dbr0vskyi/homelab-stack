@@ -230,9 +230,10 @@ def test_after_several_turns_each_speech_model_has_been_loaded_once(
     assert len(claude.requests) == 3
     assert len(engine.builds) == 1
     assert len(detectors) == 1
-    # One Piper process loaded the voice and spoke the apology and three answers.
+    # One Piper process loaded the voice and spoke the apology, `Let me check.`
+    # and three answers.
     assert len((clean_env / "starts.txt").read_text(encoding="utf-8").splitlines()) == 1
-    assert len((clean_env / "lines.txt").read_text(encoding="utf-8").splitlines()) == 4
+    assert len((clean_env / "lines.txt").read_text(encoding="utf-8").splitlines()) == 5
 
 
 def test_a_model_that_cannot_be_loaded_is_logged_once_and_exits_1(

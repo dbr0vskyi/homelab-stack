@@ -23,7 +23,7 @@ _SILENT_WORD = re.compile(r"\bSILENT\b")
 
 # Words of ending, without apostrophes and hyphens, which the transcript loses too.
 _ENDINGS = re.compile(
-    r"(?:(?:stop|thanks|thank you|thats all|thats it|no thanks|never mind|goodbye|okay|ok) )+"
+    r"(?:(?:stop|thanks|thank you|thats all|thats it|no thanks|never ?mind|goodbye|okay|ok) )+"
 )
 # The two spellings of a word that may stand beside the others but ends nothing by itself.
 _OKAY = {"okay", "ok"}

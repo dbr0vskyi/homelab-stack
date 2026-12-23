@@ -18,6 +18,7 @@ from aioesphomeapi import UserService
 
 from homespeaker import agent
 from homespeaker.gateway.turn import APOLOGY
+from homespeaker.hand_over_tool import INSTRUCTION_LINE
 from homespeaker.journal import Entry, Journal
 from homespeaker.logs import configure_logging, forward_loguru
 from homespeaker.settings import Settings
@@ -32,10 +33,10 @@ from tests.fake_device import (
 )
 from tests.fake_speech import FakeTranscriber, louder, peak, silence
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
-from tests.test_gateway_tracing import STAGES, Langfuse, langfuse
+from tests.test_gateway_tracing import STAGES, Phoenix, phoenix
 from tests.test_tracing import refused
 
-__all__ = ["langfuse"]  # a fixture
+__all__ = ["phoenix"]  # a fixture
 
 FOLLOW_UP = "follow-up"
 QUESTION = "What time is it?"
@@ -265,7 +266,7 @@ def test_a_follow_up_question_is_answered_with_the_earlier_exchanges_and_remembe
     ids=["no speech", "no word", "no letter or digit"],
 )
 def test_a_follow_up_turn_without_words_ends_without_a_sound(
-    langfuse: Langfuse, transcript: str, pcm: bytes
+    phoenix: Phoenix, transcript: str, pcm: bytes
 ) -> None:
     # FUP-AC6, AC 3
     claude = FakeClaude(words("It is noon."))
@@ -280,7 +281,7 @@ def test_a_follow_up_turn_without_words_ends_without_a_sound(
     asyncio.run(run())
 
     assert len(claude.requests) == 1
-    assert len(langfuse.named("turn")) == 1
+    assert len(phoenix.named("turn")) == 1
     assert len(journal()) == 1
 
 
@@ -358,7 +359,7 @@ def test_say_that_meets_a_follow_up_turn_is_answered_busy(
 
 @pytest.mark.parametrize(
     "transcript",
-    ["Okay, thanks, that's all.", "Okay, thanks, that\u2019s all.", "OK, thanks."],
+    ["Okay, thanks, that's all.", "Okay, thanks, that\u2019s all.", "OK, thanks.", "Nevermind."],
 )
 def test_words_of_ending_end_the_conversation_without_a_sound(transcript: str) -> None:
     # FUP-AC7, TURN-AC5, AC 5
@@ -438,7 +439,7 @@ def test_a_sentence_about_being_silent_is_spoken() -> None:
 
 
 def test_a_wake_word_turn_answered_with_silence_is_traced_and_journalled(
-    langfuse: Langfuse,
+    phoenix: Phoenix,
 ) -> None:
     # FUP-AC8, TURN-AC6
     async def run() -> None:
@@ -448,7 +449,7 @@ def test_a_wake_word_turn_answered_with_silence_is_traced_and_journalled(
 
     asyncio.run(run())
 
-    assert len(langfuse.named("turn")) == 1
+    assert len(phoenix.named("turn")) == 1
     assert len(journal()) == 1
 
 
@@ -467,7 +468,7 @@ def test_only_a_follow_up_turn_tells_the_model_that_no_wake_word_was_said() -> N
 
     asyncio.run(run())
 
-    plain = agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    plain = agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8") + f"{INSTRUCTION_LINE}\n"
     assert [request["system"] for request in claude.requests] == [
         plain,
         plain + agent.FOLLOW_UP_INSTRUCTIONS,
@@ -542,9 +543,9 @@ def test_a_follow_up_turn_meant_for_the_speaker_is_logged_at_debug(
 
 @pytest.mark.parametrize("reply", ["silent", "failed"])
 def test_a_follow_up_turn_not_meant_for_the_speaker_is_not_traced_but_counted(
-    langfuse: Langfuse, reply: str
+    phoenix: Phoenix, reply: str
 ) -> None:
-    # FUP-AC14, TURN-AC21, JRN-AC10
+    # FUP-AC14, TURN-AC21, JRN-AC18
     second = words("SILENT", (7, 3)) if reply == "silent" else refused("no")
 
     async def run() -> None:
@@ -555,9 +556,9 @@ def test_a_follow_up_turn_not_meant_for_the_speaker_is_not_traced_but_counted(
     asyncio.run(run())
 
     # The only trace is that of the answered turn of the wake word.
-    [traced] = langfuse.named("turn")
+    [traced] = phoenix.named("turn")
     assert QUESTION in traced.to_json()
-    assert [span.name for span in langfuse.spans if span.name in STAGES] == STAGES
+    assert [span.name for span in phoenix.spans if span.name in STAGES] == STAGES
     entries = journal()
     assert len(entries) == 2
     if reply == "silent":  # each entry is written on its own, so in either order
@@ -566,7 +567,7 @@ def test_a_follow_up_turn_not_meant_for_the_speaker_is_not_traced_but_counted(
 
 
 def test_a_follow_up_turn_that_ran_out_of_time_and_is_then_answered_is_traced(
-    langfuse: Langfuse,
+    phoenix: Phoenix,
 ) -> None:
     # FUP-B14: a finished answer makes the turn one meant for the speaker, also when late
     claude = FakeClaude(words("It is noon."), words("Too late."))
@@ -577,15 +578,15 @@ def test_a_follow_up_turn_that_ran_out_of_time_and_is_then_answered_is_traced(
             await turn(rig)
             release = hold_call(claude, 2)
             await follow_up(rig, ASKED_ON)
-            await wait_until(lambda: len(langfuse.named("turn")) == 1)
+            await wait_until(lambda: len(phoenix.named("turn")) == 1)
             release.set()
 
     asyncio.run(run())
 
-    [_, late] = langfuse.named("turn")
+    [_, late] = phoenix.named("turn")
     assert ASKED_ON in late.to_json()
     # The turn that ran out of time sent nothing to text-to-speech.
-    names = [span.name for span in langfuse.spans if span.name in STAGES]
+    names = [span.name for span in phoenix.spans if span.name in STAGES]
     assert names == STAGES + STAGES[:2]
 
 
@@ -617,7 +618,7 @@ def test_an_early_failure_is_silent_in_a_follow_up_turn_only(
     stage: str,
     cause: str,
 ) -> None:
-    # FUP-AC11, FUP-AC12, TURN-AC12, JRN-AC9, AC 7
+    # FUP-AC11, FUP-AC12, TURN-AC12, JRN-AC17, AC 7
     second = refused("quokka") if failing == "model call" else words("Too late.")
     claude = FakeClaude(words("It is noon."), second)
     transcriber = Breaks(QUESTION)
@@ -667,17 +668,25 @@ def test_a_follow_up_turn_that_fails_later_is_apologised_for(after: str) -> None
     asyncio.run(run())
 
 
-def test_a_follow_up_answer_that_could_not_finish_is_spoken() -> None:
-    # FUP-AC2: it is spoken, and `listen` is not called for it
+@pytest.mark.parametrize("tool", [False, True], ids=["no tool", "a tool call"])
+def test_a_follow_up_answer_that_could_not_finish_is_spoken_only_after_a_tool_call(
+    caplog: pytest.LogCaptureFixture, tool: bool
+) -> None:
+    # FUP-AC2, FUP-AC16: `listen` is not called for it in either case
+    replies = [asks(use("say_hello", {})), words("")] if tool else [words("")]
+
     async def run() -> None:
-        async with talking(FakeClaude(words("It is noon."), words(""))) as rig:
+        async with talking(FakeClaude(words("It is noon."), *replies)) as rig:
             await turn(rig)
             await follow_up(rig)
-            expected = tone("It is noon.") + tone(agent.COULD_NOT_FINISH)
+            expected = tone("It is noon.") + (tone(agent.COULD_NOT_FINISH) if tool else b"")
             assert bytes(rig.device.received) == expected
             assert len(rig.device.pauses) == 1
 
     asyncio.run(run())
+
+    told = [line for line in warnings(caplog) if "no finished answer" in line]
+    assert len(told) == (0 if tool else 1)
 
 
 @pytest.mark.parametrize("queued", [False, True], ids=["heard", "still queued"])

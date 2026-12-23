@@ -17,6 +17,8 @@ from homespeaker.conversation import Exchange
 from homespeaker.evaluation.interface import AgentResult, AnswerFunction, ToolCall
 from homespeaker.evaluation.report import Comparison, Price
 from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
+from homespeaker.fixed_weather import fixed_weather
+from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.settings import Settings
 from homespeaker.tracing import send_trace
 
@@ -26,18 +28,31 @@ REPORT_PATH = Path("evals/reports/latest.json")
 
 # US dollars per million tokens, for prompts of up to 100,000 tokens. From
 # https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-22.
+# In the order of `Price`: input, output, cache read, 5-minute write, 1-hour write.
 # A model that is not listed is reported without a cost.
-PRICES = {"claude-haiku-5-5": Price(input=0.10, output=0.50)}
+PRICES = {
+    "claude-haiku-5-5": Price(0.10, 0.50, 0.01, 0.125, 0.20),
+    "claude-sonnet-5-6": Price(2.00, 10.00, 0.10, 2.50, 4.00),
+}
 
 
 def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFunction:
-    """The agent as the function under test, with a fixed clock and fixed departures."""
-    tools = default_tools(settings, now=lambda: FIXED_NOW, departures=fixed_departures)
+    """The agent as the function under test, with a fixed clock, departures and weather."""
+    tools = default_tools(
+        settings, now=lambda: FIXED_NOW, departures=fixed_departures, weather=fixed_weather
+    )
 
     def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         try:
+            # The stand-in hands nothing over: the turn ends at its call and says so.
+            # No instruction line is added, so the instructions are those of `ask`.
             turn = run_turn(
-                question, settings=settings, client=client, tools=tools, earlier=earlier
+                question,
+                settings=settings,
+                client=client,
+                tools=tools,
+                earlier=earlier,
+                hand_over=ask_smart_agent,
             )
         except ModelCallError as error:
             send_trace(question, error.turn, settings, evaluation=True)
@@ -50,6 +65,7 @@ def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFu
             seconds=turn.seconds,
             input_tokens=sum(call.input_tokens for call in turn.model_calls),
             output_tokens=sum(call.output_tokens for call in turn.model_calls),
+            handed_over=turn.handed_over,
         )
 
     return answer

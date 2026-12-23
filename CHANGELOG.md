@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `homespeaker brain`: a larger agent on Claude Sonnet, built with Deep Agents, that remembers a conversation, sets reminders and researches on the web, within limits on requests, time and cost. Compose service `brain` in a profile of its own; `ENABLE_BRAIN=true` makes the scripts start it
+- `homespeaker think` asks the running service from a terminal
+- Settings `ENABLE_BRAIN` (read by the scripts) and `SPEAKER_BRAIN_MODEL`
+- The journal records the tokens read from and written to the prompt cache and the number of web searches
+- The agent answers questions about the weather, at home or in a named place, with a weather tool (data: Open-Meteo, place names: GeoNames, both CC BY 4.0)
+- `SPEAKER_HOME_POSITION` setting: the secret position whose weather is given when no place is named
 - `homespeaker telegram`: a Telegram bot that answers approved accounts with the same agent, and tells when the speaker is down, what failed yesterday and when the month's Claude cost passes a set amount. Compose service `telegram` in a profile of its own; `ENABLE_TELEGRAM=true` makes the scripts start it
 - Settings `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ACCOUNTS` and `SPEAKER_SPEND_ALERTS`
 - The speaker understands follow-up questions, such as "and the one after that?": it remembers the last 4 questions and answers, in memory only, until 5 minutes pass without a new one
@@ -36,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `next_departures`, a typed Python function that returns the same departures
 - `SPEAKER_DATA_DIR` setting: the folder that caches the timetable
 - `homespeaker ask` answers tram questions with a tram departures tool
-- `homespeaker eval` command: runs the golden cases against the agent with a fixed time and fixed tram data, writes a report and compares it with an earlier one (`--compare`)
+- `homespeaker eval` command: runs the golden cases against the agent with a fixed time, fixed tram data and fixed weather, writes a report and compares it with an earlier one (`--compare`)
 - 20 golden cases for the agent (`evals/golden.yaml`)
 - Timetable download limits: with a cached copy a download that receives nothing for 5 seconds is given up, and after a failed download none is tried for 10 minutes
 - Firmware of the home speaker (ESPHome, `firmware/`): wake word on the device, voice turns with the gateway, LED ring, mute and volume buttons

@@ -23,6 +23,8 @@ INFRA_SERVICES = {
     "watchtower",
     "gateway",
     "telegram",
+    "brain",
+    "phoenix",
 }
 
 
@@ -89,6 +91,14 @@ def test_env_example_holds_only_placeholders() -> None:
         value = value.split("#", 1)[0].strip()
         assert value == "" or value.startswith(("your_", "change_me")), name
     assert checked >= 5  # guard against the parser silently matching nothing
+
+
+# FCST-AC13
+def test_env_example_leaves_the_home_position_empty() -> None:
+    lines = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    assert [line for line in lines if line.startswith("SPEAKER_HOME_POSITION")] == [
+        "SPEAKER_HOME_POSITION="
+    ]
 
 
 # SYS-AC5

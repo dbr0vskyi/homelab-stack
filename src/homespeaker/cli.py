@@ -20,8 +20,10 @@ EXIT_MODEL_FAILED = 1
 EXIT_EVALUATION_FAILED = 1
 EXIT_NO_TIMETABLE = 1
 EXIT_SAY_FAILED = 1
+EXIT_THINK_FAILED = 1
 EXIT_BAD_SETTINGS = 2  # also wrong arguments, as argparse uses 2 for those
 EXIT_UNKNOWN_STOP = 2
+EXIT_UNKNOWN_CASE = 2  # no group or no case of that name
 
 
 def _load_settings() -> Settings | None:
@@ -160,6 +162,27 @@ def _eval(args: argparse.Namespace) -> int:
     return EXIT_OK if passed else EXIT_EVALUATION_FAILED
 
 
+def _case_eval(_: argparse.Namespace) -> int:
+    """`homespeaker case-eval`: measure the check of unanswered questions."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent import make_client
+    from homespeaker.unanswered.evaluation import CASES_PATH, CaseFileError, evaluate, load_cases
+
+    settings = _load_settings()
+    if settings is None or _missing(ANTHROPIC_API_KEY=settings.anthropic_api_key):
+        return EXIT_BAD_SETTINGS
+    try:
+        cases = load_cases(CASES_PATH)
+    except CaseFileError as error:
+        print(f"Cannot load the case file {CASES_PATH}: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    with redacted_logs(settings):
+        report = evaluate(make_client(settings), settings, cases)
+    for line in report.lines():
+        print(line)
+    return EXIT_OK if report.passed else EXIT_EVALUATION_FAILED
+
+
 def _voice_check(args: argparse.Namespace) -> int:
     settings = _load_settings()
     if settings is None:
@@ -182,6 +205,40 @@ def _voice_check(args: argparse.Namespace) -> int:
             print(f"{error}", file=sys.stderr)
             return EXIT_BAD_SETTINGS
     return EXIT_OK if outcome is Outcome.ANSWERED else EXIT_MODEL_FAILED
+
+
+def _think(args: argparse.Namespace) -> int:
+    # No key is needed: the running service has it.
+    if _load_settings() is None:
+        return EXIT_BAD_SETTINGS
+    question: str = args.question
+    if not question.strip():
+        print("The question is empty.", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    import asyncio
+
+    from homespeaker.brain.client import ask_from_terminal
+
+    reply = asyncio.run(ask_from_terminal(question))
+    if reply.failure is not None:
+        print(reply.text, file=sys.stderr)
+        return EXIT_THINK_FAILED
+    print(reply.text)
+    return EXIT_OK
+
+
+def _brain(_: argparse.Namespace) -> int:
+    settings = _load_settings()
+    if settings is None or _missing(ANTHROPIC_API_KEY=settings.anthropic_api_key):
+        return EXIT_BAD_SETTINGS
+    # Imported here: only this command loads LangChain and Deep Agents (BSVC-B9).
+    import asyncio
+
+    from homespeaker.brain.service import run
+
+    with redacted_logs(settings):
+        return asyncio.run(run(settings))
 
 
 def _missing(**settings: object) -> bool:
@@ -262,6 +319,42 @@ def _say(args: argparse.Namespace) -> int:
     return EXIT_SAY_FAILED
 
 
+def _unanswered(args: argparse.Namespace) -> int:
+    """`homespeaker unanswered`: list the cases, show one group, or delete."""
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from zoneinfo import ZoneInfo
+
+    from homespeaker.unanswered.store import CaseStore
+    from homespeaker.unanswered.text import in_full, listing
+
+    store = CaseStore(settings)
+    store.tidy()  # STORE-B5: with 0 days every form deletes every case first
+    zone = ZoneInfo(settings.timezone)
+    action: str | None = args.action
+    if action == "delete":
+        if args.all:
+            store.delete_all()
+        elif not store.delete(args.id):
+            print(f"No case has the id {args.id}.", file=sys.stderr)
+            return EXIT_UNKNOWN_CASE
+        return EXIT_OK
+    cases = store.kept()
+    if action == "show":
+        group = [case for case in cases if case.group == args.group]
+        if not group:
+            print(f"No case is in the group {args.group}.", file=sys.stderr)
+            return EXIT_UNKNOWN_CASE
+        lines = in_full(group, zone)
+    else:
+        lines = listing(cases, zone) or ["No cases."]
+    for line in lines:
+        print(line)
+    return EXIT_OK
+
+
 def _trams_next(args: argparse.Namespace) -> int:
     # Report a bad setting here, before the function reads the settings itself.
     if _load_settings() is None:
@@ -305,11 +398,20 @@ def build_parser() -> argparse.ArgumentParser:
     ask = commands.add_parser("ask", help="answer a question with the text agent")
     ask.add_argument("question", help="the question, in quotes")
     ask.set_defaults(handler=_ask)
+    brain = commands.add_parser("brain", help="serve the smart agent until stopped")
+    brain.set_defaults(handler=_brain)
+    think = commands.add_parser("think", help="ask the running smart agent")
+    think.add_argument("question", help="the question, in quotes")
+    think.set_defaults(handler=_think)
     evaluate = commands.add_parser("eval", help="measure the text agent on the golden cases")
     evaluate.add_argument(
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )
     evaluate.set_defaults(handler=_eval)
+    case_eval = commands.add_parser(
+        "case-eval", help="measure the check of unanswered questions on the check cases"
+    )
+    case_eval.set_defaults(handler=_case_eval)
     voice_check = commands.add_parser(
         "voice-check", help="run a recording through speech-to-text, the agent and speech"
     )
@@ -329,6 +431,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="only print the number of each account that wrote to the bot in the last day",
     )
     telegram.set_defaults(handler=_telegram)
+
+    unanswered = commands.add_parser(
+        "unanswered", help="list, show and delete the questions without a useful answer"
+    )
+    unanswered.set_defaults(handler=_unanswered, action=None)
+    actions = unanswered.add_subparsers(dest="action")
+    show = actions.add_parser("show", help="print the cases of one group in full")
+    show.add_argument("group", help='group as listed; quote a name with spaces, as "shopping list"')
+    delete = actions.add_parser("delete", help="delete one case or all of them")
+    which = delete.add_mutually_exclusive_group(required=True)
+    which.add_argument("id", nargs="?", help="the id of one case, as listed")
+    which.add_argument("--all", action="store_true", help="delete every case")
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)

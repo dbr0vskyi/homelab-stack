@@ -88,14 +88,20 @@ def test_one_line_per_departure(world: World, capsys: pytest.CaptureFixture[str]
 
 
 @pytest.mark.parametrize(
-    ("line", "expected"),
-    [("6", ["  6  Wawel  4 min  live"]), ("50", [NO_DEPARTURE])],
+    ("stop", "line", "expected"),
+    [
+        ("Rondo Mogilskie", "6", ["  6  Wawel  4 min  live"]),
+        ("Rondo Mogilskie", "50", [NO_DEPARTURE]),
+        ("Łagiewniki", "14", [NO_DEPARTURE]),  # never stops there, and line 6 leaves
+        ("Bronowice", "14", [NO_DEPARTURE]),  # its trip ends there
+        ("Rondo Mogilskie", " 6 ", ["  6  Wawel  4 min  live"]),
+    ],
 )
 def test_a_line_can_be_picked(
-    world: World, capsys: pytest.CaptureFixture[str], line: str, expected: list[str]
+    world: World, capsys: pytest.CaptureFixture[str], stop: str, line: str, expected: list[str]
 ) -> None:
-    # TRAM-AC10, AC 2
-    code, lines, _ = run(capsys, "Rondo Mogilskie", "--line", line)
+    # TRAM-AC10, AC 8
+    code, lines, _ = run(capsys, stop, "--line", line)
 
     assert code == EXIT_OK
     assert lines == expected

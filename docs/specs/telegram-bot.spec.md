@@ -6,7 +6,7 @@ The Telegram bot, `homespeaker telegram`, carries text between approved people a
 
 ## Depends on
 
-- `settings.spec.md`: the token, the approved accounts, the Claude key and the hiding of a secret's value
+- `settings.spec.md`: the token, the approved accounts, the Claude key, the home's position and the hiding of a secret's value
 - `text-agent.spec.md`: the answer to a question, its trace and the limits of its model calls
 - `outbox.spec.md`: which failures to send a message of the outbox are tried again
 - `question-journal.spec.md`: the entry that a question adds
@@ -97,15 +97,22 @@ WHEN the bot is waiting for the agent's answer to a question THE bot SHALL show 
 
 WHEN the agent has answered, or failed to answer, a question that the bot asked it THE bot SHALL have the agent trace that question and its outcome once (AGT-B15).
 
-- GIVEN both Langfuse keys set WHEN an approved account's question is answered THEN one trace holds the question and the answer
-- GIVEN both keys set WHEN the model call fails THEN one trace holds the question and no answer
-- GIVEN both keys set WHEN an approved account sends `/start` THEN nothing is traced
+- GIVEN `PHOENIX_API_KEY` set WHEN an approved account's question is answered THEN one trace holds the question and the answer
+- GIVEN the key set WHEN the model call fails THEN one trace holds the question and no answer
+- GIVEN the key set WHEN an approved account sends `/start` THEN nothing is traced
 
-### TGB-B29 The answer does not wait for Langfuse
+### TGB-B29 The answer does not wait for Phoenix
 
 WHEN the trace of a question is being sent THE bot SHALL send that question's answer without waiting for the trace to arrive.
 
-- GIVEN a Langfuse that needs 5 seconds to take a trace WHEN a question is answered THEN the answer arrives before those 5 seconds have passed
+- GIVEN a Phoenix that needs 5 seconds to take a trace WHEN a question is answered THEN the answer arrives before those 5 seconds have passed
+
+### TGB-B42 A trace does not say who asked
+
+WHEN the bot has a question traced (TGB-B28) THE bot SHALL add to that trace no account number, no name of an account or a chat and no conversation (TGB-B24).
+
+- GIVEN the account 987654321 WHEN it asks a question that names no one THEN its trace holds neither `987654321`, `telegram-987654321` nor the account's first name
+- GIVEN a question whose words hold a number WHEN it is traced THEN the trace holds those words as they were written
 
 ### TGB-B30 An answer that did not arrive is not sent later
 
@@ -236,9 +243,10 @@ WHEN the setup guide is read THE repository SHALL give in it the steps to create
 
 ### TGB-B16 The bot's service gets only the keys it uses
 
-WHEN the `telegram` service starts THE service SHALL give the bot exactly `TELEGRAM_BOT_TOKEN`, `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, as Compose secrets and none of them as an environment variable.
+WHEN the `telegram` service starts THE service SHALL give the bot exactly `TELEGRAM_BOT_TOKEN`, `ANTHROPIC_API_KEY`, `PHOENIX_API_KEY`, `SPEAKER_HOME_POSITION` and `GITHUB_ISSUES_TOKEN`, as Compose secrets and none of them as an environment variable.
 
 - GIVEN the Compose file WHEN every service is read THEN only `telegram` names `TELEGRAM_BOT_TOKEN`
+- GIVEN the Compose file WHEN every service is read THEN only `telegram` names `GITHUB_ISSUES_TOKEN`
 
 ### TGB-B17 The bot's service is optional and bounded
 
@@ -257,7 +265,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC1 (TGB-B1): `homespeaker telegram` without the token, an account or the Claude key exits 2, names what is missing and makes no request
 - TGB-AC2 (TGB-B2, TGB-B23): A text from an approved account in a private chat is asked of the agent once and the whole answer is sent to that chat
 - TGB-AC3 (TGB-B3): A message from another account, or from an approved one in a group, causes no message and no model call
-- TGB-AC4 (TGB-B4, TGB-B16, TGB-B17): The `telegram` service of `docker-compose.yml` publishes no port, has its own profile and a memory limit, names its four keys as secrets and no key in its environment, and no other service names the token
+- TGB-AC4 (TGB-B4, TGB-B16, TGB-B17): The `telegram` service of `docker-compose.yml` publishes no port, has its own profile and a memory limit, names its five secrets as secrets and none in its environment, and no other service names the bot's token or the GitHub token
 - TGB-AC5 (TGB-B5): With a question that the agent fails to answer, the account gets the apology and nothing of the cause
 - TGB-AC6 (TGB-B6): A command and a photo from an approved account each get their sentence and call no model
 - TGB-AC10 (TGB-B11): An alert whose sending fails is sent at the next check, once
@@ -273,8 +281,8 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC24 (TGB-B25): Of a reply that holds a failure and model calls, the chat gets the text only
 - TGB-AC25 (TGB-B26): The model is asked the second question of a chat without the first and without its answer
 - TGB-AC26 (TGB-B27): While a question waits for its answer the chat gets the typing sign, and a command and a photo get none
-- TGB-AC27 (TGB-B28): With both Langfuse keys, each answered and each failed question of an approved account is traced once, and a command not at all
-- TGB-AC28 (TGB-B29): With a Langfuse that holds a trace for 5 seconds, the answer arrives before the trace is taken
+- TGB-AC27 (TGB-B28): With `PHOENIX_API_KEY` set, each answered and each failed question of an approved account is traced once, and a command not at all
+- TGB-AC28 (TGB-B29): With a Phoenix that holds a trace for 5 seconds, the answer arrives before the trace is taken
 - TGB-AC29 (TGB-B30): An answer that Telegram did not take is not sent at a later time
 - TGB-AC30 (TGB-B31): An edited message gets no reply and causes no model call
 - TGB-AC31 (TGB-B12): A stranger's message, a dropped message of the outbox and one that cannot be sent leave no log line at INFO or higher with their words or an account's number
@@ -290,3 +298,4 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC41 (TGB-B39): With SIGTERM sent while a question is being answered, the chat gets the answer and the command then exits with code 0
 - TGB-AC42 (TGB-B41): With SIGTERM sent while a question is being answered, the journal holds that question's entry when the command has exited
 - TGB-AC43 (TGB-B40): The stop grace period of the `telegram` service is at least the product of the silence limit of a try, the tries of a model call and the most model calls of a turn, as the agent sets them
+- TGB-AC44 (TGB-B42): The trace of a question asked of the bot holds neither the account's number, the account's first name nor the conversation, and holds the question's words as written
