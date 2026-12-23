@@ -6,13 +6,15 @@ dataclasses below into JSON and checks what arrives.
 
 from __future__ import annotations
 
+from dataclasses import field
 from enum import StrEnum
+from typing import Annotated
 
 import pydantic
 from pydantic.dataclasses import dataclass
 
 from homespeaker.conversation import Exchange
-from homespeaker.records import ModelCall
+from homespeaker.records import ModelCall, ToolCall
 
 NOT_REACHED = "Sorry, I can't be reached at the moment. Please try again in a minute."
 
@@ -22,6 +24,15 @@ class Source(StrEnum):
 
     VOICE = "voice"
     TELEGRAM = "telegram"
+
+
+def _text_or_nothing(value: object) -> str | None:
+    """Leave out a value that is not text, so that it never makes a request unreadable."""
+    return value if isinstance(value, str) else None
+
+
+# Only the kind of the value is checked here; its form is checked where it is used.
+_OptionalText = Annotated[str | None, pydantic.BeforeValidator(_text_or_nothing)]
 
 
 @dataclass(frozen=True)
@@ -34,6 +45,10 @@ class Incoming:
     source: Source
     # For voice, which the agent does not remember: what was said just before.
     earlier: tuple[Exchange, ...] = ()
+    # Where the caller's trace is, and the session of its spoken conversation
+    # (TRACE-B6, TRACE-B10). Only the run's trace reads them.
+    trace_context: _OptionalText = field(default=None, repr=False)
+    session_name: _OptionalText = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -55,6 +70,13 @@ class Reply:
     pending: bool = False
     failure: Failure | None = None
     model_calls: tuple[ModelCall, ...] = ()
+    # The tools of the run, their texts cut. `repr=False` keeps the words out of
+    # the printed form.
+    tool_calls: tuple[ToolCall, ...] = field(default=(), repr=False)
+    # Whether `tool_calls` holds every one. Not said means that it may not.
+    every_tool_call: bool = False
+    # For text: the question and answer that the chat's memory ended with.
+    earlier: Exchange | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

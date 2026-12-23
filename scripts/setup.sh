@@ -17,6 +17,7 @@ source "${LIB_DIR}/ssl.sh"
 source "${LIB_DIR}/tailscale.sh"
 source "${LIB_DIR}/services.sh"
 source "${LIB_DIR}/display.sh"
+source "${LIB_DIR}/position.sh"
 
 # Main setup workflow
 # Forces container recreation to ensure clean state after configuration changes
@@ -72,6 +73,11 @@ case "${1:-}" in
         show_info
         exit 0
         ;;
+    "position")
+        # No arguments: a position on the command line would be seen and kept.
+        store_home_position
+        exit 0
+        ;;
     "help"|"-h"|"--help")
         echo "Usage: $0 [command]"
         echo ""
@@ -86,6 +92,7 @@ case "${1:-}" in
         echo "  services     - Start Docker services only (recreates containers)"
         echo "  tailscale    - Check Tailscale and MagicDNS for certificates"
         echo "  monitoring   - Setup monitoring stack only (Prometheus + Grafana)"
+        echo "  position     - Store the home's position in .env"
         echo "  info         - Show setup information"
         echo "  help         - Show this help message"
         echo ""

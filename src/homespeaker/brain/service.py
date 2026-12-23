@@ -49,6 +49,7 @@ from homespeaker.brain.messages import (
 )
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
+from homespeaker.brain.reply_parts import previous_exchange, with_basis
 from homespeaker.brain.tasks import (
     REMEMBERED_CHARS,
     REQUEST_CHARS,
@@ -57,6 +58,7 @@ from homespeaker.brain.tasks import (
     TaskStore,
 )
 from homespeaker.clock import utc_now
+from homespeaker.conversation import Exchange
 from homespeaker.journal import Journal
 from homespeaker.records import AskedFrom, ModelCall, ToolCall
 from homespeaker.settings import Settings
@@ -104,6 +106,7 @@ class _Run:
     terminal: bool
     recorder: RunRecorder
     number: int | None = None  # of a background task; a message has none
+    earlier: Exchange | None = None  # of a text message: what its chat's memory ended with
     # What a background task took over from its chat. Closed where nothing was
     # read, and `repr=False`: the person's hosts must not end up in a log.
     web: web_addresses.WebText = field(default_factory=web_addresses.WebText, repr=False)
@@ -166,8 +169,8 @@ class _Ending:
     sent: bool = False  # the message is in the outbox
     remembered: bool = False  # and in the chat's memory
     note: TaskNote | None = None  # what is to be noted about it, until that has begun
-    # Kept in memory alone: a task noted after a restart has none (CASE-B35).
-    tools: tuple[ToolCall, ...] = ()
+    # Kept in memory alone: after a restart they are not known (CASE-B35).
+    tools: tuple[ToolCall, ...] | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one try at a time
     warned: set[str] = field(default_factory=set)  # the steps that have said they failed
 
@@ -285,12 +288,14 @@ class BrainService:
         # A run that never began has no calls, so there is nothing to wait for.
         if working:
             await asyncio.wait([task])
-        return Reply(
+        reply = Reply(
             text=TOO_LATE,
             spoken=TOO_LATE,
             failure=Failure(STAGE, "TimeoutError"),
             model_calls=tuple(run.recorder.model_calls),
         )
+        calls = run.recorder.all_tool_calls(time.time_ns())
+        return with_basis(reply, calls, None, self._settings)
 
     def _voice_runs(self) -> int:
         """How many voice questions have a run that still counts."""
@@ -318,6 +323,9 @@ class BrainService:
                 logger.warning("The memory cannot be read: %s", type(error).__name__)
                 answer, kind = None, type(error).__name__
             else:
+                # Before the run adds its own message to the memory.
+                messages = before.values.get("messages", [])
+                run.earlier = previous_exchange(messages, self._settings)
                 answer, kind = await self._work(run)
             # Under the conversation's lock: the next message must find the note.
             if answer is None and before is not None:
@@ -548,7 +556,7 @@ class BrainService:
         # A note outlives its task's row: a crash may have cut its check off (CASE-B34).
         for number in self._store.noted():
             if (note := self._store.note_of(number)) is not None:
-                self._note_task(number, note, ())
+                self._note_task(number, note, None)
 
     def _note_ending(self, ending: _Ending) -> None:
         """Note an ended task, once."""
@@ -556,23 +564,26 @@ class BrainService:
             self._note_task(ending.number, ending.note, ending.tools)
             ending.note = None
 
-    def _note_task(self, number: int, note: TaskNote, tools: tuple[ToolCall, ...]) -> None:
+    def _note_task(self, number: int, note: TaskNote, tools: tuple[ToolCall, ...] | None) -> None:
         """Note a task in the background, unless that is under way already."""
         if number not in self._noting:
             self._noting.add(number)
             self._keep(self._note_held(number, note, tools))
 
-    async def _note_held(self, number: int, note: TaskNote, tools: tuple[ToolCall, ...]) -> None:
+    async def _note_held(
+        self, number: int, note: TaskNote, tools: tuple[ToolCall, ...] | None
+    ) -> None:
         try:
             await note_late_result(
                 self._notes,
                 way_in=WayIn.TELEGRAM,
                 question=note.question,
                 answer=note.answer,
-                tool_calls=tools,
+                tool_calls=tools or (),
                 failure=None if note.failed is None else (STAGE, note.failed),
                 at_limit=note.at_limit,
                 case_id=note.case_id,
+                every_tool_call=tools is not None,
             )
             # Not in a `finally`: a kill or a cancel must leave the note for the next start.
             self._store.delete_note(number)
@@ -655,7 +666,8 @@ class BrainService:
 
     async def _finish(self, run: _Run, answer: str | None, kind: str) -> Reply:
         """The one place where every run ends: its reply, trace, journal entry and late message."""
-        reply = self._reply(run, answer, kind)
+        calls = run.recorder.all_tool_calls(time.time_ns())
+        reply = with_basis(self._reply(run, answer, kind), calls, run.earlier, self._settings)
         # From here to the first `await` nothing else runs, so the caller cannot
         # be told `pending` after this has been decided.
         run.settled = True
@@ -688,6 +700,8 @@ class BrainService:
     def _note_run(self, run: _Run, reply: Reply, kind: str) -> None:
         """Note a late result in the background, so that its check holds nothing up."""
         voice = run.incoming.source is Source.VOICE
+        # A spoken question brings its exchanges; a written one has the chat's memory.
+        spoken_earlier = run.incoming.earlier[-1] if run.incoming.earlier else None
         self._keep(
             note_late_result(
                 self._notes,
@@ -695,9 +709,10 @@ class BrainService:
                 question=run.incoming.text,
                 answer=None if kind else reply.text,
                 tool_calls=tuple(run.recorder.all_tool_calls(time.time_ns())),
-                earlier=run.incoming.earlier[-1] if voice and run.incoming.earlier else None,
+                earlier=spoken_earlier if voice else run.earlier,
                 failure=(STAGE, kind) if kind else None,
                 at_limit=run.recorder.answered_at_limit,
+                every_tool_call=True,
             )
         )
 
@@ -762,6 +777,9 @@ class BrainService:
             source=source,
             failure=failure,
             answered_at_limit=answer is not None and run.recorder.answered_at_limit,
+            # What the caller sent is checked here; an unusable value is left out.
+            below=tracing.read_trace_context(run.incoming.trace_context),
+            session=tracing.read_session_name(run.incoming.session_name),
         )
         # In a thread: sending waits for Phoenix for some seconds at worst.
         await asyncio.get_running_loop().run_in_executor(_TRACE_THREADS, send)

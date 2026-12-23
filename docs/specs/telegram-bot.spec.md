@@ -65,10 +65,26 @@ WHEN an approved account sends the bot, in a private chat, a text that is not a 
 
 ### TGB-B23 A long message arrives whole
 
-WHEN an answer or a message of the outbox is longer than Telegram allows in one message THE bot SHALL send all of its text as several messages, in the order of the text.
+WHEN a message that the bot sends is longer than Telegram allows in one message THE bot SHALL send its text as several messages, in the order of the text, leaving out nothing but a part that would hold white space only.
 
-- GIVEN an answer longer than Telegram allows in one message WHEN it is sent THEN it arrives whole, in several messages
+- GIVEN an answer or an alert longer than Telegram allows in one message WHEN it is sent THEN it arrives whole, in several messages
 - GIVEN a message of the outbox one character over that length WHEN it is sent THEN it arrives in two messages
+- GIVEN a message of the outbox whose one character over that length is a line break WHEN it is sent THEN it arrives in one message, without the line break
+
+### TGB-B46 A message's text is sent as it is
+
+WHEN the bot sends a message THE bot SHALL send the message's text to Telegram as plain text and unchanged, links included, save for the division of TGB-B23.
+
+- GIVEN an answer that holds a link, `*now*` and `<b>` WHEN the bot sends it THEN the chat shows all three as they are written
+- GIVEN a message of the outbox that holds a link with a query WHEN the bot sends it THEN the text that arrives is the text the program left
+
+### TGB-B47 Messages are sent without link previews
+
+WHEN the bot sends a message THE bot SHALL ask Telegram for no link preview, so that Telegram does not open a link of the message by itself: a web page that the brain reads could lead the brain to write words of a chat into a link, and opening that link would hand those words to whoever runs the page it leads to.
+
+- GIVEN an answer that holds a link WHEN the bot sends it THEN it asks Telegram for no preview
+- GIVEN a message of the outbox sent in two parts, with a link in the second WHEN the bot sends it THEN it asks for no preview with each part
+- GIVEN the hint that a photo gets, which holds no link WHEN the bot sends it THEN it asks for no preview all the same
 
 ### TGB-B24 The brain is given the message and its conversation
 
@@ -310,3 +326,5 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC46 (TGB-B44): The `telegram` and `brain` services of `docker-compose.yml` mount the same host folder at the place where the client looks for the brain's socket
 - TGB-AC47 (TGB-B45): The setup guide says that the bot needs the smart agent to answer and leads to the steps that start both, and nowhere says that the bot does not ask it
 - TGB-AC48 (TGB-B2, TGB-B18): A question that the brain does not answer within 60 seconds gets the pending reply's text in its chat, and its result arrives in that chat through the outbox, also when the bot was restarted in between
+- TGB-AC49 (TGB-B46): The request that reaches Telegram for an answer, for a message of the outbox and for an alert holds the message's text as plain text, with its links and characters such as `*` unchanged
+- TGB-AC50 (TGB-B47): The request that reaches Telegram for an answer, for each part of a long one, for the greeting, for the hint about messages that are not text, for a message of the outbox and for an alert to the owner asks for no link preview

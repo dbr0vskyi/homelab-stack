@@ -4,19 +4,26 @@ A speech detector says, chunk by chunk, whether someone is speaking; the
 `Recorder` turns that into one recording. Lengths are counted in received
 samples, so that they hold whatever the network does. A second, wall-clock guard
 ends a recording whose audio stops arriving.
+
+After an interruption the first sound may be a scrap, a rest of the wake word or
+of what the speaker was saying. A recorder told to drop scraps leaves it out and
+listens on (question-recording.spec.md).
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
-from homespeaker.voice.audio import BYTES_PER_SECOND, RATE
+from homespeaker.voice.audio import BYTES_PER_SECOND, RATE, rms
 
 END_PAUSE_SECONDS = 1.0
+# Speech that is over sooner than this after the first audio is a scrap (QREC-B2).
+SCRAP_SECONDS = 0.28
 NO_SPEECH_SECONDS = 5.0
 MAX_SPEECH_SECONDS = 15.0
 # The wall-clock guards, for a device that stops sending, are longer than the limits
@@ -34,6 +41,8 @@ _VOLUME_RISE_SECONDS = 0.2
 # It measures volume over a window that is empty at first: this much silence
 # fills it, so that the first question is heard no later than the others.
 _FILL_BYTES = 16 * _CHUNK_BYTES
+
+logger = logging.getLogger(__name__)
 
 
 class Hearing(StrEnum):
@@ -124,9 +133,26 @@ class _Progress:
     received: int = 0
     end_at: int | None = None  # the longest the recording may be, once speech began
     pause_bytes: int = 0
+    speech_end: int = 0  # received when speech was last heard
 
     def __post_init__(self) -> None:
         self.last_arrival = self.started
+
+    def is_scrap(self) -> bool:
+        """Whether all the speech heard was over soon after the first audio."""
+        return self.speech_end < _bytes_of(SCRAP_SECONDS)
+
+    def drop_scrap(self) -> None:
+        """Log the scrap and forget it: the wait for speech goes on (QREC-B3)."""
+        # So early in a recording nothing has been cut off the front of `audio`.
+        scrap = bytes(self.audio[: self.speech_end])
+        logger.debug(
+            "Dropped a scrap of sound that was over %.2f s after the first audio, level %.0f",
+            self.speech_end / BYTES_PER_SECOND,
+            rms(scrap),
+        )
+        del self.audio[: self.speech_end]
+        self.end_at = None
 
 
 class Recorder:
@@ -139,8 +165,10 @@ class Recorder:
         no_speech: float = NO_SPEECH_SECONDS,
         speech_wait: float | None = None,
         total_wait: float | None = None,
+        drop_scraps: bool = False,
     ) -> None:
         self._detector = detector
+        self._drop_scraps = drop_scraps
         self._no_speech = no_speech
         # `None`: the guard follows the wait for speech.
         self._speech_wait = speech_wait
@@ -216,6 +244,8 @@ class Recorder:
                     now = self._begin(no_speech)
                     break
                 now.pause_bytes = now.pause_bytes + len(piece) if heard is Hearing.PAUSE else 0
+                if heard is Hearing.SPEECH:
+                    now.speech_end = now.received
 
                 if now.end_at is None:
                     if heard is Hearing.SPEECH:
@@ -228,6 +258,9 @@ class Recorder:
                         del now.audio[:-lead_bytes]
                 elif heard is Hearing.QUIET:
                     # The end pause has passed.
+                    if self._drop_scraps and now.is_scrap():
+                        now.drop_scrap()
+                        continue
                     silence = END_PAUSE_SECONDS
                     return Recording(bytes(now.audio[: now.end_at]), silence)
                 elif len(now.audio) >= now.end_at:
@@ -235,6 +268,9 @@ class Recorder:
                     return Recording(bytes(now.audio[: now.end_at]), pause)
 
         if now.end_at is None:
+            return Recording(b"")
+        if self._drop_scraps and now.is_scrap():
+            now.drop_scrap()
             return Recording(b"")
         pause = now.pause_bytes / BYTES_PER_SECOND
         return Recording(bytes(now.audio[: now.end_at]), pause + silent)

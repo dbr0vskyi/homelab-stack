@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
 import time
 import urllib.error
 from collections.abc import Mapping
@@ -21,6 +22,7 @@ import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import agent, tracing
+from homespeaker.journal import Journal
 from homespeaker.records import TurnResult
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
@@ -421,7 +423,7 @@ def test_the_home_and_a_named_place_are_answered(  # WTOOL-AC2, WTOOL-AC6, AC 3,
     web = FakeWeb(monkeypatch)
     web.answers[forecast_url()] = body_of_today(temperature=1.0)
     web.answers[search_url("Gdansk")] = search_body(found("Gdansk"))
-    web.answers[forecast_url("54.4", "18.6")] = body_of_today(temperature=9.0)
+    web.answers[forecast_url("52.52437", "13.41053")] = body_of_today(temperature=9.0)
     web.answers[search_url("Atlantis")] = encode({})
     tools = agent.default_tools(Settings())
 
@@ -449,7 +451,7 @@ def test_without_a_home_position_only_a_named_place_is_answered(  # WTOOL-AC3, W
     assert ran.answer == "Done."
 
     web.answers[search_url("Gdansk")] = search_body(found("Gdansk"))
-    web.answers[forecast_url("54.4", "18.6")] = body_of_today()
+    web.answers[forecast_url("52.52437", "13.41053")] = body_of_today()
     assert turn(tools, when="now", place="Gdansk")[1]["place"]["name"] == "Gdansk"
 
 
@@ -492,11 +494,22 @@ def test_every_model_call_offers_the_weather_tool(clean_env: Path) -> None:  # W
 
 
 # The home's position, exact and rounded, and what the answer says of where it is.
-SECRETS = ("52.5163", "13.3777", "52.5", "13.4", "38.25", "api.open-meteo.com/v1/forecast?")
+SECRETS = (
+    "52.5163",
+    "13.3777",
+    "52.5",
+    "13.4",
+    "13.37",
+    "13.38",
+    "38.25",
+    "38.2",
+    "38.3",
+    "api.open-meteo.com/v1/forecast?",
+)
 
 
 @pytest.mark.parametrize("outcome", ["success", "refused", "unreachable", "unreadable"])
-def test_no_result_trace_or_log_holds_the_position(  # FCST-AC2, FCST-AC3, AC 5
+def test_nothing_written_holds_the_position(  # FCST-AC2, FCST-AC3, AC 2
     clean_env: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
@@ -509,7 +522,7 @@ def test_no_result_trace_or_log_holds_the_position(  # FCST-AC2, FCST-AC3, AC 5
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     caplog.set_level(logging.DEBUG)
     web = FakeWeb(monkeypatch)
-    url = forecast_url()
+    url = forecast_url("52.5163", "13.3777")
     reason = "Latitude 52.5 and longitude 13.4 refused (52.5163,13.3777)"
     refusal = io.BytesIO(json.dumps({"error": True, "reason": reason}).encode())
     web.answers[url] = {
@@ -533,6 +546,16 @@ def test_no_result_trace_or_log_holds_the_position(  # FCST-AC2, FCST-AC3, AC 5
             for span in finished
         ]
     )
-    written = caplog.text + traced + claude.results(1)[0]["content"]
+    # Every model request: the instructions, the conversation and the tool result.
+    assert len(claude.requests) == 2
+    written = caplog.text + traced + json.dumps(claude.requests)
     for secret in SECRETS:
         assert secret not in written
+
+    Journal(Settings()).record("speaker", ran.model_calls)
+    files = [path for path in clean_env.rglob("*") if path.is_file()]
+    assert any(path.parent.name == "journal" for path in files)
+    stored = "".join(path.read_text(errors="replace") for path in files)
+    for secret in SECRETS:
+        # Behind a digit or a colon it is the end of a time stamp in the journal.
+        assert not re.search(rf"(?<![\d:]){re.escape(secret)}", stored)

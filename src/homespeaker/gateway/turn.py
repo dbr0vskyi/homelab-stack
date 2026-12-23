@@ -24,7 +24,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar, cast
 
 import anthropic
@@ -38,11 +38,12 @@ from homespeaker.gateway import hand_over
 from homespeaker.gateway.device import DeviceClient
 from homespeaker.gateway.follow_up import FollowUps, is_ending, is_silence
 from homespeaker.gateway.pacing import Pacer
-from homespeaker.hand_over_tool import INSTRUCTION_LINE, ask_smart_agent
+from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.journal import Journal
 from homespeaker.logs import HeldLines, forward_loguru
 from homespeaker.records import AskedFrom, FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
+from homespeaker.spoken_lines import SPOKEN_LINES
 from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.voice import stages
 from homespeaker.voice.audio import RATE, rms
@@ -81,6 +82,22 @@ _INPUT_CHUNKS = 1024
 logger = logging.getLogger(__name__)
 
 
+class SpokenSessions:
+    """Names the spoken conversations: each one is a session in Phoenix (TRACE-B8)."""
+
+    def __init__(self) -> None:
+        self._name: str | None = None
+
+    def name_for(self, earlier: tuple[Exchange, ...]) -> str:
+        """The session of a turn that is given these earlier exchanges.
+
+        With nothing remembered a new conversation begins (TRACE-B9).
+        """
+        if not earlier or self._name is None:
+            self._name = tracing.new_session_name()
+        return self._name
+
+
 @dataclass(frozen=True)
 class TurnParts:
     """What every turn uses, loaded once for all of them."""
@@ -98,6 +115,7 @@ class TurnParts:
     notes: Notes  # where the turn's question is noted (question-cases.spec.md)
     follow_ups: FollowUps
     answer_seconds: float = ANSWER_SECONDS
+    sessions: SpokenSessions = field(default_factory=SpokenSessions)
 
 
 @dataclass(repr=False)
@@ -131,12 +149,13 @@ class Turn:
         on_finished: Callable[[Turn], None],
         *,
         follow_up: bool = False,
+        after_interruption: bool = False,
     ) -> None:
         self.parts = parts
         self._on_finished = on_finished
         self.follow_up = follow_up  # false again once the wake word takes over
         wait = parts.settings.follow_up_seconds if follow_up else NO_SPEECH_SECONDS
-        self.recorder = Recorder(parts.detector, no_speech=wait)
+        self.recorder = Recorder(parts.detector, no_speech=wait, drop_scraps=after_interruption)
         self.recording = False  # the recorder has begun
         # What tells whether a follow-up turn may fail aloud.
         self._answered = False
@@ -161,6 +180,10 @@ class Turn:
         # Read now, as the question is being asked: the time it takes to speak and
         # transcribe it does not count towards the quiet time (TURN-B30).
         self.earlier = parts.conversation.exchanges()
+        # The conversation's session in Phoenix, and where a hand-over told the
+        # brain this turn's trace would be.
+        self.session = parts.sessions.name_for(self.earlier)
+        self.trace_context: tracing.TraceContext | None = None
         # What `remember` needs: the finished answer, and that some of it was sent.
         self._answer: str | None = None
         self._audio_sent = False
@@ -291,6 +314,8 @@ class Turn:
             self.parts.settings,
             stages=[time for time in times if time is not None],
             source=AskedFrom.VOICE,
+            session=self.session,
+            context=self.trace_context,
         )
 
     async def _note(
@@ -334,6 +359,7 @@ class Turn:
                 failure=None if stage is None or cause is None else (stage, cause),
                 sent=self.answer_sent,
                 pending=reply is not None and reply.pending,
+                every_tool_call=hand_over.every_call_known(done, reply),
             )
         )
 
@@ -597,7 +623,7 @@ class _AgentStage(_Stage):
                 client=turn.parts.client,
                 earlier=turn.earlier,
                 hand_over=ask_smart_agent,
-                lines=(INSTRUCTION_LINE,),
+                lines=SPOKEN_LINES,
                 follow_up=turn.follow_up,
                 on_tool_call=turn.tool_called,
             )

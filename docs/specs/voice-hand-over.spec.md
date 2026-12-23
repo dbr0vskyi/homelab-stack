@@ -10,6 +10,8 @@ A spoken question whose answer needs information that the text agent does not su
 - `text-agent.spec.md`: the agent's turn, the tools and lines that a program adds, the hand-over tool that ends a turn and the earlier exchanges
 - `brain-client.spec.md`: asking the brain, `wait_seconds`, pending and failed replies and cancelling
 - `brain.spec.md`: that the brain works on two voice questions at a time
+- `agent-traces.spec.md`: the trace context, the session name and the trace that the turn and the run make together
+- `brain-records.spec.md`: the answer on a run's own entry
 - Outside: the device, which speaks ESPHome's native API
 
 ## Does not own
@@ -56,7 +58,7 @@ WHEN the voice gateway asks the text agent about a transcript, but for the secon
 
 ### HAND-B6 Only the gateway offers the hand-over
 
-WHEN `homespeaker ask` or `homespeaker voice-check` has the text agent answer a question THE program SHALL give the agent neither the hand-over tool nor the gateway's line.
+WHEN `homespeaker ask` or `homespeaker voice-check` has the text agent answer a question THE program SHALL give the agent neither the hand-over tool nor the line of HAND-B5.
 
 - GIVEN `homespeaker ask` WHEN the model is asked THEN it is offered no `ask_smart_agent` and its instructions do not name it
 - GIVEN a recording with a question about today's news WHEN `voice-check` runs on it THEN no brain is asked
@@ -124,7 +126,7 @@ WHEN the reply to a handed-over question is pending (BASK-B3) THE gateway SHALL 
 
 ### HAND-B15 A brain that cannot be reached leaves the text agent to answer
 
-WHEN the brain cannot be reached for a handed-over question THE gateway SHALL ask the text agent about that transcript a second time, with the same earlier exchanges and with neither the hand-over tool nor the gateway's line.
+WHEN the brain cannot be reached for a handed-over question THE gateway SHALL ask the text agent about that transcript a second time, with the same earlier exchanges and with neither the hand-over tool nor the line of HAND-B5.
 
 - GIVEN no brain running WHEN a question about today's news is asked THEN the text agent's answer to it is spoken and no apology
 - GIVEN a brain whose service stops while it works on a question WHEN the connection breaks THEN the text agent is asked about the transcript without the tool
@@ -165,12 +167,27 @@ WHEN the gateway has the reply to a handed-over question, or has cancelled the q
 - GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN a handed-over question is answered THEN one line says so, with the time, and no line quotes the question or the reply
 - GIVEN a wake word while the brain works WHEN the turn ends THEN the line says cancelled
 
-### HAND-B21 The trace of a handed-over turn holds the text agent's work only
+### HAND-B21 The gateway's part of a handed-over turn's trace is the text agent's work
 
 WHEN the gateway has a handed-over turn traced (TURN-B21) THE gateway SHALL give the trace the question, every model call and tool call that the text agent made for it and any answer that the agent gave, and no word of the brain's reply.
 
-- GIVEN `PHOENIX_API_KEY` set WHEN the brain answers a question THEN the gateway's trace holds the question and the call of `ask_smart_agent`, and no answer
+- GIVEN `PHOENIX_API_KEY` set WHEN the brain answers a question THEN what the gateway sends holds the question and the call of `ask_smart_agent`, and no answer
+- GIVEN that answered question WHEN its whole trace is read THEN the brain's answer is on the run's own entry (BREC-B29) and on no entry that the gateway sent
 - GIVEN both keys set and no brain running WHEN a question is handed over and then answered by the text agent THEN one trace holds the model calls of both askings and that answer
+
+### HAND-B25 The brain is told where the turn's trace is
+
+WHEN a question is handed over while `PHOENIX_API_KEY` is set THE gateway SHALL give the brain with it a trace context (`agent-traces.spec.md`) that names the turn's trace and in it the entry of the call of `ask_smart_agent` that handed the question over.
+
+- GIVEN the key set WHEN a question is handed over THEN the brain gets a trace context that names the trace which the gateway sends later for this turn, and in it the entry of that call
+- GIVEN two handed-over questions one after the other WHEN the brain receives them THEN their trace contexts name two different traces
+
+### HAND-B26 The brain is told the conversation's session
+
+WHEN a question is handed over while `PHOENIX_API_KEY` is set THE gateway SHALL give the brain with it the session name of the turn's spoken conversation (TRACE-B8).
+
+- GIVEN two handed-over questions of one spoken conversation WHEN the brain receives them THEN both come with the same session name
+- GIVEN a handed-over question asked after the quiet time WHEN the brain receives it THEN it comes with another session name than the one before
 
 ### HAND-B22 The documents say what is handed over
 
@@ -202,6 +219,8 @@ WHEN a document of HAND-B22 describes what the speaker's questions cost THE repo
 - HAND-AC14 (HAND-B18): A turn that ends before the text agent asks for the hand-over asks no brain
 - HAND-AC15 (HAND-B19): The record of an answered, a pending and a failed hand-over says that the question was handed over, whether the reply was pending and whether the hand-over failed, a brain that cannot be reached counting as a failed hand-over, and holds no word of the question or the answer
 - HAND-AC16 (HAND-B20): An answered, a pending, a failed and a cancelled hand-over each leave one INFO line with the duration and the outcome, and no line holds a word of the question or the answer
-- HAND-AC17 (HAND-B21): The trace of a handed-over turn holds the question and the text agent's calls and no word of the brain's reply, and one trace holds both askings when the brain cannot be reached
+- HAND-AC17 (HAND-B21): What the gateway gives the trace of a handed-over turn holds the question and the text agent's calls and no word of the brain's reply, and one trace holds both askings when the brain cannot be reached
+- HAND-AC20 (HAND-B25): With `PHOENIX_API_KEY` set, the trace context that the brain gets with a handed-over question names the trace that the gateway sends for the turn and in it the entry of the call of `ask_smart_agent`
+- HAND-AC21 (HAND-B26): With `PHOENIX_API_KEY` set, the session name that the brain gets with a handed-over question is the one that the turn's own entry holds
 - HAND-AC18 (HAND-B22): `README.md` and the guides that describe the speaker's answers say what is handed over, where its text goes and what it costs
 - HAND-AC19 (HAND-B23): The documents that describe the costs say that the journal's sum leaves out the text agent's calls of pending and cancelled questions

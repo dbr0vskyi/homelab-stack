@@ -11,6 +11,7 @@ from __future__ import annotations
 import email.message
 import io
 import json
+import re
 import socket
 import threading
 import time
@@ -944,6 +945,122 @@ def test_a_trace_says_where_its_question_came_from(
     )
     tracing.send_trace(QUESTION, turn, settings, evaluation=True)
     assert own_metadata(exported)["source"] == "evaluation"
+
+
+def hand_over_call(started_ns: int, *, failed: bool = False) -> ToolCall:
+    return ToolCall("ask_smart_agent", {}, "", failed, started_ns, started_ns + 1)
+
+
+def own_entry_of_run(context_text: str) -> None:
+    """Trace a run that was given `context_text` by its caller."""
+    tracing.send_run_trace(
+        QUESTION,
+        Settings(),
+        started_ns=20,
+        ended_ns=30,
+        model_calls=[ModelCall("claude-sonnet-5-6", 10, 5, start, start + 1) for start in (21, 23)],
+        tool_calls=[],
+        answer="It is noon.",
+        source=AskedFrom.VOICE,
+        below=tracing.read_trace_context(context_text),
+    )
+
+
+def span_id(span: ReadableSpan) -> int:
+    assert span.context is not None
+    return int(span.context.span_id)
+
+
+def parent_id(span: ReadableSpan) -> int | None:
+    return span.parent.span_id if span.parent else None
+
+
+@pytest.mark.parametrize("flags", ["01", "00"])
+@pytest.mark.usefixtures("phoenix_key")
+def test_a_run_joins_the_turns_trace_below_the_hand_over(
+    exported: InMemorySpanExporter, flags: str
+) -> None:
+    # TRACE-AC6, AC 1
+    context = tracing.new_trace_context()
+    text = context.traceparent()
+    assert re.fullmatch(r"00-[0-9a-f]{32}-[0-9a-f]{16}-01", text)
+    turn = TurnResult(
+        "", (hand_over_call(3),), (ModelCall("claude-haiku-5-5", 1, 1, 1, 2),), 1.0, True
+    )
+
+    tracing.send_trace(QUESTION, turn, Settings(), context=context)
+    [hand_over] = spans_named(exported, "ask_smart_agent")
+    assert trace_ids(exported.get_finished_spans()) == {context.trace_id}
+    assert span_id(hand_over) == context.span_id
+
+    exported.clear()
+    own_entry_of_run(text[:-2] + flags)
+    spans = exported.get_finished_spans()
+    assert trace_ids(spans) == {context.trace_id}
+    [own] = spans_named(exported, "turn")
+    assert parent_id(own) == context.span_id
+
+
+@pytest.mark.usefixtures("phoenix_key")
+def test_the_chosen_entry_id_goes_to_the_first_hand_over_that_did_not_fail(
+    exported: InMemorySpanExporter,
+) -> None:
+    # TRACE-AC6, AC 1
+    context = tracing.new_trace_context()
+    calls = (hand_over_call(3, failed=True), hand_over_call(5), hand_over_call(7))
+    turn = TurnResult("", calls, (ModelCall("claude-haiku-5-5", 1, 1, 1, 2),), 1.0, True)
+
+    tracing.send_trace(QUESTION, turn, Settings(), context=context)
+
+    _, first, _ = spans_named(exported, "ask_smart_agent")
+    ids = [span_id(span) for span in exported.get_finished_spans()]
+    chosen = [span for span in exported.get_finished_spans() if span_id(span) == context.span_id]
+    assert chosen == [first]
+    assert len(set(ids)) == len(ids)
+
+
+@pytest.mark.usefixtures("phoenix_key")
+def test_a_joined_trace_costs_each_call_on_one_own_entry(
+    exported: InMemorySpanExporter,
+) -> None:
+    # TRACE-AC7, AC 7
+    context = tracing.new_trace_context()
+    spoken = ModelCall("claude-haiku-5-5", 100, 10, 1, 2)
+    turn = TurnResult("", (hand_over_call(3),), (spoken,), 1.0, True)
+
+    tracing.send_trace(QUESTION, turn, Settings(), context=context)
+    own_entry_of_run(context.traceparent())
+
+    [of_turn, of_run] = spans_named(exported, "turn")
+    assert of_turn.parent is None
+    assert parent_id(of_run) == context.span_id
+    of_the_run = [ModelCall("claude-sonnet-5-6", 10, 5, start, start + 1) for start in (21, 23)]
+    costs = [json.loads(attributes(span)["metadata"])["cost_usd"] for span in (of_turn, of_run)]
+    assert costs == [calls_cost([spoken]), calls_cost(of_the_run)]
+
+
+def test_a_session_name_is_drawn_at_random_and_read_only_in_its_form() -> None:
+    # TRACE-AC11, AC 6
+    first, second = tracing.new_session_name(), tracing.new_session_name()
+    assert re.fullmatch(r"[0-9a-f]{32}", first)
+    assert first != second
+    assert tracing.read_session_name(first) == first
+    for unusable in (None, "A" * 32, "a" * 31 + " ", "a" * 32 + " ", "a" * 31, "a" * 33):
+        assert tracing.read_session_name(unusable) is None
+
+
+@pytest.mark.usefixtures("phoenix_key")
+def test_a_question_of_the_terminal_and_of_an_evaluation_is_a_trace_of_its_own(
+    monkeypatch: pytest.MonkeyPatch, exported: InMemorySpanExporter
+) -> None:
+    # TRACE-AC10, AC 3
+    answer_ask_with(monkeypatch, words("It is noon."))
+    assert cli.main(["ask", QUESTION]) == cli.EXIT_OK
+    turn = TurnResult("It is noon.", (), (ModelCall("claude-haiku-5-5", 1, 1, 1, 2),), 1.0)
+    tracing.send_trace(QUESTION, turn, Settings(), evaluation=True)
+
+    assert [span.parent for span in spans_named(exported, "turn")] == [None, None]
+    assert not [s for s in exported.get_finished_spans() if "session.id" in attributes(s)]
 
 
 @pytest.mark.parametrize("broken", ["homespeaker.costs.calls_cost", "homespeaker.tracing.redact"])

@@ -22,9 +22,10 @@ The running Telegram bot turns cases into GitHub issues of the repository that h
 
 ### ISS-B1 One run each day
 
-WHEN the bot runs with `GITHUB_ISSUES_TOKEN` set and `SPEAKER_CASE_DAYS` (CFG-B14) above 0 THE bot SHALL make one run on each calendar day of `SPEAKER_TIMEZONE` that opens and reopens the issues the kept cases call for.
+WHEN the bot, with `GITHUB_ISSUES_TOKEN` set and `SPEAKER_CASE_DAYS` (CFG-B14) above 0, is first running at 9:00 or later on a calendar day of `SPEAKER_TIMEZONE` THE bot SHALL make one run that opens and reopens the issues the kept cases call for.
 
-- GIVEN a kept case that misses `weather` and no issue for it WHEN the day's run has ended THEN the repository holds an issue for `weather`
+- GIVEN a kept case that misses `weather` and no issue for it WHEN 9:00 comes and the day's run has ended THEN the repository holds an issue for `weather`, and nothing was asked of GitHub before 9:00
+- GIVEN today's run made WHEN the bot is restarted and a case of another missing ability is kept THEN its issue is opened no earlier than the next day
 - GIVEN `SPEAKER_CASE_DAYS=0` WHEN a day passes THEN no issue is opened or reopened
 
 ### ISS-B2 A missing ability gets one issue
@@ -132,3 +133,4 @@ WHEN the bot opens an issue THE bot SHALL write in its text, as whole lines, `Ab
 - ISS-AC11 (ISS-B13): The setup guide says how to make the token for the issues of this one repository and where to set it
 - ISS-AC12 (ISS-B1): With `SPEAKER_CASE_DAYS` 0, no issue is opened or reopened
 - ISS-AC13 (ISS-B14): The text of an opened issue holds the marker of its ability, or of its stage and kind of failure, as whole lines made from the closed lists
+- ISS-AC14 (ISS-B1): Nothing is asked of GitHub before 9:00 of `SPEAKER_TIMEZONE`, and from 9:00 one run is made that day, no second one also after a restart

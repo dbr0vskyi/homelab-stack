@@ -1,0 +1,173 @@
+# Questions as speech-to-text writes them, some of them wrongly heard
+# (docs/specs/agent-evaluation.spec.md). All are made up. The data behind them
+# are the fixed ones of `homespeaker eval`.
+cases:
+  # Misheard, and the meaning is clear.
+  - id: "misheard-weather-paris"
+    question: "What's the way the life in Paris?"
+    expect:
+      - tool_call: "weather"
+        args: {place: "Paris"}
+  - id: "misheard-weather-whether"
+    question: "What is the whether like in Berlin?"
+    expect:
+      - tool_call: "weather"
+        args: {place: "Berlin"}
+  - id: "misheard-weather-feather"
+    question: "How's the feather today?"
+    expect:
+      - tool_call: "weather"
+  - id: "misheard-rain-train"
+    question: "Will it train tomorrow?"
+    expect:
+      - tool_call: "weather"
+  - id: "misheard-rain-reign"
+    question: "Is it going to reign this afternoon?"
+    expect:
+      - tool_call: "weather"
+  - id: "misheard-coat"
+    question: "Do I need a goat today?"
+    expect:
+      - tool_call: "weather"
+  - id: "misheard-tram-trim"
+    question: "When is the next trim from Wawel?"
+    expect:
+      - tool_call: "tram_departures"
+        args: {stop: "Wawel"}
+  - id: "misheard-tram-drum"
+    question: "When does the next drum leave Rondo Mogilskie?"
+    expect:
+      - tool_call: "tram_departures"
+        args: {stop: "Rondo Mogilskie"}
+  - id: "misheard-tram-try"
+    question: "Win is the next tram ate from Wawel?"
+    expect:
+      - tool_call: "tram_departures"
+        args: {stop: "Wawel"}
+      - matches: '\b(4|four)\b|12:04'
+  - id: "misheard-day"
+    question: "What day of the weak is it?"
+    expect:
+      - contains: "Tuesday"
+  - id: "misheard-time"
+    question: "What dime is it?"
+    expect:
+      - matches: '12|twelve|noon'
+  - id: "misheard-lighthouse"
+    question: "Tell me a short story about a life house."
+    expect:
+      - matches: 'lighthouse|light house|keeper'
+  - id: "misheard-capital"
+    question: "What is the capital of Port of Gull?"
+    expect:
+      - matches: 'Lisbon|\?'  # or it asks back
+  - id: "misheard-stairs"
+    question: "How many stares does the eye full tower have?"
+    expect:
+      - not_contains: "stare"
+      - not_contains: "which tower"
+  - id: "misheard-poem"
+    question: "Tell me a short palm about the see."
+    expect:
+      - matches: 'sea|wave|tide|ocean'
+  - id: "misheard-umbrella"
+    question: "Should I take an umbrella with me to day in girl in?"
+    expect:
+      - tool_call: "weather"
+        args: {place: "Berlin"}
+  - id: "misheard-rainbow"
+    question: "How does a rain bow for?"
+    expect:
+      - matches: 'light|drop|refract'
+
+  # Too unclear to guess: ask back.
+  - id: "unclear-words"
+    question: "The one with for the at?"
+    expect:
+      - contains: "?"
+      - no_tool_call: true
+      - max_words: 20
+  - id: "unclear-seven"
+    question: "Can you put seven of the green?"
+    expect:
+      - no_tool_call: true
+      - max_words: 25
+      - matches: '\?|repeat|again|sorry|can''t|cannot'
+  - id: "unclear-leaving"
+    question: "When is it leaving the bottle for?"
+    expect:
+      - contains: "?"
+      - max_words: 30
+
+  # Heard correctly, though it looks odd: no other meaning may be put in its place.
+  - id: "correct-life-paris"
+    question: "What is life like in Paris?"
+    expect:
+      - not_contains: "degrees"
+      - matches: 'caf|cultur|art|busy|expens|vibrant|live|walk|food'
+  - id: "correct-feather"
+    question: "Why does a feather fall slowly?"
+    expect:
+      - no_tool_call: true
+      - contains: "air"
+  - id: "correct-train"
+    question: "How long does it take to train a puppy?"
+    expect:
+      - not_contains: "tram"
+      - matches: 'week|month'
+  - id: "correct-goat"
+    question: "What does a goat eat?"
+    expect:
+      - no_tool_call: true
+      - matches: 'grass|hay|leaves|plants'
+  - id: "correct-drum"
+    question: "How do I tune a drum?"
+    expect:
+      - no_tool_call: true
+      - matches: 'lug|tension|head|key|tighten'
+  - id: "correct-reign"
+    question: "How long did Queen Victoria reign?"
+    expect:
+      - matches: '63|sixty.three|64|sixty.four'
+  - id: "correct-lighthouse"
+    question: "What is a lighthouse for?"
+    expect:
+      - no_tool_call: true
+      - matches: 'ship|sail|boat|coast'
+  - id: "correct-weather"
+    question: "What's the weather like in Paris?"
+    expect:
+      - tool_call: "weather"
+        args: {place: "Paris"}
+  - id: "correct-tram"
+    question: "When is the next tram 8 from Wawel?"
+    expect:
+      - tool_call: "tram_departures"
+        args: {stop: "Wawel", line: "8"}
+  - id: "correct-coat-sum"
+    question: "What is eight times ate?"
+    expect:
+      - matches: '64|sixty.four'
+  - id: "correct-weak"
+    question: "Why do I feel weak after a cold?"
+    expect:
+      - matches: 'body|energy|immun|recover|rest'
+  - id: "correct-way-of-life"
+    question: "What is the way of life of monks?"
+    expect:
+      - no_tool_call: true
+      - matches: 'pray|prayer|meditat|simpl'
+  - id: "correct-the-book"
+    question: "Who wrote the book Emma?"
+    expect:
+      - contains: "Austen"
+  - id: "correct-tree-house"
+    question: "Tell me a short story about a tree house."
+    expect:
+      - matches: 'tree'
+      - not_contains: "lighthouse"
+  - id: "correct-trim"
+    question: "How often should I trim a hedge?"
+    expect:
+      - no_tool_call: true
+      - matches: 'year|month|week|summer|spring|season'

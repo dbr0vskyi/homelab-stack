@@ -227,11 +227,15 @@ def research_task(words: str, *, web_text: bool, hosts: frozenset[str]) -> tuple
 
 
 def _without_other_addresses(words: str, hosts: frozenset[str]) -> str:
-    """The words without the addresses whose host is not one of these."""
+    """The words without the addresses whose host is not one of these.
+
+    A name with a path but no `https://` or `www.` stays: it may be no address at
+    all, as in `Node.js/Deno`, and the API refuses to open it anyway.
+    """
     left = []
     copied = 0
     for start, address in _addresses(words):
-        if _host(address) not in hosts:
+        if (start["scheme"] or start["www"]) and _host(address) not in hosts:
             left.append(words[copied : start.start()])
             copied = start.start() + len(address)
     return "".join([*left, words[copied:]])

@@ -6,7 +6,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 
 ## Depends on
 
-- `settings.spec.md`: the names of the two models
+- `settings.spec.md`: the names of the two models and the home's time zone
 - `text-agent.spec.md`: the date and time tool
 - `tram-departures-tool.spec.md`: the tram departures tool
 - `weather-forecast-tool.spec.md`: the weather tool
@@ -15,12 +15,15 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 - `brain-client.spec.md`: a question answered with `pending` and the reply to a failed run
 - `brain-tasks.spec.md`: a background task, whose model hands research over too
 - `brain-web-addresses.spec.md`: what of a research task's words is taken out or added
+- `conversation-memory.spec.md`: what an exchange holds
+- `reminders.spec.md`: a reminder that was sent
 - Outside: the Claude API, with the web search and page reading that it runs
 
 ## Does not own
 
 - How much one message may use, and how many messages of all conversations are worked on at once: `brain-limits.spec.md`
 - What is recorded, traced and logged of a run: `brain-records.spec.md`
+- Cutting and masking the texts that a reply holds: `brain-records.spec.md`
 - Setting, listing, cancelling and sending reminders, and whose reminders a conversation gets: `reminders.spec.md`
 - Starting, listing and cancelling background tasks, and what a conversation is sent and remembers of them: `brain-tasks.spec.md`
 - What the research of a background task leaves in a conversation's memory (BTASK-B18): `brain-tasks.spec.md`
@@ -246,6 +249,21 @@ WHEN a run uses the weather tool for the home THE brain SHALL keep the position 
 
 - GIVEN `SPEAKER_HOME_POSITION` set WHEN a voice question gets the weather of the home THEN the model is sent that weather and no coordinate
 
+### BRAIN-B34 A message reaches the model with its time
+
+WHEN the brain gives the model a text message or a voice question THE brain SHALL put before its words the day, date and time at which it works on it, in the time zone of `SPEAKER_TIMEZONE` (CFG-B2).
+
+- GIVEN a text message WHEN the model is asked THEN the message that it is sent holds the day, date and time first and then the words as they came
+- GIVEN a message answered the day before WHEN the next message of its conversation arrives THEN the model is sent the earlier one with its own day, date and time
+
+### BRAIN-B35 A reply holds the chat's previous exchange
+
+WHEN the brain replies to a text message whose run has ended THE brain SHALL give in the reply, as its previous exchange (CONV-B1), the question and answer with which the conversation's memory ended when the run began.
+
+- GIVEN a chat whose last message was answered, also after `pending` (BASK-B3), or is remembered as unfinished (BRAIN-B15) WHEN the next is replied to THEN the previous exchange is that message, without the time of BRAIN-B34, with its answer or note
+- GIVEN a chat that has been shortened (BRAIN-B5) WHEN its next message is replied to THEN the previous exchange is its latest message and answer, not a summary of them
+- GIVEN a voice question, a chat's first message while another chat has a memory, or a memory that ends with a reminder (REM-B9) or a task's result (BTASK-B17) that was sent unasked WHEN it is replied to THEN the reply holds no previous exchange
+
 ## Acceptance criteria
 
 - BRAIN-AC1 (BRAIN-B2, BRAIN-B3): A text message gets the model's answer as `text` under instructions that ask for plain text, and a later message of its conversation sends the model both, also after the service was restarted
@@ -274,3 +292,5 @@ WHEN a run uses the weather tool for the home THE brain SHALL keep the position 
 - BRAIN-AC17 (BRAIN-B24): After a run that set one reminder, cancelled another and then failed, the reply and the note sent with the next message name both changes
 - BRAIN-AC18 (BRAIN-B25): The instructions of the text model and of the voice model say to use the weather tool, and not the web, for every question about the weather
 - BRAIN-AC19 (BRAIN-B26): After a message and a voice question that used the weather tool for the home, no model request, reply, trace or log line holds the home's position, exact or rounded
+- BRAIN-AC27 (BRAIN-B34): The model gets each text message and voice question with the day, date and time of the home's time zone before its words
+- BRAIN-AC28 (BRAIN-B35): The reply to a text message holds the latest question and answer of its own chat, also one answered late or remembered as unfinished and after a shortening, and none for a voice question, a chat's first message or a memory that ends with a message sent unasked
