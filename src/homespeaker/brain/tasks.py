@@ -229,9 +229,8 @@ class TaskStore:
                 ).fetchall()
         return _task(rows[0]) if rows else None
 
-    def mark_journalled(self, number: int, written: bool = True) -> None:
-        """Note whether the journal entry of a task is written."""
-        self._change("UPDATE tasks SET journalled = ? WHERE number = ?", (written, number))
+    def mark_journalled(self, number: int) -> None:
+        self._change("UPDATE tasks SET journalled = 1 WHERE number = ?", (number,))
 
     def mark_sent(self, number: int) -> None:
         self._change("UPDATE tasks SET sent = 1 WHERE number = ?", (number,))

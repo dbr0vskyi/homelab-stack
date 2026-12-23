@@ -21,7 +21,7 @@ from collections import defaultdict
 from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -93,6 +93,7 @@ class _Run:
     terminal: bool
     recorder: RunRecorder
     number: int | None = None  # of a background task; a message has none
+    begun: datetime | None = None  # of a background task, as the kept tasks hold it
     started_ns: int = field(default_factory=time.time_ns)
     task: asyncio.Task[Any] | None = None  # the asyncio task that carries the run
     working: bool = False  # it has its turn and the agent may be at work
@@ -143,6 +144,7 @@ class _Ending:
     message: str | None  # none for a cancelled task, which sends nothing
     failed: str | None  # the kind of failure, where it ended with one
     calls: list[ModelCall]
+    begun: datetime | None = None  # when its run began, which dates its journal entry
     kept: bool = False  # the store has the end
     journalled: bool = False  # the entry is written, or none is due
     sent: bool = False  # the message is in the outbox
@@ -374,13 +376,17 @@ class BrainService:
             async with self._task_places:
                 if self._stopping:  # no task begins once a stop is asked (BLIM-B34)
                     await asyncio.Event().wait()  # until `close` cuts it
+                now = self._assistant.now()
                 try:
-                    waiting = self._store.begin(number, self._assistant.now())
+                    waiting = self._store.begin(number, now)
                 except sqlite3.Error as error:  # it cannot begin, so it has failed
                     ending = self._end_task(run, number, request, None, type(error).__name__)
                 else:
                     if not waiting:
                         return  # cancelled while it waited
+                    # Made as the kept tasks make it from their seconds, so that a
+                    # start dates the entry with the very same time.
+                    run.begun = datetime.fromtimestamp(now.timestamp(), UTC)
                     answer, kind = await self._work(run)
                     ending = self._end_task(run, number, request, answer, kind)
         except asyncio.CancelledError:  # cancelled or stopped before it began
@@ -420,6 +426,7 @@ class BrainService:
             message,
             failed=None if run.cancelled else kind or None,
             calls=list(run.recorder.model_calls),
+            begun=run.begun,
             kept=run.cancelled,  # the cancel has already changed the store
             journalled=not recorded,
         )
@@ -427,25 +434,19 @@ class BrainService:
         self._write_kept(ending)
         return ending
 
-    def _write_kept(self, ending: _Ending) -> bool:
-        """Bring the store up to what is done. Say whether it took the writes.
-
-        Where it fails, a later call goes on.
-        """
+    def _write_kept(self, ending: _Ending) -> None:
+        """Bring the store up to what is done. Where it fails, a later call goes on."""
         try:
             if not ending.kept and ending.message is not None:
                 self._store.end(ending.number, ending.message, ending.failed)
                 ending.kept = True
             # No mark is written before the end is: a failure above leaves these out.
-            # This one is written also while there is no entry yet, so that every
-            # call tries a write and can say whether the store takes one.
-            self._store.mark_journalled(ending.number, ending.journalled)
+            if ending.journalled:
+                self._store.mark_journalled(ending.number)
             if ending.sent:
                 self._store.mark_sent(ending.number)
         except sqlite3.Error as error:
             _warn_once(ending, "The kept tasks cannot be written", error)
-            return False
-        return True
 
     async def recover_tasks(self) -> None:
         """Finish what a stop or a crash left of the kept tasks. None is begun again."""
@@ -461,6 +462,7 @@ class BrainService:
                 message,
                 task.failed,
                 calls=self._store.calls(task.number),
+                begun=task.started,
                 kept=kept,
                 journalled=task.journalled or not due,
                 sent=task.sent,
@@ -478,18 +480,20 @@ class BrainService:
         async with ending.lock:
             if self._endings.get(ending.number) is not ending:
                 return  # an earlier call has done it all
-            writable = self._write_kept(ending)
-            # An entry that the store could not mark as written would be added a
-            # second time at the next start, so it waits until the store takes writes.
-            if writable and not ending.journalled:
-                # It does not raise. A failure stops no other step.
-                ending.journalled = await asyncio.to_thread(
+            self._write_kept(ending)
+            if not ending.journalled:
+                # It does not raise. A failure stops no other step. The entry does
+                # not wait for the store: should the store not take the mark, the
+                # next start gives the same time, and no second entry is added.
+                record = partial(
                     self._journal.record,
                     "Telegram",
                     ending.calls,
                     failed_stage=STAGE if ending.failed else None,
                     cause=ending.failed,
+                    at=ending.begun,
                 )
+                ending.journalled = await asyncio.to_thread(record)
                 self._write_kept(ending)
             if ending.message is not None:  # a cancelled task sends and remembers nothing
                 if not ending.sent:
