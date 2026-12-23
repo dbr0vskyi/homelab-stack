@@ -163,19 +163,22 @@ Weight: light
 
 ## 3. Verification
 
+- `uv run pytest`
 - `make check`
+
+`uv run pytest` runs the whole test suite, so every test file that pins an edited spec or names an edited file is run. `make check` adds the lint, the format check, the types and the shell syntax.
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_settings.py` | `make check` |
-| AC 2 | `tests/test_brain_agent.py` | `make check` |
-| AC 3 | `tests/test_brain_agent.py` | `make check` |
-| AC 4 | `tests/test_brain_records.py` | `make check` |
-| AC 5 | `tests/test_costs.py` | `make check` |
-| AC 6 | `tests/test_brain_limits.py` | `make check` |
-| AC 7 | `tests/test_brain_service.py` | `make check` |
-| AC 8 | `tests/test_brain_agent.py` | `make check` |
-| AC 9 | `tests/test_brain_agent.py` | `make check` |
+| AC 1 | `tests/test_settings.py` | `uv run pytest` |
+| AC 2 | `tests/test_brain_agent.py` | `uv run pytest` |
+| AC 3 | `tests/test_brain_agent.py` | `uv run pytest` |
+| AC 4 | `tests/test_brain_records.py` | `uv run pytest` |
+| AC 5 | `tests/test_costs.py` | `uv run pytest` |
+| AC 6 | `tests/test_brain_limits.py` | `uv run pytest` |
+| AC 7 | `tests/test_brain_service.py` | `uv run pytest` |
+| AC 8 | `tests/test_brain_agent.py` | `uv run pytest` |
+| AC 9 | `tests/test_brain_agent.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
