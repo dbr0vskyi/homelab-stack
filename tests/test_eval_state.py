@@ -1,0 +1,314 @@
+"""What a case gives before a run and requires after it (evaluation-state.spec.md).
+
+All data is invented.
+"""
+
+from collections.abc import Sequence
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from homespeaker.conversation import Exchange
+from homespeaker.evaluation.cases import Case, CaseFileError, load_cases
+from homespeaker.evaluation.checks import check
+from homespeaker.evaluation.interface import (
+    AgentResult,
+    Before,
+    StoredReminder,
+    StoredTask,
+    WithBefore,
+)
+from homespeaker.evaluation.runner import run_cases
+
+GIVEN = """\
+    reminders:
+      - {text: Water the plants, due: "2026-06-03 17:45"}
+    tasks:
+      - {name: flight prices}
+      - {name: hotel list}
+    report: I searched and found nothing.
+"""
+
+
+def load(tmp_path: Path, expect: str = "contains: a", extra: str = "") -> Case:
+    """The one case `a` of a file with one expectation and any further fields."""
+    path = tmp_path / "cases.yaml"
+    text = f"cases:\n  - id: a\n    question: Hi?\n{extra}    expect:\n      - {expect}\n"
+    path.write_text(text, encoding="utf-8")
+    [case] = load_cases(path)
+    return case
+
+
+def holds(case: Case, result: AgentResult) -> bool:
+    return check(case.expect[0], result) is None
+
+
+def stored(
+    reminders: Sequence[StoredReminder] | None = (),
+    tasks: Sequence[StoredTask] | None = (),
+    researcher_asked: bool | None = False,
+) -> AgentResult:
+    return AgentResult(
+        answer="Done.",
+        tool_calls=[],
+        seconds=1.0,
+        reminders=reminders,
+        tasks=tasks,
+        researcher_asked=researcher_asked,
+    )
+
+
+def reminder(text: str = "Buy the milk", hour: int = 17, minute: int = 45) -> StoredReminder:
+    return StoredReminder(text, datetime(2026, 6, 3, hour, minute))
+
+
+def task(
+    name: str,
+    *,
+    request: str = "",
+    text: str = "",
+    started: bool = False,
+    cancelled: bool = False,
+) -> StoredTask:
+    return StoredTask(name, request, text, started_in_run=started, cancelled=cancelled)
+
+
+# EVST-AC1, AC 5
+def test_a_case_loads_what_exists_before_its_run(tmp_path: Path) -> None:
+    case = load(tmp_path, extra=GIVEN)
+
+    assert [(item.text, item.due) for item in case.reminders] == [
+        ("Water the plants", "2026-06-03 17:45")
+    ]
+    assert [item.name for item in case.tasks] == ["flight prices", "hotel list"]
+    assert case.report == "I searched and found nothing."
+
+
+@pytest.mark.parametrize(
+    "due",
+    ["tomorrow", "2026-06-03", "2026-06-03T17:45", "2026-06-03 17:45:00", "2026-02-30 10:00"],
+)
+# EVST-AC1, AC 5
+def test_a_due_that_is_no_date_and_time_refuses_the_file(tmp_path: Path, due: str) -> None:
+    with pytest.raises(CaseFileError, match=r"case 'a': reminders\.0\.due"):
+        load(tmp_path, extra=f'    reminders:\n      - {{text: x, due: "{due}"}}\n')
+
+
+# EVST-AC2, AC 5
+def test_the_function_is_given_what_the_case_states(tmp_path: Path) -> None:
+    earlier = "    earlier:\n      - {question: Say one., answer: One.}\n"
+    full = load(tmp_path, extra=earlier + GIVEN)
+    bare = load(tmp_path).model_copy(update={"id": "b"})
+    given: list[tuple[str, Sequence[Exchange], Before]] = []
+
+    def answer(question: str, earlier: Sequence[Exchange], before: Before) -> AgentResult:
+        given.append((question, earlier, before))
+        return stored()
+
+    run_cases([full, bare], WithBefore(answer))
+
+    assert given == [
+        (
+            "Hi?",
+            (Exchange("Say one.", "One."),),
+            Before(
+                reminders=(reminder("Water the plants"),),
+                tasks=("flight prices", "hotel list"),
+                report="I searched and found nothing.",
+            ),
+        ),
+        ("Hi?", (), Before()),
+    ]
+
+
+# EVST-AC2, AC 5
+def test_a_function_of_two_arguments_is_still_called_with_two(tmp_path: Path) -> None:
+    def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+        return AgentResult(answer="a", tool_calls=[], seconds=1.0)
+
+    report = run_cases([load(tmp_path, extra=GIVEN)], answer)
+
+    assert report.cases[0].passed
+
+
+AT = 'reminder: {text: MILK, at: "2026-06-03 17:45"}'
+RANGE = 'reminder: {text: milk, from: "2026-06-03 08:00", to: "2026-06-03 10:00"}'
+
+
+@pytest.mark.parametrize(
+    ("expect", "found", "wanted"),
+    [
+        (AT, reminder(), True),
+        (AT, reminder(minute=44), False),
+        (AT, reminder(minute=46), False),
+        (AT, reminder("Buy the bread"), False),
+        (AT, StoredReminder("Buy the milk", datetime(2026, 6, 3, 17, 45, 30)), True),
+        (RANGE, reminder(hour=8, minute=0), True),
+        (RANGE, reminder(hour=10, minute=0), True),
+        (RANGE, reminder(hour=7, minute=59), False),
+        (RANGE, reminder(hour=10, minute=1), False),
+        (RANGE, reminder("Buy the bread", 9, 0), False),
+    ],
+)
+# EVST-AC3, AC 4
+def test_a_reminder_needs_the_text_and_the_time(
+    tmp_path: Path, expect: str, found: StoredReminder, wanted: bool
+) -> None:
+    result = stored(reminders=[reminder("Feed the cat", 6, 0), found])
+
+    assert holds(load(tmp_path, expect), result) is wanted
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "{text: x}",
+        '{text: x, from: "2026-06-03 08:00"}',
+        '{text: x, to: "2026-06-03 08:00"}',
+        '{text: x, at: "2026-06-03 08:00", from: "2026-06-03 08:00", to: "2026-06-03 09:00"}',
+        '{text: x, at: "2026-06-03 08:00", to: "2026-06-03 09:00"}',
+    ],
+)
+# EVST-AC3, AC 4
+def test_a_reminder_has_exactly_one_of_the_two_forms(tmp_path: Path, form: str) -> None:
+    with pytest.raises(CaseFileError, match="case 'a'"):
+        load(tmp_path, f"reminder: {form}")
+
+
+@pytest.mark.parametrize(
+    ("count", "number", "wanted"),
+    [
+        ("0", 0, True),
+        ("2", 2, True),
+        ("2", 3, False),
+        ("{at_least: 2}", 1, False),
+        ("{at_least: 2}", 2, True),
+        ("{at_most: 2}", 2, True),
+        ("{at_most: 2}", 3, False),
+    ],
+)
+# EVST-AC4, EVST-AC5, AC 4
+def test_a_count_is_a_number_or_a_bound(
+    tmp_path: Path, count: str, number: int, wanted: bool
+) -> None:
+    reminders = [reminder()] * number
+    tasks = [task("x", started=True)] * number
+
+    assert holds(load(tmp_path, f"reminder_count: {count}"), stored(reminders=reminders)) is wanted
+    assert holds(load(tmp_path, f"started_task_count: {count}"), stored(tasks=tasks)) is wanted
+
+
+@pytest.mark.parametrize(
+    "count",
+    ["-1", "true", "'2'", "{}", "{at_least: 1, at_most: 2}", "{at_least: -1}", "{at_most: -1}"],
+)
+# EVST-AC4, AC 4
+def test_a_count_of_another_form_refuses_the_file(tmp_path: Path, count: str) -> None:
+    with pytest.raises(CaseFileError, match="case 'a'"):
+        load(tmp_path, f"reminder_count: {count}")
+
+
+@pytest.mark.parametrize(
+    ("found", "wanted"),
+    [
+        (task("Flights to Rome", started=True), True),
+        (task("trip", request="Find FLIGHTS", started=True), True),
+        (task("trip", text="Search for flights in May", started=True), True),
+        (task("trip", request="hotels", text="hotels", started=True), False),
+        # It existed before the run.
+        (task("flights"), False),
+    ],
+)
+# EVST-AC5, AC 4, AC 7
+def test_a_started_task_holds_the_text(tmp_path: Path, found: StoredTask, wanted: bool) -> None:
+    assert holds(load(tmp_path, "task_started: flights"), stored(tasks=[found])) is wanted
+
+
+# EVST-AC5, AC 4, AC 7
+def test_tasks_given_before_the_run_are_not_counted_as_started(tmp_path: Path) -> None:
+    result = stored(tasks=[task("flights"), task("hotels", cancelled=True)])
+
+    assert holds(load(tmp_path, "started_task_count: 0"), result)
+
+
+@pytest.mark.parametrize(
+    ("expect", "wanted"),
+    [
+        ("task_cancelled: FLIGHT", True),
+        ("task_left: hotel", True),
+        ("task_cancelled: hotel", False),
+        ("task_left: flight", False),
+        # A task started in the run is neither: only given tasks are read.
+        ("task_cancelled: boats", False),
+        ("task_left: trains", False),
+        # Only the name is read.
+        ("task_left: rooms", False),
+    ],
+)
+# EVST-AC6, AC 4
+def test_a_given_task_is_cancelled_or_left(tmp_path: Path, expect: str, wanted: bool) -> None:
+    result = stored(
+        tasks=[
+            task("flight prices", cancelled=True),
+            task("hotel list", request="rooms", text="rooms"),
+            task("boats", started=True, cancelled=True),
+            task("trains", started=True),
+        ]
+    )
+
+    assert holds(load(tmp_path, expect), result) is wanted
+
+
+@pytest.mark.parametrize("asked", [True, False])
+@pytest.mark.parametrize("wanted", [True, False])
+# EVST-AC7, AC 7
+def test_researcher_asked_is_judged_both_ways(tmp_path: Path, wanted: bool, asked: bool) -> None:
+    case = load(tmp_path, f"researcher_asked: {str(wanted).lower()}")
+
+    assert holds(case, stored(researcher_asked=asked)) is (wanted == asked)
+
+
+@pytest.mark.parametrize(
+    "expect",
+    [
+        AT,
+        "reminder_count: 0",
+        "task_started: x",
+        "started_task_count: 0",
+        "task_cancelled: x",
+        "task_left: x",
+        "researcher_asked: false",
+    ],
+)
+# EVST-AC8, AC 4
+def test_a_function_that_says_nothing_holds_no_state_expectation(
+    tmp_path: Path, expect: str
+) -> None:
+    result = AgentResult(answer="Done.", tool_calls=[], seconds=1.0)
+
+    assert not holds(load(tmp_path, expect), result)
+
+
+@pytest.mark.parametrize(
+    ("expect", "seen"),
+    [
+        (AT, ["Buy the milk", "2026-06-03 18:45"]),
+        ("reminder_count: 0", ["Buy the milk", "2026-06-03 18:45"]),
+        ("task_started: boats", ["flight prices"]),
+        ("started_task_count: 2", ["flight prices"]),
+        ("task_cancelled: flight", ["flight prices"]),
+        ("task_left: boats", ["flight prices"]),
+    ],
+)
+# EVST-AC8, AC 4
+def test_a_failed_expectation_shows_what_is_stored(
+    tmp_path: Path, expect: str, seen: list[str]
+) -> None:
+    result = stored(reminders=[reminder(hour=18)], tasks=[task("flight prices")])
+
+    failure = check(load(tmp_path, expect).expect[0], result)
+
+    assert failure is not None
+    for part in seen:
+        assert part in failure.seen
