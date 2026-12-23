@@ -386,6 +386,28 @@ def test_the_model_is_told_what_tool_results_show(caplog: pytest.LogCaptureFixtu
         assert named in system
 
 
+# CHK-AC14, CHK-AC15, CHK-AC10, CASE-AC8, AC 2
+def test_the_model_is_told_when_a_tool_contradicts(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked())
+
+    [request] = rig.claude.requests
+    system = " ".join(request["system"].lower().split())
+    for named in (
+        "`contradicted by a tool`: a tool result contradicts what the answer says about "
+        "the thing that was asked",
+        "an answer about another thing than the one asked is `misunderstood`, also where "
+        "a tool result shows it",
+        "where a tool result contradicts what the answer says about the thing that was asked, "
+        "the cause is `contradicted by a tool`, also for an answer that refuses, gives only "
+        "a part or asks back",
+        "an answer, a refusal included, or a question back, that takes the odd words "
+        "literally leaves it not answered",
+    ):
+        assert named in system
+
+
 # CASE-AC9, AC 3; JRN-AC12, AC 12
 def test_an_answered_question_leaves_no_case_and_a_journal_entry_of_a_check(
     caplog: pytest.LogCaptureFixture,
@@ -411,9 +433,10 @@ def test_an_answered_question_leaves_no_case_and_a_journal_entry_of_a_check(
         ("could not help", "weather"),
         ("lacked a tool or data", "trams: stop not found"),
         ("misunderstood", "other"),
+        ("contradicted by a tool", "weather"),
     ],
 )
-# CASE-AC10, AC 3; CASE-AC11, AC 3
+# CASE-AC10, AC 3; CASE-AC11, AC 3; CASE-AC11, AC 2
 def test_a_question_found_not_answered_is_one_case(
     caplog: pytest.LogCaptureFixture, cause: str, ability: str
 ) -> None:

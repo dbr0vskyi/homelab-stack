@@ -27,9 +27,12 @@ class Cause(StrEnum):
     COULD_NOT_HELP = "could not help"
     LACKED = "lacked a tool or data"
     MISUNDERSTOOD = "misunderstood"
+    CONTRADICTED = "contradicted by a tool"
 
 
-CHECK_CAUSES = frozenset({Cause.COULD_NOT_HELP, Cause.LACKED, Cause.MISUNDERSTOOD})
+CHECK_CAUSES = frozenset(
+    {Cause.COULD_NOT_HELP, Cause.LACKED, Cause.MISUNDERSTOOD, Cause.CONTRADICTED}
+)
 
 
 class Ability(StrEnum):

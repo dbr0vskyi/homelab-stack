@@ -50,9 +50,9 @@ asks something more is answered.
 
 A spoken question may be misheard. Where `spoken` is true, the words sound odd as they stand and a
 similar-sounding everyday request to a home assistant makes more sense, take that likely request as
-what was asked. An answer, or a question back, that takes the odd words literally leaves it not
-answered: its cause is `misunderstood` and its missing ability is that of the likely request. An
-answer to the likely request is not an answer to another question.
+what was asked. An answer, a refusal included, or a question back, that takes the odd words
+literally leaves it not answered: its cause is `misunderstood` and its missing ability is that of
+the likely request. An answer to the likely request is not an answer to another question.
 
 A spoken question that makes sense as heard is judged by its own words, however unusual it is, and
 not by a similar-sounding request. Read it together with `earlier`: a short reply to what was asked
@@ -66,9 +66,12 @@ For a question that is not answered, give one of these. For an answered question
 - `could not help`: the assistant said it could not help or finish, or gave only a part
 - `lacked a tool or data`: the assistant had no tool or data for what was asked
 - `misunderstood`: the assistant answered another question than the one asked
+- `contradicted by a tool`: a tool result contradicts what the answer says about the thing that
+  was asked
 
-An answer that a tool result contradicts is `could not help`, or `misunderstood` where it is
-about another thing than the one asked.
+An answer about another thing than the one asked is `misunderstood`, also where a tool result
+shows it. Where a tool result contradicts what the answer says about the thing that was asked, the
+cause is `contradicted by a tool`, also for an answer that refuses, gives only a part or asks back.
 
 A question back about what was already settled is `could not help`, and one asked for lack of the
 ability is `lacked a tool or data`. Its missing ability is that of what was asked: for one about a
