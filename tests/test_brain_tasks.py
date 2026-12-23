@@ -680,9 +680,15 @@ def test_a_start_finishes_what_a_crash_left_of_an_ended_task(
                 assert store.end(number, about(name), None)
                 return number
 
+            def journalled(conversation: str, name: str) -> int:
+                # The journal entry is recorded before a message is sent.
+                number = ended(conversation, name)
+                store.mark_journalled(number)
+                return number
+
             ended("chat-1", "boats")  # the message was not yet in the outbox
-            store.mark_sent(ended("chat-2", "trains"))  # sent and not remembered
-            ended("chat-3", "planes")  # in the outbox, and that was not yet recorded
+            store.mark_sent(journalled("chat-2", "trains"))  # sent and not remembered
+            journalled("chat-3", "planes")  # in the outbox, and that was not yet recorded
             outbox.send(Settings(), about("planes"), conversation="chat-3")
 
             await running.recover_tasks()

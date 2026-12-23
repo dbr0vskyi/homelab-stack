@@ -308,6 +308,29 @@ def test_a_request_due_in_the_last_seconds_is_a_closing_one(
         assert_closing(only, output)
 
 
+@pytest.mark.parametrize(("left", "closes", "output"), [(59.0, True, 4_000), (62.0, False, 8_000)])
+# BLIM-AC16
+def test_a_request_of_a_task_due_in_its_last_seconds_is_a_closing_one(
+    claude: FakeClaude, tmp_path: Path, left: float, closes: bool, output: int
+) -> None:
+    claude.script = chat_and_tasks
+
+    async def steps(home: Brain) -> None:
+        # The message keeps its own time: only the task has this little.
+        service = BrainService(home.assistant, task_seconds=left)
+        await service.handle(asked("start:boats"))
+        await settled()
+        await service.close()
+
+    run(tmp_path, steps)
+
+    (only,) = claude.of("background")
+    assert closing(only) is closes
+    assert only["max_tokens"] == output
+    if closes:
+        assert_closing(only, output)
+
+
 # BLIM-AC3
 def test_a_paused_closing_reply_is_not_continued(claude: FakeClaude, tmp_path: Path) -> None:
     def script(body: Body) -> Body:
@@ -859,7 +882,7 @@ def test_voice_questions_are_begun_beside_three_messages_and_two_tasks(
     run(tmp_path, steps)
 
 
-# BLIM-AC20, AC 3
+# BLIM-AC20, BLIM-AC24, AC 3
 def test_a_task_too_many_is_not_started_and_waiting_ones_begin_in_order(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
