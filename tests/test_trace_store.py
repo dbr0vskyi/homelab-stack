@@ -213,9 +213,10 @@ def test_the_services_get_addresses_and_phoenix_gets_files(
     assert environment("gateway")["PHOENIX_URL"] == "${PHOENIX_URL:-}"
     monkeypatch.setenv("PHOENIX_URL", "")
     assert str(Settings().phoenix_url) == "http://127.0.0.1:6006/"
-    for name in ("telegram", "brain"):
-        assert "homelab" in service(name)["networks"]
-        assert environment(name)["PHOENIX_URL"] == "${PHOENIX_URL:-http://phoenix:6006}"
+    assert "homelab" in service("brain")["networks"]
+    assert environment("brain")["PHOENIX_URL"] == "${PHOENIX_URL:-http://phoenix:6006}"
+    # The bot sends no traces: the smart agent traces the runs it asks for.
+    assert "PHOENIX_URL" not in environment("telegram")
 
 
 def traces_part() -> str:
@@ -256,10 +257,12 @@ def test_the_guide_says_how_to_start_read_and_empty_the_trace_store() -> None:
     first = given.index(emptied[0])
     assert given[first : first + len(emptied)] == emptied
     assert "docker compose --profile tracing stop phoenix" in given
-    # The gateway and the bot get the key only when they are recreated.
-    for name, profile in (("gateway", "gateway"), ("telegram", "telegram")):
-        recreate = f"docker compose --profile {profile} up -d --force-recreate {name}"
+    # The gateway and the smart agent get the key only when they are recreated.
+    for name in ("gateway", "brain"):
+        recreate = f"docker compose --profile {name} up -d --force-recreate {name}"
         assert given.index(start) < given.index(recreate)
+    # The bot gets no key.
+    assert not any(line.endswith("--force-recreate telegram") for line in given)
     assert "docker compose --profile tracing up -d --force-recreate phoenix" in given
 
     signing_in = subsection(part, "Signing in the first time")
