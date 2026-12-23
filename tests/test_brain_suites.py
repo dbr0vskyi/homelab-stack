@@ -132,6 +132,7 @@ def test_each_file_says_who_may_change_its_cases(name: str) -> None:
     note = " ".join(text.split("suite:")[0].replace("#", " ").split())
 
     assert "Only the owner adds, changes or removes a case" in note
+    assert "nothing that the cases measure edits them" in note
 
 
 # BEV-B30, BEV-AC19, AC 12
