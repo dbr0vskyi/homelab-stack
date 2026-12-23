@@ -16,7 +16,7 @@ specs: [docs/specs/speaker-voice.spec.md, docs/specs/speaker-setup.spec.md, docs
 - The research note is already written, by discovery. Row 1.3 keeps what criterion 3 asks of it.
 - The firmware keeps the cutoff in 255ths, so the configured 0.90 acts as 229 of 255, about 0.898 (research note F3). Requirements and tests speak of the configured value; the scenarios of SPK-B34 (0.92 and 0.88) lie clear of that step.
 - Criterion 5: `make firmware-check` is not a command of `tempergraph.commands.json`, so no gate can run the real ESPHome check. Row 1.4 proves that the file the check hands to `esphome config` holds the new entry; ESPHome's own acceptance is shown by running `make firmware-check`, which the code step does if it can and reports either way, and which CI runs on the pull request.
-- Test files: `make check` runs the whole suite, so no test that reads the edited specs, the firmware file or the guide is left out. Nothing is flashed or compiled, and neither `tests/test_trams_speed.py` nor the tram code is touched; a failure of that test on a busy machine is no defect of this change (triage A4).
+- Test files: the first verification command names the tests that carry an id of the two speaker specs or name a changed file by its path. `tests/esphome_yaml.py` holds no test of its own: it is the YAML loader that carries `SPS-AC3`, named beside the test files that import it, so it is loaded in the same run. `make check` runs the whole suite. Nothing is flashed or compiled, and neither `tests/test_trams_speed.py` nor the tram code is touched; a failure of that test on a busy machine is no defect of this change (triage A4).
 - No type or signature changes. The one test that reads the model entry today (`test_the_wake_word_is_hey_jarvis_detected_on_the_speaker`) reads only the model names and still passes.
 
 The hand-off's `Left to the plan` and `Reach`, and the triage note's `Detail` rows:
@@ -75,16 +75,16 @@ Weight: light
 
 ## 3. Verification
 
-- `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py`
+- `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py tests/test_readme.py tests/test_dev_checks.py tests/esphome_yaml.py`
 - `make check`
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py` |
-| AC 2 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py` |
-| AC 3 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py` |
-| AC 4 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py` |
-| AC 5 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py` |
+| AC 1 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py tests/test_readme.py tests/test_dev_checks.py tests/esphome_yaml.py` |
+| AC 2 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py tests/test_readme.py tests/test_dev_checks.py tests/esphome_yaml.py` |
+| AC 3 | `tests/test_speaker_voice.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py tests/test_readme.py tests/test_dev_checks.py tests/esphome_yaml.py` |
+| AC 4 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py tests/test_readme.py tests/test_dev_checks.py tests/esphome_yaml.py` |
+| AC 5 | `tests/test_speaker_setup.py` | `uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py tests/test_readme.py tests/test_dev_checks.py tests/esphome_yaml.py` |
 
 ## 4. Docs to update
 
