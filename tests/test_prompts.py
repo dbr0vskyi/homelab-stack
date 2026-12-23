@@ -151,7 +151,6 @@ GOOD = front_matter(name="one") + "Text.\n"
         ({"two": "two.md"}, "two.md", front_matter(name="two", score=1)),
         ({"voice,check": "two.md"}, "two.md", front_matter(name="voice,check")),
         ({"follow-up": "two.md"}, "two.md", front_matter(name="follow-up")),
-        ({"two": "two.md"}, "two.md", front_matter(name="one")),
         ({"two": "two.md"}, "two.md", front_matter(name="other")),
         ({"two": "two.md"}, "two.md", front_matter(name="two", model_setting="SPEAKER_TIMEZONE")),
     ],
@@ -168,7 +167,6 @@ GOOD = front_matter(name="one") + "Text.\n"
         "further field",
         "comma in the name",
         "name of an added line",
-        "name taken",
         "name not as registered",
         "no model's setting",
     ],
@@ -192,8 +190,24 @@ def test_wrong_front_matter_is_found(
     found = prompts.problems()
 
     assert any(line.startswith(str(tmp_path / wrong)) for line in found)
-    # Each line names a file. A name that is taken is reported at both of its files.
+    # Each line names a file.
     assert all(line.startswith(str(tmp_path)) and "\n" not in line for line in found)
+
+
+# PRM-AC17
+def test_a_name_that_two_prompts_have_is_found_at_both_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    one = put(tmp_path / "one.md", GOOD)
+    two = put(tmp_path / "two.md", GOOD)
+    use_tree(monkeypatch, tmp_path, {"one": "one.md", "two": "two.md"})
+
+    found = prompts.problems()
+
+    # `one.md` is right in itself, so what is said of it is about the taken name.
+    # `two.md` also has a name other than its key, so it must be told the same too.
+    [taken] = [line.removeprefix(f"{one}: ") for line in found if line.startswith(f"{one}: ")]
+    assert f"{two}: {taken}" in found
 
 
 @pytest.fixture
