@@ -175,6 +175,16 @@ def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
 
 An error raised by the function fails that run only; the other runs still happen.
 
+## Run the misheard cases
+
+[`misheard.yaml`](misheard.yaml) holds questions as speech recognition writes them, some of them wrongly heard. With `ANTHROPIC_API_KEY` set, run from the repository root:
+
+```bash
+uv run homespeaker eval --cases evals/misheard.yaml --spoken
+```
+
+`--cases` names another case file than the golden cases. `--spoken` adds the instruction lines that a spoken question gets. The command asks the real model, which costs tokens. It overwrites `evals/reports/latest.json`, also when that file holds a report of the golden cases.
+
 ## Keep your reports
 
 Write reports under `evals/reports/`, which git ignores. Writing a report **overwrites** the file, so keep the one you compare against under its own name:
