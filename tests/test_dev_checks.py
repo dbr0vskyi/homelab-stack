@@ -125,6 +125,22 @@ def test_ci_runs_make_check_on_pull_requests_and_main() -> None:
     assert any("make firmware-check" in run for run in steps)
 
 
+# DEV-AC12, AC 12
+def test_ci_runs_the_merge_check_on_pull_requests_without_a_secret() -> None:
+    job = ci_workflow()["jobs"]["check"]
+    steps = job["steps"]
+    checkout = next(s for s in steps if s.get("uses", "").startswith("actions/checkout"))
+    # The check reads the base branch, which a shallow checkout does not hold.
+    assert checkout["with"]["fetch-depth"] == 0
+    runs = [step.get("run", "") for step in steps]
+    command = 'uv run --locked homespeaker eval-check --base "origin/$BASE_REF"'
+    assert runs.index(command) > runs.index("make check")
+    step = steps[runs.index(command)]
+    assert step["if"] == "github.event_name == 'pull_request'"
+    assert step["env"] == {"BASE_REF": "${{ github.base_ref }}"}
+    assert "secrets." not in yaml.safe_dump(job)
+
+
 # DEV-AC6
 def test_ci_scans_full_history_with_gitleaks() -> None:
     job = ci_workflow()["jobs"]["secrets"]

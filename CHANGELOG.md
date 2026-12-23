@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A spoken question that was written down wrongly is taken for what it most likely meant, or the speaker asks back
 - For an unknown stop the speaker offers up to 3 stop names that are alike by spelling or by sound
 - After "Hey Jarvis" stops an answer, speech that is over within 0.28 s is not taken for a question
-- `homespeaker eval` runs another case file with `--cases` and adds the instructions of a spoken question with `--spoken`
+- `homespeaker eval [suite]` runs a suite of `evals/` (`voice-agent` by default, or `misheard`, which adds the instructions of a spoken question); a case of a suite runs 3 times by default
+- The evaluation report has the suite, prompts, models, fingerprints, date and, for each run, the question, answer, tool calls with results and a score per expectation; `eval` starts no further run once it has cost 2 US dollars (`--limit`, `--no-limit`)
 
 ### Removed
 
@@ -23,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Evaluation suites: a case file names its `suite` and `prompts`, and a case may have `must_pass`, `covers` and `judge`
+- `homespeaker eval-accept` keeps a suite's latest report as its committed score in `evals/scores/`
+- `homespeaker eval-check` checks the committed scores with no key and no request, and CI runs it on every pull request
 - `SECURITY.md`: how to report a vulnerability privately
 - Dependabot opens weekly pull requests for actions, Python packages and Docker images
 - `./scripts/setup.sh position` asks for the home's position without showing it and stores it in `.env`
