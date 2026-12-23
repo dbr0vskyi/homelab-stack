@@ -25,6 +25,7 @@ from tests.fake_claude_brain import (
     Body,
     FakeClaude,
     brain,
+    closing,
     found,
     reply,
     role,
@@ -102,14 +103,17 @@ def test_a_conversation_is_remembered_across_restarts_and_kept_apart(
 
 
 # BRAIN-AC3, BRAIN-AC4, AC 10
-def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
+def test_a_long_conversation_is_summarized_and_each_request_names_its_model(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", "claude-sonnet-5-6")
 
     def script(body: Body) -> Body:
         if role(body) == "summary":
             return reply("SUMMARY OF EARLIER")
+        if role(body) == "research" and not closing(body):
+            return reply(search(), found(), stop="pause_turn")  # until it is closed
         if role(body) == "text" and "research please" in sent(body) and not tool_results(body):
             return reply(task())
         return reply("Fine.")
@@ -140,8 +144,47 @@ def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
     assert [said(message) for message in kept[:8]] == [said(message) for message in earlier[-8:]]
     assert "word " * 1_000 in str(kept[-1]["content"])  # the current message, whole
     assert "note-0 " not in sent(after)
-    assert claude.of("research")
-    assert {body["model"] for body in claude.bodies} == {"claude-haiku-5-5"}
+    research = claude.of("research")
+    assert len(research) > 1  # continuations of a paused reply
+    assert closing(research[-1])
+    assert {body["model"] for body in research} == {"claude-sonnet-5-6"}
+    others = [body for body in claude.bodies if role(body) != "research"]
+    assert {body["model"] for body in others} == {"claude-haiku-5-5"}
+
+
+def cache_markers(value: object) -> set[str]:
+    """Every cache marker of a request, wherever in it the marker stands."""
+    if isinstance(value, dict):
+        own = {json.dumps(value["cache_control"])} if "cache_control" in value else set()
+        return own.union(*(cache_markers(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(cache_markers(item) for item in value))
+    return set()
+
+
+@pytest.mark.parametrize(
+    "researcher", ["claude-sonnet-5-6", "claude-haiku-5-5"], ids=["one model", "two models"]
+)
+# BRAIN-AC20
+def test_the_researcher_is_asked_the_way_the_answering_model_is(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, researcher: str
+) -> None:
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", researcher)
+    claude.script = lambda body: (
+        reply(task()) if role(body) == "text" and not tool_results(body) else reply("Fine.")
+    )
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Research this.")
+
+    asyncio.run(scenario())
+
+    [research] = claude.of("research")
+    answering = claude.of("text")[0]
+    assert research["thinking"] == answering["thinking"]
+    assert research["output_config"]["effort"] == answering["output_config"]["effort"]
+    assert cache_markers(research) == cache_markers(answering) != set()
 
 
 # BRAIN-AC5

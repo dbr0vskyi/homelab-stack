@@ -129,7 +129,8 @@ def test_both_default_models_have_every_price(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("SPEAKER_SPEND_ALERTS", "1")
     settings = Settings()
     assert settings.brain_model == "claude-sonnet-5-6"
-    for model in (settings.llm_model, settings.brain_model):
+    assert settings.researcher_model == "claude-haiku-5-5"
+    for model in (settings.llm_model, settings.brain_model, settings.researcher_model):
         price = PRICES[model]
         assert min(price.input, price.output, price.cache_read) > 0
         assert min(price.cache_write_5m, price.cache_write_1h) > 0
