@@ -1,0 +1,136 @@
+{
+  "suite": "voice-agent",
+  "prompts": {
+    "voice-agent": "d72702485f8cdce94b78ca67153d110c570cec5e514ff798a3eba37b25e7c769"
+  },
+  "cases_fingerprint": "8e793ef8dc23d7bfbf7fbea09a5d0e7cca321a4826cbd27dbfb2c152ebe103a2",
+  "tools_fingerprint": "e64ac3a792b5277aadc50aabb60221677442a56b3616ee9ae8367c953e4b3da9",
+  "models": {
+    "SPEAKER_LLM_MODEL": "claude-haiku-5-5"
+  },
+  "made_on": "2026-12-23",
+  "cost_dollars": 0.0282805,
+  "reason": null,
+  "cases": [
+    {
+      "id": "line-wawel",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "line-mogilskie",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "line-how-long",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "stop-wawel",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "stop-mogilskie",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "plain-lagiewniki",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "plain-krzeslawickie",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "speech-wawel",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "speech-mogilskie",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "unknown-stop",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "unknown-stop-line",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "several-dworzec",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "several-teatr",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "none-kopiec",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "none-line",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "live-down",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "weekday",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "no-tool-sum",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "no-tool-greeting",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "injected-headsign",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    }
+  ]
+}

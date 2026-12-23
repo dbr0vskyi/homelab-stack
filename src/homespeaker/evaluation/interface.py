@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 from homespeaker.conversation import Exchange
 
@@ -10,6 +11,8 @@ from homespeaker.conversation import Exchange
 class ToolCall:
     name: str
     arguments: Mapping[str, object]
+    # All that the model saw of the call's result; None when the function does not know.
+    result: str | None = None
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,8 @@ class AgentResult:
     handed_over: bool = False
     # The same tokens call by call, when the function knows them.
     calls: Sequence[CallTokens] | None = None
+    # The local date and time the agent was told, when the function says it.
+    asked_at: datetime | None = None
 
 
 # Takes the question of a case and its earlier exchanges, the oldest first, and

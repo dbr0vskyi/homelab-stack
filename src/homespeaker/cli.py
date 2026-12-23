@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -18,6 +19,7 @@ from homespeaker.trams import TimetableUnavailableError, UnknownStopError, next_
 EXIT_OK = 0
 EXIT_MODEL_FAILED = 1
 EXIT_EVALUATION_FAILED = 1
+EXIT_NOT_ACCEPTED = 1  # a report that may not become a score
 EXIT_NO_TIMETABLE = 1
 EXIT_SAY_FAILED = 1
 EXIT_THINK_FAILED = 1
@@ -127,16 +129,24 @@ def _eval(args: argparse.Namespace) -> int:
     # Imported here for the same reason as in `_ask` (TRAM-B31).
     from homespeaker.agent import make_client, read_instructions
     from homespeaker.agent_evaluation import (
-        CASES_PATH,
         PRICES,
         REPORT_PATH,
+        SUITES_PATH,
         answer_function,
         comparison_to_text,
+        measured,
+        suite_report_path,
+        unmeasured_prompt,
     )
-    from homespeaker.evaluation.cases import CaseFileError, load_cases
     from homespeaker.evaluation.report import compare, passes, read_report, to_text, write_report
     from homespeaker.evaluation.runner import run_cases
-    from homespeaker.spoken_lines import SPOKEN_LINES
+    from homespeaker.evaluation.scores import (
+        ScoreFileError,
+        accepted_shares,
+        read_score,
+        score_path,
+    )
+    from homespeaker.evaluation.suites import SuiteError, find_suites
 
     settings = _load_settings()
     if settings is None:
@@ -160,26 +170,63 @@ def _eval(args: argparse.Namespace) -> int:
         except (OSError, UnicodeDecodeError) as error:
             print(f"Cannot read the report {earlier_path}: {error}", file=sys.stderr)
             return EXIT_BAD_SETTINGS
-    cases_path: Path = CASES_PATH if args.cases is None else args.cases
     try:
-        cases = load_cases(cases_path)
-    except (OSError, CaseFileError) as error:
-        print(f"Cannot load the case file {cases_path}: {error}", file=sys.stderr)
+        suites = find_suites(SUITES_PATH)
+    except SuiteError as error:
+        print(f"Cannot load the suites: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    problem = unmeasured_prompt(suites)
+    if problem is not None:
+        print(problem, file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    name: str = args.suite
+    if name not in suites:
+        _unknown_suite(name, suites)
+        return EXIT_BAD_SETTINGS
+    suite = suites[name]
+    price = PRICES.get(settings.llm_model)
+    limit: float | None = None if args.no_limit else args.limit
+    # Without a price no cost can be counted, so the limit would never be reached.
+    if price is None and limit is not None:
+        print(
+            f"The price of {settings.llm_model} is not known, so the cost cannot be limited."
+            " Use --no-limit to run without a limit.",
+            file=sys.stderr,
+        )
         return EXIT_BAD_SETTINGS
     try:
-        REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        score = read_score(score_path(name))
+    except ScoreFileError as error:
+        print(f"{error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    # Before the earlier report is removed: with no prompt, nothing is run (PRM-B9).
+    try:
+        measure = measured(suite, settings)
+    except (OSError, UnicodeDecodeError) as error:
+        _unreadable_voice_prompt(error)
+        return EXIT_BAD_SETTINGS
+    suite_path = suite_report_path(name)
+    try:
+        suite_path.parent.mkdir(parents=True, exist_ok=True)
+        # Now, so that a run that breaks off leaves no earlier report to be accepted.
+        suite_path.unlink(missing_ok=True)
     except OSError as error:
-        print(f"Cannot make the reports folder {REPORT_PATH.parent}: {error}", file=sys.stderr)
+        print(f"Cannot prepare the report {suite_path}: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
-    lines = SPOKEN_LINES if args.spoken else ()
 
     with redacted_logs(settings):
         report = run_cases(
-            cases,
-            answer_function(settings, make_client(settings), lines),
+            suite.cases,
+            answer_function(settings, make_client(settings), measure.lines),
             model=settings.llm_model,
-            instructions=read_instructions(lines),
-            price=PRICES.get(settings.llm_model),
+            instructions=read_instructions(measure.lines),
+            price=price,
+            suite=name,
+            prompts=measure.prompts,
+            models=measure.models,
+            tools=measure.tools,
+            accepted=None if score is None else accepted_shares(score),
+            limit_dollars=limit,
         )
     print(to_text(report), end="")
     comparison = None
@@ -188,13 +235,114 @@ def _eval(args: argparse.Namespace) -> int:
         print(comparison_to_text(comparison, earlier_path), end="")
     # So that the report is out before a message about the file (stderr).
     sys.stdout.flush()
-    try:
-        write_report(report, REPORT_PATH)
-    except OSError as error:
-        print(f"Cannot write the report {REPORT_PATH}: {error}", file=sys.stderr)
+    # Each on its own, so that one that fails does not lose the other.
+    for path in (REPORT_PATH, suite_path):
+        try:
+            write_report(report, path)
+        except OSError as error:
+            print(f"Cannot write the report {path}: {error}", file=sys.stderr)
     # AEV-B10: every case has to pass.
     passed = passes(report, threshold=1, comparison=comparison)
     return EXIT_OK if passed else EXIT_EVALUATION_FAILED
+
+
+def _eval_accept(args: argparse.Namespace) -> int:
+    """`homespeaker eval-accept`: take the latest report of a suite as its score."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31). No setting is read,
+    # from `.env` or the environment: all that a score holds is in the report.
+    from homespeaker.agent_evaluation import SUITES_PATH, suite_report_path
+    from homespeaker.evaluation.scores import CannotReadError, NotAcceptedError, accept
+    from homespeaker.evaluation.suites import SuiteError, find_suites
+
+    try:
+        suites = find_suites(SUITES_PATH)
+    except SuiteError as error:
+        print(f"Cannot load the suites: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    name: str = args.suite
+    if name not in suites:
+        _unknown_suite(name, suites)
+        return EXIT_BAD_SETTINGS
+    try:
+        path = accept(name, suite_report_path(name), base=args.base, reason=args.reason)
+    except NotAcceptedError as error:
+        print(f"{error}", file=sys.stderr)
+        return EXIT_NOT_ACCEPTED
+    except CannotReadError as error:
+        print(f"{error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    print(f"Score written: {path}")
+    return EXIT_OK
+
+
+def _eval_check(args: argparse.Namespace) -> int:
+    """`homespeaker eval-check`: the merge check of the score files. It writes nothing."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent_evaluation import SUITES_PATH, measured, unmeasured_prompt
+    from homespeaker.evaluation.merge_check import check_gone_suites, check_suite
+    from homespeaker.evaluation.scores import CannotReadError
+    from homespeaker.evaluation.suites import SuiteError, find_suites
+
+    # `model_construct` gives every setting its default and reads neither `.env` nor the
+    # environment: the verdict is the same on every computer, and no key is needed.
+    settings = Settings.model_construct()
+    try:
+        suites = find_suites(SUITES_PATH)
+    except SuiteError as error:
+        print(f"Cannot load the suites: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    problem = unmeasured_prompt(suites)
+    if problem is not None:
+        print(problem, file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    if not suites:
+        # Started in another folder, `evals/` is not found: nothing would be judged, and
+        # that must not look like a pass. The scores of gone suites are still listed below.
+        print(
+            "Found no suite in evals/. The check has to be started in the root of the repository.",
+            file=sys.stderr,
+        )
+    failed = False
+    for name, suite in suites.items():
+        try:
+            measure = measured(suite, settings)
+        except (OSError, UnicodeDecodeError) as error:
+            _unreadable_voice_prompt(error)
+            return EXIT_BAD_SETTINGS
+        try:
+            verdict = check_suite(name, suite, measure, base=args.base)
+        except CannotReadError as error:
+            print(f"{error}", file=sys.stderr)
+            return EXIT_BAD_SETTINGS
+        for line in verdict.lines:
+            print(line, flush=True)
+        failed = failed or verdict.failed
+    try:
+        gone = check_gone_suites(suites, base=args.base)
+    except CannotReadError as error:
+        print(f"{error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    for line in gone.lines:
+        print(line, flush=True)
+    if not suites:
+        return EXIT_BAD_SETTINGS
+    failed = failed or gone.failed
+    return EXIT_EVALUATION_FAILED if failed else EXIT_OK
+
+
+def _unknown_suite(name: str, suites: Collection[str]) -> None:
+    """Say that there is no such suite, with the names of those there are."""
+    known = ", ".join(suites) or "none"
+    print(f"Unknown suite: {name}. The suites are: {known}", file=sys.stderr)
+
+
+def _unreadable_voice_prompt(error: Exception) -> None:
+    """Say that a suite cannot be measured. The prompt is the only file that measuring reads."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker import prompts
+
+    file = prompts.FILES["voice-agent"]
+    print(f"Cannot read the prompt voice-agent ({file}): {error}", file=sys.stderr)
 
 
 def _case_eval(_: argparse.Namespace) -> int:
@@ -438,6 +586,18 @@ def _trams_next(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _finite_number(text: str) -> float:
+    """An argument that is a number: not `nan` or `inf`, which no cost would ever reach."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value):
+        msg = f"not a number: {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="homespeaker", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -453,19 +613,50 @@ def build_parser() -> argparse.ArgumentParser:
     think = commands.add_parser("think", help="ask the running smart agent")
     think.add_argument("question", help="the question, in quotes")
     think.set_defaults(handler=_think)
-    evaluate = commands.add_parser(
-        "eval", help="measure the text agent on a file of cases, the golden cases by default"
-    )
+    evaluate = commands.add_parser("eval", help="measure the text agent on a suite of cases")
     evaluate.add_argument(
-        "--cases", type=Path, metavar="PATH", help="run the cases of this file instead"
+        "suite", nargs="?", default="voice-agent", help="name of the suite (default: voice-agent)"
     )
-    evaluate.add_argument(
-        "--spoken", action="store_true", help="add the instruction lines of a spoken question"
+    spending = evaluate.add_mutually_exclusive_group()
+    spending.add_argument(
+        "--limit",
+        type=_finite_number,
+        default=2.0,
+        metavar="DOLLARS",
+        help="start no run once the runs made have cost this much (default: 2)",
     )
+    spending.add_argument("--no-limit", action="store_true", help="run without a cost limit")
     evaluate.add_argument(
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )
     evaluate.set_defaults(handler=_eval)
+    accepting = commands.add_parser(
+        "eval-accept", help="keep the latest report of a suite as its accepted score"
+    )
+    accepting.add_argument("suite", help="name of the suite")
+    accepting.add_argument(
+        "--reason",
+        metavar="TEXT",
+        help="why a clear drop is accepted; it is committed, so put no question, answer,"
+        " name or place in it",
+    )
+    accepting.add_argument(
+        "--base",
+        default="origin/main",
+        metavar="BRANCH",
+        help="the branch whose score a drop is measured from (default: origin/main)",
+    )
+    accepting.set_defaults(handler=_eval_accept)
+    checking = commands.add_parser(
+        "eval-check", help="check the committed scores, with no key and no request"
+    )
+    checking.add_argument(
+        "--base",
+        default="origin/main",
+        metavar="BRANCH",
+        help="the branch whose scores are compared (default: origin/main)",
+    )
+    checking.set_defaults(handler=_eval_check)
     case_eval = commands.add_parser(
         "case-eval", help="measure the check of unanswered questions on the check cases"
     )

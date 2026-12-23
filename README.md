@@ -40,12 +40,15 @@ You can also ask the agent, and measure how well it answers. Both need `ANTHROPI
 ```bash
 uv run homespeaker ask "When is the next tram 8 from Wawel?"
 uv run homespeaker eval                                  # run the 20 golden cases
+uv run homespeaker eval misheard                         # or another suite
 cp evals/reports/latest.json evals/reports/baseline.json # keep this report
 # change the instructions, the model or a tool, then:
 uv run homespeaker eval --compare evals/reports/baseline.json
 ```
 
-`eval` runs [`evals/golden.yaml`](evals/golden.yaml) against the real model, with a fixed time, fixed tram data and fixed weather, so run it from the repository root. It exits 0 only when every case passed and, with `--compare`, none newly fails. Each run overwrites `latest.json`, so keep the report you compare against under its own name.
+`eval [suite]` runs a suite of cases from `evals/` (without a name, `voice-agent`: [`evals/golden.yaml`](evals/golden.yaml)) against the real model, with a fixed time, fixed tram data and fixed weather, so run it from the repository root. It exits 0 only when every case passed and, with `--compare`, none newly fails. It starts no further run once the runs made have cost 2 US dollars; `--limit DOLLARS` changes that and `--no-limit` removes it. It writes `evals/reports/latest.json` and `evals/reports/suites/<suite>.json`, which git ignores. Each run overwrites them, so keep the report you compare against under its own name.
+
+`eval-accept <suite>` keeps a suite's latest report as its committed score, and `eval-check` compares the scores with the repository and the base branch, with no key: see [Evaluation](evals/README.md#the-merge-check).
 
 ## Weather
 
@@ -114,7 +117,7 @@ config/              service configuration
 
 ## How changes are made
 
-Specs come first. A change that alters behaviour edits its spec in `docs/specs/` and, for a decision worth explaining, adds a record in `docs/adr/`, following the rules in `.claude/rules/temperspec/`. Then tests, then code. `make check` and `make firmware-check`, which validates the speaker's configuration, must pass, and CI runs both on every pull request together with a full-history secret scan.
+Specs come first. A change that alters behaviour edits its spec in `docs/specs/` and, for a decision worth explaining, adds a record in `docs/adr/`, following the rules in `.claude/rules/temperspec/`. Then tests, then code. `make check` and `make firmware-check`, which validates the speaker's configuration, must pass, and CI runs both on every pull request together with a full-history secret scan and the merge check of the evaluation scores (`homespeaker eval-check`).
 
 ## Public repository, private life
 

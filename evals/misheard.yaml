@@ -1,6 +1,8 @@
 # Questions as speech-to-text writes them, some of them wrongly heard
 # (docs/specs/agent-evaluation.spec.md). All are made up. The data behind them
 # are the fixed ones of `homespeaker eval`.
+suite: misheard
+prompts: [voice-agent, spoken-lines]
 cases:
   # Misheard, and the meaning is clear.
   - id: "misheard-weather-paris"
