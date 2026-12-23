@@ -1,6 +1,7 @@
 """Checking one run against one expectation (evaluation.spec.md). All data is invented."""
 
 import pytest
+from pydantic import TypeAdapter, ValidationError
 
 from homespeaker.evaluation.cases import (
     Contains,
@@ -9,11 +10,14 @@ from homespeaker.evaluation.cases import (
     Matches,
     MaxWords,
     NotContains,
+    NotMatches,
     NoToolCall,
     ToolCallExpected,
 )
 from homespeaker.evaluation.checks import check, values_equal
 from homespeaker.evaluation.interface import AgentResult, ToolCall
+
+expectations: TypeAdapter[Expectation] = TypeAdapter(Expectation)
 
 
 def answered(answer: str = "", *calls: ToolCall) -> AgentResult:
@@ -195,6 +199,56 @@ def test_handed_over_holds_only_for_a_run_that_went_that_way(
         assert failure is not None
         assert failure.expected == f"handed_over: {'true' if wanted else 'false'}"
         assert failure.seen == ("handed over" if handed_over else "not handed over")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "answer", "holds"),
+    [
+        (r"\d+ km", "It is 5 km away.", False),
+        (r"\d+ km", "I do not know how far it is.", True),
+        ("zrodlo", "ŹRÓDŁO", False),
+    ],
+)
+# EVAL-AC45, AC 8
+def test_not_matches_holds_only_where_the_pattern_is_nowhere(
+    pattern: str, answer: str, holds: bool
+) -> None:
+    expectation = NotMatches(not_matches=pattern)
+
+    assert (check(expectation, answered(answer)) is None) is holds
+
+
+# EVAL-AC45, AC 8
+def test_not_matches_refuses_a_pattern_that_does_not_compile() -> None:
+    with pytest.raises(ValidationError, match="regular expression"):
+        NotMatches(not_matches="(")
+
+
+# The answer and the spoken part differ in every respect an expectation can read.
+BOTH = AgentResult(answer="Snow all day, I am afraid.", spoken="Rain.", tool_calls=[], seconds=1.0)
+
+
+@pytest.mark.parametrize(
+    ("item", "of_spoken", "of_answer"),
+    [
+        ({"contains": "rain"}, True, False),
+        ({"not_contains": "rain"}, False, True),
+        ({"matches": "^rain"}, True, False),
+        ({"not_matches": "snow"}, True, False),
+        ({"max_words": 1}, True, False),
+    ],
+)
+# EVAL-AC46, AC 8
+def test_part_spoken_reads_the_spoken_part_alone(
+    item: dict[str, object], of_spoken: bool, of_answer: bool
+) -> None:
+    spoken = expectations.validate_python(item | {"part": "spoken"})
+    whole = expectations.validate_python(item)
+    silent = AgentResult(answer="Rain.", tool_calls=[], seconds=1.0)
+
+    assert (check(spoken, BOTH) is None) is of_spoken
+    assert (check(whole, BOTH) is None) is of_answer
+    assert check(spoken, silent) is not None
 
 
 @pytest.mark.parametrize(

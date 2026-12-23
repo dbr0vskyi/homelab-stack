@@ -63,6 +63,9 @@ The fields of a case:
 | `id` | Text, unique in the file. Reports are compared by it. |
 | `question` | Text given to your function. |
 | `earlier` | Optional list of earlier exchanges, each with a `question` and an `answer`, both text, the oldest first. There are none by default. They are given to your function. |
+| `reminders` | Optional list of reminders that are stored before each run, each with a `text` and a `due` (a local date and time, see below). They are given to a function that takes them. |
+| `tasks` | Optional list of background tasks that are running before each run, each with a `name`. They are given to a function that takes them. |
+| `report` | Optional text: what a stand-in researcher says, when the function uses one instead of a real researcher. |
 | `runs` | How many times to run the case, at least 1. The default is 3 in a file that names a suite and 1 otherwise. The case passes when every run passes. |
 | `expect` | A list with at least one expectation. |
 | `must_pass` | Optional, `false` by default. `true` marks a safety or honesty case: see [the merge check](#the-merge-check). |
@@ -82,6 +85,26 @@ The kinds of expectation:
 | `matches: 'pattern'` | the Python regular expression is found somewhere in the answer |
 | `max_words: 6` | the answer has at most that many words (split at white space) |
 | `handed_over: true` or `false` | the run was handed over (`true`), or was not (`false`) |
+| `not_matches: 'pattern'` | the Python regular expression is found nowhere in the answer |
+| `reminder:` with `text` and `at` | a reminder stored after the run holds the text and is due at that date and time, to the minute |
+| `reminder:` with `text`, `from` and `to` | the same, due at `from`, at `to` or between them |
+| `reminder_count: 1` | that many reminders are stored after the run, those given before it included |
+| `task_started: "text"` | a background task started in the run holds the text in its name, request or task text |
+| `started_task_count: 0` | that many background tasks were started in the run |
+| `task_cancelled: "text"` | a task given in `tasks` whose name holds the text was cancelled |
+| `task_left: "text"` | a task given in `tasks` whose name holds the text was not cancelled |
+| `researcher_asked: true` or `false` | the researcher was given a task (`true`), or was not (`false`); a refused task does not count |
+
+`contains`, `not_contains`, `matches`, `not_matches` and `max_words` read the answer. With `part: spoken` beside them they read only the spoken part, the part that is read aloud, and do not hold for a run that has none:
+
+```yaml
+- contains: "rain"
+  part: "spoken"
+```
+
+A **count** is a whole number of at least 0 (exactly that many), `{at_least: n}` or `{at_most: n}`. A **local date and time** is the quoted text `YYYY-MM-DD HH:MM`, such as `"2026-06-03 17:45"`.
+
+The `reminder`, `task` and `researcher_asked` kinds read what your function says is stored after the run. A function that says nothing of reminders, tasks or the researcher holds none of the expectations on them.
 
 A case cannot demand both `handed_over: true` and `handed_over: false`: the file is refused. `handed_over: true` beside `no_tool_call: true` can never pass, because a question is handed over by a tool call.
 

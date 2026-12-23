@@ -1,13 +1,19 @@
 """Running cases against the function under test (EVAL-B13 to EVAL-B18, EVAL-B33)."""
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import Case, Expectation, kind_of
 from homespeaker.evaluation.checks import check
 from homespeaker.evaluation.fingerprints import cases_fingerprint, tools_fingerprint
-from homespeaker.evaluation.interface import AnswerFunction
+from homespeaker.evaluation.interface import (
+    AnswerFunction,
+    Before,
+    StoredReminder,
+    WithBefore,
+)
 from homespeaker.evaluation.report import (
     Failure,
     Price,
@@ -38,11 +44,25 @@ def _score(expectation: Expectation, failure: Failure | None) -> Score:
     )
 
 
-def _run(case: Case, answer: AnswerFunction) -> RunResult:
+def _before(case: Case) -> Before:
+    """What the case says exists before each of its runs (EVST-B2)."""
+    return Before(
+        reminders=tuple(
+            StoredReminder(item.text, datetime.fromisoformat(item.due)) for item in case.reminders
+        ),
+        tasks=tuple(task.name for task in case.tasks),
+        report=case.report,
+    )
+
+
+def _run(case: Case, answer: AnswerFunction | WithBefore) -> RunResult:
     earlier = tuple(Exchange(item.question, item.answer) for item in case.earlier)
     reported = [ReportedExchange(question=e.question, answer=e.answer) for e in case.earlier]
     try:
-        result = answer(case.question, earlier)
+        if isinstance(answer, WithBefore):
+            result = answer.answer(case.question, earlier, _before(case))
+        else:
+            result = answer(case.question, earlier)
     # Any error of the function fails this run only. KeyboardInterrupt and
     # SystemExit are not subclasses of Exception, so they still stop everything.
     except Exception as error:
@@ -79,7 +99,7 @@ def _run(case: Case, answer: AnswerFunction) -> RunResult:
 
 def run_cases(
     cases: Sequence[Case],
-    answer: AnswerFunction,
+    answer: AnswerFunction | WithBefore,
     *,
     model: str | None = None,
     instructions: str | None = None,

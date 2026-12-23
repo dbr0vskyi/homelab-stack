@@ -24,6 +24,34 @@ class CallTokens:
 
 
 @dataclass(frozen=True)
+class StoredReminder:
+    text: str
+    # The local date and time it is due.
+    due: datetime
+
+
+@dataclass(frozen=True)
+class StoredTask:
+    name: str
+    # The words it was started for, and the task text it was given.
+    request: str
+    text: str
+    started_in_run: bool
+    cancelled: bool
+
+
+@dataclass(frozen=True)
+class Before:
+    """What exists before a run (EVST-B2)."""
+
+    reminders: Sequence[StoredReminder] = ()
+    # The names of the background tasks that are running.
+    tasks: Sequence[str] = ()
+    # What a stand-in researcher says.
+    report: str | None = None
+
+
+@dataclass(frozen=True)
 class AgentResult:
     answer: str
     tool_calls: Sequence[ToolCall]
@@ -37,8 +65,22 @@ class AgentResult:
     calls: Sequence[CallTokens] | None = None
     # The local date and time the agent was told, when the function says it.
     asked_at: datetime | None = None
+    # The part of the answer that is read aloud.
+    spoken: str | None = None
+    # What is stored after the run and whether the researcher got a task; None
+    # means that the function says nothing of it (EVST-B10).
+    reminders: Sequence[StoredReminder] | None = None
+    tasks: Sequence[StoredTask] | None = None
+    researcher_asked: bool | None = None
 
 
 # Takes the question of a case and its earlier exchanges, the oldest first, and
 # returns what the run did.
 type AnswerFunction = Callable[[str, Sequence[Exchange]], AgentResult]
+
+
+@dataclass(frozen=True)
+class WithBefore:
+    """A function under test that is also given what exists before its run."""
+
+    answer: Callable[[str, Sequence[Exchange], Before], AgentResult]

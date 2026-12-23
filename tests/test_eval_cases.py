@@ -1,6 +1,7 @@
 """Loading a case file (evaluation.spec.md). All data is invented."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -15,12 +16,20 @@ from homespeaker.evaluation.cases import (
     Matches,
     MaxWords,
     NotContains,
+    NotMatches,
     NoToolCall,
+    ReminderCount,
+    ReminderExpected,
+    ResearcherAsked,
+    StartedTaskCount,
+    TaskCancelled,
+    TaskLeft,
+    TaskStarted,
     ToolCallExpected,
     load_case_file,
     load_cases,
 )
-from homespeaker.evaluation.interface import AgentResult, ToolCall
+from homespeaker.evaluation.interface import AgentResult, StoredReminder, StoredTask, ToolCall
 from homespeaker.evaluation.runner import run_cases
 
 
@@ -53,7 +62,7 @@ def test_two_cases_load_as_two(tmp_path: Path) -> None:
 
 
 # EVAL-AC2, AC 1; AC 2 and AC 3 when the loaded case runs; AC 11
-def test_one_item_of_each_kind_gives_seven_expectations(tmp_path: Path) -> None:
+def test_one_item_of_each_kind_gives_fifteen_expectations(tmp_path: Path) -> None:
     text = case_file(
         "tool_call: weather\n        args: {city: Lodz, days: [1, '1']}",
         "no_tool_call: true",
@@ -62,6 +71,14 @@ def test_one_item_of_each_kind_gives_seven_expectations(tmp_path: Path) -> None:
         "matches: '\\d+'",
         "max_words: 3",
         "handed_over: true",
+        "not_matches: 'snow'",
+        "reminder: {text: milk, at: '2026-06-03 17:45'}",
+        "reminder_count: 1",
+        "task_started: flights",
+        "started_task_count: {at_least: 1}",
+        "task_cancelled: hotels",
+        "task_left: museum",
+        "researcher_asked: true",
     )
 
     [case] = load_cases(write(tmp_path, text))
@@ -74,6 +91,14 @@ def test_one_item_of_each_kind_gives_seven_expectations(tmp_path: Path) -> None:
         Matches,
         MaxWords,
         HandedOver,
+        NotMatches,
+        ReminderExpected,
+        ReminderCount,
+        TaskStarted,
+        StartedTaskCount,
+        TaskCancelled,
+        TaskLeft,
+        ResearcherAsked,
     ]
     # A case can also be built in code from expectation objects.
     assert Case(id=case.id, question=case.question, expect=case.expect) == case
@@ -81,9 +106,29 @@ def test_one_item_of_each_kind_gives_seven_expectations(tmp_path: Path) -> None:
     # Each kind holds in one of the two runs and not in the other. The first run
     # uses the second accepted value of `days`, and `Łódź` for `Lodz`.
     call = ToolCall("weather", {"city": "Łódź", "days": "1"})
+    tasks = [
+        StoredTask("flights", "", "", started_in_run=True, cancelled=False),
+        StoredTask("hotels", "", "", started_in_run=False, cancelled=True),
+        StoredTask("museum", "", "", started_in_run=False, cancelled=False),
+    ]
     results = [
-        AgentResult(answer="Rain, 5 degrees.", tool_calls=[call], seconds=1.0, handed_over=True),
-        AgentResult(answer="Snow is all there is.", tool_calls=[], seconds=1.0),
+        AgentResult(
+            answer="Rain, 5 degrees.",
+            tool_calls=[call],
+            seconds=1.0,
+            handed_over=True,
+            reminders=[StoredReminder("Buy milk", datetime(2026, 6, 3, 17, 45))],
+            tasks=tasks,
+            researcher_asked=True,
+        ),
+        AgentResult(
+            answer="Snow is all there is.",
+            tool_calls=[],
+            seconds=1.0,
+            reminders=[],
+            tasks=[],
+            researcher_asked=False,
+        ),
     ]
     answers = iter(results)
     case = case.model_copy(update={"runs": 2})
@@ -94,7 +139,22 @@ def test_one_item_of_each_kind_gives_seven_expectations(tmp_path: Path) -> None:
 
     assert failed_kinds == [
         ["no_tool_call"],
-        ["tool_call", "contains", "not_contains", "matches", "max_words", "handed_over"],
+        [
+            "tool_call",
+            "contains",
+            "not_contains",
+            "matches",
+            "max_words",
+            "handed_over",
+            "not_matches",
+            "reminder",
+            "reminder_count",
+            "task_started",
+            "started_task_count",
+            "task_cancelled",
+            "task_left",
+            "researcher_asked",
+        ],
     ]
 
 
