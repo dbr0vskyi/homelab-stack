@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+from collections.abc import Callable
+from pathlib import Path
+
 import pytest
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 
+from homespeaker.brain.assistant import thread_id
+from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.web_addresses import (
     NOT_FINISHED,
     OPEN,
@@ -16,6 +23,21 @@ from homespeaker.brain.web_addresses import (
     holds_web_text,
     persons_hosts,
     research_task,
+)
+from homespeaker.conversation import Exchange
+from tests.conftest import REPO_ROOT
+from tests.fake_claude_brain import (
+    Body,
+    Brain,
+    FakeClaude,
+    brain,
+    closing,
+    found,
+    reply,
+    role,
+    search,
+    task,
+    use,
 )
 
 STAMP = "[Monday, 05 January 2026, 09:30] "
@@ -223,3 +245,369 @@ def test_a_named_hosts_addresses_stay_and_no_sentence_is_added() -> None:
     text, _ = research_task(words, web_text=True, hosts=HOSTS)
 
     assert text == "Read https://example.org/b,  and http://name@example.org:8443/d, not ."
+
+
+# Runs of the brain against a fake of the API: what each request declares.
+
+NONE_OF_THE_USERS = {"url_sources": {"user_input": {"type": "none"}}}
+ADDRESS = "https://example.net/a?q=teal"
+
+
+@pytest.fixture
+def claude(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    return FakeClaude(monkeypatch)
+
+
+def said(message: Body) -> str:
+    """The words of one message of a request."""
+    content = message["content"]
+    if isinstance(content, str):
+        return content
+    return "".join(block.get("text", "") for block in content)
+
+
+def fetch(body: Body) -> Body:
+    """The declaration of page reading in a request, without its cache marker."""
+    [tool] = [tool for tool in body["tools"] if tool["name"] == "web_fetch"]
+    return {key: value for key, value in tool.items() if key != "cache_control"}
+
+
+def reading(body: Body) -> Body:
+    """What a request's page reading says about addresses."""
+    return {k: v for k, v in fetch(body).items() if k in ("url_sources", "allowed_domains")}
+
+
+def research_of(claude: FakeClaude) -> list[tuple[str, Body]]:
+    """The words and the page reading of each request of the researcher."""
+    return [(said(body["messages"][0]), reading(body)) for body in claude.of("research")]
+
+
+def researching(
+    *tasks: str, answer: str = "Fine.", report: str = "A report."
+) -> Callable[[Body], Body]:
+    """A model that hands these tasks over, in one reply, when a message says `research`."""
+
+    def script(body: Body) -> Body:
+        if role(body) == "summary":
+            return reply("A summary.")
+        if role(body) == "research":
+            return reply(report)
+        last = body["messages"][-1]
+        if "tool_result" not in json.dumps(last) and "research" in said(last):
+            number = len(body["messages"])
+            return reply(
+                *[task(words, call=f"{number}-{n}") for n, words in enumerate(tasks, start=1)]
+            )
+        return reply(answer)
+
+    return script
+
+
+async def remember_result(home: Brain, text: str = "Your request: boats\n\nRed boats.") -> None:
+    """Put the result of a background task into the chat's memory."""
+    await home.assistant.remember_sent("chat-1", text, message_id="task-1-2026-01-05T09:30:00")
+
+
+async def summarize(claude: FakeClaude, home: Brain) -> None:
+    """Write until the chat has been summarized."""
+    for number in range(12):
+        await home.text(f"note-{number} " + "word " * 2_500)
+    assert claude.of("summary")
+
+
+# BADDR-AC1, AC 1
+def test_research_in_a_new_chat_is_open_and_keeps_its_words(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    words = f"Read {ADDRESS} and www.example.net."
+    claude.script = researching(words)
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("research this")
+
+    asyncio.run(scenario())
+
+    assert research_of(claude) == [(words, {})]
+
+
+# BADDR-AC1, AC 1
+def test_research_stays_open_in_a_chat_of_the_brains_own_words(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    first, second = f"Read {ADDRESS}", "Read www.example.net/b"
+
+    def script(body: Body) -> Body:
+        last = body["messages"][-1]
+        if role(body) == "text" and "the time" in said(last):
+            return reply(use("current_date_and_time", call="time"))
+        return researching(first, second)(body)
+
+    claude.script = script
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Hello")
+            await home.text("What is the time?")
+            await home.assistant.remember_sent("chat-1", "Reminder: Water the plants.")
+            thread = thread_id("chat-1")
+            before = await home.assistant.memory_before(thread)
+            cut = Incoming("Stop", "chat-1", Source.TELEGRAM)
+            await home.assistant.remember_unfinished(thread, before, cut, [])
+            await home.text("research both")
+
+    asyncio.run(scenario())
+
+    # The two tasks run at once, so their requests come in either order.
+    assert sorted(research_of(claude)) == [(first, {}), (second, {})]
+
+
+# BADDR-AC2, AC 2
+@pytest.mark.parametrize("restarted", [False, True])
+def test_after_a_report_the_addresses_of_user_messages_are_refused(
+    claude: FakeClaude, tmp_path: Path, restarted: bool
+) -> None:
+    claude.script = researching("Look it up.")
+
+    async def scenario() -> None:
+        # Nothing new is stored, so a memory opened anew stands for one kept before.
+        async with brain(tmp_path) as home:
+            await home.text("research this")
+            if not restarted:
+                await home.text("research more")
+        if restarted:
+            async with brain(tmp_path) as home:
+                await home.text("research more")
+
+    asyncio.run(scenario())
+
+    assert [found_reading for _, found_reading in research_of(claude)] == [{}, NONE_OF_THE_USERS]
+
+
+# BADDR-AC2, AC 2
+def test_a_second_task_of_the_same_message_is_refused(claude: FakeClaude, tmp_path: Path) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            return reply("A report.")
+        turns = sum(message["role"] == "assistant" for message in body["messages"])
+        return reply(task("Look it up.", call=str(turns))) if turns < 2 else reply("Fine.")
+
+    claude.script = script
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Research this twice.")
+
+    asyncio.run(scenario())
+
+    assert [found_reading for _, found_reading in research_of(claude)] == [{}, NONE_OF_THE_USERS]
+
+
+# BADDR-AC2, AC 2
+@pytest.mark.parametrize("how", ["a background result", "a summary"])
+def test_a_remembered_result_or_a_summary_has_addresses_refused(
+    claude: FakeClaude, tmp_path: Path, how: str
+) -> None:
+    claude.script = researching("Look it up.")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            if how == "a summary":
+                await summarize(claude, home)
+            else:
+                await remember_result(home)
+            await home.text("research this")
+
+    asyncio.run(scenario())
+
+    assert [found_reading for _, found_reading in research_of(claude)] == [NONE_OF_THE_USERS]
+
+
+# BADDR-AC3, AC 3
+@pytest.mark.parametrize("summarized", [False, True])
+def test_a_host_that_the_person_wrote_stays_open(
+    claude: FakeClaude, tmp_path: Path, summarized: bool
+) -> None:
+    claude.script = researching("Read the news of example.org.")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Look at https://example.org/a")
+            if summarized:
+                await summarize(claude, home)
+            else:
+                await remember_result(home)
+            await home.text("research this")
+
+    asyncio.run(scenario())
+
+    [(_, found_reading)] = research_of(claude)
+    assert found_reading == {"allowed_domains": ["example.org"]}
+    if summarized:  # the message with the address is no longer sent to the model
+        assert "https://example.org/a" not in json.dumps(claude.of("text")[-1]["messages"])
+
+
+# BADDR-AC3, AC 3
+@pytest.mark.parametrize(
+    "named",
+    [
+        "answer.example",
+        "report.example",
+        "example.org",  # shorter than the person's
+        "en.www.example.org",  # longer than the person's
+        "ported.example",
+    ],
+)
+def test_a_host_that_is_not_the_persons_is_refused(
+    claude: FakeClaude, tmp_path: Path, named: str
+) -> None:
+    claude.script = researching(
+        f"Read {named}.",
+        answer="See https://answer.example/x",
+        report="Found at https://report.example/x",
+    )
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Look at https://www.example.org/a and https://ported.example:8443/a")
+            await home.text("research this")  # a chat without web text: open
+            await home.text("research more")
+
+    asyncio.run(scenario())
+
+    assert research_of(claude)[-1][1] == NONE_OF_THE_USERS
+
+
+# BADDR-AC4, AC 4
+def test_after_a_report_the_words_lose_their_addresses_and_say_to_search(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    words = f"Read {ADDRESS}, then www.example.net. Compare 24/7."
+    claude.script = researching(words)
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await remember_result(home)
+            await home.text("research this")
+            assert await home.text("Thanks") == "Fine."
+
+    asyncio.run(scenario())
+
+    [(given, _)] = research_of(claude)
+    assert given == f"Read , then . Compare 24/7.\n\n{SEARCH_FIRST}"
+    # The answering model keeps its own call as it wrote it.
+    [kept] = [
+        block["input"]["description"]
+        for message in claude.of("text")[-1]["messages"]
+        if isinstance(message["content"], list)
+        for block in message["content"]
+        if block["type"] == "tool_use"
+    ]
+    assert kept == words
+
+
+# BADDR-AC4, AC 4
+def test_with_a_named_host_only_other_hosts_addresses_are_taken_out(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    claude.script = researching("Read https://example.org/b and https://docs.example.org/c today.")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await remember_result(home)
+            await home.text("research what https://example.org/a says")
+
+    asyncio.run(scenario())
+
+    [(given, _)] = research_of(claude)
+    assert given == "Read https://example.org/b and  today."
+
+
+# BADDR-AC5
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [
+        ("research this", NONE_OF_THE_USERS),
+        ("research https://example.org/a", {"allowed_domains": ["example.org"]}),
+    ],
+)
+def test_every_request_of_a_research_task_declares_the_same_page_reading(
+    claude: FakeClaude, tmp_path: Path, written: str, expected: Body
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "research" and not closing(body):
+            return reply(search(), found(), stop="pause_turn")  # until it is closed
+        return researching("Read example.org.")(body)
+
+    claude.script = script
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await remember_result(home)
+            await home.text(written)
+
+    asyncio.run(scenario())
+
+    research = claude.of("research")
+    assert len(research) > 2  # continuations of a paused reply
+    assert closing(research[-1])
+    assert [reading(body) for body in research] == [expected] * len(research)
+
+
+# BADDR-AC6, AC 6
+def test_every_request_of_a_voice_question_refuses_the_addresses_of_user_messages(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    claude.script = lambda body: (
+        reply(search(), found(), stop="pause_turn") if len(claude.bodies) == 1 else reply("Fine.")
+    )
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.voice("What is new?", earlier=(Exchange(f"Read {ADDRESS}", "Done."),))
+
+    asyncio.run(scenario())
+
+    declared = {
+        "type": "web_fetch_20260318",
+        "name": "web_fetch",
+        "max_uses": 2,
+        "max_content_tokens": 2_500,
+        "allowed_callers": ["direct"],
+        **NONE_OF_THE_USERS,
+    }
+    assert [fetch(body) for body in claude.bodies] == [declared, declared]
+
+
+# AC 7. Whether the real models answer the questions from official pages is the
+# operator's check; here is only what their researcher may open and is told.
+def test_an_official_address_is_open_in_a_new_chat_and_searched_for_after_a_report(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    words = "Find the latest security release. Start at https://official.example/releases/"
+    claude.script = researching(words)
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("research this")
+            await home.text("research it once more")
+
+    asyncio.run(scenario())
+
+    assert research_of(claude) == [
+        (words, {}),
+        (f"Find the latest security release. Start at \n\n{SEARCH_FIRST}", NONE_OF_THE_USERS),
+    ]
+
+
+# AC 8
+def test_the_decision_record_names_the_protection_and_what_stays_open() -> None:
+    record = REPO_ROOT / "docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md"
+    text = record.read_text(encoding="utf-8")
+
+    assert "`url_sources`" in text
+    assert "`allowed_domains`" in text
+    risks = text.partition("## Risks")[2].partition("\n## ")[0]
+    assert "a link in an answer" in risks
+    assert "when the person opens it" in risks

@@ -46,7 +46,7 @@ from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore, reminder_tools
 from homespeaker.brain.tasks import ChatTasks
-from homespeaker.brain.web_addresses import UNFINISHED
+from homespeaker.brain.web_addresses import UNFINISHED, WebText
 from homespeaker.clock import utc_now
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
@@ -251,7 +251,8 @@ class Assistant:
         if deadline is None:
             seconds = limits.VOICE_SECONDS if voice else limits.TEXT_SECONDS
             deadline = asyncio.get_running_loop().time() + seconds
-        run_limits = self._limits(voice, recorder, deadline)
+        web = WebText()
+        run_limits = self._limits(voice, recorder, deadline, web)
         asked = self._asked(incoming)
         config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
         if voice:
@@ -338,8 +339,11 @@ class Assistant:
         time = self.now().astimezone(ZoneInfo(self.settings.timezone))
         return HumanMessage(f"[{time:%A, %d %B %Y, %H:%M}] {incoming.text}")
 
-    def _limits(self, voice: bool, recorder: RunRecorder, deadline: float) -> limits.RunLimits:
+    def _limits(
+        self, voice: bool, recorder: RunRecorder, deadline: float, web: WebText | None = None
+    ) -> limits.RunLimits:
         return limits.RunLimits(
+            web=web,
             voice=voice,
             model=self.settings.brain_model,
             researcher_model=self.settings.researcher_model,
