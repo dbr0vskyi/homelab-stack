@@ -63,7 +63,6 @@ def remembered(body: str) -> AIMessage:
     return AIMessage(f"Your request: find boats\n\n{body}", id="task-1-2026-01-05T09:30:00")
 
 
-# BADDR-AC1
 @pytest.mark.parametrize(
     "sent",
     [
@@ -78,6 +77,7 @@ def remembered(body: str) -> AIMessage:
         *[[person("Please"), *called(name)] for name in sorted(OWN_TOOLS)],
     ],
 )
+# BADDR-AC1
 def test_a_chat_of_the_brains_own_words_holds_no_web_text(sent: list[AnyMessage]) -> None:
     assert not holds_web_text(sent)
 
@@ -95,7 +95,6 @@ def test_without_web_text_the_words_are_unchanged_and_the_addresses_open() -> No
     assert OPEN == {}
 
 
-# BADDR-AC2
 @pytest.mark.parametrize(
     "sent",
     [
@@ -114,11 +113,11 @@ def test_without_web_text_the_words_are_unchanged_and_the_addresses_open() -> No
         [HumanMessage("A question of an earlier exchange"), person("Hello")],
     ],
 )
+# BADDR-AC2
 def test_anything_else_is_web_text(sent: list[AnyMessage]) -> None:
     assert holds_web_text(sent)
 
 
-# BADDR-AC3
 @pytest.mark.parametrize(
     ("written", "host"),
     [
@@ -137,11 +136,11 @@ def test_anything_else_is_web_text(sent: list[AnyMessage]) -> None:
         ("[docs](https://example.org).Then", "example.org"),
     ],
 )
+# BADDR-AC3
 def test_the_persons_hosts_are_read_from_their_addresses(written: str, host: str) -> None:
     assert persons_hosts([person(written)]) == {host}
 
 
-# BADDR-AC3
 @pytest.mark.parametrize(
     "written",
     [
@@ -160,6 +159,7 @@ def test_the_persons_hosts_are_read_from_their_addresses(written: str, host: str
         "http://grafana/d/x",  # a name without a dot
     ],
 )
+# BADDR-AC3
 def test_only_a_plain_name_is_a_host_of_the_persons(written: str) -> None:
     assert persons_hosts([person(written)]) == NO_HOSTS
 
@@ -200,7 +200,6 @@ FORMS = [
 ]
 
 
-# BADDR-AC3, AC 3, and BADDR-AC4: what stays in a task's words is a host that it names.
 @pytest.mark.parametrize("form", FORMS)
 @pytest.mark.parametrize(
     ("address", "host"),
@@ -212,6 +211,7 @@ FORMS = [
         ("example.org/a", "example.org"),
     ],
 )
+# BADDR-AC3, AC 3, and BADDR-AC4: what stays in a task's words is a host that it names.
 def test_the_person_and_a_task_read_the_same_host_from_a_marked_up_address(
     form: str, address: str, host: str
 ) -> None:
@@ -224,7 +224,6 @@ def test_the_person_and_a_task_read_the_same_host_from_a_marked_up_address(
     )
 
 
-# BADDR-AC3
 @pytest.mark.parametrize(
     "written",
     [
@@ -242,6 +241,7 @@ def test_the_person_and_a_task_read_the_same_host_from_a_marked_up_address(
         "x\\www.example.org",
     ],
 )
+# BADDR-AC3
 def test_no_host_is_read_after_a_sign_that_belongs_to_a_name(written: str) -> None:
     assert persons_hosts([person(written)]) == NO_HOSTS
 
@@ -268,7 +268,6 @@ def test_no_host_is_taken_from_what_the_person_did_not_write() -> None:
     assert persons_hosts(messages) == NO_HOSTS
 
 
-# BADDR-AC3
 @pytest.mark.parametrize(
     "words",
     [
@@ -278,6 +277,7 @@ def test_no_host_is_taken_from_what_the_person_did_not_write() -> None:
         "Read https://example.org:8443/a",
     ],
 )
+# BADDR-AC3
 def test_a_task_that_names_the_persons_host_is_kept_to_it(words: str) -> None:
     _, reading = research_task(words, web_text=True, hosts=HOSTS)
 
@@ -293,7 +293,6 @@ def test_the_named_hosts_are_sorted() -> None:
     assert reading == {"allowed_domains": ["example.net", "example.org"]}
 
 
-# BADDR-AC3
 @pytest.mark.parametrize(
     "words",
     [
@@ -309,6 +308,7 @@ def test_the_named_hosts_are_sorted() -> None:
         "Read example.org@evil.test",
     ],
 )
+# BADDR-AC3
 def test_a_longer_or_shorter_name_is_not_the_persons_host(words: str) -> None:
     _, reading = research_task(words, web_text=True, hosts=HOSTS)
 
@@ -316,7 +316,6 @@ def test_a_longer_or_shorter_name_is_not_the_persons_host(words: str) -> None:
     assert REFUSED == {"url_sources": {"user_input": {"type": "none"}}}
 
 
-# BADDR-AC4
 @pytest.mark.parametrize(
     ("words", "left"),
     [
@@ -341,6 +340,7 @@ def test_a_longer_or_shorter_name_is_not_the_persons_host(words: str) -> None:
         ("Read https://example.net👍", "Read 👍"),
     ],
 )
+# BADDR-AC4
 def test_addresses_are_cut_out_and_the_task_is_told_to_search(words: str, left: str) -> None:
     text, reading = research_task(words, web_text=True, hosts=NO_HOSTS)
 
@@ -360,7 +360,6 @@ def test_a_named_hosts_addresses_stay_and_no_sentence_is_added() -> None:
     assert text == "Read https://example.org/b,  and http://name@example.org:8443/d, not ."
 
 
-# BADDR-AC4
 @pytest.mark.parametrize(
     ("words", "left"),
     [
@@ -385,6 +384,7 @@ def test_a_named_hosts_addresses_stay_and_no_sentence_is_added() -> None:
         ),
     ],
 )
+# BADDR-AC4
 def test_each_address_is_judged_by_its_own_host(words: str, left: str) -> None:
     text, reading = research_task(words, web_text=True, hosts=HOSTS)
 
@@ -595,7 +595,6 @@ def test_a_host_that_the_person_wrote_stays_open(
         assert "https://example.org/a" not in json.dumps(claude.of("text")[-1]["messages"])
 
 
-# BADDR-AC3, AC 3
 @pytest.mark.parametrize(
     "named",
     [
@@ -606,6 +605,7 @@ def test_a_host_that_the_person_wrote_stays_open(
         "ported.example",
     ],
 )
+# BADDR-AC3, AC 3
 def test_a_host_that_is_not_the_persons_is_refused(
     claude: FakeClaude, tmp_path: Path, named: str
 ) -> None:
@@ -671,7 +671,6 @@ def test_with_a_named_host_only_other_hosts_addresses_are_taken_out(
     assert given == "Read https://example.org/b and  today."
 
 
-# BADDR-AC5
 @pytest.mark.parametrize(
     ("written", "expected"),
     [
@@ -679,6 +678,7 @@ def test_with_a_named_host_only_other_hosts_addresses_are_taken_out(
         ("research https://example.org/a", {"allowed_domains": ["example.org"]}),
     ],
 )
+# BADDR-AC5
 def test_every_request_of_a_research_task_declares_the_same_page_reading(
     claude: FakeClaude, tmp_path: Path, written: str, expected: Body
 ) -> None:
@@ -760,12 +760,12 @@ def starting(task_text: str, *researches: str) -> Callable[[Body], Body]:
     return script
 
 
-# BTASK-AC19, AC 5
 @pytest.mark.parametrize(
     ("message", "report_before"),
     [("start", True), ("research, then start", False)],
     ids=["after-an-earlier-result", "after-its-own-research"],
 )
+# BTASK-AC19, AC 5
 def test_a_task_started_after_web_text_refuses_from_its_first_research(
     claude: FakeClaude, tmp_path: Path, message: str, report_before: bool
 ) -> None:
