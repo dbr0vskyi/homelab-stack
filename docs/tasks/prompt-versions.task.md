@@ -9,6 +9,7 @@ Decided:
 - **The metadata is YAML front matter** at the top of the prompt's file: `name`, `purpose`, `used_by` and `model_setting` (the name of the setting that chooses the model). Front matter is no part of the text: it is not sent and does not change the version. PyYAML is a dependency already.
 - The last score is not written into a prompt's file, where it would be out of date after the next edit. A score belongs to a version and is in the evaluation's report. Another task owns the report and the merge check.
 - One module, `homespeaker.prompts`, is the only code that reads a prompt file: `load(name)` gives the prompt with its `text`, `version`, `fingerprint` and metadata. Other tasks build on `load`, `text`, `version` and `fingerprint`, so keep these names.
+- More prompts follow soon in other packages of `homespeaker`, three for judges in `src/homespeaker/evaluation/` first. So `load` finds a prompt's file in any package of `homespeaker`, by its front matter or by one obvious place to register it, and adding a prompt needs no change to a test that counts or lists the prompts. The seven are those of today.
 - Names: `voice-agent`, `chat-agent`, `chat-tasks`, `background-task`, `researcher`, `voice-research`, `answer-check`.
 
 Facts:
