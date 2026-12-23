@@ -2,11 +2,11 @@
 
 ## Problem
 
-The agent's turns are traced to Langfuse, whose keys nobody has set. The task moves the traces to Arize Phoenix 23.2.0, run by the stack on the Pi, with a cost for each model call and within what the Pi can hold. The specs and two decision records now describe that state; no code, Compose entry, script or guide has changed yet.
+The agent's turns were traced to Langfuse, whose keys nobody had set, and the task moves the traces to Arize Phoenix 23.2.0, run by the stack on the Pi. The code, Compose entry, script and guide of `docs/plans/phoenix-tracing.plan.md` are built, and nothing was run against a Phoenix. This visit restates the criteria that no test can observe and adds rules that the built code and guide do not all meet (a redirect or a proxy at sending time, what a reset leaves).
 
 ## Gaps closed
 
-- G1: `docs/specs/text-agent.spec.md` (AGT-B15, AGT-B18, AGT-B19, AGT-B23 to AGT-B25, AGT-B47) and `docs/specs/settings.spec.md` (CFG-B2)
+- G1: `docs/specs/text-agent.spec.md` (AGT-B15, AGT-B18, AGT-B19, AGT-B23 to AGT-B25, AGT-B47, AGT-B49, AGT-B50) and `docs/specs/settings.spec.md` (CFG-B2)
 - G2: `docs/specs/text-agent.spec.md` (AGT-B16, AGT-B17, AGT-B27, AGT-B43 to AGT-B46) and `docs/specs/telegram-bot.spec.md` (TGB-B42)
 - G5: `docs/specs/text-agent.spec.md` (AGT-B36, AGT-B48), `docs/specs/agent-evaluation.spec.md` (AEV-B11, AEV-B19), `docs/specs/telegram-bot.spec.md` (TGB-B28, TGB-B29) and `docs/specs/voice-turn.spec.md` (TURN-B19, TURN-B21, TURN-B22, TURN-B38, TURN-B39)
 - G8: no new rule needed: `docs/specs/settings.spec.md` (CFG-B5, CFG-AC5) already keeps keys out of traces
@@ -15,9 +15,9 @@ The agent's turns are traced to Langfuse, whose keys nobody has set. The task mo
 - G11: `docs/specs/settings.spec.md` (CFG-B1, CFG-B2, CFG-B5, CFG-B6)
 - G13: `docs/specs/voice-gateway.spec.md` (GATE-B20) and `docs/specs/telegram-bot.spec.md` (TGB-B16)
 - G14: `docs/specs/overview.spec.md` (SYS-B1, SYS-AC1)
-- G15: `docs/specs/trace-store.spec.md` (TRC-B1 to TRC-B19 and TRC-B22), resting on `docs/research/phoenix-limits-keys-and-cost.rsrch.md`
+- G15: `docs/specs/trace-store.spec.md` (TRC-B1 to TRC-B19 and TRC-B23), resting on `docs/research/phoenix-limits-keys-and-cost.rsrch.md`
 - G17: `docs/specs/overview.spec.md` (SYS-B10 to SYS-B15)
-- G19: `docs/specs/trace-store.spec.md` (TRC-B20, TRC-B21)
+- G19: `docs/specs/trace-store.spec.md` (TRC-B20 to TRC-B22, TRC-B24, TRC-B25)
 - G20: `docs/adr/phoenix-replaces-langfuse.adr.md` and `docs/adr/phoenix-reads-its-keys-from-secret-files.adr.md`
 
 ## Uncertainties closed
@@ -33,8 +33,8 @@ The agent's turns are traced to Langfuse, whose keys nobody has set. The task mo
 
 ## Changed documents
 
-- `docs/specs/trace-store.spec.md`: new, the `phoenix` service and its part of the guide
-- `docs/specs/text-agent.spec.md`: what a trace holds and how it is sent, for Phoenix
+- `docs/specs/trace-store.spec.md`: new; in this visit TRC-AC6, AC7, AC8, AC12, AC13 and AC14 restated, TRC-B22 and TRC-AC21 made rules of the setup guide, TRC-AC22 to AC26 and TRC-B23 to B25 added, and a scenario on TRC-B16
+- `docs/specs/text-agent.spec.md`: what a trace holds and how it is sent, for Phoenix; in this visit AGT-B49, AGT-B50, AGT-AC48 and AGT-AC49 added, AGT-AC16 and AGT-AC42 restated
 - `docs/specs/overview.spec.md`: eleven services, the volume and the values that setup writes
 - `docs/specs/settings.spec.md`: `PHOENIX_URL` and `PHOENIX_API_KEY`
 - `docs/specs/voice-gateway.spec.md`: three keys
@@ -45,7 +45,7 @@ The agent's turns are traced to Langfuse, whose keys nobody has set. The task mo
 - `docs/adr/phoenix-reads-its-keys-from-secret-files.adr.md`: new
 - `docs/adr/gateway-keys-as-compose-secrets.adr.md`: a `Beside:` line only
 - `docs/adr/gateway-bounds-its-own-memory.adr.md`: a `Beside:` line only
-- `docs/research/phoenix-limits-keys-and-cost.rsrch.md`: new
+- `docs/research/phoenix-limits-keys-and-cost.rsrch.md`: new; in this visit F17 sharpened, F18 (the names a cost comes from) and F19 (a reset) added
 - `docs/tasks/phoenix-tracing.handoff.md`: new
 
 ## Decisions
@@ -57,20 +57,26 @@ The agent's turns are traced to Langfuse, whose keys nobody has set. The task mo
 - Phoenix's keys reach it as secret files that a Python start-up step reads (`docs/adr/phoenix-reads-its-keys-from-secret-files.adr.md`)
 - At most 2,000 spans wait to be written (`docs/adr/phoenix-replaces-langfuse.adr.md`)
 - The trace store has a spec of its own with the prefix `TRC`, since no spec owned such a service
+- TRC-B22 and TRC-AC21 are kept for the setup guide alone: it needs them, as its sign-in step tells the owner that a new password is asked for and that the value in `.env` then does not apply. The task asks for no forced change, so no rule of the store asks for one
+- Review finding 4: `docs/adr/journal-as-files-in-the-shared-data-folder.adr.md` is not edited. The decision rule allows no change to an accepted record but a pointer line, and only a record that replaces it whole would change its current state
 
 ## Inferred behaviours
 
-- AGT-B46: tested: `src/homespeaker/tracing.py` (lines 127-181), `tests/test_tracing.py` (lines 168-170, 396-413)
-- AEV-B19: read: `src/homespeaker/agent_evaluation.py` (lines 45-53)
-- TURN-B38 (criterion 5 asks for it too): tested: `tests/test_gateway_tracing.py` (lines 121-135)
-- TURN-B39 (criterion 5 asks for it too): read: `src/homespeaker/voice/check.py` (lines 97-103)
-- SYS-B10, its part for an enabled gateway: tested: `scripts/lib/services.sh` (lines 51-72), `tests/test_gateway_compose.py` (lines 266-283)
+- AGT-B46: tested: `src/homespeaker/tracing.py` (lines 178-239), `tests/test_tracing.py` (lines 186-192)
+- AGT-B49, AGT-B50: asked by the person at the send-back (review finding 2), in no criterion of the task; read: `src/homespeaker/tracing.py` (line 64) uses `urlopen`, which follows redirects and takes a proxy from the environment
+- AEV-B19: read: `src/homespeaker/agent_evaluation.py` (lines 38-53)
+- TURN-B38 (criterion 5 asks for it too): tested: `tests/test_gateway_tracing.py` (lines 154-174)
+- TURN-B39 (criterion 5 asks for it too): read: `src/homespeaker/voice/check.py` (lines 87-102)
+- SYS-B10, its part for an enabled gateway: tested: `scripts/lib/services.sh` (lines 56-75), `tests/test_setup.py` (lines 138-160)
 - TRC-B5, the number 2,000: research note F5
 - TRC-B6: `docs/tasks/phoenix-tracing.task.md` (lines 10, 12)
 - TRC-B12: `docs/tasks/phoenix-tracing.task.md` (line 14)
 - TRC-B14: the triage note's assumption A1 and research note F11
-- TRC-B22: research note F17
 - TRC-B16, that the deletion is weekly: research note F3
+- TRC-B22: research note F17
+- TRC-B23: asked by the person at the send-back; tested: `config/phoenix/start.py` (lines 27-34), `tests/test_trace_store.py` (lines 179-196)
+- TRC-B24: asked by the person at the send-back; research note F3
+- TRC-B25: asked by the person at the send-back (review finding 3); research note F17, F19
 
 ## Open questions
 
@@ -78,76 +84,46 @@ The agent's turns are traced to Langfuse, whose keys nobody has set. The task mo
 
 ## Left to the plan
 
-- U9: what the bot gets as `PHOENIX_URL` (it cannot use `127.0.0.1`) and what a value in `.env` changes for the gateway, the bot and the programs on the host; a `PHOENIX_URL` line in `.env.example` must not give the bot the host's address
-- U10: the processor limit's value and the health check's timings
-- U11: what the guide says about the first sign-in, a changed password or secret and deleting all traces; what `setup.sh volumes` does without a `.env`, or with a kept value that Phoenix rejects as too short
-- U12: the exporter's own log lines on a failed send; today the 5-second limit logs nothing and a failed export gives no reason (`src/homespeaker/tracing.py`, lines 72-89), where AGT-B47 asks for one
-- U13: how "no telemetry" and "no internet request of its own" are checked: by the settings in the Compose file, with a check on the Pi if wanted
-- U14: whether backup and removal take in `homelab_phoenix_data`; the reset of `scripts/manage.sh` (lines 121-140) removes the Postgres volume and `.env`, not this one, so setup then writes new values while Phoenix keeps the old password and data
-- Upgrade: an `.env` without a `PHOENIX_API_KEY` line stops Compose from starting the gateway or the bot until `setup.sh volumes` has added it, and without a line for any of its three secrets it does not start `phoenix` either (`docs/adr/gateway-keys-as-compose-secrets.adr.md`, lines 13 to 14)
-- Upgrade: the update of `scripts/manage.sh` (lines 101-108) recreates no service that has a profile, so it does not put a new Phoenix version in place; what a newer version does to a kept database was not read
-- Switching off: an emptied `PHOENIX_API_KEY` stops sending until `setup.sh volumes` fills it again (SYS-B12); with the key set and Phoenix stopped, each send is tried and fails
-- Empty value: a `.env` edited by hand can hand Phoenix an empty first password, which it takes as `admin` (research note F7) against TRC-B15: whether the start-up step refuses an empty value
+- Restated criteria and the tests that can name them now: TRC-AC6, AC7, AC8, AC12 (the settings), AC13 and AC14 (the start-up program's hand-over), AC22 (an empty secret) and AGT-AC42 (the model-call entries, `tests/test_tracing.py` lines 161-185). A test names a criterion only when it observes all of it; the plan's rows and notes that keep these ids out of the tests no longer apply
+- The running-service results, which no criterion claims, stay in the plan as open checks, each with how to do it: the user of the process (TRC-B8), a trace read after a recreate (TRC-B9), the health check in the image and the writable volume (TRC-B7, TRC-B9), a trace with no key refused (TRC-B13), the key accepted and another refused (TRC-B14), sign-in with the generated password and not `admin` (TRC-B15), a cost on each model call (AGT-B16), the new password asked at first sign-in, which the guide states (TRC-B22), and what a reset leaves (research note F17, F19; TRC-B25)
+- Sending (AGT-B49, AGT-B50): `urlopen` follows a 301, 302 or 303 as a GET that keeps the key, and takes `HTTP_PROXY` and `HTTPS_PROXY`. `tests/conftest.py` refuses `urllib.request.urlopen`, not an opener of one's own, and `tests/test_tracing.py` and `tests/test_cli.py` replace `urlopen`, so another way of sending changes those stand-ins. The DEBUG line for a redirect says why (AGT-B47)
+- Guide (TRC-B22, TRC-B24, TRC-B25): the new password and the 37 days are in it; what a reset leaves is not. A store nobody signed in to before a reset has a first password that went with `.env`, so deleting all traces is the way in
+- U9: what the bot gets as `PHOENIX_URL` and what a value in `.env` changes (settled by the plan's R12)
+- U10: the processor limit's value and the health check's timings (settled by the plan's R11)
+- U11: what the guide says about the first sign-in, a changed password or secret and deleting all traces, and what `setup.sh volumes` does without a `.env` or with a short kept value (settled by the plan's R14 and R17)
+- U12: the exporter's own log lines on a failed send (settled by the plan's design of its own sender)
+- U13: how "no telemetry" and "no internet request of its own" are checked (settled by the plan's R13: the settings in the Compose file)
+- U14: whether backup and removal take in `homelab_phoenix_data` (settled by the plan: neither changes; the reset of `scripts/manage.sh` keeps the volume)
+- Upgrade: an `.env` without a `PHOENIX_API_KEY` line stops Compose from starting the gateway or the bot until `setup.sh volumes` adds it; the update of `scripts/manage.sh` recreates no service with a profile (both in the plan's R17)
 - Failure: a stage that fails outside the model is traced as a failed model call (`src/homespeaker/voice/stages.py`, lines 75-85), so AGT-B45 shows such a turn as failed
-- Actor: Docker Engine before 28.0.0 lets hosts of the local network reach a port published on loopback (research note F15): whether the guide or setup checks the version
-- Limit: the retention policy is made once, and a weekly deletion that falls while Phoenix is stopped is not made up (research note F3, F4): what the guide says
+- Actor: Docker Engine before 28.0.0 lets hosts of the local network reach a port published on loopback (research note F15; the plan's R17 has the guide check the version)
+- Not among the findings the person asked to settle: `write_phoenix_secrets` sees no hand-written `NAME = value` line (code report), and `uv.lock` went to revision 5 while the gateway's image installs with uv 0.13 and `--locked`, a build nothing shows was tried (review finding 5)
 
 ## Reach
 
 - `src/homespeaker/cli.py` (lines 56-87): `ask` prints, then calls `send_trace`
 - `src/homespeaker/agent_evaluation.py` (lines 38-53): calls `send_trace` with `evaluation=True` and times the turn without it
 - `src/homespeaker/gateway/turn.py` (lines 187-215): traces a spoken turn after its answer, in a thread
-- `src/homespeaker/gateway/service.py` (lines 196-224): runs that apart from the turns and waits for it when closing
 - `src/homespeaker/telegram/brain.py` (lines 52-71): traces a message in a background task
-- `src/homespeaker/voice/check.py` (lines 89-103): prints, then traces
-- `src/homespeaker/voice/stages.py` (lines 42-86): gives the stage times
-- `src/homespeaker/records.py` (lines 12-88): the records a trace is built from
-- `src/homespeaker/redaction.py` (lines 20-26): masks the secrets that the settings hold
-- `src/homespeaker/agent.py` (lines 1-10, 129-201): its docstring names Langfuse; makes the model and tool call records
-- `src/homespeaker/settings.py` (lines 135-181): the three Langfuse settings and how they are printed
-- `scripts/lib/services.sh` (lines 7-72, 104-133): creates volumes and `.env` names, starts services
-- `scripts/lib/common.sh` (lines 59-62, 172-183): the password generator and the `.env` line update
-- `scripts/lib/environment.sh` (lines 31-50): a message that names the Langfuse keys
-- `scripts/lib/docker.sh` (lines 194-198): the image pull of an update
-- `scripts/manage.sh` (lines 101-140): update and reset
-- `.env.example` (lines 53-56): the Langfuse lines
-- `tests/test_tracing.py` (lines 35-459): sets the Langfuse keys and reads `langfuse.*` attributes
-- `tests/test_gateway_tracing.py` (lines 24-135): a stand-in for Langfuse behind the gateway
-- `tests/test_telegram_bot.py` (lines 752-782): the bot's traces with Langfuse keys
-- `tests/test_voice_check.py` (lines 62-216): the traces of `voice-check`
-- `tests/test_stages.py` (lines 32-147): the traces of the stages
-- `tests/test_agent_evaluation.py` (lines 381-400): the evaluation's mark and the two keys
-- `tests/test_cli.py` (lines 88-288): the keys, their masked output and an unreachable Langfuse
-- `tests/test_settings.py` (lines 56-318): the Langfuse settings and their defaults
-- `tests/test_gateway_privacy.py` (lines 32-33): sets the Langfuse keys
-- `tests/test_gateway_compose.py` (lines 137-283): the exact secrets of each service and the exact `.env` text after `setup.sh volumes`
-- `tests/test_stack.py` (lines 15-40): the list of ten services
+- `src/homespeaker/voice/check.py` (lines 87-102): prints, then traces
+- `src/homespeaker/redaction.py` (lines 20-26): masks the secrets that the settings hold, in the trace and in log lines
+- `tests/conftest.py` (lines 18-32): refuses `urllib.request.urlopen` in every test
+- `tests/test_tracing.py` (lines 383-491): the sender's tests replace `urlopen`
+- `tests/test_cli.py` (lines 266-286): an unreachable Phoenix, with `urlopen` replaced
+- `scripts/manage.sh` (lines 120-140): reset names no profile and removes `.env` and the Postgres volume
 
 ## Reading list
 
-- `docs/specs/trace-store.spec.md` (TRC-B1 to TRC-B22, TRC-AC1 to TRC-AC21): the service, its settings and the guide
-- `docs/specs/text-agent.spec.md` (AGT-B15 to AGT-B19, AGT-B23 to AGT-B27, AGT-B36, AGT-B43 to AGT-B48): what a trace holds and how it is sent
-- `docs/specs/overview.spec.md` (SYS-B1, SYS-B10 to SYS-B15): the service list and what setup makes
-- `docs/specs/settings.spec.md` (CFG-B1, CFG-B2): the two settings
-- `docs/specs/telegram-bot.spec.md` (TGB-B16, TGB-B28, TGB-B29, TGB-B42): the bot's keys and tracing
-- `docs/specs/voice-gateway.spec.md` (GATE-B20): the gateway's keys
-- `docs/specs/voice-turn.spec.md` (TURN-B19, TURN-B21, TURN-B22, TURN-B38, TURN-B39): spoken turns
-- `docs/specs/agent-evaluation.spec.md` (AEV-B11, AEV-B19): evaluation runs
-- `docs/adr/phoenix-replaces-langfuse.adr.md` (Decision, Risks): the settings of the service and what stays unbounded
-- `docs/adr/phoenix-reads-its-keys-from-secret-files.adr.md` (Decision): the secrets and the start-up step
-- `docs/research/phoenix-limits-keys-and-cost.rsrch.md` (F1 to F17): Phoenix's settings by name and how its image runs
-- `docs/tasks/phoenix-tracing.task.md` (lines 7-14): the image, the ports and the OpenInference attribute names
-- `src/homespeaker/tracing.py` (lines 27-182): the code that changes from Langfuse to Phoenix
-- `src/homespeaker/settings.py` (lines 135-181): the settings to replace
-- `docker-compose.yml` (lines 222-369): Watchtower, the gateway and bot entries, the secrets and volumes
-- `scripts/lib/services.sh` (lines 7-72): where volumes and `.env` names are made
-- `scripts/lib/common.sh` (lines 59-62, 80-92, 172-183): the generator gives 25 characters and guarantees no digit or lower case letter, and the line update changes existing lines only
-- `scripts/lib/environment.sh` (lines 31-50): the message to change
-- `.env.example` (lines 53-56): the lines to replace
-- `docs/setup-guide.md` (lines 39-99, 153-155): the Langfuse text and remote access
-- `docs/tailscale-setup.md` (lines 1-20): Tailscale without Funnel
-- `README.md` (lines 60-70): the table of the stack
-- `config/gateway/Dockerfile` (lines 19-23): how an empty volume takes its owner
-- `tests/test_tracing.py` (lines 35-60, 175-236): how the trace store is replaced at its boundary today
-- `tests/test_gateway_compose.py` (lines 137-158, 252-283): assertions that the change breaks
-- `tests/test_stack.py` (lines 15-40): the list of services
+- `docs/specs/trace-store.spec.md` (TRC-B7 to TRC-B16, TRC-B22 to TRC-B25, TRC-AC1 to TRC-AC26): the restated and new criteria
+- `docs/specs/text-agent.spec.md` (AGT-B16, AGT-B47, AGT-B49, AGT-B50, AGT-AC16, AGT-AC42, AGT-AC48, AGT-AC49): the sending rules and the restated criteria
+- `docs/plans/phoenix-tracing.plan.md` (section 0, "Proven only on the Pi", R15, R17, rows 1.2, 1.5, 4.1 to 4.5 and 5.1): the plan to edit, whose table of unproven criteria and row notes change
+- `docs/tasks/phoenix-tracing.review.md` (findings 1 to 4): what the person asked to settle
+- `docs/research/phoenix-limits-keys-and-cost.rsrch.md` (F3, F15, F17 to F19): weekly deletion, first password, cost names and reset
+- `src/homespeaker/tracing.py` (lines 39-74, 107-143): the sender that must not follow a redirect or take a proxy, and the DEBUG reasons
+- `tests/conftest.py` (lines 18-32): the boundary that tests replace
+- `tests/test_tracing.py` (lines 161-192, 383-546): the model-call test that AGT-AC42 fits and the sender's tests
+- `tests/test_cli.py` (lines 266-286): the other stand-in of the sender
+- `tests/test_trace_store.py` (lines 45-201, 237-310): the tests whose comments name the restated ids, and the guide tests
+- `config/phoenix/start.py` (lines 16-37): the hand-over and the refusal of an empty secret
+- `docs/setup-guide.md` (lines 144-242): the part on traces, to which the reset is added
+- `scripts/manage.sh` (lines 120-140): what a reset runs and removes

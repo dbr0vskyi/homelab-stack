@@ -294,6 +294,20 @@ WHEN a trace is not delivered to Phoenix THE agent SHALL write a log line at the
 - GIVEN a Phoenix that refuses the key WHEN a turn is traced THEN a line says that the key was refused and holds neither the key nor the question
 - GIVEN a Phoenix that never answers WHEN 5 seconds have passed THEN a line says that there was no answer in time
 
+### AGT-B49 A trace and its key go to Phoenix alone
+
+WHEN the agent sends a trace THE agent SHALL open no connection to a host and port other than those of `PHOENIX_URL`.
+
+- GIVEN a `PHOENIX_URL` that answers with a redirect to another host WHEN a turn is traced THEN that host receives neither the trace nor the key
+- GIVEN `HTTP_PROXY` naming another host WHEN a turn is traced THEN that host receives neither the trace nor the key
+
+### AGT-B50 A redirect is not followed
+
+WHEN the sending of a trace is answered with a redirect THE agent SHALL end the sending there, with the trace not delivered.
+
+- GIVEN a redirect to another path of the same host WHEN a turn is traced THEN nothing more is sent and a DEBUG line says why the trace was not delivered (AGT-B47)
+- GIVEN the same WHEN `homespeaker ask "What day is it?"` runs THEN it prints the answer and exits 0 (AGT-B19)
+
 ### AGT-B38 The ask command refuses a blank question
 
 WHEN `homespeaker ask` is given a question that is empty or holds only blank characters THE command SHALL exit with code 2 without making a model call.
@@ -318,8 +332,8 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC13 (AGT-B13): With a model that asks for a tool in every reply, five rounds of tools run and the answer says the agent could not finish
 - AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, the name and arguments of each tool call, the tokens used and the time taken
 - AGT-AC15 (AGT-B15): With `PHOENIX_API_KEY` set, one turn sends to `PHOENIX_URL`, with that key, one trace that holds the question and the answer and, below the turn's entry, every other entry
-- AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call that got a reply, with the model's name, the provider and its input, output and total tokens under OpenInference's names
-- AGT-AC42 (AGT-B16): With the default model, Phoenix shows a cost for each model call of a traced turn that got a reply
+- AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call that got a reply, with the model's name, the provider and its input, output and total tokens
+- AGT-AC42 (AGT-B16): With the default model, the entry of each model call that got a reply carries `claude-haiku-5-5` as `llm.model_name`, `anthropic` as `llm.provider` and the call's tokens as `llm.token_count.prompt`, `llm.token_count.completion` and `llm.token_count.total`
 - AGT-AC17 (AGT-B17): The trace of a turn holds one entry for each tool call, with its name, its arguments and its result
 - AGT-AC18 (AGT-B18): Without `PHOENIX_API_KEY`, a turn ends with an answer and nothing is sent to Phoenix
 - AGT-AC19 (AGT-B19): With a Phoenix that cannot be reached or refuses the key, `homespeaker ask` prints the answer and exits 0
@@ -343,3 +357,5 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC45 (AGT-B45): In the trace of a turn that ended in a failed model call, the turn's entry has the error status with the cause, which holds no key
 - AGT-AC46 (AGT-B46): Each entry of a trace has the start and end time of what it shows, and the turn's entry runs from the earliest start to the latest end
 - AGT-AC47 (AGT-B47): With a Phoenix that cannot be reached, one that refuses the key and one that never answers, a DEBUG log line says why and holds neither a key nor a word of the question
+- AGT-AC48 (AGT-B49): With a `PHOENIX_URL` that answers with a redirect to another host, and with `HTTP_PROXY` naming a third, sending a trace connects to the host and port of `PHOENIX_URL` only
+- AGT-AC49 (AGT-B50): With a `PHOENIX_URL` that answers with a redirect, one request is sent, `homespeaker ask` prints the answer and exits 0, and a DEBUG line says why
