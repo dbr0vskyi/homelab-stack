@@ -1,0 +1,43 @@
+# Code report: researcher-model
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_settings.py::test_described_model_is_the_default_or_the_one_set` |
+| AC 2 | done | `tests/test_brain_agent.py::test_a_long_conversation_is_summarized_and_each_request_names_its_model` |
+| AC 3 | done | `tests/test_brain_agent.py::test_the_researcher_is_asked_the_way_the_answering_model_is` |
+| AC 4 | done | `tests/test_brain_records.py::test_every_record_names_the_model_that_the_request_asked_for` |
+| AC 5 | done | `tests/test_agent_evaluation.py::test_the_report_counts_a_long_call_alone_at_the_long_prices` |
+| AC 6 | done | `tests/test_brain_limits.py::test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers` |
+| AC 7 | done | `tests/test_brain_service.py::test_a_model_without_a_price_is_not_asked_and_reminders_are_still_sent` |
+| AC 8 | done | `tests/test_brain_agent.py::test_research_stands_alone_and_only_its_report_is_kept` |
+| AC 9 | done | `tests/test_brain_agent.py::test_research_stands_alone_and_only_its_report_is_kept` |
+
+## Verification
+
+The phases ran only the test files their rows name. Neither command of the plan was run by a phase; both are run once after this report is written, and the gate's run is the evidence.
+
+- `uv run pytest`: not run by the phases as a whole suite. Their runs showed:
+  - Phase 1: `tests/test_costs.py`, `tests/test_eval_report.py`, `tests/test_agent_evaluation.py` and `tests/test_telegram_watch.py`, 89 passed
+  - Phase 2: `tests/test_settings.py`, `tests/test_brain_compose.py`, `tests/test_costs.py`, `tests/test_brain_agent.py`, `tests/test_brain_records.py` and `tests/test_brain_service.py`, 143 passed
+  - Phase 3: `tests/test_brain_limits.py`, 66 passed
+  - Phase 4: `tests/test_brain_agent.py`, 20 passed
+- `make check`: not run by the phases. Phases 1 to 3 ran `ruff check`, `ruff format --check` and `mypy`, all clean.
+
+## Deviations
+
+- Row 2.7: a plain HTTP 400 on a researcher's request fails the whole run. The run still answers only when the 400 says "prompt is too long", after which the built-in summarizer shortens the request and retries. That is reachable only with a smaller model window, so the test sets `SPEAKER_BRAIN_MODEL=claude-haiku-4-5`, puts a price for it into `PRICES` for the test, and leaves the researcher on its default.
+
+## Limits to name in the pull request
+
+- Criterion 6: with both `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` on `claude-haiku-5-5`, the worst case of a run can pass 1.06 dollars by less than half a cent (plan, "Why the 1.06 dollars still hold"). BLIM-AC9 and BLIM-AC21 vary only the researcher's model, so no test exercises that case.
+- The researcher's model object keeps the answering model's profile, its context window included. Both priced models have the same window today.
+
+## Follow-up work
+
+- The month's spending alert (`src/homespeaker/telegram/watch.py`) still adds up its own sum: the lower Haiku 5.5 prices, every input token at the input price and no web searches. It should use `homespeaker.costs`. `telegram/` is left untouched in this change because other work is changing it.
+
+## Specs checked outside the plan's front matter
+
+None of these is made false by the change: `overview.spec.md` (Purpose, SYS-B1), `brain-tasks.spec.md`, `brain-client.spec.md`, `voice-hand-over.spec.md` (HAND-B22, HAND-B23; a voice question has no researcher), `text-agent.spec.md` (AGT-B4, AGT-B16), `trace-store.spec.md`, `question-cases.spec.md` and `case-check-evaluation.spec.md`.
