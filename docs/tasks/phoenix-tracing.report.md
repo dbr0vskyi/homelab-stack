@@ -16,7 +16,7 @@
 | AC 10 | done | `tests/test_trace_store.py::test_the_trace_store_asks_for_a_login_and_is_bounded_and_quiet` |
 | AC 11 | done | `tests/test_setup.py::test_setup_keeps_every_value_it_finds` |
 | AC 12 | done | `tests/test_trace_store.py::test_the_guide_says_how_to_start_read_and_empty_the_trace_store` |
-| AC 13 | done | No test inside the suite can observe the exit code of the `make check` that runs it; the operator's fresh run of the command, named under Verification, passed. |
+| AC 13 | done | No test inside the suite can observe the exit code of the `make check` that runs it; the operator's fresh run of the command on an earlier commit, named under Verification, passed. |
 
 ## Verification
 
@@ -25,6 +25,8 @@ The two commands of the plan are `make check` and the `uv run pytest` run over t
 - `make check`: the operator's own fresh run on 5d8bd75 gave 1056 passed. That was before the `revision` line of `uv.lock` was set back to 3; the change of the tree makes the gate run the command anew.
 
 On the latest visit, after that edit of `uv.lock`, `tests/test_trace_store.py`, `tests/test_stack.py` and `tests/test_gateway_compose.py` gave 34 passed, and `uv run pytest` left the file as edited. `uv lock --check` was not run by the code step, as it is not an allowed command; the operator checked in a copy that it accepts `revision = 3` with uv 0.13.8, the minor version the gateway's image uses.
+
+On the visit after that one, the review found that `test_defaults` did not assert the default of `SPEAKER_PLACE_NAMES` (CFG-AC2). The assertion was added to `tests/test_settings.py`, and that file gave 27 passed. It passed at once: the default was already right.
 
 What the phases' latest test runs showed:
 
@@ -35,6 +37,8 @@ What the phases' latest test runs showed:
 - Phase 5: `tests/test_trace_store.py`, 13 passed; ruff and format check clean on that file.
 
 One speed test is close to its limit and can fail `make check`: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast` (TRAM-AC37, the best of three runs under 0.5 s). It failed the first preview of the join (1 failed, 1055 passed). Alone it then passed twice, and in ten runs in a row it failed once, at 0.502 s. The operator then ran it 10 times on the base commit 09b669a and 10 times on cebad4a at a lower load, and all 20 passed: the failure came from a busy machine, not from this change. The test and its limit are unchanged.
+
+It failed again on the visit that added the `SPEAKER_PLACE_NAMES` assertion: once in the preview's `make check` (1 failed, 1055 passed), then three times alone, with best times of 1.46 s, 0.91 s and 0.66 s, and it passed on the fourth run alone. Nothing on the path of `trams next` changed between those runs.
 
 `trams next` loads neither `tracing.py` nor the agent; of the changed source files it loads `settings.py`, where only the Phoenix fields replace the Langfuse ones.
 

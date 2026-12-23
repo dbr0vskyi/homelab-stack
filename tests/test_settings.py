@@ -60,6 +60,7 @@ def test_defaults() -> None:
     assert settings.data_dir == Path.home() / ".local" / "share" / "homespeaker"
     assert settings.speaker_host is None
     assert settings.speaker_api_key is None
+    assert settings.place_names == ()
     assert settings.language == "en"
     assert settings.telegram_bot_token is None
     assert settings.telegram_accounts == ()
