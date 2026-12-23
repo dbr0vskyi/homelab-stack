@@ -2,7 +2,7 @@
 
 A turn is a short loop: call the model, and while it asks for tools, run them
 and call it again with their results. `run_turn` is what a program calls. It
-sends nothing to Langfuse: the program calls `tracing.send_trace` with what the
+sends nothing to Phoenix: the program calls `tracing.send_trace` with what the
 turn returned, once the user has the answer (AGT-B23).
 """
 

@@ -8,13 +8,19 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+import time
+from collections.abc import Sequence
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 # The SDK is built on `httpx2`, the successor of `httpx`.
 import httpx2 as httpx
 import pytest
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import agent, tracing
@@ -22,7 +28,7 @@ from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
 from homespeaker.settings import MASK
 from tests.fake_feeds import FakeWeb
 from tests.test_agent import API_KEY, FakeClaude, Reply, asks, use, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY
+from tests.test_tracing import PHOENIX_KEY
 
 EXIT_FAILED = 1
 MODEL = "claude-test-model"
@@ -374,36 +380,72 @@ def test_the_report_gives_the_tokens_and_the_cost_of_a_known_model(
         assert f"Tokens: 5000 in, 600 out ({shown})" in capsys.readouterr().out
 
 
-# AEV-AC12, AC 12
-def test_every_run_sends_one_trace_marked_as_an_evaluation(
+# AEV-AC12, AC 4
+def test_every_run_sends_one_trace_to_the_evaluations_project(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     answer_with(monkeypatch, words("hello"), httpx.ConnectError("no route"), words("bye"))
     main(["eval"])
     spans = exporter.get_finished_spans()
-    assert len([span for span in spans if span.name == "turn"]) == 3
-    assert {span.resource.attributes.get("langfuse.environment") for span in spans} == {
-        "evaluation"
+    turns = [span for span in spans if span.name == "turn"]
+    assert len(turns) == 3
+    assert len({span.context.trace_id for span in turns if span.context}) == 3
+    assert {span.resource.attributes["openinference.project.name"] for span in spans} == {
+        "homespeaker-evaluation"
     }
 
 
-@pytest.mark.parametrize(
-    "keys",
-    [{}, {"LANGFUSE_PUBLIC_KEY": PUBLIC_KEY}, {"LANGFUSE_SECRET_KEY": SECRET_KEY}],
-    ids=["no key", "public only", "secret only"],
-)
-# AEV-AC13, AC 12
-def test_nothing_is_sent_without_both_langfuse_keys(
-    folder: Path, monkeypatch: pytest.MonkeyPatch, keys: dict[str, str]
+# AEV-AC13, AC 3
+def test_nothing_is_sent_without_the_phoenix_key(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for name, value in keys.items():
-        monkeypatch.setenv(name, value)
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     answer_with(monkeypatch, *PASSING)
     assert main(["eval"]) == EXIT_OK
     assert exporter.get_finished_spans() == ()
+
+
+class HoldingExporter(SpanExporter):
+    """A Phoenix that holds every trace until the test releases it."""
+
+    def __init__(self) -> None:
+        self.release = threading.Event()
+        self.called = threading.Semaphore(0)
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        self.called.release()
+        self.release.wait(30)
+        return SpanExportResult.SUCCESS
+
+
+# AEV-AC22, AC 5
+def test_the_time_of_a_run_leaves_out_the_sending_of_its_trace(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 0.05)  # so that the test is quick
+    # The agent's clock moves only during a model call, by 1 second.
+    now = [0.0]
+    clock = SimpleNamespace(monotonic=lambda: now[0], time_ns=time.time_ns)
+    monkeypatch.setattr(agent, "time", clock)
+    exporter = HoldingExporter()
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    claude = answer_with(monkeypatch, *PASSING)
+
+    def take_a_second() -> None:
+        now[0] += 1.0
+
+    claude.on_call = take_a_second
+    try:
+        assert main(["eval"]) == EXIT_OK
+        assert all(exporter.called.acquire(timeout=10) for _ in PASSING)
+    finally:
+        exporter.release.set()
+
+    report = report_in(folder)
+    assert [run["seconds"] for case in report["cases"] for run in case["runs"]] == [1.0] * 3
+    assert (report["median_seconds"], report["p95_seconds"]) == (1.0, 1.0)
