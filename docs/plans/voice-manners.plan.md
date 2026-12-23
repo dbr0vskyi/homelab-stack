@@ -1,7 +1,7 @@
 ---
 task: voice-manners
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/text-agent-instructions.spec.md, docs/specs/weather-forecast.spec.md, docs/specs/weather-forecast-tool.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 
@@ -76,8 +76,8 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R1 | `tests/test_agent.py` | AGT-AC60, AGT-AC61, AGT-AC62, AGT-AC63, AGT-AC64, AGT-AC65, AGT-AC66, AGT-AC40, AC 1 | New test, with those ids and `AC 1` in its comment: write out the whole expected prompt as a list of its 16 lines (the 11 of today and the 5 new ones of section 1 of the task, placed as under "Design of the prompt") and, for a turn that makes two model calls (`asks(use("say_hello", {}))`, then `words()`) with no added line and no follow-up, assert that `request["system"].splitlines()` of each call equals that list | |
-| 1.2 | code | R1 | `src/homespeaker/instructions.md` | | Add the five lines word for word as section 1 of the task and AGT-B61 to AGT-B67 give them, with no blank lines: after the line ending `ask one short question back.` the line of AGT-B61 and then one line with the sentences of AGT-B62 and AGT-B63; after the line ending `never repeat a time from an earlier answer.` the line of AGT-B64; after the line ending `"zero degrees" for 0.` the line of AGT-B65 and then one line with the sentences of AGT-B66 and AGT-B67. No other line changes, the front matter included | |
+| 1.1 | test | R1 | `tests/test_agent.py` | AGT-AC60, AGT-AC61, AGT-AC62, AGT-AC63, AGT-AC64, AGT-AC65, AGT-AC66, AGT-AC40, AC 1 | New test, with those ids and `AC 1` in its comment: write out the whole expected prompt as a list of its 16 lines (the 11 of today and the 5 new ones of section 1 of the task, placed as under "Design of the prompt") and, for a turn that makes two model calls (`asks(use("say_hello", {}))`, then `words()`) with no added line and no follow-up, assert that `request["system"].splitlines()` of each call equals that list | ✓ 2026-12-24 |
+| 1.2 | code | R1 | `src/homespeaker/instructions.md` | | Add the five lines word for word as section 1 of the task and AGT-B61 to AGT-B67 give them, with no blank lines: after the line ending `ask one short question back.` the line of AGT-B61 and then one line with the sentences of AGT-B62 and AGT-B63; after the line ending `never repeat a time from an earlier answer.` the line of AGT-B64; after the line ending `"zero degrees" for 0.` the line of AGT-B65 and then one line with the sentences of AGT-B66 and AGT-B67. No other line changes, the front matter included | ✓ 2026-12-24 |
 
 ### Phase 2: The forecast's feels-like temperature
 
