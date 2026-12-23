@@ -98,9 +98,9 @@ def run_turn(
     `earlier` are the latest exchanges before this question, oldest first. The
     model is sent each of them before the question (AGT-B40).
 
-    `hand_over` is one more tool, for this turn only (AGT-B45). Once it has run
+    `hand_over` is one more tool, for this turn only (AGT-B53). Once it has run
     without failing, the turn ends with no answer and is marked as handed over
-    (AGT-B46). `lines` are added to the instructions of this turn, each on a
+    (AGT-B54). `lines` are added to the instructions of this turn, each on a
     line of its own (AGT-B5).
 
     Raises `ModelCallError` when a model call fails.

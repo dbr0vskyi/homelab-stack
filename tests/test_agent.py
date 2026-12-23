@@ -197,7 +197,7 @@ def pass_on() -> str:
 
 
 def test_a_hand_over_tool_ends_the_turn(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # AGT-AC44, AGT-AC45, AGT-AC46, AGT-AC14, AC 2
+    # AGT-AC52, AGT-AC53, AGT-AC54, AGT-AC14, AC 2
     clock = SteppingClock()
     monkeypatch.setattr(agent, "time", clock)
     tools = ToolRegistry([say_hello])
@@ -230,7 +230,7 @@ def test_a_hand_over_tool_ends_the_turn(clean_env: Path, monkeypatch: pytest.Mon
 def test_a_hand_over_beside_another_tool_ends_the_turn_after_every_call(
     clean_env: Path, replies: list[dict[str, Any]]
 ) -> None:
-    # AGT-AC45, AGT-AC46, AGT-AC14, AC 2
+    # AGT-AC53, AGT-AC54, AGT-AC14, AC 2
     claude = FakeClaude(*replies)
     result = run(claude, say_hello, hand_over=pass_on)
     assert len(claude.requests) == len(replies)
@@ -245,7 +245,7 @@ def test_a_hand_over_beside_another_tool_ends_the_turn_after_every_call(
 def test_a_hand_over_that_fails_or_is_cut_off_does_not_end_as_handed_over(
     clean_env: Path,
 ) -> None:
-    # AGT-AC46, AC 2
+    # AGT-AC54, AC 2
     claude = FakeClaude(asks(use("pass_on", {"why": "news"})), words("I do not know."))
     result = run(claude, hand_over=pass_on)
     assert len(claude.requests) == 2
@@ -259,7 +259,7 @@ def test_a_hand_over_that_fails_or_is_cut_off_does_not_end_as_handed_over(
 
 
 def test_a_failed_call_beside_or_of_the_hand_over(clean_env: Path) -> None:
-    # AGT-AC45, AGT-AC12, AC 2
+    # AGT-AC53, AGT-AC12, AC 2
     # Another tool that fails does not keep the hand-over from ending the turn.
     claude = FakeClaude(asks(use("pass_on", {}, "a"), use("broken", {}, "b")))
     result = run(claude, broken, hand_over=pass_on)
@@ -322,7 +322,7 @@ def test_instructions_say_what_earlier_exchanges_are_for(clean_env: Path) -> Non
 
 def test_instructions_say_how_to_answer_about_the_weather(clean_env: Path) -> None:
     # AGT-AC42, AGT-AC43, AC 8
-    # AGT-AC47, AGT-AC48, AGT-AC49, AC 13
+    # AGT-AC55, AGT-AC56, AGT-AC57, AC 13
     claude = FakeClaude(words())
     run(claude)
     system = claude.requests[0]["system"]
