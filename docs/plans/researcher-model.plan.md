@@ -90,24 +90,92 @@ So with the answering model at its default and the researcher on any priced mode
 Goal: `homespeaker.costs` and the evaluation report count a Haiku 5.5 call above 100,000 input tokens at the long prices, call by call, while the month's alert counts as before (R5, R6, R7).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 1.1 | test | R5 | `tests/test_costs.py` | JRN-AC17 | With the held prices, a `claude-haiku-5-5` call of 100,001 input tokens (60,000 read from the cache, writes of both lifetimes, output) has every token counted at 0.50, 2.50, 0.05, 0.625 and 1.00, one of 100,000 and two of 60,000 added up together at the shorter prices, through `calls_cost` and `entries_cost`; each long price is above its shorter one (JRN-B17) | | |
+| 1.2 | test | R6 | `tests/test_eval_report.py` | EVAL-AC37 | With a `Price` that has `long_prompt`, a run of one call of 100,001 input tokens costs it at the long prices and a run of two `CallTokens` of 60,000 each at the others, through `run_cases` with `AgentResult.calls`; the written report is read back equal, calls included, and a file without `calls` still loads | | |
+| 1.3 | test | R6 | `tests/test_agent_evaluation.py` | AEV-AC28 | `homespeaker eval` with `SPEAKER_LLM_MODEL=claude-haiku-5-5` and one model call of 100,001 input tokens among short ones reports a cost that counts that call alone at the long prices | | |
+| 1.4 | test | R7 | `tests/test_telegram_watch.py` | ALR-AC11 | A recorded `claude-haiku-5-5` call with cached input, more than 100,000 input tokens and web searches adds to `cost` its input tokens at 0.10 and its output tokens at 0.50 per million, and nothing for its searches | | The month's alert keeps one input and one output price per model, those for a shorter prompt, and counts no web search |
+| 1.5 | code | R5, R6 | `src/homespeaker/evaluation/report.py` | | Add the constant `LONG_PROMPT_TOKENS = 100_000`, give `Price` a last field `long_prompt: Price \| None = None` and a method `for_prompt(input_tokens: int) -> Price` that returns `long_prompt` when there is one and `input_tokens > LONG_PROMPT_TOKENS`, else the price itself. The new field has a default and is last, so no test that builds a `Price` changes | | |
+| 1.6 | code | R6 | `src/homespeaker/evaluation/interface.py` | | Add the frozen dataclass `CallTokens(input_tokens: int, output_tokens: int)` and give `AgentResult` a last field `calls: Sequence[CallTokens] \| None = None`; tests that build an `AgentResult` by position stay valid | | |
+| 1.7 | code | R6 | `src/homespeaker/evaluation/report.py` | | Give `RunResult` a last field `calls: list[CallTokens] \| None = None`, written to the JSON file. `_usage` adds the cost up call by call with `price.for_prompt(call.input_tokens)`; a run that states its totals and no calls counts as one call of its totals. The token sums stay as they are | | |
+| 1.8 | code | R6 | `src/homespeaker/evaluation/runner.py` | | `_run` copies `result.calls` into the `RunResult` as a list, or `None` when the result has none | | |
+| 1.9 | code | R5, R7 | `src/homespeaker/agent_evaluation.py` | | Give `PRICES["claude-haiku-5-5"]` the field `long_prompt=Price(0.50, 2.50, 0.05, 0.625, 1.00)` and say so in the comment above; `.input`, `.output` and membership stay as `telegram/` reads them | | |
+| 1.10 | code | R6 | `src/homespeaker/agent_evaluation.py` | | The function of `answer_function` also gives in `AgentResult.calls` one `CallTokens` for each model call of the turn | | |
+| 1.11 | code | R5 | `src/homespeaker/costs.py` | | `calls_cost` counts every token of a call, cached ones included, at `price.for_prompt(call.input_tokens)`; the price of a search stays | | |
+
 ### Phase 2: The researcher's own model
 
 Goal: the setting reaches the brain and its service, the researcher's requests name it, every record names the model asked, an unpriced model in either setting sends nothing, and the documents name both settings (R1, R2, R3, R4, R11).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 2.1 | test | R1 | `tests/test_settings.py` | CFG-AC2 | `test_defaults` asserts `researcher_model == "claude-haiku-5-5"`; the described settings show `SPEAKER_RESEARCHER_MODEL` with its default, then with a set value | | |
+| 2.2 | test | R1 | `tests/test_settings.py` | CFG-AC15 | A new test reads `.env.example` and `docs/setup-guide.md` and finds in each, for `SPEAKER_BRAIN_MODEL` and for `SPEAKER_RESEARCHER_MODEL`, what that model is used for and its default | | |
+| 2.3 | test | R1 | `tests/test_brain_compose.py` | BSVC-AC8 | The environment of the `brain` service passes `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` from `.env` | | |
+| 2.4 | test | R5 | `tests/test_costs.py` | JRN-AC11 | `test_both_default_models_have_every_price` also asserts the researcher's default and checks its held price and a cost above zero | | |
+| 2.5 | test | R2 | `tests/test_brain_agent.py` | BRAIN-AC3 | Rewrite the model assertion of the summarizing test: with `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` on two different priced models and a research task with a paused reply and a closing request, every request of role `research` names the researcher's model and every other one, summaries included, the brain's | | |
+| 2.6 | test | R3 | `tests/test_brain_agent.py` | BRAIN-AC20 | With the two settings on one model and on two, the researcher's requests of a researched text message hold the same thinking, `output_config` effort and cache marker as the answering model's | | The researcher is asked with the thinking, effort and cache marker of the answering model |
+| 2.7 | test | R4 | `tests/test_brain_records.py` | BREC-AC11 | With two different models and a researcher's request that the fake refuses with HTTP 400 after an earlier one of the run, in a message that still answers: the reply's `model_calls`, the journal entry of a run that the brain journals and the trace name the researcher's model for every researcher's request they hold and the brain's for every other one, although each fake reply names `claude-sonnet-5-6` | | |
+| 2.8 | test | R4 | `tests/test_brain_records.py` | BREC-AC2 | The call of `on_chat_model_start` in `test_a_reply_is_recorded_with_every_billed_number` passes `metadata={"ls_model_name": ...}`, as LangChain does | | A reply's billed numbers are recorded as the API reported them |
+| 2.9 | test | R11 | `tests/test_brain_service.py` | BLIM-AC15 | The unpriced-model test runs once with `claude-unpriced-1` in `SPEAKER_BRAIN_MODEL` and once in `SPEAKER_RESEARCHER_MODEL` alone: no request is sent, the reply fails as `NoPrice`, and the due reminder is sent | | |
+| 2.10 | code | R1 | `src/homespeaker/settings.py` | | Add `researcher_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_RESEARCHER_MODEL")` beside `brain_model`, with a comment on what it is | | |
+| 2.11 | code | R2, R3 | `src/homespeaker/brain/assistant.py` | | Give the researcher's `SubAgent` dictionary `"model": self.model.model_copy(update={"model": self.settings.researcher_model})`, so that the model's name alone differs; answering, voice and the chat's summary keep `self.model` | | |
+| 2.12 | code | R4 | `src/homespeaker/brain/recorder.py` | | `_asking` holds `(started_ns, model)`; `on_chat_model_start` takes the model from `ls_model_name` in the `metadata` keyword argument; answered, failed and unanswered calls are recorded under it, never under the reply's model. Nothing else in the file changes | | |
+| 2.13 | code | R11 | `src/homespeaker/brain/service.py` | | `_work` raises `NoPrice` when `brain_model` or `researcher_model` is not in `PRICES` | | |
+| 2.14 | code | R1 | `docker-compose.yml` | | Add `- SPEAKER_RESEARCHER_MODEL=${SPEAKER_RESEARCHER_MODEL:-}` to the environment of the `brain` service, beside the brain model's line | | |
+| 2.15 | docs | R1 | `.env.example` | | Comment the brain's line as the model that the smart agent plans, answers, summarizes and takes spoken questions with, and add `SPEAKER_RESEARCHER_MODEL=claude-haiku-5-5` with a comment that it is the model that researches on the web for it | | |
+| 2.16 | docs | R1, R11 | `docs/setup-guide.md` | | In the smart agent's table, say what `SPEAKER_BRAIN_MODEL` is used for and add a row for `SPEAKER_RESEARCHER_MODEL` with its use and its default `claude-haiku-5-5`; a model without a price in the code in either setting is not asked | | |
+| 2.17 | docs | R1, R5, R6 | `CHANGELOG.md` | | In the Unreleased list, name `SPEAKER_RESEARCHER_MODEL` with its default `claude-haiku-5-5`, which existing installs get too, and say that a Claude Haiku 5.5 call above 100,000 input tokens is counted at its higher prices in the journal's sum, the limits and the evaluation report | | |
 
 ### Phase 3: Limits with two models
 
 Goal: each estimate uses the price of its own model and size, the spending bounds hold with the researcher on any priced model, and a refused page read counts without ending the run (R8, R9, R10, R13).
 Weight: heavy (large-context)
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 3.1 | chore | R13 | `tests/fake_claude_brain.py` | | Add a helper that gives a `web_fetch` use with its `web_fetch_tool_result` error block, `error_code` `url_not_in_prior_context` | | |
+| 3.2 | test | R13 | `tests/test_brain_limits.py` | BLIM-AC25 | After a researcher's paused reply with a page read refused for its address, its later requests still allow `max_uses` 3 for page reads, and the task gives its report and the message its answer | | A refused page read ends nothing and the brain keeps 3 page reads a turn |
+| 3.3 | test | R8 | `tests/test_brain_limits.py` | BLIM-AC26 | With the spending billed as input tokens of the first answering reply: brain `claude-sonnet-5-6`, researcher `claude-haiku-5-5`, 0.70 dollars spent: the research request is sent, not closing; brain haiku, researcher sonnet, 0.70 spent: the researcher's first request is a closing one; brain sonnet, researcher haiku, 0.90 spent: it is a closing one, because the answering model's closing request is priced at sonnet | | |
+| 3.4 | test | R9 | `tests/test_brain_limits.py` | BLIM-AC27 | `most_cost` with the held `claude-haiku-5-5` prices: a research request of 105,000 tokens (50,000 counted, 4 searches, 3 pages) is priced wholly, input and output, at the long prices and one of 95,000 at the others; 100,000 takes the shorter and 100,001 the long | | |
+| 3.5 | test | R10 | `tests/test_brain_limits.py` | BLIM-AC9 | Run the billed-at-the-most test with `SPEAKER_RESEARCHER_MODEL` on each model of `PRICES`: a text message stays at 1.06 dollars or less, a voice question at 0.34, each answered by a closing request | | With the researcher on any priced model no message passes 1.06 dollars and no voice question 0.34 |
+| 3.6 | test | R10 | `tests/test_brain_limits.py` | BLIM-AC21 | Run the message with its two tasks with `SPEAKER_RESEARCHER_MODEL` on each model of `PRICES`: each task stays at 1.06 dollars or less and the three at 3.18 | | With the researcher on any priced model no task passes 1.06 dollars and a message with its tasks not 3.18 |
+| 3.7 | code | R9, R10 | `src/homespeaker/brain/limits.py` | | `most_cost` takes `price.for_prompt(tokens)` for its input and output, `tokens` being its largest estimate (counted input, 10,000 per search, the page limit per page); no signature and no number of the limits changes | | |
+| 3.8 | code | R8, R10 | `src/homespeaker/brain/limits.py` | | `RunLimits.__init__` takes `researcher_model: str` and keeps `research_price` beside `price`, with the same zero fallback; in the research role the estimates of this request, of the closing after it and of its own closing use `research_price`; `answering_closing_cost` and `summary_fits` keep `price`. No test builds a `RunLimits` | | |
+| 3.9 | code | R8 | `src/homespeaker/brain/assistant.py` | | `_limits` passes `researcher_model=self.settings.researcher_model` to `RunLimits` | | |
+
 ### Phase 4: The researcher's page reading
 
 Goal: the researcher's instructions say which addresses to open, how to write them and when to read a page (R12, R14).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 4.1 | test | R12 | `tests/test_brain_agent.py` | BRAIN-AC21 | The system text of a researcher's request says to read a page only at an address that a search result or the task has given, never to make one up or change its path, and to search first where neither has given one | | |
+| 4.2 | test | R12 | `tests/test_brain_agent.py` | BRAIN-AC22 | The system text of a researcher's request says to write the address in full, beginning with `https://` or `http://`, also when the task gives it without one | | |
+| 4.3 | test | R14 | `tests/test_brain_agent.py` | BRAIN-AC23 | The system text of a researcher's request says to read a page only when the search results do not show what the task asks for | | |
+| 4.4 | test | R14 | `tests/test_brain_agent.py` | BRAIN-AC24 | The system text of a researcher's request says to read the page when a figure, a date or a quotation matters and the search excerpt does not show it | | |
+| 4.5 | code | R14 | `src/homespeaker/brain/researcher_instructions.md` | | Replace the line "Read a page in full only when the search result is not enough." with "- Read a page in full only when the search results do not show what the task asks for. When a figure, a date or a quotation matters and the search excerpt does not show it, read the page." | | |
+| 4.6 | code | R12 | `src/homespeaker/brain/researcher_instructions.md` | | After that line add "- Read a page only at an address that a search result or the task has given. Never make an address up and never change its path; when neither has given one, search first." and "- Write that address in full, beginning with https:// or http://, also when the task gives it without one." | | |
+| 4.7 | docs | R12 | `docs/tasks/researcher-model.task.md` | | As the person's ruling asks, correct the line of criterion 8 on addresses: the researcher opens only an address that a search result or the task has given, always written in full with `https://` or `http://`, never made up and its path unchanged, and searches first when none was given | | |
+
 ## 3. Verification
 
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_settings.py` | `make check` |
+| AC 2 | `tests/test_brain_agent.py` | `make check` |
+| AC 3 | `tests/test_brain_agent.py` | `make check` |
+| AC 4 | `tests/test_brain_records.py` | `make check` |
+| AC 5 | `tests/test_costs.py` | `make check` |
+| AC 6 | `tests/test_brain_limits.py` | `make check` |
+| AC 7 | `tests/test_brain_service.py` | `make check` |
+| AC 8 | `tests/test_brain_agent.py` | `make check` |
+| AC 9 | `tests/test_brain_agent.py` | `make check` |
 
 ## 4. Docs to update
 
