@@ -35,6 +35,7 @@ from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService, run
+from homespeaker.costs import calls_cost
 from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
@@ -242,14 +243,21 @@ def billed(body: Body) -> Body:
 
 
 # BREC-AC1, BREC-AC3, AC 15
+# TRACE-AC2, TRACE-AC3, TRACE-AC4, BREC-AC13, AC 1, AC 4: the trace shows what the calls used.
 def test_a_waited_reply_holds_every_call_and_is_not_journalled(
-    home: Path, claude: FakeClaude
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     claude.script = billed
 
     async def scenario() -> Reply:
         async with service_on_socket():
-            return await ask(Incoming("Research this.", CHAT, Source.TELEGRAM))
+            answered = await ask(Incoming("Research this.", CHAT, Source.TELEGRAM))
+            await until(lambda: len(traces(exported)) == 1)
+            return answered
 
     result = asyncio.run(scenario())
 
@@ -266,6 +274,26 @@ def test_a_waited_reply_holds_every_call_and_is_not_journalled(
         for call in result.model_calls
     ] == [(310, 20, 100, 200, 0), (310, 20, 100, 200, 2), (310, 20, 100, 200, 0)]
     assert journal() == []
+    (spans,) = traces(exported)
+    assert [
+        tuple(
+            value(span, key)
+            for key in (
+                "llm.token_count.prompt",
+                "llm.token_count.prompt_details.cache_read",
+                "llm.token_count.prompt_details.cache_write",
+                "metadata",
+            )
+        )
+        for span in of_kind(spans, "LLM")
+    ] == [
+        ("310", "100", "200", ""),
+        ("310", "100", "200", '{"web_searches": 2}'),
+        ("310", "100", "200", ""),
+    ]
+    held = json.loads(value(the_run(spans), "metadata"))
+    assert held["web_searches"] == 2
+    assert held["cost_usd"] == calls_cost(result.model_calls) > 0
 
 
 # BREC-AC1, BREC-AC3

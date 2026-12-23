@@ -1,7 +1,7 @@
 ---
 task: trace-details
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/agent-traces.spec.md, docs/specs/brain-records.spec.md, docs/specs/text-agent.spec.md, docs/specs/brain-limits.spec.md, docs/specs/question-journal.spec.md]
 ---
 
