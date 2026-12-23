@@ -6,10 +6,11 @@ The text agent answers a question given as text, using a Claude model that may c
 
 ## Depends on
 
-- `settings.spec.md`: the keys, the Langfuse address, the model's name, the time zone and how a secret's value is hidden
+- `settings.spec.md`: the keys, the address of Phoenix, the model's name, the time zone and how a secret's value is hidden
 - `conversation-memory.spec.md`: what an earlier exchange holds
 - Outside: the Claude API, which answers the model calls
-- Outside: Langfuse, which receives the traces
+- Outside: Phoenix, which receives the traces
+- Outside: OpenInference, whose names Phoenix reads in a trace
 - Outside: the system clock
 
 ## Does not own
@@ -18,6 +19,7 @@ The text agent answers a question given as text, using a Claude model that may c
 - What the tram departures tool takes, gives back and logs: `tram-departures-tool.spec.md`
 - What the weather tool takes and gives back: `weather-forecast-tool.spec.md`
 - Which exchanges a conversation keeps and for how long: `conversation-memory.spec.md`
+- The service of the stack that keeps the traces: `trace-store.spec.md`
 
 ## Behaviours
 
@@ -209,37 +211,40 @@ WHEN a turn ends at a hand-over (AGT-B54) THE agent SHALL mark what it gives the
 
 ### AGT-B15 Each turn is one trace
 
-WHEN the calling program has the agent trace an ended turn while `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are both set THE agent SHALL send to the Langfuse at `LANGFUSE_HOST` one trace that holds the question and, for a turn that ended with an answer, the answer.
+WHEN the calling program has the agent trace an ended turn while `PHOENIX_API_KEY` is set THE agent SHALL send to the Phoenix at `PHOENIX_URL`, with that key, one trace in which the turn's entry, above all other entries, holds the question and, for a turn that ended with an answer, the answer.
 
-- GIVEN both keys set WHEN `homespeaker ask "What day is it?"` runs THEN one trace holding that question and the answer is sent to `LANGFUSE_HOST`
-- GIVEN both keys set and a turn that ended in a failed model call WHEN it is traced THEN one trace holding the question and no answer is sent
-- GIVEN both keys set WHEN two turns are traced one after another THEN two traces are sent
+- GIVEN the key set WHEN `homespeaker ask "What day is it?"` runs THEN one trace holding that question and the answer is sent to `PHOENIX_URL`, with the key as its bearer key
+- GIVEN the key set and a turn with two model calls WHEN it is traced THEN both calls lie below the turn's entry in one trace
+- GIVEN the key set and a turn that ended in a failed model call WHEN it is traced THEN one trace holding the question and no answer is sent
 
 ### AGT-B16 A trace shows each model call
 
-WHEN the agent traces a turn THE agent SHALL put in the trace one entry for each model call that got a reply, with the model's name and the tokens of that call.
+WHEN the agent traces a turn THE agent SHALL put in the trace one entry for each model call that got a reply, with the model's name, `anthropic` as its provider and the input, output and total tokens of that call, under the names from which Phoenix works out a cost.
 
-- GIVEN a turn that called the model twice WHEN its trace is read THEN it holds two model call entries, each with the model's name and its tokens
+- GIVEN a turn that called the model twice WHEN its trace is read THEN it holds two model call entries, each with the model's name, the provider and its tokens
+- GIVEN the default model, for which Phoenix holds a price, WHEN the trace of an answered turn is read in Phoenix THEN each of those entries shows a cost
 
 ### AGT-B17 A trace shows each tool call
 
-WHEN the agent traces a turn THE agent SHALL put in the trace one entry for each tool call of the turn.
+WHEN the agent traces a turn THE agent SHALL put in the trace one entry for each tool call of the turn, with the tool's name, the arguments the model gave and the result of the call.
 
-- GIVEN a turn in which one tool call failed and one succeeded WHEN its trace is read THEN it holds two tool call entries
+- GIVEN a turn in which one tool call failed and one succeeded WHEN its trace is read THEN it holds two tool call entries, each with its arguments and its result
+- GIVEN a tool that returns a sentence WHEN its turn is traced THEN its entry holds that sentence as its result
 
-### AGT-B18 Without both Langfuse keys nothing is traced
+### AGT-B18 Without a Phoenix key nothing is traced
 
-WHEN the calling program has the agent trace a turn while `LANGFUSE_PUBLIC_KEY` or `LANGFUSE_SECRET_KEY` is not set THE agent SHALL send nothing to Langfuse.
+WHEN the calling program has the agent trace a turn while `PHOENIX_API_KEY` is not set THE agent SHALL send nothing to Phoenix.
 
-- GIVEN neither key set WHEN `homespeaker ask "What day is it?"` runs THEN the answer is printed and nothing is sent to `LANGFUSE_HOST`
-- GIVEN only `LANGFUSE_PUBLIC_KEY` set WHEN a turn runs and is traced THEN it ends with an answer and nothing is sent
+- GIVEN no key WHEN `homespeaker ask "What day is it?"` runs THEN the answer is printed and nothing is sent to `PHOENIX_URL`
+- GIVEN `.env` holding `PHOENIX_API_KEY=` with no value WHEN a turn is traced THEN it ends with an answer and nothing is sent
 
 ### AGT-B19 An undelivered trace does not fail the turn
 
-WHEN the trace of a turn cannot be delivered to Langfuse THE agent SHALL raise no error to the calling program.
+WHEN the trace of a turn cannot be delivered to Phoenix THE agent SHALL raise no error to the calling program.
 
-- GIVEN both keys set and nothing answering at `LANGFUSE_HOST` WHEN `homespeaker ask "What day is it?"` runs THEN it prints the answer and exits 0
-- GIVEN the same Langfuse and a model call that fails WHEN `homespeaker ask "What day is it?"` runs THEN it prints the line that names the cause and exits 1
+- GIVEN the key set and nothing answering at `PHOENIX_URL` WHEN `homespeaker ask "What day is it?"` runs THEN it prints the answer and exits 0
+- GIVEN a Phoenix that refuses the key WHEN `homespeaker ask "What day is it?"` runs THEN it prints the answer and exits 0
+- GIVEN nothing answering at `PHOENIX_URL` and a model call that fails WHEN `homespeaker ask "What day is it?"` runs THEN it prints the line that names the cause and exits 1
 
 ### AGT-B20 The agent can tell the date and time
 
@@ -264,22 +269,22 @@ WHEN a try of a model call fails THE agent SHALL try that call at most once more
 
 ### AGT-B23 Tracing a turn is a step of the calling program
 
-WHEN a turn ends THE agent SHALL give it to the calling program without sending anything to Langfuse, so that the calling program has the agent trace the turn when it chooses.
+WHEN a turn ends THE agent SHALL give it to the calling program without sending anything to Phoenix, so that the calling program has the agent trace the turn when it chooses.
 
-- GIVEN both Langfuse keys set WHEN a turn has ended and the calling program has not had it traced THEN nothing has been sent to `LANGFUSE_HOST`
+- GIVEN `PHOENIX_API_KEY` set WHEN a turn has ended and the calling program has not had it traced THEN nothing has been sent to `PHOENIX_URL`
 
 ### AGT-B24 The ask command prints before it traces
 
 WHEN `homespeaker ask` has written and flushed the answer of a turn, or the line that names the cause of a failed model call, THE command SHALL have the agent trace that turn.
 
-- GIVEN both keys set and a Langfuse that takes 3 seconds to accept a trace WHEN `homespeaker ask "What day is it?"` gets an answer THEN the answer can be read before those 3 seconds begin
-- GIVEN both keys set and a model call that fails WHEN `homespeaker ask "What day is it?"` runs THEN the line that names the cause can be read before anything is sent
+- GIVEN the key set and a Phoenix that takes 3 seconds to accept a trace WHEN `homespeaker ask "What day is it?"` gets an answer THEN the answer can be read before those 3 seconds begin
+- GIVEN the key set and a model call that fails WHEN `homespeaker ask "What day is it?"` runs THEN the line that names the cause can be read before anything is sent
 
-### AGT-B25 Waiting for Langfuse has a limit
+### AGT-B25 Waiting for Phoenix has a limit
 
 WHEN the agent sends a trace THE agent SHALL keep the calling program waiting for at most 5 seconds.
 
-- GIVEN a Langfuse that accepts the connection and then sends nothing WHEN `homespeaker ask "What day is it?"` has printed the answer THEN it exits 0 at most 5 seconds after sending began
+- GIVEN a Phoenix that accepts the connection and then sends nothing WHEN `homespeaker ask "What day is it?"` has printed the answer THEN it exits 0 at most 5 seconds after sending began
 
 ### AGT-B26 A failed turn returns what happened before the failure
 
@@ -292,22 +297,76 @@ WHEN a model call of a turn fails THE agent SHALL give the calling program the c
 
 WHEN the agent traces a turn that ended in a failed model call THE agent SHALL put in the trace one entry for that call, marked as an error, with the model's name and the cause (CFG-B5).
 
-- GIVEN a turn whose first model call failed WHEN its trace is read THEN its only entry is that call, marked as an error with the cause
-- GIVEN a turn that ran one tool before a model call failed WHEN its trace is read THEN it holds the first model call, the tool call and the failed call, and only the failed call is marked as an error
+- GIVEN a turn whose first model call failed WHEN its trace is read THEN its only call entry is that call, marked as an error with the cause
+- GIVEN a turn that ran one tool before a model call failed WHEN its trace is read THEN it holds the first model call, the tool call and the failed call, and of the calls only the failed one is marked as an error
 
-### AGT-B36 A trace of an evaluation is marked
+### AGT-B36 A trace of an evaluation has a project of its own
 
-WHEN the calling program has the agent trace a turn as part of an evaluation THE agent SHALL mark that trace in Langfuse as an evaluation's.
+WHEN the calling program has the agent trace a turn as part of an evaluation THE agent SHALL send that trace to the Phoenix project `homespeaker-evaluation`.
 
-- GIVEN both keys set WHEN a turn is traced as part of an evaluation THEN the trace sent to `LANGFUSE_HOST` carries that mark
-- GIVEN both keys set WHEN `homespeaker ask "What day is it?"` runs THEN its trace carries no such mark
+- GIVEN `PHOENIX_API_KEY` set WHEN a turn is traced as part of an evaluation THEN the trace sent to `PHOENIX_URL` belongs to `homespeaker-evaluation`
+- GIVEN the key set and an evaluated turn that ended in a failed model call WHEN it is traced THEN its trace belongs to the same project
+
+### AGT-B48 Every other trace is in the project homespeaker
+
+WHEN the agent traces a turn that is not part of an evaluation THE agent SHALL send the trace to the Phoenix project `homespeaker`.
+
+- GIVEN the key set WHEN `homespeaker ask "What day is it?"` runs THEN its trace belongs to `homespeaker`
 
 ### AGT-B37 A trace holds the times of the caller's stages
 
 WHEN the calling program has the agent trace a turn and gives the time that a stage of its own took THE agent SHALL put that stage's name and time in the trace.
 
-- GIVEN both keys set and a calling program that gives the times of two stages WHEN it has the turn traced THEN the trace holds both, each with its stage's name
-- GIVEN both keys set WHEN `homespeaker ask "What day is it?"` runs THEN its trace holds no stage time
+- GIVEN the key set and a calling program that gives the times of two stages WHEN it has the turn traced THEN the trace holds both, each with its stage's name
+- GIVEN the key set WHEN `homespeaker ask "What day is it?"` runs THEN its trace holds no stage time
+
+### AGT-B51 Each entry of a trace has a kind
+
+WHEN the agent traces a turn THE agent SHALL mark each entry with its kind: the turn's entry as an agent, each model call as a model call, each tool call as a tool and each stage of the calling program as a step.
+
+- GIVEN a turn with a tool call and a stage WHEN its trace is read in Phoenix THEN the entries show as an agent, model calls, a tool and a step
+
+### AGT-B52 A failed tool call is marked as an error
+
+WHEN the agent traces a turn in which a tool call failed (AGT-B12) THE agent SHALL mark that call's entry as an error.
+
+- GIVEN one failed and one successful tool call in a turn WHEN its trace is read THEN the failed call's entry is an error and the other call's entry is not
+
+### AGT-B45 A turn that ended in a failed model call shows as failed
+
+WHEN the agent traces a turn that ended in a failed model call THE agent SHALL mark the turn's entry as an error, with the cause (CFG-B5).
+
+- GIVEN a turn whose first or later model call failed WHEN its trace is read THEN the turn's entry is an error with the cause and no key in it
+- GIVEN a turn that ended with an answer, also after a failed tool call, WHEN its trace is read THEN the turn's entry is no error
+
+### AGT-B46 Each entry of a trace has its times
+
+WHEN the agent traces a turn THE agent SHALL give each entry the time at which what it shows began and the time at which it ended.
+
+- GIVEN a tool call that took two seconds WHEN its turn is traced THEN its entry begins and ends two seconds apart
+- GIVEN a stage that began before the first model call and one that ended after the last WHEN the turn is traced THEN the turn's entry begins with the first stage and ends with the second
+
+### AGT-B47 An undelivered trace is explained at DEBUG
+
+WHEN a trace is not delivered to Phoenix THE agent SHALL write a log line at the DEBUG level that says why, without a key or a word of the question.
+
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` and a Phoenix that cannot be reached WHEN a turn is traced THEN a line says that it could not be reached
+- GIVEN a Phoenix that refuses the key WHEN a turn is traced THEN a line says that the key was refused and holds neither the key nor the question
+- GIVEN a Phoenix that never answers WHEN 5 seconds have passed THEN a line says that there was no answer in time
+
+### AGT-B49 A trace and its key go to Phoenix alone
+
+WHEN the agent sends a trace THE agent SHALL open no connection to a host and port other than those of `PHOENIX_URL`.
+
+- GIVEN a `PHOENIX_URL` that answers with a redirect to another host WHEN a turn is traced THEN that host receives neither the trace nor the key
+- GIVEN `HTTP_PROXY` naming another host WHEN a turn is traced THEN that host receives neither the trace nor the key
+
+### AGT-B50 A redirect is not followed
+
+WHEN the sending of a trace is answered with a redirect THE agent SHALL end the sending there, with the trace not delivered.
+
+- GIVEN a redirect to another path of the same host WHEN a turn is traced THEN nothing more is sent and a DEBUG line says why the trace was not delivered (AGT-B47)
+- GIVEN the same WHEN `homespeaker ask "What day is it?"` runs THEN it prints the answer and exits 0 (AGT-B19)
 
 ### AGT-B38 The ask command refuses a blank question
 
@@ -332,28 +391,36 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC12 (AGT-B12): For a call with unfit arguments and for a tool that raises an error, in a reply that is neither refused nor cut off and does not end the turn at a hand-over, the model receives one line of error text as the result and the turn ends with an answer
 - AGT-AC13 (AGT-B13): With a model that asks for a tool in every reply, five rounds of tools run and the answer says the agent could not finish
 - AGT-AC14 (AGT-B14): What a turn gives its caller holds the answer text, none after a hand-over, the name, arguments and result of each tool call with keys masked, the tokens used and the time taken
-- AGT-AC15 (AGT-B15): With both Langfuse keys set, one turn sends one trace that holds the question and the answer
-- AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call that got a reply, with the model's name and its tokens
-- AGT-AC17 (AGT-B17): The trace of a turn holds one entry for each tool call
-- AGT-AC18 (AGT-B18): With one Langfuse key or none, a turn ends with an answer and nothing is sent to Langfuse
-- AGT-AC19 (AGT-B19): With a Langfuse that cannot be reached, `homespeaker ask` prints the answer and exits 0
+- AGT-AC15 (AGT-B15): With `PHOENIX_API_KEY` set, one turn sends to `PHOENIX_URL`, with that key, one trace that holds the question and the answer and, below the turn's entry, every other entry
+- AGT-AC16 (AGT-B16): The trace of a turn holds one entry for each model call that got a reply, with the model's name, the provider and its input, output and total tokens
+- AGT-AC50 (AGT-B16): With the default model, the entry of each model call that got a reply carries `claude-haiku-5-5` as `llm.model_name`, `anthropic` as `llm.provider` and the call's tokens as `llm.token_count.prompt`, `llm.token_count.completion` and `llm.token_count.total`
+- AGT-AC17 (AGT-B17): The trace of a turn holds one entry for each tool call, with its name, its arguments and its result
+- AGT-AC18 (AGT-B18): Without `PHOENIX_API_KEY`, a turn ends with an answer and nothing is sent to Phoenix
+- AGT-AC19 (AGT-B19): With a Phoenix that cannot be reached or refuses the key, `homespeaker ask` prints the answer and exits 0
 - AGT-AC20 (AGT-B9, AGT-B20): A turn offers a date and time tool that returns the current time of the `SPEAKER_TIMEZONE` zone
 - AGT-AC21 (AGT-B3, AGT-B21, AGT-B22): With a Claude API that sends nothing, `homespeaker ask` makes two tries with a limit of 15 seconds each, then prints one line that names the cause and exits 1
-- AGT-AC22 (AGT-B23): With both Langfuse keys set, nothing has been sent to Langfuse when a turn returns to the calling program
-- AGT-AC23 (AGT-B24): When sending to Langfuse starts, `homespeaker ask` has already written and flushed the answer, or the line that names the cause of a failed model call
-- AGT-AC24 (AGT-B25): With a Langfuse that never answers, `homespeaker ask` waits for at most 5 seconds after printing the answer and exits 0
+- AGT-AC22 (AGT-B23): With `PHOENIX_API_KEY` set, nothing has been sent to Phoenix when a turn returns to the calling program
+- AGT-AC23 (AGT-B24): When sending to Phoenix starts, `homespeaker ask` has already written and flushed the answer, or the line that names the cause of a failed model call
+- AGT-AC24 (AGT-B25): With a Phoenix that never answers, `homespeaker ask` waits for at most 5 seconds after printing the answer and exits 0
 - AGT-AC25 (AGT-B26): What a turn that ended in a failed model call gives its caller holds the cause, the model calls that got a reply and the tool calls
-- AGT-AC26 (AGT-B15, AGT-B27): With both Langfuse keys set, a turn whose first or later model call fails is one trace that holds the question, the calls made before the failure and one entry marked as an error with the model's name and the cause, and no key
+- AGT-AC26 (AGT-B15, AGT-B27): With `PHOENIX_API_KEY` set, a turn whose first or later model call fails is one trace that holds the question, the calls made before the failure and, for the failed call, an entry marked as an error with the model's name and the cause, and no key
 - AGT-AC33 (AGT-B34): The instructions say to use a tool when the question needs information the model does not have, and never for a greeting or a thank-you
 - AGT-AC34 (AGT-B35): A refused, cut-off or wordless reply gives an answer that says the agent could not finish, and no tool of that reply runs
-- AGT-AC35 (AGT-B36): A turn traced as part of an evaluation sends a trace with the evaluation mark, and a turn of `homespeaker ask` sends one without it
-- AGT-AC36 (AGT-B37): With both Langfuse keys set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
+- AGT-AC35 (AGT-B36, AGT-B48): A turn traced as part of an evaluation sends its trace to the project `homespeaker-evaluation`, and a turn of `homespeaker ask` sends its trace to `homespeaker`
+- AGT-AC36 (AGT-B37): With `PHOENIX_API_KEY` set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
 - AGT-AC37 (AGT-B38): `homespeaker ask` with an empty or blank question exits 2 and calls no model
 - AGT-AC39 (AGT-B40): The model calls of a turn given earlier exchanges hold, before the question, each exchange's question and then its answer, oldest first, and a turn given none sends nothing before the question
 - AGT-AC40 (AGT-B41): The instructions say that earlier questions and answers serve only to understand a question that refers to them, and that a question with its own stop or line, or about something else, stands on its own
 - AGT-AC41 (AGT-B42): The instructions say to call the tram departures tool for every question about trams and never to repeat a time from an earlier answer
 - AGT-AC42 (AGT-B43): The instructions say to call the weather tool for every question about the weather and never to repeat an earlier answer
 - AGT-AC43 (AGT-B44): The instructions say to answer a question about the weather of several days with the overall picture and the one day that differs most, and not with a list of days
+- AGT-AC51 (AGT-B51): In a trace, the turn's entry is marked `AGENT`, each model call `LLM`, each tool call `TOOL` and each stage `CHAIN`, as OpenInference names the kinds
+- AGT-AC44 (AGT-B52, AGT-B45): In the trace of an answered turn with a failed tool call, that call's entry has the error status and the turn's entry has not
+- AGT-AC45 (AGT-B45): In the trace of a turn that ended in a failed model call, the turn's entry has the error status with the cause, which holds no key
+- AGT-AC46 (AGT-B46): Each entry of a trace has the start and end time of what it shows, and the turn's entry runs from the earliest start to the latest end
+- AGT-AC47 (AGT-B47): With a Phoenix that cannot be reached, one that refuses the key and one that never answers, a DEBUG log line says why and holds neither a key nor a word of the question
+- AGT-AC48 (AGT-B49): With a `PHOENIX_URL` that answers with a redirect to another host, and with `HTTP_PROXY` naming a third, sending a trace connects to the host and port of `PHOENIX_URL` only
+- AGT-AC49 (AGT-B50): With a `PHOENIX_URL` that answers with a redirect, one request is sent, `homespeaker ask` prints the answer and exits 0, and a DEBUG line says why
 - AGT-AC52 (AGT-B53): A tool that a calling program gives a turn is offered with the agent's own tools in that turn and in no other
 - AGT-AC53 (AGT-B54): After a reply whose call of a hand-over tool does not fail, the turn makes no model call, also when it has run another tool before
 - AGT-AC54 (AGT-B55): What a turn that ended at a hand-over gives its caller is marked as handed over, and what a turn that ended with an answer gives is not

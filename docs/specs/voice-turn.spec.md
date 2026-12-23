@@ -12,7 +12,7 @@ A spoken turn turns a question said to the home speaker into an answer spoken on
 - `settings.spec.md`: the language, the log level and how the list of place names is read
 - Outside: the device, which speaks ESPHome's native API
 - Outside: a speech detector, a speech-to-text engine and Piper, which turns text into speech
-- Outside: the Claude API and Langfuse, which the text agent calls
+- Outside: the Claude API and Phoenix, which the text agent calls
 
 ## Does not own
 
@@ -180,7 +180,7 @@ WHEN `homespeaker` handles a recording THE program SHALL write none of its audio
 
 WHEN `homespeaker` handles a recording THE program SHALL send none of its audio to another computer.
 
-- GIVEN both Langfuse keys set WHEN a turn is traced THEN the trace holds the transcript and no audio
+- GIVEN `PHOENIX_API_KEY` set WHEN a turn is traced THEN the trace holds the transcript and no audio
 - GIVEN a spoken question WHEN its turn has ended THEN the program has sent none of the question's audio over the network
 
 ### TURN-B20 Transcripts and answers are logged at DEBUG only
@@ -195,16 +195,30 @@ WHEN a log line of `homespeaker` or of a library it uses would quote, in whole o
 
 WHEN a turn or a `voice-check` run has asked the agent, however it ends, THE program SHALL have the agent trace that question and its outcome once (AGT-B15), with the time of each of speech-to-text, the agent and text-to-speech that ran (AGT-B37).
 
-- GIVEN both Langfuse keys set WHEN a turn that the agent answered has ended THEN its trace holds the transcript, the answer and the three times
-- GIVEN both keys set WHEN a later wake word ends a turn that is waiting for the agent THEN the question is traced once the agent has finished with it
-- GIVEN both keys set WHEN `voice-check` runs THEN its question is traced with the three times
+- GIVEN `PHOENIX_API_KEY` set WHEN an answered turn has ended THEN its trace holds the transcript, the answer and the three times
+- GIVEN the key set WHEN a later wake word ends a turn that is waiting for the agent THEN the question is traced once the agent has finished with it
+- GIVEN the key set WHEN `voice-check` runs THEN its question is traced with the three times
 
 ### TURN-B22 A turn that did not ask the agent is not traced
 
-WHEN a turn ends without having asked the agent THE program SHALL send nothing about it to Langfuse.
+WHEN a turn ends without having asked the agent THE program SHALL send nothing about it to Phoenix.
 
-- GIVEN both Langfuse keys set WHEN a turn hears no speech THEN nothing is sent to `LANGFUSE_HOST`
-- GIVEN both keys set WHEN speech-to-text writes no word THEN nothing is sent
+- GIVEN `PHOENIX_API_KEY` set WHEN a turn hears no speech THEN nothing is sent to `PHOENIX_URL`
+- GIVEN the key set WHEN speech-to-text writes no word THEN nothing is sent
+
+### TURN-B38 No spoken answer waits for a trace
+
+WHEN the gateway sends the trace of a spoken turn THE gateway SHALL hold back no answer for it, neither that turn's nor a later one's.
+
+- GIVEN a Phoenix that never answers WHEN a question is asked THEN its answer is spoken as if nothing were traced
+- GIVEN the same Phoenix WHEN a second question is asked right after the first answer THEN it is recorded and answered as usual
+
+### TURN-B39 voice-check prints before it traces
+
+WHEN `homespeaker voice-check` has printed what came of a question that it asked the agent, the answer or the line that names the failed stage, THE command SHALL have the agent trace that question.
+
+- GIVEN `PHOENIX_API_KEY` set and a Phoenix that takes 3 seconds to accept a trace WHEN `voice-check` runs on a spoken question THEN its transcript, answer and times can be read before those 3 seconds begin
+- GIVEN a model call that fails WHEN `voice-check` runs THEN the line that names the failed stage can be read before anything is sent
 
 ### TURN-B23 Piper is a program of its own
 
@@ -304,8 +318,10 @@ WHEN a turn fails, ends with no part of a finished answer sent to the device, or
 - TURN-AC18 (TURN-B18): A turn and a `voice-check` run at `DEBUG` level write no audio of the recording to a file or a log line
 - TURN-AC19 (TURN-B19): A traced turn holds no audio, and the program sends no audio of a recording over the network
 - TURN-AC20 (TURN-B20): With `SPEAKER_LOG_LEVEL=INFO` or higher, no log line quotes a transcript, an answer or what a brain's reply says, in whole or in part
-- TURN-AC21 (TURN-B21): With both Langfuse keys set, an answered turn, a failed turn, an interrupted turn and a `voice-check` run each send one trace with the transcript and the times of the stages that ran
-- TURN-AC22 (TURN-B22): With both Langfuse keys set, a turn without words sends nothing to Langfuse
+- TURN-AC21 (TURN-B21): With `PHOENIX_API_KEY` set, an answered turn, a failed turn, an interrupted turn and a `voice-check` run each send one trace with the transcript and the times of the stages that ran
+- TURN-AC22 (TURN-B22): With `PHOENIX_API_KEY` set, a turn without words sends nothing to Phoenix
+- TURN-AC39 (TURN-B38): With a Phoenix that never answers, the answer of a question is spoken and a question asked right after it is answered, without waiting for the trace
+- TURN-AC40 (TURN-B39): When `voice-check` starts to send its trace, it has printed the answer and the stage times, or the line that names the failed stage
 - TURN-AC23 (TURN-B23): Speech is made by a Piper process of its own, and `homespeaker` imports no Piper module
 - TURN-AC24 (TURN-B24): `homespeaker voice-check` on a WAV file of a spoken question prints the transcript, the answer and the three stage times and exits 0
 - TURN-AC25 (TURN-B25): `homespeaker voice-check` with no device settings runs on a WAV file and exits 0

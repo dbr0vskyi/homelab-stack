@@ -219,7 +219,7 @@ class Turn:
         if done is None:
             return
         times = [self.heard, *agent_times, *self.speech_times]
-        # In a thread: sending waits for Langfuse for some seconds at worst.
+        # In a thread: sending waits for Phoenix for some seconds at worst.
         await asyncio.to_thread(
             tracing.send_trace,
             self.question,

@@ -45,7 +45,8 @@ from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 from tests.test_agent_evaluation import HAND_OVER_DESCRIPTION
 from tests.test_brain_client import serving
 from tests.test_brain_service import Gate, left, outbox_holds
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes
+from tests.test_gateway_tracing import Phoenix
+from tests.test_tracing import PHOENIX_KEY, attributes
 
 WORDS = "Let me check."
 HAND_OVER = asks(use("ask_smart_agent", {}))
@@ -133,8 +134,7 @@ def turns(monkeypatch: pytest.MonkeyPatch) -> list[Turn]:
 
 @pytest.fixture
 def exported(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     return exporter
@@ -617,13 +617,39 @@ def test_the_trace_holds_the_work_of_the_text_agent_only(
     spans = exported.get_finished_spans()
     [root] = [span for span in spans if span.name == "turn"]
     names = [span.name for span in spans]
-    assert attributes(root)["langfuse.trace.input"] == QUESTION
+    assert attributes(root)["input.value"] == QUESTION
     assert "ask_smart_agent" in names
     assert "quokka" not in json.dumps([span.to_json() for span in spans])
     if ending == "answered":
-        assert not attributes(root).get("langfuse.trace.output")
+        assert not attributes(root).get("output.value")
         assert names.count("model-call") == 1
     else:
-        assert attributes(root)["langfuse.trace.output"] == OWN_ANSWER
+        assert attributes(root)["output.value"] == OWN_ANSWER
         assert names.count("model-call") == 2
         assert names.count("agent") == 2
+
+
+# TURN-AC21, TURN-AC39
+def test_a_handed_over_turn_is_traced_once_and_waits_for_no_trace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    phoenix = Phoenix()
+    phoenix.held.clear()  # a Phoenix that does not answer
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: phoenix)
+    brain = Brain()
+
+    async def run() -> None:
+        async with gateway(FakeClaude(HAND_OVER, HAND_OVER)) as rig:
+            await turn(rig)
+            await turn(rig, 2)
+            assert bytes(rig.device.received) == (tone(WORDS) + tone(SAID)) * 2
+            assert phoenix.spans == []  # both were answered while the first trace was held
+            phoenix.held.set()
+            await wait_until(lambda: len(phoenix.named("turn")) == 2)
+
+    with serving(brain):
+        asyncio.run(run())
+
+    assert len(brain.requests) == 2
+    assert len(phoenix.named("turn")) == 2

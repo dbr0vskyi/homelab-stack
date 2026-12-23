@@ -21,9 +21,14 @@ init_volumes() {
         create_volume "homelab_grafana_data" "grafana"
     fi
 
+    # The trace store's volume and secrets, whatever is enabled.
+    create_volume "homelab_phoenix_data" "phoenix"
+
     if gateway_enabled || telegram_enabled || brain_enabled; then
         init_gateway_storage
     fi
+
+    write_phoenix_secrets
 
     log_success "Docker volumes initialized"
 }
@@ -65,14 +70,66 @@ init_gateway_storage() {
 add_missing_secret_names() {
     [[ -f "$ENV_FILE" ]] || return 0
     local name
-    for name in ANTHROPIC_API_KEY SPEAKER_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY \
-        TELEGRAM_BOT_TOKEN SPEAKER_HOME_POSITION GITHUB_ISSUES_TOKEN; do
+    for name in ANTHROPIC_API_KEY SPEAKER_API_KEY PHOENIX_API_KEY PHOENIX_SECRET \
+        PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD TELEGRAM_BOT_TOKEN SPEAKER_HOME_POSITION \
+        GITHUB_ISSUES_TOKEN; do
         if ! grep -q "^${name}=" "$ENV_FILE"; then
-            # On a line of its own, also after a last line without a line end.
-            [[ -z "$(tail -c 1 "$ENV_FILE")" ]] || echo >> "$ENV_FILE"
-            echo "${name}=" >> "$ENV_FILE"
+            append_env_line "${name}="
         fi
     done
+}
+
+# On a line of its own, also after a last line without a line end.
+append_env_line() {
+    [[ -z "$(tail -c 1 "$ENV_FILE")" ]] || echo >> "$ENV_FILE"
+    echo "$1" >> "$ENV_FILE"
+}
+
+# Writes a random value for each of Phoenix's secrets that has none in .env,
+# and leaves .env readable by its owner only. Prints no value.
+write_phoenix_secrets() {
+    if [[ ! -f "$ENV_FILE" ]]; then
+        log_warning "No $ENV_FILE: run './scripts/setup.sh env' first, then './scripts/setup.sh volumes'"
+        return 0
+    fi
+    chmod 600 "$ENV_FILE"
+
+    # No value: nothing, "" or '', then only white space or a comment after it.
+    local empty="^(\"\"|'')?([[:space:]]+#.*|[[:space:]]*)\$"
+    local name line random pending=""
+    # Every value is made before the first is written: a failure writes none.
+    for name in PHOENIX_API_KEY PHOENIX_SECRET PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD; do
+        # Compose takes the last line of a name.
+        line=$(grep "^${name}=" "$ENV_FILE" | tail -n 1) || true
+        if [[ -n "$line" && ! "${line#*=}" =~ $empty ]]; then
+            continue
+        fi
+        if ! random=$(openssl rand -hex 24); then
+            log_error "openssl could not make a random value; no value was written"
+            exit 1
+        fi
+        # "p0" gives the letter and the digit that Phoenix asks of a password.
+        pending+="${name}=p0${random}"$'\n'
+    done
+
+    for line in $pending; do
+        set_env_line "${line%%=*}" "$line"
+    done
+}
+
+# Replaces the last line of a name in .env, or adds the line.
+set_env_line() {
+    local name="$1"
+    local line="$2"
+    local number
+
+    number=$(grep -n "^${name}=" "$ENV_FILE" | tail -n 1 | cut -d: -f1) || true
+    if [[ -n "$number" ]]; then
+        sed -i.bak "${number}s/.*/${line}/" "$ENV_FILE"
+        rm -f "${ENV_FILE}.bak"
+    else
+        append_env_line "$line"
+    fi
 }
 
 start_services() {

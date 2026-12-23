@@ -9,7 +9,8 @@ What the brain records of its runs: the model calls with what they are billed fo
 - `question-journal.spec.md`: the journal, and the counts that it holds of a model call
 - `telegram-bot.spec.md`: what a log line may hold
 - `brain-client.spec.md`: replies, `pending` and the cancelling of a message
-- Outside: Langfuse
+- `trace-store.spec.md`: the Phoenix that keeps the traces
+- Outside: Phoenix
 
 ## Does not own
 
@@ -52,10 +53,10 @@ WHEN a run ends that was answered `pending`, cancelled, left by a lost connectio
 
 ### BREC-B5 Each run is one trace
 
-WHEN a run ends while both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set THE brain SHALL send one trace of it to the Langfuse at `LANGFUSE_HOST`.
+WHEN a run ends while `PHOENIX_API_KEY` is set THE brain SHALL send one trace of it to the Phoenix at `PHOENIX_URL`.
 
 - GIVEN a run that failed, reached a limit or was cancelled WHEN it ends THEN one trace of it is sent
-- GIVEN only one of the two keys set WHEN a run ends THEN nothing is sent
+- GIVEN no `PHOENIX_API_KEY` WHEN a run ends THEN nothing is sent
 
 ### BREC-B6 The trace holds every call
 
@@ -76,12 +77,20 @@ WHEN the brain writes a log line or a trace THE brain SHALL leave the conversati
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a message is remembered and a reminder is kept THEN no line holds the name
 - GIVEN a run that fails WHEN it is logged and traced THEN neither holds the name
 
+### BREC-B9 A run without an answer shows as failed
+
+WHEN the brain sends the trace of a run that has no answer THE brain SHALL mark the run's entry as an error, with the cause of its last failed model request if one failed.
+
+- GIVEN a run that was cancelled or reached a limit before it had an answer WHEN its trace is read THEN the run's entry is an error
+- GIVEN a run that answered although a model request of a research task failed WHEN its trace is read THEN that request's entry is an error and the run's entry is not
+
 ## Acceptance criteria
 
 - BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher, and a `pending` reply holds none
 - BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
 - BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, a stopped one and one of `think` each add one journal entry with their calls and place, and a run whose caller waited adds none
-- BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with both keys set, and none with a key missing
+- BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with `PHOENIX_API_KEY` set, and none without it
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
+- BREC-AC8 (BREC-B9): In the traces of an answered, a failed and a cancelled run, the run's entry has the error status in the last two only, and a failed model request in an answered run has it on its own entry only
