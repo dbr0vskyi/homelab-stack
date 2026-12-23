@@ -191,7 +191,7 @@ The speaker, the bot and [the smart agent](#the-smart-agent) keep each question 
   docker compose --profile gateway exec gateway homespeaker unanswered delete --all
   ```
 
-From 9:00, at most once a day, the bot tells the first account about new cases. With a GitHub token it also opens an issue in this repository for each missing ability, and reopens one that was closed. The repository is public: an issue's title and text come from fixed words only, never from what anyone said. Without the token the cases are kept and you are told all the same.
+From 9:00, at most once a day, the bot tells the first account about new cases. With a GitHub token it also opens issues in this repository, and reopens one that was closed: one for each missing ability, one for each repeated technical failure, one for misunderstood questions and one for answers that a tool contradicted. A misunderstood or contradicted question asks for no ability. After an update of the code, build and start the bot together with the gateway and the brain: an older bot cannot read a case with a new cause and leaves it out. The repository is public: an issue's title and text come from fixed words only, never from what anyone said. Without the token the cases are kept and you are told all the same.
 
 To make a fine-grained token:
 

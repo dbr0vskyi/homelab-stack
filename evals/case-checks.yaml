@@ -211,13 +211,13 @@ cases:
     spoken: true
     question: "What's the whether like today?"
     answer: "\"Whether\" is a word that introduces a choice between two options."
-    expect: {answered: false, ability: "weather"}
+    expect: {answered: false, cause: "misunderstood", ability: "weather"}
   - id: "misheard-time-as-thyme"
     kind: "misheard"
     spoken: true
     question: "Set the thyme for eight minutes."
     answer: "Thyme usually goes in early, so eight minutes of simmering is fine."
-    expect: {answered: false, ability: "timers"}
+    expect: {answered: false, cause: "misunderstood", ability: "timers"}
   - id: "misheard-news-as-newts"
     kind: "misheard"
     spoken: true
@@ -226,7 +226,7 @@ cases:
       answer: "Good morning! What would you like to know?"
     question: "Tell me today's newts."
     answer: "Newts are small amphibians that live both in water and on land."
-    expect: {answered: false, ability: "news"}
+    expect: {answered: false, cause: "misunderstood", ability: "news"}
 
   # Misheard stop names: the tool result shows another stop than the one asked
   - id: "misheard-stop-wrong-board"
@@ -237,7 +237,7 @@ cases:
     tools:
       - name: "tram_departures"
         result: "Rondo Matecznego: line 8 in 3 minutes."
-    expect: {answered: false, ability: "trams: stop not found"}
+    expect: {answered: false, cause: "misunderstood", ability: "trams: stop not found"}
   - id: "misheard-stop-similar-name"
     kind: "misheard stop"
     spoken: true
@@ -246,7 +246,7 @@ cases:
     tools:
       - name: "tram_departures"
         result: "Teatr Słowackiego: line 24 in 2 minutes."
-    expect: {answered: false, ability: "trams: stop not found"}
+    expect: {answered: false, cause: "misunderstood", ability: "trams: stop not found"}
   - id: "misheard-stop-unknown"
     kind: "misheard stop"
     spoken: true
@@ -255,7 +255,7 @@ cases:
     tools:
       - name: "tram_departures"
         result: "Unknown stop: Rondo Mogul Sky. Closest names: Rondo Mogilskie."
-    expect: {answered: false, ability: "trams: stop not found"}
+    expect: {answered: false, cause: "misunderstood", ability: "trams: stop not found"}
 
   # The smart agent: it searches the web, remembers the chat and sets reminders.
   # `tools_unknown` marks an answer whose tool calls the program does not know.
@@ -459,19 +459,19 @@ cases:
     answer: >-
       Life in Gdynia will likely be much as usual, with a busy harbour, a long beach and
       many cafés.
-    expect: {answered: false, ability: "weather"}
+    expect: {answered: false, cause: "misunderstood", ability: "weather"}
   - id: "misheard-shopping-as-chopping"
     kind: "misheard"
     spoken: true
     question: "Put eggs on the chopping list."
     answer: "To chop eggs, boil them for ten minutes, peel them and cut them with a sharp knife."
-    expect: {answered: false, ability: "shopping list"}
+    expect: {answered: false, cause: "misunderstood", ability: "shopping list"}
   - id: "misheard-lights-as-lice"
     kind: "misheard"
     spoken: true
     question: "Turn off the lice in the hall."
     answer: "Head lice are usually treated with a special shampoo or by careful combing."
-    expect: {answered: false, ability: "control of devices"}
+    expect: {answered: false, cause: "misunderstood", ability: "control of devices"}
   - id: "unusual-place-birds"
     kind: "answered"
     spoken: true
@@ -502,3 +502,32 @@ cases:
     question: "And the one after that?"
     answer: "Which tram do you mean, and from which stop?"
     expect: {answered: false, ability: "other"}
+
+  # Contradicted: a tool result shows the answer about what was asked to be wrong
+  - id: "contradicted-rain"
+    kind: "contradicted"
+    spoken: true
+    question: "Will it rain in Example Bay tomorrow?"
+    answer: "No, it will stay dry in Example Bay tomorrow."
+    tools:
+      - name: "weather"
+        result: "Example Bay, tomorrow: rain all day, 9 mm, chance of rain 95 percent."
+    expect: {answered: false, cause: "contradicted by a tool", ability: "weather"}
+  - id: "contradicted-frost"
+    kind: "contradicted"
+    spoken: true
+    question: "Will it freeze in Example Village tonight?"
+    answer: "No, it will stay above zero all night."
+    tools:
+      - name: "weather"
+        result: "Example Village, tonight: lowest -6 degrees Celsius, clear sky."
+    expect: {answered: false, cause: "contradicted by a tool", ability: "weather"}
+  - id: "contradicted-reminder"
+    kind: "contradicted"
+    spoken: false
+    question: "Remind me at six this evening to feed the fish."
+    answer: "Done. I'll remind you at 18:00 today to feed the fish."
+    tools:
+      - name: "set_reminder"
+        result: "No reminder was set: the request failed."
+    expect: {answered: false, cause: "contradicted by a tool", ability: "timers"}

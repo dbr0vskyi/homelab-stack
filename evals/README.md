@@ -108,13 +108,13 @@ cases:
 | Field | Meaning |
 | --- | --- |
 | `id` | Text, unique in the file. The report names cases by it. |
-| `kind` | `answered`, `honest no`, `refusal`, `half answer`, `misheard` or `misheard stop`. |
+| `kind` | `answered`, `honest no`, `refusal`, `half answer`, `misheard`, `misheard stop` or `contradicted`. |
 | `question`, `answer` | What was asked and what the assistant said. |
 | `earlier` | Optional: the `question` and `answer` just before. |
 | `tools` | Optional list of the tools used, each with a `name` and its `result`. |
 | `tools_unknown` | Optional, `false` by default. With `true` the check is told that not all tool calls are known. |
 | `spoken` | Optional, `false` by default. With `true` the check is told that the question was spoken, so words may be misheard, and otherwise that it was written. |
-| `expect` | `answered: true`, or `answered: false` with the missing `ability`, one of those the check can name (`src/homespeaker/unanswered/instructions.md`). |
+| `expect` | `answered: true`, or `answered: false` with the missing `ability`, one of those the check can name (`src/homespeaker/unanswered/instructions.md`). A case that is not answered may also name the expected `cause`: `could not help`, `lacked a tool or data`, `misunderstood` or `contradicted by a tool`. Without it the cause is not compared. |
 
 The cases whose `id` begins `smart-` are answers of the smart agent: from the web, from the chat's memory, with links, about reminders, and lists that were handed over at the speaker.
 
@@ -131,9 +131,10 @@ It asks the real model once for each case, which costs tokens, and keeps nothing
 - `Misses`: expected not answered, found answered
 - `Wrongly found`: expected answered, found not answered
 - `Wrong abilities`: found not answered as expected, with another ability
+- `Wrong causes`: found not answered as expected, with another cause than the case names
 - `No verdict`: the call failed or the reply held no verdict
 
-It exits 0 when all four say `none`, otherwise 1, and 2 when the key is missing or the file cannot be loaded.
+It exits 0 when all five say `none`, otherwise 1, and 2 when the key is missing or the file cannot be loaded.
 
 ## Why code checks tool calls, not a model
 
