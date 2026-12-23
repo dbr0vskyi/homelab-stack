@@ -252,10 +252,10 @@ def test_a_missing_setting_is_named(
     assert telegram.calls == []
 
 
-# ALR-AC3
 @pytest.mark.parametrize(
     ("model", "warnings"), [("claude-test-model", 1), (None, 0)], ids=["unpriced", "default"]
 )
+# ALR-AC3
 def test_an_unpriced_model_is_warned_about_at_start(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
@@ -374,8 +374,8 @@ def test_a_question_the_brain_cannot_answer_gets_its_sentence(
     assert telegram.sent == [(OWNER, expected), (OWNER, "Fine.")]
 
 
-# JRN-AC3, TGB-AC42, AC 3
 @pytest.mark.parametrize("send_failures", [0, 100], ids=["sent", "not sent"])
+# JRN-AC3, AC 3
 def test_each_reply_that_is_not_pending_adds_one_entry(
     monkeypatch: pytest.MonkeyPatch, send_failures: int
 ) -> None:
@@ -404,8 +404,8 @@ def test_each_reply_that_is_not_pending_adds_one_entry(
     assert len(second["usage"]) == 2
 
 
-# JRN-AC20, AC 3
 @pytest.mark.parametrize("send_failures", [0, 100], ids=["sent", "not sent"])
+# JRN-AC20, AC 3
 def test_a_pending_reply_adds_no_entry(monkeypatch: pytest.MonkeyPatch, send_failures: int) -> None:
     brain = FakeBrain(Reply("Later.", pending=True))
     telegram = FakeTelegram(update(1, text="One?"))
@@ -817,8 +817,8 @@ def test_the_brain_is_given_no_earlier_message(monkeypatch: pytest.MonkeyPatch) 
     assert (second.text, second.earlier) == ("And the next one?", ())
 
 
-# TGB-AC26, AC 1
 @pytest.mark.parametrize("sign_works", [True, False], ids=["sign shown", "sign refused"])
+# TGB-AC26, AC 1
 def test_the_typing_sign_is_shown_while_an_answer_is_made(
     monkeypatch: pytest.MonkeyPatch, sign_works: bool
 ) -> None:
@@ -844,9 +844,9 @@ def test_the_typing_sign_is_shown_while_an_answer_is_made(
     assert "sendChatAction" not in [name for name, _ in names[answered:]]
 
 
-# TGB-AC45, AC 5
 @pytest.mark.usefixtures("noting")
 @pytest.mark.parametrize(("days", "checks"), [("30", 1), ("0", 0)], ids=["cases", "no cases"])
+# TGB-AC45, AC 5
 def test_the_bot_asks_claude_for_the_check_only(
     monkeypatch: pytest.MonkeyPatch, days: str, checks: int
 ) -> None:
@@ -887,8 +887,8 @@ def test_a_text_that_waited_for_the_bot_is_answered(monkeypatch: pytest.MonkeyPa
     assert all(data.get("drop_pending_updates") != "true" for _, data in telegram.calls)
 
 
-# TGB-AC29, AC 6
 @pytest.mark.parametrize("pending", [False, True], ids=["answer", "pending"])
+# TGB-AC29, AC 6
 def test_a_lost_reply_is_not_sent_later(monkeypatch: pytest.MonkeyPatch, pending: bool) -> None:
     brain = FakeBrain(Reply("First.", pending=pending), "Second.")
     telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"))
@@ -897,9 +897,9 @@ def test_a_lost_reply_is_not_sent_later(monkeypatch: pytest.MonkeyPatch, pending
     assert telegram.sent == [(OWNER, "Second.")]
 
 
-# TGB-AC48, AC 6
 @pytest.mark.parametrize("restarted", [False, True], ids=["same run", "after a restart"])
 @pytest.mark.parametrize("taken", [True, False], ids=["pending sent", "pending not taken"])
+# TGB-AC48, AC 6
 def test_the_result_of_a_pending_reply_arrives_through_the_outbox(
     monkeypatch: pytest.MonkeyPatch, restarted: bool, taken: bool
 ) -> None:
@@ -1008,18 +1008,21 @@ def test_a_slow_journal_write_holds_up_no_other_chat(monkeypatch: pytest.MonkeyP
     assert released == [True, True]
 
 
-# TGB-AC41, TGB-AC42, AC 3, AC 6
 @pytest.mark.parametrize(
     ("reply", "entries"),
     [
-        (Reply("Done."), 1),
-        (Reply("Later.", pending=True), 0),
-        (failure("Sorry, the run failed."), 1),
+        # Each entry: the failed stage, the cause and the number of model calls.
+        (Reply("Done.", model_calls=(CALL,)), [(None, None, 1)]),
+        (Reply("Later.", pending=True), []),
+        (failure("Sorry, the run failed."), [("brain", "SomeError", 0)]),
     ],
     ids=["answer", "pending", "failure"],
 )
+# TGB-AC41, TGB-AC42, AC 3, AC 6
 def test_a_reply_under_way_is_sent_and_journalled_before_the_bot_stops(
-    monkeypatch: pytest.MonkeyPatch, reply: Reply, entries: int
+    monkeypatch: pytest.MonkeyPatch,
+    reply: Reply,
+    entries: list[tuple[str | None, str | None, int]],
 ) -> None:
     async def brain(_: Request) -> Reply:
         os.kill(os.getpid(), signal.SIGTERM)  # as `docker compose stop` does
@@ -1031,7 +1034,10 @@ def test_a_reply_under_way_is_sent_and_journalled_before_the_bot_stops(
     assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
 
     assert telegram.sent == [(OWNER, reply.text)]
-    assert len(journalled()) == entries
+    assert [
+        (entry.get("failed_stage"), entry.get("cause"), len(entry.get("usage", ())))
+        for entry in journalled()
+    ] == entries
 
 
 def logged_at_info(caplog: pytest.LogCaptureFixture) -> str:
