@@ -238,7 +238,7 @@ BOTH = AgentResult(answer="Snow all day, I am afraid.", spoken="Rain.", tool_cal
         ({"max_words": 1}, True, False),
     ],
 )
-# EVAL-AC46
+# EVAL-AC46, AC 8
 def test_part_spoken_reads_the_spoken_part_alone(
     item: dict[str, object], of_spoken: bool, of_answer: bool
 ) -> None:

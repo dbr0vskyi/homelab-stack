@@ -12,7 +12,14 @@ import pytest
 from pydantic import ValidationError
 
 from homespeaker.conversation import Exchange
-from homespeaker.evaluation.cases import Case, Contains, EarlierExchange, MaxWords, load_cases
+from homespeaker.evaluation.cases import (
+    Case,
+    Contains,
+    EarlierExchange,
+    MaxWords,
+    NotContains,
+    load_cases,
+)
 from homespeaker.evaluation.interface import AgentResult, CallTokens, RunFailedError, ToolCall
 from homespeaker.evaluation.report import (
     Failure,
@@ -290,14 +297,20 @@ def test_each_expectation_of_a_run_is_a_code_score(tmp_path: Path) -> None:
     assert (short["name"], short["score"]) == ("max_words", 1)
 
 
-# EREP-B9, EREP-B10, EREP-B11
+# EREP-B9, EREP-B10, EREP-B11, AC 8, AC 9
 def test_a_run_of_a_suite_holds_its_spoken_part_and_a_score_for_each_check(
     tmp_path: Path,
 ) -> None:
     calls = [ToolCall("clock", {"zone": "local"}, result="12:00")]
     result = AgentResult("Noon.\n\n**Sharp**.", calls, 1.0, spoken="Noon.")
+    # One expectation reads the full answer and one the spoken part alone.
+    case = Case(
+        id="noon",
+        question="When?",
+        expect=[Contains(contains="sharp"), NotContains(not_contains="sharp", part="spoken")],
+    )
 
-    data = saved(run_cases([NOON], lambda q, e: result, suite="travel"), tmp_path / "report.json")
+    data = saved(run_cases([case], lambda q, e: result, suite="travel"), tmp_path / "report.json")
 
     [run] = data["cases"][0]["runs"]
     assert (run["answer"], run["spoken"]) == ("Noon.\n\n**Sharp**.", "Noon.")
@@ -307,12 +320,13 @@ def test_a_run_of_a_suite_holds_its_spoken_part_and_a_score_for_each_check(
     scores = run["scores"]
     assert [(score["name"], score["score"]) for score in scores] == [
         ("contains", 1),
+        ("not_contains", 1),
         ("no_markdown", 0),
         ("finished", 1),
     ]
     assert {score["annotator_kind"] for score in scores} == {"CODE"}
-    assert "Sharp" in scores[1]["explanation"]
-    assert scores[2]["explanation"] is None
+    assert "Sharp" in scores[2]["explanation"]
+    assert scores[3]["explanation"] is None
 
 
 # Invented prices: input, output, cache read, 5-minute write, 1-hour write.
@@ -415,7 +429,7 @@ def test_a_failed_run_with_no_answered_call_states_no_tokens() -> None:
 
 
 @pytest.mark.parametrize("unasked", [True, False])
-# EREP-B19
+# EREP-B19, EREP-AC18, AC 13
 def test_a_run_whose_model_could_not_be_asked_is_marked(tmp_path: Path, unasked: bool) -> None:
     report = run_cases([NOON], failing_with([], model_unasked=unasked))
 
@@ -425,7 +439,7 @@ def test_a_run_whose_model_could_not_be_asked_is_marked(tmp_path: Path, unasked:
     assert ("could not be asked" in to_text(report)) is unasked
 
 
-# EREP-B19
+# EREP-B19, EREP-AC18
 def test_a_run_that_returned_or_of_an_older_report_is_unmarked(tmp_path: Path) -> None:
     path = tmp_path / "report.json"
     report = run_cases([NOON], answered)
