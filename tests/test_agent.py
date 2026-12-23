@@ -19,7 +19,7 @@ import anthropic
 import httpx2 as httpx
 import pytest
 
-from homespeaker import agent, cli
+from homespeaker import agent, cli, prompts
 from homespeaker.conversation import Exchange
 from homespeaker.records import TurnResult
 from homespeaker.settings import MASK, Settings
@@ -162,14 +162,14 @@ def test_instructions_are_the_repository_file_read_each_turn(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # AGT-AC5, AC 8
-    path = agent.INSTRUCTIONS_PATH
+    path = prompts.ROOT / prompts.FILES["voice-agent"]
     assert path == Path(agent.__file__).with_name("instructions.md")
     claude = FakeClaude(asks(use("say_hello", {})), words())
     run(claude, say_hello)
-    assert [r["system"] for r in claude.requests] == [path.read_text(encoding="utf-8")] * 2
+    assert [r["system"] for r in claude.requests] == [prompts.load("voice-agent").text] * 2
 
     edited = clean_env / "instructions.md"
-    monkeypatch.setattr(agent, "INSTRUCTIONS_PATH", edited)
+    monkeypatch.setitem(prompts.FILES, "voice-agent", str(edited))
     claude = FakeClaude(words(), words())
     edited.write_text("First version.", encoding="utf-8")
     run(claude)
@@ -180,7 +180,7 @@ def test_instructions_are_the_repository_file_read_each_turn(
 
 def test_lines_added_to_a_turn_follow_the_instructions_file(clean_env: Path) -> None:
     # AGT-AC5, AC 1
-    file_text = agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    file_text = prompts.load("voice-agent").text
     claude = FakeClaude(asks(use("say_hello", {})), words())
     run(claude, say_hello, lines=("First added line.", "Second added line."))
     expected = file_text + "First added line.\nSecond added line.\n"
@@ -315,7 +315,7 @@ def test_only_a_follow_up_is_told_that_it_was_heard_without_the_wake_word(
     clean_env: Path,
 ) -> None:
     # AGT-AC59, AGT-AC5, FUP-AC9, AC 13
-    file_text = agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    file_text = prompts.load("voice-agent").text
     claude = FakeClaude(asks(use("say_hello", {})), words())
     agent.run_turn(
         "Is the oven still on?",
