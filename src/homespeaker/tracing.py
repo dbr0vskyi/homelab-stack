@@ -15,7 +15,7 @@ import logging
 import threading
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from http.client import HTTPMessage
 from typing import IO
 
@@ -29,7 +29,14 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import Status, StatusCode
 from opentelemetry.util.types import AttributeValue
 
-from homespeaker.records import FailedModelCall, FailedTurn, ModelCall, StageTime, TurnResult
+from homespeaker.records import (
+    FailedModelCall,
+    FailedTurn,
+    ModelCall,
+    StageTime,
+    ToolCall,
+    TurnResult,
+)
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 
@@ -116,10 +123,64 @@ def send_trace(
     `stages` are the times of the caller's own stages (AGT-B37).
     Waits for at most `SEND_TIMEOUT_SECONDS` and never raises.
     """
+    model_calls: list[ModelCall | FailedModelCall] = [*turn.model_calls]
+    answer: str | None = None
+    # Every turn begins and ends with a model call. A failed turn ends with the
+    # failed one, which is its only one when the first call failed.
+    if isinstance(turn, FailedTurn):
+        model_calls.append(turn.failed_call)
+    else:
+        answer = turn.answer
+    _send(
+        settings,
+        lambda: _build_spans(
+            question,
+            settings,
+            started_ns=min([model_calls[0].started_ns, *(stage.started_ns for stage in stages)]),
+            ended_ns=max([model_calls[-1].ended_ns, *(stage.ended_ns for stage in stages)]),
+            model_calls=model_calls,
+            tool_calls=turn.tool_calls,
+            answer=answer,
+            evaluation=evaluation,
+            stages=stages,
+        ),
+    )
+
+
+def send_run_trace(
+    question: str,
+    settings: Settings,
+    *,
+    started_ns: int,
+    ended_ns: int,
+    model_calls: Sequence[ModelCall | FailedModelCall],
+    tool_calls: Sequence[ToolCall],
+    answer: str | None,
+) -> None:
+    """Send the trace of one run of the brain, if the Phoenix key is set.
+
+    A run may have failed, been cancelled or sent no request at all, so its times
+    are given, and `answer` is `None` when it has none. Never raises.
+    """
+    _send(
+        settings,
+        lambda: _build_spans(
+            question,
+            settings,
+            started_ns=started_ns,
+            ended_ns=ended_ns,
+            model_calls=model_calls,
+            tool_calls=tool_calls,
+            answer=answer,
+        ),
+    )
+
+
+def _send(settings: Settings, build: Callable[[], tuple[ReadableSpan, ...]]) -> None:
     if settings.phoenix_api_key is None:
         return
     try:
-        spans = _build_spans(question, turn, settings, evaluation=evaluation, stages=stages)
+        spans = build()
         exporter = make_exporter(settings)
         # A thread, so that waiting for an unreachable Phoenix has a limit.
         # `daemon` lets the program exit while the thread is still waiting.
@@ -176,13 +237,17 @@ def _log_not_sent(reason: str) -> None:
 
 def _build_spans(
     question: str,
-    turn: TurnResult | FailedTurn,
     settings: Settings,
     *,
-    evaluation: bool,
-    stages: Sequence[StageTime],
+    started_ns: int,
+    ended_ns: int,
+    model_calls: Sequence[ModelCall | FailedModelCall],
+    tool_calls: Sequence[ToolCall],
+    answer: str | None,
+    evaluation: bool = False,
+    stages: Sequence[StageTime] = (),
 ) -> tuple[ReadableSpan, ...]:
-    """Turn the record of a turn into finished spans, with no key in them."""
+    """Turn the record of a turn or a run into finished spans, with no key in them."""
     finished = InMemorySpanExporter()
     # Resource attributes belong to every span, so this puts the whole trace in a project.
     resource = {
@@ -198,19 +263,11 @@ def _build_spans(
         "openinference.span.kind": "AGENT",
         "input.value": redact(question, settings),
     }
-    # Every turn begins and ends with a model call. A failed turn ends with the
-    # failed one, which is its only one when the first call failed.
-    model_calls: list[ModelCall | FailedModelCall] = [*turn.model_calls]
-    if isinstance(turn, FailedTurn):
-        model_calls.append(turn.failed_call)
-    else:
-        root_attributes["output.value"] = redact(turn.answer, settings)
+    if answer is not None:
+        root_attributes["output.value"] = redact(answer, settings)
     # An empty context has no parent span, so each turn is a trace of its own.
     root = tracer.start_span(
-        "turn",
-        context=Context(),
-        start_time=min([model_calls[0].started_ns, *(stage.started_ns for stage in stages)]),
-        attributes=root_attributes,
+        "turn", context=Context(), start_time=started_ns, attributes=root_attributes
     )
     below_root = trace.set_span_in_context(root, Context())
 
@@ -241,13 +298,10 @@ def _build_spans(
             attributes=call_attributes,
         )
         if isinstance(model_call, FailedModelCall):
-            # The turn ended in this call, so both show as failed (AGT-B45).
-            failure = Status(StatusCode.ERROR, redact(model_call.cause, settings))
-            span.set_status(failure)
-            root.set_status(failure)
+            span.set_status(Status(StatusCode.ERROR, redact(model_call.cause, settings)))
         span.end(end_time=model_call.ended_ns)
 
-    for tool_call in turn.tool_calls:
+    for tool_call in tool_calls:
         # The model chose the name, so it is redacted like any other of its text.
         name = redact(tool_call.name, settings)
         span = tracer.start_span(
@@ -267,5 +321,10 @@ def _build_spans(
             span.set_status(Status(StatusCode.ERROR))
         span.end(end_time=tool_call.ended_ns)
 
-    root.end(end_time=max([model_calls[-1].ended_ns, *(stage.ended_ns for stage in stages)]))
+    if answer is None:
+        # Only then has the whole failed (AGT-B45, BREC-B9): a run of the brain
+        # can answer although one of its calls failed.
+        causes = [call.cause for call in model_calls if isinstance(call, FailedModelCall)]
+        root.set_status(Status(StatusCode.ERROR, redact(causes[-1], settings) if causes else None))
+    root.end(end_time=ended_ns)
     return finished.get_finished_spans()

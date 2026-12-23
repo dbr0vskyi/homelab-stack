@@ -24,7 +24,7 @@ init_volumes() {
     # The trace store's volume and secrets, whatever is enabled.
     create_volume "homelab_phoenix_data" "phoenix"
 
-    if gateway_enabled || telegram_enabled; then
+    if gateway_enabled || telegram_enabled || brain_enabled; then
         init_gateway_storage
     fi
 
@@ -52,7 +52,11 @@ telegram_enabled() {
     [[ "${ENABLE_TELEGRAM:-$(get_env_value ENABLE_TELEGRAM)}" == "true" ]]
 }
 
-# The Telegram bot shares the gateway's volume and socket folder.
+brain_enabled() {
+    [[ "${ENABLE_BRAIN:-$(get_env_value ENABLE_BRAIN)}" == "true" ]]
+}
+
+# The Telegram bot and the brain share the gateway's volume and socket folder.
 init_gateway_storage() {
     create_volume "homelab_gateway_data" "gateway"
     # The folder of the gateway's control socket. Created here, so that it
@@ -67,7 +71,8 @@ add_missing_secret_names() {
     [[ -f "$ENV_FILE" ]] || return 0
     local name
     for name in ANTHROPIC_API_KEY SPEAKER_API_KEY PHOENIX_API_KEY PHOENIX_SECRET \
-        PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD TELEGRAM_BOT_TOKEN; do
+        PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD TELEGRAM_BOT_TOKEN SPEAKER_HOME_POSITION \
+        GITHUB_ISSUES_TOKEN; do
         if ! grep -q "^${name}=" "$ENV_FILE"; then
             append_env_line "${name}="
         fi
@@ -180,6 +185,11 @@ start_optional_services() {
     if telegram_enabled; then
         init_gateway_storage
         start_service "telegram" "Telegram bot" "$force_recreate"
+    fi
+
+    if brain_enabled; then
+        init_gateway_storage
+        start_service "brain" "Smart agent" "$force_recreate"
     fi
 
     # Start monitoring services if enabled

@@ -1,0 +1,429 @@
+"""The smart agent itself, built with Deep Agents.
+
+`create_deep_agent` returns a LangGraph graph: a loop that calls the model and
+the tools it asks for, with middleware around each call. This module chooses
+the model, the tools and the middleware, and turns the end of a run into an
+answer. What a run may use and spend is in `limits.py`.
+
+Text and voice get different agents (BRAIN-B9, BRAIN-B17). Text has a memory,
+reminders and a researcher, which is a sub-agent: it does its searches in a
+conversation of its own, so that only its report stays in the chat's memory.
+Voice has neither memory nor reminders and searches by itself, which is faster.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from deepagents import HarnessProfile, create_deep_agent, register_harness_profile
+from deepagents.backends import StateBackend
+from deepagents.middleware.filesystem import FilesystemMiddleware
+from deepagents.middleware.subagents import SubAgent
+from deepagents.middleware.summarization import SummarizationMiddleware
+from deepagents.profiles import GeneralPurposeSubagentProfile
+from langchain.agents.middleware import AgentMiddleware
+from langchain_anthropic import ChatAnthropic
+from langchain_anthropic.middleware import AnthropicPauseTurnMiddleware
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import BaseTool, StructuredTool, ToolException
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import StateSnapshot
+
+from homespeaker.agent import default_tools
+from homespeaker.brain import limits
+from homespeaker.brain.messages import Incoming, Source
+from homespeaker.brain.recorder import RunRecorder
+from homespeaker.brain.reminders import ReminderStore, reminder_tools
+from homespeaker.clock import utc_now
+from homespeaker.redaction import redact
+from homespeaker.settings import Settings
+from homespeaker.tools import ToolRegistry
+
+INSTRUCTIONS = Path(__file__).parent
+
+# The longest silence from the API. A search on the web can take a while.
+SILENCE_SECONDS = 90.0
+MAX_RETRIES = 2
+
+# A long chat is shortened: the older part becomes a summary (BRAIN-B5).
+SUMMARY_FROM_TOKENS = 30_000
+MESSAGES_KEPT = 10
+
+MAX_ERROR_LENGTH = 200
+
+# A LangGraph graph, whose four type parameters say nothing we rely on.
+Graph = CompiledStateGraph[Any, Any, Any, Any]
+
+# Deep Agents would add file tools to every agent, and a second sub-agent with
+# the tools of the main one.
+register_harness_profile(
+    "anthropic",
+    HarnessProfile(
+        excluded_tools=limits.HIDDEN_TOOLS,
+        general_purpose_subagent=GeneralPurposeSubagentProfile(enabled=False),
+    ),
+)
+
+
+class NoAnswerError(Exception):
+    """The run ended without an answer in words. The message is the kind of failure."""
+
+
+# What the memory keeps of a message whose run did not end with an answer.
+UNFINISHED = "(This message was not finished.)"
+
+
+def thread_id(conversation: str, *, terminal: bool = False) -> str:
+    """The name of a conversation's memory: a hash, so that the name is written nowhere."""
+    name = "terminal" if terminal else f"chat:{conversation}"
+    return hashlib.sha256(name.encode()).hexdigest()
+
+
+def _thread(thread: str) -> RunnableConfig:
+    return {"configurable": {"thread_id": thread}}
+
+
+def make_model(settings: Settings) -> ChatAnthropic:
+    """The model as a text message and research use it. See `voice_model` for voice."""
+    key = settings.anthropic_api_key
+    if key is None:
+        msg = "ANTHROPIC_API_KEY is not set"
+        raise ValueError(msg)
+    return ChatAnthropic(
+        model=settings.brain_model,
+        anthropic_api_key=key,
+        max_tokens=limits.TEXT_OUTPUT_TOKENS,
+        default_request_timeout=SILENCE_SECONDS,
+        max_retries=MAX_RETRIES,
+        reasoning_effort="medium",
+        # Claude binds its thinking to everything before it. After a chat was summarized
+        # or an instructions file edited, the API should drop the old thinking, not fail.
+        thinking={
+            "type": "adaptive",
+            "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+        },
+        betas=["thinking-binding-controls-2026-08-01"],
+        stop_sequences=None,
+    )
+
+
+def voice_model(model: BaseChatModel) -> BaseChatModel:
+    """The same model for a voice question: less effort and output, so it answers sooner."""
+    return model.model_copy(
+        update={"max_tokens": limits.VOICE_OUTPUT_TOKENS, "reasoning_effort": "low"}
+    )
+
+
+def web_tools(*, searches: int, pages: int, page_tokens: int) -> list[dict[str, Any]]:
+    """Search and page reading, which Anthropic runs on its own side with the same key."""
+    # `direct`: the model reads the results itself, not through a program it writes.
+    direct = {"allowed_callers": ["direct"]}
+    return [
+        {"type": "web_search_20260318", "name": "web_search", "max_uses": searches, **direct},
+        {
+            "type": "web_fetch_20260318",
+            "name": "web_fetch",
+            "max_uses": pages,
+            "max_content_tokens": page_tokens,
+            **direct,
+        },
+    ]
+
+
+def langchain_tools(registry: ToolRegistry, settings: Settings) -> list[BaseTool]:
+    """The registry's tools in LangChain's form. The registry still checks and runs them."""
+    return [
+        _langchain_tool(definition, registry, settings) for definition in registry.definitions()
+    ]
+
+
+def _langchain_tool(
+    definition: dict[str, Any], registry: ToolRegistry, settings: Settings
+) -> BaseTool:
+    name: str = definition["name"]
+
+    def run(**arguments: object) -> str:
+        output, failed = registry.run(name, arguments)
+        if failed:
+            # LangChain gives the model the text of this error as a failed result.
+            raise ToolException(redact(output, settings)[:MAX_ERROR_LENGTH])
+        return output
+
+    return StructuredTool(
+        name=name,
+        description=definition["description"],
+        args_schema=definition["input_schema"],
+        func=run,
+        handle_tool_error=True,
+    )
+
+
+def _files(backend: StateBackend) -> AgentMiddleware[Any, Any, Any]:
+    """Takes the place of the built-in one, which moves a large text into a file.
+
+    No agent of ours can read a file, so every text stays where it is.
+    """
+    return FilesystemMiddleware(
+        backend=backend,
+        tool_token_limit_before_evict=None,
+        human_message_token_limit_before_evict=None,
+    )
+
+
+class _Summaries(SummarizationMiddleware):
+    """Summarizes a long chat early, and within the run's limits."""
+
+    def __init__(
+        self, model: BaseChatModel, backend: StateBackend, run_limits: limits.RunLimits
+    ) -> None:
+        super().__init__(
+            model,
+            backend=backend,
+            trigger=("tokens", SUMMARY_FROM_TOKENS),
+            keep=("messages", MESSAGES_KEPT),
+            trim_tokens_to_summarize=SUMMARY_FROM_TOKENS,
+            # A request of its own, so that it passes `_acreate_summary` below.
+            reuse_agent_prompt=False,
+        )
+        self._run_limits = run_limits
+
+    @property
+    def name(self) -> str:
+        """The built-in one's name, so that this one takes its place."""
+        return "SummarizationMiddleware"
+
+    def _should_summarize(self, messages: list[AnyMessage], total_tokens: int) -> bool:
+        return super()._should_summarize(messages, total_tokens) and self._run_limits.summary_fits()
+
+    async def _acreate_summary(self, messages_to_summarize: list[AnyMessage]) -> str:
+        cut = [
+            limits.shortened(message)
+            if limits.count_input(None, [message]) > limits.SUMMARY_MESSAGE_TOKENS
+            else message
+            for message in messages_to_summarize
+        ]
+        helper = self._lc_helper
+        prompt = helper._format_summary_prompt(helper._trim_messages_for_summary(cut))
+        async with self._run_limits.lock:
+            self._run_limits.requests += 1
+            reply = await self.model.ainvoke(
+                prompt,
+                config={"metadata": {"lc_source": "summarization"}},
+                cache_control={"type": "ephemeral"},
+            )
+        return reply.text.strip()
+
+
+@dataclass(frozen=True)
+class Assistant:
+    """Answers messages. It holds what every run shares; each run builds its own graph."""
+
+    settings: Settings
+    model: BaseChatModel
+    reminders: ReminderStore
+    memory: BaseCheckpointSaver[Any]
+    now: Callable[[], datetime] = utc_now
+
+    async def run(
+        self,
+        incoming: Incoming,
+        recorder: RunRecorder,
+        *,
+        deadline: float | None = None,
+        terminal: bool = False,
+    ) -> str:
+        """Return the answer. Raises when the run fails; `recorder` has what it did.
+
+        `deadline` is on the event loop's clock: when the run's time is up.
+        """
+        voice = incoming.source is Source.VOICE
+        if deadline is None:
+            seconds = limits.VOICE_SECONDS if voice else limits.TEXT_SECONDS
+            deadline = asyncio.get_running_loop().time() + seconds
+        run_limits = self._limits(voice, recorder, deadline)
+        asked = self._asked(incoming)
+        config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
+        if voice:
+            graph = self._voice_graph(run_limits)
+        else:
+            # The `task` tool is made inside the graph, so it is not counted here.
+            # `LimitMiddleware` counts it before the first request is sent.
+            limits.check_current_message(
+                SystemMessage(_read("instructions.md")),
+                asked,
+                self._text_tools(incoming.conversation, recorder, terminal=terminal),
+            )
+            graph = self._text_graph(incoming.conversation, run_limits, terminal=terminal)
+            config["configurable"] = {
+                "thread_id": thread_id(incoming.conversation, terminal=terminal)
+            }
+        messages: list[BaseMessage] = []
+        for exchange in incoming.earlier:
+            messages += [HumanMessage(exchange.question), AIMessage(exchange.answer)]
+        messages.append(asked)
+        state = await graph.ainvoke({"messages": messages}, config)
+        return redact(_answer(state["messages"]), self.settings)
+
+    async def remember_sent(self, conversation: str, text: str) -> None:
+        """Note in a chat's memory a message that was sent without being asked for."""
+        await self._memory_graph().aupdate_state(
+            _thread(thread_id(conversation)), {"messages": [AIMessage(text)]}, as_node="model"
+        )
+
+    async def memory_before(self, thread: str) -> StateSnapshot:
+        """The memory as it is before a run, to go back to if the run is not finished."""
+        return await self._memory_graph().aget_state(_thread(thread))
+
+    async def remember_unfinished(
+        self, thread: str, before: StateSnapshot, incoming: Incoming, changes: Sequence[str]
+    ) -> None:
+        """Keep of a run only its message, with a note that it was not finished (BRAIN-B15).
+
+        The note names the reminders the run set or cancelled: they stay so (BRAIN-B24).
+        """
+        if before.created_at is None:  # the conversation was new: there is nothing to keep
+            await self.memory.adelete_thread(thread)
+            config = _thread(thread)
+        else:
+            # Writing to an earlier checkpoint leaves out everything that came after it.
+            config = before.config
+        messages = [self._asked(incoming), AIMessage("\n".join([UNFINISHED, *changes]))]
+        await self._memory_graph().aupdate_state(config, {"messages": messages}, as_node="model")
+
+    def _memory_graph(self) -> Graph:
+        """A graph to read and write memory with. No model is asked through it."""
+        run_limits = self._limits(False, RunRecorder(self.settings), 0.0)
+        return self._text_graph("", run_limits)
+
+    def _asked(self, incoming: Incoming) -> HumanMessage:
+        """A message as the model gets it: with the time at which it is worked on."""
+        time = self.now().astimezone(ZoneInfo(self.settings.timezone))
+        return HumanMessage(f"[{time:%A, %d %B %Y, %H:%M}] {incoming.text}")
+
+    def _limits(self, voice: bool, recorder: RunRecorder, deadline: float) -> limits.RunLimits:
+        return limits.RunLimits(
+            voice=voice,
+            model=self.settings.brain_model,
+            recorder=recorder,
+            deadline=deadline,
+        )
+
+    def _text_graph(
+        self, conversation: str, run_limits: limits.RunLimits, *, terminal: bool = False
+    ) -> Graph:
+        backend = StateBackend()
+        researcher: SubAgent = {
+            "name": "researcher",
+            "description": "Searches the web and reads pages, and reports what it found with "
+            "links. Give it one complete task, with today's date.",
+            "system_prompt": _read("researcher_instructions.md"),
+            "tools": web_tools(
+                searches=limits.RESEARCH_SEARCHES,
+                pages=limits.RESEARCH_PAGES,
+                page_tokens=limits.TEXT_PAGE_TOKENS,
+            ),
+            # The first is the outermost. The limits are inside the pause
+            # middleware, so that each continuation is counted.
+            "middleware": [
+                _files(backend),
+                limits.ReportWords(),
+                AnthropicPauseTurnMiddleware(),
+                limits.LimitMiddleware(run_limits, "research"),
+            ],
+        }
+        return create_deep_agent(
+            model=self.model,
+            tools=self._text_tools(conversation, run_limits.recorder, terminal=terminal),
+            system_prompt=_read("instructions.md"),
+            subagents=[researcher],
+            backend=backend,
+            middleware=[
+                _files(backend),
+                _Summaries(self.model, backend, run_limits),
+                limits.LimitMiddleware(run_limits, "text"),
+            ],
+            checkpointer=self.memory,
+        )
+
+    def _voice_graph(self, run_limits: limits.RunLimits) -> Graph:
+        backend = StateBackend()
+        web = web_tools(
+            searches=limits.VOICE_SEARCHES,
+            pages=limits.VOICE_PAGES,
+            page_tokens=limits.VOICE_PAGE_TOKENS,
+        )
+        return create_deep_agent(
+            model=voice_model(self.model),
+            tools=[*self._shared_tools(), *web],
+            system_prompt=_read("voice_instructions.md"),
+            backend=backend,
+            middleware=[
+                _files(backend),
+                AnthropicPauseTurnMiddleware(),
+                limits.LimitMiddleware(run_limits, "voice"),
+            ],
+        )
+
+    def _text_tools(
+        self, conversation: str, recorder: RunRecorder, *, terminal: bool
+    ) -> list[BaseTool]:
+        tools = list(self._shared_tools())
+        if not terminal:  # the terminal has no chat to send a reminder to (REM-B10)
+            reminders = reminder_tools(
+                self.reminders,
+                conversation,
+                self.settings.timezone,
+                self.now,
+                changed=recorder.reminder_changes.append,
+            )
+            tools += langchain_tools(ToolRegistry(reminders), self.settings)
+        return tools
+
+    def _shared_tools(self) -> Sequence[BaseTool]:
+        return langchain_tools(default_tools(self.settings, now=self.now), self.settings)
+
+
+def _read(name: str) -> str:
+    # Read for every run, so an edit takes effect without a restart.
+    return (INSTRUCTIONS / name).read_text(encoding="utf-8")
+
+
+def _answer(messages: Sequence[BaseMessage]) -> str:
+    """The words of the model's last turn, if it finished it.
+
+    A turn that was paused and continued is several replies in a row.
+    """
+    turn: list[AIMessage] = []
+    for message in reversed(messages):
+        if not isinstance(message, AIMessage) or (turn and message.tool_calls):
+            break
+        turn.insert(0, message)
+    reason = turn[-1].response_metadata.get("stop_reason") if turn else None
+    if reason != "end_turn":
+        raise NoAnswerError(f"stopped: {reason}")
+    words = "".join(message.text for message in turn).strip()
+    if not words:
+        raise NoAnswerError("no words")
+    return words
+
+
+def keep_langsmith_off() -> None:
+    """LangChain would send every run to LangSmith if the environment asked for it."""
+    for name in (
+        "LANGSMITH_TRACING_V2",
+        "LANGCHAIN_TRACING_V2",
+        "LANGSMITH_TRACING",
+        "LANGCHAIN_TRACING",
+    ):
+        os.environ[name] = "false"

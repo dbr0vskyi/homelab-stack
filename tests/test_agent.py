@@ -179,6 +179,7 @@ def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env
     run(claude)
     system = claude.requests[0]["system"]
     assert "Use a tool when the question needs information you do not have" in system
+    assert "never for a greeting or a thank-you" in system
     for wanted in (
         "English",
         "at most two short sentences and 25 words",
@@ -201,8 +202,24 @@ def test_instructions_say_what_earlier_exchanges_are_for(clean_env: Path) -> Non
         "Use the earlier questions and answers only to understand a question that refers to them",
         "A question that names its own stop or line, or is about something else,"
         " stands on its own.",
-        "Trams have left since an earlier answer, so call the tool again for every question"
-        " about trams, and never repeat a time from an earlier answer.",
+        "Trams have left since an earlier answer, so call the tram departures tool again for"
+        " every question about trams, and never repeat a time from an earlier answer.",
+    ):
+        assert wanted in system
+
+
+def test_instructions_say_how_to_answer_about_the_weather(clean_env: Path) -> None:
+    # AGT-AC42, AGT-AC43, AC 8
+    claude = FakeClaude(words())
+    run(claude)
+    system = claude.requests[0]["system"]
+    for wanted in (
+        "The weather changes too: call the weather tool for every question about the weather,"
+        " also for a coat or an umbrella, and never repeat an earlier answer about the weather.",
+        "For the weather, say only what was asked, with units in words, such as"
+        ' "minus three degrees".',
+        "For the weather of several days, give the overall picture and the one day that"
+        " differs most, not a list of days.",
     ):
         assert wanted in system
 
@@ -270,7 +287,7 @@ def test_default_tools_tell_the_time_of_the_set_zone(
     after = now_there()
     for request in claude.requests:
         names = [tool["name"] for tool in request["tools"]]
-        assert names == ["current_date_and_time", "tram_departures"]
+        assert names == ["current_date_and_time", "tram_departures", "weather"]
     # The minute may change while the turn runs.
     assert claude.results(1)[0]["content"] in {before, after}
 

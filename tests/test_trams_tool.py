@@ -39,6 +39,16 @@ INSTRUCTION = (
     "closest name. Name that stop in the answer. If it is clearly another place, say "
     "instead that no tram stop has the name asked for."
 )
+# The messages for line 50, which no trip of `World` has: with other trams and with none.
+NEVER_STOPS_AT_MOGILSKIE = (
+    "Line 50 never stops at Rondo Mogilskie, and the line may have been misheard. These are "
+    "the next trams of the other lines there. Say in one short sentence that line 50 does not "
+    "stop there, and in another which tram leaves next, with its line, headsign and minutes."
+)
+NEVER_STOPS_AT_WAWEL = (
+    "Line 50 never stops at Wawel, and the line may have been misheard. "
+    "No tram leaves that stop in the next 60 minutes."
+)
 # What a result holds beside the departures only when another stop was taken.
 CLOSEST_STOP_FIELDS = {"name_asked_for", "stop_used", "instruction"}
 STOP_NAMES = [
@@ -57,7 +67,9 @@ class World:
     """The fake feeds and clock of one test.
 
     Two trams leave `Rondo Mogilskie`; the line 6 one is live. None leaves
-    `Wawel` for 2 hours.
+    `Wawel` for 2 hours. Lines 22, 24 and 26 stop at `Rondo Mogilskie` with no
+    departure in the next 60 minutes: 22 runs only at weekends, 24 leaves at
+    14:00 and 26 ends there.
     """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -66,11 +78,14 @@ class World:
         monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: self.now)
         self.web.answers[TIMETABLE_URL] = timetable_zip(
             stops=[(str(number), name) for number, name in enumerate(STOP_NAMES)],
-            routes=[("6", "6"), ("14", "14")],
+            routes=[("6", "6"), ("14", "14"), ("22", "22"), ("24", "24"), ("26", "26")],
             trips=[
                 ("late", "6", "daily", "Wawel"),
                 ("soon", "14", "daily", "Bronowice"),
                 ("far", "14", "daily", "Bronowice"),
+                ("saturday", "22", "weekend", "Wawel"),
+                ("afternoon", "24", "daily", "Wawel"),
+                ("ending", "26", "daily", "Rondo Mogilskie"),
             ],
             stop_times=[
                 ("late", "10:09:00", "10:09:00", "0", 1),
@@ -79,8 +94,17 @@ class World:
                 ("soon", "10:30:00", "10:30:00", "5", 2),
                 ("far", "12:00:00", "12:00:00", "1", 1),
                 ("far", "12:30:00", "12:30:00", "5", 2),
+                ("saturday", "10:06:00", "10:06:00", "0", 1),
+                ("saturday", "10:30:00", "10:30:00", "1", 2),
+                ("afternoon", "14:00:00", "14:00:00", "0", 1),
+                ("afternoon", "14:30:00", "14:30:00", "1", 2),
+                ("ending", "10:05:00", "10:05:00", "6", 1),
+                ("ending", "10:20:00", "10:20:00", "0", 2),
             ],
-            calendar=[("daily", "1111111", "20260101", "20271231")],
+            calendar=[
+                ("daily", "1111111", "20260101", "20271231"),
+                ("weekend", "0000011", "20260101", "20271231"),
+            ],
         )
         self.live()
 
@@ -113,7 +137,7 @@ def ask_tool(**arguments: str) -> tuple[dict[str, Any], bool]:
 def test_ask_offers_the_tool_and_gives_a_lines_departures(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # AGT-AC27, AC 1
+    # AGT-AC27, AC 1; AC 1 of weather-tool: `ask` offers the weather tool too.
     call = use("tram_departures", {"stop": "Rondo Mogilskie", "line": "6"})
     claude = FakeClaude(asks(call), words("In 4 minutes."))
     monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
@@ -125,7 +149,7 @@ def test_ask_offers_the_tool_and_gives_a_lines_departures(
     assert len(claude.requests) == 2
     for request in claude.requests:
         offered = {tool["name"]: tool["input_schema"] for tool in request["tools"]}
-        assert set(offered) == {"current_date_and_time", "tram_departures"}
+        assert set(offered) == {"current_date_and_time", "tram_departures", "weather"}
         assert set(offered["tram_departures"]["properties"]) == {"stop", "line"}
         assert offered["tram_departures"]["required"] == ["stop"]
     [sent] = claude.results(1)
@@ -414,16 +438,110 @@ def test_no_timetable_is_said_in_words(world: World) -> None:
         ({"stop": "Wawel"}, NO_TRAM),
         # Other lines may leave the stop, so the line is named.
         (
-            {"stop": "Rondo Mogilskie", "line": "50"},
-            "No tram of line 50 leaves this stop in the next 60 minutes.",
+            {"stop": "Rondo Mogilskie", "line": "22"},
+            "No tram of line 22 leaves this stop in the next 60 minutes.",
+        ),
+        (
+            {"stop": "Rondo Mogilskie", "line": "24"},
+            "No tram of line 24 leaves this stop in the next 60 minutes.",
+        ),
+        (
+            {"stop": "Rondo Mogilskie", "line": "26"},
+            "No tram of line 26 leaves this stop in the next 60 minutes.",
         ),
     ],
-    ids=["stop", "line"],
+    ids=["stop", "line on other dates", "line later", "line that ends there"],
 )
 def test_no_departure_is_said_in_words(world: World, arguments: dict[str, str], said: str) -> None:
-    # AGT-AC32, AC 4
+    # TTOOL-AC12, AGT-AC32, AC 2
     result, failed = ask_tool(**arguments)
 
     assert not failed
     assert result["departures"] == []
     assert result["message"] == said
+    assert not {"later_departures", "last_departure"} & set(result)
+
+
+def test_a_line_that_stops_there_gets_only_its_own_departures(world: World) -> None:
+    # AGT-AC27, AC 3, AC 7
+    result, failed = ask_tool(stop="Rondo Mogilskie", line=" 6 ")
+
+    assert not failed
+    assert [departure["line"] for departure in result["departures"]] == ["6"]
+    assert "message" not in result
+
+
+def ask_with_one_fetch(world: World, **arguments: str) -> dict[str, Any]:
+    """The result of one call of the tool, which requests the live feed once."""
+    before = world.web.requests.count(LIVE_URL)
+    result, failed = ask_tool(**arguments)
+    assert not failed
+    assert world.web.requests.count(LIVE_URL) == before + 1
+    return result
+
+
+def test_a_line_that_never_stops_there_gets_the_other_lines_departures(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    # TTOOL-AC7, TTOOL-AC10, AGT-AC38, AC 1, AC 6, AC 9
+    caplog.set_level(logging.INFO)
+    without_a_line = ask_with_one_fetch(world, stop="Rondo Mogilskie")
+    ask_with_one_fetch(world, stop="Rondo Mogilskie", line="6")
+    ask_with_one_fetch(world, stop="Rondo Mogilska", line="6")
+    caplog.clear()
+
+    result = ask_with_one_fetch(world, stop="Rondo Mogilskie", line="50")
+
+    assert [departure["line"] for departure in result["departures"]] == ["14", "6"]
+    assert result == {**without_a_line, "message": NEVER_STOPS_AT_MOGILSKIE}
+    [line] = [r.getMessage() for r in caplog.records if r.name == "homespeaker.trams.tool"]
+    assert re.fullmatch(
+        r"Live tram feed used: download \d\.\d\d s, parsing \d\.\d\d s, age 0 s", line
+    )
+
+
+def test_with_no_tram_to_name_none_is_announced(world: World) -> None:
+    # TTOOL-AC8, TTOOL-AC10, AC 4, AC 6
+    result = ask_with_one_fetch(world, stop="Wawel", line="50")
+
+    assert result["departures"] == []
+    assert result["message"] == NEVER_STOPS_AT_WAWEL
+    assert "which tram leaves next" not in result["message"]
+
+
+@pytest.mark.parametrize(
+    ("asked", "used", "message"),
+    [
+        ("Rondo Mogilska", "Rondo Mogilskie", NEVER_STOPS_AT_MOGILSKIE),
+        ("Vavel", "Wawel", NEVER_STOPS_AT_WAWEL),
+    ],
+    ids=["other trams", "no tram"],
+)
+def test_a_closest_stop_that_the_line_never_stops_at_is_named(
+    world: World, asked: str, used: str, message: str
+) -> None:
+    # TTOOL-AC9, TTOOL-AC10, AC 5, AC 6
+    result = ask_with_one_fetch(world, stop=asked, line="50")
+
+    assert result["message"] == message
+    assert result["name_asked_for"] == asked
+    assert result["stop_used"] == used
+    assert result["instruction"] == INSTRUCTION
+
+
+def test_the_offered_tool_tells_of_a_line_that_never_stops_there(world: World) -> None:
+    # TTOOL-AC11, AC 1
+    claude = FakeClaude(words())
+
+    agent.run_turn(
+        "When is the next tram?",
+        settings=Settings(),
+        client=claude.client,
+        tools=agent.default_tools(Settings()),
+    )
+
+    [tool] = [tool for tool in claude.requests[0]["tools"] if tool["name"] == "tram_departures"]
+    assert (
+        "When a line never stops at the stop, the result's message says so and the "
+        "departures are those of the other lines." in " ".join(tool["description"].split())
+    )

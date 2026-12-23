@@ -11,7 +11,13 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GENERATED_NAMES = ("PHOENIX_API_KEY", "PHOENIX_SECRET", "PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD")
-OTHER_SECRET_NAMES = ("ANTHROPIC_API_KEY", "SPEAKER_API_KEY", "TELEGRAM_BOT_TOKEN")
+OTHER_SECRET_NAMES = (
+    "ANTHROPIC_API_KEY",
+    "SPEAKER_API_KEY",
+    "TELEGRAM_BOT_TOKEN",
+    "SPEAKER_HOME_POSITION",
+    "GITHUB_ISSUES_TOKEN",
+)
 GENERATED_VALUE = re.compile(r"p0[0-9a-f]{48}")
 
 
@@ -137,7 +143,7 @@ def test_setup_writes_no_value_when_openssl_fails(tmp_path: Path) -> None:
 
 # SYS-AC10
 @pytest.mark.parametrize("command", ["volumes", "services"])
-@pytest.mark.parametrize("switch", ["ENABLE_GATEWAY", "ENABLE_TELEGRAM"])
+@pytest.mark.parametrize("switch", ["ENABLE_GATEWAY", "ENABLE_TELEGRAM", "ENABLE_BRAIN"])
 def test_setup_adds_a_line_for_every_secret(tmp_path: Path, switch: str, command: str) -> None:
     env_file = f"{switch}=true\nADDED_BY_HAND=kept\n"
     (tmp_path / ".env").write_text(env_file, encoding="utf-8")

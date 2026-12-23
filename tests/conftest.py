@@ -11,8 +11,32 @@ from typing import NoReturn
 import pytest
 
 from homespeaker.settings import Settings
+from homespeaker.unanswered import Notes
+from homespeaker.weather.forecast import KeptAnswers
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture
+def noting() -> None:
+    """Request this to keep the noting of questions as it is (see `no_noting`)."""
+
+
+@pytest.fixture(autouse=True)
+def no_noting(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Note no question, unless the test requests `noting`.
+
+    Noting an answered question makes a second model call and may send a message
+    about cases, which the tests of the gateway and the bot do not expect.
+    """
+    if "noting" in request.fixturenames:
+        return
+
+    async def nothing(*_args: object) -> None:
+        pass
+
+    monkeypatch.setattr(Notes, "note", nothing)
+    monkeypatch.setattr(Notes, "note_message", nothing)
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +54,12 @@ def no_web(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
     monkeypatch.setattr("homespeaker.trams.web.look_up", refuse)
+
+
+@pytest.fixture(autouse=True)
+def nothing_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give each test an empty weather memory, so no answer passes between tests."""
+    monkeypatch.setattr("homespeaker.weather.forecast.KEPT", KeptAnswers())
 
 
 @pytest.fixture(autouse=True)
