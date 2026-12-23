@@ -40,7 +40,7 @@ We will run a suite's cases three times, give a case that did worse three more r
 
 ## Decision rationale
 
-C1 is met with room: with every case at 95 percent, the case rule stops an unchanged suite of 20 about 2 times in 1,000, and the 10 points that the suite rule asks for are reached by chance about 1 time in 100; a simulation in the tests shows the whole figure. C2 is met by a rule of its own that no margin weakens. F1 is met. F2 is given up in part: a suite's drop below 10 points, or one spread over fewer than five cases, never counts as clear, because with four differing cases the smallest chance the test can give is 1 in 16; a case is then caught only when it falls to a third. F3 is met, since only cases that did worse run again. F4 is the price of the permutation test, which `evals/README.md` explains. The numbers were decided for the owner and are named in the pull request as decisions to confirm.
+C1 is met with room: with every case at 95 percent and the further runs made, the case rule stops an unchanged suite of 20 about 2 times in 1,000, and the 10 points that the suite rule asks for are reached by chance about 1 time in 100; a simulation in the tests shows the whole figure. It rests on the further runs: judged on 3 runs alone, the case rule would stop that suite about 13 times in 100. C2 is met by a rule of its own that no margin weakens. F1 is met. F2 is given up in part: a suite's drop below 10 points, or one spread over fewer than five cases, never counts as clear, because with four differing cases the smallest chance the test can give is 1 in 16; a case is then caught only when it falls to a third. F3 is met, since only cases that did worse run again. F4 is the price of the permutation test, which `evals/README.md` explains. The numbers were decided for the owner and are named in the pull request as decisions to confirm.
 
 ## Consequences
 
@@ -50,6 +50,7 @@ A merge can lower a suite a little, or make one case pass less often, and the ch
 
 - Several drops that are each unclear are merged one after another and add up. Limited by: the check prints every drop. Noticed by: the history of the score files in git.
 - A case that passes about half of its runs looks dropped or recovered by chance. Limited by: a case counts as clearly dropped only from a share of two thirds or more. Noticed by: the same case printed as an unclear drop in one pull request after another.
+- A result measured while the repository held no score file of its suite has no further runs, and an unchanged suite is stopped more often than C1 allows. Limited by: the check fails a deleted score file anyway, and a drop can be accepted with a reason. Noticed by: a clear drop of a case that the score file gives 3 runs.
 
 ## Assumptions
 

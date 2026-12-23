@@ -79,7 +79,7 @@ WHEN the caller states the prompts of the function under test, each by its name 
 
 WHEN the caller states which setting chose each model of the function under test THE harness SHALL give as `models` in the JSON report a mapping from each setting's name to the model's name.
 
-- GIVEN a function whose model the setting `SPEAKER_LLM_MODEL` chose WHEN the report is made THEN `models` maps `SPEAKER_LLM_MODEL` to that model's name
+- GIVEN a function whose model a setting `TRAVEL_MODEL` chose WHEN the report is made THEN `models` maps `TRAVEL_MODEL` to that model's name
 
 ### EREP-B4 The JSON report fingerprints the cases
 
@@ -90,16 +90,17 @@ WHEN the cases have run THE harness SHALL record in the JSON report a fingerprin
 
 ### EREP-B5 The JSON report fingerprints the tool definitions
 
-WHEN the caller states the tools that the function under test offers its model THE harness SHALL record in the JSON report a fingerprint computed from the names, descriptions and argument types of those tools alone.
+WHEN the caller states the tools that the function under test offers its model THE harness SHALL record in the JSON report a fingerprint computed from all that the model is told of those tools, their names, descriptions and arguments, and from nothing else.
 
 - GIVEN two sets of tools that differ in one tool's description WHEN a report is made with each THEN the two fingerprints differ
+- GIVEN two sets that differ only in whether one argument may be left out WHEN a report is made with each THEN the two fingerprints differ
 - GIVEN the same tools WHEN two reports are made THEN both hold the same fingerprint
 
 ### EREP-B6 The JSON report is dated
 
-WHEN a report is made THE harness SHALL record in the JSON report the date on which its runs were made.
+WHEN a report is made THE harness SHALL record in the JSON report the date on which it is made.
 
-- GIVEN runs made on 3 June WHEN the report file is read THEN it holds that date
+- GIVEN a report made on 3 June WHEN its file is read THEN it holds that date
 
 ### EREP-B7 The JSON report keeps a case's own fields
 
@@ -201,12 +202,13 @@ WHEN the caller asks for the verdict on a report, with a threshold from 0 to 1 a
 - GIVEN a share of 0.5 and a threshold of 0.75 WHEN the verdict is asked THEN it is a failure
 - GIVEN a share above the threshold and a comparison that lists a newly failing case WHEN the verdict is asked THEN it is a failure
 
-### EREP-B15 A report that holds only results and times is read
+### EREP-B15 A report may lack parts
 
-WHEN a report file that holds what EVAL-B19, EVAL-B20, EVAL-B21 and EVAL-B22 report, and lacks any other part of a report, is read THE harness SHALL accept it, taking what it lacks as not known.
+WHEN a report file that holds what EVAL-B19, EVAL-B20, EVAL-B21 and EVAL-B22 report is read THE harness SHALL accept it whether or not it holds any other part of a report, taking each part that it lacks as not known.
 
-- GIVEN such a file in which case `a` passed WHEN it is compared with a later report in which `a` failed THEN `a` is listed as newly failing (EVAL-B24)
-- GIVEN such a file with a median time WHEN it is compared with a later report THEN the change in median time is given (EVAL-B26)
+- GIVEN a file with results and times alone in which case `a` passed WHEN it is compared with a later report in which `a` failed THEN `a` is listed as newly failing (EVAL-B24)
+- GIVEN a file that also names a model and gives tokens, and holds no score of any run, WHEN it is read THEN it is accepted
+- GIVEN a file with results and times alone, a median time among them, WHEN it is compared with a later report THEN the change in median time is given (EVAL-B26)
 
 ### EREP-B16 Report files are kept out of the repository
 
@@ -226,8 +228,8 @@ WHEN a file is written under `evals/reports/` THE repository SHALL have git igno
 - EREP-AC2 (EREP-B2): `prompts` maps each stated prompt's name to the SHA-256 of its text, and a change of one character changes that value
 - EREP-AC3 (EREP-B3): `models` maps each stated setting's name to the model's name
 - EREP-AC4 (EREP-B4): The fingerprint of the cases is the same for files that differ only in a comment, and differs after a change to a question, an expectation, `runs` or `must_pass` of a case
-- EREP-AC5 (EREP-B5): The fingerprint of the tools differs after a change to a tool's name, description or argument types and is the same for the same tools
-- EREP-AC6 (EREP-B6): The JSON report holds the date on which its runs were made
+- EREP-AC5 (EREP-B5): The fingerprint of the tools differs after a change to a tool's name, description or arguments and is the same for the same tools
+- EREP-AC6 (EREP-B6): The JSON report holds the date on which it was made
 - EREP-AC7 (EREP-B7): Each case result of the JSON report holds `must_pass`, `covers` and `judge` as its case has them
 - EREP-AC8 (EREP-B8): Each run of the JSON report holds the case's `question` and `earlier`, and `asked_at` as the function gave it or null
 - EREP-AC9 (EREP-B9): Each run that returned a result holds its `answer` and its `tool_calls` with name, arguments and result, a result that the function did not give being null
@@ -241,5 +243,5 @@ WHEN a file is written under `evals/reports/` THE repository SHALL have git igno
 - EVAL-AC25 (EVAL-B25): The newly passing list holds the case that failed earlier and passed later, and no other
 - EVAL-AC26 (EVAL-B26): For medians of 2 seconds and then 3 seconds the change in median time is +1 second
 - EVAL-AC27 (EVAL-B27): The verdict is a failure below the threshold or with a newly failing case, and a pass at the threshold with none
-- EREP-AC14 (EREP-B15): A report file with only results and times is read and compared, its pass marks and its median used
+- EREP-AC14 (EREP-B15): A report file with results and times, with or without other parts such as a model's name and tokens, is read and compared, its pass marks and its median used
 - EREP-AC15 (EREP-B16): Git lists no file written under `evals/reports/` as a change of the repository

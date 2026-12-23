@@ -185,7 +185,7 @@ WHEN the function under test raises an error in a run THE harness SHALL count th
 
 ### EVAL-B18 An error does not stop the other runs
 
-WHEN a run fails with an error THE harness SHALL still make every remaining run of that case and of every other case.
+WHEN a run fails with an error THE harness SHALL still make every remaining run of that case and of every other case, unless the cost limit ends the runs (EVAL-B40).
 
 - GIVEN two cases and a function that raises for the first question WHEN the cases run THEN the second case is run and checked
 - GIVEN a case with 2 runs of which the first raises WHEN it runs THEN the second run is made
@@ -235,7 +235,7 @@ WHEN the page on adding a case is read THE repository SHALL give in it, for a pe
 
 ### EVAL-B42 The page on evaluations explains how cases are judged
 
-WHEN the page on adding a case is read THE repository SHALL explain in it, to a person new to evaluations, what a suite is, why a case judges what the agent produced rather than the way it took and why a case is run several times, each with a link to a source of the practice.
+WHEN the page on adding a case is read THE repository SHALL explain in it, to a person new to evaluations, what a suite is, why a case judges the result and not the path to it and why a case is run several times, each with a link to a source of the practice.
 
 - GIVEN the page WHEN a reader looks for what a suite is THEN they find it, with a link to a source
 - GIVEN the page WHEN a reader looks for why a case runs several times THEN they find the reason, with a link to a source

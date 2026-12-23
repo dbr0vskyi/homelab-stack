@@ -94,7 +94,7 @@ WHEN the tests of the Telegram bot and of the questions that got no useful answe
 
 WHEN a pull request is opened or updated THE CI SHALL run the merge check of evaluation scores against the pull request's base branch, with no key (SCORE-B9), and fail the run when the check fails.
 
-- GIVEN a pull request that edits the agent's instructions and brings no new score WHEN CI runs THEN the run fails
+- GIVEN a pull request that edits a prompt that a score was taken for and brings no new score WHEN CI runs THEN the run fails
 - GIVEN a pull request that touches nothing a score was taken for WHEN CI runs THEN the merge check passes
 
 ## Acceptance criteria

@@ -32,7 +32,7 @@ The agent evaluation measures the text agent on a suite of cases with the real m
 
 ### AEV-B1 The eval command runs a suite against the agent
 
-WHEN `homespeaker eval` runs THE command SHALL run every case of one suite, `voice-agent` unless the caller gives another suite's name after `eval`, as often as the case says (EVAL-B14), each run being one turn of the text agent that is given the case's question and its earlier exchanges (EVAL-B33, AGT-B40).
+WHEN `homespeaker eval` runs THE command SHALL run the cases of one suite, `voice-agent` unless the caller gives another suite's name after `eval`, each as often as EVAL-B14 and EVAL-B39 say unless the cost limit ends the runs (AEV-B34, AEV-B36), each run being one turn of the text agent that is given the case's question and its earlier exchanges (EVAL-B33, AGT-B40).
 
 - GIVEN a case with `runs: 2` and `SPEAKER_LLM_MODEL` naming a model WHEN `homespeaker eval` runs THEN the agent takes two turns with its question, with model calls that name that model (AGT-B4)
 - GIVEN a case that lists an earlier exchange WHEN `homespeaker eval` runs it THEN the model calls of its turn hold that exchange before the question
@@ -289,7 +289,7 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 
 ## Acceptance criteria
 
-- AEV-AC1 (AEV-B1): With a model that answers in words, `homespeaker eval` takes as many turns for each case of its case file as the case's `runs`, with its question, its earlier exchanges and the model of `SPEAKER_LLM_MODEL`
+- AEV-AC1 (AEV-B1): With a model that answers in words and no score file, `homespeaker eval` takes for each case of the suite as many turns as its `runs`, or three for a case without `runs`, with its question, its earlier exchanges and the model of `SPEAKER_LLM_MODEL`
 - AEV-AC29 (AEV-B1, AEV-B26): `homespeaker eval` given no suite runs the golden cases, and `homespeaker eval misheard` runs the cases of that suite in their place
 - AEV-AC2 (AEV-B2): Without `ANTHROPIC_API_KEY`, `homespeaker eval` exits 2, prints the name `ANTHROPIC_API_KEY` and makes no model call
 - AEV-AC3 (AEV-B3): A model call of `homespeaker eval` offers the tools of `homespeaker ask` and `ask_smart_agent`, each with the names, descriptions and argument types that `ask` and the voice gateway give them

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A score is the accepted result of a suite, kept in the repository as a small file that holds no words of any run. From the score files alone, with no key and no request, the merge check tells whether a change makes a measured prompt clearly worse or fails a must-pass case.
+A score is the accepted result of a suite, kept in the repository as a small file that holds no words of any run; it is not the score that a report gives to one check of a run (EREP-B10). From the score files alone, with no key and no request, the merge check tells whether a change makes a measured prompt clearly worse or fails a must-pass case.
 
 ## Depends on
 
@@ -22,9 +22,9 @@ A score is the accepted result of a suite, kept in the repository as a small fil
 
 ### SCORE-B1 Accepting a report writes the suite's score
 
-WHEN the caller accepts the latest report of a suite (EVAL-B37) THE command that accepts a score SHALL write the score file of that suite in `evals/scores/`, named for the suite with `.json`, from that report.
+WHEN the caller accepts the latest report of a suite (EVAL-B37) and none of SCORE-B5, SCORE-B6, SCORE-B7 and SCORE-B20 refuses it THE command that accepts a score SHALL write the score file of that suite in `evals/scores/`, named for the suite with `.json`, from that report.
 
-- GIVEN the latest report of the suite `voice-agent` WHEN it is accepted THEN `evals/scores/voice-agent.json` holds its score
+- GIVEN the latest report of a suite `travel` WHEN it is accepted THEN `evals/scores/travel.json` holds its score
 - GIVEN a suite that has a score file WHEN a newer report of it is accepted THEN the file holds the newer score alone
 
 ### SCORE-B2 A score says what it was taken for
@@ -42,9 +42,10 @@ WHEN a score file is written THE command that accepts a score SHALL record in it
 
 ### SCORE-B4 A score holds no words of a run
 
-WHEN a score file is written THE command that accepts a score SHALL put in it no question, answer, error text or explanation that the report holds.
+WHEN a score file is written THE command that accepts a score SHALL put in it no question, answer, tool call, error text or explanation that the report holds.
 
 - GIVEN a report with a failed run WHEN it is accepted THEN the score file holds neither that run's question nor its answer, error or explanations
+- GIVEN a run with a tool call about a named place WHEN its report is accepted THEN the score file holds neither the call's arguments nor its result
 
 ### SCORE-B5 A failed must-pass case cannot be accepted
 
@@ -68,7 +69,7 @@ WHEN a case or the suite of a report has clearly dropped (SCORE-B13, SCORE-B14) 
 
 ### SCORE-B8 The reason stands in the score
 
-WHEN the caller accepts a report with a written reason THE command that accepts a score SHALL record that reason in the score file.
+WHEN a score file is written for a caller who gave a written reason THE command that accepts a score SHALL record that reason in it.
 
 - GIVEN the reason `shorter answers` WHEN a report is accepted with it THEN the score file holds those words
 
@@ -76,7 +77,7 @@ WHEN the caller accepts a report with a written reason THE command that accepts 
 
 WHEN the merge check runs THE check SHALL need no key and make no request to any service.
 
-- GIVEN no `ANTHROPIC_API_KEY` WHEN the check runs on a repository whose scores agree with it THEN it passes and no model call is made
+- GIVEN no API key in the environment or in `.env` WHEN the check runs on a repository whose scores agree with it THEN it passes and no model call is made
 
 ### SCORE-B10 The check reads the repository and a base branch
 
@@ -87,11 +88,11 @@ WHEN the merge check runs THE check SHALL judge the score file of each suite aga
 
 ### SCORE-B11 A stale score fails
 
-WHEN the fingerprints or models in a suite's score file differ from those that an evaluation of the suite, made now with each setting at its default (CFG-B2), would record (EREP-B2 to EREP-B5) THE check SHALL fail, naming the suite and what to run for a new score.
+WHEN the fingerprints or models in a suite's score file differ from those that an evaluation of the suite, made now with each setting at its default (CFG-B2), would record (EREP-B2 to EREP-B5) THE check SHALL fail, naming the suite and the command to run for a new score.
 
-- GIVEN an edit to the agent's instructions file WHEN the check runs THEN it fails and names `voice-agent` and `misheard`
-- GIVEN an edit to the line on speech recognition WHEN the check runs THEN it fails and names `misheard` and not `voice-agent`
-- GIVEN a score taken with a model other than the default of `SPEAKER_LLM_MODEL` WHEN the check runs THEN it fails and names that suite
+- GIVEN suites `travel` and `news` that both measure a prompt `helper` WHEN `helper` is edited THEN the check fails and names both
+- GIVEN a prompt `headlines` that `news` measures and `travel` does not WHEN it is edited THEN the check names `news` and not `travel`
+- GIVEN a score taken with a model other than the default of the setting that chooses it WHEN the check runs THEN it fails and names that suite
 
 ### SCORE-B12 A failed must-pass case fails the check
 
@@ -109,7 +110,7 @@ WHEN a case passed at least two thirds of its runs in the base branch's score an
 
 ### SCORE-B14 When a suite has clearly dropped
 
-WHEN the share of runs passed, over the cases that the base branch's score and the compared result both hold, is at least 10 percentage points lower in that result and a one-sided permutation test that swaps each case's two results gives a chance below 5 percent THE comparison SHALL count the suite as clearly dropped.
+WHEN the share of runs passed, over the cases that the base branch's score and the compared result both hold, is at least 10 percentage points lower in that result and a one-sided permutation test of that drop, swapping each case's two results, gives a chance below 5 percent THE comparison SHALL count the suite as clearly dropped.
 
 - GIVEN 20 cases that passed 3 of 3 runs, of which 6 now pass 2 of 3, WHEN compared THEN the suite has clearly dropped by 10 points, the chance being 1 in 64
 - GIVEN four cases that did worse and none that did better WHEN compared THEN the suite has not clearly dropped, whatever the size of the drop
@@ -163,9 +164,10 @@ WHEN the merge check has judged every suite THE check SHALL exit with code 1 whe
 
 ### SCORE-B22 How often an unchanged suite is stopped
 
-WHEN two scores of an unchanged suite of 20 cases, each passing 95 percent of its runs, are compared THE check SHALL find a clear drop in at most 5 percent of such comparisons.
+WHEN two scores of an unchanged suite of 20 cases, each passing 95 percent of its runs, are compared, each case that did worse in the second having had its further runs (EVAL-B39), THE check SHALL find a clear drop in at most 5 percent of such comparisons.
 
-- GIVEN 10,000 simulated pairs of scores of that suite, each case that did worse than in the first having run 3 more times, WHEN they are compared THEN at most 500 pairs show a clear drop
+- GIVEN two such scores that differ in one case, which passed 3 of 3 in the first and 5 of 6 in the second, WHEN they are compared THEN nothing has clearly dropped
+- GIVEN two such scores in which one case passed 3 of 3 in the first and, by chance, 2 of 6 in the second WHEN they are compared THEN that case has clearly dropped, although nothing measured has changed
 
 ### SCORE-B23 The page explains the merge check
 
@@ -181,18 +183,18 @@ WHEN `evals/README.md` is read THE repository SHALL give in it the steps from an
 
 ## Acceptance criteria
 
-- SCORE-AC1 (SCORE-B1): Accepting the latest report of `voice-agent` writes `evals/scores/voice-agent.json`
+- SCORE-AC1 (SCORE-B1): Accepting the latest report of a suite `travel` writes `evals/scores/travel.json`
 - SCORE-AC2 (SCORE-B2): A score file holds the fingerprints of the prompts, the cases and the tool definitions, the models, the date and the cost of its report
 - SCORE-AC3 (SCORE-B3): A score file holds for each case its id, whether it is must-pass, its number of runs and how many passed
-- SCORE-AC4 (SCORE-B4): A score file of a report with failed runs holds none of the report's questions, answers, error texts or explanations
+- SCORE-AC4 (SCORE-B4): A score file of a report with failed runs holds none of the report's questions, answers, tool calls, error texts or explanations
 - SCORE-AC5 (SCORE-B5): A report with a failed run of a must-pass case is refused with and without a reason, the case is named and no file is written
 - SCORE-AC6 (SCORE-B6): A report of an evaluation that stopped at its limit is refused and no file is written
 - SCORE-AC7 (SCORE-B7): A clear drop from the base branch's score is refused without a reason, with a message that a reason is needed, and nothing is written
 - SCORE-AC8 (SCORE-B8, SCORE-B16): A clear drop accepted with a reason leaves the reason in the score file, and the check prints it and passes
 - SCORE-AC9 (SCORE-B9, SCORE-B10): The check runs on a developer's machine without a key or a request and compares with the score files of a base branch
-- SCORE-AC10 (SCORE-B11): A change to a prompt, a model's default, a tool definition or a case of a suite fails the check, which names the suite and what to run
+- SCORE-AC10 (SCORE-B11): A change to a prompt, a model's default, a tool definition or a case of a suite fails the check, which names the suite and the command to run
 - SCORE-AC11 (SCORE-B11, SCORE-B21): A change that touches no prompt, model, tool definition or case passes the check without a new score
-- SCORE-AC12 (SCORE-B11): A change to the line on speech recognition makes the score of `misheard` stale and not that of `voice-agent`
+- SCORE-AC12 (SCORE-B11): A change to a prompt that one of two suites measures makes the score of that suite stale and not that of the other
 - SCORE-AC13 (SCORE-B12): A score with a failed run of a must-pass case fails the check, which names the case
 - SCORE-AC14 (SCORE-B13, SCORE-B14, SCORE-B15): A clear drop of a case, and one of a suite, against the base branch fails the check
 - SCORE-AC15 (SCORE-B22): A simulation of an unchanged suite of 20 cases, each passing 95 percent of its runs, gives a clear drop in at most 5 percent of the comparisons
