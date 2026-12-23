@@ -43,7 +43,10 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 
 ## Decisions
 
-- U1 to U4 stand on their defaults, option a: the run's conversation setting and the owner's answers were both left unfilled
+- U1: default taken a: a model call's entry names every instruction that code adds, the closing lines of a limit included
+- U2: default taken a: an added line has a fixed name and a version made from its words, and stays in code
+- U3: default taken a: a block that nothing closes fails as a file that cannot be read, and under a closed block that is not YAML the text is sent
+- U4: default taken a: a turn's or a run's own entry lists the prompts that a request carried
 - Prompts stay in Git with no registry (stated by the task; the decision record says when that changes)
 - The text agent's instruction behaviours moved, with their ids, to `text-agent-instructions.spec.md`: their spec was over the limit of 400 lines and 30 KB before this task, which changes AGT-B5
 - The added lines are named `hand-over`, `follow-up`, `closing-answer` and `closing-report`
@@ -52,7 +55,7 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 ## Inferred behaviours
 
 - PRM-B8: read in `src/homespeaker/agent.py` (lines 127-131), `src/homespeaker/brain/assistant.py` (lines 263-291, 367, 408, 437-439) and `src/homespeaker/unanswered/check.py` (lines 71-77); tested for the voice agent (`tests/test_agent.py`, lines 161-178)
-- PRM-B9: tested for the voice agent (`tests/test_stages.py`, lines 145-194); read for the rest in `src/homespeaker/cli.py` (lines 73-89, 139), `src/homespeaker/brain/service.py` (lines 301-305, 349-351) and `src/homespeaker/unanswered/notes.py` (lines 158-190)
+- PRM-B9: tested for the voice agent (`tests/test_stages.py`, lines 145-194); read for the rest in `src/homespeaker/cli.py` (lines 73-89, 139), `src/homespeaker/brain/assistant.py` (lines 253-296, 331-337, 367, 408), `src/homespeaker/brain/service.py` (lines 291-351, 404-423) and `src/homespeaker/unanswered/notes.py` (lines 158-190); that no model is asked first is read in `src/homespeaker/agent.py` (lines 127-145) and `src/homespeaker/unanswered/check.py` (lines 71-77)
 - PRM-B10: the default of U3
 - PRM-B13, its part on an added line's name, and PRM-B14: follow from criterion 4 with the names and the comma of TRACE-B6 and TRACE-B7
 - PRM-B18, its scenario on running services: read in `config/gateway/Dockerfile` (lines 15-16), which copies the prompts into the image
@@ -73,7 +76,8 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 - One read per use gives text, version and fields together, so that a file replaced mid-way cannot give another text's version (TRACE-B10)
 - The task's names are not in the specs: `homespeaker.prompts` is the only reader of a prompt file, with `load`, `text`, `version` and `fingerprint`
 - No test counts or lists the prompts, and the lasting test of criterion 2 pins no wording or hash; the one comparison with the base commit goes in the code report
-- Today a missing researcher file fails every text message and background task of the brain, also one that asks no researcher (`src/homespeaker/brain/assistant.py`, line 367), and a missing brain `instructions.md` or researcher file keeps sent results and reminders out of memory, because the graph that only reads memory reads both (lines 331-337); no test pins either. Criterion 9 says "as today"; reading memory asks no model, so it counts as using no prompt (TRACE-B11)
+- PRM-B9 holds today because a run reads every prompt that its requests can carry before the first request (`src/homespeaker/brain/assistant.py`, lines 263-271, 287-292, 367, 408), the researcher's also where no researcher is asked. Loading a prompt only when it is first sent would break it
+- A missing brain `instructions.md` or researcher file also keeps sent results and reminders out of a chat's memory, because the graph that only writes and reads memory reads both (`src/homespeaker/brain/assistant.py`, lines 298-337; `src/homespeaker/brain/service.py`, lines 602-614, 775-785). No behaviour states it, as such a note is no turn, run, check or evaluation, and no test pins it; criterion 9 says "as today"
 - A new field of a call record needs a default: kept tasks build records from stored JSON (`src/homespeaker/brain/tasks.py`, line 223), and older code cannot read a record that holds a field it does not know
 - How a brain call's record learns what its request carried: the recorder ignores the messages it is given today, and a closing line is added by the limits
 - A voice request that got no reply is recorded in the agent, which knows what it carried (`src/homespeaker/agent.py`, lines 234-242); the catch-all of a turn (`src/homespeaker/voice/stages.py`, lines 93-101) also records errors where nothing was sent
@@ -117,6 +121,7 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 - `src/homespeaker/unanswered/instructions.md` (lines 1-63): the prompt `answer-check`
 - `src/homespeaker/agent.py` (lines 31, 40-53, 99-145, 217-250): the voice prompt, the follow-up instruction and the call records
 - `src/homespeaker/brain/assistant.py` (lines 185-226, 253-296, 331-337, 353-415, 437-439): where the brain's prompts are read and put together
+- `src/homespeaker/brain/service.py` (lines 291-343, 404-429): a message reads memory before its run and a task does not, which the tests of a missing prompt meet (PRM-B9)
 - `src/homespeaker/brain/limits.py` (lines 88-101, 360-459): the closing lines
 - `src/homespeaker/brain/recorder.py` (lines 50-184): where a brain call is recorded
 - `src/homespeaker/records.py` (lines 22-57): the call records
@@ -135,6 +140,7 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 - `tests/test_gateway_hand_over.py` (lines 361, 402): instructions with the gateway's line
 - `tests/test_gateway_follow_up.py` (lines 471-476): instructions of a follow-up
 - `tests/test_brain_agent.py` (lines 271-298): writes a brain prompt file
+- `tests/test_brain_tasks.py` (lines 257-300): reads the system text of a task's requests
 - `tests/test_tracing.py` (lines 175-198, 256-266, 815-906): exact attributes of entries, which new attributes change
 - `tests/test_brain_records.py` (lines 996-1016): attributes of the brain's calls
 - `tests/fake_claude_brain.py` (lines 144-146): joins the system blocks of a brain request

@@ -9,6 +9,7 @@ A prompt is a text of the repository that one of the home's agents, or its check
 - `settings.spec.md`: the settings that choose a model, and that no secret's value is written out
 - `agent-traces.spec.md`: the names of the lines that the program adds to a request beside the prompts
 - `voice-turn.spec.md`: what a turn that cannot answer says
+- `brain.spec.md`: that a voice question is offered no researcher
 - Outside: YAML, whose front matter holds a prompt's facts
 - Outside: SHA-256
 
@@ -45,7 +46,7 @@ WHEN a prompt is asked for by its name THE prompts SHALL give its text, its vers
 
 ### PRM-B4 A prompt's text is what follows its front matter
 
-WHEN the text of a prompt is taken from its file THE prompts SHALL take everything that follows the line closing its front matter block, character for character, and the whole file where it begins with no such block.
+WHEN the text of a prompt is taken from its file THE prompts SHALL take everything that follows the line closing its front matter block, character for character, and the whole file where its first line is not `---`.
 
 - GIVEN a file with a front matter block WHEN the text is taken THEN it holds none of the block and neither of its `---` lines
 - GIVEN a file that begins with prose WHEN the text is taken THEN it is the whole file
@@ -69,22 +70,22 @@ WHEN a prompt is given THE prompts SHALL give as its version the first 12 lower 
 
 WHEN a prompt is given THE prompts SHALL give as its fingerprint all 64 lower case hexadecimal digits of the SHA-256 of its text in UTF-8, of which the first 12 are its version.
 
-- GIVEN a report of `homespeaker eval` and a trace of the same text of the voice agent's prompt WHEN both are read THEN the report's fingerprint begins with the version that the trace names
+- GIVEN the voice agent's prompt WHEN it is asked for by its name THEN its fingerprint has 64 digits, of which the first 12 are its version
 
 ### PRM-B8 An edit takes effect without a restart
 
-WHEN the text in a prompt's file changes while a program runs THE program SHALL send the new text from the next turn, run or check that begins and needs that prompt.
+WHEN the text in a prompt's file changes while a program runs THE program SHALL send the new text in every request that carries the prompt in a turn, run or check that begins afterwards.
 
 - GIVEN a running gateway WHEN the voice agent's prompt file is edited and a question is then spoken THEN the model is sent the edited text
 - GIVEN a running brain WHEN the researcher's prompt is edited THEN the next run that asks the researcher sends the edited text
 
-### PRM-B9 A prompt that cannot be read fails what needs it
+### PRM-B9 A prompt that cannot be read fails what can carry it
 
-WHEN the file of a prompt cannot be read THE program SHALL fail the turn, run, check or evaluation that needs that prompt, sending no other text in its place.
+WHEN a turn, run, check or evaluation whose requests can carry a prompt begins while that prompt's file cannot be read THE program SHALL fail it before it asks a model, also where none of its requests would have carried the prompt.
 
 - GIVEN the voice agent's prompt missing WHEN a question is spoken THEN the turn fails and the speaker says that it cannot answer (TURN-B12)
-- GIVEN the voice agent's prompt missing WHEN `homespeaker ask "What day is it?"` runs THEN it ends with a code other than 0 and prints no answer
-- GIVEN the check's prompt missing WHEN an answered question is checked THEN no case is kept and a warning is logged
+- GIVEN the researcher's prompt missing WHEN the brain works on a text message or a background task that asks only for the time THEN it fails, and no model is asked
+- GIVEN the researcher's prompt missing WHEN the brain works on a voice question, whose model is offered no researcher (BRAIN-B17), THEN it is answered
 
 ### PRM-B10 An unclosed front matter block reads as no file
 
@@ -98,7 +99,7 @@ WHEN the front matter of a prompt lacks a field, or is a closed block that canno
 
 - GIVEN the voice agent's prompt with a closed block that is not YAML WHEN a question is asked THEN it is answered from the text after the block, and its trace names `voice-agent` and that text's version
 - GIVEN such a prompt WHEN it is asked for by its name THEN its text is given and none of the four fields
-- GIVEN a prompt's file with no `purpose` WHEN a question that needs it is asked THEN it is answered
+- GIVEN the voice agent's prompt with no `purpose` WHEN a question is asked THEN it is answered
 
 ### PRM-B12 The checks refuse wrong front matter
 
@@ -154,15 +155,17 @@ WHEN the guide to prompts is read THE repository SHALL give in it what a trace s
 - PRM-AC3 (PRM-B2): Asked for by each of `voice-agent`, `chat-agent`, `chat-tasks`, `background-task`, `researcher`, `voice-research` and `answer-check`, the prompt of that use is given
 - PRM-AC4 (PRM-B3): A prompt asked for by name comes with its text, version, fingerprint and the four fields of its front matter
 - PRM-AC5 (PRM-B3): A prompt added in a folder of the package that holds none of the seven is given by its name and listed by `homespeaker prompts`
-- PRM-AC6 (PRM-B4): The text of a prompt is everything after the line that closes its front matter, and the whole file where there is no front matter
+- PRM-AC6 (PRM-B4): The text of a prompt is everything after the line that closes its front matter, and the whole file where its first line is not `---`
 - PRM-AC7 (PRM-B5): For each of the seven prompts, the system text of a request that carries it holds the prompt's whole text unchanged, and not the front matter
 - PRM-AC8 (PRM-B6): The version is the first 12 hexadecimal digits of the SHA-256 of the text, changes with one character of the text and not with a change to the front matter alone
 - PRM-AC9 (PRM-B7): The fingerprint is all 64 hexadecimal digits of the SHA-256 of the text and begins with the version
-- PRM-AC10 (PRM-B8): After an edit to a prompt's text, the next turn, run or check that needs it sends the new text with no restart
+- PRM-AC10 (PRM-B8): After an edit to a prompt's text, a turn, run or check that begins afterwards sends the new text wherever it sends that prompt, with no restart
 - PRM-AC11 (PRM-B9): With the voice agent's prompt missing, a spoken question ends in the apology
 - PRM-AC12 (PRM-B9): With the voice agent's prompt missing, `homespeaker ask` ends with a code other than 0 and prints no answer
 - PRM-AC13 (PRM-B9): With the check's prompt missing, no case is kept of a checked question and a warning is logged
-- PRM-AC14 (PRM-B10): A prompt whose front matter block nothing closes fails a turn that needs it, and no model is asked
+- PRM-AC23 (PRM-B9): With the researcher's prompt missing, a text message and a background task that ask only for the time fail, and no model is asked
+- PRM-AC24 (PRM-B9): With the researcher's prompt missing, a voice question that the brain works on is answered
+- PRM-AC14 (PRM-B10): With a front matter block that nothing closes in the voice agent's prompt, a spoken question fails and no model is asked
 - PRM-AC15 (PRM-B11): With a closed front matter block that is not YAML, or with a field missing, a question is answered and traced, and the model is sent the text after the block
 - PRM-AC16 (PRM-B12): `make check` fails for a prompt's file that lacks one of the four fields or holds a further one
 - PRM-AC17 (PRM-B13): `make check` fails for two prompts of one name and for a prompt named as an added line
