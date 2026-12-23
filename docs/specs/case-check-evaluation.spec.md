@@ -104,6 +104,14 @@ WHEN every check case has been checked THE command SHALL report as a wrong cause
 - GIVEN a case that expects `contradicted by a tool`, found not answered with `could not help`, WHEN the report is read THEN it lists that case as a wrong cause
 - GIVEN a case found not answered with another ability and another cause than it names WHEN the report is read THEN it lists it both as a wrong ability and as a wrong cause
 
+### CEV-B14 The check cases cover feature requests
+
+WHEN the check cases are read THE repository SHALL hold among them at least 4 about a feature request, of which refusals that offer to note one are expected not answered (CHK-B16) and replies that one was noted after the person agreed are expected answered (CHK-B17).
+
+- GIVEN the check cases about feature requests WHEN they are counted THEN there are at least 4, a refusal with an offer and a noted reply among them
+- GIVEN a check case whose answer refuses and offers to note a feature request WHEN its verdict is read THEN it is not answered
+- GIVEN a check case whose earlier exchange offered it, the question agrees and the answer says it was noted WHEN its verdict is read THEN it is answered
+
 ## Acceptance criteria
 
 - CEV-AC1 (CEV-B1): The repository holds at least 30 check cases, each with a made-up question, an answer and an expected verdict
@@ -119,3 +127,4 @@ WHEN every check case has been checked THE command SHALL report as a wrong cause
 - CEV-AC11 (CEV-B11): The check cases hold at least 3 answers that a tool result contradicts about what was asked, each expected not answered with the cause `contradicted by a tool`
 - CEV-AC12 (CEV-B12): Each check case expected not answered whose answer is to another question than the one meant names `misunderstood` as its expected cause
 - CEV-AC13 (CEV-B13): The report lists as a wrong cause each case found not answered with another cause than it names, also where its ability is wrong too
+- CEV-AC14 (CEV-B14): The check cases hold at least 4 about a feature request, refusals that offer to note one expected not answered and noted replies after the person agreed expected answered
