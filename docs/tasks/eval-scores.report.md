@@ -31,7 +31,14 @@
 
 ## Verification
 
-The plan's commands are `uv run pytest` and `make check`. Neither was run in this visit: the preview, `tempergraph self-check`, exited 127 with `tempergraph: the engine is not installed` and ran nothing. Installing it is not among the listed commands of the session. The gate's run is the evidence.
+The plan's commands are `uv run pytest` and `make check`. Neither was run as a plain command in this visit: the preview, `tempergraph self-check`, exited 127 with `tempergraph: the engine is not installed` and ran nothing. Installing it is not among the listed commands of the session. The gate's run is the evidence.
+
+This visit changed the ids that three tests carry, as the last check asked (`ts-code-tests`):
+
+- `tests/test_eval_check.py`: the test of a scored suite that is gone no longer carries AC 13 and AC 15.
+- `tests/test_eval_sample.py`: the table of case fields no longer carries AC 22, and the search of the misheard section no longer carries AC 24.
+- `tests/test_eval_sample.py::test_the_command_of_the_page_asks_the_misheard_questions_as_spoken_ones` is new and carries AC 24: it runs the command the page gives on the shipped `evals/misheard.yaml` and asserts the questions and the system prompt the model is sent. With `spoken-lines` taken out of that file for one run it failed on the system prompt; the file was then put back.
+- `uv run pytest tests/test_eval_sample.py tests/test_eval_check.py`: 35 passed; ruff check, format check and mypy clean on both.
 
 The phases' own test runs, as their notes give them:
 
@@ -43,24 +50,23 @@ The phases' own test runs, as their notes give them:
 - Phase 6: `tests/test_eval_check.py`, `tests/test_dev_checks.py`: 41 passed, with 1 pytest-socket warning from the test that blocks the network
 - Phase 7: `tests/test_eval_sample.py`: 7 passed
 
-The findings of the third review that this visit was sent back with were already answered in the tree (commit `35856f3`), so no code, test or page was changed for them:
+The findings of the third review are answered in commit `35856f3`:
 
 - Finding 1: `src/homespeaker/evaluation/drops.py` keeps the 10 points on the pooled share and sums, for the permutation test, how far each case's own share fell. `tests/test_eval_drops.py` holds the exact chances asked for (1/16, 1 and 1/64). `evals/README.md` and `docs/adr/only-clear-drops-block-a-merge.adr.md` say that the two shares of a case are swapped, not its counts.
 - Finding 2: `evals/README.md` gives the reason for judging the result and not the path, and `tests/test_eval_sample.py` asks for that reason.
 - Finding 4: the tests of finding suites by name carry AEV-B26 and EVAL-B37.
-- This visit ran `uv run pytest tests/test_eval_drops.py tests/test_eval_sample.py tests/test_eval_suites.py`: 35 passed. Those changes were not seen failing in this visit; the report of the visit that made them says the new tests for findings 1 and 2 failed first.
+- An earlier visit ran `uv run pytest tests/test_eval_drops.py tests/test_eval_sample.py tests/test_eval_suites.py`: 35 passed. The visit that made these changes reported that the new tests for findings 1 and 2 failed first.
 
 ## Open points
 
 - Finding 3 of the third review is open and no code was changed for it: a report in which every run raised (an outage or a refused key) is accepted like any other. With no score on the base branch and no must-pass case, `eval-accept` writes a score of 0 passed runs without a word; later evaluations then give no case further runs and no drop can be found against it. A refusal or a warning for runs that raised would prevent this.
-- `tests/test_eval_sample.py::test_page_names_every_field_of_a_case` carries `# EVAL-AC29, AC 22`, added by phase 7. An earlier review had AC 22 removed from this test, which checks only that the table of case fields names every field. It is left as it is, as this visit was told to change nothing else; AC 22 is proved by the tests of the page's explanations.
-
 ## Deviations
 
 - Most rows of the last pass through the plan had their changes in their files from earlier visits of this run. The phases checked them against the row and marked them without seeing a test fail first (row 3.2's test of EREP-AC13 among them). Row 4.10's test is a guard and passed at once.
 - `docs/adr/only-clear-drops-block-a-merge.adr.md`, which no row names, is corrected in its current state and in how it describes the permutation test.
 - `docs/adr/merge-check-runs-no-model.adr.md` is corrected beyond row 7.6: its list of what CI runs names the merge check, and its consequences say that a suite with no score passes.
 - Row 5.5: `eval-accept` calls no `Settings.model_construct()`, as it needs no setting.
+- The last check suggested only removing AC 24 from the search of the misheard section. Row 7.1 names `tests/test_eval_sample.py` as proving AC 24, and no other test there carried it, so a test that asserts the criterion was added to the file.
 
 ## Specs outside the plan
 
