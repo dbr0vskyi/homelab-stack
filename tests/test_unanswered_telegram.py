@@ -190,6 +190,10 @@ def test_a_message_that_is_not_text_is_a_case_of_its_kind(
 def test_a_service_message_gets_the_hint_and_is_no_case(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
+    # Before 9:00 in the home's time zone, whenever the test runs: later, the day's message
+    # about cases can arrive among the hints.
+    night = utc_now().replace(hour=3)
+    monkeypatch.setattr(bot, "utc_now", lambda: night)
     pinned = {
         "message_id": 1,
         "date": 1_797_000_000,
