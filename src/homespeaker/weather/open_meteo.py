@@ -80,9 +80,9 @@ def forecast(
         {
             "latitude": format(latitude, "f"),
             "longitude": format(longitude, "f"),
-            "current": "temperature_2m,wind_speed_10m,weather_code",
+            "current": "temperature_2m,wind_speed_10m,weather_code,apparent_temperature",
             "hourly": "temperature_2m,wind_speed_10m,weather_code,"
-            "precipitation_probability,precipitation",
+            "precipitation_probability,precipitation,apparent_temperature",
             "timeformat": "unixtime",
             "timezone": "GMT",  # the caller turns the times into the set zone
             "forecast_days": FORECAST_DAYS,
@@ -151,6 +151,8 @@ def _read_forecast(body: bytes, place: Place | None) -> PlaceWeather:
             temperature=_number(current["temperature_2m"]),
             wind=_number(current["wind_speed_10m"]),
             code=int(_number(current["weather_code"])),
+            # `.get`: a feels-like value left out costs no weather (FCST-B17).
+            feels_like=_number_or_none(current.get("apparent_temperature")),
         ),
         hours=_read_hours(_object(answer["hourly"])),
         place=place,
@@ -165,7 +167,15 @@ def _read_hours(hourly: dict[str, object]) -> tuple[Hour, ...]:
     chances = [_number_or_none(value) for value in _list(hourly["precipitation_probability"])]
     amounts = [_number_or_none(value) for value in _list(hourly["precipitation"])]
 
-    columns = (times, temperatures, winds, codes, chances, amounts)
+    # The whole column may be left out or null, unlike the others (FCST-B17).
+    column = hourly.get("apparent_temperature")
+    feels: list[float | None] = (
+        [None] * len(times)
+        if column is None
+        else [_number_or_none(value) for value in _list(column)]
+    )
+
+    columns = (times, temperatures, winds, codes, chances, amounts, feels)
     if len({len(column) for column in columns}) != 1 or len(times) < MIN_HOURS:
         msg = "the hourly lists are too short or of unequal length"
         raise ValueError(msg)
@@ -173,7 +183,7 @@ def _read_hours(hourly: dict[str, object]) -> tuple[Hour, ...]:
         msg = "the hourly times are not one hour apart"
         raise ValueError(msg)
 
-    # Temperature and wind are those of the hour's start. Rain is stamped with
+    # Temperature, feels-like and wind are those of the hour's start. Rain is stamped with
     # the end of its hour, so it comes from the next entry (FCST-B4), and the
     # last entry starts no hour.
     return tuple(
@@ -184,6 +194,7 @@ def _read_hours(hourly: dict[str, object]) -> tuple[Hour, ...]:
             code=_hour_code(at_start=codes[i], at_end=codes[i + 1]),
             rain_chance=chances[i + 1],
             rain_mm=amounts[i + 1],
+            feels_like=feels[i],
         )
         for i in range(len(times) - 1)
     )

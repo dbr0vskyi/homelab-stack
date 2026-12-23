@@ -25,6 +25,7 @@ from homespeaker import agent
 from homespeaker.settings import Settings
 from homespeaker.weather.forecast import (
     Current,
+    Hour,
     KeptAnswers,
     NoHomePositionError,
     Place,
@@ -45,9 +46,9 @@ def forecast_url(latitude: str = "52.52", longitude: str = "13.41", days: int = 
         {
             "latitude": latitude,
             "longitude": longitude,
-            "current": "temperature_2m,wind_speed_10m,weather_code",
+            "current": "temperature_2m,wind_speed_10m,weather_code,apparent_temperature",
             "hourly": "temperature_2m,wind_speed_10m,weather_code,"
-            "precipitation_probability,precipitation",
+            "precipitation_probability,precipitation,apparent_temperature",
             "timeformat": "unixtime",
             "timezone": "GMT",
             "forecast_days": days,
@@ -65,14 +66,22 @@ def search_url(name: str) -> str:
 def forecast_body(first: datetime = FIRST_HOUR, hours: int = 240) -> dict[str, Any]:
     """A forecast of dry, overcast hours. The coordinates are those of an answer."""
     start = int(first.timestamp())
+    temperatures = [float(i % 10) for i in range(hours)]
     return {
         "latitude": 52.520004,
         "longitude": 13.419998,
         "elevation": 38.25,
-        "current": {"temperature_2m": 4.0, "wind_speed_10m": 11.0, "weather_code": 3},
+        "current": {
+            "temperature_2m": 4.0,
+            "wind_speed_10m": 11.0,
+            "weather_code": 3,
+            "apparent_temperature": 4.0,
+        },
         "hourly": {
             "time": [start + 3600 * i for i in range(hours)],
-            "temperature_2m": [float(i % 10) for i in range(hours)],
+            "temperature_2m": temperatures,
+            # The same list: a test that changes a temperature changes what it feels like.
+            "apparent_temperature": temperatures,
             "wind_speed_10m": [10.0] * hours,
             "weather_code": [3] * hours,
             "precipitation_probability": [0] * hours,
@@ -218,6 +227,9 @@ def test_rain_counts_for_the_hour_that_ends_at_its_time(web: FakeWeb) -> None:  
     hourly["weather_code"][23] = 0
     hourly["precipitation_probability"][25] = None
     hourly["precipitation"][25] = None
+    # FCST-B4: the feels-like temperature given with 15:00 is that of 15:00.
+    hourly["apparent_temperature"] = list(hourly["temperature_2m"])
+    hourly["apparent_temperature"][15] = -12.0
     web.answers[forecast_url()] = encode(body)
 
     weather = source()(None)
@@ -225,13 +237,91 @@ def test_rain_counts_for_the_hour_that_ends_at_its_time(web: FakeWeb) -> None:  
     at = {hour.start.hour: hour for hour in weather.hours[:24]}
     assert (at[14].rain_chance, at[14].rain_mm, at[14].code) == (90, 2.5, 63)
     assert (at[15].temperature, at[15].wind) == (-7.0, 33.0)
+    assert at[15].feels_like == -12.0
     assert (at[15].rain_chance, at[15].rain_mm) == (0, 0.0)
     assert at[19].code == 51
     assert at[20].code == 0
     assert at[22].code == 45
     assert (weather.hours[24].rain_chance, weather.hours[24].rain_mm) == (None, None)
     assert len(weather.hours) == 239  # the last entry starts no hour
-    assert weather.current == Current(temperature=4.0, wind=11.0, code=3)
+    assert weather.current == Current(temperature=4.0, wind=11.0, code=3, feels_like=4.0)
+
+
+def test_the_feels_like_temperature_is_asked_for(web: FakeWeb) -> None:  # FCST-AC17, AC 2
+    web.answers[forecast_url()] = encode(forecast_body())
+
+    source()(None)
+
+    assert web.requests == [forecast_url()]
+
+
+def test_an_hour_with_a_null_feels_like_keeps_its_other_values(  # FCST-AC18, AC 5
+    web: FakeWeb,
+) -> None:
+    body = forecast_body()
+    feels = list(body["hourly"]["temperature_2m"])
+    feels[15] = None
+    body["hourly"]["apparent_temperature"] = feels
+    web.answers[forecast_url()] = encode(body)
+
+    hours = source()(None).hours
+
+    assert hours[15] == Hour(
+        start=FIRST_HOUR + timedelta(hours=15),
+        temperature=5.0,
+        wind=10.0,
+        code=3,
+        rain_chance=0,
+        rain_mm=0.0,
+        feels_like=None,
+    )
+    assert (hours[14].feels_like, hours[16].feels_like) == (4.0, 6.0)
+
+
+@pytest.mark.parametrize("missing", ["null", "left out"])
+def test_the_present_moment_may_have_no_feels_like(  # FCST-AC18, AC 5
+    web: FakeWeb, missing: str
+) -> None:
+    body = forecast_body()
+    if missing == "null":
+        body["current"]["apparent_temperature"] = None
+    else:
+        del body["current"]["apparent_temperature"]
+    web.answers[forecast_url()] = encode(body)
+
+    weather = source()(None)
+
+    assert weather.current == Current(temperature=4.0, wind=11.0, code=3, feels_like=None)
+    assert weather.hours[15].feels_like == 5.0
+
+
+@pytest.mark.parametrize("missing", ["left out", "null"])
+def test_weather_with_no_feels_like_at_all_is_given(  # FCST-AC18, AC 5
+    web: FakeWeb, missing: str
+) -> None:
+    body = forecast_body()
+    for part in (body["current"], body["hourly"]):
+        if missing == "null":
+            part["apparent_temperature"] = None
+        else:
+            del part["apparent_temperature"]
+    web.answers[forecast_url()] = encode(body)
+
+    weather = source()(None)
+
+    assert weather.current == Current(temperature=4.0, wind=11.0, code=3, feels_like=None)
+    assert weather.hours == tuple(
+        Hour(
+            start=FIRST_HOUR + timedelta(hours=i),
+            temperature=float(i % 10),
+            wind=10.0,
+            code=3,
+            rain_chance=0,
+            rain_mm=0.0,
+            feels_like=None,
+        )
+        for i in range(239)
+    )
 
 
 @pytest.mark.parametrize(
@@ -453,6 +543,12 @@ BROKEN_FORECASTS: dict[str, bytes | Reply] = {
     "null wind": encode(_hourly("wind_speed_10m", [None] * 240)),
     "null code": encode(_hourly("weather_code", [None] * 240)),
     "text chance": encode(_hourly("precipitation_probability", ["90"] * 240)),
+    "text feels-like of an hour": encode(_hourly("apparent_temperature", ["4.0"] * 240)),
+    "text feels-like now": encode(
+        forecast_body()
+        | {"current": forecast_body()["current"] | {"apparent_temperature": "4.0"}},
+    ),
+    "short feels-like list": encode(_hourly("apparent_temperature", [4.0] * 239)),
 }
 
 
