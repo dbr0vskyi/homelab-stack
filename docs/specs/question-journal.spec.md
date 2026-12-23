@@ -65,7 +65,7 @@ WHEN the reply to a handed-over question names a failure other than that the bra
 WHEN the bot has a reply that is not pending (BASK-B3) to a question that it asked the brain (TGB-B24) THE bot SHALL add one entry to the journal as a question asked on Telegram, whether or not the reply can be sent.
 
 - GIVEN a question of an approved account that the brain answers, or fails at, within the wait WHEN the bot has the reply THEN one entry holds the reply's model calls and, for a failure, its stage and kind
-- GIVEN a brain that is stopped while the bot waits (BASK-B17) WHEN the bot has the reply THEN the bot's entry names that failure and holds no model call, while the brain's entry holds the run's calls (BREC-B4)
+- GIVEN a run that a stop of the brain cuts short while the bot waits for it (BASK-B17) WHEN the bot has the reply THEN the bot's entry names that failure and holds no model call, while the brain's entry holds the run's calls (BREC-B4)
 - GIVEN a command, a photo or a message of an account that is not approved WHEN it arrives THEN no entry is added
 
 ### JRN-B18 A pending question of the bot is left to the brain
@@ -176,7 +176,7 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 - JRN-AC2 (JRN-B2): A turn that hears no speech adds no entry
 - JRN-AC3 (JRN-B3): Each question of the bot whose reply is not pending adds one entry of a question as asked on Telegram, with the reply's model calls and any failure, and a command, a photo and a stranger's message add none
 - JRN-AC20 (JRN-B18): A question of the bot whose reply is pending adds no entry of the bot
-- JRN-AC21 (JRN-B3): With a brain stopped while the bot waits, the bot's entry names the failure and holds no model call
+- JRN-AC21 (JRN-B3): With a run that a stop of the brain cuts short while the bot waits for it, the bot's entry names the failure and holds no model call
 - JRN-AC4 (JRN-B4): A run of `homespeaker ask` adds no entry
 - JRN-AC5 (JRN-B5): Entries that two processes add at once are all readable
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one

@@ -181,8 +181,8 @@ WHEN the bot or the gateway handles a question, or the bot handles any other mes
 WHEN an approved account asks a question while another account's question is being answered THE bot SHALL ask the brain about it without waiting for the other's reply.
 
 - GIVEN one account waiting for an answer WHEN a second account asks THEN the second gets its answer first if it is ready first
-- GIVEN two questions of one account WHEN the bot replies to them THEN its replies arrive in the order of the questions
-- GIVEN a first question of a chat whose reply was pending WHEN the account asks a second THEN the bot asks the brain about it without waiting for the first's result
+- GIVEN two questions of one account WHEN the bot has sent the brain's reply to each THEN the replies have arrived in the order of the questions
+- GIVEN a first question of a chat whose reply was pending WHEN the account asks a second THEN the bot asks the brain about it without waiting for the first's late result, which may reach the chat after the second's reply
 
 ### TGB-B15 The bot lists who wrote to it
 
@@ -282,7 +282,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC11 (TGB-B12): After an answered and a failed question no log line at INFO or higher holds a word of the question or the answer, the account's number or the token
 - TGB-AC14 (TGB-B15): `--list-accounts` prints the number of an account whose message waits, and nothing is sent
 - TGB-AC17 (TGB-B11): A message of the outbox whose sending fails for the moment stays there and is sent at a later try
-- TGB-AC18 (TGB-B19): While one account's question is being answered, another account gets its answer, and the bot's replies to one account keep the order of its questions
+- TGB-AC18 (TGB-B19): While one account's question is being answered, another account gets its answer, and the brain's replies that the bot sends to one account keep the order of its questions
 - TGB-AC19 (TGB-B20): With a token that Telegram rejects, `homespeaker telegram` exits 1 with and without `--list-accounts`, names `TELEGRAM_BOT_TOKEN` and writes the token nowhere
 - TGB-AC20 (TGB-B21): Started while Telegram cannot be reached, the bot does not exit and answers a waiting text once Telegram answers
 - TGB-AC21 (TGB-B22): A text that waits at Telegram when the bot starts is answered
