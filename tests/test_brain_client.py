@@ -377,6 +377,7 @@ import homespeaker.brain.client
 import homespeaker.evaluation.cases
 import homespeaker.evaluation.report
 import homespeaker.evaluation.runner
+import homespeaker.evaluation_in_phoenix
 import homespeaker.logs
 import homespeaker.tracing
 
