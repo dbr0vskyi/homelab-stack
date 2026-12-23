@@ -9,7 +9,7 @@ A spoken question whose answer needs information that the text agent does not su
 - `voice-turn.spec.md`: the spoken turn, its 20 seconds and apology, its end and its trace
 - `text-agent.spec.md`: the agent's turn, the tools and lines that a program adds, the hand-over tool that ends a turn and the earlier exchanges
 - `brain-client.spec.md`: asking the brain, `wait_seconds`, pending and failed replies and cancelling
-- `brain.spec.md`: that the brain works on one voice question at a time
+- `brain.spec.md`: that the brain works on two voice questions at a time
 - Outside: the device, which speaks ESPHome's native API
 
 ## Does not own
@@ -112,7 +112,7 @@ WHEN the audio of the reply, of the answer of HAND-B15 or of the apology is read
 WHEN the reply to a handed-over question arrives that is not pending and does not say that the brain cannot be reached THE gateway SHALL speak the reply's `spoken` on the device, unchanged and whole.
 
 - GIVEN a reply with a `spoken` of 40 words and a longer `text` WHEN it arrives THEN the device plays all 40 words and not the `text`
-- GIVEN a brain still at work on an earlier question by voice (BRAIN-B23) WHEN another is handed over THEN the sentence saying so is spoken
+- GIVEN a brain still at work on two earlier questions by voice (BRAIN-B23) WHEN another is handed over THEN the sentence saying so is spoken
 - GIVEN a reply saying that the brain could not answer (BASK-B9) WHEN it arrives THEN that sentence is spoken
 
 ### HAND-B14 A pending reply is told and nothing more

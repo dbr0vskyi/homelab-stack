@@ -18,6 +18,8 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from homespeaker import tracing
 from homespeaker.brain import assistant as assistant_module
 from homespeaker.brain.client import Incoming, Reply, Source, ask
+from homespeaker.brain.messages import Request
+from homespeaker.brain.service import BrainService
 from homespeaker.conversation import Exchange
 from tests.fake_claude_brain import (
     Body,
@@ -36,6 +38,7 @@ from tests.fake_claude_brain import (
     use,
 )
 from tests.fake_feeds import FakeWeb
+from tests.test_brain_tasks import chat_and_tasks, settled
 from tests.test_weather_forecast import forecast_url
 from tests.test_weather_tool import SECRETS, body_of_today
 
@@ -49,6 +52,7 @@ TEXT_TOOLS = {
     "task",
 }
 VOICE_TOOLS = {"current_date_and_time", "tram_departures", "weather", "web_search", "web_fetch"}
+TASK_TOOLS = {"start_background_task", "list_background_tasks", "cancel_background_task"}
 
 
 def said(message: Body) -> str:
@@ -173,25 +177,58 @@ def test_changed_instructions_and_a_shortened_memory_stop_no_conversation(
 @pytest.mark.parametrize(
     ("voice", "terminal", "offered"),
     [
-        (False, False, TEXT_TOOLS),
+        (False, False, TEXT_TOOLS | TASK_TOOLS),
         (False, True, TEXT_TOOLS - {"set_reminder", "list_reminders", "cancel_reminder"}),
         (True, False, VOICE_TOOLS),
     ],
 )
-# BRAIN-AC7, REM-AC7
+# BRAIN-AC7, REM-AC7, BTASK-AC2
 def test_each_agent_is_offered_exactly_its_tools(
-    claude: FakeClaude, tmp_path: Path, voice: bool, terminal: bool, offered: set[str]
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    voice: bool,
+    terminal: bool,
+    offered: set[str],
 ) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(tmp_path / "data"))
+    source = Source.VOICE if voice else Source.TELEGRAM
+
     async def scenario() -> None:
         async with brain(tmp_path) as home:
-            if voice:
-                await home.voice("What time is it?")
-            else:
-                await home.text("What time is it?", terminal=terminal)
+            service = BrainService(home.assistant)
+            request = Request(Incoming("What time is it?", "chat-1", source), None, terminal)
+            await service.handle(request)
+            await service.close(grace=1)
 
     asyncio.run(scenario())
     assert set(tool_names(claude.bodies[0])) == offered
     assert len(tool_names(claude.bodies[0])) == len(offered)
+
+
+# BRAIN-AC7, BTASK-AC2
+def test_a_background_task_is_offered_exactly_its_tools(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(tmp_path / "data"))
+    claude.script = chat_and_tasks
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            service = BrainService(home.assistant)
+            request = Request(Incoming("start:boats", "chat-1", Source.TELEGRAM), None, False)
+            await service.handle(request)
+            await settled()
+            await service.close(grace=1)
+
+    asyncio.run(scenario())
+    [body] = claude.of("background")
+    assert sorted(tool_names(body)) == [
+        "current_date_and_time",
+        "task",
+        "tram_departures",
+        "weather",
+    ]
 
 
 # BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, AC 2
