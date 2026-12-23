@@ -260,6 +260,7 @@ services:
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_DATA_DIR=/data
+      - SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}
       - LANGFUSE_HOST=${LANGFUSE_HOST:-}
     secrets:
       - ANTHROPIC_API_KEY
@@ -317,6 +318,7 @@ services:
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_DATA_DIR=/data
+      - SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}
       - LANGFUSE_HOST=${LANGFUSE_HOST:-}
     secrets:
       - TELEGRAM_BOT_TOKEN
@@ -325,6 +327,7 @@ services:
       - LANGFUSE_SECRET_KEY
       # The bot's agent tells the weather too, as the gateway's does.
       - SPEAKER_HOME_POSITION
+      - GITHUB_ISSUES_TOKEN
     # Time to send an answer under way and journal it, above the 180 seconds of
     # silence that the model calls of one turn may take.
     stop_grace_period: 300s
@@ -403,6 +406,8 @@ secrets:
     environment: LANGFUSE_SECRET_KEY
   SPEAKER_HOME_POSITION:
     environment: SPEAKER_HOME_POSITION
+  GITHUB_ISSUES_TOKEN:
+    environment: GITHUB_ISSUES_TOKEN
 
 volumes:
   postgres_data:

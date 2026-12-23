@@ -19,13 +19,15 @@ from telegram.constants import ChatAction, MessageLimit, PollingLimit
 from telegram.error import BadRequest, ChatMigrated, Forbidden, InvalidToken, TelegramError
 from telegram.ext import Application, ApplicationBuilder, ContextTypes, MessageHandler, filters
 
-from homespeaker import outbox
+from homespeaker import agent, outbox
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
 from homespeaker.settings import Settings
 from homespeaker.telegram.brain import Brain, Incoming, voice_agent
 from homespeaker.telegram.watch import Watch
+from homespeaker.unanswered import Notes, Question, WayIn
+from homespeaker.unanswered.store import tidied
 
 SOURCE = "Telegram"
 GREETING = "Hi! Write to me as you would talk to the speaker, for example about the next tram."
@@ -39,6 +41,21 @@ _UPDATES = ["message"]
 _TYPING_SECONDS = 4.0
 _OUTBOX_SECONDS = 1.0
 _RETRY_SECONDS = 30.0
+# What a case calls a message that is not text, by the field of the message that is
+# set. The first that is set counts: an animation is a document too.
+_KINDS = {
+    "animation": "animation",
+    "voice": "voice message",
+    "photo": "photo",
+    "video": "video",
+    "video_note": "video message",
+    "audio": "audio file",
+    "sticker": "sticker",
+    "document": "document",
+    "location": "location",
+    "contact": "contact",
+    "poll": "poll",
+}
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +66,11 @@ type App = Application[Any, Any, Any, Any, Any, Any]
 class Chat:
     """Passes the messages of the approved accounts to the brain, and its answers back."""
 
-    def __init__(self, settings: Settings, brain: Brain, journal: Journal) -> None:
+    def __init__(self, settings: Settings, brain: Brain, journal: Journal, notes: Notes) -> None:
         self._accounts = settings.telegram_accounts
         self._brain = brain
         self._journal = journal
+        self._notes = notes
         # One question at a time in each chat, so that answers come in order.
         self._turns = {account: asyncio.Lock() for account in self._accounts}
 
@@ -68,7 +86,11 @@ class Chat:
         await _message(update).reply_text(GREETING)
 
     async def refuse(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
-        await _message(update).reply_text(TEXT_ONLY)
+        message = _message(update)
+        try:
+            await message.reply_text(TEXT_ONLY)
+        finally:  # a case also when the hint cannot be sent
+            await self._notes.note_message(_kind(message))
 
     async def ignore(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         """Say nothing, so that a stranger does not learn whether anybody is there."""
@@ -82,9 +104,15 @@ class Chat:
                 reply = await self._brain(
                     Incoming(message.text or "", _conversation(message.chat_id), "telegram")
                 )
+            sent = False
+            undelivered: str | None = None
             try:
                 for part in _parts(reply.text):
                     await message.reply_text(part)
+                sent = True
+            except TelegramError as error:
+                undelivered = type(error).__name__
+                raise
             finally:
                 stage, cause = reply.failure or (None, None)
                 await asyncio.to_thread(
@@ -94,10 +122,30 @@ class Chat:
                     failed_stage=stage,
                     cause=cause,
                 )
+                await self._notes.note(
+                    Question(
+                        way_in=WayIn.TELEGRAM,
+                        question=message.text,
+                        # After a failure the text is the apology, not an answer.
+                        answer=None if reply.failure else reply.text,
+                        tool_calls=reply.tool_calls,
+                        failure=reply.failure,
+                        undelivered=undelivered,
+                        sent=sent,
+                    )
+                )
 
     async def log_error(self, _: object, context: ContextTypes.DEFAULT_TYPE) -> None:
         # The type only: a message could quote what was written (TGB-B12).
         logger.warning("Telegram: %s", type(context.error).__name__)
+
+
+def _kind(message: Message) -> str:
+    """The kind of a message that is not text. Nothing of its content is read."""
+    return next(
+        (kind for name, kind in _KINDS.items() if getattr(message, name)),
+        "other message",
+    )
 
 
 def _conversation(account: int) -> str:
@@ -199,12 +247,15 @@ def _builder(settings: Settings) -> ApplicationBuilder[Any, Any, Any, Any, Any, 
 def build(settings: Settings) -> App:
     """The bot, ready to run."""
     journal = Journal(settings)
+    notes = Notes(settings, agent.make_client(settings), journal)
     background: list[asyncio.Task[None]] = []
 
     async def start(app: App) -> None:
         async def send(text: str) -> None:
             # Alerts are for the owner, the first account of the list (TGB-B7).
-            await app.bot.send_message(settings.telegram_accounts[0], text)
+            # The message about cases can be longer than Telegram takes as one.
+            for part in _parts(text):
+                await app.bot.send_message(settings.telegram_accounts[0], part)
 
         background.append(asyncio.create_task(Watch(settings, journal, send, now=utc_now).run()))
         background.append(asyncio.create_task(_deliver_always(settings, app.bot)))
@@ -213,10 +264,12 @@ def build(settings: Settings) -> App:
         for task in background:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
+        # The questions are all answered by now; their checks are dropped.
+        await notes.close()
 
     # `concurrent_updates`: a long answer in one chat does not hold up the others.
     app = _builder(settings).concurrent_updates(True).post_init(start).post_stop(stop).build()
-    Chat(settings, voice_agent(settings), journal).add_handlers(app)
+    Chat(settings, voice_agent(settings), journal, notes).add_handlers(app)
     return app
 
 
@@ -230,9 +283,10 @@ def run(settings: Settings) -> int:
     asyncio.set_event_loop(asyncio.new_event_loop())
     try:
         # -1: at the start, too, a network that is away is waited for.
-        build(settings).run_polling(
-            timeout=_POLL_SECONDS, bootstrap_retries=-1, allowed_updates=_UPDATES
-        )
+        with tidied(settings):  # old cases are deleted while the bot runs
+            build(settings).run_polling(
+                timeout=_POLL_SECONDS, bootstrap_retries=-1, allowed_updates=_UPDATES
+            )
     except InvalidToken:
         print(REJECTED, file=sys.stderr)
         return 1

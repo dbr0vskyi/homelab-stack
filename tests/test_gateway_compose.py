@@ -150,7 +150,7 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
 
 
-# GATE-AC20, TGB-AC4, BSVC-AC2, AC 11, AC 12
+# GATE-AC20, TGB-AC4, BSVC-AC2, AC 10, AC 11, AC 12
 def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment() -> None:
     keys = {
         field.alias
@@ -161,7 +161,7 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
     shared |= {"SPEAKER_HOME_POSITION"}  # all three offer the weather tool
     expected = {
         "gateway": shared | {"SPEAKER_API_KEY"},
-        "telegram": shared | {"TELEGRAM_BOT_TOKEN"},
+        "telegram": shared | {"TELEGRAM_BOT_TOKEN", "GITHUB_ISSUES_TOKEN"},
         "brain": shared,
     }
     services: dict[str, dict[str, Any]] = compose()["services"]
@@ -180,7 +180,7 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
         assert name in text
 
 
-# TGB-AC4, AC 3, AC 11
+# TGB-AC4, AC 3, AC 10, AC 11
 def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
     telegram = services["telegram"]
@@ -200,8 +200,19 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
         "LANGFUSE_PUBLIC_KEY",
         "LANGFUSE_SECRET_KEY",
         "SPEAKER_HOME_POSITION",
+        "GITHUB_ISSUES_TOKEN",
     }
-    assert not any("TELEGRAM_BOT_TOKEN" in str(other) for other in others)
+    for token in ("TELEGRAM_BOT_TOKEN", "GITHUB_ISSUES_TOKEN"):
+        assert not any(token in str(other) for other in others)
+
+
+# CFG-AC2, AC 5
+def test_both_programs_get_the_number_of_days_cases_are_kept() -> None:
+    services: dict[str, dict[str, Any]] = compose()["services"]
+    for name in ("gateway", "telegram"):
+        assert "SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}" in services[name]["environment"]
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith("SPEAKER_CASE_DAYS=") for line in example)
 
 
 # TGB-AC43, AC 4
@@ -272,17 +283,18 @@ def test_setup_starts_the_bot_only_when_it_is_enabled(tmp_path: Path, enabled: s
     assert ("compose up -d --force-recreate telegram" in calls) is (enabled == "true")
 
 
-# SYS-AC10
+# SYS-AC10, AC 10
 def test_setup_completes_the_secret_lines_of_an_enabled_bot(tmp_path: Path) -> None:
     env_file = env_with_telegram("true")
-    for line in ("LANGFUSE_SECRET_KEY=\n", "TELEGRAM_BOT_TOKEN=\n"):
+    for line in ("LANGFUSE_SECRET_KEY=\n", "TELEGRAM_BOT_TOKEN=\n", "GITHUB_ISSUES_TOKEN=\n"):
         env_file = env_file.replace(line, "")
     env_file = env_file.rstrip("\n")
 
     run_setup(tmp_path, env_file, "volumes")
 
     after = (tmp_path / ".env").read_text(encoding="utf-8")
-    assert after == f"{env_file}\nLANGFUSE_SECRET_KEY=\nTELEGRAM_BOT_TOKEN=\n"
+    added = "LANGFUSE_SECRET_KEY=\nTELEGRAM_BOT_TOKEN=\nGITHUB_ISSUES_TOKEN=\n"
+    assert after == f"{env_file}\n{added}"
 
 
 # GATE-AC23
