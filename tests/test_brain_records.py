@@ -37,6 +37,7 @@ from tests.fake_claude_brain import (
     brain,
     closing,
     found,
+    moving_clock,
     reply,
     role,
     search,
@@ -188,12 +189,13 @@ class Slow:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.hold = False
         self.arrived = 0
+        self.let_through = 0  # requests answered before the next ones are held
         self._open = asyncio.Event()
         answer = httpx2.AsyncHTTPTransport.handle_async_request
 
         async def held(transport: object, request: httpx2.Request) -> httpx2.Response:
             self.arrived += 1
-            if self.hold:
+            if self.hold and self.arrived > self.let_through:
                 await self._open.wait()
             return await answer(transport, request)  # type: ignore[arg-type]
 
@@ -206,6 +208,7 @@ class Slow:
     def close(self) -> None:
         self.hold = True
         self.arrived = 0
+        self.let_through = 0
         self._open = asyncio.Event()
 
 
@@ -260,34 +263,46 @@ def test_a_waited_reply_holds_every_call_and_is_not_journalled(
 def test_work_that_no_caller_records_is_journalled_once(
     home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    claude.script = lambda body: reply("Done.")
+    # Every run asks for the time first, so it takes two requests.
+    claude.script = lambda body: (
+        reply("Done.") if tool_results(body) else reply(use("current_date_and_time"))
+    )
     slow = Slow(monkeypatch)
 
     async def scenario() -> None:
+        forward = moving_clock(monkeypatch)
         async with service(tmp_path) as running:
             await running.handle(asked("terminal question", terminal=True))
-            slow.hold = True
-            pending = await running.handle(asked("spoken", voice=True, wait=0.05))
+            slow.close()
+            slow.let_through = 1
+            asking = asyncio.create_task(running.handle(asked("spoken", voice=True, wait=30)))
+            await until(lambda: slow.arrived == 2)  # one request has its reply, one is held
+            forward(31)  # the caller's wait ends only now
+            pending = await asking
             assert pending.pending
             assert pending.model_calls == ()
             slow.open()
             await until(lambda: len(journal()) == 2)
 
             slow.close()
+            slow.let_through = 1
             cancelled = asyncio.create_task(running.handle(asked("cancelled")))
-            await until(lambda: slow.arrived == 1)
+            await until(lambda: slow.arrived == 2)
             cancelled.cancel()
             await asyncio.gather(cancelled, return_exceptions=True)
             await until(lambda: len(journal()) == 3)
 
+            slow.close()
+            slow.let_through = 1
             assert (await running.handle(asked("stopped", wait=0.05))).pending
+            await until(lambda: slow.arrived == 2)  # its first request has its reply
 
     asyncio.run(scenario())
 
     terminal, spoken, cancelled, stopped = journal()
     assert [e.source for e in journal()] == ["terminal", "speaker", "Telegram", "Telegram"]
-    assert len(terminal.usage) == len(spoken.usage) == 1
-    assert cancelled.usage == stopped.usage == ()
+    # Every call that got a reply: the request under way at a cancel or a stop got none.
+    assert [len(e.usage) for e in (terminal, spoken, cancelled, stopped)] == [2, 2, 1, 1]
     assert [e.failed_stage for e in journal()] == [None] * 4
 
 

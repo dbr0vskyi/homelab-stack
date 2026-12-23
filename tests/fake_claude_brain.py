@@ -292,6 +292,22 @@ class Brain:
         return await self.assistant.run(incoming, self.recorder, deadline=deadline)
 
 
+def moving_clock(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], None]:
+    """Return how to move the running event loop's clock forward.
+
+    A wait then ends when the test says, after what it had to see, and not after
+    a short real time that a busy machine can use up first.
+    """
+    loop = asyncio.get_running_loop()
+    real_time, passed = loop.time, [0.0]
+    monkeypatch.setattr(loop, "time", lambda: real_time() + passed[0])
+
+    def forward(seconds: float) -> None:
+        passed[0] += seconds
+
+    return forward
+
+
 async def serving() -> None:
     """Wait until the service answers on its socket."""
     async with asyncio.timeout(10):

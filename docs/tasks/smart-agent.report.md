@@ -38,7 +38,13 @@ The plan's commands are `make check` and `uv run pytest`. The gate runs them its
 - `make check`: a person reported that it failed on one test of this change, `tests/test_brain_memory.py::test_three_researched_messages_at_once_fit_the_memory_limit` (1,070 others passed), so the failure was not the environment's. The cause and the fix are below.
 - `uv run pytest`: the gate runs it.
 
-After the fix of that test:
+In the last visit, after the review's finding on the `pending` test (no plan row was open):
+
+- `tests/test_brain_records.py`, `test_brain_service.py`, `test_brain_agent.py`, `test_brain_limits.py`, `test_reminders.py`, `test_brain_memory.py`: 118 passed. `uv run mypy`, `uv run ruff check` and `uv run ruff format --check` passed.
+- With a `pending` reply made to carry the run's calls for one run, the `pending` test failed. The line is restored.
+- The two tests whose cases changed ran 10 times each in one command, with a type check asked for beside them: 20 passed.
+
+After the fix of the memory test:
 
 - The memory test ran 10 times in a row, while two type checks and repeated runs of other brain tests loaded the machine: 10 passed. The peak was 221 MiB, 222 MiB and then 232 MiB eight times.
 - At the same time `tests/test_brain_limits.py`, `tests/test_brain_service.py` and `tests/test_brain_records.py`, three times each: 276 passed.
@@ -57,6 +63,14 @@ The phases of this round showed, in their own test runs:
 - Phase 7: `tests/test_reminders.py`, `tests/test_brain_service.py`: 44 passed. `ruff check`, `ruff format --check` and `mypy` were clean.
 
 ## Deviations
+
+The last visit (no source file changed):
+
+- The `pending` case of BREC-AC1 asserted an empty `model_calls` before any request had a reply. Each run of that test now asks for the time first, one request is answered and the next is held, and the event loop's clock ends the caller's wait. The cancelled and the stopped run now have one call each in their journal entry (BREC-AC3).
+- The BRAIN-AC13 voice test now keeps a reminder under the same conversation name and asserts that the voice request holds nothing of it.
+- `moving_clock` moved from `tests/test_brain_service.py` to `tests/fake_claude_brain.py`, so that two test files use it.
+- The decision record's constraint C4 now names a direction of the agents that operate this run as its source (ruling).
+- Seen by reading, not changed: a reminder tool runs in a thread, so a run cancelled between the store's write and the tool's next line could leave that reminder out of the note (BRAIN-B24). No test shows it.
 
 The fix of the tests that depended on chance (test files only):
 

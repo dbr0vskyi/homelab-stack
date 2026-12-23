@@ -13,7 +13,7 @@ import tempfile
 import threading
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import httpx2
@@ -23,6 +23,7 @@ from homespeaker import cli, outbox
 from homespeaker.brain import server
 from homespeaker.brain.client import ask, socket_path
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
+from homespeaker.brain.reminders import ReminderStore
 from homespeaker.brain.service import BrainService, run
 from homespeaker.conversation import Exchange
 from homespeaker.journal import Entry, Journal
@@ -32,6 +33,7 @@ from tests.fake_claude_brain import (
     FakeClaude,
     brain,
     closing,
+    moving_clock,
     reply,
     role,
     sent,
@@ -103,22 +105,6 @@ class Gate:
 @pytest.fixture
 def gate(claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> Gate:
     return Gate(claude, monkeypatch)
-
-
-def moving_clock(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], None]:
-    """Return how to move the running event loop's clock forward.
-
-    A wait then ends when the test says, after what it had to see, and not after
-    a short real time that a busy machine can use up first.
-    """
-    loop = asyncio.get_running_loop()
-    real_time, passed = loop.time, [0.0]
-    monkeypatch.setattr(loop, "time", lambda: real_time() + passed[0])
-
-    def forward(seconds: float) -> None:
-        passed[0] += seconds
-
-    return forward
 
 
 def holding(*words: str) -> Callable[[Body], bool]:
@@ -200,6 +186,8 @@ def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, gate: Ga
         async with service_on_socket():
             claude.script = lambda body: reply("Noted: teal.")
             await ask(Incoming("My colour is teal.", "chat-1", Source.TELEGRAM))
+            kept = ReminderStore(Settings().data_dir / "brain" / "reminders.sqlite")
+            kept.add("chat-1", "Feed the heron", datetime.now(UTC) + timedelta(days=1))
             claude.script = lambda body: reply("Noon.\n\nIt is exactly noon.")
             gate.hold = holding("otter")
             otter = Incoming("spoken otter question", "chat-1", Source.VOICE)
@@ -225,6 +213,7 @@ def test_a_voice_question_and_the_memory_stay_apart(claude: FakeClaude, gate: Ga
     }
     assert "25 words" in system_text(voice)
     assert "teal" not in sent(voice)
+    assert "heron" not in sent(voice)
     assert "otter" not in sent(later)
 
 
