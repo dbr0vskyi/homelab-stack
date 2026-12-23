@@ -13,6 +13,7 @@ specs: [docs/specs/follow-up-turn.spec.md, docs/specs/speaker-voice.spec.md, doc
 - Specs read: the eight in the front matter (`text-agent`, `question-journal` and `speaker-setup` only in the behaviours this task touches); `docs/adr/voice-connection-with-follow-up-turns.adr.md`; `docs/research/library-log-lines-that-quote-a-transcript.rsrch.md`
 - Why this design: the device starts the follow-up turn and keeps its own rule of when (the ADR), and the gateway decides who is spoken to and what is kept. The rules that are plain text or counting live in one new module, `src/homespeaker/gateway/follow_up.py`, so that `turn.py` and `service.py` only call them.
 - Complexity: `complex` (5 phases, more than 12 rows and 10 files, two heavy phases).
+- The settings' other places: the task's text asks for the three settings to be documented with the others. No behaviour states that, so no requirement does; Phase 1's goal (`.env.example`, the setup guide's table) and section 4 carry the work, and its rows name R2.
 - Extra files opened, beyond the reading list: `gateway/say.py`, `gateway/connection.py`, `voice/stages.py`, `logs.py`, `journal.py` (the hand-off's Reach); `gateway/device.py` (the type of an action call); `redaction.py` (how a log record is built); `instructions.md` (to be edited); `README.md`, `tests/test_gateway_compose.py`, `tests/test_agent.py` (its `FakeClaude` is the real Claude client over a mock transport, so tests see the client's DEBUG lines); `tempergraph.commands.json`, `Makefile`; `.env.example` and the specs' other ids by search.
 - Verification: `make check` runs the whole test suite, so no test file is left out. `make firmware-check` is not a declared command in `tempergraph.commands.json`, so it cannot be listed below; the code step runs it if it can, and CI runs it on the pull request.
 - Change for a person (not made by this run): the replaced record `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` still reads "before the wake word no audio leaves the device", and `docs/adr/esphome-in-its-own-uv-project.adr.md` still links it. The decision rule says a replaced record is not edited, so no row touches either; the new record says it replaces the old one. A person decides whether to add a pointer.
@@ -77,7 +78,7 @@ specs: [docs/specs/follow-up-turn.spec.md, docs/specs/speaker-voice.spec.md, doc
 | Req | Criteria | Statement | Spec ids |
 |---|---|---|---|
 | R1 | AC 12 | The three follow-up settings have their defaults and ranges, and a wrong value is refused at the start | CFG-B11, CFG-B12, CFG-AC2, CFG-AC12 |
-| R2 | AC 12 | Compose gives the gateway the three settings; `.env.example` and the setup guide list them with the others | GATE-B26, GATE-AC26 |
+| R2 | AC 12 | Compose gives the gateway the three settings | GATE-B26, GATE-AC26 |
 | R3 | AC 13 | The instructions file holds the sentence for a talk, and still asks for two sentences and 25 words otherwise | AGT-B6, AGT-B43, AGT-AC6, AGT-AC42 |
 | R4 | AC 13 | The model gets the follow-up instruction in every call of a follow-up turn and in no other | AGT-B5, AGT-B44, FUP-B9, AGT-AC5, AGT-AC43, FUP-AC9 |
 | R5 | AC 1, AC 4 | After a whole finished answer of a wake-word or follow-up turn the gateway calls `listen` once with the pause, before `RUN_END`, and in none of the excluded cases; a device without the action is served as before | FUP-B1, FUP-B2, FUP-B4, GATE-B24, FUP-AC1, FUP-AC2, FUP-AC4, GATE-AC24 |
@@ -96,7 +97,7 @@ specs: [docs/specs/follow-up-turn.spec.md, docs/specs/speaker-voice.spec.md, doc
 | R18 | AC 8 | "Hey Jarvis" in a recording follow-up turn fires `wake_word_in_follow_up`, starts no second turn and restarts the 30 s; during a playing answer it interrupts as today | SPK-B8, SPK-B9, SPK-B10, SPK-B11, SPK-B31, SPK-AC8, SPK-AC33 |
 | R19 | AC 9 | After a mute press in a follow-up turn nothing the microphones hear leaves the device for the rest of that turn | SPK-B24, SPK-B33, SPK-AC35 |
 | R20 | AC 10 | The ring shows follow-up listening, a look of its own, exactly while a follow-up turn sends sound | SPK-B14, SPK-B18, SPK-B19, SPK-B32, SPK-AC14, SPK-AC19, SPK-AC34 |
-| R21 | AC 11 | Sound leaves only in a wake-word or follow-up turn; the code's docstrings and the fake device name the record that says so now | SPK-B2, SPK-B3, SPK-AC2, SPK-AC3 |
+| R21 | AC 11 | Sound of the microphones leaves the device only in a voice turn of the wake word or a follow-up turn | SPK-B2, SPK-B3, SPK-AC2, SPK-AC3 |
 | R22 | AC 14 | The speaker guide says how talking on works, how it ends and is turned off, what goes to Claude and what is not kept, and shows the new ring look | SPS-B19, SPS-B20, SPS-B21, SPS-B22, SPS-B23, SPS-AC19, SPS-AC20, SPS-AC21, SPS-AC22, SPS-AC23 |
 
 ## 2. Phases
