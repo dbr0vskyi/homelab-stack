@@ -65,7 +65,7 @@ specs: [docs/specs/text-agent-instructions.spec.md, docs/specs/weather-forecast.
 | R5 | AC 4 | Each stretch holds `feels_lowest` and `feels_highest`, each exactly when, both rounded, it differs from the stretch's lowest or highest temperature by 3 degrees or more | WTOOL-B18, WTOOL-B20, WTOOL-B21, WTOOL-AC17, WTOOL-AC19, WTOOL-AC20 |
 | R6 | AC 5 | With no feels-like value for now, or for an hour of a stretch, the result for now or that stretch holds no feels-like value and every other value unchanged | WTOOL-B22, WTOOL-AC21 |
 | R7 | AC 6 | The tool's description holds the sentence of WTOOL-B23 right after `name it in the answer.` | WTOOL-B23, WTOOL-AC22 |
-| R8 | AC 7 | The fixed weather of an evaluation feels like 2 degrees now, 6 degrees below the temperature in the hours of the snowy day and 2 below it in every other hour | AEV-B40, AEV-AC46 |
+| R8 | AC 7 | The fixed weather of an evaluation feels like 2 degrees now, 6 degrees below the temperature in the hours of the snowy day and 2 below it in every other hour | AEV-B41, AEV-AC47 |
 
 ## 2. Phases
 
@@ -112,7 +112,7 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 4.1 | test | R8 | `tests/test_agent_evaluation.py` | AEV-AC46, AC 7 | New test, with `AEV-AC46` and `AC 7` in its comment, that sets `SPEAKER_TIMEZONE=Europe/Warsaw` and uses `evaluate_tools` with the weather tool for now, week and today: now holds `temperature` 6 and `feels_like` 2; in the week only Saturday holds feels-like values (`lowest` -8, `feels_lowest` -14, `highest` -1, `feels_highest` -7); no block of today holds one | ✓ 2026-12-24 |
+| 4.1 | test | R8 | `tests/test_agent_evaluation.py` | AEV-AC47, AC 7 | New test, with `AEV-AC47` and `AC 7` in its comment, that sets `SPEAKER_TIMEZONE=Europe/Warsaw` and uses `evaluate_tools` with the weather tool for now, week and today: now holds `temperature` 6 and `feels_like` 2; in the week only Saturday holds feels-like values (`lowest` -8, `feels_lowest` -14, `highest` -1, `feels_highest` -7); no block of today holds one | ✓ 2026-12-24 |
 | 4.2 | code | R8 | `src/homespeaker/fixed_weather.py` | | Give the present moment `feels_like=2.0`; an hour of `_SNOWY_DAY` gets its own temperature minus 6; every other hour, the rainy afternoon included, its temperature minus 2 | ✓ 2026-12-24 |
 | 4.3 | docs | R1, R4, R5, R6, R7 | `CHANGELOG.md` | | Under `[Unreleased]`, `### Changed`, add one line for the speaker's manners (friendly tone, one question back on a matter of taste, what a temperature is like) and one for the feels-like temperature of the weather tool | ✓ 2026-12-24 |
 

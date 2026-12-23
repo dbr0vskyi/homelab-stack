@@ -108,12 +108,12 @@ WHEN the model calls a tool of `homespeaker ask` during `homespeaker eval` THE c
 - GIVEN a departure that the fixed data puts 4 minutes after the fixed moment WHEN its stop is asked for, typed without Polish diacritics (TRAM-B2), THEN the departure is 4 minutes away
 - GIVEN two evaluations, one with `SPEAKER_HOME_POSITION` set and one without, WHEN the model asks for the weather without a place THEN both give the agent the same fixed weather
 
-### AEV-B40 The fixed weather feels colder than it is
+### AEV-B41 The fixed weather feels colder than it is
 
 WHEN the model calls the weather tool during `homespeaker eval` THE command SHALL answer from fixed weather whose feels-like temperature (FCST-B16) is 2 degrees now, 6 degrees below the temperature in each hour of its snowy day and 2 degrees below it in every other hour.
 
 - GIVEN a turn of `homespeaker eval` WHEN the model asks for the weather now THEN the result holds 6 degrees and says that it feels like 2
-- GIVEN a turn of `homespeaker eval` WHEN the model asks for the week THEN only the snowy day holds feels-like values
+- GIVEN `SPEAKER_TIMEZONE=Europe/Warsaw` and a turn of `homespeaker eval` WHEN the model asks for the week THEN only the snowy day holds feels-like values
 
 ### AEV-B19 A line with no fixed departure at a stop never stops there
 
@@ -343,7 +343,7 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC5 (AEV-B4): With the fixed data, the tram departures tool answers a stop name typed without Polish diacritics with that stop's departures, their minutes counted from the moment the date and time tool gives
 - AEV-AC6 (AEV-B5): `homespeaker eval` makes no request to ZTP Kraków or to Open-Meteo
 - AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
-- AEV-AC46 (AEV-B40): During `homespeaker eval` the weather tool gives 2 degrees as what it feels like now, beside 6, feels-like values for the snowy day and none for a stretch of ordinary hours
+- AEV-AC47 (AEV-B41): During `homespeaker eval` the weather tool gives 2 degrees as what it feels like now, beside 6, feels-like values for the snowy day and none for a stretch of ordinary hours
 - AEV-AC23 (AEV-B19): During `homespeaker eval` a line with no fixed departure at the stop is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
 - AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
 - AEV-AC8 (AEV-B8): The JSON report of `homespeaker eval` names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes with the text of the prompt `voice-agent`, not with its front matter; it is the prompt's own, which begins with the version a trace of that text names, and another one with the lines of a spoken question
