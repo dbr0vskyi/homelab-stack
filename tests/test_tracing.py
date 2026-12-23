@@ -186,7 +186,7 @@ def test_each_model_call_is_an_entry_with_model_provider_and_tokens(
         "openinference.span.kind": "LLM",
         "llm.model_name": "claude-haiku-5-5",
         "llm.provider": "anthropic",
-        # TRACE-AC6
+        # TRACE-AC13
         "prompt.id": "voice-agent",
         "llm.prompt_template.version": prompts.load("voice-agent").version,
     }
@@ -266,7 +266,7 @@ def test_a_failed_model_call_leaves_a_trace_with_the_calls_before_it(
         "openinference.span.kind": "LLM",
         "llm.model_name": "claude-haiku-5-5",
         "llm.provider": "anthropic",
-        # TRACE-AC6
+        # TRACE-AC13
         "prompt.id": "voice-agent",
         "llm.prompt_template.version": prompts.load("voice-agent").version,
     }

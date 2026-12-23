@@ -36,8 +36,8 @@ What the step's earlier runs showed:
 - After the failed format check: `src/homespeaker/cli.py` was formatted as `ruff format` asks (a missing space after a comma, and the parentheses of an `except` clause with two types). `uv run ruff format --check` on the repository: 457 files already formatted. `uv run ruff check` and `uv run mypy`: passed. `tests/test_prompts.py`: 47 passed.
 - After the judge's findings on the tests (no source file changed):
   - PRM-AC17: the taken name left the table of wrong files for a test of its own, `test_a_name_that_two_prompts_have_is_found_at_both_files`, which asks that both files are told what only the check of a name held twice says. With the loop over `holders` in `problems()` taken out it failed; the loop was then put back.
-  - `test_a_kept_call_of_a_task_is_stored_without_what_it_carried` lost its tags TRACE-AC6 and AC 4, as it reads no trace entry. Other tests still carry both.
-  - `test_a_closing_request_behind_an_open_search_names_no_closing_line` is now tagged TRACE-B6, with a comment that the test above it proves the naming of a closing line.
+  - `test_a_kept_call_of_a_task_is_stored_without_what_it_carried` lost its tags TRACE-AC13 and AC 4, as it reads no trace entry. Other tests still carry both.
+  - `test_a_closing_request_behind_an_open_search_names_no_closing_line` is now tagged TRACE-B14, with a comment that the test above it proves the naming of a closing line.
   - `tests/test_prompts.py`, `tests/test_prompt_traces.py` and `tests/test_tracing.py`: 107 passed. `ruff check` and `ruff format --check`: clean.
 
 ## Specs outside the plan's front matter

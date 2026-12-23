@@ -10,7 +10,7 @@ The home's seven prompts are Markdown files in the repository: `src/homespeaker/
 
 ## Forces
 
-- C1 (constraint): the version that a trace names is that of the text that was sent. Source: TRACE-B10
+- C1 (constraint): the version that a trace names is that of the text that was sent. Source: TRACE-B18
 - C2 (constraint): answering a question does not depend on the trace store, which is optional. Source: AGT-B18, AGT-B19, TRC-B1
 - C3 (constraint): tests make no network call. Source: DEV-B7
 - F1: one owner and one repository, where a prompt changes together with the code and the tests that depend on it

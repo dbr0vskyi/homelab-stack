@@ -31,7 +31,7 @@ FILES = {
     "answer-check": "unanswered/instructions.md",
 }
 
-# The names of the lines that code adds to a request beside the prompts (TRACE-B7).
+# The names of the lines that code adds to a request beside the prompts (TRACE-B15).
 HAND_OVER = "hand-over"
 FOLLOW_UP = "follow-up"
 CLOSING_ANSWER = "closing-answer"

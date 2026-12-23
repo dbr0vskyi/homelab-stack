@@ -248,7 +248,7 @@ def _log_not_sent(reason: str) -> None:
 
 
 def _prompts_of(calls: Sequence[ModelCall | FailedModelCall]) -> dict[str, str]:
-    """Each prompt that a request carried, with its version or versions (TRACE-B11)."""
+    """Each prompt that a request carried, with its version or versions (TRACE-B19)."""
     versions: dict[str, list[str]] = {}
     for call in calls:
         for item in call.carried:
@@ -358,7 +358,7 @@ def _build_spans(
             "llm.model_name": model_call.model,
             "llm.provider": "anthropic",
         }
-        if model_call.carried:  # in the order of the request (TRACE-B6)
+        if model_call.carried:  # in the order of the request (TRACE-B14)
             call_attributes["prompt.id"] = ",".join(item.name for item in model_call.carried)
             call_attributes["llm.prompt_template.version"] = ",".join(
                 item.version for item in model_call.carried
