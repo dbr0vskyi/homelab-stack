@@ -1,7 +1,7 @@
 """Tests for `homespeaker voice-check`, as voice-turn.spec.md states it.
 
 The command runs as a whole: the speech models are fakes, the model is replaced
-at HTTP level and Langfuse by an exporter that keeps the spans.
+at HTTP level and Phoenix by an exporter that keeps the spans.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from homespeaker.settings import Settings
 from homespeaker.voice import check
 from tests.fake_speech import FakeSynthesizer, FakeTranscriber, noise
 from tests.test_agent import API_KEY, FakeClaude, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes, refused
+from tests.test_tracing import PHOENIX_KEY, attributes, refused
 
 QUESTION = "What time is it?"
 RECORDING = noise(1.0)
@@ -59,8 +59,7 @@ def voice(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Voice:
 
 
 def keep_traces(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
 
 
 def wav(path: Path, pcm: bytes = RECORDING, *, width: int = 2) -> Path:
@@ -80,6 +79,7 @@ def test_a_recording_is_transcribed_answered_and_timed(
     voice: Voice, clean_env: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # TURN-AC24, TURN-AC25, AC 10: no device setting is set.
+    # AC 3: no Phoenix key is set, so nothing is sent.
     assert Settings().speaker_host is None
     assert Settings().speaker_api_key is None
 
@@ -103,7 +103,7 @@ def test_the_audio_stays_in_memory_and_off_the_network(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # TURN-AC18, TURN-AC19, TURN-AC21
+    # TURN-AC18, TURN-AC19, TURN-AC21, AC 1
     keep_traces(monkeypatch)
     monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
     recording = wav(clean_env / "question.wav")
@@ -124,7 +124,7 @@ def test_the_audio_stays_in_memory_and_off_the_network(
     assert len({span.context.trace_id for span in spans if span.context}) == 1
     assert sorted(span.name for span in spans) == sorted(["turn", "model-call", *STAGES])
     [turn] = [span for span in spans if span.name == "turn"]
-    assert attributes(turn)["langfuse.trace.input"] == QUESTION
+    assert attributes(turn)["input.value"] == QUESTION
     assert not [s for s in spans if piece.hex() in s.to_json() or "\\u00" in s.to_json()]
 
 
@@ -213,4 +213,37 @@ def test_a_failed_stage_is_one_line_and_traced_once_the_agent_was_asked(
     spans = voice.exported.get_finished_spans()
     assert sorted(span.name for span in spans if span.name in STAGES) == sorted(ran)
     traced = [attributes(span) for span in spans if span.name == "turn"]
-    assert [turn["langfuse.trace.input"] for turn in traced] == ([QUESTION] if ran else [])
+    assert [turn["input.value"] for turn in traced] == ([QUESTION] if ran else [])
+
+
+@pytest.mark.parametrize("failing", [None, "agent", "text-to-speech"])
+def test_the_result_is_printed_before_the_trace_is_sent(
+    voice: Voice,
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failing: str | None,
+) -> None:
+    # TURN-AC40
+    keep_traces(monkeypatch)
+    if failing == "agent":
+        voice.claude = FakeClaude(refused("overloaded"))
+    elif failing == "text-to-speech":
+        voice.synthesizer.failure = RuntimeError("the voice is gone")
+    printed: list[tuple[str, str]] = []
+
+    def start_sending(settings: Settings) -> InMemorySpanExporter:
+        written = capsys.readouterr()
+        printed.append((written.out, written.err))
+        return voice.exported
+
+    monkeypatch.setattr(tracing, "make_exporter", start_sending)
+    voice_check(wav(clean_env / "question.wav"))
+
+    [(out, err)] = printed
+    if failing is None:
+        lines = out.splitlines()
+        assert lines[1] == "Answer: It is noon."
+        assert [line.split(":")[0] for line in lines[2:]] == STAGES
+    else:
+        assert err.startswith(f"{failing} failed: ")

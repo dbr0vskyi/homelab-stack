@@ -115,9 +115,8 @@ def test_seven_runs_at_once_fit_the_memory_limit(tmp_path: Path) -> None:
         "PATH": os.environ.get("PATH", os.defpath),
         "SPEAKER_DATA_DIR": str(tmp_path / "data"),
         "ANTHROPIC_API_KEY": "sk-ant-fake",
-        "LANGFUSE_PUBLIC_KEY": "pk-lf-fake",
-        "LANGFUSE_SECRET_KEY": "sk-lf-fake",
-        "LANGFUSE_HOST": "http://127.0.0.1:9",
+        "PHOENIX_API_KEY": "phoenix-fake-key",
+        "PHOENIX_URL": "http://127.0.0.1:9",
     }
     measured = subprocess.run(
         [sys.executable, "-m", "tests.test_brain_memory"],

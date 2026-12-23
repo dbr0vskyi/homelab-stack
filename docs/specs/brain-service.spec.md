@@ -57,7 +57,7 @@ WHEN the `brain` service runs THE service SHALL run the brain as a user other th
 
 ### BSVC-B6 The service gets only the keys it uses
 
-WHEN the `brain` service starts THE service SHALL give the brain exactly `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `SPEAKER_HOME_POSITION`, as Compose secrets and none of them as an environment variable.
+WHEN the `brain` service starts THE service SHALL give the brain exactly `ANTHROPIC_API_KEY`, `PHOENIX_API_KEY` and `SPEAKER_HOME_POSITION`, as Compose secrets and none of them as an environment variable.
 
 - GIVEN a running service WHEN its environment and `docker inspect` are read THEN neither holds a key
 - GIVEN the Compose file WHEN the `brain` service is read THEN it names no token of the bot

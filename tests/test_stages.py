@@ -20,7 +20,7 @@ from homespeaker.voice import stages
 from tests.fake_device import QUESTION, gateway, tone, wait_until
 from tests.fake_speech import FakeSynthesizer, FakeTranscriber, speech
 from tests.test_agent import API_KEY, FakeClaude, message, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes, refused
+from tests.test_tracing import PHOENIX_KEY, attributes, refused
 
 STAGES = ["speech-to-text", "agent", "text-to-speech"]
 COULD_NOT_FINISH = "Sorry, I could not finish that."
@@ -29,8 +29,7 @@ COULD_NOT_FINISH = "Sorry, I could not finish that."
 @pytest.fixture
 def settings(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     return Settings()
 
 
@@ -127,7 +126,7 @@ def test_a_turn_that_failed_is_traced_once_with_its_stages(
     failing: str,
     ran: list[str],
 ) -> None:
-    # TURN-AC21
+    # TURN-AC21, AC 1
     if failing == "the agent's instructions":
         monkeypatch.setattr(agent, "INSTRUCTIONS_PATH", clean_env / "missing.md")
 
@@ -144,5 +143,5 @@ def test_a_turn_that_failed_is_traced_once_with_its_stages(
 
     spans = exported.get_finished_spans()
     [turn] = [span for span in spans if span.name == "turn"]
-    assert attributes(turn)["langfuse.trace.input"] == QUESTION
+    assert attributes(turn)["input.value"] == QUESTION
     assert [span.name for span in spans if span.name in STAGES] == ran

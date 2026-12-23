@@ -13,7 +13,15 @@ from pathlib import Path
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, PositiveFloat, SecretStr
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    HttpUrl,
+    NonNegativeInt,
+    PositiveFloat,
+    SecretStr,
+)
 from pydantic_settings import (
     BaseSettings,
     NoDecode,
@@ -162,11 +170,9 @@ class Settings(BaseSettings):
         return (*sources, _SecretFiles(settings_cls, secrets_dir=SECRETS_DIR))
 
     anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
-    langfuse_public_key: SecretStr | None = Field(default=None, alias="LANGFUSE_PUBLIC_KEY")
-    langfuse_secret_key: SecretStr | None = Field(default=None, alias="LANGFUSE_SECRET_KEY")
-    langfuse_host: HttpUrl = Field(
-        default=HttpUrl("https://cloud.langfuse.com"), alias="LANGFUSE_HOST"
-    )
+    # The trace store: Phoenix's address, and the key without which nothing is traced.
+    phoenix_url: HttpUrl = Field(default=HttpUrl("http://127.0.0.1:6006"), alias="PHOENIX_URL")
+    phoenix_api_key: SecretStr | None = Field(default=None, alias="PHOENIX_API_KEY")
     log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
     llm_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_LLM_MODEL")
@@ -194,6 +200,10 @@ class Settings(BaseSettings):
     telegram_accounts: AccountNumbers = Field(default=(), alias="TELEGRAM_ACCOUNTS")
     # The amounts a month's cost is compared with, in US dollars.
     spend_alerts: Amounts = Field(default=(5.0, 10.0, 20.0), alias="SPEAKER_SPEND_ALERTS")
+    # How many days unanswered questions are kept. 0 turns the keeping off.
+    case_days: NonNegativeInt = Field(default=30, alias="SPEAKER_CASE_DAYS")
+    # The GitHub token that opens the issues about unanswered questions.
+    github_issues_token: SecretStr | None = Field(default=None, alias="GITHUB_ISSUES_TOKEN")
 
 
 MASK = "**********"

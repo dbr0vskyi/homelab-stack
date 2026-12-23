@@ -22,6 +22,7 @@ from langchain_core.outputs import ChatGeneration, LLMResult
 from langsmith import utils as langsmith_utils
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import StatusCode
 
 from homespeaker import outbox, tracing
 from homespeaker.brain.client import ask
@@ -112,7 +113,7 @@ def test_a_reply_is_recorded_with_every_billed_number(
 
 CHAT = "zebra-conversation-4711"
 ACCOUNT = "987654321"
-KEYS = {"LANGFUSE_PUBLIC_KEY": "pk-lf-fake", "LANGFUSE_SECRET_KEY": "sk-lf-fake"}
+PHOENIX_KEY = "phoenix-fake-key"
 
 
 @pytest.fixture
@@ -344,15 +345,14 @@ def traces(exporter: InMemorySpanExporter) -> list[list[ReadableSpan]]:
     return list(spans.values())
 
 
-# BREC-AC4, BREC-AC5, AC 11
+# BREC-AC4, BREC-AC5, BREC-AC8, AC 11
 def test_each_run_is_one_trace_with_every_call(
     home: Path,
     claude: FakeClaude,
     exported: InMemorySpanExporter,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for name, value in KEYS.items():
-        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     claude.script = researched
     slow = Slow(monkeypatch)
 
@@ -380,6 +380,11 @@ def test_each_run_is_one_trace_with_every_call(
         ["turn", "model-call", "model-call", "model-call", "task", "web_search", "web_fetch"]
     )
     assert [span.name for span in failed] != []
+    # Only a run without an answer shows as failed as a whole.
+    marked = [
+        "turn" in [span.name for span in failed_spans(run)] for run in (first, failed, cancelled)
+    ]
+    assert marked == [False, True, True]
     # The request under way when its run was cancelled is in the trace too.
     assert sorted(span.name for span in cancelled) == ["model-call", "turn"]
 
@@ -391,8 +396,7 @@ def test_a_tool_call_that_the_brain_refuses_is_in_the_trace_as_failed(
     exported: InMemorySpanExporter,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for name, value in KEYS.items():
-        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
 
     def refusals(body: Body) -> Body:
         """Four research tasks, a file tool that no agent has and a tool that does not exist."""
@@ -434,20 +438,18 @@ def test_a_tool_call_that_the_brain_refuses_is_in_the_trace_as_failed(
 
 
 def failed_spans(spans: list[ReadableSpan]) -> list[ReadableSpan]:
-    return [s for s in spans if (s.attributes or {}).get("langfuse.observation.level") == "ERROR"]
+    return [s for s in spans if s.status.status_code is StatusCode.ERROR]
 
 
-@pytest.mark.parametrize("name", sorted(KEYS))
 # BREC-AC4
-def test_no_trace_with_a_key_missing(
+def test_no_trace_without_the_key(
     home: Path,
     claude: FakeClaude,
     exported: InMemorySpanExporter,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    name: str,
 ) -> None:
-    monkeypatch.setenv(name, KEYS[name])
+    monkeypatch.delenv("PHOENIX_API_KEY", raising=False)
 
     async def scenario() -> None:
         async with service(tmp_path) as running:
@@ -502,8 +504,7 @@ def test_no_name_in_any_line_or_trace_and_no_words_above_debug(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    for name, value in KEYS.items():
-        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     caplog.set_level(logging.DEBUG)
 
     async def scenario() -> None:
@@ -529,7 +530,12 @@ def test_no_name_in_any_line_or_trace_and_no_words_above_debug(
     asyncio.run(scenario())
 
     lines = [record.getMessage() for record in caplog.records]
-    spans = json.dumps([dict(span.attributes or {}) for span in exported.get_finished_spans()])
+    spans = json.dumps(
+        [
+            [span.name, dict(span.attributes or {}), span.status.description]
+            for span in exported.get_finished_spans()
+        ]
+    )
     assert exported.get_finished_spans()
     assert [line for line in lines if CHAT in line or ACCOUNT in line] == []
     assert CHAT not in spans
@@ -661,7 +667,7 @@ def test_a_task_lost_in_a_crash_is_journalled_once_at_the_next_start(
     assert len(journal()) == 3
 
 
-# BREC-AC10, AC 12
+# BREC-AC8, BREC-AC10, AC 12
 def test_a_task_is_a_trace_of_its_own(
     home: Path,
     claude: FakeClaude,
@@ -669,24 +675,44 @@ def test_a_task_is_a_trace_of_its_own(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for name, value in KEYS.items():
-        monkeypatch.setenv(name, value)
-    claude.script = chat_and_tasks
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    gate = Gate(monkeypatch)
+
+    def gamma(body: Body) -> bool:
+        return role(body) == "background" and "about gamma" in str(body["messages"])
+
+    def script(body: Body) -> Body:
+        if role(body) == "background" and "about beta" in str(body["messages"]):
+            return reply("half", stop="max_tokens")
+        if role(body) == "text" and "drop-it" in turn(body)[0] and not turn(body)[1]:
+            return reply(cancel(3))
+        return chat_and_tasks(body)
+
+    claude.script = script
 
     async def scenario() -> None:
+        gate.hold(gamma)  # never released: it is cancelled
         async with service(tmp_path) as running:
-            await running.handle(asked("start:alpha"))
-            await until(lambda: len(traces(exported)) == 2)
+            await running.handle(asked("start:alpha start:beta"))
+            await settled()
+            await running.handle(asked("start:gamma"))
+            await until(lambda: gate.of(gamma))
+            await running.handle(asked("drop-it"))
             await settled()
 
     asyncio.run(scenario())
 
-    inputs = sorted(
-        str((span.attributes or {})["langfuse.trace.input"])
+    # Each run's input, and whether the run shows as failed.
+    runs = {
+        str((span.attributes or {})["input.value"]): span.status.status_code is StatusCode.ERROR
         for span in exported.get_finished_spans()
         if span.name == "turn"
-    )
-    assert len(inputs) == 2
-    assert inputs[0].startswith("Background task: ")
-    assert "find out about alpha" in inputs[0]
-    assert inputs[1] == "start:alpha"
+    }
+    assert runs == {
+        "start:alpha start:beta": False,
+        "start:gamma": False,
+        "drop-it": False,
+        "Background task: find out about alpha": False,
+        "Background task: find out about beta": True,
+        "Background task: find out about gamma": True,
+    }

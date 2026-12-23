@@ -456,7 +456,7 @@ class BrainService:
             logger.warning("A result cannot be sent: %s", type(error).__name__)
 
     async def _trace(self, run: _Run, answer: str | None, cause: str) -> None:
-        # In a thread: sending waits for Langfuse for some seconds at worst.
+        # In a thread: sending waits for Phoenix for some seconds at worst.
         await asyncio.to_thread(
             tracing.send_run_trace,
             run.traced,

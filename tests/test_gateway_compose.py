@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import configparser
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -134,37 +135,40 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
 
 
-# GATE-AC20, TGB-AC4, BSVC-AC2, AC 11, AC 12
+# GATE-AC20, TGB-AC4, BSVC-AC2, AC 10, AC 11, AC 12
 def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment() -> None:
     keys = {
         field.alias
         for field in Settings.model_fields.values()
         if "SecretStr" in str(field.annotation)
     }
-    shared = {"ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"}
+    shared = {"ANTHROPIC_API_KEY", "PHOENIX_API_KEY"}
     shared |= {"SPEAKER_HOME_POSITION"}  # all three offer the weather tool
-    expected = {
+    programs = {
         "gateway": shared | {"SPEAKER_API_KEY"},
-        "telegram": shared | {"TELEGRAM_BOT_TOKEN"},
+        "telegram": shared | {"TELEGRAM_BOT_TOKEN", "GITHUB_ISSUES_TOKEN"},
         "brain": shared,
     }
+    own = {"PHOENIX_SECRET", "PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD"}
+    expected = programs | {"phoenix": own | {"PHOENIX_API_KEY"}}
     services: dict[str, dict[str, Any]] = compose()["services"]
     given = {name: set(spec["secrets"]) for name, spec in services.items() if "secrets" in spec}
     assert given == expected
-    assert expected["gateway"] | expected["telegram"] == keys
+    assert programs["gateway"] | programs["telegram"] == keys
+    secrets = keys | own
     for name in expected:
-        assert not keys & {str(item).split("=")[0] for item in services[name]["environment"]}
+        assert not secrets & {str(item).split("=")[0] for item in services[name]["environment"]}
     # Each comes from the variable of its name, and `.env.example` has a line for it.
-    assert compose()["secrets"] == {key: {"environment": key} for key in keys}
+    assert compose()["secrets"] == {key: {"environment": key} for key in secrets}
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
-    assert keys <= {line.split("=")[0] for line in example}
+    assert secrets <= {line.split("=")[0] for line in example}
     # AC 10: the file names the sources of the weather and their licence.
     text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     for name in ("Open-Meteo", "GeoNames", "CC BY 4.0"):
         assert name in text
 
 
-# TGB-AC4, AC 3, AC 11
+# TGB-AC4, AC 3, AC 10, AC 11
 def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
     telegram = services["telegram"]
@@ -181,11 +185,21 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
     assert set(telegram["secrets"]) == {
         "TELEGRAM_BOT_TOKEN",
         "ANTHROPIC_API_KEY",
-        "LANGFUSE_PUBLIC_KEY",
-        "LANGFUSE_SECRET_KEY",
+        "PHOENIX_API_KEY",
         "SPEAKER_HOME_POSITION",
+        "GITHUB_ISSUES_TOKEN",
     }
-    assert not any("TELEGRAM_BOT_TOKEN" in str(other) for other in others)
+    for token in ("TELEGRAM_BOT_TOKEN", "GITHUB_ISSUES_TOKEN"):
+        assert not any(token in str(other) for other in others)
+
+
+# CFG-AC2, AC 5
+def test_both_programs_get_the_number_of_days_cases_are_kept() -> None:
+    services: dict[str, dict[str, Any]] = compose()["services"]
+    for name in ("gateway", "telegram"):
+        assert "SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}" in services[name]["environment"]
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith("SPEAKER_CASE_DAYS=") for line in example)
 
 
 # TGB-AC43, AC 4
@@ -256,17 +270,28 @@ def test_setup_starts_the_bot_only_when_it_is_enabled(tmp_path: Path, enabled: s
     assert ("compose up -d --force-recreate telegram" in calls) is (enabled == "true")
 
 
-# SYS-AC10
+def with_phoenix_values(env_file: str, written: str) -> str:
+    """`env_file` with its empty Phoenix lines filled with the values that `written` holds."""
+    for name in ("PHOENIX_API_KEY", "PHOENIX_SECRET", "PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD"):
+        value = re.search(rf"^{name}=(p0[0-9a-f]{{48}})$", written, re.MULTILINE)
+        assert value, name
+        env_file = env_file.replace(f"{name}=\n", f"{name}={value[1]}\n")
+    return env_file
+
+
+# SYS-AC10, AC 10
 def test_setup_completes_the_secret_lines_of_an_enabled_bot(tmp_path: Path) -> None:
     env_file = env_with_telegram("true")
-    for line in ("LANGFUSE_SECRET_KEY=\n", "TELEGRAM_BOT_TOKEN=\n"):
+    for line in ("SPEAKER_API_KEY=\n", "TELEGRAM_BOT_TOKEN=\n", "GITHUB_ISSUES_TOKEN=\n"):
         env_file = env_file.replace(line, "")
     env_file = env_file.rstrip("\n")
 
     run_setup(tmp_path, env_file, "volumes")
 
     after = (tmp_path / ".env").read_text(encoding="utf-8")
-    assert after == f"{env_file}\nLANGFUSE_SECRET_KEY=\nTELEGRAM_BOT_TOKEN=\n"
+    kept = with_phoenix_values(env_file, after)
+    added = "SPEAKER_API_KEY=\nTELEGRAM_BOT_TOKEN=\nGITHUB_ISSUES_TOKEN=\n"
+    assert after == f"{kept}\n{added}"
 
 
 # GATE-AC23
@@ -279,9 +304,9 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
     env_file = example.replace("ENABLE_GATEWAY=false", f"ENABLE_GATEWAY={enabled}")
     # An older `.env`, without secrets' names and without a last line end.
-    env_file = env_file.replace("LANGFUSE_SECRET_KEY=\n", "")
+    env_file = env_file.replace("SPEAKER_API_KEY=\n", "")
     env_file = env_file.replace("SPEAKER_HOME_POSITION=\n", "").rstrip("\n")
-    added = "LANGFUSE_SECRET_KEY=\n"
+    added = "SPEAKER_API_KEY=\n"
     if position is None:
         added += "SPEAKER_HOME_POSITION=\n"
     else:
@@ -294,7 +319,12 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
     assert ("compose up -d --force-recreate gateway" in calls) is wanted
     assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir() is wanted
     after = (tmp_path / ".env").read_text(encoding="utf-8")
-    assert after == (f"{env_file}\n{added}" if wanted else env_file)
+    kept = with_phoenix_values(env_file, after)
+    if wanted:
+        assert after == f"{kept}\n{added}"
+    else:
+        # The `sed` of macOS ends the last line when it replaces another one.
+        assert after in (kept, f"{kept}\n")
     assert "compose up -d --force-recreate telegram" not in calls
 
 
