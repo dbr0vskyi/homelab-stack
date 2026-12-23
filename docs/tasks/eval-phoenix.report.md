@@ -19,7 +19,7 @@
 
 ## Verification
 
-The plan's commands are `make check` and `uv run pytest tests/test_evaluation_in_phoenix.py`. The preview, `tempergraph self-check`, exited 127 with `tempergraph: the engine is not installed` and ran nothing. `make check` was not run in this visit, so the gate's run is the first evidence for the whole suite. The phases' own test runs, as their notes give them:
+The plan's commands are `make check` and `uv run pytest tests/test_evaluation_in_phoenix.py`. The preview, `tempergraph self-check`, exited 127 with `tempergraph: the engine is not installed` and ran nothing. `make check` was not run in this visit, so the gate's run is the evidence for both commands. The phases' own test runs, as their notes give them:
 
 - Phase 1: `tests/test_evaluation_in_phoenix.py`: 15 passed (failed first on the missing module); `tests/test_tracing.py` and `tests/test_cli.py`: 78 passed, unchanged
 - Phase 2: `tests/test_evaluation_in_phoenix.py`: 48 passed
@@ -27,22 +27,29 @@ The plan's commands are `make check` and `uv run pytest tests/test_evaluation_in
 - Phase 4: `tests/test_evaluation_in_phoenix.py`: 93 passed; ruff check, ruff format check and mypy clean
 - Phase 5: `tests/test_evaluation_in_phoenix.py`: 94 passed; ruff check and format check clean on it
 
-In this visit, after the phases:
+In the last visit, after the review's findings were fixed:
 
-- `uv run pytest tests/test_evaluation_in_phoenix.py`: 95 passed
-- ruff check and format check on that file, and `uv run mypy`: clean
+- `uv run pytest tests/test_evaluation_in_phoenix.py tests/test_brain_client.py`: 114 passed
+- ruff check and format check on those two files, and `uv run mypy`: clean
 
 ## Deviations
+
+One file changed that no plan row names: `tests/test_brain_client.py` gained `import homespeaker.evaluation_in_phoenix` in the program that lists what every command but `brain` imports. `eval-send` is such a command, and without the line no test showed that it loads no LangChain or Deep Agents library (BSVC-B9).
 
 No phase reports a deviation from the plan's design. Details the notes name:
 
 - Phase 1: the test reuses `FakeSocket` by importing it from `tests.test_tracing`.
-- Phase 2: one PHX-AC19 test was added, for a dataset that lacks a case of the suite.
-- Phase 3: the fake's break-off switch is `fail(..., after=n)`; a 507 there spares the evaluation route (research F8). The run without an answer of PHX-AC10 is set on the report, because `AgentResult.answer` is always a string.
+- Phase 2: one test was added, for a dataset that lacks a case of the suite.
+- Phase 3: the fake's break-off switch is `fail(..., after=n)`; a 507 there spares the evaluation route (research F8). The run without an answer of PHX-AC10 is the run that raised.
 - Phase 4: row 4.2 is read with the plan's Command line section: `NotSentError` and `PhoenixError` print `Not sent to Phoenix: <message>`, while bad settings print `Invalid settings:` and bad suites `Cannot load the suites:`, as elsewhere. All of them exit as the plan says. Test reports are built from the suite as `find_suites` loads it, since loading sets run counts that change the cases fingerprint.
 - Phase 5: the section of `evals/README.md` also links Phoenix's documentation and says that sending again repeats nothing and adds later judge scores.
 
-Changed in this visit, in `tests/test_evaluation_in_phoenix.py` only:
+Changed after the phases, in `tests/test_evaluation_in_phoenix.py`:
+
+- The sender's test of failed connections now asserts that the one connection goes to the host and port of the request (AGT-AC48).
+- The PHX-AC13 test has two `contains` checks in one case, with another check between them, so it shows `contains 2` and that the number counts one name only.
+- The failed `max_words` score of the PHX-AC12 test comes from `run_cases`, and no run's answer is set by hand.
+- The criterion ids were removed from tests that do not show the criterion's condition: no report file or an unreadable one (PHX-AC17), a dataset that lacks a case (PHX-AC19), and `eval-send` saying why nothing was sent (PHX-AC16).
 
 - The tests of the dataset and the experiment called `send_report` directly. Those that send successfully now run `homespeaker eval-send`, so that each acceptance criterion has a test that starts at a command. The tests of refusals and failed requests still call `send_report`.
 - The test of what `eval-send` says when nothing is sent gained the cases without `PHOENIX_API_KEY` (PHX-AC18) and with Phoenix unreachable, and checks for one line and an unchanged report.
