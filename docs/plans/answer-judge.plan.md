@@ -1,7 +1,7 @@
 ---
 task: answer-judge
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/model-judge.spec.md, docs/specs/judge-check.spec.md, docs/specs/settings.spec.md, docs/specs/prompts.spec.md, docs/specs/question-journal.spec.md, docs/specs/evaluation-report.spec.md]
 ---
 

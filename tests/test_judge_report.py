@@ -198,7 +198,7 @@ def test_an_older_report_gains_no_field(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 # JUDGE-AC3 (JUDGE-B3), JUDGE-AC4 (JUDGE-B4), JUDGE-AC5 (JUDGE-B5), JUDGE-AC6 (JUDGE-B6),
-# JUDGE-AC23 (JUDGE-B31), AC 8: no verdict of code or a person reaches the judge.
+# JUDGE-AC23 (JUDGE-B31), AC 4, AC 8: no verdict of code or a person reaches the judge.
 def test_a_call_holds_the_run_and_no_verdict_on_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEAKER_JUDGE_MODEL", "claude-judge-under-test")
     a_run = RunResult(
@@ -358,7 +358,9 @@ def test_failed_calls_are_counted_and_fail_the_command(
     assert main(["judge", str(path)]) == 1
 
     assert "2 of 6 calls failed." in capsys.readouterr().out
-    assert [len(run_labels) for run_labels in labels(data(path))] == [3, 3]
+    # The first call of each run failed; the others were made and gave their verdicts.
+    of_a_run = [("helpful", "error"), ("grounded", "pass"), ("tone", "pass")]
+    assert labels(data(path)) == [of_a_run, of_a_run]
 
 
 def no_key(monkeypatch: pytest.MonkeyPatch) -> str:
