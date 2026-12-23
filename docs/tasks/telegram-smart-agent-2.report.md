@@ -26,6 +26,8 @@ After the phases, the comments that carry the criterion ids of the AC 2 and AC 8
 
 The gate's `make check` then failed on one line of 102 characters in `src/homespeaker/telegram/watch.py`, which is now wrapped. After that, `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` passed, and `tests/test_telegram_watch.py` passed, 23 tests.
 
+A later visit corrected `tests/test_telegram_bot.py` on a person's feedback: the ids `JRN-AC20` and `JRN-AC21` now sit on the tests that prove them, and the test of `TGB-AC5` asserts each reply's exact sentence. After that, `uv run pytest tests/test_telegram_bot.py` passed, 69 tests, and `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` passed.
+
 The code step did not run the plan's two commands, `make check` and the `uv run pytest` run over the listed test files, as plain commands. Their evidence is the gate's own run, not this report. The wording fix in `README.md` was made after the phases' runs.
 
 ## Deviations
