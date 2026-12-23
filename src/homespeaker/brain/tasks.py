@@ -210,9 +210,10 @@ class TaskStore:
         )
 
     def add_call(self, number: int, call: ModelCall) -> None:
-        self._change(
-            "INSERT INTO calls (task, call) VALUES (?, ?)", (number, json.dumps(asdict(call)))
-        )
+        kept = asdict(call)
+        # Kept calls are journalled, never traced, and older code can still read them so.
+        del kept["carried"]
+        self._change("INSERT INTO calls (task, call) VALUES (?, ?)", (number, json.dumps(kept)))
 
     def calls(self, number: int) -> list[ModelCall]:
         """The model calls of a task, in the order they were added."""

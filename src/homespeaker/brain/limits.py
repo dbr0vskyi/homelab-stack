@@ -35,10 +35,12 @@ from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.tools import BaseTool
 from langgraph.types import Command
 
+from homespeaker import prompts
 from homespeaker.agent_evaluation import PRICES
-from homespeaker.brain.recorder import RunRecorder
+from homespeaker.brain.recorder import CARRIED, RunRecorder
 from homespeaker.costs import DOLLARS_PER_SEARCH, calls_cost
 from homespeaker.evaluation.report import Price
+from homespeaker.records import Carried
 
 TEXT_REQUESTS = 12  # outside research tasks (BLIM-B1)
 RESEARCH_TASKS = 3
@@ -342,10 +344,11 @@ class RunLimits:
 class LimitMiddleware(AgentMiddleware):
     """Holds one agent of a run to the run's limits."""
 
-    def __init__(self, limits: RunLimits, role: Role) -> None:
+    def __init__(self, limits: RunLimits, role: Role, carried: tuple[Carried, ...]) -> None:
         super().__init__()
         self._limits = limits
         self._role = role
+        self._carried = carried  # the prompts in this agent's system text
         self._bounds = BOUNDS[role]
 
     async def awrap_model_call(
@@ -419,11 +422,15 @@ class LimitMiddleware(AgentMiddleware):
         # library marks its own requests; this covers one that it did not.
         settings.setdefault("cache_control", {"type": "ephemeral"})
         changes: dict[str, Any] = {}
+        carried = self._carried
         if closing:
             # A web use that a reply left open still runs, and until its result
             # has come the API takes no message of ours behind it (BLIM-B9).
             if not searches and not pages:
-                messages = [*messages, HumanMessage(_CLOSE_REPORT if task else _CLOSE)]
+                words = _CLOSE_REPORT if task else _CLOSE
+                name = prompts.CLOSING_REPORT if task else prompts.CLOSING_ANSWER
+                messages = [*messages, HumanMessage(words)]
+                carried = (*carried, prompts.added_line(name, words))
             own = most_cost(
                 send_price(price, web=searches > 0 or pages > 0),
                 count_input(request.system_message, messages, tools),
@@ -448,6 +455,8 @@ class LimitMiddleware(AgentMiddleware):
         else:
             limits.requests += 1
             limits.closed = closing
+        # Set only while this request is sent: a summary is sent outside and names none.
+        token = CARRIED.set(carried)
         try:
             response = await handler(
                 request.override(messages=messages, model_settings=settings, **changes)
@@ -456,6 +465,8 @@ class LimitMiddleware(AgentMiddleware):
             if closing and task is None:
                 raise LimitReached from error
             raise
+        finally:
+            CARRIED.reset(token)
 
         reply = response.result[-1]
         assert isinstance(reply, AIMessage)  # noqa: S101 (a model replies with one)

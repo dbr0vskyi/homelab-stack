@@ -357,12 +357,13 @@ class Assistant:
     ) -> Graph:
         """The agent of a text message, and of a background task: one with a researcher."""
         backend = StateBackend()
+        # Read here, also for a run that asks no researcher (PRM-B9).
+        research_prompt = prompts.load("researcher")
         researcher: SubAgent = {
             "name": "researcher",
             "description": "Searches the web and reads pages, and reports what it found with "
             "links. Give it one complete task, with today's date.",
-            # Read here, also for a run that asks no researcher (PRM-B9).
-            "system_prompt": prompts.load("researcher").text,
+            "system_prompt": research_prompt.text,
             # A model of its own: all but the name is as the answering model has it.
             "model": self.model.model_copy(update={"model": self.settings.researcher_model}),
             "tools": web_tools(
@@ -376,7 +377,7 @@ class Assistant:
                 _files(backend),
                 limits.ReportWords(),
                 AnthropicPauseTurnMiddleware(),
-                limits.LimitMiddleware(run_limits, "research"),
+                limits.LimitMiddleware(run_limits, "research", (research_prompt.carried,)),
             ],
         }
         return create_deep_agent(
@@ -388,7 +389,7 @@ class Assistant:
             middleware=[
                 _files(backend),
                 _Summaries(self.model, backend, run_limits),
-                limits.LimitMiddleware(run_limits, "text"),
+                limits.LimitMiddleware(run_limits, "text", tuple(p.carried for p in used)),
             ],
             checkpointer=memory,
         )
@@ -400,15 +401,16 @@ class Assistant:
             pages=limits.VOICE_PAGES,
             page_tokens=limits.VOICE_PAGE_TOKENS,
         )
+        prompt = prompts.load("voice-research")
         return create_deep_agent(
             model=voice_model(self.model),
             tools=[*self._shared_tools(), *web],
-            system_prompt=prompts.load("voice-research").text,
+            system_prompt=prompt.text,
             backend=backend,
             middleware=[
                 _files(backend),
                 AnthropicPauseTurnMiddleware(),
-                limits.LimitMiddleware(run_limits, "voice"),
+                limits.LimitMiddleware(run_limits, "voice", (prompt.carried,)),
             ],
         )
 
