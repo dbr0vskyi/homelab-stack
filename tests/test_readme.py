@@ -39,6 +39,33 @@ def test_the_readme_and_the_setup_guide_say_what_the_home_position_is_for() -> N
     assert "setup.sh volumes" in _paragraphs_with("docs/setup-guide.md", "older `.env`")
 
 
+# FCST-AC16, AC 3
+def test_the_setup_guide_says_that_open_meteo_gets_the_exact_position() -> None:
+    guide = _paragraphs_with("docs/setup-guide.md", "position")
+
+    for words in (
+        "Open-Meteo gets the exact position",
+        "each request for the weather at home",
+        "may keep coordinates in its server logs",
+        "up to 90 days",
+    ):
+        assert words in guide
+
+    for document in ("docs/setup-guide.md", "README.md"):
+        assert "one decimal" not in (REPO_ROOT / document).read_text(encoding="utf-8")
+        about_the_position = _paragraphs_with(document, "position") + _paragraphs_with(
+            document, "SPEAKER_HOME_POSITION"
+        )
+        assert "rounded" not in about_the_position.replace("unrounded", "")
+
+
+# POS-AC18
+def test_the_setup_guide_names_the_command_that_sets_the_home_position() -> None:
+    setting = _paragraphs_with("docs/setup-guide.md", "SPEAKER_HOME_POSITION")
+
+    assert "./scripts/setup.sh position" in setting
+
+
 # TRAM-AC38, AC 17: the data's licence (CC BY 4.0) asks for the source to be named.
 def test_the_readme_names_the_source_of_the_tram_data() -> None:
     paragraphs = (REPO_ROOT / "README.md").read_text(encoding="utf-8").split("\n\n")
