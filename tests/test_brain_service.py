@@ -808,6 +808,39 @@ def test_a_question_the_client_gave_up_on_is_left_to_the_caller(
 
 
 # BREC-AC26, AC 13
+@pytest.mark.parametrize("voice", [False, True], ids=["chat", "spoken"])
+def test_a_wait_that_runs_out_after_the_client_gave_up_stops_the_run(
+    claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch, voice: bool
+) -> None:
+    # With an owner, a voice question too would be told `pending`.
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+    claude.script = lambda body: reply(use("current_date_and_time"))
+    source = Source.VOICE if voice else Source.TELEGRAM
+
+    async def scenario() -> Reply:
+        forward = moving_clock(monkeypatch)
+        async with service_on_socket():
+            gate.hold = holding("slow")
+            incoming = Incoming("slow", "chat-1", source)
+            asking = asyncio.create_task(ask(incoming, wait_seconds=30))
+            await gate.requests(1)
+            # In one step, as after a stall: when the loop goes on, both the service's
+            # wait and the client's limit are due.
+            forward(30 + client.MARGIN_SECONDS + 1)
+            async with asyncio.timeout(10):
+                result = await asking
+                await gate.cancelled.wait()
+            return result
+
+    result = asyncio.run(scenario())
+
+    assert result.failure == Failure("connection", "TimeoutError")
+    assert len(gate.asked) == 1
+    assert journal() == []
+    assert left() == []
+
+
+# BREC-AC26, AC 13
 def test_a_service_that_reads_late_still_leaves_the_question_to_the_caller(
     claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -58,12 +58,13 @@ _SCHEME = r"https?://(?=[\w\[%@:-])"
 _WWW = r"www\.(?=\w)"
 _NAME_AND_PATH = r"(?![_-])(?:[\w-]+\.)+[^\W\d_]+/"
 _ADDRESS = re.compile(rf"(?P<scheme>{_SCHEME})|(?P<www>{_WWW})|{_NAME_AND_PATH}", re.IGNORECASE)
-# It ends at a sign that a sentence does not put inside an address, and before the
-# next one: any after a comma or a semicolon, one with a scheme also elsewhere
-# unless it follows `/`, `=` or `@`, and one with `www.` where a name may begin.
-# `\u2039` and `\u203a` are single angle quotes, and `\u2013` is the short dash.
+# It ends at a sign that a sentence does not put inside an address, an apostrophe
+# included, and before the next one: any after a comma or a semicolon, one with a
+# scheme also elsewhere unless it follows `/`, `=` or `@`, and one with `www.` where
+# a name may begin. `\u2018` and `\u2019` are curly apostrophes, `\u2039` and
+# `\u203a` are single angle quotes, and `\u2013` is the short dash.
 _END = re.compile(
-    rf"""[\s<>"`|“”„«»\u2039\u203a\u2013—…]
+    rf"""[\s<>"'`|\u2018\u2019“”„«»\u2039\u203a\u2013—…]
     | (?<=[,;])(?={_SCHEME}|{_WWW}|{_NAME_AND_PATH})
     | (?<![/=@])(?={_SCHEME})
     | (?=(?P<www>{_WWW}))""",

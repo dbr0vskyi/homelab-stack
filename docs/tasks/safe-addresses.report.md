@@ -31,7 +31,7 @@ What the phases' own test runs showed. They ran single files at different points
 
 The final run of the four commands is made after this report is written and is the gate's evidence.
 
-After the fix for the last review's finding 1 (below): `uv run pytest tests/test_brain_web_addresses.py` passed, 441 tests; its new cases failed before the change to the code. The paragraphs below are about earlier visits.
+After the fixes for the last review (below), each run on its own: `uv run pytest tests/test_brain_web_addresses.py` passed, 446 tests, and `uv run pytest tests/test_brain_client.py tests/test_brain_service.py` passed, 72 tests. The new cases failed before the change to the code. `mypy`, `ruff check` and `ruff format --check` were clean. The paragraphs below are about earlier visits.
 
 After the change for the shared rule of where a name begins and ends (below): `uv run pytest tests/test_brain_web_addresses.py` passed, 298 tests; its new cases failed before the change to the code. `uv run pytest tests/test_gateway_compose.py` passed, 23 tests. `mypy`, `ruff check` and `ruff format --check` were clean.
 
@@ -59,15 +59,19 @@ The load of the machine during the full run is therefore the likely cause; this 
 - Rows 4.4 and 4.5: the cancelled caller and the connection closed with no byte are one parametrized test, which carries BASK-AC5, AC 12, BREC-AC26 and AC 13.
 - Row 4.5, a test beyond the row: the other given-up cases show only that the brain adds no entry. The added one asks through `homespeaker telegram` and finds the caller's one entry, where the service never runs the question and where it notices the give-up later. It moves the bot's clock past its limit instead of shortening the margin.
 - Row 4.7: `server.py` cancels the handler once, in its `finally`, with `CLIENT_GAVE_UP` or no message, as a second bare cancel would replace the message before `BrainService.handle` sees it.
-- Rows 1.6 and the design, where an address ends: besides blank space, `<`, `>`, `"` and a backtick, it ends at `|`, `“`, `”`, `„`, `«`, `»`, `‹`, `›`, `–`, `—`, `…`, at a closing bracket that it did not open, before an address that follows a comma or a semicolon, before a further `http://` or `https://` that does not follow `/`, `=` or `@`, and before a further `www.` where a name may begin. Signs after an address that cannot end one, such as a full stop, a quote, `*` or an emoji, are not part of it. Each address is judged by its own host.
+- Rows 1.6 and the design, where an address ends: besides blank space, `<`, `>`, `"` and a backtick, it ends at an apostrophe (`'`, `‘`, `’`), so an address that holds one is cut there, and at `|`, `“`, `”`, `„`, `«`, `»`, `‹`, `›`, `–`, `—`, `…`, at a closing bracket that it did not open, before an address that follows a comma or a semicolon, before a further `http://` or `https://` that does not follow `/`, `=` or `@`, and before a further `www.` where a name may begin. Signs after an address that cannot end one, such as a full stop, a quote, `*` or an emoji, are not part of it. Each address is judged by its own host.
 - `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md`, which no row names (review finding 1): its risk now lists a link preview as something this decision does not prevent.
 
 
 ## Fixes for the last review
 
-- Finding 1: a scheme is taken off an address only where the address begins with it, so a `://` in a path or a query no longer gives the inner host. A new test compares the host that the code reads with the one `urllib.parse.urlsplit` reads, for every way an address begins with every kind of content after the host. It calls the private `_host`, as the review asked for that comparison. The review's two addresses of the person's are new cases for the person's message and for a task, and its task address is a new case for a task.
-- Finding 2: no change of code. BREC-B33 and BREC-AC26 of `docs/specs/brain-records.spec.md` now say that there are two journal entries where the brain tells the client `pending` only as, or after, the client has given up.
-- Finding 3: the line under `Current state` of the decision record now says that it was so before this decision.
+- Finding 1: where the service's wait has run out and `wait_seconds` plus the client's margin has passed since `BrainService.handle` began, it does not say `pending` and goes on waiting. The client's byte then cancels it, so the run stops with no journal entry and no late answer. The plan's design gives `handle` no such check. A new test moves the clock past both limits in one step, for a chat and a spoken question, over the real server and client. BREC-B33 and BREC-AC26 now name only the instant in which both happen as the case of two entries.
+- Finding 2: an apostrophe ends an address. One row more in the table of forms.
+
+## Fixes for the review before it
+
+- A scheme is taken off an address only where the address begins with it, so a `://` in a path or a query does not give the inner host. A test compares the host that the code reads with the one `urllib.parse.urlsplit` reads, for every way an address begins with every kind of content after the host. It calls the private `_host`, as the review asked for that comparison.
+- The line under `Current state` of the decision record says that it was so before this decision.
 
 ## Review findings not fixed
 
@@ -82,6 +86,8 @@ Searched for what the changed source files give to someone outside, and read the
 - `docs/specs/voice-hand-over.spec.md`: HAND-B8, HAND-B15, HAND-B17
 - `docs/specs/brain-service.spec.md`: the health check of the service
 - `docs/specs/question-cases.spec.md`: the cases of questions given up or pending
+
+For the change to when the service says `pending`, BASK-B3 to BASK-B6 of `docs/specs/brain-client.spec.md`, a spec of the plan, were read again and not edited. A client that has given up can be told nothing, and BASK-B6 already says that a run stops when the connection is lost before the program was told `pending`.
 
 ## For the pull request to tell the owner
 
