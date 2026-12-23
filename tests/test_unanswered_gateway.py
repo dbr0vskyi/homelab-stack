@@ -103,7 +103,6 @@ def lines(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [line for line in logged if line.startswith(LINE)]
 
 
-# CASE-AC1, AC 1
 @pytest.mark.parametrize(
     ("failing", "stage", "cause", "question", "answer"),
     [
@@ -113,6 +112,7 @@ def lines(caplog: pytest.LogCaptureFixture) -> list[str]:
         ("deadline", "the deadline", Cause.OUT_OF_TIME, QUESTION, ANSWER),
     ],
 )
+# CASE-AC1, AC 1
 def test_a_failed_spoken_turn_is_one_case(
     caplog: pytest.LogCaptureFixture,
     failing: str,
