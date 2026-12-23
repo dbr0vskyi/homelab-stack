@@ -16,13 +16,15 @@
 | AC 10 | done | `tests/test_trace_store.py::test_the_trace_store_asks_for_a_login_and_is_bounded_and_quiet` |
 | AC 11 | done | `tests/test_setup.py::test_setup_keeps_every_value_it_finds` |
 | AC 12 | done | `tests/test_trace_store.py::test_the_guide_says_how_to_start_read_and_empty_the_trace_store` |
-| AC 13 | done | No test inside the suite can observe the exit code of the `make check` that runs it; the latest run of the command, named under Verification, passed. |
+| AC 13 | done | No test inside the suite can observe the exit code of the `make check` that runs it; the operator's fresh run of the command, named under Verification, passed. |
 
 ## Verification
 
 The two commands of the plan are `make check` and the `uv run pytest` run over the listed test files. The gate runs them itself.
 
-- `make check`, run on the built change before this report was brought up to date: passed (ruff, format check, mypy, shell syntax and pytest, 1056 passed, 1 deselected).
+- `make check`: the operator's own fresh run on 5d8bd75 gave 1056 passed. That was before the `revision` line of `uv.lock` was set back to 3; the change of the tree makes the gate run the command anew.
+
+On the latest visit, after that edit of `uv.lock`, `tests/test_trace_store.py`, `tests/test_stack.py` and `tests/test_gateway_compose.py` gave 34 passed, and `uv run pytest` left the file as edited. `uv lock --check` was not run by the code step, as it is not an allowed command; the operator checked in a copy that it accepts `revision = 3` with uv 0.13.8, the minor version the gateway's image uses.
 
 What the phases' latest test runs showed:
 
@@ -34,7 +36,7 @@ What the phases' latest test runs showed:
 
 One speed test is close to its limit and can fail `make check`: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast` (TRAM-AC37, the best of three runs under 0.5 s). It failed the first preview of the join (1 failed, 1055 passed). Alone it then passed twice, and in ten runs in a row it failed once, at 0.502 s. The operator then ran it 10 times on the base commit 09b669a and 10 times on cebad4a at a lower load, and all 20 passed: the failure came from a busy machine, not from this change. The test and its limit are unchanged.
 
-The gate's check of the previous attempt still ended with `make check` failed (1 failed, 1055 passed), and the latest previews show that run as reused, not run again. Run alone on the latest visit, `tests/test_trams_speed.py` passed. `trams next` loads neither `tracing.py` nor the agent; of the changed source files it loads `settings.py`, where only the Phoenix fields replace the Langfuse ones. The gate needs a fresh run of `make check` on a machine that is not busy.
+`trams next` loads neither `tracing.py` nor the agent; of the changed source files it loads `settings.py`, where only the Phoenix fields replace the Langfuse ones.
 
 ## Checks on a running stack, not run
 
@@ -52,7 +54,7 @@ No container was started and nothing was tried in a running Phoenix or on a Pi. 
 | TRC-B22 | The first sign-in asks for a new password |
 | TRC-B25 (research note F17, F19) | After `manage.sh reset`, `phoenix` still runs and the kept store has its traces and its old password |
 
-The gateway's image was also not built with the rewritten `uv.lock` (`docker compose --profile gateway build gateway`).
+The gateway's image was also not built with the changed `uv.lock` (`docker compose --profile gateway build gateway`).
 
 ## Specs outside the plan
 
@@ -62,7 +64,7 @@ Searched `conversation-memory`, `evaluation`, `outbox`, `owner-alerts`, `questio
 
 The notes of the phases name none for their latest visit. These, from earlier visits, are still in the change:
 
-- Row 1.7: `uv lock` is not an allowed command, so `uv.lock` was rewritten by the automatic lock of `uv run pytest` after the change of `pyproject.toml`, not by hand. The file's `revision` also went from 3 to 5.
+- Row 1.7: `uv lock` is not an allowed command, so `uv.lock` was rewritten by the automatic lock of `uv run pytest` after the change of `pyproject.toml`. That also took the file's `revision` from 3 to 5. To settle finding 5 of the review, the operator asked for that one line to be set back to 3, so it was edited by hand, against the row's "never by hand". The plan's section 0 still speaks of revision 5; the code step changes only marks and status there.
 - Row 1.9: the no-answer line takes its seconds from `SEND_TIMEOUT_SECONDS`, which is 5 in use and a patched value in the test.
 - Row 2.4: a gateway test without `PHOENIX_API_KEY` was added, so that AC 3 of the row has a real case.
 - Rows 2.4 and 2.6: the tests that hold a send patch `SEND_TIMEOUT_SECONDS` above the hold, so that a caller that waited would fail them.
