@@ -112,9 +112,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 4.1 | test | R8 | `tests/test_agent_evaluation.py` | AEV-AC46, AC 7 | New test, with `AEV-AC46` and `AC 7` in its comment, that sets `SPEAKER_TIMEZONE=Europe/Warsaw` and uses `evaluate_tools` with the weather tool for now, week and today: now holds `temperature` 6 and `feels_like` 2; in the week only Saturday holds feels-like values (`lowest` -8, `feels_lowest` -14, `highest` -1, `feels_highest` -7); no block of today holds one | |
-| 4.2 | code | R8 | `src/homespeaker/fixed_weather.py` | | Give the present moment `feels_like=2.0`; an hour of `_SNOWY_DAY` gets its own temperature minus 6; every other hour, the rainy afternoon included, its temperature minus 2 | |
-| 4.3 | docs | R1, R4, R5, R6, R7 | `CHANGELOG.md` | | Under `[Unreleased]`, `### Changed`, add one line for the speaker's manners (friendly tone, one question back on a matter of taste, what a temperature is like) and one for the feels-like temperature of the weather tool | |
+| 4.1 | test | R8 | `tests/test_agent_evaluation.py` | AEV-AC46, AC 7 | New test, with `AEV-AC46` and `AC 7` in its comment, that sets `SPEAKER_TIMEZONE=Europe/Warsaw` and uses `evaluate_tools` with the weather tool for now, week and today: now holds `temperature` 6 and `feels_like` 2; in the week only Saturday holds feels-like values (`lowest` -8, `feels_lowest` -14, `highest` -1, `feels_highest` -7); no block of today holds one | ✓ 2026-12-24 |
+| 4.2 | code | R8 | `src/homespeaker/fixed_weather.py` | | Give the present moment `feels_like=2.0`; an hour of `_SNOWY_DAY` gets its own temperature minus 6; every other hour, the rainy afternoon included, its temperature minus 2 | ✓ 2026-12-24 |
+| 4.3 | docs | R1, R4, R5, R6, R7 | `CHANGELOG.md` | | Under `[Unreleased]`, `### Changed`, add one line for the speaker's manners (friendly tone, one question back on a matter of taste, what a temperature is like) and one for the feels-like temperature of the weather tool | ✓ 2026-12-24 |
 
 ## 3. Verification
 
