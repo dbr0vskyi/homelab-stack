@@ -20,6 +20,9 @@ from homespeaker.evaluation.interface import (
     WithBefore,
 )
 from homespeaker.evaluation.runner import run_cases
+from tests import test_brain_evaluation as of_the_brain
+from tests.fake_claude_brain import FakeClaude, reply, tool_results, use
+from tests.fake_claude_brain import task as research_task
 
 GIVEN = """\
     reminders:
@@ -283,6 +286,35 @@ def test_researcher_asked_is_judged_both_ways(tmp_path: Path, wanted: bool, aske
     case = load(tmp_path, f"researcher_asked: {str(wanted).lower()}")
 
     assert holds(case, stored(researcher_asked=asked)) is (wanted == asked)
+
+
+# Whether a refused task counts is up to what runs the agent, so the brain runs it here.
+# EVST-AC7, AC 7
+def test_a_task_counts_as_asked_unless_it_was_refused(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", of_the_brain.KEY)
+    claude = FakeClaude(monkeypatch)
+    of_the_brain.write_suite(
+        "chat",
+        of_the_brain.BRAIN_PROMPTS["chat"],
+        of_the_brain.case("refused", "Look it up.", {"researcher_asked": False}),
+        of_the_brain.case("received", "Look it up.", {"researcher_asked": True}),
+    )
+    # Three calls for an agent that does not exist use up the research tasks of a
+    # message, so the only task for the researcher is refused at that limit.
+    nobody: dict[str, object] = {"description": "Look.", "subagent_type": "nobody"}
+    elsewhere = [use("task", nobody, call=str(number)) for number in range(3)]
+    first = [reply(*elsewhere), reply(research_task(call="3")), reply("Fine.")]
+    replies = iter([*first, reply(research_task()), reply("Fine.")])
+    claude.script = lambda body: next(replies)
+
+    code, report = of_the_brain.evaluate("chat")
+
+    assert tool_results(claude.bodies[2])[-1]["is_error"] is True
+    runs = [of_the_brain.one_run(report, name) for name in ("refused", "received")]
+    assert [run["failures"] for run in runs] == [[], []]
+    assert code == 0
 
 
 # Each would hold if nothing said were read as nothing stored and nobody asked.

@@ -697,30 +697,46 @@ def test_every_run_sends_one_trace_to_the_evaluations_project(
     assert not [span for span in spans if "session.id" in (span.attributes or {})]
 
 
-# EREP-B18, EREP-B19
+# EREP-B18, EREP-B19, EREP-AC17, EREP-AC18, AC 10, AC 13
 def test_a_run_whose_model_call_fails_keeps_its_answered_calls_and_is_marked(
-    folder: Path, monkeypatch: pytest.MonkeyPatch
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    monkeypatch.setitem(PRICES, MODEL, DEAR)
     # The first run makes a tool call, and its second model request fails.
-    answer_with(
-        monkeypatch,
-        asks(use("say_hello", {}), tokens=(1000, 100)),
+    replies = (
+        asks(use("say_hello", {}), tokens=DOLLAR_RUN),
         httpx.ConnectError("no route"),
         words("hello"),
         words("bye"),
     )
+    answer_with(monkeypatch, *replies)
 
     assert main(["eval"]) == EXIT_FAILED
 
-    failed, made = report_in(folder)["cases"][0]["runs"]
-    assert (failed["input_tokens"], failed["output_tokens"]) == (1000, 100)
+    report = report_in(folder)
+    failed, made = report["cases"][0]["runs"]
+    assert (failed["input_tokens"], failed["output_tokens"]) == DOLLAR_RUN
+    # One dollar for the answered call of the failed run, one cent for each other run.
+    assert report["cost_dollars"] == pytest.approx(1.02)
     assert failed["model_unasked"] is True
     assert failed["error"].startswith("ModelCallError: ")
     assert made["model_unasked"] is False
+    assert "could not be asked" in capsys.readouterr().out
     assert len([span for span in exporter.get_finished_spans() if span.name == "turn"]) == 3
+
+    assert main(["eval-accept", "voice-agent"]) == EXIT_FAILED
+    assert "could not be asked. Evaluate again" in capsys.readouterr().err
+    assert not (folder / "evals" / "scores").exists()
+
+    # The failed run's dollar counts toward the limit: without it a third run would start.
+    answer_with(monkeypatch, *replies)
+    main(["eval", "--limit", "1.005"])
+    stopped = report_in(folder)
+    assert stopped["stopped_at_limit"] is True
+    assert sum(len(case["runs"]) for case in stopped["cases"]) == 2
 
 
 # AEV-AC13, AC 3

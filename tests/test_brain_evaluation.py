@@ -391,7 +391,7 @@ def test_eval_runs_each_suite_on_its_own_part_of_the_brain(claude: FakeClaude) -
     "measures",
     [["chat-agent"], ["researcher", "voice-agent"], ["background-task", "researcher"]],
 )
-# BEV-AC2
+# BEV-AC2, AC 11
 def test_another_set_of_the_brains_prompts_is_refused(
     claude: FakeClaude, capsys: pytest.CaptureFixture[str], measures: list[str]
 ) -> None:
@@ -599,29 +599,6 @@ def test_the_stand_in_gives_the_cases_report_and_the_web_is_not_asked(
     assert not [tool for body in claude.bodies for tool in body["tools"] if "type" in tool]
     passed = {made["id"]: made["passed"] for made in report["cases"]}
     assert passed == {"told": True, "untold": True, "alone": False, "unasked": True}
-
-
-# EVST-AC7
-def test_a_task_counts_as_asked_unless_it_was_refused(claude: FakeClaude) -> None:
-    write_suite(
-        "chat",
-        BRAIN_PROMPTS["chat"],
-        case("refused", "Look it up.", {"researcher_asked": False}),
-        case("received", "Look it up.", {"researcher_asked": True}),
-    )
-    # Three calls for an agent that does not exist use up the research tasks of a
-    # message, so the only task for the researcher is refused at that limit.
-    nobody: dict[str, object] = {"description": "Look.", "subagent_type": "nobody"}
-    elsewhere = [use("task", nobody, call=str(number)) for number in range(3)]
-    first = [reply(*elsewhere), reply(task(call="3")), reply("Fine.")]
-    replies = iter([*first, reply(task()), reply("Fine.")])
-    claude.script = lambda body: next(replies)
-
-    code, report = evaluate("chat")
-
-    assert tool_results(claude.bodies[2])[-1]["is_error"] is True
-    assert [one_run(report, name)["failures"] for name in ("refused", "received")] == [[], []]
-    assert code == 0
 
 
 # BEV-AC7, BEV-AC12, AC 4, AC 6
@@ -871,7 +848,7 @@ def test_the_report_counts_each_models_tokens_cache_and_searches(claude: FakeCla
         ("answered after a failed request", False, 200),
     ],
 )
-# EREP-AC18, BEV-B13
+# EREP-AC18, BEV-B13, AC 13
 def test_a_run_is_marked_only_when_the_model_could_not_be_asked(
     claude: FakeClaude,
     monkeypatch: pytest.MonkeyPatch,
@@ -916,6 +893,10 @@ def test_a_run_is_marked_only_when_the_model_could_not_be_asked(
     assert run["model_unasked"] is unasked
     assert ("could not be asked" in capsys.readouterr().out) is unasked
     assert run["input_tokens"] == tokens  # the answered calls, however the run ended
+    if unasked:  # such a report gives no score
+        assert main(["eval-accept", "chat"]) == 1
+        assert "could not be asked. Evaluate again" in capsys.readouterr().err
+        assert not Path("evals/scores").exists()
 
 
 # BEV-AC11
@@ -939,7 +920,7 @@ def git(*arguments: str) -> None:
     subprocess.run(["git", *identity, "-c", "commit.gpgsign=false", *arguments], check=True)
 
 
-# SCORE-B9
+# SCORE-B9, AC 14
 def test_the_merge_check_measures_the_brains_suites_with_no_key_and_writes_nothing(
     claude: FakeClaude,
     tmp_path: Path,

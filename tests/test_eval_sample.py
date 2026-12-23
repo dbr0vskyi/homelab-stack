@@ -46,7 +46,7 @@ def _blocks(text: str, language: str) -> list[str]:
     return re.findall(rf"^```{language}\n(.*?)^```$", text, re.MULTILINE | re.DOTALL)
 
 
-# EVAL-AC28, AC 11
+# EVAL-AC28, AC 4, AC 11
 def test_sample_file_loads_and_uses_every_kind() -> None:
     cases = load_cases(REPO_ROOT / "evals" / "sample.yaml")
 
