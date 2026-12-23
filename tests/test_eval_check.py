@@ -395,6 +395,8 @@ def test_a_score_file_that_no_suite_names_fails(capsys: pytest.CaptureFixture[st
 
     assert code == 1
     assert "suite travel" in printed
+    assert "must-pass case safe" in printed
+    assert "case other" in printed
 
 
 def stale_score_seen_from_a_subfolder(monkeypatch: pytest.MonkeyPatch) -> None:
