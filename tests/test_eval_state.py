@@ -104,6 +104,7 @@ def test_a_due_that_is_no_date_and_time_refuses_the_file(tmp_path: Path, due: st
 def test_the_function_is_given_what_the_case_states(tmp_path: Path) -> None:
     earlier = "    earlier:\n      - {question: Say one., answer: One.}\n"
     full = load(tmp_path, extra=earlier + GIVEN)
+    found = full.model_copy(update={"id": "c", "report": "The pool opens at 07:00."})
     bare = load(tmp_path).model_copy(update={"id": "b"})
     given: list[tuple[str, Sequence[Exchange], Before]] = []
 
@@ -111,20 +112,16 @@ def test_the_function_is_given_what_the_case_states(tmp_path: Path) -> None:
         given.append((question, earlier, before))
         return stored()
 
-    run_cases([full, bare], WithBefore(answer))
+    run_cases([full, found, bare], WithBefore(answer))
 
-    assert given == [
-        (
-            "Hi?",
-            (Exchange("Say one.", "One."),),
-            Before(
-                reminders=(reminder("Water the plants"),),
-                tasks=("flight prices", "hotel list"),
-                report="I searched and found nothing.",
-            ),
-        ),
-        ("Hi?", (), Before()),
-    ]
+    said = (Exchange("Say one.", "One."),)
+    nothing = Before(
+        reminders=(reminder("Water the plants"),),
+        tasks=("flight prices", "hotel list"),
+        report="I searched and found nothing.",
+    )
+    something = Before(nothing.reminders, nothing.tasks, "The pool opens at 07:00.")
+    assert given == [("Hi?", said, nothing), ("Hi?", said, something), ("Hi?", (), Before())]
 
 
 # EVST-B2
@@ -289,7 +286,7 @@ def test_researcher_asked_is_judged_both_ways(tmp_path: Path, wanted: bool, aske
 
 
 # Whether a refused task counts is up to what runs the agent, so the brain runs it here.
-# EVST-AC7, AC 7
+# EVST-AC7
 def test_a_task_counts_as_asked_unless_it_was_refused(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
