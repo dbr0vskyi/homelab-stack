@@ -31,7 +31,7 @@ from tests.fake_device import wait_until
 from tests.test_agent import API_KEY, FakeClaude, Reply, message, text, words
 from tests.test_gateway_command import gateway_env
 from tests.test_say import Alone
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY
+from tests.test_tracing import PHOENIX_KEY
 from tests.test_voice_check import Voice, wav
 
 __all__ = ["gateway_env"]  # a fixture
@@ -559,8 +559,7 @@ def test_each_question_has_one_line_without_its_words(caplog: pytest.LogCaptureF
 def test_a_check_is_not_traced(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     traced: list[object] = []
     monkeypatch.setattr(tracing, "send_trace", lambda *args, **kwargs: traced.append(args))
     monkeypatch.setattr(tracing, "make_exporter", traced.append)

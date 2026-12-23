@@ -25,7 +25,7 @@ from telegram.error import NetworkError
 from telegram.ext import ApplicationBuilder
 from telegram.request import BaseRequest, RequestData
 
-from homespeaker import agent, cli, outbox
+from homespeaker import agent, cli, outbox, tracing
 from homespeaker.journal import FOLDER, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
@@ -33,7 +33,7 @@ from homespeaker.telegram import bot
 from homespeaker.telegram.brain import APOLOGY, Brain, Failure, Incoming, Reply
 from homespeaker.voice import stages
 from tests.test_agent import API_KEY, FakeClaude, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes, refused, send_to
+from tests.test_tracing import PHOENIX_KEY, attributes, refused, send_to
 
 TOKEN = "123456:fake-token-for-tests"  # gitleaks:allow (fake value for tests)
 OWNER, STRANGER = 1001, 2002
@@ -747,10 +747,9 @@ def test_the_typing_sign_is_shown_while_an_answer_is_made(
     assert "sendChatAction" not in [name for name, _ in names[answered:]]
 
 
-# TGB-AC27
+# TGB-AC27, AC 1
 def test_each_question_is_traced_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     exporter = InMemorySpanExporter()
     send_to(monkeypatch, exporter)
     claude = FakeClaude(words("Noon."), refused("no"))
@@ -759,27 +758,55 @@ def test_each_question_is_traced_once(monkeypatch: pytest.MonkeyPatch) -> None:
     assert run(monkeypatch, telegram, claude) == 0
 
     roots = [attributes(span) for span in exporter.get_finished_spans() if span.parent is None]
-    assert sorted(
-        (root["langfuse.trace.input"], root.get("langfuse.trace.output")) for root in roots
-    ) == [("One?", "Noon."), ("Two?", None)]
+    assert sorted((root["input.value"], root.get("output.value")) for root in roots) == [
+        ("One?", "Noon."),
+        ("Two?", None),
+    ]
+
+
+# TGB-AC44, AC 6
+def test_a_trace_holds_nothing_of_the_account(monkeypatch: pytest.MonkeyPatch) -> None:
+    account = 987654321
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", str(account))
+    exporter = InMemorySpanExporter()
+    send_to(monkeypatch, exporter)
+    question = "Is 4711 a prime number?"
+    telegram = FakeTelegram(update(1, account, text=question))
+
+    assert run(monkeypatch, telegram, FakeClaude(words("No."))) == 0
+
+    assert telegram.sent == [(account, "No.")]
+    spans = exporter.get_finished_spans()
+    [root] = [span for span in spans if span.parent is None]
+    assert attributes(root)["input.value"] == question
+    sent: list[object] = []
+    for span in spans:
+        sent.append(span.name)
+        sent += attributes(span).values()
+        sent += span.resource.attributes.values()
+    # The conversation, `telegram-987654321`, holds the number too.
+    for private in (str(account), NAME):
+        assert not [value for value in sent if private in str(value)]
 
 
 class HeldExporter(SpanExporter):
-    """A Langfuse that takes a trace only once it is released, or after 5 seconds."""
+    """A Phoenix that keeps a trace until it is released."""
 
     def __init__(self) -> None:
         self.release = threading.Event()
         self.released: list[bool] = []
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        self.released.append(self.release.wait(5))
+        self.released.append(self.release.wait(10))
         return SpanExportResult.SUCCESS
 
 
 # TGB-AC28
-def test_the_answer_does_not_wait_for_langfuse(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+def test_the_answer_does_not_wait_for_phoenix(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    # Longer than the hold: an answer that waited for the send could not release it in time.
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 60.0)
     exporter = HeldExporter()
     send_to(monkeypatch, exporter)
     telegram = FakeTelegram(update(1, text="Hello?"))
@@ -788,7 +815,7 @@ def test_the_answer_does_not_wait_for_langfuse(monkeypatch: pytest.MonkeyPatch) 
     assert run(monkeypatch, telegram, FakeClaude(words("Hi."))) == 0
 
     assert telegram.sent == [(OWNER, "Hi.")]
-    # Released by the answer, not by the end of the 5 seconds.
+    # Released by the answer, not by the end of the hold.
     assert exporter.released == [True]
 
 

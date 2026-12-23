@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the home's position, the Telegram bot's token and accounts, the token for the GitHub issues, for how many days unanswered questions are kept, the amounts for spending alerts, the language, the tracing account and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values. A secret setting is one that holds a key or a token, or `SPEAKER_HOME_POSITION`, which holds the home's position.
+The settings are the values `homespeaker` needs from its environment: provider keys, the home speaker's address and key, the home's position, the Telegram bot's token and accounts, the token for the GitHub issues, for how many days unanswered questions are kept, the amounts for spending alerts, the language, the address and key of the trace store and how it logs. They are read once at start from environment variables, the `.env` file and, in a container, secret files, checked, and never shown with their secret values. A secret setting is one that holds a key or a token, or `SPEAKER_HOME_POSITION`, which holds the home's position.
 
 ## Behaviours
 
@@ -14,13 +14,13 @@ WHEN `homespeaker` reads its settings THE settings SHALL take each value from th
 - GIVEN `SPEAKER_LOG_LEVEL=WARNING` in `.env` only WHEN the settings are read THEN the log level is `WARNING`
 - GIVEN neither WHEN the settings are read THEN the log level is `INFO`
 - GIVEN a key in `/run/secrets/ANTHROPIC_API_KEY` only WHEN the settings are read THEN that key is set
-- GIVEN an empty file `/run/secrets/LANGFUSE_SECRET_KEY` WHEN the settings are read THEN `LANGFUSE_SECRET_KEY` is not set
+- GIVEN an empty file `/run/secrets/PHOENIX_API_KEY` WHEN the settings are read THEN `PHOENIX_API_KEY` is not set
 
 ### CFG-B2 The settings and their defaults
 
-WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
+WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `PHOENIX_URL` `http://127.0.0.1:6006`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
 
-- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6` and `ANTHROPIC_API_KEY` is not set
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `PHOENIX_URL` is `http://127.0.0.1:6006`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6` and `ANTHROPIC_API_KEY` is not set
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_DATA_DIR` is the folder `.local/share/homespeaker` in the user's home folder
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_LANGUAGE` is `en`, and `SPEAKER_HOST` and `SPEAKER_API_KEY` are not set
 
@@ -43,14 +43,14 @@ WHEN a setting holds a value that is not valid for it THE `homespeaker` command 
 WHEN output, a log line, an error message or a trace of `homespeaker` would hold the value of a secret setting THE `homespeaker` program SHALL put `**********` in place of that value.
 
 - GIVEN `ANTHROPIC_API_KEY` and `SPEAKER_HOME_POSITION` set WHEN the settings object is printed THEN the output holds `**********` for each and neither value
-- GIVEN `LANGFUSE_SECRET_KEY` set and `SPEAKER_LOG_LEVEL` invalid WHEN `homespeaker config` runs THEN the output does not hold the secret key
+- GIVEN `PHOENIX_API_KEY` set and `SPEAKER_LOG_LEVEL` invalid WHEN `homespeaker config` runs THEN the output does not hold that key
 - GIVEN a key set and a provider's error message that holds it WHEN that message is printed or traced THEN `**********` stands where the key was
 
 ### CFG-B6 The config command shows every setting
 
 WHEN `homespeaker config` runs with valid settings THE command SHALL print one line per setting with its variable name and its value, a secret setting shown as `**********` when set and as `not set` when not, and exit 0.
 
-- GIVEN `ANTHROPIC_API_KEY` set and `LANGFUSE_SECRET_KEY` not set WHEN `homespeaker config` runs THEN the lines read `ANTHROPIC_API_KEY=**********` and `LANGFUSE_SECRET_KEY=not set`
+- GIVEN `ANTHROPIC_API_KEY` set and `PHOENIX_API_KEY` not set WHEN `homespeaker config` runs THEN the lines read `ANTHROPIC_API_KEY=**********` and `PHOENIX_API_KEY=not set`
 - GIVEN `SPEAKER_HOME_POSITION` set WHEN `homespeaker config` runs THEN its line reads `SPEAKER_HOME_POSITION=**********`
 - GIVEN `GITHUB_ISSUES_TOKEN` set WHEN `homespeaker config` runs THEN its line reads `GITHUB_ISSUES_TOKEN=**********`
 
