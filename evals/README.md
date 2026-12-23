@@ -302,7 +302,7 @@ uv run homespeaker eval-send voice-agent
 uv run homespeaker eval-send voice-agent --report evals/reports/baseline.json
 ```
 
-In general the command is `uv run homespeaker eval-send <suite>`. Only the suites of this repository are sent, and only a report made with the cases as the suite's file has them now: after you change a case, evaluate again. When nothing or only a part could be sent, one line says why; send the report again and nothing appears twice. The same holds when you add scores of a judge to a sent report: sending it again adds them to its experiment.
+In general the command is `uv run homespeaker eval-send <suite>`. Only the suites of this repository are sent, so the suite's case file has to be tracked by git (changes that are not committed are fine), and only a report made with the cases as that file has them now: after you change a case, evaluate again. When nothing or only a part could be sent, one line says why; send the report again and nothing appears twice. The same holds when you add scores of a judge to a sent report: sending it again adds them to its experiment.
 
 To compare two prompt versions:
 
