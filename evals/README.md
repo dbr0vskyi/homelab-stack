@@ -219,6 +219,8 @@ A **score** is the accepted result of a suite: the small file `evals/scores/<sui
 - a **must-pass** case failed any of its runs. Other cases may fail now and then; a must-pass case [should pass nearly always](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents), and here the rule is that one failed run blocks. Such a case cannot be accepted, with or without a reason;
 - a case or a suite has **clearly dropped** and the score gives no reason.
 
+A suite with no score file, here and on the base branch, **passes**, whatever changed. So the check guards a suite only from its first accepted score on.
+
 A case has clearly dropped when at least 2 of 3 of its runs passed on the base branch and at most 1 of 3 pass now. To tell a real drop from chance, a case that did worse than its accepted score gets 3 more runs, and all runs count.
 
 A suite has clearly dropped when its share of passed runs, over the cases both scores hold, is at least 10 percentage points lower and a [permutation test](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html) gives a chance below 5 percent. The test asks: if the change made no difference, the two results of a case could just as well be swapped. In how many of all the possible swaps is the drop at least as big as the one seen? If that happens in fewer than 1 of 20, chance alone is an unlikely explanation.
@@ -231,6 +233,8 @@ What the check **cannot see**:
 - a case that passes only sometimes: one failure more or less does not make a clear drop;
 - a forged score: whoever can write to the repository can write a false file;
 - a model that changes its behaviour behind the same name.
+
+It can also be wrong the other way round. A case that passes only sometimes can be **stopped as a clear drop by chance, with nothing changed**: it passed 3 of 3 runs when its score was taken and, by bad luck, 2 of 6 now. When that happens, read the failed answers in the report. If your change does not explain them, run `homespeaker eval` for the suite once more. A case that drops again is better taken as a real drop: fix the prompt or the case, or accept the drop with `--reason`. A case that is stopped this way more than once needs a clearer question or expectation.
 
 ## From an edited prompt to a merged pull request
 

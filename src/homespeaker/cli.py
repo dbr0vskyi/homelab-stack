@@ -136,6 +136,7 @@ def _eval(args: argparse.Namespace) -> int:
         comparison_to_text,
         measured,
         suite_report_path,
+        unmeasured_prompt,
     )
     from homespeaker.evaluation.report import compare, passes, read_report, to_text, write_report
     from homespeaker.evaluation.runner import run_cases
@@ -173,6 +174,10 @@ def _eval(args: argparse.Namespace) -> int:
         suites = find_suites(SUITES_PATH)
     except SuiteError as error:
         print(f"Cannot load the suites: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    problem = unmeasured_prompt(suites)
+    if problem is not None:
+        print(problem, file=sys.stderr)
         return EXIT_BAD_SETTINGS
     name: str = args.suite
     if name not in suites:
@@ -269,7 +274,7 @@ def _eval_check(args: argparse.Namespace) -> int:
     """`homespeaker eval-check`: the merge check of the score files. It writes nothing."""
     # Imported here for the same reason as in `_ask` (TRAM-B31).
     from homespeaker import prompts
-    from homespeaker.agent_evaluation import SUITES_PATH, measured
+    from homespeaker.agent_evaluation import SUITES_PATH, measured, unmeasured_prompt
     from homespeaker.evaluation.merge_check import check_gone_suites, check_suite
     from homespeaker.evaluation.scores import CannotReadError
     from homespeaker.evaluation.suites import SuiteError, find_suites
@@ -282,6 +287,17 @@ def _eval_check(args: argparse.Namespace) -> int:
     except SuiteError as error:
         print(f"Cannot load the suites: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
+    problem = unmeasured_prompt(suites)
+    if problem is not None:
+        print(problem, file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    if not suites:
+        # Started in another folder, `evals/` is not found: nothing would be judged, and
+        # that must not look like a pass. The scores of gone suites are still listed below.
+        print(
+            "Found no suite in evals/. The check has to be started in the root of the repository.",
+            file=sys.stderr,
+        )
     failed = False
     for name, suite in suites.items():
         try:
@@ -306,6 +322,8 @@ def _eval_check(args: argparse.Namespace) -> int:
         return EXIT_BAD_SETTINGS
     for line in gone.lines:
         print(line, flush=True)
+    if not suites:
+        return EXIT_BAD_SETTINGS
     failed = failed or gone.failed
     return EXIT_EVALUATION_FAILED if failed else EXIT_OK
 

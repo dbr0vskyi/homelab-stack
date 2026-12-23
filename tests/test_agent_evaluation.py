@@ -380,6 +380,23 @@ def test_an_unknown_suite_exits_2_and_lists_every_suite(
     assert not (folder / "evals" / "reports" / "latest.json").exists()
 
 
+# AEV-B39, AEV-AC45
+def test_a_suite_with_a_prompt_that_is_not_measured_makes_no_model_call(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (folder / "evals" / "misheard.yaml").write_text(
+        MISHEARD.replace("spoken-lines", "spoken_lines"), encoding="utf-8"
+    )
+    claude = answer_with(monkeypatch)
+
+    assert main(["eval", "misheard"]) == EXIT_BAD_SETTINGS
+
+    error = capsys.readouterr().err
+    assert "misheard" in error
+    assert "spoken_lines" in error
+    assert claude.requests == []
+
+
 # AEV-AC30, AC 24
 def test_the_misheard_suite_sends_the_instructions_of_a_spoken_question(
     folder: Path, monkeypatch: pytest.MonkeyPatch

@@ -8,7 +8,7 @@ returns. That function is made here (agent-evaluation.spec.md).
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -37,6 +37,8 @@ SUITE_REPORTS_PATH = Path("evals/reports/suites")  # the latest one of each suit
 
 # The name a suite gives to the lines that a spoken question adds.
 _SPOKEN_LINES_NAME = "spoken-lines"
+# The names that a suite may list under `prompts`: what `measured` knows how to measure.
+_MEASURED_PROMPTS = ("voice-agent", _SPOKEN_LINES_NAME)
 
 # US dollars per million tokens. From
 # https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-22.
@@ -62,6 +64,20 @@ def _fixed_tools(settings: Settings) -> ToolRegistry:
     return default_tools(
         settings, now=lambda: FIXED_NOW, departures=fixed_departures, weather=fixed_weather
     )
+
+
+def unmeasured_prompt(suites: Mapping[str, CaseFile]) -> str | None:
+    """A message about the first name under `prompts` that nothing here measures.
+
+    A mistyped name such as `spoken_lines` would otherwise ask the suite without the
+    lines, and its score would still agree with the check.
+    """
+    for suite, case_file in suites.items():
+        for name in case_file.prompts:
+            if name not in _MEASURED_PROMPTS:
+                known = ", ".join(_MEASURED_PROMPTS)
+                return f"Suite {suite}: no prompt is named {name}. The names are: {known}"
+    return None
 
 
 @dataclass(frozen=True)
