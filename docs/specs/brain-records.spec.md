@@ -60,11 +60,11 @@ WHEN the brain records a model request of a run, one that failed or got no reply
 
 ### BREC-B4 Work that no caller records is journalled
 
-WHEN a run ends that was answered `pending`, cancelled, left by a lost connection, cut short by a stop of the service or asked by `homespeaker think`, or that was a background task's, THE brain SHALL add one journal entry with where it was asked, its model calls and any failure.
+WHEN a run ends that was answered `pending`, cancelled, left by a lost connection or asked by `homespeaker think`, or that was a background task's, THE brain SHALL add one journal entry with where it was asked, its model calls and any failure.
 
 - GIVEN a voice question answered after `pending` WHEN its run ends THEN one entry names `speaker` and holds all its calls
-- GIVEN a background task, answered, failed or cancelled, WHEN its run ends THEN one entry, as asked on Telegram, holds all its calls that got a reply, and no other entry holds them
-- GIVEN a text message whose caller waited for the reply WHEN it is answered THEN the brain adds no entry
+- GIVEN a background task, answered, failed or cancelled, also one whose run failed before any model was asked, WHEN its run ends THEN one entry, as asked on Telegram, holds all its calls that got a reply, and no other entry holds them
+- GIVEN a spoken question or a chat message whose caller waits for the reply WHEN the caller gets it, also the reply of a run that a stop cut short (BASK-B17, BASK-B18), THEN the brain adds no entry
 
 ### BREC-B5 Each run is one trace
 
@@ -100,13 +100,28 @@ WHEN the brain sends the trace of a run that has no answer THE brain SHALL mark 
 - GIVEN a run that was cancelled, or cut short by a stop of the service, WHEN its trace is read THEN the run's entry is an error that names a stage and a kind
 - GIVEN a run that answered although the API had refused one of its requests as too long, so that the chat was shortened and asked about again, WHEN its trace is read THEN that request's entry is an error and the run's entry is not
 
-### BREC-B10 A background task lost in a crash is journalled at the next start
+### BREC-B10 A task's missing journal entry is added at the next start
 
-WHEN the service starts after a crash or a power cut ended it before the run of a background task had its journal entry THE brain SHALL add that entry (BREC-B4), as asked on Telegram, with the model calls of the task that got a reply.
+WHEN the service starts after it ended before the run of a background task had its journal entry THE brain SHALL add that entry (BREC-B4), as asked on Telegram, with the model calls of the task that got a reply and were kept with it.
 
 - GIVEN a service killed while a task runs, after two of its model requests got a reply, WHEN it is started THEN one entry holds those two calls
 - GIVEN that service WHEN it is stopped and started once more THEN no further entry is added for the task
-- GIVEN a task whose run had ended when the power was cut, before its entry was added, WHEN the service starts THEN one entry holds its calls that got a reply, while a task that only waited had no run and gets no entry
+- GIVEN a task whose run had ended when the service ended, before its entry was added, WHEN the service starts THEN one entry holds its calls that got a reply, while a task that only waited had no run and gets no entry
+
+### BREC-B31 A task's journal entry that cannot be written is tried again
+
+WHEN the journal entry of a background task cannot be written, unless its month's journal is full (JRN-B6), THE brain SHALL try again while the service runs until it is written.
+
+- GIVEN a journal that takes nothing as a task ends WHEN it takes entries again THEN it holds one entry of the task, with no restart
+- GIVEN a month's journal over 5,000,000 bytes WHEN a task ends THEN its entry is not tried again, also once the next month has begun
+- GIVEN a service stopped while the journal still takes nothing WHEN it starts again and the journal takes entries THEN one entry of the task is added (BREC-B10)
+
+### BREC-B32 A task's entry holds every call that the brain knows
+
+WHEN the brain adds the journal entry of a background task while the service that ran the task still runs THE brain SHALL give it every model call of the task that got a reply, also one that the kept tasks did not take.
+
+- GIVEN kept tasks that take no write while a task's model request gets its reply WHEN the task's entry is added THEN it holds that call
+- GIVEN that service ended before the entry was added WHEN it starts again THEN the entry holds the calls that the kept tasks hold (BREC-B10)
 
 ### BREC-B11 A background task's trace says what it is
 
@@ -249,13 +264,15 @@ WHEN a run ends THE brain SHALL give its reply without waiting for the run's tra
 
 - BREC-AC1 (BREC-B1, BREC-B2): The reply to a researched message holds the calls of the answering model and of the researcher and none of a background task it started, and a `pending` reply holds none
 - BREC-AC2 (BREC-B3): A call with cache reads, cache writes of both lifetimes and searches is recorded with each of those numbers as the API reported it, and with input tokens that count the cached ones
-- BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, a stopped one, one of `think` and a background task's, answered, failed or cancelled, each add one journal entry with their calls and place, and a run whose caller waited adds none
+- BREC-AC3 (BREC-B4): A run answered after `pending`, a cancelled one, one of `think` and a background task's, answered, failed or cancelled, each add one journal entry with their calls and place, also when a stop cuts the run short, and a spoken question or chat message whose caller waited adds none, also when a stop cuts it short
 - BREC-AC4 (BREC-B5): Each run, failed and cancelled ones included, sends one trace with `PHOENIX_API_KEY` set, and none without it
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
 - BREC-AC8 (BREC-B9): In the traces of an answered, a failed, a cancelled and a stopped run, the run's entry has the error status in the last three only, naming the stage and the kind of the failure and no word of the question, and a failed model request in an answered run has it on its own entry only
-- BREC-AC9 (BREC-B10): A service killed with a running background task, or after a task's run ended and before its entry was added, and started again adds one journal entry with the task's answered model calls; a further start adds none, and a task that only waited has none
+- BREC-AC9 (BREC-B10): A service killed with a running background task, or ended after a task's run and before its entry was added, by a kill or by a stop with a journal that takes nothing, and started again adds one journal entry with the task's kept answered model calls; a further start adds none, and a task that only waited has none
+- BREC-AC24 (BREC-B31): With a journal that takes nothing as a background task ends, it holds exactly one entry of the task once it can be written, while the service still runs, and a month over 5,000,000 bytes gets none of it, also later
+- BREC-AC25 (BREC-B32): With kept tasks that take no model call of a task, the task's entry, added while the service still runs, holds every call of the task that got a reply
 - BREC-AC10 (BREC-B5, BREC-B11): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `
 - BREC-AC21 (BREC-B28, BREC-B29, BREC-B12, BREC-B27): The run's entry of a trace is an agent that lasts from the message's arrival to the run's end and holds the question and, for an answered run, the answer, with keys masked, and the trace is in the project `homespeaker`
 - BREC-AC22 (BREC-B13, BREC-B24, BREC-B27): In the trace of a run, each model request that got a reply is a model call with the model's name, the provider and its tokens, and each tool call is a tool with its name, the arguments the model gave and its result

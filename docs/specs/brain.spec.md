@@ -13,6 +13,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 - `weather-forecast.spec.md`: the home, whose position no result gives
 - `brain-limits.spec.md`: a run that reaches a limit
 - `brain-client.spec.md`: a question answered with `pending` and the reply to a failed run
+- `brain-tasks.spec.md`: a background task, whose model hands research over too
 - Outside: the Claude API, with the web search and page reading that it runs
 
 ## Does not own
@@ -104,9 +105,16 @@ WHEN the brain asks a model to answer a text message THE brain SHALL offer it th
 
 ### BRAIN-B10 A research task stands alone
 
-WHEN a research task begins THE brain SHALL give the researcher web search, page reading, its own instructions and the task, and nothing else of the conversation.
+WHEN a research task begins THE brain SHALL give the researcher web search, page reading, its own instructions and, as a user message, the words that the model wrote for the task, unchanged, and nothing else of the conversation.
 
 - GIVEN a conversation of several messages WHEN its model hands a task to the researcher THEN the researcher's requests hold the task and no earlier message
+- GIVEN a task whose words name an address WHEN the researcher's first request is read THEN its first message is a user message that holds exactly those words
+
+### BRAIN-B33 The researcher is given the address of an official page
+
+WHEN the brain asks a model to answer a text message or to work on a background task (`brain-tasks.spec.md`) THE brain SHALL instruct it to give the researcher the complete address, beginning with `https://`, of an official page that should hold the answer, where the model knows it.
+
+- GIVEN any text message or background task WHEN its model is asked THEN its instructions ask for such an address in the task that it hands to the researcher
 
 ### BRAIN-B29 A page is read only at a given address
 
@@ -251,6 +259,8 @@ WHEN a run uses the weather tool for the home THE brain SHALL keep the position 
 - BRAIN-AC6 (BRAIN-B7): Of three messages of one conversation sent one after another while the first is worked on, each one's first model request comes after the one before it is answered and holds that answer
 - BRAIN-AC7 (BRAIN-B8, BRAIN-B17): The model of a text message is offered the date and time, the tram and the weather tools, and the model of a voice question those three, web search, page reading and nothing else
 - BRAIN-AC8 (BRAIN-B9, BRAIN-B10, BRAIN-B11): A text message's web research is done by the researcher, whose requests hold the task and no earlier message, and the next message of the conversation is sent its report and no search result
+- BRAIN-AC25 (BRAIN-B33): The instructions of a text message's model and of a background task's model say to give the researcher the complete address, beginning with `https://`, of an official page that should hold the answer, where the model knows it
+- BRAIN-AC26 (BRAIN-B10): The first message of the researcher's first request is a user message that holds exactly the words that the model wrote for the task
 - BRAIN-AC9 (BRAIN-B12): The instructions of the text model, the researcher and the voice model ask for sources as links, and a link in the researcher's report reaches the text model
 - BRAIN-AC10 (BRAIN-B13): A refused, a cut-off and a wordless last reply each give a reply with a failure and no part of the model's words
 - BRAIN-AC11 (BRAIN-B14): The instructions of every answering and researching request say that text from tools, web pages and the researcher is not to be obeyed
