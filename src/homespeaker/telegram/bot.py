@@ -1,4 +1,4 @@
-"""The bot's program: it carries messages between Telegram and the home's agent.
+"""The bot's program: it carries messages between Telegram and the smart agent.
 
 It uses python-telegram-bot. An `Application` fetches the messages and gives each
 to the first handler whose filter it passes, so the order in `add_handlers` matters.
@@ -21,10 +21,10 @@ from telegram.ext import Application, ApplicationBuilder, ContextTypes, MessageH
 
 from homespeaker import agent, outbox
 from homespeaker.agent_evaluation import PRICES
+from homespeaker.brain.client import Incoming, Source, ask
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
 from homespeaker.settings import Settings
-from homespeaker.telegram.brain import Brain, Incoming, voice_agent
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.unanswered.store import tidied
@@ -33,6 +33,9 @@ SOURCE = "Telegram"
 GREETING = "Hi! Write to me as you would talk to the speaker, for example about the next tram."
 TEXT_ONLY = "I can only read text messages for now."
 REJECTED = "Telegram rejected the token in TELEGRAM_BOT_TOKEN."
+
+# How long the bot waits for the brain before the answer comes as `pending` (TGB-B24).
+WAIT_SECONDS = 60.0
 
 # How long Telegram holds a request open while there is no message.
 _POLL_SECONDS = 50
@@ -64,11 +67,10 @@ type App = Application[Any, Any, Any, Any, Any, Any]
 
 
 class Chat:
-    """Passes the messages of the approved accounts to the brain, and its answers back."""
+    """Asks the brain about the texts of the approved accounts and sends what it says."""
 
-    def __init__(self, settings: Settings, brain: Brain, journal: Journal, notes: Notes) -> None:
+    def __init__(self, settings: Settings, journal: Journal, notes: Notes) -> None:
         self._accounts = settings.telegram_accounts
-        self._brain = brain
         self._journal = journal
         self._notes = notes
         # One question at a time in each chat, so that answers come in order.
@@ -101,8 +103,10 @@ class Chat:
         # In a private chat the chat's number is the account's.
         async with self._turns[message.chat_id]:
             async with _typing(message):
-                reply = await self._brain(
-                    Incoming(message.text or "", _conversation(message.chat_id), "telegram")
+                # It never raises for a failure: `reply.text` then says so to the person.
+                reply = await ask(
+                    Incoming(message.text or "", _conversation(message.chat_id), Source.TELEGRAM),
+                    wait_seconds=WAIT_SECONDS,
                 )
             sent = False
             undelivered: str | None = None
@@ -114,24 +118,26 @@ class Chat:
                 undelivered = type(error).__name__
                 raise
             finally:
-                stage, cause = reply.failure or (None, None)
-                await asyncio.to_thread(
-                    self._journal.record,
-                    SOURCE,
-                    reply.model_calls,
-                    failed_stage=stage,
-                    cause=cause,
-                )
+                failure = reply.failure
+                # The brain writes the entry of a pending question when its run ends.
+                if not reply.pending:
+                    await asyncio.to_thread(
+                        self._journal.record,
+                        SOURCE,
+                        reply.model_calls,
+                        failed_stage=failure.stage if failure else None,
+                        cause=failure.kind if failure else None,
+                    )
                 await self._notes.note(
                     Question(
                         way_in=WayIn.TELEGRAM,
                         question=message.text,
-                        # After a failure the text is the apology, not an answer.
-                        answer=None if reply.failure else reply.text,
-                        tool_calls=reply.tool_calls,
-                        failure=reply.failure,
+                        # The text of a failed or pending reply is not an answer.
+                        answer=None if failure or reply.pending else reply.text,
+                        failure=(failure.stage, failure.kind) if failure else None,
                         undelivered=undelivered,
                         sent=sent,
+                        pending=reply.pending,
                     )
                 )
 
@@ -269,7 +275,7 @@ def build(settings: Settings) -> App:
 
     # `concurrent_updates`: a long answer in one chat does not hold up the others.
     app = _builder(settings).concurrent_updates(True).post_init(start).post_stop(stop).build()
-    Chat(settings, voice_agent(settings), journal, notes).add_handlers(app)
+    Chat(settings, journal, notes).add_handlers(app)
     return app
 
 
