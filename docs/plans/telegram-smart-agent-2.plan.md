@@ -1,7 +1,7 @@
 ---
 task: telegram-smart-agent-2
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/telegram-bot.spec.md, docs/specs/brain-client.spec.md, docs/specs/question-journal.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/question-cases.spec.md, docs/specs/voice-hand-over.spec.md, docs/specs/trace-store.spec.md, docs/specs/agent-traces.spec.md, docs/specs/overview.spec.md, docs/specs/brain-records.spec.md, docs/specs/brain-service.spec.md]
 ---
 
