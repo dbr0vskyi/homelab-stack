@@ -133,6 +133,7 @@ This repository is public. It holds code, templates and fake example data only. 
 
 - [Setup Guide](docs/setup-guide.md)
 - [Speaker Guide](docs/speaker-guide.md)
+- [Prompts Guide](docs/prompts-guide.md)
 - [Hardware Setup](docs/hardware-setup.md)
 - [Monitoring](docs/monitoring.md)
 - [Tailscale](docs/tailscale-setup.md)
