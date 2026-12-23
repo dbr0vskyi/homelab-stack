@@ -2,13 +2,17 @@
 
 ## Purpose
 
-What holds for every trace of the home's agents, of a turn of the text agent and of a run of the brain alike: where it says the question was asked, what it says the model calls used and what answering cost, and that a trace which cannot be built harms no question. The own entry of a turn or a run is the one above all its other entries.
+What holds for every trace of the home's agents, of a turn of the text agent and of a run of the brain alike: where it says the question was asked, which prompts its model calls were asked with, what it says they used and what answering cost, and that a trace which cannot be built harms no question. The own entry of a turn or a run is the one above all its other entries.
 
 ## Depends on
 
 - `text-agent.spec.md`: a turn and the entry of its trace that is above all others
+- `text-agent-instructions.spec.md`: the follow-up instruction
 - `brain-records.spec.md`: a run, its trace and the run's own entry
 - `question-journal.spec.md`: how the cost of model calls is added up and what is recorded of a call
+- `prompts.spec.md`: a prompt, its name and how its version is made
+- `voice-hand-over.spec.md`: the line that the gateway adds for a hand-over
+- `brain-limits.spec.md`: a closing request and its limits
 - Outside: Phoenix, which reads a trace and works out costs of its own
 - Outside: OpenInference, whose names Phoenix reads in a trace
 
@@ -19,6 +23,7 @@ What holds for every trace of the home's agents, of a turn of the text agent and
 - That the trace of a run names no conversation: `brain-records.spec.md`
 - How the cost of model calls is added up, and the held prices: `question-journal.spec.md`
 - The store that keeps the traces: `trace-store.spec.md`
+- What a prompt is, its name and how its version is made: `prompts.spec.md`
 
 ## Behaviours
 
@@ -61,6 +66,49 @@ WHEN the trace of a turn or a run cannot be built THE program SHALL answer and r
 - GIVEN a trace that cannot be built WHEN `homespeaker ask` has its turn traced THEN the command has printed the answer and exits 0
 - GIVEN a run of the brain whose trace cannot be built WHEN it ends THEN its caller gets the reply, and the journal the entry, that they get with no key
 
+### TRACE-B6 A model call's entry names its prompts
+
+WHEN a trace shows a model call whose request carried prompts or added lines (TRACE-B7) THE trace SHALL give on the call's entry their names as `prompt.id` and their versions as `llm.prompt_template.version`, each joined by commas in the order in which the request carries them.
+
+- GIVEN a follow-up question to which the gateway added its line WHEN its trace is read THEN a call's `prompt.id` is `voice-agent,hand-over,follow-up` and it holds three versions in that order
+- GIVEN a chat message with research, of a chat that can start background tasks, WHEN its trace is read THEN the answering model's entries name `chat-agent,chat-tasks` and the researcher's name `researcher`
+- GIVEN a request that got no reply WHEN its trace is read THEN its entry names what it carried as an answered one does
+
+### TRACE-B7 A line that the program adds has a name of its own
+
+WHEN a trace names a line that the program adds to a request beside the prompts THE trace SHALL use the line's own fixed name: `hand-over` for the gateway's (HAND-B5), `follow-up` for the follow-up instruction (AGT-B60), `closing-answer` for the closing line of a run and `closing-report` for that of a research task (BLIM-B9).
+
+- GIVEN a voice question whose closing request carries that line WHEN the request's entry is read THEN `prompt.id` is `voice-research,closing-answer`
+- GIVEN a research task whose closing request carries that line WHEN the request's entry is read THEN `prompt.id` is `researcher,closing-report`
+- GIVEN a closing request that carries no such line because a web search is still open WHEN its entry is read THEN no closing line is named
+
+### TRACE-B8 An added line's version is made from its words
+
+WHEN a trace names the version of an added line (TRACE-B7) THE trace SHALL give a version made from the words of the line that was sent, in the way that a prompt's is made from its text (PRM-B6).
+
+- GIVEN a traced follow-up and then other words for the follow-up instruction WHEN a later follow-up is traced THEN the two traces hold different versions of `follow-up`
+
+### TRACE-B9 A request with no prompt names none
+
+WHEN a model call's request carried no prompt and no added line THE trace SHALL give its entry neither `prompt.id` nor `llm.prompt_template.version`.
+
+- GIVEN a long conversation that is summarized before a message is answered WHEN its trace is read THEN the summary's entry names nothing and the entries after it name `chat-agent`
+- GIVEN a voice turn that failed because its prompt could not be read WHEN its trace is read THEN its failed call's entry names nothing
+
+### TRACE-B10 A trace names the version that was sent
+
+WHEN a prompt's file changes while a turn or a run is under way THE trace SHALL give for each model call the version of the text that the call's request carried.
+
+- GIVEN a prompt edited between a call and the sending of the trace WHEN the trace is read THEN the entry holds the version of the text that was sent, not of the file as it is then
+
+### TRACE-B11 A turn's or a run's own entry lists its prompts
+
+WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or run's own entry (BREC-B28), in `metadata`, an object `prompts` that maps the name of each prompt that one of its model requests carried to the version sent, or to both, joined by a comma, where two texts of it were sent.
+
+- GIVEN a chat message with research WHEN its trace is read THEN `prompts` holds `chat-agent` and `researcher`, and a message answered without research holds no `researcher`
+- GIVEN a follow-up question WHEN its turn is traced THEN `prompts` holds `voice-agent` and no `follow-up`, which is no prompt
+- GIVEN a handed-over turn whose prompt was edited between its two askings (HAND-B15) WHEN it is traced THEN `prompts` holds both versions of `voice-agent`
+
 ## Acceptance criteria
 
 - TRACE-AC1 (TRACE-B1): The traces of a spoken question, of a question asked of the bot and of questions of `homespeaker ask`, `homespeaker think`, `homespeaker voice-check` and `homespeaker eval` say voice, Telegram, terminal, terminal, terminal and evaluation
@@ -68,3 +116,11 @@ WHEN the trace of a turn or a run cannot be built THE program SHALL answer and r
 - TRACE-AC3 (TRACE-B3): The entry of a model call with 2 web searches holds the number 2, and that of a call without one holds no number of searches
 - TRACE-AC4 (TRACE-B4): The own entry of a traced turn and of a traced run holds the cost in US dollars that JRN-B9 gives for its model calls, with searches and cache writes of both lifetimes at the repository's prices, and a call without a reply and the tokens of a model with no held price add nothing
 - TRACE-AC5 (TRACE-B5): With a trace that cannot be built, `homespeaker ask` prints the answer and exits 0, and a run of the brain gives the reply and the journal entry that it gives without a Phoenix key
+- TRACE-AC6 (TRACE-B6): The entry of a model call holds the names of the prompts and added lines that its request carried as `prompt.id` and their versions as `llm.prompt_template.version`, comma-joined in the request's order
+- TRACE-AC7 (TRACE-B6): Two calls whose requests carried different sets of prompts and added lines differ in `prompt.id` or `llm.prompt_template.version`
+- TRACE-AC8 (TRACE-B7): The gateway's line, the follow-up instruction and the two closing lines are named `hand-over`, `follow-up`, `closing-answer` and `closing-report`
+- TRACE-AC9 (TRACE-B8): The version of an added line is made from its words as a prompt's is from its text, and changes when the words change
+- TRACE-AC10 (TRACE-B9): The entry of a summary request, and that of a call for which no prompt was read, hold neither `prompt.id` nor `llm.prompt_template.version`
+- TRACE-AC11 (TRACE-B10): After a prompt's file is edited between a model call and the sending of the trace, the call's entry holds the version of the text that was sent
+- TRACE-AC12 (TRACE-B11): The own entry of a traced turn and of a traced run holds in `metadata` under `prompts` the name and version of each prompt that a request carried, the researcher's included, and of no other
+- TRACE-AC13 (TRACE-B11): A turn that sent two texts of one prompt holds both versions under that prompt's name
