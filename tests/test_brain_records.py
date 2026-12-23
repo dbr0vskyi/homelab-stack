@@ -14,11 +14,13 @@ import urllib.error
 from collections.abc import AsyncIterator, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from email.message import Message
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
@@ -44,6 +46,7 @@ from homespeaker.costs import calls_cost, entries_cost
 from homespeaker.journal import Entry, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
+from homespeaker.telegram.watch import Watch
 from homespeaker.tools import ToolRegistry
 from tests.fake_claude_brain import (
     Block,
@@ -1786,6 +1789,72 @@ def test_a_stop_while_the_kept_tasks_take_no_write_leaves_one_entry_of_a_task(
             assert journal() == [written]
 
     asyncio.run(scenario())
+
+
+# BREC-B4, BREC-B10, AC 7
+def test_a_task_that_could_not_begin_is_journalled_once_where_its_mark_was_not_kept(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_: object) -> bool:
+        msg = "database or disk is full"
+        raise sqlite3.OperationalError(msg)
+
+    claude.script = chat_and_tasks
+    tried = sending(monkeypatch)
+    # The message cannot be left, so the task is still kept when the service starts again.
+    out = blocked("outbox")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home_:
+            running = BrainService(home_.assistant)
+            with monkeypatch.context() as disk:
+                # The kept tasks take the end, but neither the start nor the entry's mark.
+                disk.setattr(TaskStore, "begin", full)
+                disk.setattr(TaskStore, "mark_journalled", full)
+                await running.handle(asked("start:boats"))
+                await until(lambda: tried)
+                await running.close(grace=1)
+            [written] = journal()
+            assert (written.cause, written.failed_stage) == ("OperationalError", "brain")
+            out.unlink()
+            running = BrainService(home_.assistant)
+            await running.recover_tasks()
+            await running.close()
+            assert journal() == [written]
+
+    asyncio.run(scenario())
+
+
+# TGB-B9, BREC-B31, AC 7
+def test_the_morning_summary_counts_a_failed_task_on_the_day_it_began(
+    home: Path, claude: FakeClaude, tmp_path: Path
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "background":
+            return reply("half", stop="max_tokens")  # no answer, so the task fails
+        return chat_and_tasks(body)
+
+    claude.script = script
+    # A day long past, a minute before its end at home. The entry is written now,
+    # days later, as that of a task whose journal took nothing for a long time.
+    began = datetime(2026, 3, 10, 23, 59, tzinfo=ZoneInfo(Settings().timezone))
+    sent: list[str] = []
+
+    async def send(text: str) -> None:
+        sent.append(text)
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home_:
+            running = BrainService(replace(home_.assistant, now=lambda: began))
+            await running.handle(asked("start:boats"))
+            await settled()
+            await running.close()
+        next_morning = began + timedelta(hours=10)
+        await Watch(Settings(), Journal(Settings()), send, now=lambda: next_morning).check()
+
+    asyncio.run(scenario())
+
+    assert sent == ["Yesterday 1 of 1 questions failed:\n• Telegram, brain: NoAnswerError (1x)"]
 
 
 # BREC-AC8, BREC-AC10, TRACE-AC1, TRACE-AC4, AC 12
