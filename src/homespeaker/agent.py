@@ -90,17 +90,28 @@ def run_turn(
     client: anthropic.Anthropic,
     tools: ToolRegistry,
     earlier: Sequence[Exchange] = (),
+    hand_over: Callable[..., object] | None = None,
+    lines: Sequence[str] = (),
 ) -> TurnResult:
     """Answer the question and return the answer with what was done to reach it.
 
     `earlier` are the latest exchanges before this question, oldest first. The
     model is sent each of them before the question (AGT-B40).
 
+    `hand_over` is one more tool, for this turn only (AGT-B45). Once it has run
+    without failing, the turn ends with no answer and is marked as handed over
+    (AGT-B46). `lines` are added to the instructions of this turn, each on a
+    line of its own (AGT-B5).
+
     Raises `ModelCallError` when a model call fails.
     """
     started = time.monotonic()
     # Read on every turn, so an edit takes effect without a restart (AGT-B5).
     instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    instructions += "".join(f"{line}\n" for line in lines)
+    if hand_over:
+        tools = tools.with_tool(hand_over)
+    handed_over = False
     messages: list[MessageParam] = []
     for exchange in earlier:
         messages.append({"role": "user", "content": exchange.question})
@@ -163,6 +174,12 @@ def run_turn(
                     ended_ns=call_ended,
                 )
             )
+            if hand_over and block.name == hand_over.__name__ and not failed:
+                handed_over = True
+        # Only now, so that every other call of this reply has run too.
+        if handed_over:
+            answer = ""
+            break
         messages.append({"role": "assistant", "content": reply.content})
         messages.append({"role": "user", "content": results})
 
@@ -171,6 +188,7 @@ def run_turn(
         tool_calls=tuple(tool_calls),
         model_calls=tuple(model_calls),
         seconds=time.monotonic() - started,
+        handed_over=handed_over,
     )
 
 

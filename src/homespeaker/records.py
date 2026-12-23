@@ -64,6 +64,8 @@ class TurnResult:
     tool_calls: tuple[ToolCall, ...]
     model_calls: tuple[ModelCall, ...]
     seconds: float
+    # AGT-B47: the turn ended at a hand-over tool, so there is no answer.
+    handed_over: bool = False
 
     @property
     def input_tokens(self) -> int:
