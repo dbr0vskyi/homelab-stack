@@ -1752,7 +1752,7 @@ def test_a_start_adds_the_entry_that_a_stop_could_not_write(
 
 
 @pytest.mark.parametrize("fail_from", ["before the task ends", "after its end is kept"])
-# BREC-AC9, AC 7
+# BREC-B10, BREC-B31, BTASK-B27, AC 7
 def test_a_stop_while_the_kept_tasks_take_no_write_leaves_one_entry_of_a_task(
     home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_from: str
 ) -> None:
@@ -1775,15 +1775,17 @@ def test_a_stop_while_the_kept_tasks_take_no_write_leaves_one_entry_of_a_task(
                 await until(lambda: tried)
                 disk.takes = "reads"
                 folder.unlink()
-            await running.close(grace=1)  # the journal would take an entry by now
+            await running.close(grace=1)
+            # The journal takes entries, so it has this one, whatever the kept tasks take.
+            [written] = journal()
+            assert (written.source, len(written.usage)) == ("Telegram", 1)
             disk.takes = "everything"
             running = BrainService(home_.assistant)
             await running.recover_tasks()
             await running.close()
+            assert journal() == [written]
 
     asyncio.run(scenario())
-
-    assert [entry.source for entry in journal()] == ["Telegram"]
 
 
 # BREC-AC8, BREC-AC10, TRACE-AC1, TRACE-AC4, AC 12

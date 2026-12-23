@@ -14,17 +14,21 @@ from pathlib import Path
 import pytest
 
 from homespeaker import agent, cli
+from homespeaker import journal as journal_module
 from homespeaker.gateway import control
 from homespeaker.journal import FOLDER, MAX_FILE_BYTES, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
+from tests import fake_claude_brain as fake_brain
+from tests import test_brain_tasks as brain_tasks
 from tests.fake_device import QUESTION, gateway, tone, wait_until
 from tests.fake_speech import FakeTranscriber
 from tests.test_agent import API_KEY, FakeClaude, words
+from tests.test_brain_tasks import claude
 from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
 from tests.test_tracing import refused
 
-__all__ = ["fakes", "gateway_env"]  # fixtures
+__all__ = ["claude", "fakes", "gateway_env"]  # fixtures
 
 NOON = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 TODAY = NOON.date()
@@ -141,8 +145,7 @@ def test_a_month_over_its_size_takes_no_entry(caplog: pytest.LogCaptureFixture) 
     assert warnings == ["The journal cannot be written: OSError"]
 
 
-# BREC-AC24, AC 7: the journal's part. A writer tries an entry again until `record`
-# returns True, so what it returns decides how many entries the journal holds.
+# BREC-B31
 @pytest.mark.usefixtures("clean_env")
 def test_record_says_whether_anything_is_left_to_try() -> None:
     folder = Settings().data_dir / FOLDER
@@ -186,6 +189,56 @@ def test_an_entry_after_a_torn_line_is_read_whole() -> None:
     journal().record("Telegram", [CALL])
 
     assert [entry.source for entry in journal().read(TODAY, TODAY)] == ["speaker", "Telegram"]
+
+
+# BREC-B10
+@pytest.mark.usefixtures("clean_env")
+def test_an_entry_dated_by_its_writer_is_written_once() -> None:
+    began = NOON - timedelta(hours=1)
+
+    assert journal().record("Telegram", [CALL], at=began) is True
+    assert journal().record("Telegram", [CALL], at=began) is True  # it holds it already
+    assert journal().record("Telegram", [CALL], at=NOON) is True  # another question
+
+    assert [entry.at for entry in journal().read(TODAY, TODAY)] == [began, NOON]
+
+
+# BREC-AC24, AC 7
+def test_a_disk_that_cuts_a_tasks_entry_short_leaves_one_whole_entry_of_it(
+    claude: fake_brain.FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tried = brain_tasks.sending(monkeypatch)
+    write = os.write
+    cut: list[bytes] = []
+
+    def part(descriptor: int, data: bytes) -> int:
+        if b'"source"' not in data:  # not a line of the journal
+            return write(descriptor, data)
+        cut.append(data)
+        return write(descriptor, data[:10])
+
+    async def scenario() -> None:
+        async with brain_tasks.service(tmp_path) as running:
+            with monkeypatch.context() as full_disk:
+                full_disk.setattr(os, "write", part)
+                await running.handle(brain_tasks.asked("start:boats"))
+                await brain_tasks.until(lambda: tried and cut)
+                assert brain_tasks.journal() == []
+            # The disk takes files again, and the service goes on.
+            await brain_tasks.tried_again(running, lambda: not brain_tasks.tasks_kept())
+            assert [entry.source for entry in brain_tasks.journal()] == ["Telegram"]
+
+            # The month is full: a task's entry is given up, not kept for later.
+            with monkeypatch.context() as full_month:
+                full_month.setattr(journal_module, "MAX_FILE_BYTES", 0)
+                await running.handle(brain_tasks.asked("start:trains"))
+                await brain_tasks.settled()
+            running.settle_ended_tasks()
+            assert [entry.source for entry in brain_tasks.journal()] == ["Telegram"]
+
+    asyncio.run(scenario())
+
+    assert len(brain_tasks.journal()) == 1
 
 
 def _write_many(number: int) -> None:

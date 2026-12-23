@@ -80,15 +80,20 @@ class Journal:
         failed_stage: str | None = None,
         cause: str | None = None,
         check: bool = False,
+        at: datetime | None = None,
     ) -> bool:
         """Add one question, or one check of an answer. It blocks on the disk, and never raises.
 
         A caller on an event loop runs it in a thread. `False` says that the write failed and
         may be tried again. `True` says that nothing is left to try: the entry is written, or
         its month's file is full.
+
+        A caller that may try an entry again after a restart, when it no longer knows whether
+        the entry was written, gives its time as `at`: nothing is added where the journal
+        already holds an entry of this source and time.
         """
         entry = Entry(
-            at=self._now(),
+            at=at or self._now(),
             source=source,
             usage=tuple(
                 Usage(
@@ -107,7 +112,7 @@ class Journal:
             check=True if check else None,  # None is left out of the line
         )
         try:
-            if self._append(entry):
+            if (at is not None and self._holds(entry)) or self._append(entry):
                 return True
         except OSError as error:
             self._warn(error)
@@ -137,6 +142,12 @@ class Journal:
                 if first <= entry.at.astimezone(self._zone).date() <= last:
                     entries.append(entry)
         return entries
+
+    def _holds(self, entry: Entry) -> bool:
+        day = entry.at.astimezone(self._zone).date()
+        return any(
+            (held.source, held.at) == (entry.source, entry.at) for held in self.read(day, day)
+        )
 
     def _append(self, entry: Entry) -> bool:
         """Write the line of `entry`. `False` where its month's file is full."""
