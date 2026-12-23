@@ -1,7 +1,7 @@
 ---
 task: talking-on
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/follow-up-turn.spec.md, docs/specs/speaker-voice.spec.md, docs/specs/voice-turn.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/text-agent.spec.md, docs/specs/settings.spec.md, docs/specs/question-journal.spec.md, docs/specs/speaker-setup.spec.md]
 ---
 
