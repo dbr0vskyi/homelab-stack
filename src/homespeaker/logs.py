@@ -3,13 +3,19 @@
 The program and its libraries log to standard error at `SPEAKER_LOG_LEVEL` or
 higher (CFG-B8). Libraries log whole messages at DEBUG, so audio is replaced by
 its size before any handler sees a line (TURN-B18). Keys are masked by
-`redaction.redacted_logs`.
+`redaction.redacted_logs`. The DEBUG lines of one question can be held back with
+`HeldLines` (FUP-B13).
 """
 
 from __future__ import annotations
 
+import contextvars
+import copy
 import logging
 import re
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -66,6 +72,82 @@ def _wrap_record_factory() -> None:
     logging.setLogRecordFactory(make_record_without_audio)
 
 
+class HeldLines:
+    """The DEBUG lines of one question, kept back until it is known whether to write them.
+
+    Lines logged inside `holding()` are held, as are those of the tasks and
+    `asyncio.to_thread` calls started there. `release` writes them and `drop`
+    forgets them. Lines of INFO and higher are never held (FUP-B13).
+    """
+
+    def __init__(self) -> None:
+        self._lines: list[tuple[logging.Handler, logging.LogRecord]] = []
+        self._released = False
+        self._dropped = False
+        # The agent logs from a thread of its own.
+        self._lock = threading.Lock()
+
+    @contextmanager
+    def holding(self) -> Iterator[None]:
+        token = _held_lines.set(self)
+        try:
+            yield
+        finally:
+            _held_lines.reset(token)
+
+    def keep(self, handler: logging.Handler, record: logging.LogRecord) -> bool:
+        """Take the record if it is to wait or to be forgotten; `False` lets it pass."""
+        with self._lock:
+            if self._released:
+                return False
+            if not self._dropped:
+                # A copy, as other handlers get the same record. The message is
+                # finished now: what it was made from may change later.
+                held = copy.copy(record)
+                held.msg, held.args = record.getMessage(), ()
+                self._lines.append((handler, held))
+            return True
+
+    def release(self) -> None:
+        """Write the held lines, and let later ones pass. After `drop` it does nothing."""
+        with self._lock:
+            lines, self._lines = self._lines, []
+            self._released = not self._dropped
+        for handler, record in lines:
+            handler.handle(record)
+
+    def drop(self) -> None:
+        """Forget the held lines and any that follow."""
+        with self._lock:
+            self._lines = []
+            self._dropped = True
+
+
+_held_lines: contextvars.ContextVar[HeldLines | None] = contextvars.ContextVar(
+    "held_lines", default=None
+)
+
+
+class _HoldDebugLines(logging.Filter):
+    """Keeps a handler from writing the lines that `HeldLines` takes."""
+
+    def __init__(self, handler: logging.Handler) -> None:
+        super().__init__()
+        self._handler = handler
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        held = _held_lines.get()
+        if held is None or record.levelno >= logging.INFO:
+            return True
+        try:
+            return not held.keep(self._handler, record)
+        except Exception:
+            # A message that does not fit its arguments: report it as a handler
+            # would, and do not fail the code that logged it.
+            self._handler.handleError(record)
+            return False
+
+
 def configure_logging(level: str) -> None:
     """Write log lines of `level` or higher to standard error.
 
@@ -81,6 +163,7 @@ def configure_logging(level: str) -> None:
     handler = logging.StreamHandler()
     handler.set_name(_HANDLER_NAME)
     handler.setFormatter(logging.Formatter(_FORMAT))
+    handler.addFilter(_HoldDebugLines(handler))
     root.addHandler(handler)
 
 

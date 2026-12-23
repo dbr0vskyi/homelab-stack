@@ -19,6 +19,7 @@ import sqlite3
 import time
 from collections import defaultdict
 from collections.abc import Callable, Coroutine
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
@@ -47,7 +48,7 @@ from homespeaker.brain.tasks import (
 )
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
-from homespeaker.records import ToolCall
+from homespeaker.records import AskedFrom, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, WayIn, note_late_result
 from homespeaker.unanswered.store import new_case_id
@@ -71,6 +72,13 @@ TASK_FAILED = "Sorry, I could not do that task."
 CUT_FOR_MEMORY = "\n[This was too long to keep whole.]"
 
 logger = logging.getLogger(__name__)
+
+# Traces have threads of their own: waiting for Phoenix in the default ones
+# would hold up the journal, and with it a reply (BREC-B23). One for each run
+# that can be at work at the same time.
+_TRACE_THREADS = ThreadPoolExecutor(
+    max_workers=MAX_TEXT_RUNS + MAX_VOICE_RUNS + limits.TASKS_AT_ONCE, thread_name_prefix="trace"
+)
 
 
 class NoPrice(Exception):  # noqa: N818 (its name is the kind of the failure)
@@ -265,7 +273,8 @@ class BrainService:
         seconds = self._seconds[source] if run.number is None else self._task_seconds
         run.began = run.working = True
         try:
-            if self._settings.brain_model not in PRICES:
+            models = (self._settings.brain_model, self._settings.researcher_model)
+            if any(model not in PRICES for model in models):
                 raise NoPrice
             deadline = asyncio.get_running_loop().time() + seconds
             async with asyncio.timeout_at(deadline):
@@ -372,7 +381,7 @@ class BrainService:
                 failed=kind or None,
                 at_limit=run.recorder.answered_at_limit,
             )
-            self._task_tools[number] = run.recorder.all_tool_calls()
+            self._task_tools[number] = run.recorder.all_tool_calls(time.time_ns())
         # This changes nothing for a cancelled task.
         self._store.end(number, _task_message(request, body), kind or None, note=note)
 
@@ -495,7 +504,7 @@ class BrainService:
                 way_in=WayIn.SPEAKER if voice else WayIn.TELEGRAM,
                 question=run.incoming.text,
                 answer=None if kind else reply.text,
-                tool_calls=tuple(run.recorder.all_tool_calls()),
+                tool_calls=tuple(run.recorder.all_tool_calls(time.time_ns())),
                 earlier=run.incoming.earlier[-1] if voice and run.incoming.earlier else None,
                 failure=(STAGE, kind) if kind else None,
                 at_limit=run.recorder.answered_at_limit,
@@ -534,17 +543,33 @@ class BrainService:
             logger.warning("A result cannot be sent: %s", type(error).__name__)
 
     async def _trace(self, run: _Run, answer: str | None, cause: str) -> None:
-        # In a thread: sending waits for Phoenix for some seconds at worst.
-        await asyncio.to_thread(
+        # A question of `think` arrives as a Telegram message, so `terminal` wins.
+        source = AskedFrom.TERMINAL if run.terminal else AskedFrom(run.incoming.source.value)
+        failure = ""
+        if answer is None:
+            # A voice question given up as too late was not cancelled by anyone:
+            # its caller was told of a time-out, and the trace says the same. A
+            # background task is given up only when its chat or a stop cancels it.
+            message = run.number is None
+            too_late = message and run.given_up and not run.lost and not run.stopped
+            kind = "TimeoutError" if too_late and cause == "CancelledError" else cause
+            failure = f"{STAGE}: {kind}"
+        ended_ns = time.time_ns()
+        send = partial(
             tracing.send_run_trace,
             run.traced,
             self._settings,
             started_ns=run.started_ns,
-            ended_ns=time.time_ns(),
-            model_calls=run.recorder.all_model_calls(cause),
-            tool_calls=run.recorder.all_tool_calls(),
+            ended_ns=ended_ns,
+            model_calls=run.recorder.all_model_calls(cause, ended_ns),
+            tool_calls=run.recorder.all_tool_calls(ended_ns),
             answer=answer,
+            source=source,
+            failure=failure,
+            answered_at_limit=answer is not None and run.recorder.answered_at_limit,
         )
+        # In a thread: sending waits for Phoenix for some seconds at worst.
+        await asyncio.get_running_loop().run_in_executor(_TRACE_THREADS, send)
 
     async def send_due_reminders(self, now: datetime) -> None:
         for reminder in await asyncio.to_thread(self._assistant.reminders.due, now):

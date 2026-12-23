@@ -85,6 +85,25 @@ def refused_use(call: str = "1") -> Block:
     }
 
 
+def refused_read(call: str = "1") -> list[Block]:
+    """A page read whose address has not appeared: the use and its error block."""
+    asked: Block = {
+        "type": "server_tool_use",
+        "id": f"srvtoolu_{call}",
+        "name": "web_fetch",
+        "input": {"url": "https://example.org/unseen"},
+    }
+    result: Block = {
+        "type": "web_fetch_tool_result",
+        "tool_use_id": f"srvtoolu_{call}",
+        "content": {
+            "type": "web_fetch_tool_result_error",
+            "error_code": "url_not_in_prior_context",
+        },
+    }
+    return [asked, result]
+
+
 def reply(*blocks: Block | str, stop: str | None = None, usage: Body | None = None) -> Body:
     content = [words(block) if isinstance(block, str) else block for block in blocks]
     if stop is None:

@@ -38,6 +38,19 @@ MAX_RETRIES = 1  # AGT-B22: one retry gets over a short network fault
 MAX_TOOL_ROUNDS = 5  # AGT-B13
 MAX_ERROR_LENGTH = 200
 COULD_NOT_FINISH = "Sorry, I could not finish that."
+# AGT-B60: added after the instructions for a message heard without the wake word.
+# This wording was tried with the real model, so change it only with a new try.
+FOLLOW_UP_INSTRUCTIONS = (
+    "The last message was heard without the wake word, right after your last answer. "
+    "It may be meant for you, or it may be a television, a radio or people talking to "
+    "each other.\n"
+    "Answer it when it goes on from your last answer, or when it asks for something you "
+    "can give: a fact, an idea, an opinion or what a tool finds. A question or request "
+    "about this home or the people in it, which you cannot see or touch, was said to "
+    "somebody else. So was a question about what the listener saw, did or plans to do. "
+    "When it is not meant for you, or you cannot tell, write only the word SILENT and "
+    "call no tool.\n"
+)
 
 
 class ModelCallError(Exception):
@@ -92,11 +105,16 @@ def run_turn(
     earlier: Sequence[Exchange] = (),
     hand_over: Callable[..., object] | None = None,
     lines: Sequence[str] = (),
+    follow_up: bool = False,
+    on_tool_call: Callable[[], None] | None = None,
 ) -> TurnResult:
     """Answer the question and return the answer with what was done to reach it.
 
     `earlier` are the latest exchanges before this question, oldest first. The
-    model is sent each of them before the question (AGT-B40).
+    model is sent each of them before the question (AGT-B40). `follow_up` says
+    that the question was heard without the wake word (AGT-B60). `on_tool_call`
+    is called just before each tool runs, so that the caller knows of it even
+    while the turn still goes on.
 
     `hand_over` is one more tool, for this turn only (AGT-B53). Once it has run
     without failing, the turn ends with no answer and is marked as handed over
@@ -109,6 +127,8 @@ def run_turn(
     # Read on every turn, so an edit takes effect without a restart (AGT-B5).
     instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
     instructions += "".join(f"{line}\n" for line in lines)
+    if follow_up:
+        instructions += FOLLOW_UP_INSTRUCTIONS
     if hand_over:
         tools = tools.with_tool(hand_over)
     handed_over = False
@@ -149,6 +169,8 @@ def run_turn(
         for block in reply.content:
             if block.type != "tool_use":
                 continue
+            if on_tool_call:
+                on_tool_call()
             call_started = time.time_ns()
             output, failed = tools.run(block.name, block.input)
             call_ended = time.time_ns()

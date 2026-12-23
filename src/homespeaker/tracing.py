@@ -30,6 +30,7 @@ from opentelemetry.trace import Status, StatusCode
 from opentelemetry.util.types import AttributeValue
 
 from homespeaker.records import (
+    AskedFrom,
     FailedModelCall,
     FailedTurn,
     ModelCall,
@@ -116,10 +117,12 @@ def send_trace(
     *,
     evaluation: bool = False,
     stages: Sequence[StageTime] = (),
+    source: AskedFrom = AskedFrom.TERMINAL,
 ) -> None:
     """Send the trace of one ended turn, if the Phoenix key is set.
 
-    With `evaluation`, the trace goes to the evaluations' project (AGT-B36).
+    With `evaluation`, the trace goes to the evaluations' project (AGT-B36) and
+    its source is the evaluation, whatever `source` says.
     `stages` are the times of the caller's own stages (AGT-B37).
     Waits for at most `SEND_TIMEOUT_SECONDS` and never raises.
     """
@@ -141,6 +144,7 @@ def send_trace(
             model_calls=model_calls,
             tool_calls=turn.tool_calls,
             answer=answer,
+            source=AskedFrom.EVALUATION if evaluation else source,
             evaluation=evaluation,
             stages=stages,
         ),
@@ -156,11 +160,15 @@ def send_run_trace(
     model_calls: Sequence[ModelCall | FailedModelCall],
     tool_calls: Sequence[ToolCall],
     answer: str | None,
+    source: AskedFrom,
+    failure: str = "",
+    answered_at_limit: bool = False,
 ) -> None:
     """Send the trace of one run of the brain, if the Phoenix key is set.
 
     A run may have failed, been cancelled or sent no request at all, so its times
-    are given, and `answer` is `None` when it has none. Never raises.
+    are given, and `answer` is `None` when it has none; `failure` then says at
+    which stage and in which way it ended (BREC-B9). Never raises.
     """
     _send(
         settings,
@@ -172,6 +180,10 @@ def send_run_trace(
             model_calls=model_calls,
             tool_calls=tool_calls,
             answer=answer,
+            source=source,
+            of_run=True,
+            failure=failure,
+            answered_at_limit=answered_at_limit,
         ),
     )
 
@@ -244,10 +256,17 @@ def _build_spans(
     model_calls: Sequence[ModelCall | FailedModelCall],
     tool_calls: Sequence[ToolCall],
     answer: str | None,
+    source: AskedFrom,
+    of_run: bool = False,
+    failure: str = "",
+    answered_at_limit: bool = False,
     evaluation: bool = False,
     stages: Sequence[StageTime] = (),
 ) -> tuple[ReadableSpan, ...]:
     """Turn the record of a turn or a run into finished spans, with no key in them."""
+    # Imported here: `costs` imports `agent_evaluation`, which imports this module.
+    from homespeaker.costs import calls_cost
+
     finished = InMemorySpanExporter()
     # Resource attributes belong to every span, so this puts the whole trace in a project.
     resource = {
@@ -265,6 +284,15 @@ def _build_spans(
     }
     if answer is not None:
         root_attributes["output.value"] = redact(answer, settings)
+    # A request without a reply is not billed.
+    replied = [call for call in model_calls if isinstance(call, ModelCall)]
+    # Phoenix shows each key of `metadata`, a JSON object, and filters by it.
+    metadata: dict[str, object] = {"source": source, "cost_usd": calls_cost(replied)}
+    if of_run:
+        metadata["web_searches"] = sum(call.web_searches for call in replied)
+    if answered_at_limit:
+        metadata["answered_at_limit"] = True
+    root_attributes["metadata"] = json.dumps(metadata)
     # An empty context has no parent span, so each turn is a trace of its own.
     root = tracer.start_span(
         "turn", context=Context(), start_time=started_ns, attributes=root_attributes
@@ -279,34 +307,12 @@ def _build_spans(
             attributes={"openinference.span.kind": "CHAIN"},
         ).end(end_time=stage.ended_ns)
 
-    for model_call in model_calls:
-        call_attributes: dict[str, AttributeValue] = {
-            "openinference.span.kind": "LLM",
-            "llm.model_name": model_call.model,
-            "llm.provider": "anthropic",
-        }
-        if not isinstance(model_call, FailedModelCall):
-            call_attributes |= {
-                "llm.token_count.prompt": model_call.input_tokens,
-                "llm.token_count.completion": model_call.output_tokens,
-                "llm.token_count.total": model_call.input_tokens + model_call.output_tokens,
-            }
-        span = tracer.start_span(
-            "model-call",
-            context=below_root,
-            start_time=model_call.started_ns,
-            attributes=call_attributes,
-        )
-        if isinstance(model_call, FailedModelCall):
-            span.set_status(Status(StatusCode.ERROR, redact(model_call.cause, settings)))
-        span.end(end_time=model_call.ended_ns)
-
-    for tool_call in tool_calls:
+    def start_tool_span(tool_call: ToolCall, below: Context) -> trace.Span:
         # The model chose the name, so it is redacted like any other of its text.
         name = redact(tool_call.name, settings)
         span = tracer.start_span(
             name,
-            context=below_root,
+            context=below,
             start_time=tool_call.started_ns,
             attributes={
                 "openinference.span.kind": "TOOL",
@@ -319,12 +325,67 @@ def _build_spans(
         )
         if tool_call.failed:
             span.set_status(Status(StatusCode.ERROR))
+        return span
+
+    # A span must exist before another can lie below it, so the calls of no
+    # research task, the `task` calls among them, are started first.
+    outer = [(call, start_tool_span(call, below_root)) for call in tool_calls if not call.task_id]
+    # Refused calls and the light agent's have no id. They are no research task, and
+    # under the key "" every call of no task would be put below one of them.
+    below_task = {
+        call.call_id: trace.set_span_in_context(span, Context())
+        for call, span in outer
+        if call.call_id
+    }
+
+    for model_call in model_calls:
+        call_attributes: dict[str, AttributeValue] = {
+            "openinference.span.kind": "LLM",
+            "llm.model_name": model_call.model,
+            "llm.provider": "anthropic",
+        }
+        if not isinstance(model_call, FailedModelCall):
+            call_attributes |= {
+                "llm.token_count.prompt": model_call.input_tokens,
+                "llm.token_count.completion": model_call.output_tokens,
+                "llm.token_count.total": model_call.input_tokens + model_call.output_tokens,
+            }
+            # Parts of the input tokens above. A zero is left out.
+            written = model_call.cache_write_5m_tokens + model_call.cache_write_1h_tokens
+            if model_call.cache_read_tokens:
+                call_attributes["llm.token_count.prompt_details.cache_read"] = (
+                    model_call.cache_read_tokens
+                )
+            if written:
+                call_attributes["llm.token_count.prompt_details.cache_write"] = written
+            if model_call.web_searches:
+                searches = {"web_searches": model_call.web_searches}
+                call_attributes["metadata"] = json.dumps(searches)
+        span = tracer.start_span(
+            model_call.kind.value,
+            context=below_task.get(model_call.task_id, below_root),
+            start_time=model_call.started_ns,
+            attributes=call_attributes,
+        )
+        if isinstance(model_call, FailedModelCall):
+            span.set_status(Status(StatusCode.ERROR, redact(model_call.cause, settings)))
+        span.end(end_time=model_call.ended_ns)
+
+    for tool_call, span in outer:
         span.end(end_time=tool_call.ended_ns)
+    for tool_call in tool_calls:
+        if tool_call.task_id:
+            below = below_task.get(tool_call.task_id, below_root)
+            start_tool_span(tool_call, below).end(end_time=tool_call.ended_ns)
 
     if answer is None:
         # Only then has the whole failed (AGT-B45, BREC-B9): a run of the brain
-        # can answer although one of its calls failed.
-        causes = [call.cause for call in model_calls if isinstance(call, FailedModelCall)]
-        root.set_status(Status(StatusCode.ERROR, redact(causes[-1], settings) if causes else None))
+        # can answer although one of its calls failed. A run says how it ended,
+        # a turn's entry shows the cause of its failed call.
+        if not of_run:
+            causes = [call.cause for call in model_calls if isinstance(call, FailedModelCall)]
+            failure = causes[-1] if causes else ""
+        text = redact(failure, settings) if failure else None
+        root.set_status(Status(StatusCode.ERROR, text))
     root.end(end_time=ended_ns)
     return finished.get_finished_spans()

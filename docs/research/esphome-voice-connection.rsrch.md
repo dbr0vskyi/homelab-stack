@@ -13,7 +13,7 @@ The voice gateway and the speaker's firmware are built at the same time and meet
 | aioesphomeapi 46.34.0 | code | wheel `aioesphomeapi==46.34.0`, `aioesphomeapi/client.py` |
 | ESPHome 2026.12.2, voice assistant at its tag | code | https://raw.githubusercontent.com/esphome/esphome/2026.12.2/esphome/components/voice_assistant/voice_assistant.cpp (VA) and `__init__.py` beside it |
 
-The code was read on 2026-12-22. Nothing was tried on a board.
+The code was read on 2026-12-22, and for F12 on 2026-12-23. Nothing was tried on a board.
 
 ## Key findings
 
@@ -61,6 +61,10 @@ VA `loop()` in the playing state: once `TTS_STREAM_START` has arrived it cancels
 
 The block is off unless the configuration sets it. With it, and a client that asks for it, the device sends the audio buffered up to the detection, which holds the wake word (`buffer_duration`, 1.5 s by default), and ends the turn itself when no verdict on the wake word comes in time (`timeout`, 2 s by default). VA arms no other timer that ends a turn while it records or waits for the answer.
 
+### F12 With `continue_conversation`, the device starts the next turn by itself `supported`
+
+VA `on_event` sets the flag from the data of `VOICE_ASSISTANT_INTENT_END` when its value is "1". Once the answer has played, `loop()` goes on to `START_MICROPHONE` without a wake word. The request it sends carries the wake word phrase that the last `voice_assistant.start` set (`__init__.py` sets the phrase on every start, to "" when none is given), so it does not tell this turn from the one before it. (inferred)
+
 ## Conclusions
 
 1. The gateway can hold a whole turn on the one connection, and must pace the answer's audio (F1, F2, F3).
@@ -69,6 +73,7 @@ The block is off unless the configuration sets it. With it, and a client that as
 4. `homespeaker say` cannot hold the voice assistant while the gateway does (F8).
 5. With the order of events that sends `TTS_STREAM_START`, the firmware's public actions cannot end a playing answer's turn, so a new turn after an interruption waits for the client or for another means in the firmware (F4, F10). (inferred)
 6. With `wake_word_audio` left unset, the device sends no sound from before the wake word and sets no time limit of its own on a recording or on the wait for an answer (F10, F11). (inferred)
+7. With `continue_conversation` the next turn starts without any action of the firmware's configuration, and its phrase does not tell it from the turn before it (F12). (inferred)
 
 ## Open questions
 

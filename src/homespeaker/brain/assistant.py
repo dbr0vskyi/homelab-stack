@@ -338,6 +338,7 @@ class Assistant:
         return limits.RunLimits(
             voice=voice,
             model=self.settings.brain_model,
+            researcher_model=self.settings.researcher_model,
             recorder=recorder,
             deadline=deadline,
         )
@@ -357,6 +358,8 @@ class Assistant:
             "description": "Searches the web and reads pages, and reports what it found with "
             "links. Give it one complete task, with today's date.",
             "system_prompt": _read("researcher_instructions.md"),
+            # A model of its own: all but the name is as the answering model has it.
+            "model": self.model.model_copy(update={"model": self.settings.researcher_model}),
             "tools": web_tools(
                 searches=limits.RESEARCH_SEARCHES,
                 pages=limits.RESEARCH_PAGES,
