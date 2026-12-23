@@ -11,7 +11,8 @@ How the brain runs: as the `brain` service of the stack, started with `homespeak
 - `brain-limits.spec.md`: how many text messages and background tasks are worked on at once
 - `brain.spec.md`: how many voice questions are worked on at once, and the model the researcher asks for
 - `brain-tasks.spec.md`: background tasks
-- `settings.spec.md`: the default of the researcher's model
+- `question-cases.spec.md`: the noting of late results and the check
+- `settings.spec.md`: `SPEAKER_CASE_DAYS`, `SPEAKER_LLM_MODEL` and the default of the researcher's model
 - Outside: Docker with Compose v2
 
 ## Does not own
@@ -91,6 +92,13 @@ WHEN the `brain` service starts THE service SHALL give the brain the values that
 - GIVEN `.env` with `SPEAKER_RESEARCHER_MODEL` naming a model WHEN the service starts THEN the brain's researcher asks for that model (BRAIN-B27)
 - GIVEN `.env` without a line for it WHEN the service starts THEN the researcher asks for the default (CFG-B2)
 
+### BSVC-B11 The service gets the settings for noting questions
+
+WHEN the `brain` service starts THE service SHALL give the brain the values of `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` (CFG-B14, CFG-B2) that the stack's environment holds.
+
+- GIVEN `SPEAKER_CASE_DAYS=0` in `.env` WHEN a late result of the brain is noted (CASE-B28) THEN no check is made and no case is kept
+- GIVEN `SPEAKER_LLM_MODEL` in `.env` WHEN the brain checks an answer THEN the call names that model (CASE-B6)
+
 ## Acceptance criteria
 
 - BSVC-AC1 (BSVC-B1): Without the profile `brain` the stack starts no brain
@@ -101,3 +109,4 @@ WHEN the `brain` service starts THE service SHALL give the brain the values that
 - BSVC-AC6 (BSVC-B9): Starting each `homespeaker` command but `brain`, and loading the client, loads neither LangChain nor Deep Agents
 - BSVC-AC7 (BSVC-B2): With three text messages and two background tasks, each researching, and two voice questions, each searching the web, at work at once, the peak memory of the service's process is below the limit of `docker-compose.yml`
 - BSVC-AC8 (BSVC-B10): The `brain` service of `docker-compose.yml` passes `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` from `.env` to the brain
+- BSVC-AC9 (BSVC-B11): The `brain` service of `docker-compose.yml` passes `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` from the stack's environment

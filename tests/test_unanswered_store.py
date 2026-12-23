@@ -317,3 +317,15 @@ def test_the_setup_guide_says_what_is_kept() -> None:
         "`0` turns the keeping off",
     ):
         assert named in bot_part
+
+
+# STORE-AC11, AC 8
+def test_the_setup_guide_gives_the_commands_for_a_home_without_the_bot() -> None:
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+    bot_part = guide.split("\n## The Telegram bot\n")[1].split("\n## ")[0]
+    # Each command as it is typed: a comment may follow it on its line.
+    typed = {line.split("#")[0].strip() for line in bot_part.splitlines()}
+    command = "docker compose --profile gateway exec gateway homespeaker unanswered"
+
+    for arguments in ("", " show weather", " delete <id>", " delete --all"):
+        assert command + arguments in typed
