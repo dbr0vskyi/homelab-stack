@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A chat with the brain hands long work to the background and goes on talking: the message is answered while the work runs, what became of the work is sent to the chat later, and the chat can see and cancel its tasks meanwhile. A chat message is a text message that is not asked with `homespeaker think`, and a chat is the conversation of chat messages. A background task is one piece of work that the model answering a chat message hands over as a task text, for a request of the chat, with a name of a few words that says what it is about. A task waits until the brain begins its run, and it is running from then until that run ends.
+A chat with the brain hands long work to the background and goes on talking: the message is answered while the work runs, what became of the work is sent to the chat later, and the chat can see and cancel its tasks meanwhile. A chat message is a text message that is not asked with `homespeaker think`, and a chat is the conversation of chat messages. A background task is one piece of work that the model answering a chat message hands over. A task has a name of at most 60 characters that says what it is about, the request of the chat in the model's words, its task text and a short id that the service gives. A task waits until the brain begins its run, and it is running from then until that run ends.
 
 ## Depends on
 
@@ -86,7 +86,7 @@ WHEN a chat message arrives while a background task of its chat runs or waits TH
 
 ### BTASK-B11 A chat sees its own tasks
 
-WHEN the model asks for the background tasks THE brain SHALL give it the running and waiting ones of that chat and no other, each with its name, whether it runs or waits and, for a running one, how long it has been running.
+WHEN the model asks for the background tasks THE brain SHALL give it the running and waiting ones of that chat and no other, each with a short id that no other task has, its name cut at 60 characters, whether it runs or waits and, for a running one, how long it has been running.
 
 - GIVEN two chats with a task each WHEN one asks THEN it gets its own only
 - GIVEN two running tasks and a waiting one of a chat WHEN it asks THEN it gets all three, the third as waiting
@@ -94,10 +94,11 @@ WHEN the model asks for the background tasks THE brain SHALL give it the running
 
 ### BTASK-B12 A cancelled task stops
 
-WHEN the model cancels a running or waiting background task of its chat THE brain SHALL send no further model request for that task.
+WHEN the model cancels a running or waiting background task of its chat by that task's id, one id in a call, THE brain SHALL send no further model request for that task.
 
 - GIVEN a task whose model request is under way WHEN it is cancelled THEN that request is stopped, no further one is sent and the model is told that the task is cancelled
 - GIVEN a waiting task WHEN it is cancelled THEN no model is ever asked about it
+- GIVEN two tasks of one chat with the same name WHEN one of them is cancelled by its id THEN the other goes on
 
 ### BTASK-B13 A cancelled task sends nothing
 
@@ -112,6 +113,7 @@ WHEN the model asks to cancel a task that is not a running or waiting one of its
 
 - GIVEN a task of one chat WHEN the model of another chat cancels it THEN it goes on
 - GIVEN a task whose result is already in the outbox WHEN it is cancelled THEN the model is told that there is no such task, and the result stays
+- GIVEN a task whose run has ended with an answer that is not yet in the outbox WHEN it is cancelled THEN the model is told that there is no such task, and the answer is sent
 
 ### BTASK-B15 The end of a task is sent to its chat
 
@@ -123,14 +125,14 @@ WHEN the run of a background task ends with an answer, with a failure or at a li
 
 ### BTASK-B16 What is sent about a task names its request
 
-WHEN the brain leaves in the outbox a message about a background task THE brain SHALL name in it the request that the task was started for.
+WHEN the brain leaves in the outbox a message about a background task THE brain SHALL begin it with a line that holds the request the task was started for, cut at 200 characters.
 
 - GIVEN two tasks of one chat WHEN their results arrive THEN each names its own request
 - GIVEN a task that could not be done WHEN its chat is told THEN the message names the request
 
 ### BTASK-B17 What is sent about a task is remembered
 
-WHEN the brain has left in the outbox a message about a background task THE brain SHALL add it to its chat's memory, as a message that the brain sent.
+WHEN the brain has left in the outbox a message about a background task THE brain SHALL add it to its chat's memory, as a message that the brain sent, except where BTASK-B22 says otherwise.
 
 - GIVEN a result that has been sent WHEN the chat asks about it, also after the service was restarted, THEN the model is sent the result with that message
 - GIVEN a message under way when a result is sent, whose run then fails WHEN the next message of the chat arrives THEN the model is sent the result
@@ -148,6 +150,32 @@ WHEN the service starts after a stop, a crash or a power cut ended a background 
 - GIVEN a task that ran when the power was cut WHEN the service starts THEN no model is asked about it
 - GIVEN a task that waited at an orderly stop WHEN the service starts again THEN it is not among the tasks of its chat
 
+### BTASK-B20 An unfinished message names the tasks it changed
+
+WHEN a chat message's run started or cancelled a background task and then failed, could not finish or was cut short THE brain SHALL name each such task in the reply, where one is given, and in the note that memory keeps of the message (BRAIN-B15).
+
+- GIVEN a run that has started a task WHEN it then fails THEN the reply says that the task was started, and the task goes on
+- GIVEN a message whose model has started a task WHEN its program cancels it before `pending` THEN the note that memory keeps of it names the task
+
+### BTASK-B21 The end of a task survives a crash
+
+WHEN the service starts after a crash or a power cut ended it after a task's run had ended THE brain SHALL send and remember of that task's message what it had not yet (BTASK-B15, BTASK-B17), and no word that the task was not finished.
+
+- GIVEN a crash before the message of an answered task was in the outbox WHEN the service starts THEN its chat gets the answer
+- GIVEN a crash after the message was left and before that was recorded WHEN the service starts THEN the same message may be left once more
+
+### BTASK-B22 A long message is remembered cut
+
+WHEN a message about a background task is longer than 8,000 characters THE brain SHALL add to the chat's memory only its first 8,000 characters, with a note that it was cut.
+
+- GIVEN a result longer than 8,000 characters WHEN it is sent THEN the message in the outbox is whole
+
+### BTASK-B23 Unreadable kept tasks are set aside
+
+WHEN the service starts and its kept background tasks are damaged or of a version it does not read THE brain SHALL set their file aside under another name and go on with none, with one warning in the log that holds none of their words.
+
+- GIVEN a file of garbage where the tasks are kept WHEN the service starts THEN it starts with no task and the file stands under another name
+
 ## Acceptance criteria
 
 - BTASK-AC1 (BTASK-B3, BTASK-B15): A chat message whose model starts a task is replied to while the task is still at work, and the task's answer is then left in the outbox for that chat
@@ -155,9 +183,13 @@ WHEN the service starts after a stop, a crash or a power cut ended a background 
 - BTASK-AC3 (BTASK-B4, BTASK-B5, BTASK-B6): The instructions of a chat message's model say to hand over only long work, to name in the answer what was started, not started or cancelled, and to ask which task is meant where a cancel fits several
 - BTASK-AC4 (BTASK-B7, BTASK-B8, BTASK-B9): The requests of a task hold its task text and no message of the chat, offer only the tools that look things up and the researcher, and carry the instructions on the form of an answer and those on sources, data and the weather (BRAIN-B12, BRAIN-B14, BRAIN-B25)
 - BTASK-AC5 (BTASK-B10): While a task is held at work, two further messages of its chat are answered, in the order sent
-- BTASK-AC6 (BTASK-B11): A chat with running and waiting tasks is given each of them with its name, whether it runs and how long a running one has run, and none of another chat
+- BTASK-AC6 (BTASK-B11): A chat with running and waiting tasks is given each of them with its id, its name, whether it runs and how long a running one has run, and none of another chat
 - BTASK-AC7 (BTASK-B12, BTASK-B13): A cancelled task, running or waiting, sends no further model request and leaves nothing in the outbox
-- BTASK-AC8 (BTASK-B14): A cancel of another chat's task, or of one that has ended, changes nothing and tells the model that there is no such task
-- BTASK-AC9 (BTASK-B15, BTASK-B16): A failed task, one that no closing request fits and one answered by a closing request each leave one message that names its request, only the last holds an answer and none holds the text of an error
+- BTASK-AC8 (BTASK-B14): A cancel of another chat's task, of one that has ended, or of one whose run has ended with its answer not yet in the outbox, changes nothing and tells the model that there is no such task, and the answer not yet sent is sent
+- BTASK-AC9 (BTASK-B15, BTASK-B16): A failed task, one that no closing request fits and one answered by a closing request each leave one message whose first line names its request, only the last holds an answer and none holds the text of an error
 - BTASK-AC10 (BTASK-B17, BTASK-B18): A message after a task's result sends the model that result and nothing else of the task's work, also after a restart and after a message that failed while the result arrived
 - BTASK-AC11 (BTASK-B19): A service started again after an orderly stop or a kill asks no model about a task that was running or waiting
+- BTASK-AC12 (BTASK-B20): A chat message that started or cancelled a task and then failed, could not finish or was cut short names each such task in the reply, where one is given, and in the note that memory keeps of it, and a started task goes on
+- BTASK-AC13 (BTASK-B21): A service started after a crash that followed the end of a task's run sends and remembers what had not been, with no word that the task was not finished
+- BTASK-AC14 (BTASK-B22): A message about a task longer than 8,000 characters is whole in the outbox, and the chat's memory holds its first 8,000 characters with a note that it was cut
+- BTASK-AC15 (BTASK-B23): A service started with kept tasks that are damaged or of another version goes on with none, sets their file aside under another name and logs one warning that holds none of their words
