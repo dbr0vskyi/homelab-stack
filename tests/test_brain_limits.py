@@ -23,6 +23,7 @@ from homespeaker.brain.limits import (
 )
 from homespeaker.brain.messages import Request
 from homespeaker.brain.service import BrainService
+from homespeaker.conversation import Exchange
 from homespeaker.costs import calls_cost
 from homespeaker.journal import Journal
 from homespeaker.records import ToolCall
@@ -470,8 +471,9 @@ SONNET, HAIKU = "claude-sonnet-5-6", "claude-haiku-5-5"
         (SONNET, HAIKU, 350_000, False),
         # none for one at Sonnet's, whatever the answering model costs.
         (HAIKU, SONNET, 1_400_000, True),
-        # 0.90 dollars: the answering model's closing request is priced at Sonnet's.
-        (SONNET, HAIKU, 450_000, True),
+        # 0.79 dollars: the answering model's closing request is priced at Sonnet's.
+        # Priced at Haiku's, the research request would still be sent.
+        (SONNET, HAIKU, 395_000, True),
     ],
 )
 # BLIM-AC26, AC 6
@@ -565,6 +567,53 @@ def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
     assert spent[0] <= dollars
     assert closing(claude.bodies[-1])
     assert claude.most_under_way == 1
+
+
+@pytest.mark.parametrize(
+    ("voice", "billed", "asker", "dollars"),
+    [
+        # 0.275 dollars spent by the first reply: the second voice request has to close.
+        (True, 550_000, "voice", 0.34),
+        # 0.87 dollars spent: the researcher's first request has to close.
+        (False, 1_740_000, "research", 1.06),
+    ],
+    ids=["voice", "text"],
+)
+# BLIM-AC9, AC 6
+def test_a_web_request_that_the_sum_may_count_as_long_is_not_sent_at_the_edge(
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    voice: bool,
+    billed: int,
+    asker: str,
+    dollars: float,
+) -> None:
+    # Haiku's web request adds up its passes, so the sum can take the long prices
+    # although the request was estimated below 100,000 tokens.
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", HAIKU)
+    first = use("current_date_and_time") if voice else task()
+    spent = {"input_tokens": billed, "output_tokens": 20}
+
+    def script(body: Body) -> Body:
+        if len(claude.bodies) == 1:
+            return reply(first, usage=spent)
+        return billed_most(body, reply("Words."))
+
+    claude.script = script
+
+    async def steps(home: Brain) -> None:
+        if voice:
+            earlier = (Exchange("word " * 9_000, "Fine."),)
+            assert await home.voice("Go on.", earlier=earlier) == "Words."
+        else:
+            assert await home.text("Research.") == "Words."
+        assert calls_cost(home.recorder.model_calls) <= dollars
+
+    run(tmp_path, steps)
+
+    assert role(claude.bodies[1]) == asker
+    assert closing(claude.bodies[1])
 
 
 @pytest.fixture
