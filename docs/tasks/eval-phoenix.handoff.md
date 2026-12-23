@@ -32,7 +32,7 @@ The Phoenix behaviour that G2 to G5 and G7 rest on is in `docs/research/phoenix-
 
 - `docs/research/phoenix-datasets-and-experiments.rsrch.md`: new
 - `docs/specs/evaluation-in-phoenix.spec.md`: new
-- `docs/specs/agent-evaluation.spec.md`: AEV-B40, AEV-AC46 and a row under `Depends on`; the file is now within 400 bytes of the 30 KB budget of a spec, so a further behaviour there needs a split or a compression
+- `docs/specs/agent-evaluation.spec.md`: AEV-B40, AEV-AC46 and a row under `Depends on`; the file is close to the 30 KB budget of a spec, so a further behaviour there may need a split or a compression
 - `docs/specs/text-agent.spec.md`: AGT-B49, AGT-B50 and AGT-AC48, from traces alone to all that is sent to Phoenix
 - `docs/specs/settings.spec.md`: CFG-B5 and CFG-AC5, also what is stored in Phoenix
 - `docs/specs/overview.spec.md`: the Purpose names the new spec

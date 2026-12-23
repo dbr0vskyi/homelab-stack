@@ -27,7 +27,7 @@ Phoenix, which keeps the traces, also shows what evaluations found: the cases of
 
 ### PHX-B1 One command sends a suite's latest report
 
-WHEN `homespeaker eval-send` is given a suite's name (EVAL-B37) THE command SHALL send to Phoenix the latest report that is kept for that suite (AEV-B38).
+WHEN `homespeaker eval-send` is given a suite's name (EVAL-B37) and no `--report` THE command SHALL send to Phoenix the latest report that is kept for that suite (AEV-B38).
 
 - GIVEN an evaluation of the suite `voice-agent` that has ended WHEN `homespeaker eval-send voice-agent` runs THEN Phoenix holds that report as an experiment of the dataset `voice-agent`
 
@@ -35,7 +35,7 @@ WHEN `homespeaker eval-send` is given a suite's name (EVAL-B37) THE command SHAL
 
 WHEN `homespeaker eval-send` is given a suite's name and, after `--report`, the path of a saved report of that suite THE command SHALL send that report in place of the suite's latest one.
 
-- GIVEN a copy of a report kept under another name, made with the cases that the suite's file holds now, WHEN it is named after `--report` THEN Phoenix holds that report
+- GIVEN a copy of a report kept under another name, made with the cases of the suite's file, WHEN it is named after `--report` THEN Phoenix holds that report
 
 ### PHX-B3 The dataset has an example for each case
 
@@ -60,7 +60,7 @@ WHEN a report is sent after a case of its suite was changed, added or removed TH
 
 ### PHX-B6 Earlier experiments keep their results
 
-WHEN a report changes the dataset of its suite THE command SHALL leave every experiment that the dataset had with its examples, runs and evaluations as they were.
+WHEN a report changes the dataset of its suite THE command SHALL leave the examples, runs and evaluations of every experiment that the dataset already has as they were.
 
 - GIVEN an experiment with runs of a case WHEN that case is removed from the file and a new report is sent THEN the older experiment still shows the case's example with its runs
 
@@ -112,14 +112,14 @@ WHEN a run holds several scores of one name THE command SHALL give each of their
 
 ### PHX-B14 A report with added scores reaches its experiment
 
-WHEN a report is sent that differs from one that Phoenix holds as an experiment in nothing but scores of kind `LLM` or `HUMAN` (EREP-B12) THE command SHALL send it to that experiment and create no other.
+WHEN a report is sent that differs, in nothing but scores of kind `LLM` or `HUMAN` (EREP-B12), from a report that Phoenix holds as an experiment THE command SHALL send it to that experiment and create no other.
 
 - GIVEN a sent report WHEN a score of kind `LLM` is added to one of its runs and it is sent THEN that run of the same experiment has that evaluation beside the others
 - GIVEN a sent report WHEN a copy of its file under another name is sent THEN no experiment is added
 
 ### PHX-B15 Nothing is there twice
 
-WHEN a report is sent to an experiment that holds a part of it THE command SHALL add what is missing and add no second dataset, experiment, run or evaluation.
+WHEN a report is sent to an experiment that holds some or all of it THE command SHALL leave Phoenix with one dataset of the suite, one experiment of the report and each of its runs and evaluations exactly once.
 
 - GIVEN a sending that broke off after some of the runs WHEN the report is sent a second time THEN the experiment holds every run and evaluation once
 - GIVEN a report that was sent in full WHEN it is sent a second time THEN Phoenix holds what it held
@@ -133,7 +133,7 @@ WHEN `homespeaker eval-send` is given a name that no case file in `evals/` names
 
 ### PHX-B17 Only a report of the suite's own cases is sent
 
-WHEN a report to be sent does not name the given suite (EREP-B1) or does not hold the fingerprint of the cases that the suite's case file has now (EREP-B4) THE command SHALL send nothing to Phoenix and say why in one line.
+WHEN a report to be sent does not name the given suite (EREP-B1) or does not hold the fingerprint of the cases in the suite's case file (EREP-B4) THE command SHALL send nothing to Phoenix and say why in one line.
 
 - GIVEN a report made before a question of the file was edited WHEN it is sent THEN one line says that its cases differ from the file and nothing is sent
 - GIVEN a report of `misheard` WHEN `homespeaker eval-send voice-agent` names it after `--report` THEN nothing is sent

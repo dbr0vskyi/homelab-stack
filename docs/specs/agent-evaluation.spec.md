@@ -231,7 +231,7 @@ WHEN `homespeaker eval` is given `--compare` with a path from which no JSON repo
 
 ### AEV-B40 An evaluation can send its report to Phoenix
 
-WHEN `homespeaker eval` is given `--send` THE command SHALL, after it has written its report, send that report as `homespeaker eval-send` does (PHX-B1).
+WHEN `homespeaker eval` is given `--send` THE command SHALL send its report, once it is written, as `homespeaker eval-send` does (PHX-B1).
 
 - GIVEN `--send` and a Phoenix that accepts WHEN the command ends THEN the suite's dataset holds an experiment of the report
 - GIVEN `--send`, a Phoenix that cannot be reached and every case passed WHEN the command ends THEN it exits 0
