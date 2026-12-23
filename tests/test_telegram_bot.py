@@ -168,7 +168,7 @@ class FakeBrain:
     """The handler of the brain's socket: it keeps the requests and gives set replies.
 
     A reply is the text to answer, a `Reply`, or an exception to raise.
-    `asyncio.CancelledError` is what a stop of the brain looks like to the caller.
+    `asyncio.CancelledError` closes the connection without a reply, as a brain that goes away does.
     """
 
     def __init__(self, *replies: str | Reply | BaseException) -> None:
@@ -342,9 +342,10 @@ def test_a_command_and_a_photo_get_their_sentence(monkeypatch: pytest.MonkeyPatc
     [
         (None, NOT_REACHED),
         (asyncio.CancelledError(), NOT_REACHED),
+        (failed("Sorry, not finished.", "brain", "CancelledError"), "Sorry, not finished."),
         (failure("Sorry, the run failed.", "Quagga"), "Sorry, the run failed."),
     ],
-    ids=["no brain", "stopped during the question", "failed run"],
+    ids=["no brain", "gone during the question", "stopped during the question", "failed run"],
 )
 # TGB-AC5, AC 2
 def test_a_question_the_brain_cannot_answer_gets_its_sentence(
@@ -418,18 +419,18 @@ def test_a_pending_reply_adds_no_entry(monkeypatch: pytest.MonkeyPatch, send_fai
 
 
 # JRN-AC21, AC 3
-def test_a_stopped_brain_is_journalled_as_a_failure_without_a_call(
+def test_a_run_cut_short_by_a_stop_is_journalled_with_its_calls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    brain = FakeBrain(asyncio.CancelledError())
+    stopped = failed("Sorry.", "brain", "CancelledError").failure
+    brain = FakeBrain(Reply("Sorry.", failure=stopped, model_calls=(CALL,)))
     telegram = FakeTelegram(update(1, text="One?"))
 
     assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
 
     [entry] = journalled()
-    assert entry["failed_stage"]
-    assert entry["cause"]
-    assert not entry.get("usage")
+    assert (entry["failed_stage"], entry["cause"]) == ("brain", "CancelledError")
+    assert len(entry["usage"]) == 1
 
 
 # TGB-AC19, AC 10

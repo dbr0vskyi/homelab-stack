@@ -295,10 +295,17 @@ class Assistant:
         state = await graph.ainvoke({"messages": [HumanMessage(text)]}, config)
         return redact(_answer(state["messages"]), self.settings)
 
-    async def remember_sent(self, conversation: str, text: str) -> None:
-        """Note in a chat's memory a message that was sent without being asked for."""
+    async def remember_sent(
+        self, conversation: str, text: str, *, message_id: str | None = None
+    ) -> None:
+        """Note in a chat's memory a message that was sent without being asked for.
+
+        A message noted again with the same `message_id` takes the place of the first,
+        so the memory holds it once. Without one, each call adds a message.
+        """
+        message = AIMessage(text, id=message_id)
         await self._memory_graph().aupdate_state(
-            _thread(thread_id(conversation)), {"messages": [AIMessage(text)]}, as_node="model"
+            _thread(thread_id(conversation)), {"messages": [message]}, as_node="model"
         )
 
     async def memory_before(self, thread: str) -> StateSnapshot:

@@ -7,6 +7,7 @@ restart, and is removed once Telegram has taken it.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
 import uuid
@@ -42,11 +43,18 @@ def send(settings: Settings, text: str, *, conversation: str | None = None) -> N
     # The time first, so that sorting by name gives the order of sending.
     file = folder / f"{time.time_ns():020}-{uuid.uuid4().hex}.json"
     aside = file.with_suffix(".tmp")
-    aside.touch(mode=0o600)
-    aside.write_text(
-        OutgoingMessage(text=text, conversation=conversation).model_dump_json(), "utf-8"
-    )
-    aside.replace(file)
+    try:
+        aside.touch(mode=0o600)
+        aside.write_text(
+            OutgoingMessage(text=text, conversation=conversation).model_dump_json(), "utf-8"
+        )
+        aside.replace(file)
+    except OSError:
+        # A full disk may take the empty file and not the words. A message is tried
+        # again for as long as it takes, so nothing must be left behind each time.
+        with contextlib.suppress(OSError):  # the first error is the one to tell
+            aside.unlink(missing_ok=True)
+        raise
 
 
 def waiting(settings: Settings) -> Iterator[tuple[Path, OutgoingMessage]]:
