@@ -46,6 +46,7 @@
 - `docs/adr/only-clear-drops-block-a-merge.adr.md`: new
 - `docs/research/eval-practices-and-score-fields.rsrch.md`: new
 - `docs/specs/brain-records.spec.md`: shortened to fit the size budget, which it passed with the merge of `main`: five example scenarios that repeat a behaviour are gone and two are now one; no behaviour and no criterion changed
+- `docs/adr/journal-as-files-in-the-shared-data-folder.adr.md`: the words about the file lock are gone from line 24, which puts the record back as the run started, since an accepted record's body is not edited. This run did not add them, so they most likely came with the merge of `main`, and merging this branch then takes them out of `main` too. The lock stays in `src/homespeaker/journal.py` (lines 188-193)
 
 ## Decisions
 
