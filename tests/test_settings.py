@@ -109,6 +109,30 @@ def test_a_secret_file_gives_a_value_that_env_and_environment_do_not(
     assert FAKE_KEY not in "\n".join(describe(settings))
 
 
+# CFG-AC10
+@pytest.mark.parametrize(
+    ("accounts", "amounts", "numbers", "dollars"),
+    [
+        (" 1001 , ,1002, ", " 5 ,, 10 ", (1001, 1002), (5.0, 10.0)),
+        (",,,", " , ", (), ()),
+    ],
+    ids=["spaces and empty parts", "commas only"],
+)
+def test_lists_are_separated_by_commas(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    accounts: str,
+    amounts: str,
+    numbers: tuple[int, ...],
+    dollars: tuple[float, ...],
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", accounts)
+    monkeypatch.setenv("SPEAKER_SPEND_ALERTS", amounts)
+    settings = Settings()
+    assert settings.telegram_accounts == numbers
+    assert settings.spend_alerts == dollars
+
+
 @pytest.mark.parametrize("env_file", ["", "SPEAKER_DATA_DIR=\n"], ids=["not set", "empty"])
 # CFG-B2
 def test_data_dir_defaults_to_a_folder_in_the_home_folder(clean_env: Path, env_file: str) -> None:

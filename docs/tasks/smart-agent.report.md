@@ -24,7 +24,7 @@ AC 15 is open because of its clause about the spending alerts (see Not done). Th
 
 ## Not done
 
-The clause of criterion 15 about the spending alerts, and with it TGB-AC24, which has no test.
+The clause of criterion 15 about the spending alerts, and with it TGB-B10's full cost, which has no test.
 
 - The shared function is in module `homespeaker.costs`: `entries_cost(entries: Iterable[Entry], prices: Mapping[str, Price] = PRICES) -> float`.
 - The change left: in `src/homespeaker/telegram/watch.py`, `_check_spending` calls `entries_cost` where it calls `cost` (line 128). It is for the bot's own work, after both branches are merged.

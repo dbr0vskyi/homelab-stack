@@ -7,7 +7,8 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 ## Depends on
 
 - `settings.spec.md`: the name of the model
-- `text-agent.spec.md`: the date and time tool and the tram departures tool
+- `text-agent.spec.md`: the date and time tool
+- `tram-departures-tool.spec.md`: the tram departures tool
 - `brain-limits.spec.md`: a run that reaches a limit
 - `brain-client.spec.md`: a question answered with `pending` and the reply to a failed run
 - Outside: the Claude API, with the web search and page reading that it runs

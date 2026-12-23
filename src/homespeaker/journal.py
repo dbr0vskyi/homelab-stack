@@ -1,10 +1,11 @@
 """What each question cost and what failed, kept for the Telegram bot's alerts.
 
 The voice gateway and the Telegram bot are two processes. Each adds one line of
-JSON per question to a file in the data folder that both share, and the bot reads
-it for its daily summary and its spending alerts (telegram-bot.spec.md). A line
-holds a time, the model's name with its tokens, and the stage and kind of a
-failure: never a word of a question or an answer (TGB-B12).
+JSON per question to a file in the data folder that both share
+(question-journal.spec.md), and the bot reads it for its daily summary and its
+spending alerts (owner-alerts.spec.md). A line holds a time, where the question
+was asked, the model's name with its tokens, and the stage and kind of a
+failure: never a word of a question or an answer (JRN-B1).
 """
 
 from __future__ import annotations
@@ -123,10 +124,11 @@ class Journal:
         return entries
 
     def _append(self, entry: Entry) -> None:
-        file = self._file(_month(entry.at.astimezone(self._zone).date()))
+        day = entry.at.astimezone(self._zone).date()
+        file = self._file(_month(day))
         if not file.exists():
             self._folder.mkdir(parents=True, exist_ok=True)
-            self._remove_old()
+            self._remove_old(day)
         elif file.stat().st_size > MAX_FILE_BYTES:
             msg = "the journal is full"
             raise OSError(msg)
@@ -138,10 +140,15 @@ class Journal:
         finally:
             os.close(descriptor)
 
-    def _remove_old(self) -> None:
-        # The names sort by date. One less is kept: a new file is about to be added.
-        for file in sorted(self._folder.glob("????-??.jsonl"))[: -(MONTHS_KEPT - 1)]:
-            file.unlink(missing_ok=True)
+    def _remove_old(self, today: date) -> None:
+        """Delete the files of the months before those kept, `today`'s month being one."""
+        # Months counted from year 0, so that going back crosses a year's end.
+        year, month = divmod(today.year * 12 + today.month - 1 - (MONTHS_KEPT - 1), 12)
+        oldest = _month(date(year, month + 1, 1))
+        # The names sort by date.
+        for file in self._folder.glob("????-??.jsonl"):
+            if file.stem < oldest:
+                file.unlink(missing_ok=True)
 
     def _file(self, month: str) -> Path:
         return self._folder / f"{month}.jsonl"

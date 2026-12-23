@@ -6,7 +6,7 @@ How the brain runs: as the `brain` service of the stack, started with `homespeak
 
 ## Depends on
 
-- `telegram-bot.spec.md`: the data folder that the service shares with the bot
+- `outbox.spec.md`: the data folder that the service shares with the bot
 - `brain-client.spec.md`: the socket that the service answers on
 - Outside: Docker with Compose v2
 

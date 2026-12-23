@@ -6,7 +6,8 @@ How other programs of the home, and the owner at a terminal, ask the brain and g
 
 ## Depends on
 
-- `telegram-bot.spec.md`: the owner and the outbox
+- `telegram-bot.spec.md`: the owner
+- `outbox.spec.md`: the outbox
 - `brain.spec.md`: the memory of a conversation
 - Outside: Unix sockets of the host
 

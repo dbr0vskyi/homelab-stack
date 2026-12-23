@@ -2,37 +2,130 @@
 
 ## Purpose
 
-The Telegram bot, `homespeaker telegram`, carries text both ways between approved people and the home's agent, and tells the owner what needs attention. It runs as a service of the stack. An approved account is a Telegram account whose number is in `TELEGRAM_ACCOUNTS`, and the owner is the first of them. The journal is the record, shared by the bot, the voice gateway and the brain, of what each question used and whether it failed. The outbox is a folder in the data folder where programs of the home leave messages for the bot to send.
+The Telegram bot, `homespeaker telegram`, carries text between approved people and the home's agent, and lets programs of the home write to them. It runs as a service of the stack. An approved account is a Telegram account whose number is in `TELEGRAM_ACCOUNTS`, and the owner is the first of them. What the bot tells the owner on its own is described in `owner-alerts.spec.md`, how programs write first through the outbox in `outbox.spec.md`, and the record of questions in `question-journal.spec.md`.
 
 ## Depends on
 
-- `settings.spec.md`: the token, the approved accounts, the amounts, the time zone, the default models and the hiding of a secret's value
-- `text-agent.spec.md`: the answer to a question and its trace
-- `voice-gateway.spec.md`: whether the speaker is connected
-- `voice-turn.spec.md`: the spoken turns that the journal holds
+- `settings.spec.md`: the token, the approved accounts, the Claude key and the hiding of a secret's value
+- `text-agent.spec.md`: the answer to a question, its trace and the limits of its model calls
+- `outbox.spec.md`: which failures to send a message of the outbox are tried again
+- `question-journal.spec.md`: the entry that a question adds
 - Outside: Telegram's Bot API
 - Outside: Docker with Compose v2
 
 ## Does not own
 
 - How a question is answered and what a trace holds: `text-agent.spec.md`
-- Which of the brain's model calls go into the journal, and when: `brain-records.spec.md`
-- The list of the services the stack defines: `overview.spec.md`
+- What the bot tells the owner on its own: `owner-alerts.spec.md`
+- How a program of the home writes first: `outbox.spec.md`
+- Which questions the journal holds and what an entry says: `question-journal.spec.md`
+- The list of the services the stack defines and how setup starts the bot: `overview.spec.md`
 
 ## Behaviours
 
 ### TGB-B1 Starting needs the token, an account and the Claude key
 
-WHEN `homespeaker telegram` starts with `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ACCOUNTS` or `ANTHROPIC_API_KEY` not set THE command SHALL exit with code 2 and print the name of each of them that is not set.
+WHEN `homespeaker telegram` starts without `--list-accounts` while `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ACCOUNTS` or `ANTHROPIC_API_KEY` is not set (CFG-B2) THE command SHALL exit with code 2 and print the name of each of them that is not set.
 
 - GIVEN no `TELEGRAM_ACCOUNTS` WHEN `homespeaker telegram` runs THEN it exits 2, names `TELEGRAM_ACCOUNTS` and makes no request
+- GIVEN all three set WHEN `homespeaker telegram` runs THEN it keeps running
+
+### TGB-B20 A rejected token ends the program
+
+WHEN Telegram rejects the token of `TELEGRAM_BOT_TOKEN` as `homespeaker telegram` starts, with `--list-accounts` or without it, THE command SHALL exit with code 1 and print a line that names `TELEGRAM_BOT_TOKEN` without the token's value (CFG-B5).
+
+- GIVEN a token that Telegram refuses WHEN `homespeaker telegram` runs THEN it exits 1, says that Telegram rejected the token in `TELEGRAM_BOT_TOKEN` and writes the token nowhere
+- GIVEN the same token WHEN `homespeaker telegram --list-accounts` runs THEN it exits 1 with the same line
+
+### TGB-B21 A start waits for Telegram
+
+WHEN the bot starts while Telegram cannot be reached THE bot SHALL keep trying to reach it instead of ending.
+
+- GIVEN a Telegram that cannot be reached for ten minutes after the start WHEN it can be reached THEN the bot answers a text that waits there
+- GIVEN a token that Telegram refuses WHEN the start reaches Telegram THEN the bot ends (TGB-B20)
+
+### TGB-B22 Texts written while the bot was stopped are answered
+
+WHEN the bot starts while Telegram still holds a text that an approved account sent in a private chat THE bot SHALL answer that text.
+
+- GIVEN a text written an hour ago to a stopped bot WHEN the bot starts THEN the account gets an answer
+- GIVEN a text written two days ago to a stopped bot, which Telegram has dropped WHEN the bot starts THEN nothing is sent
 
 ### TGB-B2 An approved account gets the agent's answer
 
-WHEN an approved account sends the bot a text in a private chat THE bot SHALL answer it there with the agent's answer.
+WHEN an approved account sends the bot, in a private chat, a text that is not a command THE bot SHALL answer it there with the agent's answer.
 
 - GIVEN an approved account WHEN it asks a question THEN the agent is asked that question once and its answer arrives in that chat
+- GIVEN an agent that takes several minutes WHEN it answers THEN the answer arrives in that chat
+
+### TGB-B23 A long message arrives whole
+
+WHEN an answer or a message of the outbox is longer than Telegram allows in one message THE bot SHALL send all of its text as several messages, in the order of the text.
+
 - GIVEN an answer longer than Telegram allows in one message WHEN it is sent THEN it arrives whole, in several messages
+- GIVEN a message of the outbox one character over that length WHEN it is sent THEN it arrives in two messages
+
+### TGB-B24 The agent is given the message and its conversation
+
+WHEN the bot asks the agent about a text that an approved account sent in a private chat THE bot SHALL give it that text, the source `telegram` and, as the conversation, `telegram-` followed by the account's number.
+
+- GIVEN the account 100 WHEN it writes `hi` THEN the agent is given `hi`, the source `telegram` and the conversation `telegram-100`
+- GIVEN two texts of one account and one of another WHEN the agent is asked THEN the first two come with one conversation and the third with another
+
+### TGB-B25 Only the words of a reply reach the chat
+
+WHEN the agent's reply also holds its model calls, or the stage and kind of a failure, THE bot SHALL send the chat the reply's text and nothing else of the reply.
+
+- GIVEN a reply that holds an apology, the stage `agent` and a kind of failure WHEN the bot answers THEN the chat gets the apology only
+
+### TGB-B26 The bot keeps no memory of a chat
+
+WHEN an approved account sends a text THE bot SHALL give the agent nothing of the chat's earlier messages.
+
+- GIVEN a chat whose last question named a stop WHEN the account then writes `and the next one?` THEN the agent is given that text, and nothing of the earlier question or its answer
+- GIVEN the agent of `homespeaker ask` answering for the bot WHEN the same two texts come THEN the model is asked the second without the first
+
+### TGB-B27 The chat shows that an answer is being made
+
+WHEN the bot is waiting for the agent's answer to a question THE bot SHALL show Telegram's typing sign in that chat until it has the answer.
+
+- GIVEN an answer that takes 20 seconds WHEN the bot waits for it THEN the chat shows the sign all that time
+- GIVEN a command or a photo WHEN the bot answers it THEN it shows no sign
+- GIVEN a Telegram that does not take the sign WHEN the answer arrives THEN it is sent all the same
+
+### TGB-B28 A question asked of the bot is traced
+
+WHEN the agent has answered, or failed to answer, a question that the bot asked it THE bot SHALL have the agent trace that question and its outcome once (AGT-B15).
+
+- GIVEN both Langfuse keys set WHEN an approved account's question is answered THEN one trace holds the question and the answer
+- GIVEN both keys set WHEN the model call fails THEN one trace holds the question and no answer
+- GIVEN both keys set WHEN an approved account sends `/start` THEN nothing is traced
+
+### TGB-B29 The answer does not wait for Langfuse
+
+WHEN the trace of a question is being sent THE bot SHALL send that question's answer without waiting for the trace to arrive.
+
+- GIVEN a Langfuse that needs 5 seconds to take a trace WHEN a question is answered THEN the answer arrives before those 5 seconds have passed
+
+### TGB-B30 An answer that did not arrive is not sent later
+
+WHEN an answer, or a part of it, has not reached the chat because Telegram did not take it, or because the bot stopped after it had asked Telegram for messages newer than the question, THE bot SHALL not send it at a later time.
+
+- GIVEN a Telegram that does not take an answer WHEN the account asks its next question THEN only that question's answer arrives
+- GIVEN a bot that has asked Telegram for newer messages and is still working out an answer WHEN it is killed and restarted THEN it does not answer that question
+
+### TGB-B39 An answer under way is sent before the bot stops
+
+WHEN `homespeaker telegram` gets SIGTERM while a question is being answered THE bot SHALL send that question's answer before it ends.
+
+- GIVEN an answer that takes a minute WHEN the bot gets SIGTERM ten seconds after the question THEN the answer arrives and the command then exits with code 0
+- GIVEN a question that the agent fails to answer WHEN the bot gets SIGTERM while the agent works on it THEN the account gets the apology (TGB-B5) before the command ends
+
+### TGB-B41 An answer under way is journalled before the bot stops
+
+WHEN `homespeaker telegram` gets SIGTERM while a question is being answered THE bot SHALL add that question's entry to the journal (JRN-B3) before it ends.
+
+- GIVEN an answer that takes a minute WHEN the bot gets SIGTERM ten seconds after the question THEN the journal holds the question's entry when the command has exited
 
 ### TGB-B3 Nobody else gets anything
 
@@ -40,6 +133,12 @@ WHEN a message comes from an account that is not approved, or from a group, THE 
 
 - GIVEN an account that is not approved WHEN it writes to the bot THEN no message is sent and no model is called
 - GIVEN a group with an approved account in it WHEN that account writes there THEN no message is sent and no model is called
+
+### TGB-B31 An edited message is not answered
+
+WHEN an account edits a message that it sent to the bot THE bot SHALL send nothing and ask the agent nothing.
+
+- GIVEN an answered question WHEN the approved account edits it THEN no new message arrives and no model is called
 
 ### TGB-B4 The bot accepts no connection
 
@@ -49,7 +148,7 @@ WHEN the bot runs THE bot SHALL get its messages by asking Telegram for them, wi
 
 ### TGB-B5 A failed question is apologised for
 
-WHEN the agent cannot answer a question because a model call failed THE bot SHALL say in the chat that it cannot answer at the moment.
+WHEN the agent fails to answer a question THE bot SHALL say in the chat that it cannot answer at the moment.
 
 - GIVEN a Claude API that cannot be reached WHEN an approved account asks a question THEN it gets the apology, which holds no cause
 
@@ -60,67 +159,20 @@ WHEN an approved account sends a command, or a message that is not text, THE bot
 - GIVEN an approved account WHEN it sends `/start` THEN it is greeted and no model is called
 - GIVEN an approved account WHEN it sends a photo THEN it is told that the bot reads text only
 
-### TGB-B7 The owner is told that the speaker is down
-
-WHEN `SPEAKER_HOST` is set and the speaker has not been connected to a running gateway for 3 minutes THE bot SHALL tell the owner once.
-
-- GIVEN a speaker that is away for 2 minutes WHEN it is back THEN nothing is sent
-- GIVEN a speaker that stays away for an hour WHEN the bot is restarted in that hour THEN the owner has been told once
-- GIVEN a gateway that does not run WHEN 3 minutes have passed THEN the owner is told
-
-### TGB-B8 The owner is told that the speaker is back
-
-WHEN the speaker is connected after the owner was told that it is down THE bot SHALL tell the owner once.
-
-- GIVEN a speaker reported as down WHEN it is connected THEN the owner is told that it is back
-
-### TGB-B9 The errors of a day are told the next morning
-
-WHEN it is 9:00 or later in the time zone of `SPEAKER_TIMEZONE` and the journal holds questions of the day before that failed THE bot SHALL send the owner, once that day, how many failed and how often each stage failed for each cause.
-
-- GIVEN 3 failed questions out of 20 yesterday WHEN it is 9:00 THEN one message says 3 of 20 and names the stages and causes
-- GIVEN no failed question yesterday WHEN it is 9:00 THEN nothing is sent
-
-### TGB-B10 The owner is told that the cost passed an amount
-
-WHEN the cost of the journal's model calls (TGB-B20) in the current calendar month reaches an amount of `SPEAKER_SPEND_ALERTS` THE bot SHALL tell the owner once in that month.
-
-- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 5 dollars and then to 6 THEN one message is sent
-- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 11 dollars between two checks THEN one message is sent, about 10
-- GIVEN an amount told last month WHEN the cost reaches it in the new month THEN it is told for the new month
-
 ### TGB-B11 What could not be sent is tried again
 
-WHEN an alert or a message of the outbox cannot be sent THE bot SHALL try again at most one minute later.
+WHEN an alert cannot be sent, or a message of the outbox cannot be sent for the moment (OUT-B12), THE bot SHALL keep trying to send it, at most one minute apart, for as long as it is due.
 
-- GIVEN a Telegram that cannot be reached for ten minutes WHEN it can be reached THEN an alert that was due in that time arrives once
+- GIVEN a speaker that stays away and a Telegram that cannot be reached for ten minutes WHEN Telegram can be reached THEN the message that the speaker is down arrives once
+- GIVEN a speaker that was away and is back before Telegram can be reached WHEN Telegram can be reached THEN nothing about that outage is sent
 
-### TGB-B12 The journal and the log hold no words
+### TGB-B12 The log holds no words and no accounts
 
-WHEN the bot, the gateway or the brain handles a question THE program SHALL keep the question, the answer, the account and the text of an error out of the journal and out of every log line above DEBUG.
+WHEN the bot or the gateway handles a question, or the bot handles any other message, THE program SHALL keep the words of questions and messages, account numbers and the text of errors about them out of every log line above DEBUG.
 
-- GIVEN a question that fails WHEN the journal is read THEN its entry holds a time, `speaker`, `Telegram` or `terminal`, each model call's counts (TGB-B21), the stage and the kind of failure
-- GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN the brain answers a message THEN no line, a library's included, holds a word of the message or of the answer
-
-### TGB-B13 The journal never harms a question
-
-WHEN the journal cannot be written THE program SHALL log one warning about it and handle questions as it otherwise does.
-
-- GIVEN a data folder that takes no file WHEN two questions are asked THEN both are answered and one warning is logged
-
-### TGB-B14 The journal is bounded
-
-WHEN a new month's first question is added THE program SHALL keep the journal of at most 3 months.
-
-- GIVEN the journal of the 3 months before WHEN the first question of a month is added THEN the oldest month is gone
-
-### TGB-B18 A program of the home can write first
-
-WHEN a program that shares the data folder leaves a message in the outbox THE bot SHALL send it to the chat whose conversation the message names, or to the owner when it names none.
-
-- GIVEN a running bot WHEN a program leaves a message THEN it arrives without anybody having asked
-- GIVEN a bot that is stopped WHEN it starts later THEN the messages left meanwhile arrive in the order they were left
-- GIVEN a message for an account that is not approved WHEN the bot finds it THEN it is dropped and nothing is sent
+- GIVEN a question that fails WHEN the failure is logged THEN no line at INFO or higher holds a word of it, the account's number or the provider's message
+- GIVEN a message of an account, or for a chat, that is not approved WHEN the bot drops it THEN no line at INFO or higher holds its words or the number
+- GIVEN an alert or a message of the outbox that cannot be sent WHEN the failure is logged THEN the line names the kind of error and holds neither the words nor the number
 
 ### TGB-B19 A long answer holds up only its own chat
 
@@ -131,9 +183,56 @@ WHEN an approved account asks a question while another account's question is bei
 
 ### TGB-B15 The bot lists who wrote to it
 
-WHEN `homespeaker telegram --list-accounts` runs THE command SHALL print the number and first name of each account that wrote to the bot in the last day and whose message no running bot has fetched.
+WHEN `homespeaker telegram --list-accounts` runs THE command SHALL print the number and first name of each account that sent a message among the 100 oldest updates of the last day that no running bot has fetched.
 
 - GIVEN one account that has just written to a new bot WHEN the command runs THEN it prints that account's number and exits 0
+- GIVEN two messages of an account that is not approved WHEN the command runs THEN that account is listed once
+- GIVEN 101 messages waiting, the newest of them the only one of its account WHEN the command runs THEN that account is not listed
+
+### TGB-B37 Listing says when it may be cut short
+
+WHEN `homespeaker telegram --list-accounts` gets 100 updates from Telegram, the most it reads, THE command SHALL print a line that says the list may miss accounts that wrote after them.
+
+- GIVEN 100 messages waiting WHEN the command runs THEN it lists their accounts, prints that line and exits 0
+- GIVEN 99 messages waiting WHEN the command runs THEN it prints no such line
+
+### TGB-B38 Listing takes no message away
+
+WHEN `homespeaker telegram --list-accounts` runs THE command SHALL leave every message that waits at Telegram waiting there for the bot.
+
+- GIVEN a text that the command has listed WHEN the bot starts THEN it is answered
+- GIVEN 101 messages waiting WHEN the command has run THEN all 101 still wait at Telegram
+
+### TGB-B32 Listing needs no account and no Claude key
+
+WHEN `homespeaker telegram --list-accounts` runs while `TELEGRAM_ACCOUNTS` or `ANTHROPIC_API_KEY` is not set THE command SHALL list the accounts as it does with both set.
+
+- GIVEN the token set and neither accounts nor a Claude key WHEN the command runs THEN it lists the accounts and exits 0
+
+### TGB-B36 Listing needs the token
+
+WHEN `homespeaker telegram --list-accounts` runs while `TELEGRAM_BOT_TOKEN` is not set (CFG-B2) THE command SHALL exit with code 2 and print the name `TELEGRAM_BOT_TOKEN`.
+
+- GIVEN no token WHEN the command runs THEN it exits 2 and makes no request
+
+### TGB-B33 Listing says when nobody wrote
+
+WHEN `homespeaker telegram --list-accounts` finds no message waiting at Telegram THE command SHALL print a line that says nobody wrote to the bot in the last day, and exit with code 0.
+
+- GIVEN a bot that nobody has written to WHEN the command runs THEN it says so and exits 0
+
+### TGB-B34 Listing that cannot ask Telegram fails
+
+WHEN `homespeaker telegram --list-accounts` cannot get the messages from Telegram, for another reason than a rejected token, THE command SHALL print a line that says Telegram cannot be asked, with the kind of the error, and exit with code 1.
+
+- GIVEN a Telegram that cannot be reached WHEN the command runs THEN it prints such a line and exits 1
+- GIVEN a token that Telegram refuses WHEN the command runs THEN it prints the line of TGB-B20 instead
+
+### TGB-B35 The setup guide explains the bot
+
+WHEN the setup guide is read THE repository SHALL give in it the steps to create the bot, to find, while the bot is not running, the numbers of the accounts to approve, and to start the bot.
+
+- GIVEN `docs/setup-guide.md` WHEN its part on the Telegram bot is read THEN it says how to get a token from @BotFather, how to list the numbers with `--list-accounts` while the bot is not running, and how to set `TELEGRAM_ACCOUNTS` and start the bot
 
 ### TGB-B16 The bot's service gets only the keys it uses
 
@@ -147,61 +246,47 @@ WHEN the Compose file is read THE `telegram` service SHALL have a profile that n
 
 - GIVEN only the gateway's profile enabled WHEN the stack starts THEN no bot runs
 
-### TGB-B20 The cost counts everything that is billed
+### TGB-B40 A stop of the service leaves time for an answer
 
-WHEN the cost of the journal's model calls is added up THE sum SHALL count the input outside the prompt cache, the output, the cache reads and the cache writes of each lifetime at the model's own prices, and each web search at the price of a search.
+WHEN the Compose file is read THE `telegram` service SHALL have a stop grace period of at least the silence limit of a try of a model call (AGT-B21) times the tries of one call (AGT-B22) times the most model calls of one turn (AGT-B13).
 
-- GIVEN prices of 2 dollars per million input tokens and 0.10 per million read from the cache WHEN a call has 1,000,000 input tokens, 600,000 of them read from the cache, THEN its input costs 0.86 dollars
-- GIVEN a price of 10 dollars per 1,000 searches WHEN a call ran 2 searches THEN they add 0.02 dollars
-
-### TGB-B21 The journal holds what a call is billed for
-
-WHEN a program records a model call in the journal THE journal SHALL hold its model and every number it is billed for: input tokens, cached ones included, output tokens, cache reads, cache writes by lifetime and web searches.
-
-- GIVEN a call that wrote to the cache for 5 minutes and for 1 hour WHEN it is read from the journal THEN the two numbers are held apart
-
-### TGB-B22 The default models have held prices
-
-WHEN the prices that the repository holds are read THE repository SHALL hold a price for each model that is a default of the settings (CFG-B2).
-
-- GIVEN the defaults of `SPEAKER_LLM_MODEL` and `SPEAKER_BRAIN_MODEL` WHEN the cost of a call of either is added up THEN it is above zero
-
-### TGB-B23 A model without a price counts as nothing
-
-WHEN the cost is added up over a call whose model has no held price THE sum SHALL count the call's tokens as nothing.
-
-- GIVEN a month of calls of a model with no held price WHEN the cost is added up THEN their tokens add nothing to it
-
-### TGB-B24 The bot warns of a model without a price
-
-WHEN the bot starts with a `SPEAKER_LLM_MODEL` that has no held price THE bot SHALL log a warning that names the model.
-
-- GIVEN `SPEAKER_LLM_MODEL` naming a model with no held price WHEN the bot starts THEN a warning names it
-- GIVEN the default model WHEN the bot starts THEN no such warning is logged
+- GIVEN those limits, 15 seconds, 2 tries and 6 model calls for 5 rounds of tool calls, WHEN the `telegram` service is read THEN its stop grace period is 180 seconds or more
 
 ## Acceptance criteria
 
 - TGB-AC1 (TGB-B1): `homespeaker telegram` without the token, an account or the Claude key exits 2, names what is missing and makes no request
-- TGB-AC2 (TGB-B2): A text from an approved account in a private chat is asked of the agent once and the whole answer is sent to that chat
+- TGB-AC2 (TGB-B2, TGB-B23): A text from an approved account in a private chat is asked of the agent once and the whole answer is sent to that chat
 - TGB-AC3 (TGB-B3): A message from another account, or from an approved one in a group, causes no message and no model call
 - TGB-AC4 (TGB-B4, TGB-B16, TGB-B17): The `telegram` service of `docker-compose.yml` publishes no port, has its own profile and a memory limit, names its four keys as secrets and no key in its environment, and no other service names the token
-- TGB-AC5 (TGB-B5): With a model call that fails, the account gets the apology and nothing of the cause
+- TGB-AC5 (TGB-B5): With a question that the agent fails to answer, the account gets the apology and nothing of the cause
 - TGB-AC6 (TGB-B6): A command and a photo from an approved account each get their sentence and call no model
-- TGB-AC7 (TGB-B7, TGB-B8): An outage of 3 minutes or more gives one message, also across a restart, and one when it ends, and a shorter one gives none
-- TGB-AC8 (TGB-B9): After 9:00 one message counts yesterday's failed questions by stage and cause, and a day without any gives none
-- TGB-AC9 (TGB-B10): Each amount is told at most once a month, and only the highest of several passed at once
 - TGB-AC10 (TGB-B11): An alert whose sending fails is sent at the next check, once
-- TGB-AC11 (TGB-B12): After an answered and a failed question, to the bot, the gateway or the brain, neither the journal nor a log line at INFO or higher holds a word of the question or the answer, the account's number or the token
-- TGB-AC12 (TGB-B13): With a journal that cannot be written, questions are answered and one warning is logged
-- TGB-AC13 (TGB-B14): The first entry of a new month leaves the files of 3 months
+- TGB-AC11 (TGB-B12): After an answered and a failed question no log line at INFO or higher holds a word of the question or the answer, the account's number or the token
 - TGB-AC14 (TGB-B15): `--list-accounts` prints the number of an account whose message waits, and nothing is sent
-- TGB-AC15 (TGB-B9, TGB-B10): A spoken turn, answered or failed, adds one entry to the journal
-- TGB-AC16 (TGB-B18): A message left in the outbox arrives once, at the owner or in the approved chat it names, in the order left, and one for another account is not sent
-- TGB-AC17 (TGB-B11): A message of the outbox whose sending fails stays there and is sent at a later try
+- TGB-AC17 (TGB-B11): A message of the outbox whose sending fails for the moment stays there and is sent at a later try
 - TGB-AC18 (TGB-B19): While one account's question is being answered, another account gets its answer, and one account's answers keep their order
-- TGB-AC19 (TGB-B20): The sum over calls with cached input, cache writes of both lifetimes and web searches counts each of them once, at its own price
-- TGB-AC20 (TGB-B21): A recorded call is read back from the journal with its input, output, cache read, cache write and search numbers
-- TGB-AC21 (TGB-B22): Both default models of the settings have a held price
-- TGB-AC22 (TGB-B23): Calls of a model without a held price add no token cost to the sum
-- TGB-AC23 (TGB-B24): The bot started with a `SPEAKER_LLM_MODEL` that has no held price logs a warning naming it
-- TGB-AC24 (TGB-B10, TGB-B20): An amount passed only through cache reads, cache writes and web searches is told to the owner
+- TGB-AC19 (TGB-B20): With a token that Telegram rejects, `homespeaker telegram` exits 1 with and without `--list-accounts`, names `TELEGRAM_BOT_TOKEN` and writes the token nowhere
+- TGB-AC20 (TGB-B21): Started while Telegram cannot be reached, the bot does not exit and answers a waiting text once Telegram answers
+- TGB-AC21 (TGB-B22): A text that waits at Telegram when the bot starts is answered
+- TGB-AC22 (TGB-B23): A message of the outbox longer than Telegram allows in one message arrives whole, in several
+- TGB-AC23 (TGB-B24): The agent is given the text, the source `telegram` and the account's conversation, the same for two texts of one chat and different for another chat
+- TGB-AC24 (TGB-B25): Of a reply that holds a failure and model calls, the chat gets the text only
+- TGB-AC25 (TGB-B26): The model is asked the second question of a chat without the first and without its answer
+- TGB-AC26 (TGB-B27): While a question waits for its answer the chat gets the typing sign, and a command and a photo get none
+- TGB-AC27 (TGB-B28): With both Langfuse keys, each answered and each failed question of an approved account is traced once, and a command not at all
+- TGB-AC28 (TGB-B29): With a Langfuse that holds a trace for 5 seconds, the answer arrives before the trace is taken
+- TGB-AC29 (TGB-B30): An answer that Telegram did not take is not sent at a later time
+- TGB-AC30 (TGB-B31): An edited message gets no reply and causes no model call
+- TGB-AC31 (TGB-B12): A stranger's message, a dropped message of the outbox and one that cannot be sent leave no log line at INFO or higher with their words or an account's number
+- TGB-AC32 (TGB-B15): An account that wrote twice, approved or not, is listed once
+- TGB-AC33 (TGB-B32): `--list-accounts` with the token set and neither accounts nor a Claude key lists the accounts and exits 0
+- TGB-AC34 (TGB-B33): With no message waiting, `--list-accounts` says that nobody wrote and exits 0
+- TGB-AC35 (TGB-B34): With a Telegram that cannot be reached, `--list-accounts` exits 1 and names the kind of error
+- TGB-AC36 (TGB-B35): The setup guide shows how to create the bot, list the account numbers and start the bot
+- TGB-AC37 (TGB-B36): `--list-accounts` without the token exits 2 and names `TELEGRAM_BOT_TOKEN`
+- TGB-AC38 (TGB-B15): With 101 messages waiting, `--list-accounts` lists an account whose only message is the 100th oldest and not one whose only message is the newest
+- TGB-AC39 (TGB-B37): `--list-accounts` says that accounts may be missing when 100 messages wait, and not when 99 do
+- TGB-AC40 (TGB-B38): After `--list-accounts` has run with 101 messages waiting, Telegram still holds all 101 for the bot
+- TGB-AC41 (TGB-B39): With SIGTERM sent while a question is being answered, the chat gets the answer and the command then exits with code 0
+- TGB-AC42 (TGB-B41): With SIGTERM sent while a question is being answered, the journal holds that question's entry when the command has exited
+- TGB-AC43 (TGB-B40): The stop grace period of the `telegram` service is at least the product of the silence limit of a try, the tries of a model call and the most model calls of a turn, as the agent sets them

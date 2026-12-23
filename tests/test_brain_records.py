@@ -481,7 +481,7 @@ def test_nothing_is_sent_to_langsmith(
     assert sent_to == []
 
 
-# BREC-AC7, TGB-AC11, AC 11
+# BREC-AC7, TGB-AC11, JRN-AC1, AC 11
 def test_no_name_in_any_line_or_trace_and_no_words_above_debug(
     home: Path,
     claude: FakeClaude,
