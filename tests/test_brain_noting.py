@@ -633,11 +633,17 @@ def test_the_basis_of_a_late_result_goes_to_its_check_and_to_nobody_else(
 
     claude.script = script
     check = CheckClaude(NOT_ANSWERED)
+    held = Held(check)
 
     async def scenario() -> None:
         async with service(tmp_path, check) as running:
             await running.handle(asked("Zanzibar?"))
             await running.handle(pending("remind me"))
+            await held.call(0)
+            # The held call gives up after 10 seconds. This wait ends sooner,
+            # so a message that waits for its check cannot arrive in time.
+            await outbox_holds(1, seconds=5)
+            held.release(0)
             await until(cases)
 
     asyncio.run(scenario())

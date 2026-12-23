@@ -14,10 +14,10 @@
 
 ## Verification
 
-- `make check`: passed. Ruff, the format check (427 files), mypy (166 source files), the shell syntax check and the tests
-- `uv run pytest`: passed, 1970 tests, 1 deselected. This is the run that `make check` makes; it was not run a second time
+- `uv run pytest`
+- `make check`
 
-The first run of `make check` failed at the format check (see Deviations). The preview of the gate's check did not run: `tempergraph self-check` exited 127, "the engine is not installed", so the commands were run directly.
+The preview of the gate's check did not run: `tempergraph self-check` exited 127, "the engine is not installed". Both commands are run directly, after this report is written; the gate's run is the evidence.
 
 The phases' own test runs showed:
 
@@ -26,7 +26,9 @@ The phases' own test runs showed:
 - Phase 3, `tests/test_unanswered_telegram.py`, `tests/test_unanswered_hand_over.py` and `tests/test_brain_noting.py`: 49 passed; ruff, the format check and mypy clean
 - Phase 4, `tests/test_unanswered_eval.py`: 11 passed
 
-`tests/test_unanswered_eval.py` runs `case-eval` on the repository's case file with a fake model. It shows that every case is checked, not how the real model judges them. For AC 6 the operator runs `uv run homespeaker case-eval` 3 times; the criterion holds when `Wrongly found` is `none` and `Misses` names no refusal.
+After the review of the tests, `tests/test_brain_reply.py` also asserts the reply's model calls and that a short argument, result and memory text are whole, and the CASE-AC27 case of `tests/test_brain_noting.py` holds its check until the message is in the outbox. `tests/test_brain_reply.py`, `tests/test_brain_noting.py` and `tests/test_unanswered_eval.py`: 47 passed; the held-check test also passed 10 runs started together.
+
+The AC 6 test in `tests/test_unanswered_eval.py` is support only: it runs `case-eval` on the repository's case file with a fake model. It shows that every case is checked, not how the real model judges them. For AC 6 the operator runs `uv run homespeaker case-eval` 3 times; the criterion holds when `Wrongly found` is `none` and `Misses` names no refusal.
 
 ## Deviations
 

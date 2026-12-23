@@ -137,6 +137,8 @@ def test_the_reply_of_a_researched_message_holds_every_call_of_its_run(
     assert the_call(answered, "web_fetch").output == PAGE
     assert "TASKPAGE" not in str(answered.tool_calls)
     assert answered.every_tool_call is True
+    # Three requests of the answering model and one of the researcher, not the background task's.
+    assert sorted(bool(call.task_id) for call in answered.model_calls) == [False] * 3 + [True]
 
 
 # BREC-AC26, BREC-AC27, BREC-AC30, AC 1
@@ -244,8 +246,6 @@ def test_a_long_argument_result_and_memory_text_are_cut_and_short_ones_are_whole
     claude: FakeClaude, tmp_path: Path
 ) -> None:
     long_text = "a" * CUT + "OVER"
-    # Not text: it is cut as its JSON text.
-    words = ["b" * 1500, "c" * 1500]
 
     def script(body: Body) -> Body:
         if role(body) == "research":
@@ -254,26 +254,32 @@ def test_a_long_argument_result_and_memory_text_are_cut_and_short_ones_are_whole
             return reply(long_text)
         if len(tool_results(body)) == 0:
             return reply(
-                use("no_such_tool", {"long": long_text, "short": "teal", "list": words}),
+                use("no_such_tool", {"long": long_text}),
                 task(call="2"),
+                use("other_tool", {"word": "teal"}, call="3"),
             )
         return reply("Done.")
 
     claude.script = script
 
-    async def scenario() -> Reply:
+    async def scenario() -> tuple[Reply, Reply]:
         async with service(tmp_path) as running:
             await running.handle(asked("first " + "q" * CUT))
-            return await running.handle(asked("second"))
+            second = await running.handle(asked("second"))
+            return second, await running.handle(asked("third"))
 
-    answered = asyncio.run(scenario())
+    answered, after = asyncio.run(scenario())
 
-    refused = the_call(answered, "no_such_tool").arguments
-    [value] = refused.values()
+    [value] = the_call(answered, "no_such_tool").arguments.values()
     assert isinstance(value, str)
     assert len(value) == CUT
     assert the_call(answered, "task").output == "r" * CUT
     assert answered.earlier == Exchange(("first " + "q" * CUT)[:CUT], "a" * CUT)
+    # Shorter ones are whole: an argument, a result and both texts of the memory.
+    short = the_call(answered, "other_tool")
+    assert list(short.arguments.values()) == ["{'word': 'teal'}"]
+    assert short.output == "not run"
+    assert after.earlier == Exchange("second", "Done.")
 
 
 # BREC-AC28, AC 1
@@ -316,7 +322,7 @@ def test_no_reply_holds_a_key_or_a_part_of_one(claude: FakeClaude, tmp_path: Pat
     assert answered.earlier == Exchange("first", f"The key is {MASKED}.")
 
 
-# BASK-AC16, AC 1
+# BASK-AC16, BREC-AC30, AC 1
 @pytest.mark.parametrize(("count", "all_fit"), [(3000, False), (3, True)])
 def test_a_reply_with_more_calls_than_a_line_holds_still_reaches_the_program(
     claude: FakeClaude, count: int, all_fit: bool

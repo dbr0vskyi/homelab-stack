@@ -168,8 +168,9 @@ def test_the_repository_holds_check_cases_of_the_smart_agent_s_answers() -> None
 def test_case_eval_checks_the_whole_case_file_of_the_repository(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # AC 6: the command checks every case and names what the check got wrong. The
-    # measurement itself, 3 runs with the real model, is the operator's.
+    # AC 6, support only: the model is a fake that gives each expected verdict, so this
+    # shows that the command checks every case, not how the real model judges them.
+    # The criterion is the operator's measurement, 3 runs with the real model.
     (folder / CASE_FILE).write_bytes((REPO_ROOT / CASE_FILE).read_bytes())
     cases = load_cases(folder / CASE_FILE)
     claude = use_model(monkeypatch, *(verdict(case.expect.ability) for case in cases))
