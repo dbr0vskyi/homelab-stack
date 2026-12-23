@@ -1,0 +1,52 @@
+# Code report: phoenix-tracing
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_telegram_bot.py::test_each_question_is_traced_once` |
+| AC 2 | done | `tests/test_tracing.py::test_a_failed_model_call_leaves_a_trace_with_the_calls_before_it` |
+| AC 3 | done | `tests/test_agent_evaluation.py::test_nothing_is_sent_without_the_phoenix_key` |
+| AC 4 | done | `tests/test_tracing.py::test_only_the_trace_of_an_evaluation_goes_to_its_own_project` |
+| AC 5 | done | `tests/test_tracing.py::test_ask_waits_at_most_5_seconds_for_phoenix` |
+| AC 6 | done | `tests/test_telegram_bot.py::test_a_trace_holds_nothing_of_the_account` |
+| AC 7 | done | `tests/test_trace_store.py::test_no_tracked_file_outside_the_records_names_langfuse` |
+| AC 8 | done | `tests/test_trace_store.py::test_the_trace_store_is_optional_pinned_bounded_and_not_root` |
+| AC 9 | done | `tests/test_trace_store.py::test_the_trace_store_keeps_its_data_and_is_published_on_loopback_only` |
+| AC 10 | done | `tests/test_trace_store.py::test_the_trace_store_asks_for_a_login_and_is_bounded_and_quiet` |
+| AC 11 | done | `tests/test_setup.py::test_setup_writes_a_value_where_there_is_none` |
+| AC 12 | done | `tests/test_trace_store.py::test_the_guide_says_how_to_start_read_and_empty_the_trace_store` |
+| AC 13 | done | The criterion is the exit code of `make check` itself, which a test inside the suite that `make check` runs cannot observe. |
+
+## Verification
+
+The two commands of the plan are `make check` and the `uv run pytest` run over the listed test files. Their final run comes after this report, and the gate runs them itself. What the earlier test runs showed:
+
+- Phase 1: `tests/test_tracing.py` and `tests/test_settings.py`, 51 passed; ruff and mypy clean on the changed Python files.
+- Phase 2: the seven test files of the callers, 141 passed, the timing tests repeated 10 times; ruff and mypy clean.
+- Phase 3: `tests/test_setup.py`, 21 failed before the code and 21 passed after it; ruff and mypy clean.
+- Phase 4: `tests/test_trace_store.py`, `tests/test_stack.py` and `tests/test_gateway_compose.py`, 30 passed; ruff and mypy clean.
+- Phase 5: `tests/test_trace_store.py`, 12 passed, the 3 new tests seen failing first; ruff clean.
+- After the last change to the guide: `tests/test_trace_store.py`, 12 passed.
+
+Not run: nothing was tried in a running Phoenix or on a Pi, and no container was started. The owner checks these on the Pi:
+
+- TRC-AC7, TRC-AC8, TRC-AC12, TRC-AC13, TRC-AC14, TRC-AC21 and the health check: the volume is writable by the image's user, `/usr/bin/python3` exists, the sign-in and the refusal of a wrong key.
+- AGT-AC42: Phoenix shows a cost for a model call.
+- The commands of the guide's `## Traces` part.
+
+## Specs outside the plan
+
+Searched `conversation-memory`, `evaluation`, `outbox`, `owner-alerts`, `question-journal`, `speaker-setup`, `speaker-voice`, `tram-departures-tool` and `tram-departures` for the settings, commands, files and messages of the changed source files. The one mention of tracing, in `docs/specs/tram-departures-tool.spec.md`, points to `text-agent.spec.md` and stays true. No behaviour there is made false.
+
+## Deviations
+
+- Row 1.7: `uv lock` is not an allowed command, so `uv.lock` was rewritten by the automatic lock of `uv run pytest` after the change of `pyproject.toml`, not by hand. The file's `revision` also went from 3 to 5.
+- Row 1.9: the DEBUG line written after every send ("Sending the trace ended with ...") is gone. `PhoenixExporter` raises on a failure and the reason is logged instead.
+- Row 1.9: the no-answer line takes its seconds from `SEND_TIMEOUT_SECONDS`, which is 5 in use and a patched value in the test.
+- Row 2.4: a gateway test without `PHOENIX_API_KEY` was added, so that AC 3 of the row has a real case.
+- Rows 2.4 and 2.6: the tests that hold a send patch `SEND_TIMEOUT_SECONDS` above the hold, so that a caller that waited would fail them.
+- Row 1.2: `RaisingExporter` in `tests/test_tracing.py` has no user; the plan says it stays.
+- Row 3.6: the helpers `append_env_line` and `set_env_line` were added in `scripts/lib/services.sh`.
+- Row 4.7: in the setup test with gateway and bot off, the expected `.env` may end with or without a line end, because macOS `sed` adds one and GNU `sed` does not.
+- Row 5.5: after review, the guide's commands for the `homelab-tailscale` container were split, so that the `off` command has a block of its own and pasting the add block does not remove the entry.

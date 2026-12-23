@@ -228,11 +228,16 @@ sudo tailscale serve --https=8446 off
 
 Never use `tailscale serve reset`: it removes every entry, also those of other applications on the Pi.
 
-If Tailscale runs in the container `homelab-tailscale` and not on the host, run the same commands inside it: the check, the entry and, to remove it, the last line.
+If Tailscale runs in the container `homelab-tailscale` and not on the host, run the same commands inside it. Check the port and add the entry:
 
 ```bash
 docker exec homelab-tailscale tailscale serve status
 docker exec homelab-tailscale tailscale serve --bg --https=8446 http://127.0.0.1:6006
+```
+
+To remove this entry and no other:
+
+```bash
 docker exec homelab-tailscale tailscale serve --https=8446 off
 ```
 
