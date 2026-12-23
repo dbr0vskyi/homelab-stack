@@ -7,6 +7,7 @@ import json
 import logging
 import re
 import sqlite3
+import tempfile
 import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, closing
@@ -18,6 +19,7 @@ import httpx2
 import pytest
 
 from homespeaker import outbox
+from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.service import BrainService
 from homespeaker.brain.tasks import Task, TaskStore
@@ -33,6 +35,7 @@ from tests.fake_claude_brain import (
     role,
     search,
     sent,
+    service_on_socket,
     system_text,
     task,
     tool_names,
@@ -660,6 +663,66 @@ def test_an_unfinished_message_names_the_tasks_it_started_and_cancelled(
     [later] = gate.of(current("what now"))
     assert f"(This message was not finished.)\n{changes}" in said(later)
     assert left() == [(about("boats"), "chat-1")]
+
+
+# BTASK-AC13
+def test_a_start_finishes_what_a_crash_left_of_an_ended_task(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            store = TaskStore(Settings().data_dir / "brain" / "tasks.sqlite")
+
+            def ended(conversation: str, name: str) -> int:
+                number = add(store, conversation, name)
+                assert store.begin(number, NOW)
+                assert store.end(number, about(name), None)
+                return number
+
+            ended("chat-1", "boats")  # the message was not yet in the outbox
+            store.mark_sent(ended("chat-2", "trains"))  # sent and not remembered
+            ended("chat-3", "planes")  # in the outbox, and that was not yet recorded
+            outbox.send(Settings(), about("planes"), conversation="chat-3")
+
+            await running.recover_tasks()
+
+            assert store.all() == []
+            assert sorted(left()) == [
+                (about("boats"), "chat-1"),
+                (about("planes"), "chat-3"),
+                (about("planes"), "chat-3"),
+            ]
+            for chat, name in (("chat-1", "boats"), ("chat-2", "trains"), ("chat-3", "planes")):
+                await running.handle(asked("what now", chat))
+                assert about(name) in said(claude.bodies[-1])
+            await running.close()
+
+    asyncio.run(scenario())
+
+
+# BTASK-AC15, AC 8
+def test_a_start_with_a_damaged_tasks_file_answers_and_warns_once(
+    claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = Settings().data_dir / "brain"
+    folder.mkdir(parents=True)
+    garbage(folder / "tasks.sqlite")
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            answer = await ask(Incoming("Hello.", "chat-1", Source.TELEGRAM))
+            assert (answer.text, answer.failure) == ("An answer.", None)
+
+    with tempfile.TemporaryDirectory(prefix="hs-", dir="/tmp") as home:
+        monkeypatch.setenv("HOME", home)  # a Unix socket's path has a length limit
+        asyncio.run(scenario())
+
+    assert len(list(folder.glob("tasks.sqlite.*.aside"))) == 1
+    assert tasks_kept() == []
+    warnings = [record for record in caplog.records if record.levelno >= logging.WARNING]
+    assert len(warnings) == 1
+    assert "secret plan" not in caplog.text
 
 
 def add(store: TaskStore, conversation: str = "chat-a", name: str = "boats") -> int:
