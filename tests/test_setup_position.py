@@ -105,24 +105,33 @@ def run(
     return result.returncode, result.stdout
 
 
-class Terminal:
-    """The command at a terminal of its own, in a process group of its own.
+# Leads the session of a `Terminal`: it runs the command and then prints the
+# terminal's settings, because on macOS they cannot be read once the session has
+# ended. It traps the signals to outlive them; the command starts with their
+# defaults.
+STATE = b"terminal state:"
+LEADER = (
+    f'trap : INT TERM HUP; "$@"; status=$?; echo "{STATE.decode()}"; /bin/stty -a; exit $status'
+)
 
-    A signal to the group does not reach pytest. No new session: on macOS the
-    end of a session takes its terminal away, and with it the echo flag.
+
+class Terminal:
+    """The command at a terminal of its own, in a session of its own.
+
+    A signal to its process group does not reach pytest.
     """
 
     def __init__(self, tmp_path: Path, *bash_options: str, path: str | None = None) -> None:
         self.master, self.slave = pty.openpty()
         self.output = b""
         self.process = subprocess.Popen(
-            [BASH, *bash_options, str(SETUP), "position"],
+            ["/bin/sh", "-c", LEADER, "sh", BASH, *bash_options, str(SETUP), "position"],
             cwd=tmp_path / "stack",
             env=environment(tmp_path, path),
             stdin=self.slave,
             stdout=self.slave,
             stderr=self.slave,
-            process_group=0,
+            start_new_session=True,
         )
 
     def _collect(self) -> bool:
@@ -156,8 +165,12 @@ class Terminal:
         return self.process.returncode
 
     def echoes(self) -> bool:
-        """Whether the terminal shows what is typed."""
-        return bool(termios.tcgetattr(self.slave)[3] & termios.ECHO)
+        """Whether the terminal shows what is typed, now or as the command left it."""
+        if self.process.poll() is None:
+            return bool(termios.tcgetattr(self.slave)[3] & termios.ECHO)
+        _, found, settings = self.output.rpartition(STATE)
+        assert found, self.output
+        return b"echo" in settings.split()
 
     def close(self) -> None:
         if self.process.poll() is None:
@@ -552,6 +565,7 @@ def test_an_unreadable_file_is_left_alone(tmp_path: Path) -> None:
     (stack / ".env").chmod(0o600)
     assert status != 0
     assert (stack / ".env").read_bytes() == OLD
+    assert files(tmp_path) == ["stack/.env"]
 
 
 # ----------------------------------------------- what is shown and run (AC 7)
@@ -651,7 +665,7 @@ def test_setup_without_a_command_still_sets_the_stack_up(tmp_path: Path) -> None
     # `jq` is there, so that nothing installs it. Tailscale answers as connected,
     # so that the test never asks the machine's own.
     for name, script in (("jq", "exit 0"), ("tailscale", "exit 0"), ("sudo", "exit 1")):
-        stand_in(tmp_path, name, script)
+        stand_in(tmp_path, name, f"{logging_line(tmp_path, name)}\n{script}")
 
     status, output = run(tmp_path, None, command=[BASH, str(SETUP)])
 
