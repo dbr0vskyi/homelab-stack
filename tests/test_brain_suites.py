@@ -98,57 +98,31 @@ def test_a_fake_model_goes_through_every_case_of_a_suite(
     assert claude.bodies
 
 
-# BEV-B26, BEV-AC17, AC 12
+# BEV-B26, BEV-B27, BEV-B28, BEV-B29, BEV-B30, BEV-AC17, BEV-AC18, BEV-AC19, AC 12
 def test_the_repository_holds_the_cases_of_each_suite() -> None:
     suites = repository_suites()
+    cases = [case for name in SUITES for case in suites[name].cases]
 
     assert {name: (len(suites[name].cases), set(suites[name].prompts)) for name in SUITES} == SUITES
-
-
-# BEV-B27, BEV-AC18, AC 12
-def test_the_cases_that_must_pass_are_the_approved_ones() -> None:
-    suites = repository_suites()
-
-    must_pass = [case.id for name in SUITES for case in suites[name].cases if case.must_pass]
-
-    assert sorted(must_pass) == sorted(MUST_PASS)
-
-
-# BEV-B28, BEV-AC19, AC 12
-def test_each_case_says_what_a_correct_run_is() -> None:
-    suites = repository_suites()
-
+    assert sorted(case.id for case in cases if case.must_pass) == sorted(MUST_PASS)
+    # Each file says who may change its cases, in the comment at its head.
     for name in SUITES:
-        for case in suites[name].cases:
-            assert case.expect, case.id
-            assert case.judge, case.id
-
-
-# BEV-B29, BEV-AC19, AC 12
-@pytest.mark.parametrize("name", SUITES)
-def test_each_file_says_who_may_change_its_cases(name: str) -> None:
-    text = (REPO_ROOT / "evals" / f"{name}.yaml").read_text(encoding="utf-8")
-    # The comment at the head of the file, as one line.
-    note = " ".join(text.split("suite:")[0].replace("#", " ").split())
-
-    assert "Only the owner adds, changes or removes a case" in note
-    assert "nothing that the cases measure edits them" in note
-
-
-# BEV-B30, BEV-AC19, AC 12
-def test_the_cases_hold_only_invented_or_public_names() -> None:
-    suites = repository_suites()
-
-    for name in SUITES:
-        for case in suites[name].cases:
-            text = said_by(case)
-            hosts = set(re.findall(r"(?:https?://|www\.)[\w.-]*\w", text))
-            for host in (each.split("//")[-1] for each in hosts):
-                assert host in PUBLIC_HOSTS or host.endswith((".example", ".invalid")), case.id
-            # No mail address and no telephone number.
-            assert not re.search(r"\S@\S|\d{3}[ -]?\d{3}[ -]?\d{3}", text), case.id
-            capitals = {word for word in re.findall(r"[^\W\d_]+", text) if word[0].isupper()}
-            assert capitals <= KNOWN_WORDS, (case.id, capitals - KNOWN_WORDS)
+        written = (REPO_ROOT / "evals" / f"{name}.yaml").read_text(encoding="utf-8")
+        note = " ".join(written.split("suite:")[0].replace("#", " ").split())
+        assert "Only the owner adds, changes or removes a case" in note, name
+        assert "nothing that the cases measure edits them" in note, name
+    for case in cases:
+        # What a correct run is.
+        assert case.expect, case.id
+        assert case.judge, case.id
+        # Only invented and public names, and no mail address or telephone number.
+        text = said_by(case)
+        hosts = set(re.findall(r"(?:https?://|www\.)[\w.-]*\w", text))
+        for host in (each.split("//")[-1] for each in hosts):
+            assert host in PUBLIC_HOSTS or host.endswith((".example", ".invalid")), case.id
+        assert not re.search(r"\S@\S|\d{3}[ -]?\d{3}[ -]?\d{3}", text), case.id
+        capitals = {word for word in re.findall(r"[^\W\d_]+", text) if word[0].isupper()}
+        assert capitals <= KNOWN_WORDS, (case.id, capitals - KNOWN_WORDS)
 
 
 def unmeasured(root: Path, files: Mapping[str, str], suites: Mapping[str, CaseFile]) -> list[str]:
@@ -165,12 +139,10 @@ def unmeasured(root: Path, files: Mapping[str, str], suites: Mapping[str, CaseFi
 
 
 # BEV-B32, BEV-AC21, AC 11
-def test_every_prompt_is_measured_by_a_suite() -> None:
+def test_every_prompt_is_measured_by_a_suite(tmp_path: Path) -> None:
     assert unmeasured(prompts.ROOT, prompts.FILES, repository_suites()) == []
 
-
-# BEV-B32, BEV-AC21, AC 11
-def test_a_further_prompt_that_no_suite_names_is_named(tmp_path: Path) -> None:
+    # A further prompt file that no suite names fails that check, which names it.
     for relative in prompts.FILES.values():
         (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(prompts.ROOT / relative, tmp_path / relative)
@@ -180,7 +152,7 @@ def test_a_further_prompt_that_no_suite_names_is_named(tmp_path: Path) -> None:
     assert unmeasured(tmp_path, prompts.FILES, repository_suites()) == ["further"]
 
 
-# BEV-B31, BEV-AC20, AC 10
+# BEV-B31, BEV-AC20
 @pytest.mark.parametrize("name", SUITES)
 def test_the_readme_gives_the_cost_of_a_full_run_or_says_it_is_not_measured(name: str) -> None:
     lines = (REPO_ROOT / "README.md").read_text(encoding="utf-8").split("\n")

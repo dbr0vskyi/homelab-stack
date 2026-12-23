@@ -270,17 +270,11 @@ def test_every_answer_of_a_suite_is_checked(
     assert {"no_markdown", "finished"} <= scores.keys()
     assert run.passed is (failed is None)
     assert len(run.failures) == (0 if failed is None else 1)
-
-
-# EVAL-AC48, AC 9
-def test_a_file_without_a_suite_gets_no_check_of_every_answer() -> None:
-    report = run_cases(
-        [case("a")], lambda question, earlier: answered("**noon**, but I could not finish.")
-    )
-
-    [run] = report.cases[0].runs
-    assert run.passed
-    assert [score.name for score in run.scores] == ["contains"]
+    # In a file that names no suite neither check is made.
+    result = replace(answered(answer), spoken=spoken)
+    [bare] = run_cases([case("a")], lambda question, earlier: result).cases[0].runs
+    assert bare.passed
+    assert [score.name for score in bare.scores] == ["contains"]
 
 
 # EVAL-B15

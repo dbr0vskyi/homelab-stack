@@ -74,7 +74,7 @@ def task(
     return StoredTask(name, request, text, started_in_run=started, cancelled=cancelled)
 
 
-# EVST-AC1, AC 5
+# EVST-AC1
 def test_a_case_loads_what_exists_before_its_run(tmp_path: Path) -> None:
     case = load(tmp_path, extra=GIVEN)
 
@@ -83,13 +83,15 @@ def test_a_case_loads_what_exists_before_its_run(tmp_path: Path) -> None:
     ]
     assert [item.name for item in case.tasks] == ["flight prices", "hotel list"]
     assert case.report == "I searched and found nothing."
+    with pytest.raises(CaseFileError, match=r"case 'a': reminders\.0\.due"):
+        load(tmp_path, extra='    reminders:\n      - {text: x, due: "tomorrow"}\n')
 
 
 @pytest.mark.parametrize(
     "due",
-    ["tomorrow", "2026-06-03", "2026-06-03T17:45", "2026-06-03 17:45:00", "2026-02-30 10:00"],
+    ["2026-06-03", "2026-06-03T17:45", "2026-06-03 17:45:00", "2026-02-30 10:00"],
 )
-# EVST-AC1, AC 5
+# EVST-B1
 def test_a_due_that_is_no_date_and_time_refuses_the_file(tmp_path: Path, due: str) -> None:
     with pytest.raises(CaseFileError, match=r"case 'a': reminders\.0\.due"):
         load(tmp_path, extra=f'    reminders:\n      - {{text: x, due: "{due}"}}\n')
@@ -151,7 +153,7 @@ RANGE = 'reminder: {text: milk, from: "2026-06-03 08:00", to: "2026-06-03 10:00"
         (RANGE, reminder("Buy the bread", 9, 0), False),
     ],
 )
-# EVST-AC3, AC 4
+# EVST-AC3
 def test_a_reminder_needs_the_text_and_the_time(
     tmp_path: Path, expect: str, found: StoredReminder, wanted: bool
 ) -> None:
@@ -188,7 +190,7 @@ def test_a_reminder_has_exactly_one_of_the_two_forms(tmp_path: Path, form: str) 
         ("{at_most: 2}", 3, False),
     ],
 )
-# EVST-AC4, EVST-AC5, AC 4
+# EVST-B4, EVST-B5, EVST-B7
 def test_a_count_is_a_number_or_a_bound(
     tmp_path: Path, count: str, number: int, wanted: bool
 ) -> None:
@@ -202,12 +204,28 @@ def test_a_count_is_a_number_or_a_bound(
 
 @pytest.mark.parametrize(
     "count",
-    ["-1", "true", "'2'", "{}", "{at_least: 1, at_most: 2}", "{at_least: -1}", "{at_most: -1}"],
+    ["true", "'2'", "{}", "{at_least: 1, at_most: 2}", "{at_least: -1}", "{at_most: -1}"],
 )
-# EVST-AC4, AC 4
+# EVST-B5
 def test_a_count_of_another_form_refuses_the_file(tmp_path: Path, count: str) -> None:
     with pytest.raises(CaseFileError, match="case 'a'"):
         load(tmp_path, f"reminder_count: {count}")
+
+
+# EVST-AC4
+def test_a_reminder_count_includes_the_given_reminders(tmp_path: Path) -> None:
+    given = '    reminders:\n      - {text: Water the plants, due: "2026-06-03 17:45"}\n'
+
+    def answer(question: str, earlier: Sequence[Exchange], before: Before) -> AgentResult:
+        return stored(reminders=[*before.reminders, reminder()])  # the run sets one more
+
+    both = load(tmp_path, "reminder_count: 2", given)
+    new_alone = load(tmp_path, "reminder_count: 1", given)
+
+    assert run_cases([both], WithBefore(answer)).cases[0].passed
+    assert not run_cases([new_alone], WithBefore(answer)).cases[0].passed
+    with pytest.raises(CaseFileError, match="case 'a'"):
+        load(tmp_path, "reminder_count: -1")
 
 
 @pytest.mark.parametrize(
@@ -221,16 +239,13 @@ def test_a_count_of_another_form_refuses_the_file(tmp_path: Path, count: str) ->
         (task("flights"), False),
     ],
 )
-# EVST-AC5, AC 4, AC 7
+# EVST-AC5
 def test_a_started_task_holds_the_text(tmp_path: Path, found: StoredTask, wanted: bool) -> None:
-    assert holds(load(tmp_path, "task_started: flights"), stored(tasks=[found])) is wanted
+    result = stored(tasks=[found])
+    counted = load(tmp_path, "started_task_count: 1")
 
-
-# EVST-AC5, AC 4, AC 7
-def test_tasks_given_before_the_run_are_not_counted_as_started(tmp_path: Path) -> None:
-    result = stored(tasks=[task("flights"), task("hotels", cancelled=True)])
-
-    assert holds(load(tmp_path, "started_task_count: 0"), result)
+    assert holds(load(tmp_path, "task_started: flights"), result) is wanted
+    assert holds(counted, result) is found.started_in_run
 
 
 @pytest.mark.parametrize(
@@ -247,7 +262,7 @@ def test_tasks_given_before_the_run_are_not_counted_as_started(tmp_path: Path) -
         ("task_left: rooms", False),
     ],
 )
-# EVST-AC6, AC 4
+# EVST-AC6
 def test_a_given_task_is_cancelled_or_left(tmp_path: Path, expect: str, wanted: bool) -> None:
     result = stored(
         tasks=[
@@ -263,26 +278,16 @@ def test_a_given_task_is_cancelled_or_left(tmp_path: Path, expect: str, wanted: 
 
 @pytest.mark.parametrize("asked", [True, False])
 @pytest.mark.parametrize("wanted", [True, False])
-# EVST-AC7, AC 7
+# EVST-B9
 def test_researcher_asked_is_judged_both_ways(tmp_path: Path, wanted: bool, asked: bool) -> None:
     case = load(tmp_path, f"researcher_asked: {str(wanted).lower()}")
 
     assert holds(case, stored(researcher_asked=asked)) is (wanted == asked)
 
 
-@pytest.mark.parametrize(
-    "expect",
-    [
-        AT,
-        "reminder_count: 0",
-        "task_started: x",
-        "started_task_count: 0",
-        "task_cancelled: x",
-        "task_left: x",
-        "researcher_asked: false",
-    ],
-)
-# EVST-AC8, AC 4
+# Each would hold if nothing said were read as nothing stored and nobody asked.
+@pytest.mark.parametrize("expect", ["started_task_count: 0", "researcher_asked: false"])
+# EVST-B10
 def test_a_function_that_says_nothing_holds_no_state_expectation(
     tmp_path: Path, expect: str
 ) -> None:
@@ -302,14 +307,45 @@ def test_a_function_that_says_nothing_holds_no_state_expectation(
         ("task_left: boats", ["flight prices"]),
     ],
 )
-# EVST-AC8, AC 4
+# EVST-AC8
 def test_a_failed_expectation_shows_what_is_stored(
     tmp_path: Path, expect: str, seen: list[str]
 ) -> None:
     result = stored(reminders=[reminder(hour=18)], tasks=[task("flight prices")])
+    case = load(tmp_path, expect)
 
-    failure = check(load(tmp_path, expect).expect[0], result)
+    # Without what is stored it does not hold either.
+    assert not holds(case, AgentResult(answer="Done.", tool_calls=[], seconds=1.0))
+    failure = check(case.expect[0], result)
 
     assert failure is not None
     for part in seen:
         assert part in failure.seen
+
+
+# EVST-B3, EVST-B4, EVST-B6, EVST-B7, EVST-B8, AC 4
+def test_a_case_states_what_must_be_stored_after_its_run(tmp_path: Path) -> None:
+    expect = [
+        AT,
+        RANGE,
+        "reminder_count: 2",
+        "task_started: boats",
+        "started_task_count: 1",
+        "task_cancelled: flight",
+        "task_left: hotel",
+    ]
+    case = load(tmp_path, "\n      - ".join(expect))
+    kept = stored(
+        reminders=[reminder(), reminder(hour=9, minute=0)],
+        tasks=[
+            task("flight prices", cancelled=True),
+            task("hotel list"),
+            task("boats", started=True),
+        ],
+    )
+
+    [met] = run_cases([case], lambda question, earlier: kept).cases[0].runs
+    [missed] = run_cases([case], lambda question, earlier: stored()).cases[0].runs
+
+    assert met.failures == []
+    assert len(missed.failures) == len(expect)
