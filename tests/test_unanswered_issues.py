@@ -138,7 +138,6 @@ def case(
     days_ago: float = 0,
     stage: str | None = None,
     kind: str | None = None,
-    **texts: str,
 ) -> Case:
     if ability is None:
         stage, kind = stage or "agent", kind or "TimeoutError"
@@ -150,7 +149,6 @@ def case(
         ability=ability,
         stage=stage,
         kind=kind,
-        **texts,
     )
 
 
@@ -261,29 +259,6 @@ def test_the_bot_finds_its_own_issue_and_no_other_accounts(github: FakeGitHub) -
     assert github.issues[0]["user"]["login"] == "a-stranger"
 
 
-# ISS-AC7, AC 9
-def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) -> None:
-    words: dict[str, Any] = {
-        "question": "Quagga?",
-        "answer": "No Quagga.",
-        "explanation": "Quagga is missing.",
-    }
-    github.add(MUSIC, state="closed", closed_at=NOW - timedelta(days=1))
-    failures = [case(stage="Quagga stage", kind="Quagga kind", **words) for _ in range(3)]
-
-    run(case(Ability.WEATHER, **words), case(Ability.MUSIC, **words), *failures)
-
-    for request in github.requests:
-        whole = f"{request.full_url} {request.header_items()} {request.data!r}"
-        assert "Quagga" not in whole
-    opened = {sent["title"]: sent["body"] for sent in github.sent("POST")}
-    assert sorted(opened) == [WEATHER, "Technical failure: other, other"]
-    assert "lacked a tool or data" in opened[WEATHER]
-    for title, body in opened.items():
-        assert not any(character.isdigit() for character in title + body)
-    assert github.sent("PATCH") == [{"state": "open", "state_reason": "reopened"}]
-
-
 def warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
 
@@ -360,9 +335,10 @@ class Bot:
         settings = Settings()
         self.watch = Watch(settings, Journal(settings), send, now=lambda: self.now)
 
-    def keep(self, ability: Ability) -> None:
+    def keep(self, ability: Ability | None = None, /, **texts: str) -> None:
+        cause = Cause.LACKED if ability else Cause.FAILED
         CaseStore(Settings(), now=lambda: self.now).add(
-            way_in=WayIn.SPEAKER, cause=Cause.LACKED, ability=ability
+            way_in=WayIn.SPEAKER, cause=cause, ability=ability, **texts
         )
 
     def check(self, **later: float) -> None:
@@ -373,6 +349,34 @@ class Bot:
 @pytest.fixture
 def token(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GITHUB_ISSUES_TOKEN", TOKEN)
+
+
+# ISS-AC7, AC 9
+@pytest.mark.usefixtures("token")
+def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) -> None:
+    words: dict[str, str] = {
+        "question": "Quagga?",
+        "answer": "No Quagga.",
+        "explanation": "Quagga is missing.",
+    }
+    github.add(MUSIC, state="closed", closed_at=NOW - timedelta(days=1))
+    bot = Bot()
+    bot.keep(Ability.WEATHER, **words)
+    bot.keep(Ability.MUSIC, **words)
+    for _ in range(3):
+        bot.keep(stage="Quagga stage", kind="Quagga kind", **words)
+
+    bot.check(hours=1)
+
+    for request in github.requests:
+        whole = f"{request.full_url} {request.header_items()} {request.data!r}"
+        assert "Quagga" not in whole
+    opened = {sent["title"]: sent["body"] for sent in github.sent("POST")}
+    assert sorted(opened) == [WEATHER, "Technical failure: other, other"]
+    assert "lacked a tool or data" in opened[WEATHER]
+    for title, body in opened.items():
+        assert not any(character.isdigit() for character in title + body)
+    assert github.sent("PATCH") == [{"state": "open", "state_reason": "reopened"}]
 
 
 # ISS-AC1, AC 8; ISS-AC9, AC 10
