@@ -67,9 +67,10 @@ WHEN the agent makes a model call THE agent SHALL instruct the model that text r
 
 ### AGT-B34 The model is told to use a tool for what it does not know
 
-WHEN the agent makes a model call THE agent SHALL instruct the model to use a tool when the question needs information the model does not have.
+WHEN the agent makes a model call THE agent SHALL instruct the model to use a tool when the question needs information the model does not have, and never for a greeting or a thank-you.
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to use a tool for information the model does not have
+- GIVEN "Say good morning to me" WHEN the turn is run THEN the model greets without asking a tool for the time
 
 ### AGT-B41 The model is told what earlier exchanges are for
 
@@ -299,7 +300,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC24 (AGT-B25): With a Langfuse that never answers, `homespeaker ask` waits for at most 5 seconds after printing the answer and exits 0
 - AGT-AC25 (AGT-B26): What a turn that ended in a failed model call gives its caller holds the cause, the model calls that got a reply and the tool calls
 - AGT-AC26 (AGT-B15, AGT-B27): With both Langfuse keys set, a turn whose first or later model call fails is one trace that holds the question, the calls made before the failure and one entry marked as an error with the model's name and the cause, and no key
-- AGT-AC33 (AGT-B34): The instructions say to use a tool when the question needs information the model does not have
+- AGT-AC33 (AGT-B34): The instructions say to use a tool when the question needs information the model does not have, and never for a greeting or a thank-you
 - AGT-AC34 (AGT-B35): A refused, cut-off or wordless reply gives an answer that says the agent could not finish, and no tool of that reply runs
 - AGT-AC35 (AGT-B36): A turn traced as part of an evaluation sends a trace with the evaluation mark, and a turn of `homespeaker ask` sends one without it
 - AGT-AC36 (AGT-B37): With both Langfuse keys set, the trace of a turn holds the name and time of each stage the calling program gave, and none when it gave none
