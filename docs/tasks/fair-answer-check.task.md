@@ -6,7 +6,7 @@ The cause is what the check is given. A question of the bot comes without the to
 
 Acceptance criteria:
 
-1. A reply of the smart agent carries the name and the result of each tool its run used, those of the researcher included, each result cut to a fixed length. Reading and writing a reply without them still works, so that a program and the service may be updated one after the other.
+1. A reply of the smart agent carries, in a field `tool_calls` that is empty by default, the name, arguments and result of each tool its run used, those of the researcher included. Arguments and results are cut to a fixed length, and the whole reply stays within the client's limit for a line. Reading and writing a reply without them still works, so that a program and the service may be updated one after the other.
 2. For a text message, the reply also carries the previous exchange of the same chat as the smart agent remembers it, late answers included, each text cut to a fixed length, and never one of another chat. The Telegram bot passes both to the check and keeps no history of its own. The voice gateway passes on the tool calls of a question it handed to the smart agent. Late results that the smart agent notes itself get the previous exchange too.
 3. When a program does not know which tools were used, the check is told so, in a way that differs from "no tool was used", and the log line says `unknown` instead of `none`.
 4. The check's instructions say that the assistant can also know things by itself and from the chat, that a missing tool result is no reason to doubt an answer, and that a question is not answered only if the answer itself shows it, or a tool result contradicts it.
