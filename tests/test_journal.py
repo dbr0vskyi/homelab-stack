@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import threading
 from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, date, datetime, timedelta
@@ -138,6 +139,49 @@ def test_a_month_over_its_size_takes_no_entry(caplog: pytest.LogCaptureFixture) 
     assert file.stat().st_size == full
     warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert warnings == ["The journal cannot be written: OSError"]
+
+
+# BREC-AC24, AC 7
+@pytest.mark.usefixtures("clean_env")
+def test_record_says_whether_anything_is_left_to_try() -> None:
+    folder = Settings().data_dir / FOLDER
+    assert journal().record("speaker", [CALL]) is True
+
+    file = folder / "2026-12.jsonl"
+    file.write_bytes(b" " * MAX_FILE_BYTES + b"\n")
+    assert journal().record("speaker", [CALL]) is True  # full: trying again adds nothing
+    assert file.stat().st_size == MAX_FILE_BYTES + 1
+
+    file.unlink()
+    folder.rmdir()
+    folder.touch()  # a file where the folder belongs
+    assert journal().record("speaker", [CALL]) is False
+
+
+# BREC-AC24, AC 7
+@pytest.mark.usefixtures("clean_env")
+def test_an_entry_written_only_in_part_can_be_tried_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write = os.write
+    with monkeypatch.context() as full_disk:
+        full_disk.setattr(os, "write", lambda descriptor, data: write(descriptor, data[:10]))
+        assert journal().record("speaker", [CALL]) is False
+
+    assert journal().record("speaker", [CALL]) is True
+    (entry,) = journal().read(TODAY, TODAY)
+    assert (entry.source, entry.usage[0].input_tokens) == ("speaker", 100)
+
+
+# BREC-AC24, AC 7
+@pytest.mark.usefixtures("clean_env")
+def test_an_entry_after_a_torn_line_is_read_whole() -> None:
+    journal().record("speaker", [CALL])
+    with files()[0].open("a") as file:
+        file.write('{"at": "2026-')  # cut off before its newline
+    journal().record("Telegram", [CALL])
+
+    assert [entry.source for entry in journal().read(TODAY, TODAY)] == ["speaker", "Telegram"]
 
 
 def _write_many(number: int) -> None:
