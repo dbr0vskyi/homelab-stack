@@ -7,7 +7,8 @@ A spoken question whose answer needs information that the text agent does not su
 ## Depends on
 
 - `voice-turn.spec.md`: the spoken turn, its 20 seconds and apology, its end and its trace
-- `text-agent.spec.md`: the agent's turn, the tools and lines that a program adds, the hand-over tool that ends a turn and the earlier exchanges
+- `text-agent.spec.md`: the agent's turn, the tools that a program adds, the hand-over tool that ends a turn and the earlier exchanges
+- `text-agent-instructions.spec.md`: the lines that a program adds to a turn's instructions
 - `brain-client.spec.md`: asking the brain, `wait_seconds`, pending and failed replies and cancelling
 - `brain.spec.md`: that the brain works on two voice questions at a time
 - Outside: the device, which speaks ESPHome's native API
