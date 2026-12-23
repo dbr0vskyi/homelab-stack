@@ -23,9 +23,14 @@ PHX-B22 with PHX-AC23 (decision U2 of the ruling: git has to track the case file
 
 ## Verification
 
-The plan's commands are `make check` and `uv run pytest tests/test_evaluation_in_phoenix.py`. The preview, `tempergraph self-check`, exited 127 with `tempergraph: the engine is not installed` and ran nothing, so this visit did not run `make check`; the gate's run is the evidence.
+The plan's commands are `make check` and `uv run pytest tests/test_evaluation_in_phoenix.py`. The preview of the last visit, `tempergraph self-check`, exited 127 with `tempergraph: the engine is not installed` and ran nothing, so that visit did not run `make check`; the gate's run is the evidence.
 
-In the visit that built PHX-B22:
+In the last visit, after the review's finding on two tests:
+
+- `uv run pytest tests/test_evaluation_in_phoenix.py`: 104 passed
+- `uv run ruff check` on that file and `uv run mypy`: clean; the file is formatted as `ruff format` asks
+
+In the visit that built PHX-B22, where `tempergraph self-check` exited 127 with `tempergraph: the engine is not installed` and ran nothing:
 
 - Before the source change, `uv run pytest tests/test_evaluation_in_phoenix.py` failed: the direct calls of `send_report` passed a case file that it did not take yet, and the refusals of PHX-AC23 did not happen.
 - After it, `uv run pytest tests/test_evaluation_in_phoenix.py tests/test_brain_client.py tests/test_eval_check.py tests/test_eval_scores.py tests/test_eval_sample.py`: 181 passed
@@ -78,6 +83,8 @@ Changed after the phases, in `tests/test_evaluation_in_phoenix.py`:
 - The tests of the experiment's metadata (its name too) and of added scores (nothing twice) assert more of their task criteria.
 - The separate test of PHX-AC6 was merged into `test_the_dataset_follows_the_case_file`, so that the one test of `AC 5` shows both the changed dataset and the unchanged earlier experiment.
 - The test of a refused report (PHX-AC17) asserts the reason of each of its five cases.
+- The test of unchanged files (PHX-AC20) makes its report with `eval` and its score file with `eval-accept`, where it wrote a made-up one by hand.
+- The test of added scores (PHX-AC14) takes a run that raised as the run without a score, where it emptied the scores of a passed run.
 
 ## Tried against a real Phoenix
 
