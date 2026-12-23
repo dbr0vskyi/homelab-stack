@@ -19,6 +19,7 @@ import httpx2 as httpx
 import pytest
 
 from homespeaker import agent, cli, tracing
+from homespeaker.clock import utc_now
 from homespeaker.conversation import Exchange
 from homespeaker.journal import Journal
 from homespeaker.records import ToolCall
@@ -26,7 +27,7 @@ from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, Question, WayIn, note_late_result
 from homespeaker.unanswered import check as checking
 from homespeaker.unanswered.cases import Ability, Case, Cause
-from homespeaker.unanswered.store import CaseStore
+from homespeaker.unanswered.store import CaseStore, new_case_id
 from tests.fake_device import wait_until
 from tests.test_agent import API_KEY, FakeClaude, Reply, message, text, words
 from tests.test_gateway_command import gateway_env
@@ -569,6 +570,141 @@ def test_a_check_is_not_traced(
 
     assert traced == []
     assert len(rig.claude.requests) == 1
+
+
+def given(request: dict[str, Any]) -> dict[str, Any]:
+    """The JSON that one check gave the model."""
+    [sent] = request["messages"]
+    content = sent["content"]
+    result: dict[str, Any] = json.loads(content if isinstance(content, str) else content[0]["text"])
+    return result
+
+
+async def late(rig: Rig, **changed: object) -> None:
+    """Note one late result of a spoken question, an answer unless told otherwise."""
+    arguments: dict[str, Any] = {"way_in": WayIn.SPEAKER, "question": QUESTION, "answer": ANSWER}
+    arguments.update(changed)
+    await note_late_result(rig.notes, **arguments)
+
+
+# CASE-AC26, AC 2
+def test_a_check_of_a_late_answer_is_told_of_a_limit(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog, verdict(), verdict())
+
+    async def go() -> None:
+        await late(rig, at_limit=True)
+        await late(rig)
+
+    asyncio.run(go())
+
+    [limited, plain] = [given(request) for request in rig.claude.requests]
+    assert limited["limit_reached"] is True
+    assert "limit_reached" not in plain
+
+
+# CASE-AC32, AC 9
+def test_the_model_is_told_the_tram_rules_and_the_limit(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked())
+
+    [request] = rig.claude.requests
+    system = request["system"].lower()
+
+    def rule(name: str) -> str:
+        """The list item of one ability, on one line."""
+        item = system.split(f"- `{name}`", 1)[1].split("\n- ")[0].split("\n## ")[0]
+        return " ".join(item.split())
+
+    assert "another stop than the person probably meant" in rule("trams: stop not found")
+    line = rule("trams: line not served")
+    for named in ("another line", "bus", "does not hold", "never `other`"):
+        assert named in line
+    assert "limit_reached" in system
+
+
+# CASE-AC15, AC 3
+def test_close_drops_the_checks_of_late_results(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog, NOT_ANSWERED)
+    held = Held(rig.claude)
+
+    async def go() -> None:
+        under_way = asyncio.create_task(late(rig))
+        await held.call(0)
+        waiting = asyncio.create_task(late(rig))
+        # Two turns of the loop: it starts its check, and the check waits for its turn.
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        async with asyncio.timeout(5):
+            await rig.notes.close()
+            await under_way
+            await waiting
+        assert rig.cases() == []
+        held.release(0)
+        await wait_until(rig.entries)
+        assert rig.cases() == []
+
+        async with asyncio.timeout(5):
+            await late(rig)
+        assert len(rig.claude.requests) == 1
+        assert rig.cases() == []
+
+        await late(rig, answer=None, failure=("agent", "TimeoutError"))
+
+    asyncio.run(go())
+
+    [case] = rig.cases()
+    assert (case.cause, case.kind) == (Cause.FAILED, "TimeoutError")
+    assert len(rig.claude.requests) == 1
+
+
+@pytest.mark.parametrize("failed", [True, False], ids=["failure", "verdict"])
+# CASE-AC30, AC 10
+def test_a_late_result_with_a_case_id_is_kept_once(
+    caplog: pytest.LogCaptureFixture, failed: bool
+) -> None:
+    rig = rig_with(caplog, NOT_ANSWERED)
+    case_id = new_case_id(utc_now())
+    result: dict[str, Any] = (
+        {"answer": None, "failure": ("agent", "TimeoutError")} if failed else {}
+    )
+
+    async def go() -> None:
+        await late(rig, case_id=case_id, **result)
+        await late(rig, case_id=case_id, **result)
+
+    asyncio.run(go())
+
+    assert [case.id for case in rig.cases()] == [case_id]
+    assert len(rig.claude.requests) == (0 if failed else 1)
+
+
+# CASE-AC30, AC 10
+def test_the_store_replaces_a_case_written_again(caplog: pytest.LogCaptureFixture) -> None:
+    store = CaseStore(Settings())
+    case_id = new_case_id(utc_now())
+    assert not store.has(case_id)
+
+    store.add(way_in=WayIn.SPEAKER, cause=Cause.FAILED, case_id=case_id)
+    store.add(way_in=WayIn.TELEGRAM, cause=Cause.FAILED, case_id=case_id)
+
+    assert [(case.id, case.way_in) for case in store.kept()] == [(case_id, WayIn.TELEGRAM)]
+    assert len(list((Settings().data_dir / "unanswered").iterdir())) == 1
+    assert store.has(case_id)
+    assert not store.has("../no-id")
+
+
+# CASE-AC30, AC 10
+def test_with_no_days_a_late_result_with_a_case_id_is_not_checked(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    rig = rig_with(caplog)
+
+    asyncio.run(late(rig, case_id=new_case_id(utc_now())))
+
+    assert rig.claude.requests == []
+    assert rig.cases() == []
 
 
 GOLDEN = """\
