@@ -21,7 +21,7 @@ A turn's tokens and failure are in `src/homespeaker/records.py` and go to Phoeni
 ### One file of JSON lines per month
 
 How it works: each process appends one line per question to `journal/<year>-<month>.jsonl` in the data folder.
-For: F1, one append per line is safe for two writers (F2), readable with any tool. Against: queries read a whole month (F3).
+For: F1, one append per line, under a lock on the file (`flock`), is safe for two writers (F2), readable with any tool. Against: queries read a whole month (F3).
 
 ### The stack's Postgres
 

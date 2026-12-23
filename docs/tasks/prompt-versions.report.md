@@ -57,7 +57,8 @@ No behaviour outside the plan's list was found false. Searched `docs/specs/` for
 
 ## After the run
 
-- Merged with `main`, which brought the joined traces, the fair check of answers and the clearer hearing. The run's trace ids clashed with those of the joined traces and were renumbered: TRACE-B14 to TRACE-B19 and TRACE-AC13 to TRACE-AC20.
+- `make check` passed after the last merge with `main`: 2659 tests.
+- Merged with `main`, which brought the joined traces, the fair check of answers, the clearer hearing and the check of web addresses. The run's trace ids clashed with those of the joined traces and were renumbered: TRACE-B14 to TRACE-B19 and TRACE-AC13 to TRACE-AC20.
 - The text of each of the seven prompts equals its file on `main`, byte for byte. Only the front matter was added.
 - The line on speech recognition that `main` adds to a spoken question is an added line like the others. A trace names it `speech-recognition`.
 - With `homespeaker eval --spoken` the fingerprint of the report covers the prompt and the lines of a spoken question, as on `main`. It then does not begin with the version of `voice-agent` that a trace names.

@@ -7,30 +7,44 @@ import contextlib
 import json
 import re
 import shutil
+import socket
 import sqlite3
 import stat
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
+from telegram.request import RequestData
 
 from homespeaker import cli, outbox
-from homespeaker.brain import server
+from homespeaker.brain import client, server
 from homespeaker.brain.client import ask, socket_path
-from homespeaker.brain.messages import NOT_REACHED, Failure, Incoming, Reply, Request, Source
+from homespeaker.brain.messages import (
+    NOT_REACHED,
+    Failure,
+    Incoming,
+    Reply,
+    Request,
+    Source,
+    reply_from_line,
+    request_to_line,
+)
 from homespeaker.brain.reminders import ReminderStore
 from homespeaker.brain.service import BrainService, run
 from homespeaker.brain.tasks import Task, TaskStore
 from homespeaker.conversation import Exchange
 from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
+from homespeaker.telegram import bot
 from tests.conftest import REPO_ROOT
 from tests.fake_claude_brain import (
     Body,
@@ -49,6 +63,7 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
+from tests.test_agent import FakeClaude as FakeAnthropic
 from tests.test_brain_tasks import (
     Disk,
     about,
@@ -60,6 +75,8 @@ from tests.test_brain_tasks import (
     start,
     told,
 )
+from tests.test_telegram_bot import OWNER, TOKEN, FakeTelegram, update
+from tests.test_telegram_bot import run as run_bot
 
 NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
 
@@ -727,6 +744,262 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
     assert later.index("alpha") < later.index("bravo") < later.index("charlie")
     assert later.count(NOTE) == 2
     assert "tool_use" not in later
+
+
+@pytest.mark.parametrize("end", ["cancelled", "connection closed"])
+# BASK-AC5, AC 12, BREC-AC32, AC 13
+def test_a_caller_that_goes_before_pending_stops_the_run_and_the_brain_journals_it(
+    claude: FakeClaude, gate: Gate, end: str
+) -> None:
+    claude.script = lambda body: reply(use("current_date_and_time"))
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            gate.hold = holding("slow")
+            if end == "cancelled":
+                incoming = Incoming("slow", "chat-1", Source.TELEGRAM)
+                asking = asyncio.create_task(ask(incoming, wait_seconds=1000))
+                await gate.requests(1)
+                asking.cancel()
+            else:  # a program that ended: it says nothing before the connection goes
+                _reader, writer = await asyncio.open_unix_connection(socket_path())
+                writer.write(request_to_line(asked("slow", wait=1000)))
+                await gate.requests(1)
+                writer.close()
+            async with asyncio.timeout(10):
+                await gate.cancelled.wait()
+            gate.open()
+
+    asyncio.run(scenario())
+
+    assert len(gate.asked) == 1
+    assert len(journal()) == 1
+
+
+@pytest.mark.parametrize("voice", [False, True], ids=["chat", "spoken"])
+# BREC-AC32, AC 13
+def test_a_question_the_client_gave_up_on_is_left_to_the_caller(
+    claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch, voice: bool
+) -> None:
+    # The client's limit is then 60 seconds: within the run's time and long before the
+    # service's own wait is over.
+    monkeypatch.setattr(client, "MARGIN_SECONDS", -940.0)
+    claude.script = lambda body: reply(use("current_date_and_time"))
+    source = Source.VOICE if voice else Source.TELEGRAM
+
+    async def scenario() -> Reply:
+        forward = moving_clock(monkeypatch)
+        async with service_on_socket():
+            gate.hold = holding("slow")
+            incoming = Incoming("slow", "chat-1", source)
+            asking = asyncio.create_task(ask(incoming, wait_seconds=1000))
+            await gate.requests(1)
+            forward(61)
+            async with asyncio.timeout(10):
+                result = await asking
+                await gate.cancelled.wait()
+            return result
+
+    result = asyncio.run(scenario())
+
+    assert result.failure == Failure("connection", "TimeoutError")
+    assert len(gate.asked) == 1
+    assert journal() == []
+
+
+# BREC-AC32, AC 13
+@pytest.mark.parametrize("voice", [False, True], ids=["chat", "spoken"])
+def test_a_wait_that_runs_out_after_the_client_gave_up_stops_the_run(
+    claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch, voice: bool
+) -> None:
+    # With an owner, a voice question too would be told `pending`.
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+    claude.script = lambda body: reply(use("current_date_and_time"))
+    source = Source.VOICE if voice else Source.TELEGRAM
+
+    async def scenario() -> Reply:
+        forward = moving_clock(monkeypatch)
+        async with service_on_socket():
+            gate.hold = holding("slow")
+            incoming = Incoming("slow", "chat-1", source)
+            asking = asyncio.create_task(ask(incoming, wait_seconds=30))
+            await gate.requests(1)
+            # In one step, as after a stall: when the loop goes on, both the service's
+            # wait and the client's limit are due.
+            forward(30 + client.MARGIN_SECONDS + 1)
+            async with asyncio.timeout(10):
+                result = await asking
+                await gate.cancelled.wait()
+            return result
+
+    result = asyncio.run(scenario())
+
+    assert result.failure == Failure("connection", "TimeoutError")
+    assert len(gate.asked) == 1
+    assert journal() == []
+    assert left() == []
+
+
+# BREC-AC32, AC 13
+def test_a_service_that_reads_late_still_leaves_the_question_to_the_caller(
+    claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handled = asyncio.Event()
+    handle = BrainService.handle
+
+    async def watched(self: BrainService, request: Request) -> Reply:
+        try:
+            return await handle(self, request)
+        finally:
+            handled.set()
+
+    monkeypatch.setattr(BrainService, "handle", watched)
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            # Without a turn of the loop, so the service finds all of it waiting: the
+            # line, the client's byte and the end of the connection.
+            with socket.socket(socket.AF_UNIX) as late:
+                late.connect(str(socket_path()))
+                late.sendall(request_to_line(asked("slow", wait=1000)) + client.GIVEN_UP)
+            async with asyncio.timeout(10):
+                await handled.wait()
+
+    asyncio.run(scenario())
+
+    assert journal() == []
+
+
+class OutwaitedTelegram(FakeTelegram):
+    """Lets the bot's limit for a reply pass, once `under_way` says so."""
+
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        under_way: Callable[[], bool],
+        *updates: dict[str, Any],
+    ) -> None:
+        super().__init__(*updates)
+        self.monkeypatch = monkeypatch
+        self.under_way = under_way
+        self.outwaited = False
+        self.done = lambda: self.sent
+
+    async def do_request(
+        self,
+        url: str,
+        method: str,
+        request_data: RequestData | None = None,
+        *_args: object,
+        **_kwargs: object,
+    ) -> tuple[int, bytes]:
+        # The bot shows that it is typing while it waits, on the loop whose clock counts.
+        if url.endswith("/sendChatAction") and not self.outwaited:
+            async with asyncio.timeout(10):
+                while not self.under_way():
+                    await asyncio.sleep(0.01)
+            self.outwaited = True
+            moving_clock(self.monkeypatch)(bot.WAIT_SECONDS + client.MARGIN_SECONDS + 1)
+        return await super().do_request(url, method, request_data)
+
+
+@contextmanager
+def frozen_brain() -> Iterator[None]:
+    """A socket that takes a connection and never reads it, as a frozen process does."""
+    socket_path().parent.mkdir(parents=True, exist_ok=True)
+    with socket.socket(socket.AF_UNIX) as frozen:
+        frozen.bind(str(socket_path()))
+        frozen.listen()
+        yield
+
+
+@contextmanager
+def brain_in_a_thread(folder: Path) -> Iterator[None]:
+    """The service on its socket, beside the bot, which runs an event loop of its own."""
+    ready, stop = threading.Event(), threading.Event()
+
+    async def serve() -> None:
+        async with service(folder) as running:
+            listening = await server.serve(running.handle, socket_path())
+            ready.set()
+            await asyncio.to_thread(stop.wait)
+            listening.close()
+
+    thread = threading.Thread(target=lambda: asyncio.run(serve()))
+    thread.start()
+    try:
+        assert ready.wait(10)
+        yield
+    finally:
+        stop.set()
+        thread.join()
+
+
+@pytest.mark.parametrize("runs_it", [False, True], ids=["never run", "noticed later"])
+# BREC-AC32, AC 13
+def test_a_question_the_bot_gave_up_on_has_one_entry_in_the_end(
+    claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, runs_it: bool
+) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", str(OWNER))
+    claude.script = lambda body: reply(use("current_date_and_time"))
+    gate.hold = holding("slow")
+    under_way = (lambda: bool(gate.asked)) if runs_it else (lambda: True)
+    telegram = OutwaitedTelegram(monkeypatch, under_way, update(1, text="slow"))
+
+    with brain_in_a_thread(tmp_path) if runs_it else frozen_brain():
+        assert run_bot(monkeypatch, telegram, FakeAnthropic()) == 0
+        if runs_it:  # the service has seen that the bot gave up, before it is stopped
+            deadline = time.monotonic() + 10
+            while not gate.cancelled.is_set():
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+
+    [entry] = journal()
+    assert (entry.source, entry.failed_stage, entry.cause) == (
+        "Telegram",
+        "connection",
+        "TimeoutError",
+    )
+    assert len(gate.asked) == int(runs_it)
+
+
+# BREC-AC32, AC 13
+def test_a_line_that_was_cut_off_is_no_request(claude: FakeClaude) -> None:
+    async def scenario() -> bytes:
+        async with service_on_socket():
+            reader, writer = await asyncio.open_unix_connection(socket_path())
+            writer.write(request_to_line(asked("cut off")).removesuffix(b"\n"))
+            writer.write_eof()
+            async with asyncio.timeout(10):
+                answer = await reader.read()
+            writer.close()
+            return answer
+
+    assert asyncio.run(scenario()) == b""
+    assert claude.bodies == []
+    assert journal() == []
+
+
+# BREC-AC32, AC 13
+def test_a_pending_run_is_journalled_by_the_brain_whatever_the_client_then_says(
+    claude: FakeClaude, gate: Gate
+) -> None:
+    async def scenario() -> None:
+        async with service_on_socket():
+            gate.hold = holding("slow")
+            reader, writer = await asyncio.open_unix_connection(socket_path())
+            writer.write(request_to_line(asked("slow", wait=0.05)))
+            async with asyncio.timeout(10):
+                assert reply_from_line(await reader.readline()).pending
+            writer.write(client.GIVEN_UP)
+            writer.close()
+            gate.open()
+            await outbox_holds(1)
+
+    asyncio.run(scenario())
+
+    assert len(journal()) == 1
 
 
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
