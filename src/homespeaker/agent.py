@@ -47,8 +47,9 @@ FOLLOW_UP_INSTRUCTIONS = (
     "Answer it when it goes on from your last answer, or when it asks for something you "
     "can give: a fact, an idea, an opinion or what a tool finds. A question or request "
     "about this home or the people in it, which you cannot see or touch, was said to "
-    "somebody else. When it is not meant for you, or you cannot tell, write only the "
-    "word SILENT and call no tool.\n"
+    "somebody else. So was a question about what the listener saw, did or plans to do. "
+    "When it is not meant for you, or you cannot tell, write only the word SILENT and "
+    "call no tool.\n"
 )
 
 
