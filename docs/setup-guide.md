@@ -191,6 +191,20 @@ docker volume rm homelab_phoenix_data
 docker compose --profile tracing up -d phoenix
 ```
 
+### After a reset
+
+`./scripts/manage.sh reset` does not stop a running `phoenix` and keeps the volume with its traces. The kept store keeps its password, so the new first password in `.env` does not open it. Delete all traces, as above, for a store that takes the new one.
+
+The store takes the new `PHOENIX_API_KEY` only once `phoenix` is recreated:
+
+```bash
+./scripts/setup.sh env
+./scripts/setup.sh volumes
+docker compose --profile tracing up -d --force-recreate phoenix
+```
+
+Then recreate the gateway and the bot as under [Starting Phoenix](#starting-phoenix).
+
 ### Changing, updating and stopping
 
 After you change a `PHOENIX_*` value in `.env`, recreate the services that use it: Phoenix with the command below, and the gateway and the bot as above. A new `PHOENIX_SECRET` signs everyone out. If Phoenix rejects a value as too short, empty its line and run `./scripts/setup.sh volumes`, which writes a new one.
