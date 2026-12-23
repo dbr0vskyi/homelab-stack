@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The speaker understands follow-up questions, such as "and the one after that?": it remembers the last 4 questions and answers, in memory only, until 5 minutes pass without a new one
 - A case of the evaluation may list `earlier` questions and answers
 - The speaker listens for "Hey Jarvis" instead of "Okay Nabu"
+- Talking on: after an answer the speaker listens again, so a follow-up question needs no "Hey Jarvis". Settings `SPEAKER_FOLLOW_UP_SECONDS`, `SPEAKER_FOLLOW_UP_PAUSE_MS` and `SPEAKER_FOLLOW_UP_TURNS`; 0 seconds or 0 turns turns it off
 - `SPEAKER_PLACE_NAMES`: more place names that speech-to-text gets as hints
 - The evaluation report gives the tokens used and what they cost
 - `homespeaker gateway`: hears questions from the speaker, asks the agent and speaks the answer, with Whisper `base.en`, Silero VAD and Piper on the machine itself

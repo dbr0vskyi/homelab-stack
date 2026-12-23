@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from homespeaker.voice.audio import AudioFileError, read_wav, resample
+from homespeaker.voice.audio import AudioFileError, read_wav, resample, rms
 from homespeaker.voice.text_to_speech import PiperSynthesizer
 from tests.fake_device import served
 from tests.fake_speech import FakeTranscriber, seconds_of, silence, speech, write_fake_piper
@@ -65,6 +65,20 @@ def test_audio_of_another_rate_is_resampled_to_16_khz() -> None:
 
     assert len(result) == 16_000
     assert result[8_000] == pytest.approx(1000, abs=20)
+
+
+# FUP-AC15
+@pytest.mark.parametrize(
+    ("samples", "level"),
+    # Loud both ways, so the level is not the mean, and loud enough to overflow
+    # a 16-bit square.
+    [([3000, -3000] * 100, 3000), ([0] * 100, 0), ([], 0)],
+    ids=["one loudness", "silence", "no audio"],
+)
+def test_the_level_of_audio_is_the_root_mean_square_of_its_samples(
+    samples: list[int], level: int
+) -> None:
+    assert rms(array("h", samples).tobytes()) == pytest.approx(level)
 
 
 @pytest.mark.parametrize(("rate", "channels"), [(16_000, 1), (8_000, 1), (44_100, 2)])

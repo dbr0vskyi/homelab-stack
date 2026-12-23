@@ -15,11 +15,23 @@ from typing import Any
 
 import pytest
 
+from homespeaker.settings import Settings
+from homespeaker.voice.detector import MAX_SPEECH_SECONDS, TOTAL_GUARD_MARGIN_SECONDS
 from tests.conftest import REPO_ROOT
 from tests.esphome_yaml import Tagged, load_esphome_yaml
 
 CONFIG = REPO_ROOT / "firmware" / "speaker.yaml"
-FLAGS = ("turn_recording", "turn_is_say", "stream_open", "speech_playing")
+FLAGS = (
+    "turn_recording",
+    "turn_is_say",
+    "turn_is_follow_up",
+    "follow_up_silenced",
+    "mute_pressed",
+    "listen_asked",
+    "stream_open",
+    "speech_playing",
+    "answer_silent",
+)
 RING = ("ring_state", "shown_state")  # what the ring should show, and what it shows
 RING_SCRIPTS = ("update_ring", "show_state")
 
@@ -62,6 +74,11 @@ class Device:
         self.flags = {name: name in flags for name in FLAGS}
         self.mic_muted = False
         self.limit = False  # the script `turn_limit` is counting
+        self.limit_seconds = 0  # and for how long, from its last start
+        self.quiet = False  # the script `answer_silence` is counting
+        self.due = False  # the script `follow_up` is waiting out its pause
+        self.pause = 0  # the global `listen_pause`
+        self.pause_ms = 0  # the argument of the last call of `listen`
         self.log: list[Step] = []
 
     # The triggers
@@ -72,6 +89,18 @@ class Device:
     def speak(self) -> None:
         (action,) = [a for a in self.config["api"]["actions"] if a["action"] == "speak"]
         self.run(action["then"])
+
+    def listen(self, pause_ms: int = 300) -> None:
+        (action,) = [a for a in self.config["api"]["actions"] if a["action"] == "listen"]
+        assert action["variables"] == {"pause_ms": "int"}
+        self.pause_ms = pause_ms
+        self.run(action["then"])
+
+    def pause_passes(self) -> None:
+        """So long that the follow-up turn, if one is due, is started or refused."""
+        if self.due:
+            self.due = False
+            self.script("follow_up")
 
     def tick(self) -> None:
         (interval,) = self.config["interval"]
@@ -86,6 +115,13 @@ class Device:
         if self.limit:
             self.limit = False
             self.script("turn_limit")
+
+    def a_second_passes(self) -> None:
+        """So long that `answer_silence`, if it is counting, runs out."""
+        if self.quiet:
+            self.quiet = False
+            self.script("answer_silence")
+        self.tick()
 
     def boot(self) -> None:
         self.run(self.config["esphome"]["on_boot"]["then"])
@@ -115,11 +151,21 @@ class Device:
                 self.ring[value["id"]] = self._text(value["value"])
             case "globals.set" if value["id"] == "interrupted_at":
                 assert value["value"].value.strip() == "return millis();"
+            case "globals.set" if value["id"] == "listen_pause":
+                assert value["value"].value.strip() == "return pause_ms;"
+                self.pause = self.pause_ms
             case "globals.set":
                 self.flags[value["id"]] = value["value"] == "true"
                 self.log.append((value["id"], self.flags[value["id"]]))
             case "script.execute" | "script.stop" if value == "turn_limit":
                 self.limit = kind == "script.execute"
+                if self.limit:
+                    self.limit_seconds = self._limit_length()
+            case "script.execute" if value == "answer_silence":
+                self.quiet = True
+            case "script.execute" | "script.stop" if value == "follow_up":
+                self.due = kind == "script.execute"
+                self.log.append((kind, value))
             case "script.execute":
                 if value not in RING_SCRIPTS:
                     self.log.append((kind, value))
@@ -167,6 +213,12 @@ class Device:
                     assert ("speaker.stop", "loudspeaker") in self.log[-2:]
                     self.turn = False
                 self.log.append(("turn over", None))
+            case "delay" if isinstance(value, Tagged):
+                if "listen_pause" in value.value:
+                    assert value.value.strip() == "return id(listen_pause);", value.value
+                    self.log.append((kind, f"{self.pause}ms"))
+                else:  # the delay of `turn_limit`, worked out as it started
+                    self.log.append((kind, f"{self.limit_seconds}s"))
             case "delay" | "voice_assistant.stop":
                 self.log.append((kind, value))
             case "lambda":
@@ -238,6 +290,18 @@ class Device:
             assert value.value.strip() == "return id(ring_state);", value.value
             return self.ring["ring_state"]
         return str(value).strip('"')
+
+    def _limit_length(self) -> int:
+        """The seconds `turn_limit` counts, worked out as it starts, as ESPHome does."""
+        (limit,) = [s for s in self.config["script"] if s["id"] == "turn_limit"]
+        delay = limit["then"][0]["delay"]
+        if not isinstance(delay, Tagged):
+            return int(delay.removesuffix("s"))
+        # `return <flags> ? <milliseconds> : <milliseconds>;`
+        found = re.fullmatch(r"return (.+) \? (\d+) : (\d+);", delay.value.strip())
+        assert found, f"unknown lambda {delay.value}"
+        holds = self._flag_lambda(f"return {found[1]};")
+        return int(found[2] if holds else found[3]) // 1000
 
     def _volume(self, value: Tagged) -> float:
         """`return a + b * step;`, where the step is `x` or the number's state."""
@@ -336,12 +400,13 @@ def test_the_wake_word_starts_nothing_on_a_speaker_that_is_not_ready(
     assert device.log == []
 
 
-# SPK-AC2, AC 2: before the wake word no turn runs, so no audio leaves
-def test_only_the_wake_word_and_speak_start_a_turn() -> None:
+# SPK-AC2, AC 2, AC 11: outside these three starts no turn runs, so no audio leaves
+def test_only_the_wake_word_speak_and_a_follow_up_start_a_turn() -> None:
     config = speaker()
     assert "use_wake_word" not in config["voice_assistant"]
     assert "wake_word_audio" not in config["voice_assistant"]
-    config["script"] = [s for s in config["script"] if s["id"] != "start_wake_turn"]
+    starting = ("start_wake_turn", "follow_up")
+    config["script"] = [s for s in config["script"] if s["id"] not in starting]
     config["api"]["actions"] = [a for a in config["api"]["actions"] if a["action"] != "speak"]
     assert "voice_assistant.start" not in keys(config)
     assert "voice_assistant.start_continuous" not in keys(config)
@@ -378,6 +443,10 @@ def test_the_end_of_the_recording_is_the_gateways() -> None:
         (False, ("turn_recording", "turn_is_say"), True),
         (True, (), True),
         (True, ("turn_recording",), True),
+        # SPK-AC35: a follow-up turn that mute was pressed in, until its recording ends
+        (False, ("turn_recording", "turn_is_follow_up"), False),
+        (False, ("turn_recording", "turn_is_follow_up", "follow_up_silenced"), True),
+        (False, ("turn_is_follow_up", "follow_up_silenced"), False),
     ],
 )
 def test_apply_mute(muted: bool, flags: tuple[str, ...], expected: bool) -> None:
@@ -405,15 +474,24 @@ def test_the_answer_plays_through_the_echo_canceller_uncut() -> None:
         assert cut not in keys(config)
 
 
-# SPK-AC6
+# SPK-AC6: a follow-up turn is due only if it was asked for and speech played
 @pytest.mark.parametrize(
-    "flags",
-    [("turn_recording",), ("turn_is_say",), ("stream_open",), ("stream_open", "speech_playing")],
+    ("flags", "follow_up_due"),
+    [
+        (("turn_recording",), False),
+        (("turn_is_say",), False),
+        (("stream_open",), False),
+        (("stream_open", "speech_playing"), False),
+        (("stream_open", "listen_asked"), False),
+        (("stream_open", "speech_playing", "listen_asked"), True),
+    ],
 )
-def test_the_end_of_a_turn_clears_the_flags(flags: tuple[str, ...]) -> None:
+def test_the_end_of_a_turn_clears_the_flags(flags: tuple[str, ...], follow_up_due: bool) -> None:
     device = Device(flags=flags)
     device.tick()
-    assert not any(device.flags.values())
+    running = ("turn_recording", "turn_is_say", "stream_open", "speech_playing")
+    assert not any(device.flags[name] for name in running)
+    assert device.due is follow_up_due
     assert ("script.execute", "apply_mute") in device.log
     assert "speaker.play" not in keys(speaker())  # no sounds of its own
 
@@ -442,13 +520,60 @@ def test_speech_plays_only_once_its_audio_is_there(
     assert (("script.execute", "interrupt") in device.log) is interrupts
 
 
+# SPK-AC36
+@pytest.mark.parametrize("muted", [False, True])
+def test_a_silence_within_an_answer_shows_thinking_and_can_be_interrupted(muted: bool) -> None:
+    device = Device(turn=True, playing=True, audio=True, muted=muted)
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.tick()
+    assert look(device.looks[-1]) == LOOKS["speaking"]
+
+    device.audio = False  # the end of `Let me check.`
+    device.tick()
+    assert look(device.looks[-1]) == LOOKS["speaking"]  # no flicker between two sentences
+    device.a_second_passes()
+    assert look(device.looks[-1]) == LOOKS["muted" if muted else "thinking"]
+    assert device.flags["speech_playing"]
+
+    device.audio = True  # the answer goes on
+    device.tick()
+    assert look(device.looks[-1]) == LOOKS["speaking"]
+
+    device.audio = False
+    device.a_second_passes()
+    device.wake_word()
+    assert (("script.execute", "interrupt") in device.log) is not muted
+
+
+# SPK-AC36
+def test_the_ring_waits_a_second_before_it_shows_a_silence() -> None:
+    (script,) = [s for s in speaker()["script"] if s["id"] == "answer_silence"]
+    assert script["mode"] == "restart"
+    assert script["then"][0] == {"delay": "1s"}
+
+
 # SPK-AC7
 def test_a_lost_gateway_stops_the_loudspeaker_and_plays_nothing() -> None:
     device = Device(turn=True, connected=False)
     device.run(device.config["voice_assistant"]["on_client_disconnected"])
-    assert [kind for kind, _ in device.log] == ["speaker.stop"]
+    assert device.log == [
+        ("speaker.stop", "loudspeaker"),
+        ("script.stop", "follow_up"),  # no follow-up turn either
+        ("listen_asked", False),
+    ]
     device.tick()
     assert look(device.looks[-1]) == LOOKS["no_gateway"]
+
+
+# What an earlier follow-up turn or call of `listen` left does not reach a new turn
+# (SPK-B30, SPK-B33)
+@pytest.mark.parametrize("start", ["wake_word", "speak"])
+def test_a_new_turn_is_no_follow_up_turn(start: str) -> None:
+    device = Device(flags=("turn_is_follow_up", "follow_up_silenced", "listen_asked"))
+    getattr(device, start)()
+    assert not device.flags["turn_is_follow_up"]
+    assert not device.flags["follow_up_silenced"]
+    assert not device.flags["listen_asked"]
 
 
 def turn_ends(device: Device) -> bool:
@@ -461,12 +586,14 @@ def turn_ends(device: Device) -> bool:
 def test_a_silent_gateway_does_not_hold_the_speaker_for_ever() -> None:
     recording = Device()
     recording.wake_word()
+    assert recording.limit_seconds == 30
     assert turn_ends(recording)
 
     thinking = Device()
     thinking.wake_word()
     thinking.limit = False
     thinking.run(thinking.config["voice_assistant"]["on_stt_vad_end"])
+    assert thinking.limit_seconds == 30
     assert turn_ends(thinking)
 
     # It opened the stream of its answer, and hung before any audio.
@@ -478,11 +605,11 @@ def test_a_silent_gateway_does_not_hold_the_speaker_for_ever() -> None:
 
     said = Device()
     said.speak()
+    assert said.limit_seconds == 30
     assert turn_ends(said)
 
     (limit,) = [s for s in speaker()["script"] if s["id"] == "turn_limit"]
     assert limit["mode"] == "restart"
-    assert limit["then"][0] == {"delay": "30s"}
 
 
 # SPK-AC8
@@ -540,7 +667,7 @@ def test_an_interruption_fires_barge_in() -> None:
     device = interrupted()
     (event,) = device.config["event"]
     assert event["name"] == "barge_in"
-    assert event["event_types"] == ["wake_word"]
+    assert event["event_types"] == ["wake_word", "wake_word_in_follow_up"]
     assert "internal" not in event
     assert ("event.trigger", {"id": event["id"], "event_type": "wake_word"}) in device.log
 
@@ -605,10 +732,14 @@ def test_the_amplifier_stays_off_until_the_next_answer(gateway_ends_turn: bool) 
 
 
 # SPK-AC5: ESPHome would take the new answer's stream for ended and cut it at a gap.
-@pytest.mark.parametrize("start", ["wake_word", "speak"])
+@pytest.mark.parametrize("start", ["wake_word", "speak", "follow_up"])
 def test_every_turn_forgets_the_stream_of_an_earlier_one(start: str) -> None:
     device = Device()
-    getattr(device, start)()
+    if start == "follow_up":
+        device = follow_up_turn()
+        device.log = device.log[device.log.index(("script.execute", "follow_up")) + 1 :]
+    else:
+        getattr(device, start)()
     before = device.log[: [kind for kind, _ in device.log].index("start")]
     assert before[-1] == ("lambda", "homespeaker::forget_stream(*id(assistant));")
     assert "forget_stream.h" in device.config["esphome"]["includes"]
@@ -655,9 +786,357 @@ def test_speak_does_nothing_on_a_speaker_that_cannot_take_it(state: dict[str, An
     assert not device.limit  # `turn_limit` is not in the log, and must not start either
 
 
+# The follow-up turn
+
+
+def answer_plays(device: Device) -> Device:
+    """A turn of the wake word whose recording has ended and whose answer plays."""
+    device.wake_word()
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.audio = True
+    device.tick()
+    return device
+
+
+def turn_over(device: Device) -> None:
+    """The gateway has ended the turn, and its speech has played."""
+    device.turn = False
+    device.audio = False
+    device.tick()
+
+
+def follow_up_turn() -> Device:
+    """A follow-up turn that has just started."""
+    device = answer_plays(Device())
+    device.listen()
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis", "follow-up"]
+    return device
+
+
+# SPK-AC30, AC 2
+@pytest.mark.parametrize("calls", [1, 2])
+def test_a_follow_up_turn_starts_after_the_answer_and_the_pause(calls: int) -> None:
+    device = answer_plays(Device())
+    for _ in range(calls):
+        device.listen(450)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis"]  # the answer still plays
+
+    turn_over(device)
+    assert device.starts() == ["Hey Jarvis"]  # the pause is not over
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis", "follow-up"]
+    assert device.log.index(("delay", "450ms")) < device.log.index(("start", "follow-up"))
+    (script,) = [s for s in device.config["script"] if s["id"] == "follow_up"]
+    assert script["mode"] == "restart"
+
+    # The follow-up turn earns no further one by itself.
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis", "follow-up"]
+
+
+# SPK-AC30: the tick may not yet have seen the answer play
+def test_listen_counts_before_the_answer_is_seen_to_play() -> None:
+    device = Device()
+    device.wake_word()
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.listen()
+    device.audio = True
+    device.tick()
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis", "follow-up"]
+
+
+# SPK-AC30, AC 2
+def test_no_follow_up_turn_starts_without_a_call_of_listen() -> None:
+    device = answer_plays(Device())
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis"]
+
+
+# SPK-AC31, AC 2
+def test_listen_outside_a_voice_turn_starts_nothing() -> None:
+    device = Device()
+    device.listen()
+    device.tick()
+    device.pause_passes()
+    assert device.starts() == []
+
+
+# SPK-AC31
+def test_listen_in_a_say_turn_starts_nothing() -> None:
+    device = Device()
+    device.speak()
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.audio = True
+    device.tick()
+    device.listen()
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["say"]
+
+
+# SPK-AC31
+@pytest.mark.parametrize("stream_opens", [False, True])
+def test_listen_in_a_turn_that_plays_no_speech_starts_nothing(stream_opens: bool) -> None:
+    device = Device()
+    device.wake_word()
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    if stream_opens:
+        device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.listen()
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis"]
+
+    # Nor after a later turn that plays an answer and does not ask.
+    answer_plays(device)
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis", "Hey Jarvis"]
+
+
+# A speaker that is interrupting, muted or without its gateway when `listen` is called
+# does not note the call (SPK-B28, SPK-B30)
+@pytest.mark.parametrize("state", ["interrupting", "muted", "lost"])
+def test_listen_is_not_noted_on_a_speaker_that_cannot_listen(state: str) -> None:
+    device = answer_plays(Device())
+    device.interrupting = state == "interrupting"
+    device.muted = state == "muted"
+    device.connected = state != "lost"
+    device.listen()
+    device.interrupting, device.muted, device.connected = False, False, True
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis"]
+
+
+def press_mute_twice(device: Device) -> None:
+    device.press(9)
+    device.press(9)
+
+
+def lose_the_gateway(device: Device) -> None:
+    """The device stays `connected`, as if the gateway were back at once: only the
+    loss itself can then have dropped the follow-up turn."""
+    device.run(device.config["voice_assistant"]["on_client_disconnected"])
+
+
+DROPS = {
+    "mute": lambda device: device.press(9),
+    "mute_undone": press_mute_twice,
+    "lost_gateway": lose_the_gateway,
+}
+
+
+# SPK-AC32, AC 2, AC 9
+@pytest.mark.parametrize("moment", ["answer", "pause"])
+@pytest.mark.parametrize("drop", DROPS)
+def test_a_due_follow_up_turn_is_dropped(drop: str, moment: str) -> None:
+    device = answer_plays(Device())
+    device.listen()
+    if moment == "answer":
+        DROPS[drop](device)
+        turn_over(device)
+    else:
+        turn_over(device)
+        DROPS[drop](device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis"]
+
+
+# SPK-AC32, AC 9: the gateway calls `listen` only once its answer is sent, so a press
+# and release during the turn comes before the call
+@pytest.mark.parametrize("moment", ["recording", "answer"])
+@pytest.mark.parametrize("turn", ["wake_word", "follow_up"])
+def test_mute_undone_before_listen_is_called_is_not_forgotten(turn: str, moment: str) -> None:
+    if turn == "follow_up":
+        device = follow_up_turn()
+    else:
+        device = Device()
+        device.wake_word()
+    if moment == "recording":
+        press_mute_twice(device)
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.audio = True
+    device.tick()
+    if moment == "answer":
+        press_mute_twice(device)
+    device.listen()
+    turn_over(device)
+    started = device.starts()
+    device.pause_passes()
+    assert device.starts() == started
+
+    # The next turn of the wake word is listened after again.
+    answer_plays(device)
+    device.listen()
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == [*started, "Hey Jarvis", "follow-up"]
+
+
+# SPK-AC32
+def test_an_interruption_drops_the_follow_up_turn() -> None:
+    device = answer_plays(Device())
+    device.listen()
+    device.wake_word()
+    assert device.starts() == ["Hey Jarvis", "Hey Jarvis"]
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis", "Hey Jarvis"]
+
+
+# SPK-AC32
+@pytest.mark.parametrize(("start", "phrase"), [("wake_word", "Hey Jarvis"), ("speak", "say")])
+def test_another_turn_in_the_pause_drops_the_follow_up_turn(start: str, phrase: str) -> None:
+    device = answer_plays(Device())
+    device.listen()
+    turn_over(device)
+    getattr(device, start)()
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == ["Hey Jarvis", phrase]
+
+
+# SPK-AC3, AC 11
+def test_a_follow_up_turn_sends_what_is_then_said() -> None:
+    device = answer_plays(Device())
+    device.listen()
+    turn_over(device)
+    assert device.starts() == ["Hey Jarvis"]  # the call and the answer alone send nothing
+    device.mic_muted = True
+    device.limit = False
+    device.pause_passes()
+    assert device.turn
+    assert device.flags["turn_recording"]
+    assert not device.mic_muted
+    assert device.limit
+    assert turn_ends(device)  # SPK-B8
+
+
+# SPK-AC8: only a follow-up turn that still records is given 40 seconds
+def test_a_follow_up_turn_that_records_is_given_40_seconds() -> None:
+    device = follow_up_turn()
+    assert device.limit_seconds == 40
+    assert turn_ends(device)
+
+    # Once its recording has ended it is 30 seconds, from the last speech too.
+    device = follow_up_turn()
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    assert device.limit_seconds == 30
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.audio = True
+    device.limit_seconds = 0
+    device.tick()
+    assert device.limit_seconds == 30
+
+    # And the next turn of the wake word has 30.
+    turn_over(device)
+    device.wake_word()
+    assert device.limit_seconds == 30
+
+
+# SPK-AC8: at the longest wait that may be set, the speaker still outwaits the gateway
+def test_a_follow_up_turn_outlasts_the_gateways_longest_recording() -> None:
+    wait = Settings.model_json_schema()["properties"]["SPEAKER_FOLLOW_UP_SECONDS"]
+    # The gateway's wall-clock guard for a whole recording (`voice/detector.py`).
+    gateway_guard = wait["maximum"] + MAX_SPEECH_SECONDS + TOTAL_GUARD_MARGIN_SECONDS
+    assert follow_up_turn().limit_seconds > gateway_guard
+
+
+# SPK-AC33, SPK-AC8, AC 8
+def test_the_wake_word_takes_over_a_follow_up_turn() -> None:
+    device = follow_up_turn()
+    device.limit = False
+    device.log.clear()
+    device.wake_word()
+    fired = {"id": "barge_in", "event_type": "wake_word_in_follow_up"}
+    assert ("event.trigger", fired) in device.log
+    assert device.starts() == []
+    assert device.turn
+    assert device.limit  # the 30 seconds start at the wake word
+    assert device.limit_seconds == 30
+    # From now on it is a turn of the wake word, so a second one does nothing.
+    device.log.clear()
+    device.wake_word()
+    assert device.log == []
+    assert turn_ends(device)
+
+
+# SPK-AC33
+def test_the_wake_word_does_nothing_once_a_follow_up_recording_has_ended() -> None:
+    device = follow_up_turn()
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    device.log.clear()
+    device.wake_word()
+    assert device.log == []
+
+
+# SPK-AC33, SPK-AC35
+@pytest.mark.parametrize("presses", [1, 2])
+def test_the_wake_word_leaves_a_silenced_follow_up_turn(presses: int) -> None:
+    device = follow_up_turn()
+    for _ in range(presses):
+        device.press(9)
+    device.log.clear()
+    device.wake_word()
+    assert device.log == []
+
+
+# SPK-AC10: in a follow-up turn too, the wake word over an answer is an interruption
+def test_the_wake_word_interrupts_a_follow_up_answer() -> None:
+    device = follow_up_turn()
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.audio = True
+    device.tick()
+    device.log.clear()
+    device.wake_word()
+    fired = {"id": "barge_in", "event_type": "wake_word"}
+    assert ("event.trigger", fired) in device.log
+    assert device.starts() == ["Hey Jarvis"]
+
+
+# SPK-AC35, AC 9
+def test_mute_silences_a_follow_up_turn_to_the_end_of_its_recording() -> None:
+    device = follow_up_turn()
+    device.press(9)
+    assert device.mic_muted
+    device.press(9)
+    assert not device.muted
+    assert device.mic_muted  # nothing more of this turn is sent
+
+    device.log.clear()
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    assert ("microphone.unmute", "mic") in device.log  # the wake word can stop the answer
+    turn_over(device)
+    device.log.clear()
+    device.wake_word()
+    assert device.starts() == ["Hey Jarvis"]
+    assert ("microphone.mute", "mic") not in device.log  # the new turn sends again
+
+
 # The ring
 
-STATES = ("speaking", "no_wifi", "no_gateway", "muted", "listening", "thinking", "ready")
+STATES = (
+    "speaking",
+    "no_wifi",
+    "no_gateway",
+    "muted",
+    "listening",
+    "follow_up",
+    "thinking",
+    "ready",
+)
 # The colour (red, green, blue) and the effect of each state.
 LOOKS = {
     "speaking": (("0%", "100%", "0%"), "none"),
@@ -665,6 +1144,7 @@ LOOKS = {
     "no_gateway": (("100%", "40%", "0%"), "Slow pulse"),
     "muted": (("100%", "0%", "0%"), "none"),
     "listening": (("0%", "0%", "100%"), "none"),
+    "follow_up": (("0%", "0%", "100%"), "Slow pulse"),
     "thinking": (("60%", "0%", "100%"), "Fast pulse"),
     "ready": (("100%", "100%", "100%"), "none"),
 }
@@ -674,8 +1154,8 @@ def look(turn_on: Node) -> tuple[tuple[str, str, str], str]:
     return (turn_on["red"], turn_on["green"], turn_on["blue"]), turn_on["effect"]
 
 
-# SPK-AC14, AC 5
-def test_the_seven_states_each_have_a_look_of_their_own() -> None:
+# SPK-AC14, AC 5, AC 10
+def test_the_eight_states_each_have_a_look_of_their_own() -> None:
     shown = set()
     for state in STATES:
         device = Device()
@@ -688,6 +1168,7 @@ def test_the_seven_states_each_have_a_look_of_their_own() -> None:
 
 ANSWER = ("stream_open", "speech_playing")
 RECORDING = ("turn_recording",)
+FOLLOW_UP = ("turn_recording", "turn_is_follow_up")
 
 
 # A speaker's situation, and the one state the ring then shows.
@@ -711,6 +1192,13 @@ RING_CASES: list[tuple[dict[str, Any], str]] = [
     ({"turn": True, "flags": RECORDING, "interrupting": True}, "thinking"),
     # SPK-AC21
     ({}, "ready"),
+    # SPK-AC34, AC 10: only while a follow-up turn sends sound
+    ({"turn": True, "flags": FOLLOW_UP}, "follow_up"),
+    ({"turn": True, "flags": FOLLOW_UP, "muted": True}, "muted"),
+    ({"turn": True, "flags": (*FOLLOW_UP, "follow_up_silenced")}, "thinking"),
+    ({"turn": True, "flags": ("turn_is_follow_up",)}, "thinking"),
+    ({"turn": True, "flags": FOLLOW_UP, "interrupting": True}, "thinking"),
+    ({"flags": ("turn_is_follow_up",)}, "ready"),
 ]
 
 
@@ -720,6 +1208,24 @@ def test_the_ring_shows_the_first_state_that_holds(state: dict[str, Any], expect
     device = Device(**state)
     device.tick()
     assert [look(turn_on) for turn_on in device.looks] == [LOOKS[expected]]
+
+
+# SPK-AC34, SPK-AC19, AC 10
+def test_the_ring_follows_a_follow_up_turn() -> None:
+    def shown(device: Device) -> tuple[tuple[str, str, str], str]:
+        device.tick()
+        return look(device.looks[-1])
+
+    device = answer_plays(Device())
+    device.listen()
+    turn_over(device)
+    assert shown(device) == LOOKS["ready"]  # the pause
+    device.pause_passes()
+    assert shown(device) == LOOKS["follow_up"]
+    device.wake_word()
+    assert shown(device) == LOOKS["listening"]
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    assert shown(device) == LOOKS["thinking"]
 
 
 # SPK-AC21
