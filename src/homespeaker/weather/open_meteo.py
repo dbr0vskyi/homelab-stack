@@ -12,6 +12,7 @@ import math
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from itertools import pairwise
 from urllib.parse import urlencode
 
@@ -67,13 +68,18 @@ def find_place(name: str, deadline: float) -> FoundPlace | None:
 
 
 def forecast(
-    latitude: float, longitude: float, place: Place | None, deadline: float
+    latitude: Decimal, longitude: Decimal, place: Place | None, deadline: float
 ) -> PlaceWeather:
-    """The weather at a position, which is sent with one decimal (FCST-B1)."""
+    """The weather at a position.
+
+    The position is sent unrounded (FCST-B1) and without an exponent (FCST-B14).
+    A `Decimal` keeps every digit it was made from, and the format "f" never
+    writes an exponent, as `str` does for a number near 0.
+    """
     query = urlencode(
         {
-            "latitude": format(latitude, ".1f"),
-            "longitude": format(longitude, ".1f"),
+            "latitude": format(latitude, "f"),
+            "longitude": format(longitude, "f"),
             "current": "temperature_2m,wind_speed_10m,weather_code",
             "hourly": "temperature_2m,wind_speed_10m,weather_code,"
             "precipitation_probability,precipitation",
