@@ -402,9 +402,32 @@ def test_another_set_of_the_brains_prompts_is_refused(
     assert claude.bodies == []
 
 
+def declared(body: Body) -> list[dict[str, Any]]:
+    """What a request tells the model of its tools."""
+    return [sent_definition(tool) for tool in body["tools"]]
+
+
+async def service_requests(claude: FakeClaude, folder: Path) -> dict[str, Body]:
+    """The first request of each kind of run, as the service makes it."""
+    claude.script = lambda body: (
+        reply(task("Look it up."))
+        if role(body) == "text" and not tool_results(body)
+        else reply("Fine.")
+    )
+    claude.bodies.clear()
+    async with brain(folder) as home:
+        service = BrainService(home.assistant, voice_seconds=100, text_seconds=300)
+        for source in (Source.TELEGRAM, Source.VOICE):
+            await service.handle(Request(Incoming("Hello.", "chat-1", source), None, False))
+        await run_task(home.assistant, "Hello.")  # what the service calls for a task
+        await service.close(grace=1)
+    kinds = {"chat": "text", "background": "background", "researcher": "research", "voice": "voice"}
+    return {name: claude.of(kind)[0] for name, kind in kinds.items()}
+
+
 # BEV-AC3, BEV-AC4, BEV-AC5, AC 1
 def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
-    claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-haiku-5-5")
     monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", "claude-sonnet-5-6")
@@ -423,7 +446,9 @@ def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
         assert bodies[name]["model"] == model
         for prompt in measures:
             assert prompts.load(prompt).text.strip() in system_text(bodies[name]), prompt
-    assert {"task", "set_reminder", "weather", "tram_departures"} <= set(tool_names(bodies["chat"]))
+    in_service = asyncio.run(service_requests(claude, tmp_path))
+    for name, body in bodies.items():
+        assert declared(body) == declared(in_service[name]), name
     chat = said(bodies["chat"])
     assert chat.index(f"{FIXED_TIME} Name a bike.") < chat.index("A made-up one.")
     assert chat.index("A made-up one.") < chat.index(f"{FIXED_TIME} And another?")
@@ -437,19 +462,33 @@ def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
 
 
 # BEV-AC3, BEV-AC9, AC 1, AC 13
-def test_a_run_stops_at_the_parts_limits_and_is_not_marked(claude: FakeClaude) -> None:
-    write_suite("voice", BRAIN_PROMPTS["voice"], case("one", "What is new?"))
-    claude.script = lambda body: reply(search(), found(), stop="pause_turn")
+@pytest.mark.parametrize(
+    ("name", "requests"),
+    [("chat", 12), ("background", 12), ("researcher", 6), ("voice", 5)],
+)
+def test_a_run_stops_at_the_parts_limits_and_is_not_marked(
+    claude: FakeClaude, name: str, requests: int
+) -> None:
+    write_suite(name, BRAIN_PROMPTS[name], case("one", "What is new?"))
+    # A model that never ends: it asks for a tool again, or its turn pauses.
+    claude.script = lambda body: (
+        reply(use("weather", {"when": "now"}))
+        if name in ("chat", "background")
+        else reply(search(), found(), stop="pause_turn")
+    )
 
-    code, report = evaluate("voice")
+    code, report = evaluate(name)
 
-    assert code == 1
-    assert len(claude.bodies) == 5
+    assert len(claude.bodies) == requests
     assert closing(claude.bodies[-1])
     run = one_run(report, "one")
-    assert run["error"].startswith("LimitReached")
-    assert run["model_unasked"] is False
-    assert len(run["calls"]) == 5
+    assert len(run["calls"]) == requests
+    if name == "researcher":  # a task at its limit reports that it has no report
+        assert (code, run["answer"]) == (0, limits.NO_REPORT)
+    else:
+        assert code == 1
+        assert run["error"].startswith("LimitReached")
+        assert run["model_unasked"] is False
 
 
 def sent_definition(tool: Mapping[str, Any]) -> dict[str, Any]:
