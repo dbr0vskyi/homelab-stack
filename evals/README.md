@@ -272,4 +272,6 @@ Notes:
 cp evals/reports/latest.json evals/reports/baseline.json
 ```
 
+In a report, each expectation of a run gives a score of its own, which is not the score of a suite above. Its fields are named as in [Phoenix's annotations](https://arize.com/docs/phoenix/tracing/concepts-tracing/annotations-concepts): a `name`, an `annotator_kind` (`CODE` for a check by code), a `score` of 1 or 0, a `label` of `pass` or `fail`, and an `explanation` when it did not hold.
+
 Reports hold answers and error texts, which may be private. Never commit them: this repository is public.
