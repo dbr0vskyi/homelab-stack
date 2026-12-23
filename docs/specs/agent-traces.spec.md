@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What holds for every trace of the home's agents, of a turn of the text agent and of a run of the brain alike: where the question was asked, what the model calls used and what answering cost, how what two programs send makes one trace and a spoken conversation one session, and that a trace which cannot be built harms no question. The own entry of a turn or a run is the one above all its other entries. A trace context names a trace and one of its entries, below which another program adds to that trace: a version `00` `traceparent` of W3C Trace Context, which is `00`, a trace id of 32 and an entry id of 16 lower case hexadecimal digits, neither all zeros, and 2 such digits of flags, joined by `-`. A session name, the value of `session.id` by which Phoenix groups traces into a session, is 32 lower case hexadecimal digits. A spoken conversation is a spoken turn that is given no earlier exchange (TURN-B30) with the spoken turns after it, up to the next that is given none.
+What holds for every trace of the home's agents, of a turn of the text agent and of a run of the brain alike: where the question was asked, which prompts the model calls were asked with, what they used and what answering cost, how what two programs send makes one trace and a spoken conversation one session, and that a trace which cannot be built harms no question. The own entry of a turn or a run is the one above all its other entries. A trace context names a trace and one of its entries, below which another program adds to that trace: a version `00` `traceparent` of W3C Trace Context, which is `00`, a trace id of 32 and an entry id of 16 lower case hexadecimal digits, neither all zeros, and 2 such digits of flags, joined by `-`. A session name, the value of `session.id` by which Phoenix groups traces into a session, is 32 lower case hexadecimal digits. A spoken conversation is a spoken turn that is given no earlier exchange (TURN-B30) with the spoken turns after it, up to the next that is given none.
 
 ## Depends on
 
@@ -12,6 +12,9 @@ What holds for every trace of the home's agents, of a turn of the text agent and
 - `voice-turn.spec.md`: a spoken turn and the earlier exchanges that it is given
 - `voice-hand-over.spec.md`: what the gateway gives the brain with a handed-over question
 - `follow-up-turn.spec.md`: the follow-up turns that count as meant for the speaker
+- `text-agent-instructions.spec.md`: the follow-up instruction
+- `prompts.spec.md`: a prompt, its name and how its version is made
+- `brain-limits.spec.md`: a closing request and its limits
 - Outside: Phoenix, which reads a trace, works out costs of its own and groups traces into sessions
 - Outside: OpenInference, whose names Phoenix reads in a trace
 - Outside: W3C Trace Context, whose `traceparent` form a trace context takes
@@ -28,6 +31,7 @@ What holds for every trace of the home's agents, of a turn of the text agent and
 - What the brain does with a trace context or a session name that it cannot use: `brain-records.spec.md`
 - Which exchanges a spoken turn is given, and when they are forgotten: `voice-turn.spec.md`
 - That speech not meant for the speaker is not traced: `follow-up-turn.spec.md`
+- What a prompt is, its name and how its version is made: `prompts.spec.md`
 
 ## Behaviours
 
@@ -124,6 +128,49 @@ WHEN the gateway or the brain writes a log line above the DEBUG level THE progra
 
 - GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN a spoken question is handed over and answered THEN no line of either program holds the session name
 
+### TRACE-B14 A model call's entry names its prompts
+
+WHEN a trace shows a model call whose request carried prompts or added lines (TRACE-B15) THE trace SHALL give on the call's entry their names as `prompt.id` and their versions as `llm.prompt_template.version`, each joined by commas in the order in which the request carries them.
+
+- GIVEN a follow-up question to the speaker WHEN its trace is read THEN a call's `prompt.id` is `voice-agent,speech-recognition,hand-over,follow-up` and it holds four versions in that order
+- GIVEN a chat message with research, of a chat that can start background tasks, WHEN its trace is read THEN the answering model's entries name `chat-agent,chat-tasks` and the researcher's name `researcher`
+- GIVEN a request that got no reply WHEN its trace is read THEN its entry names what it carried as an answered one does
+
+### TRACE-B15 A line that the program adds has a name of its own
+
+WHEN a trace names a line that the program adds to a request beside the prompts THE trace SHALL use the line's own fixed name: `speech-recognition` for the line on speech recognition (TURN-B40), `hand-over` for the line on handing a question over (HAND-B5), `follow-up` for the follow-up instruction (AGT-B60), `closing-answer` for the closing line of a run and `closing-report` for that of a research task (BLIM-B9).
+
+- GIVEN a voice question whose closing request carries that line WHEN the request's entry is read THEN `prompt.id` is `voice-research,closing-answer`
+- GIVEN a research task whose closing request carries that line WHEN the request's entry is read THEN `prompt.id` is `researcher,closing-report`
+- GIVEN a closing request that carries no such line because a web search is still open WHEN its entry is read THEN no closing line is named
+
+### TRACE-B16 An added line's version is made from its words
+
+WHEN a trace names the version of an added line (TRACE-B15) THE trace SHALL give a version made from the words of the line that was sent, in the way that a prompt's is made from its text (PRM-B6).
+
+- GIVEN a traced follow-up and then other words for the follow-up instruction WHEN a later follow-up is traced THEN the two traces hold different versions of `follow-up`
+
+### TRACE-B17 A request with no prompt names none
+
+WHEN a model call's request carried no prompt and no added line THE trace SHALL give its entry neither `prompt.id` nor `llm.prompt_template.version`.
+
+- GIVEN a long conversation that is summarized before a message is answered WHEN its trace is read THEN the summary's entry names nothing and the entries after it name `chat-agent`
+- GIVEN a voice turn that failed because its prompt could not be read WHEN its trace is read THEN its failed call's entry names nothing
+
+### TRACE-B18 A trace names the version that was sent
+
+WHEN a prompt's file changes while a turn or a run is under way THE trace SHALL give for each model call the version of the text that the call's request carried.
+
+- GIVEN a prompt edited between a call and the sending of the trace WHEN the trace is read THEN the entry holds the version of the text that was sent, not of the file as it is then
+
+### TRACE-B19 A turn's or a run's own entry lists its prompts
+
+WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or run's own entry (BREC-B28), in `metadata`, an object `prompts` that maps the name of each prompt that one of its model requests carried to the version sent, or to both, joined by a comma, where two texts of it were sent.
+
+- GIVEN a chat message with research WHEN its trace is read THEN `prompts` holds `chat-agent` and `researcher`, and a message answered without research holds no `researcher`
+- GIVEN a follow-up question WHEN its turn is traced THEN `prompts` holds `voice-agent` and no `follow-up`, which is no prompt
+- GIVEN a handed-over turn whose prompt was edited between its two askings (HAND-B15) WHEN it is traced THEN `prompts` holds both versions of `voice-agent`
+
 ## Acceptance criteria
 
 - TRACE-AC1 (TRACE-B1): The traces of a spoken question, of a question asked of the bot and of questions of `homespeaker ask`, `homespeaker think`, `homespeaker voice-check` and `homespeaker eval` say voice, Telegram, terminal, terminal, terminal and evaluation
@@ -138,3 +185,11 @@ WHEN the gateway or the brain writes a log line above the DEBUG level THE progra
 - TRACE-AC10 (TRACE-B11): The traces of a message of the Telegram bot, of `homespeaker ask`, `think`, `voice-check` and `eval` and of a background task hold no `session.id`
 - TRACE-AC11 (TRACE-B12): Two conversations that begin at the same time on devices of the same name have different session names of 32 lower case hexadecimal digits, and no name is made from a name, a chat, an account, a device or a time
 - TRACE-AC12 (TRACE-B13): With `SPEAKER_LOG_LEVEL=INFO`, no log line of the gateway or the brain holds a session name, after answered and handed-over questions
+- TRACE-AC13 (TRACE-B14): The entry of a model call holds the names of the prompts and added lines that its request carried as `prompt.id` and their versions as `llm.prompt_template.version`, comma-joined in the request's order
+- TRACE-AC14 (TRACE-B14): Two calls whose requests carried different sets of prompts and added lines differ in `prompt.id` or `llm.prompt_template.version`
+- TRACE-AC15 (TRACE-B15): The line on speech recognition, the line on handing a question over, the follow-up instruction and the two closing lines are named `speech-recognition`, `hand-over`, `follow-up`, `closing-answer` and `closing-report`
+- TRACE-AC16 (TRACE-B16): The version of an added line is made from its words as a prompt's is from its text, and changes when the words change
+- TRACE-AC17 (TRACE-B17): The entry of a summary request, and that of a call for which no prompt was read, hold neither `prompt.id` nor `llm.prompt_template.version`
+- TRACE-AC18 (TRACE-B18): After a prompt's file is edited between a model call and the sending of the trace, the call's entry holds the version of the text that was sent
+- TRACE-AC19 (TRACE-B19): The own entry of a traced turn and of a traced run holds in `metadata` under `prompts` the name and version of each prompt that a request carried, the researcher's included, and of no other
+- TRACE-AC20 (TRACE-B19): A turn that sent two texts of one prompt holds both versions under that prompt's name

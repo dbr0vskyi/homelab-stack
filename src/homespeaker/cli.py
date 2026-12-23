@@ -21,6 +21,7 @@ EXIT_EVALUATION_FAILED = 1
 EXIT_NO_TIMETABLE = 1
 EXIT_SAY_FAILED = 1
 EXIT_THINK_FAILED = 1
+EXIT_UNREADABLE_PROMPT = 1
 EXIT_BAD_SETTINGS = 2  # also wrong arguments, as argparse uses 2 for those
 EXIT_UNKNOWN_STOP = 2
 EXIT_UNKNOWN_CASE = 2  # no group or no case of that name
@@ -49,6 +50,38 @@ def _config(_: argparse.Namespace) -> int:
     for line in describe(settings):
         print(line)
     return EXIT_OK
+
+
+def _prompts(_: argparse.Namespace) -> int:
+    """`homespeaker prompts`: list each prompt with its version and model."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker import prompts
+
+    # No key is checked: nothing is asked of a model (PRM-B16).
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    # The model that each setting of a model holds now, by the variable's name.
+    models: dict[str, str] = {
+        info.alias: getattr(settings, name)
+        for name, info in Settings.model_fields.items()
+        if info.alias in prompts.MODEL_SETTINGS
+    }
+    exit_code = EXIT_OK
+    for name in prompts.FILES:
+        print(name)
+        try:
+            prompt = prompts.load(name)
+        except OSError, UnicodeDecodeError:
+            print("  cannot be read")
+            exit_code = EXIT_UNREADABLE_PROMPT
+            continue
+        facts = prompt.metadata
+        print(f"  version: {prompt.version}")
+        print(f"  purpose: {facts.purpose or 'not set'}")
+        print(f"  used_by: {facts.used_by or 'not set'}")
+        print(f"  model: {models.get(facts.model_setting or '', 'not set')}")
+    return exit_code
 
 
 def _ask(args: argparse.Namespace) -> int:
@@ -397,6 +430,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     config = commands.add_parser("config", help="show the settings, secrets masked")
     config.set_defaults(handler=_config)
+    listing = commands.add_parser("prompts", help="list the prompts and their versions")
+    listing.set_defaults(handler=_prompts)
     ask = commands.add_parser("ask", help="answer a question with the text agent")
     ask.add_argument("question", help="the question, in quotes")
     ask.set_defaults(handler=_ask)

@@ -11,7 +11,8 @@ The conversation memory keeps the latest questions of a conversation with their 
 ## Does not own
 
 - Which spoken turns of the home speaker are added to its conversation, and that conversation's quiet time: `voice-turn.spec.md`
-- How earlier exchanges are sent to the model and what the model is told about them: `text-agent.spec.md`
+- How earlier exchanges are sent to the model: `text-agent.spec.md`
+- What the model is told about earlier exchanges: `text-agent-instructions.spec.md`
 
 ## Behaviours
 
