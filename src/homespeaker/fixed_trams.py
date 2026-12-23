@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from homespeaker.trams.board import Departure, DepartureBoard
+from homespeaker.trams.board import Departure, DepartureBoard, LineNeverStops, line_key
 from homespeaker.trams.stops import find_stop
 from homespeaker.trams.timetable import WARSAW
 
@@ -56,11 +56,13 @@ _STOPS: dict[str, tuple[tuple[str, str, int, bool], ...]] = {
 def fixed_departures(stop: str, line: str | None = None) -> DepartureBoard:
     """Answer as `trams.board.next_departures` would, from the fixed data.
 
+    The fixed data hold no timetable, so a line with no fixed departure at a stop
+    counts as one that never stops there.
+
     Raises `UnknownStopError` when `stop` selects no single stop.
     """
     # Here a stop's name serves as its id.
     name = find_stop(stop, [(name, name) for name in _STOPS])[0]
-    wanted = None if line is None else line.strip().casefold()
     departures = tuple(
         Departure(
             line=number,
@@ -71,10 +73,17 @@ def fixed_departures(stop: str, line: str | None = None) -> DepartureBoard:
             live=live,
         )
         for number, headsign, minutes, live in _STOPS[name]
-        if wanted is None or number.casefold() == wanted
     )
+    never_stops = None
+    if line is not None:
+        wanted = line_key(line)
+        of_the_line = tuple(each for each in departures if line_key(each.line) == wanted)
+        if not of_the_line:
+            never_stops = LineNeverStops(name, departures)
+        departures = of_the_line
     return DepartureBoard(
         departures=departures,
         live_data_unavailable=name == NO_LIVE_DATA,
         timetable_may_be_out_of_date=False,
+        line_never_stops=never_stops,
     )
