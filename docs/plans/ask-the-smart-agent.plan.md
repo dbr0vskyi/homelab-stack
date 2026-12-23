@@ -1,7 +1,7 @@
 ---
 task: ask-the-smart-agent
 complexity: complex
-status: completed
+status: planned
 specs: [docs/specs/voice-hand-over.spec.md, docs/specs/text-agent.spec.md, docs/specs/voice-turn.spec.md, docs/specs/question-journal.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/evaluation.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/brain-client.spec.md]
 ---
 
@@ -48,12 +48,16 @@ specs: [docs/specs/voice-hand-over.spec.md, docs/specs/text-agent.spec.md, docs/
 - New `tests/test_gateway_hand_over.py` holds the HAND and JRN criteria of the gateway: `tests.fake_device.gateway`, a brain served with `serving` of `tests/test_brain_client.py`, and `HOME` moved to a short `/tmp` folder as that file does.
 - `tests/test_gateway_compose.py` takes GATE-AC24 and GATE-AC25; `docker-compose.yml` already meets both, so the row has `Guard` text and the file is not changed.
 - `tests/test_readme.py` takes HAND-AC18 and HAND-AC19.
+- `tests/test_gateway_command.py` and `tests/test_text_to_speech.py` pin the sentences turned into speech at start, `Let me check.` of row 3.17 among them; no row names them, and the code report records their expectations.
 - `uv run pytest` runs every test file, so none is left out.
 - Unchanged and unaffected: `TurnParts` is built only by keyword in `service.py`, `AgentResult` and `TurnResult` gain last fields with defaults, and `tests/test_gateway_turn.py` counts the sentences made at start relatively.
 
 ### Settled here
 
-- One reply with `ask_smart_agent` and other tools (U4): the others run (AGT-B10), then the turn ends. With arguments: the call fails and the turn goes on (AGT-B12). R2.
+- One reply with `ask_smart_agent` and other tools (U4): the others run (AGT-B10), then the turn ends, also when one of them fails (AGT-B12). With arguments, or when the hand-over tool raises an error: the call fails and the turn goes on (AGT-B12, AGT-B46). R2.
+- A hand-over beside a failed call, and a hand-over tool that raises: `agent.py` does both, so row 1.9 tests them and no code row is needed. R2.
+- The gateway traps the hand-off names (the 20 seconds lifted at first audio, the flag `remember` checks, the shielded agent run, `Pacer` without a lock): the gateway design above answers each. R4, R7, R8, R9.
+- `tracing.py` stays and `TurnResult.answer` stays a `str` (Why this design, R11); the change to `gateway/turn.py` stays small, with the hand-over in `gateway/hand_over.py`.
 - Time kept for speaking (U5): 2 seconds. With nothing left the wait is 0 and the brain is still asked: it answers `pending`, or that it was too late. R7.
 - "Pass or fail as before" (U6): the golden file and the other kinds' checks stay, which the existing tests of `uv run pytest` show. A golden case with `no_tool_call` fails if the real model hands over (EVAL-B8); a real run is the owner's, and the code report says so. R12.
 - Documents (U7): the four under Docs to update. R13 for the first three, R12 for `evals/README.md`.
@@ -70,7 +74,7 @@ specs: [docs/specs/voice-hand-over.spec.md, docs/specs/text-agent.spec.md, docs/
 - The ring stays as the firmware has it (the hand-off's open question, option a); no row.
 - The hand-off's Reach: `brain/`, `telegram/`, `voice/check.py` and `cli.py` are not changed, so the tool is not put into `default_tools` (R1). Web searches are not in the cost alerts of `telegram/watch.py`; the setup guide says so (R13).
 - The notes on the wording of HAND-B4's scenario and HAND-B6's title change nothing here: the description is the task's text, and `eval` follows AEV-B3.
-- Opened beyond the reading list: `tests/fake_device.py`, `tests/fake_speech.py`, `tests/conftest.py`, `tests/test_gateway_turn.py`, `tests/test_stages.py`, `tests/test_readme.py`, `tests/test_golden_cases.py` and `tests/test_outbox.py` (what the tests pin and can reuse); `evaluation/runner.py`, `telegram/brain.py`, `brain/service.py`, `brain/server.py` (callers, busy and cancel); `pyproject.toml`, `Makefile`, `tempergraph.commands.json` (commands).
+- Opened beyond the reading list: `tests/fake_device.py`, `tests/fake_speech.py`, `tests/conftest.py`, `tests/test_gateway_turn.py`, `tests/test_stages.py`, `tests/test_readme.py`, `tests/test_golden_cases.py` and `tests/test_outbox.py` (what the tests pin and can reuse); `evaluation/runner.py`, `telegram/brain.py`, `brain/service.py`, `brain/server.py` (callers, busy and cancel); `pyproject.toml`, `Makefile`, `tempergraph.commands.json` (commands); the code report, the review note and `.tempergraph/review/change.diff` (what is built, and the specs it was reviewed against).
 
 ### For the code report
 
@@ -84,7 +88,7 @@ The task wants proposed golden cases in `docs/tasks/ask-the-smart-agent.report.m
 | Req | Criteria | Statement | Spec ids |
 |---|---|---|---|
 | R1 | AC 1 | The gateway's first asking offers `ask_smart_agent` with its description and ends the instructions with its line; `ask`, `voice-check` and the bot get neither | HAND-B1 to HAND-B6, HAND-AC1 to HAND-AC3 |
-| R2 | AC 1, AC 2 | A program adds a tool and instruction lines to one turn; a hand-over tool ends the turn with no further model call, and the turn gives no answer, every call and the mark | AGT-B5, AGT-B14, AGT-B45 to AGT-B47, AGT-AC5, AGT-AC14, AGT-AC44 to AGT-AC46 |
+| R2 | AC 1, AC 2 | A program adds a tool and instruction lines to one turn; a hand-over tool whose call does not fail ends the turn with no further model call, also beside a failed call, and the turn gives no answer, every call and the mark; a hand-over call that fails leaves the turn going | AGT-B5, AGT-B11, AGT-B12, AGT-B14, AGT-B45 to AGT-B47, AGT-AC5, AGT-AC11, AGT-AC12, AGT-AC14, AGT-AC44 to AGT-AC46 |
 | R3 | AC 2 | A handed-over question reaches the brain once, with the transcript, `voice`, the agent's earlier exchanges and one fixed conversation name | HAND-B7, HAND-AC4 |
 | R4 | AC 3 | `Let me check.`, made at start, is sent for a handed-over question only, beside the asking; what follows starts after its end, with no gap when ready | HAND-B9 to HAND-B12, HAND-B24, HAND-AC6 to HAND-AC8 |
 | R5 | AC 4 | The reply's `spoken` is spoken unchanged; a pending one as `spoken` or `text`, and nothing later | HAND-B13, HAND-B14, HAND-AC9, HAND-AC10 |
@@ -111,6 +115,7 @@ Weight: light
 | 1.2 | test | R2 | `tests/test_agent.py` | AGT-AC5 | Give the helper `run` the optional keywords `hand_over` and `lines`, passed on only when set. Comment `# AGT-AC5, AC 1`: with two added lines every model call's `system` is the instructions file's text followed by each line and `\n`, and the next turn without lines sends exactly the file's text | ✓ 2026-12-23 |
 | 1.3 | test | R2 | `tests/test_agent.py` | AGT-AC44, AGT-AC45, AGT-AC46, AGT-AC14 | Comment `# AGT-AC44, AGT-AC45, AGT-AC46, AGT-AC14, AC 2`, with a hand-over function without arguments: it is offered after the agent's tools in that turn and not in the next one; a reply that asks for it makes no further model call and gives `answer == ""`, `handed_over is True`, the call, tokens and seconds, also after an earlier round of another tool; in one reply with another tool both run and the turn then ends; with arguments the call fails, the turn goes on and is not marked; a cut-off reply that asks for it gives the could-not-finish answer, not marked; a turn that ends in words has `handed_over is False` | ✓ 2026-12-23 |
 | 1.4 | test | R14 | `tests/test_agent.py` | AGT-AC47, AGT-AC48, AGT-AC49 | In `test_instructions_say_how_to_answer_about_the_weather` replace the pinned units line by `For the weather, say only what was asked, with units in words, such as "three degrees". Say "minus" only for a temperature below zero, and "zero degrees" for 0.`, assert that `minus three degrees` is no longer in the instructions, and add `AGT-AC47, AGT-AC48, AGT-AC49, AC 13` to its comment | ✓ 2026-12-23 |
+| 1.9 | test | R2 | `tests/test_agent.py` | AGT-AC45, AGT-AC12 | Comment `# AGT-AC45, AGT-AC12, AC 2`: a reply that asks for the hand-over function and for `broken` makes no further model call and gives `answer == ""`, `handed_over is True` and both calls, only `broken` marked as failed; a hand-over function that raises an error sends the model one line that starts with `Error: ` as its result, and the turn ends with the next reply's words, `handed_over is False` | |
 | 1.5 | code | R2 | `src/homespeaker/tools.py` | | Add `ToolRegistry.with_tool(function: Callable[..., object]) -> ToolRegistry`: a new registry with the tools of this one and then `function`, refusing a name already there as the constructor does; this registry is left unchanged | ✓ 2026-12-23 |
 | 1.6 | code | R2 | `src/homespeaker/records.py` | | Add `handed_over: bool = False` to `TurnResult` after `seconds` (no test or caller builds it by position) and name AGT-B47 in a comment | ✓ 2026-12-23 |
 | 1.7 | code | R2 | `src/homespeaker/agent.py` | | `run_turn` takes `hand_over: Callable[..., object] \| None = None` and `lines: Sequence[str] = ()`. Instructions are the file's text followed by each line and `\n`. With `hand_over` the turn uses `tools.with_tool(hand_over)` for the model calls and the runs. After all calls of a reply have run, if one was named `hand_over.__name__` and did not fail, leave the loop without another model call with `answer=""` and `handed_over=True`; the round limit and the refused or cut-off checks stay ahead. The docstring says what both arguments do | ✓ 2026-12-23 |
