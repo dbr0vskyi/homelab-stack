@@ -335,6 +335,57 @@ def test_the_model_is_told_what_counts_as_answered(caplog: pytest.LogCaptureFixt
         assert named in system
 
 
+# CHK-AC8, CHK-AC9, CHK-AC10, CHK-AC11, CASE-AC8, AC 1, AC 2
+def test_the_model_is_told_of_asking_back_and_of_misheard_words(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked())
+
+    [request] = rig.claude.requests
+    system = " ".join(request["system"].lower().split())
+    asking_back = (
+        "asks the person back",
+        "answers the question where the question and `earlier` leave that open",
+        "does not answer the question where it asks for what the question or `earlier` "
+        "already settles",
+        "nor does it where the assistant asks because it lacks the ability to do what was asked",
+    )
+    misheard = (
+        "a spoken question may be misheard",
+        "sound odd",
+        "similar-sounding everyday request to a home assistant",
+        "takes the odd words literally leaves it not answered",
+        "its cause is `misunderstood`",
+        "its missing ability is that of the likely request",
+    )
+    as_heard = (
+        "makes sense as heard is judged by its own words",
+        "not by a similar-sounding request",
+        "a written question is never read as another request",
+    )
+    for named in asking_back + misheard + as_heard:
+        assert named in system
+
+
+# CHK-AC12, CHK-AC13, AC 2
+def test_the_model_is_told_what_tool_results_show(caplog: pytest.LogCaptureFixture) -> None:
+    rig = rig_with(caplog, verdict())
+
+    rig.run(asked())
+
+    [request] = rig.claude.requests
+    system = " ".join(request["system"].lower().split())
+    for named in (
+        "use the tool results to see a name that was misheard",
+        "may be cut off",
+        "holds only titles and addresses",
+        "does not show what the answer says does not contradict it",
+    ):
+        assert named in system
+
+
 # CASE-AC9, AC 3; JRN-AC12, AC 12
 def test_an_answered_question_leaves_no_case_and_a_journal_entry_of_a_check(
     caplog: pytest.LogCaptureFixture,
@@ -589,6 +640,32 @@ async def late(rig: Rig, **changed: object) -> None:
     arguments: dict[str, Any] = {"way_in": WayIn.SPEAKER, "question": QUESTION, "answer": ANSWER}
     arguments.update(changed)
     await note_late_result(rig.notes, **arguments)
+
+
+# CHK-AC7, CASE-AC21, AC 2, AC 6
+def test_a_check_is_told_whether_the_question_was_spoken(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rig = rig_with(caplog, NOT_ANSWERED, NOT_ANSWERED, NOT_ANSWERED, NOT_ANSWERED)
+
+    async def go() -> None:
+        await rig.note(asked())
+        await rig.note(asked(way_in=WayIn.TELEGRAM))
+        await late(rig)
+        await late(rig, way_in=WayIn.TELEGRAM)  # a background task's way in
+        await rig.notes.close()
+
+    asyncio.run(go())
+
+    assert [given(request)["spoken"] for request in rig.claude.requests] == [
+        True,
+        False,
+        True,
+        False,
+    ]
+    everything = "\n".join(rig.logged()) + json.dumps(rig.entries())
+    for word in SECRET_WORDS:
+        assert word not in everything
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,7 @@ The case check is the one model call that judges whether an answered question go
 
 ## Depends on
 
-- `question-cases.spec.md`: which questions are checked and what a verdict leads to
+- `question-cases.spec.md`: which questions are checked, where each was asked and what a verdict leads to
 - `text-agent.spec.md`: the tool calls of a turn
 - `conversation-memory.spec.md`: what an exchange holds
 - `voice-turn.spec.md`: the exchanges that the agent is given with a spoken question
@@ -78,12 +78,20 @@ WHEN the brain checks a background task whose run ended before the service last 
 
 - GIVEN a task that ran a tool and a service killed after its run ended, before its check, WHEN the task is checked at the next start THEN the call holds no tool result and says that the tool calls are not known
 
+### CHK-B7 A check is told whether a question was spoken
+
+WHEN a program checks a question THE program SHALL tell the model that the question was spoken when its way in is `speaker`, and written when its way in is `Telegram`.
+
+- GIVEN a question said to the speaker WHEN the gateway checks it THEN the call says that it was spoken
+- GIVEN a spoken question answered after `pending` WHEN the brain checks its late result (CASE-B28) THEN the call says that it was spoken
+- GIVEN a background task (CASE-B29) WHEN the brain checks its result THEN the call says that its question was written
+
 ### CASE-B8 The model is told what counts as answered
 
-WHEN a program checks a question THE program SHALL instruct the model that "no" and "there are none" answer a question, and that it is not answered only when a tool result contradicts the answer, or the answer gives only a part of what was asked, says that the agent could not help or finish, shows that it lacked a tool or data, or answers another question than the one asked.
+WHEN a program checks a question THE program SHALL instruct the model that "no" and "there are none" answer a question, and that it is not answered only when a tool result contradicts the answer, or the answer gives only a part of what was asked, says that the agent could not help or finish, shows that it lacked a tool or data, answers another question than the one asked, or asks back where CHK-B9 counts that as no answer.
 
 - GIVEN a checked question WHEN the call is made THEN its instructions say that a "no" and a "there are none" are answers
-- GIVEN a checked question WHEN the call is made THEN its instructions name half answers, refusals, a missing tool or data, a misunderstood question and a tool result that contradicts the answer as the only things that leave a question unanswered
+- GIVEN a checked question WHEN the call is made THEN its instructions name half answers, refusals, a missing tool or data, a misunderstood question, a question back that CHK-B9 counts as no answer and a tool result that contradicts the answer as the only things that leave a question unanswered
 
 ### CHK-B6 An answer needs no tool result
 
@@ -112,6 +120,48 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 
 - GIVEN a checked question WHEN the call is made THEN its instructions say that a question about a bus misses `trams: line not served`
 
+### CHK-B8 A question back about what is left open answers
+
+WHEN a program checks a question THE program SHALL instruct the model that asking the person what is meant answers the question where the question and the exchange before it leave that open, unless CHK-B9 or CHK-B10 leaves it not answered.
+
+- GIVEN `When is the next tram from the square?`, which several stops could be, answered by asking which of them is meant WHEN it is checked THEN the instructions say that such a question is answered
+- GIVEN `And the one after that?` with no exchange before it, answered by asking which tram is meant WHEN it is checked THEN the instructions say that such a question is answered
+- GIVEN a spoken question with a stop name heard so garbled that no stop fits it, answered by asking which stop is meant WHEN it is checked THEN the instructions say that such a question is answered
+
+### CHK-B9 A needless question back does not answer
+
+WHEN a program checks a question THE program SHALL instruct the model that asking the person back does not answer the question where it asks for what the question or the exchange before it already settles, or is asked because the assistant lacks the ability to do what was asked.
+
+- GIVEN `When is the next tram from Czerwone Maki?` answered by asking which stop is meant WHEN it is checked THEN the instructions say that it is not answered
+- GIVEN `And the one after that?` after an exchange about one tram, answered by asking which tram is meant WHEN it is checked THEN the instructions say that it is not answered
+- GIVEN `Will it snow tonight?` answered by asking the person what the sky looks like WHEN it is checked THEN the instructions say that it is not answered
+
+### CHK-B10 A misheard spoken question is judged by the likely request
+
+WHEN a program checks a question THE program SHALL instruct the model that a spoken question may be misheard and that, where its words sound odd and a similar-sounding everyday request to a home assistant makes more sense, an answer that takes the words literally leaves it not answered, with the cause `misunderstood` and the missing ability of that request.
+
+- GIVEN a spoken `Put eggs on the chopping list.` answered with how to chop eggs WHEN it is checked THEN the instructions make it not answered, `misunderstood`, missing `shopping list`
+- GIVEN the same words written to the bot WHEN they are checked THEN the call says that they were written, and the instructions allow for another likely request only where a question was spoken
+
+### CHK-B11 A spoken question that makes sense is judged as heard
+
+WHEN a program checks a question THE program SHALL instruct the model to judge a spoken question that makes sense as heard by its own words, not by a similar-sounding request.
+
+- GIVEN a spoken `Which birds nest on the pier at Example Bay?` answered with the birds WHEN it is checked THEN the instructions tell the model to judge it by those words, unusual as the question is
+
+### CHK-B12 A tool result can show a misheard name
+
+WHEN a program checks a question THE program SHALL instruct the model to use the tool results to see a name that was misheard.
+
+- GIVEN a departure board among the tool results that is of another stop than the question names WHEN it is checked THEN the instructions name such a board as showing that the answer is to another question
+
+### CHK-B13 A result that does not show the answer does not contradict it
+
+WHEN a program checks a question THE program SHALL instruct the model that a tool result which does not show what the answer says does not contradict it.
+
+- GIVEN an answer with opening hours whose web search result holds only a title and an address (BREC-B16) WHEN it is checked THEN the instructions say that a web search's result holds titles and addresses only and does not contradict the answer
+- GIVEN a tool result that is cut off (BREC-B35) before what the answer says WHEN it is checked THEN the instructions say that a result may be cut off and that what it does not show contradicts nothing
+
 ## Acceptance criteria
 
 - CASE-AC7 (CASE-B7): The call of a check holds the question, the answer, the name and result of each known tool call and, where there is one, the exchange before the question
@@ -125,3 +175,10 @@ WHEN a program checks a question THE program SHALL instruct the model to name `t
 - CHK-AC6 (CHK-B6): The instructions of a check say that the assistant knows things by itself and from the chat and that a missing tool result is no reason to doubt an answer
 - CASE-AC26 (CASE-B30): The check of a late answer given at a limit is told of the limit, also after a crash, and that of one given before any limit is not
 - CASE-AC32 (CASE-B36, CASE-B37): The instructions of a check name the tram ability for a wrong stop, a wrong line, a bus and an unknown line
+- CHK-AC7 (CHK-B7): The call of a check says that a question asked at the speaker, a late result of one included, was spoken, and that one asked on Telegram, a background task included, was written
+- CHK-AC8 (CHK-B8): The instructions of a check say that asking what is meant answers a question where the question and the exchange before it leave it open
+- CHK-AC9 (CHK-B9): The instructions of a check say that asking back for what the question or the exchange before it already settles, or for lack of the ability, leaves a question not answered
+- CHK-AC10 (CHK-B10): The instructions of a check say that a spoken question may be misheard and that a literal answer to odd words, where a similar-sounding everyday request makes more sense, is `misunderstood` with that request's ability
+- CHK-AC11 (CHK-B11): The instructions of a check say that a spoken question that makes sense as heard is judged by its words
+- CHK-AC12 (CHK-B12): The instructions of a check say that the tool results are used to see a misheard name
+- CHK-AC13 (CHK-B13): The instructions of a check say that a result may be cut off, that a web search's and a page read's hold titles and addresses only, and that a result which does not show what the answer says does not contradict it
