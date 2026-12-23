@@ -33,7 +33,7 @@ The task also says, outside its criteria: where behaviour changes, change the sp
 
 - `docs/specs/telegram-bot.spec.md`: what the bot asks, sends, traces and is given as a service
 - `docs/specs/brain-client.spec.md`: asking over the socket, pending and late results through the outbox, replies for an absent service and a failed run, a stop of the service
-- `docs/specs/brain-records.spec.md`: model calls in a reply, which runs the smart agent journals, its traces
+- `docs/specs/brain-records.spec.md`: model calls in a reply, which runs the smart agent journals, its traces, which never hold a conversation's name (BREC-B8)
 - `docs/specs/brain.spec.md`: the memory of a conversation, one text message of a conversation at a time
 - `docs/specs/brain-service.spec.md`: the `brain` service, its socket and its keys
 - `docs/specs/question-journal.spec.md`: the entry a question of the bot adds, the full cost of model calls
@@ -41,8 +41,10 @@ The task also says, outside its criteria: where behaviour changes, change the sp
 - `docs/specs/question-cases.spec.md`: cases, checks and pending questions
 - `docs/specs/ability-issues.spec.md`: issues from repeated failures, with stages and kinds from closed lists
 - `docs/specs/outbox.spec.md`: messages left for the bot, kept while the bot is stopped
+- `docs/specs/voice-hand-over.spec.md`: which programs offer the text agent's hand-over to the brain; HAND-B6 and HAND-AC3 name the bot as one that has the text agent answer and asks no brain
+- `docs/specs/agent-traces.spec.md`: where a trace says its question came from; its `Does not own` points to the bot's spec for the trace of a bot question naming no account
 - `docs/specs/trace-store.spec.md`: which services get an address of Phoenix
-- `docs/specs/overview.spec.md`: the services and the setup scripts; its Purpose says the bot asks "the same agent"
+- `docs/specs/overview.spec.md`: the services and the setup scripts; its Purpose says the bot lets accounts "ask the same agent in text"
 - `docs/adr/telegram-bot-with-python-telegram-bot.adr.md`: the bot's library and long polling; no criterion contradicts it
 
 ## Uncertainties
@@ -68,12 +70,15 @@ The task also says, outside its criteria: where behaviour changes, change the sp
 - G10 spec update: the bot adds a journal entry for each reply it waited for, with its failure, and none for a pending one. `docs/specs/question-journal.spec.md` owns it (JRN-B3 adds one for every reply; JRN-B12 names the text agent's unfinished answer). Findable
 - G11 spec update: the smart agent journals a run that was answered `pending`, cancelled or cut short by a stop. `docs/specs/brain-records.spec.md` owns it. Covered by BREC-B4 and BREC-AC3
 - G12 spec update: the month's cost for the alert counts cache reads, cache writes, long prompts and web searches. `docs/specs/owner-alerts.spec.md` owns it (TGB-B10 works from tokens; ALR-B8, ALR-B9 and ALR-AC11 say the opposite; ALR-B1 says a model without a price costs nothing, while `entries_cost` counts its searches); the sum itself is JRN-B9. Findable
-- G13 spec update: what the `telegram` service is given: the bot's keys without the home's position and the Phoenix key, and the folder of the smart agent's socket. `docs/specs/telegram-bot.spec.md` owns it (TGB-B16, TGB-AC4 name five secrets); searched it for "socket", "folder": nothing. Findable
+- G13 spec update: what the `telegram` service is given: the bot's keys without the home's position and the Phoenix key, and the folder of the smart agent's socket. `docs/specs/telegram-bot.spec.md` owns it (TGB-B16, TGB-AC4 name five secrets); searched it for "socket", "folder": nothing. `docker-compose.yml` lines 395-396 already mount that folder into `telegram`, read-only, for the gateway's control socket. Findable
 - G14 spec update: a stop of the service leaves time for the 60-second wait. `docs/specs/telegram-bot.spec.md` owns it (TGB-B40 and TGB-AC43 count the text agent's model calls). Findable
 - G15 spec update: the setup guide says that the bot needs the smart agent and how to start both. `docs/specs/telegram-bot.spec.md` owns it (TGB-B35, TGB-AC36 say neither). Findable
 - G16 spec update: what a check and the unfinished-answer rule get for a question of the bot, whose reply holds no tool calls and whose unfinished run names a failure. `docs/specs/question-cases.spec.md` owns it (CASE-B2 and CASE-B7 are stated for the text agent's turn). Findable
 - G17 spec update: a pending question is not noted by the program that asked. `docs/specs/question-cases.spec.md` owns it. Covered by CASE-B19 and CASE-AC17
 - G18 spec update: a pending question's one log line says `pending`. `docs/specs/question-cases.spec.md` owns it. Covered by CASE-B23 and CASE-AC20
+- G19 spec update: which programs have the text agent answer and ask no brain. `docs/specs/voice-hand-over.spec.md` owns it: HAND-B6 names the Telegram bot among the programs that have the text agent answer, and HAND-AC3 says that the bot asks no brain, which criterion 1 makes false; `homespeaker ask` and `voice-check` keep the rule. Findable
+- G20 spec update: what the system's overview says the bot is for. `docs/specs/overview.spec.md` owns it: its Purpose says the bot lets approved accounts "ask the same agent in text", and it has to name the smart agent (criterion 7). Findable
+- G21 spec update: the trace of a bot question names no account, chat or conversation. `docs/specs/agent-traces.spec.md` line 20 points to `telegram-bot.spec.md` for it (TGB-B42, which G8 removes), so the pointer has to name `brain-records.spec.md`, whose rule keeps the conversation's name out of the smart agent's traces. Covered by BREC-B8 and BREC-AC7
 
 ## Owner decisions
 
