@@ -22,13 +22,14 @@
 
 ## Verification
 
-The plan's commands, `uv run pytest` and `make check`, have not been run by the code step, so the gate's run is their first. The preview, `tempergraph self-check`, exited 127 with "the engine is not installed" each time it was tried, on both visits of the code step. What the step's own runs showed:
+The plan's commands are `uv run pytest` and `make check`. The code step runs them only through the preview, `tempergraph self-check`, which exited 127 with "the engine is not installed" on the two earlier visits. At the gate that followed them, `make check` stopped at its format check on `src/homespeaker/cli.py`. What the step's own runs showed:
 
 - Phase 1: `tests/test_prompts.py`, `tests/test_prompts_sent.py`, `tests/test_agent.py`, `tests/test_stages.py`, `tests/test_agent_evaluation.py`, `tests/test_gateway_hand_over.py`, `tests/test_gateway_follow_up.py` and `tests/test_brain_agent.py`: 245 passed. `ruff check` and `ruff format --check`: clean.
 - Phase 2: `tests/test_prompt_traces.py` and `tests/test_tracing.py`: 60 passed. `ruff check`, `ruff format --check` and `mypy`: passed.
 - Phase 3: `tests/test_prompts.py`: 47 passed.
 - Phase 4: `tests/test_prompts_guide.py`: 2 passed.
 - After the gate did not find the test of AC 9: its two cases were renamed to `not-yaml` and `field-missing` and moved out of the decorator, so that the `# AC 9` comment stands on a one-line decorator above the test. What it asserts is unchanged. `tests/test_prompts.py`: 47 passed; `ruff check` and `ruff format --check` on that file and `mypy`: passed. That this is what the gate missed is an inference, not seen, as the preview could not run.
+- After the failed format check: `src/homespeaker/cli.py` was formatted as `ruff format` asks (a missing space after a comma, and the parentheses of an `except` clause with two types). `uv run ruff format --check` on the repository: 457 files already formatted. `uv run ruff check` and `uv run mypy`: passed. `tests/test_prompts.py`: 47 passed.
 
 ## Specs outside the plan's front matter
 
@@ -37,7 +38,7 @@ No behaviour outside the plan's list was found false. Searched `docs/specs/` for
 ## Deviations
 
 - The design: none.
-- The final run of the verification commands through the preview did not happen, because the `tempergraph` engine is not installed. The installer was not run.
+- On no visit of the code step did the preview run the verification commands: each time it exited 127 because the `tempergraph` engine is not installed. The installer was not run.
 - The plan's status was set to `in-progress` at the end of the first visit of phase 1, not at its start.
 - Phase 2 also ran `ruff check`, `ruff format --check` and `mypy`, which its rows do not name.
 - Row 2.1: no new test reads what a request that got no end carried; the row asks for answered and failed calls only.
