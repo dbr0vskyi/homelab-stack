@@ -401,7 +401,6 @@ def test_a_part_is_judged_without_a_word_of_the_ratings(
     assert data_of(requests[0]) == first | {"notes": []}
 
 
-# JCHK-AC15 (JCHK-B26, JCHK-B27), AC 12
 @pytest.mark.parametrize(
     ("of_cases", "code", "listed"),
     [
@@ -410,6 +409,7 @@ def test_a_part_is_judged_without_a_word_of_the_ratings(
         ([reply("fail"), refusal()], 1, ["  c-fine: expected pass, got no verdict (refused)"]),
     ],
 )
+# JCHK-AC15 (JCHK-B26, JCHK-B27), AC 12
 def test_the_cases_that_the_judge_got_wrong_are_listed(
     home: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -693,10 +693,10 @@ def no_key(monkeypatch: pytest.MonkeyPatch) -> str:
     return "ANTHROPIC_API_KEY"
 
 
-# JCHK-AC12 (JCHK-B16, JCHK-B17, JCHK-B18, JCHK-B19), JUDGE-AC17 (JUDGE-B22), AC 15
 @pytest.mark.parametrize(
     "bad", [no_ratings, broken_ratings, unknown_id, missing_entry, broken_prompt, no_key]
 )
+# JCHK-AC12 (JCHK-B16, JCHK-B17, JCHK-B18, JCHK-B19), JUDGE-AC17 (JUDGE-B22), AC 15
 def test_bad_input_ends_the_check_before_any_call(
     home: Path,
     monkeypatch: pytest.MonkeyPatch,
