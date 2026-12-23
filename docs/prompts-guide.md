@@ -63,7 +63,7 @@ A turn that was running while the prompt changed can hold two versions, joined b
 
 1. Edit the text below the front matter.
 2. Run `uv run homespeaker prompts` and note the new version.
-3. Run `make check`.
+3. Run `make check`. For a prompt that a suite measures (`voice-agent`), also run `homespeaker eval`, `eval-accept` and `eval-check` for each such suite, and commit the score file with the change: CI fails without a new score. The [evaluation page](../evals/README.md#from-an-edited-prompt-to-a-merged-pull-request) gives the steps.
 4. On a branch, commit with the new version in the message, so that you can find it later with `git log --grep <version>`:
 
    ```bash

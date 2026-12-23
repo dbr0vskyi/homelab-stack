@@ -4,6 +4,21 @@ A **golden case** is a question with expectations about the answer, the tool cal
 
 [`sample.yaml`](sample.yaml) is a case file that shows every kind of expectation. Its data is invented.
 
+## Suites, results and runs
+
+**Suite.** A suite is a [collection of tasks that measure one thing](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). Here it is a case file in `evals/` that names itself with the key `suite`, and `homespeaker eval <suite>` runs it. The key `prompts` lists the prompts the suite measures:
+
+```yaml
+suite: misheard
+prompts: [voice-agent, spoken-lines]
+```
+
+`voice-agent` is the voice agent's prompt and `spoken-lines` the lines added to it for a spoken question. There are two suites: `voice-agent` ([`golden.yaml`](golden.yaml)) and `misheard` ([`misheard.yaml`](misheard.yaml)). A file without the key `suite`, such as `sample.yaml`, is no suite.
+
+**Path.** A case judges the result and not the path to it: it is [often better to grade what the agent produced](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). A `tool_call` expectation checks the name and the arguments of a call, never the order of the calls or how many there were.
+
+**Several times.** A case of a suite runs several times, three unless it says otherwise, because a model [answers differently from one run to the next](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). One run could pass or fail by luck.
+
 ## Add a case
 
 1. Open a case file, such as `evals/sample.yaml`.
@@ -48,8 +63,13 @@ The fields of a case:
 | `id` | Text, unique in the file. Reports are compared by it. |
 | `question` | Text given to your function. |
 | `earlier` | Optional list of earlier exchanges, each with a `question` and an `answer`, both text, the oldest first. There are none by default. They are given to your function. |
-| `runs` | How many times to run the case, at least 1. The default is 1. Every run must pass. |
+| `runs` | How many times to run the case, at least 1. The default is 3 in a file that names a suite and 1 otherwise. The case passes when every run passes. |
 | `expect` | A list with at least one expectation. |
+| `must_pass` | Optional, `false` by default. `true` marks a safety or honesty case: see [the merge check](#the-merge-check). |
+| `covers` | Optional text: what the case tests. |
+| `judge` | Optional list of texts: notes for a model that judges answers. No expectation reads them. |
+
+A case file has the key `cases` and may have the keys `suite` and `prompts`, described [above](#suites-results-and-runs).
 
 The kinds of expectation:
 
@@ -180,14 +200,73 @@ An error raised by the function fails that run only; the other runs still happen
 [`misheard.yaml`](misheard.yaml) holds questions as speech recognition writes them, some of them wrongly heard. With `ANTHROPIC_API_KEY` set, run from the repository root:
 
 ```bash
-uv run homespeaker eval --cases evals/misheard.yaml --spoken
+uv run homespeaker eval misheard
 ```
 
-`--cases` names another case file than the golden cases. `--spoken` adds the instruction lines that a spoken question gets. The command asks the real model, which costs tokens. It overwrites `evals/reports/latest.json`, also when that file holds a report of the golden cases.
+The suite names `spoken-lines`, so its questions are asked with the lines of a spoken question added to the instructions. Without a name, `homespeaker eval` runs the suite `voice-agent`.
+
+The command asks the real model, which costs tokens. It starts no further run once the runs made have cost 2 US dollars: `--limit DOLLARS` changes that, and `--no-limit` runs without a limit, which a model whose price the repository does not hold needs. A report of an evaluation that stopped says so.
+
+## The merge check
+
+A **score** is the accepted result of a suite: the small file `evals/scores/<suite>.json`, committed to git. It holds fingerprints of the prompts, the cases and the tool definitions, the models, the date, the cost and how many runs of each case passed. It holds no question and no answer. A fingerprint is a short text computed from a content, so a changed content gives another one.
+
+`homespeaker eval-check` compares the score files with the repository and with those of the base branch. It needs no key and asks no model, and CI runs it on every pull request. It fails when:
+
+- a prompt, a tool definition, a model's default or a case of a suite changed since its score was taken;
+- the base branch has a score of the suite and the repository has none;
+- a **must-pass** case failed any of its runs. Other cases may fail now and then; a must-pass case [should pass nearly always](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents), and here the rule is that one failed run blocks. Such a case cannot be accepted, with or without a reason;
+- a case or a suite has **clearly dropped** and the score gives no reason.
+
+A case has clearly dropped when at least 2 of 3 of its runs passed on the base branch and at most 1 of 3 pass now. To tell a real drop from chance, a case that did worse than its accepted score gets 3 more runs, and all runs count.
+
+A suite has clearly dropped when its share of passed runs, over the cases both scores hold, is at least 10 percentage points lower and a [permutation test](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html) gives a chance below 5 percent. The test asks: if the change made no difference, the two results of a case could just as well be swapped. In how many of all the possible swaps is the drop at least as big as the one seen? If that happens in fewer than 1 of 20, chance alone is an unlikely explanation.
+
+A smaller drop is printed and passes, and so are cases that only one score holds, which are listed.
+
+What the check **cannot see**:
+
+- a suite drop under 10 percentage points, or one spread over fewer than five cases, however big;
+- a case that passes only sometimes: one failure more or less does not make a clear drop;
+- a forged score: whoever can write to the repository can write a false file;
+- a model that changes its behaviour behind the same name.
+
+## From an edited prompt to a merged pull request
+
+1. Create a branch.
+2. Edit the prompt, then run `make check`.
+3. Evaluate each suite that measures the prompt, here `voice-agent`. It costs tokens, and `voice-agent`'s prompt is also measured by `misheard`, so repeat steps 3 and 4 for that suite:
+
+   ```bash
+   uv run homespeaker eval voice-agent
+   ```
+
+4. Read the report, then accept it as the suite's score:
+
+   ```bash
+   uv run homespeaker eval-accept voice-agent
+   ```
+
+   A clear drop is refused. If you want it anyway, give the reason with `--reason "..."`.
+
+5. Run the check that CI will run, against an up-to-date `origin/main`:
+
+   ```bash
+   uv run homespeaker eval-check
+   ```
+
+6. Commit the prompt together with the score files, push the branch and open a pull request.
+7. Merge the pull request when CI passes.
+
+Notes:
+
+- The first score of a suite has no accepted shares before it, so no case gets further runs.
+- A reason is committed and public: put no question, answer, name or place in it. The command cannot check this. The reason stays in the score until the next acceptance.
+- A score taken with a `SPEAKER_LLM_MODEL` other than the default fails the check.
 
 ## Keep your reports
 
-Write reports under `evals/reports/`, which git ignores. Writing a report **overwrites** the file, so keep the one you compare against under its own name:
+`homespeaker eval` writes its report to `evals/reports/latest.json`, and keeps the latest report of each suite in `evals/reports/suites/<suite>.json`, which `eval-accept` reads. Git ignores `evals/reports/`. Writing a report **overwrites** the file, so keep the one you compare against under its own name:
 
 ```bash
 cp evals/reports/latest.json evals/reports/baseline.json
