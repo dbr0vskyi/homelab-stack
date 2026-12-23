@@ -15,12 +15,9 @@ import logging
 import re
 import secrets
 import threading
-import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from http.client import HTTPMessage
-from typing import IO
 
 from opentelemetry import trace
 from opentelemetry.context import Context
@@ -34,6 +31,7 @@ from opentelemetry.trace import NonRecordingSpan, SpanContext, Status, StatusCod
 from opentelemetry.util.types import AttributeValue
 
 from homespeaker.hand_over_tool import ask_smart_agent
+from homespeaker.phoenix_http import failure_reason, send_once
 from homespeaker.records import (
     AskedFrom,
     FailedModelCall,
@@ -108,31 +106,9 @@ class _ChosenIds(RandomIdGenerator):
         return super().generate_span_id() if chosen is None else chosen
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Follow no redirect: it could lead the trace and its key elsewhere (AGT-B50)."""
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: IO[bytes],
-        code: int,
-        msg: str,
-        headers: HTTPMessage,
-        newurl: str,
-    ) -> None:
-        """Make no new request, so the redirect is raised as an `HTTPError`."""
-
-
 def post_once(request: urllib.request.Request, *, timeout: float) -> None:
-    """Send `request` to the host it names and no other; raise if that fails.
-
-    `urlopen` is not used: it follows redirects and takes a proxy from the
-    environment (AGT-B49). The empty `ProxyHandler` turns proxies off.
-    """
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
-    # The opener raises for any status that is not a success.
-    with opener.open(request, timeout=timeout):
-        pass
+    """Send `request` to the host it names and no other; raise if that fails."""
+    send_once(request, timeout=timeout)
 
 
 class PhoenixExporter(SpanExporter):
@@ -276,7 +252,7 @@ def _send(settings: Settings, build: Callable[[], tuple[ReadableSpan, ...]]) -> 
         if sender.is_alive():
             _log_not_sent(f"no answer from Phoenix in {SEND_TIMEOUT_SECONDS:g} seconds")
     except Exception as error:
-        _log_not_sent(_reason(error))
+        _log_not_sent(failure_reason(error))
 
 
 def _export(exporter: SpanExporter, spans: tuple[ReadableSpan, ...]) -> None:
@@ -284,37 +260,7 @@ def _export(exporter: SpanExporter, spans: tuple[ReadableSpan, ...]) -> None:
     try:
         exporter.export(spans)
     except Exception as error:
-        _log_not_sent(_reason(error))
-
-
-def _reason(error: Exception) -> str:
-    """Say why a trace was not sent (AGT-B47).
-
-    An error's message and a reply's body can hold the key or the question, so
-    only fixed text, an HTTP status and the error's type name are used.
-    """
-    # `HTTPError` is a kind of `URLError`, so it is checked first.
-    if isinstance(error, urllib.error.HTTPError):
-        match error.code:
-            case 301 | 302 | 303 | 307 | 308:
-                text = "Phoenix answered with a redirect"
-                return f"{text} (HTTP {error.code}), which is not followed"
-            case 401 | 403:
-                text = "Phoenix refused the key"
-            case 503:
-                text = "Phoenix is too busy"
-            case 507:
-                text = "Phoenix's storage is full"
-            case _:
-                text = "Phoenix answered with an error"
-        return f"{text} (HTTP {error.code})"
-    # A time-out while connecting arrives wrapped in a `URLError`, a later one bare.
-    cause = error.reason if isinstance(error, urllib.error.URLError) else error
-    if isinstance(cause, TimeoutError):
-        return "no answer from Phoenix in time"
-    if isinstance(error, urllib.error.URLError):
-        return "Phoenix could not be reached"
-    return type(error).__name__
+        _log_not_sent(failure_reason(error))
 
 
 def _log_not_sent(reason: str) -> None:

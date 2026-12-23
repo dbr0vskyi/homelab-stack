@@ -1,7 +1,7 @@
 ---
 task: eval-phoenix
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/evaluation-in-phoenix.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/text-agent.spec.md, docs/specs/settings.spec.md, docs/specs/evaluation-report.spec.md, docs/specs/evaluation.spec.md]
 ---
 
@@ -93,9 +93,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R1, R12 | `tests/test_evaluation_in_phoenix.py` | AGT-AC48 | New file. Through a replaced `socket.create_connection` (a fake socket as `FakeSocket` of `tests/test_tracing.py`), `phoenix_http.send_once` returns the body of a 200 answer; for a redirect (301, 302, 303, 307, 308, to another host and to the same one) with `HTTP_PROXY` set to a third host it raises `HTTPError` after one connection to the host and port of the request only; `failure_reason` gives its fixed texts for redirect, 401, 507, unreachable and time-out, none holding the key or the answer's body. Invented data, `.example` hosts | |
-| 1.2 | code | R1, R12 | `src/homespeaker/phoenix_http.py` | | New module: `send_once(request: urllib.request.Request, *, timeout: float) -> bytes` with the opener of `tracing.post_once` (empty `ProxyHandler`, `_NoRedirect`), returning the answer's body; `failure_reason(error: Exception) -> str` is `tracing._reason` with the same texts | |
-| 1.3 | code | R1, R12 | `src/homespeaker/tracing.py` | | `post_once` keeps its name, signature and `None` result and calls `phoenix_http.send_once`; `_NoRedirect` and `_reason` are removed and `failure_reason` is used in their place, with the imports that become unused removed. No test pins the removed names; `tests/test_tracing.py` and `tests/test_cli.py` replace `post_once` and stay unchanged | |
+| 1.1 | test | R1, R12 | `tests/test_evaluation_in_phoenix.py` | AGT-AC48 | New file. Through a replaced `socket.create_connection` (a fake socket as `FakeSocket` of `tests/test_tracing.py`), `phoenix_http.send_once` returns the body of a 200 answer; for a redirect (301, 302, 303, 307, 308, to another host and to the same one) with `HTTP_PROXY` set to a third host it raises `HTTPError` after one connection to the host and port of the request only; `failure_reason` gives its fixed texts for redirect, 401, 507, unreachable and time-out, none holding the key or the answer's body. Invented data, `.example` hosts | ✓ 2026-12-23 |
+| 1.2 | code | R1, R12 | `src/homespeaker/phoenix_http.py` | | New module: `send_once(request: urllib.request.Request, *, timeout: float) -> bytes` with the opener of `tracing.post_once` (empty `ProxyHandler`, `_NoRedirect`), returning the answer's body; `failure_reason(error: Exception) -> str` is `tracing._reason` with the same texts | ✓ 2026-12-23 |
+| 1.3 | code | R1, R12 | `src/homespeaker/tracing.py` | | `post_once` keeps its name, signature and `None` result and calls `phoenix_http.send_once`; `_NoRedirect` and `_reason` are removed and `failure_reason` is used in their place, with the imports that become unused removed. No test pins the removed names; `tests/test_tracing.py` and `tests/test_cli.py` replace `post_once` and stay unchanged | ✓ 2026-12-23 |
 
 ### Phase 2: A report's cases become a dataset
 
