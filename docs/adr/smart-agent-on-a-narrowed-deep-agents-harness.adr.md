@@ -70,7 +70,7 @@ We will build both agents with `create_deep_agent`, narrowed, and fix these sett
 
 The most one message can spend is 1.06 dollars as text and 0.34 by voice, by the way the limit works (BLIM-B12, BLIM-B13): a request that may use tools is sent only when, at the most it can cost, the closing requests after it still fit. The run then answers from what it has instead of ending with its money spent. The largest cases, at the prices of `docs/research/claude-sonnet-5-6-prices.rsrch.md`, all input written to the cache at 2.50 per million:
 
-The figures here count 5,000 tokens a page for a research task; the limit in force is that of BLIM-B18, and the bounds are held by BLIM-B12 and BLIM-B30, not by these figures.
+The figures here count 5,000 tokens a page for a research task, except the amount it reads again between its tool uses, which counts 25,000; the page limit in force is that of BLIM-B18, and the bounds are held by BLIM-B12 and BLIM-B30, not by these figures.
 
 | | Researcher's request | Voice question's first request |
 |---|---|---|
@@ -80,10 +80,10 @@ The figures here count 5,000 tokens a page for a research task; the limit in for
 | That input, dollars | 0.263 | 0.103 |
 | Output (BLIM-B16, BLIM-B17) at 10 per million | 0.080 | 0.040 |
 | Searches at 0.01 | 0.040 | 0.020 |
-| Read again between its tool uses, at most | 0.08 | 0.03 |
-| This request | 0.46 | 0.19 |
+| Read again between its tool uses, at most | 0.11 | 0.03 |
+| This request | 0.49 | 0.19 |
 | Its closing request, everything above sent again and written anew | 0.32 | 0.14 |
-| Together | 0.78, and the answering model's closing request | 0.33 |
+| Together | 0.81, and the answering model's closing request | 0.33 |
 
 A closing request keeps the tool list and forbids calls with `tool_choice` of type `none`. The thinking blocks stay valid, but the cache of the messages does not (finding F19 of the research note), so it is counted at the write price.
 
@@ -95,7 +95,7 @@ What questions cost, all input written to the cache:
 - A researched one, two requests of 10,000 input tokens and a research task of 30,000 with 2 searches: about 0.19 dollars, with three such tasks about 0.42.
 - Not the ordinary case, a long conversation of 35,000 input tokens a request: two requests without research cost about 0.20 dollars.
 
-At the search size of A4, a voice question that searches twice and then asks for a tool of the home has spent about 0.09 dollars and is answered with that tool's result. A voice question gets 2 searches and 2 page reads, fewer than a research task, so that this holds. Research tasks' requests go one after another, so three tasks take longer, within the 300 seconds of BLIM-B7: three research requests under way could cost 3 × 0.46 = 1.38 dollars by themselves. An edited instructions file or an upgrade costs the earlier thinking of each conversation.
+At the search size of A4, a voice question that searches twice and then asks for a tool of the home has spent about 0.09 dollars and is answered with that tool's result. A voice question gets 2 searches and 2 page reads, fewer than a research task, so that this holds. Research tasks' requests go one after another, so three tasks take longer, within the 300 seconds of BLIM-B7: three research requests under way could cost 3 × 0.49 = 1.47 dollars by themselves. An edited instructions file or an upgrade costs the earlier thinking of each conversation.
 
 ## Risks
 
