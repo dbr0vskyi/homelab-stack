@@ -220,6 +220,8 @@ def test_only_a_follow_up_is_told_that_it_was_heard_without_the_wake_word(
         "without the wake word",
         "television",
         "goes on from your last answer",
+        "about this home or the people in it, which you cannot see or touch, was said to "
+        "somebody else",
         "write only the word SILENT and call no tool",
     ):
         assert wanted in added

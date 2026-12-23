@@ -42,8 +42,10 @@ FOLLOW_UP_INSTRUCTIONS = (
     "The last message was heard without the wake word, right after your last answer. "
     "It may be meant for you, or it may be a television, a radio or people talking to "
     "each other.\n"
-    "Answer it when it goes on from your last answer, asks you something or tells you "
-    "to do something. When it is not meant for you, or you cannot tell, write only the "
+    "Answer it when it goes on from your last answer, or when it asks for something you "
+    "can give: a fact, an idea, an opinion or what a tool finds. A question or request "
+    "about this home or the people in it, which you cannot see or touch, was said to "
+    "somebody else. When it is not meant for you, or you cannot tell, write only the "
     "word SILENT and call no tool.\n"
 )
 
