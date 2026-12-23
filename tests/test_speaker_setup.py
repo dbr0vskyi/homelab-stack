@@ -227,7 +227,7 @@ def guide_says(*parts: str) -> bool:
 # SPS-AC19, SPS-AC20, SPS-AC21, AC 14
 def test_the_guide_explains_talking_on_and_how_it_ends() -> None:
     assert guide_says("listens again", "answer", "without", "hey jarvis")
-    assert guide_says("|", "blue, slow pulse")
+    assert guide_says("|", "blue, slow pulse", "listening again")
     assert guide_says("say nothing")
     assert guide_says("thanks", "that's all")
     assert guide_says("mute", "conversation")
@@ -237,7 +237,7 @@ def test_the_guide_explains_talking_on_and_how_it_ends() -> None:
 # SPS-AC22, SPS-AC23, AC 14
 def test_the_guide_says_what_goes_to_claude_and_what_is_not_kept() -> None:
     assert guide_says("claude", "as text", "never as sound", "not meant for")
-    assert guide_says("not meant for", "conversation", "log", "trace")
+    assert guide_says("not meant for", "not kept", "conversation", "log", "trace")
 
 
 # SPS-AC1

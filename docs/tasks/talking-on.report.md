@@ -33,7 +33,17 @@ The visit that fixed finding 1 of the review saw the new test `tests/test_speake
 
 The visit that fixed finding 4 of the review saw `tests/test_gateway_follow_up.py::test_words_of_ending_end_the_conversation_without_a_sound` fail for `OK, thanks.` before the change, and then `tests/test_gateway_follow_up.py`: 66 passed. The new cases `OK.` and `OK, okay.` of `test_every_other_transcript_is_asked` passed before the change too, as the code did not know the spelling at all; they guard against it ending a conversation by itself.
 
+The visit that tightened the guide's and two other tests:
+
+- Finding 1 of the review is fixed in this tree by an earlier visit (see Deviations); `tests/test_speaker_voice.py` ran again and passed.
+- `tests/test_speaker_setup.py` now asserts "not kept" for SPS-AC23, and "listening again" in the ring table's row for SPS-AC19.
+- `test_the_wake_word_takes_over_a_follow_up_turn_and_records_from_the_report` now sets a 3 second window, so that FUP-AC10's "full times" differs from it. With the wait at the takeover in `src/homespeaker/gateway/turn.py` set to 3 seconds for one run, both cases failed; the line was then restored. The test passed 10 times in a row, and 10 more with other test files running beside it.
+- `test_defaults` also asserts that `SPEAKER_PLACE_NAMES` is not set (CFG-AC2).
+- `tests/test_gateway_follow_up.py`, `tests/test_settings.py` and `tests/test_speaker_setup.py`: 127 passed.
+
 The plan's two commands, `make check` and `uv run pytest`, are run once after this report is written; the gate holds their result.
+
+The first preview of that visit failed `make check`: 1 failed, 1148 passed, the failure being `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`. Run alone right afterwards, the file passed. This is the load-dependent limit described below; neither the test nor its limit was changed.
 
 An earlier `make check` at the gate failed 1 of 1146 tests: the 500 ms limit of `tests/test_trams_speed.py` (TRAM-AC37). The file was then run 10 times in a row, twice over, on this tree:
 
@@ -68,6 +78,8 @@ After the operator's passing run, the attempts at the gate and through the previ
 - The same fix changes `docs/specs/speaker-voice.spec.md`, which no plan row names: SPK-B30 and SPK-AC32 covered a press only from the call of `listen`, less than criterion 9 asks, and SPK-B28 would have required the follow-up turn. SPK-B30 now covers the whole voice turn in which `listen` is called. The plan's firmware design and discovery's SPK-B30 were short of the criterion here.
 - Finding 4 of the review (criterion 5), fixed on the person's feedback: `OK` is now treated exactly like `okay` among the words of ending, in `src/homespeaker/gateway/follow_up.py` and in FUP-B7. The plan's gateway design and rows 3.8 and 3.16 name only `okay`.
 
+- Row 1.1: `test_defaults` also asserts the default of `SPEAKER_PLACE_NAMES`, which the row does not name, as the test carries CFG-AC2.
+
 ## Specs outside the plan's front matter
 
 Searched for what the changed source files give to someone outside, and the behaviours found were read, in the code step's visit that changed them. For the later change to mute in the firmware the specs were searched again for mute: SPS-AC20 and the `say` scenario of `voice-gateway.spec.md` that cites SPK-B30 still hold.
@@ -87,3 +99,5 @@ The change makes none of them false.
 As the plan's hand-off says, the replaced record `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` still reads "before the wake word no audio leaves the device". A replaced record is not edited, so no row touches it; the record `voice-connection-with-follow-up-turns.adr.md` says it replaces it. A person decides whether to add a pointer.
 
 Findings 2, 3 and 5 of `docs/tasks/talking-on.review.md` are marked not blocking and were not changed.
+
+One narrow case around mute, read in the code and not tested: if "Hey Jarvis" stops a follow-up answer and KEY1 is pressed twice before the new turn starts (at most about 2 seconds), that new turn of the wake word starts and sends sound. SPK-B33 covers the rest of the follow-up turn only, so this follows the specs; a person decides whether such a press should also stop the new turn.

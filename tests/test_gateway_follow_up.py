@@ -682,9 +682,10 @@ def test_a_follow_up_answer_that_could_not_finish_is_spoken() -> None:
 
 @pytest.mark.parametrize("queued", [False, True], ids=["heard", "still queued"])
 def test_the_wake_word_takes_over_a_follow_up_turn_and_records_from_the_report(
-    queued: bool,
+    monkeypatch: pytest.MonkeyPatch, queued: bool
 ) -> None:
-    # FUP-AC10, AC 8
+    # FUP-AC10, AC 8: after the report the wait is a wake word's 5 seconds, not the window
+    monkeypatch.setenv("SPEAKER_FOLLOW_UP_SECONDS", "3")
     claude = FakeClaude(words("It is noon."), words("You are welcome."))
 
     async def run() -> None:
@@ -692,8 +693,8 @@ def test_the_wake_word_takes_over_a_follow_up_turn_and_records_from_the_report(
             await turn(rig)
             rig.transcriber.text = "Thanks."
             await rig.device.wake(FOLLOW_UP)
-            # 4 of the window's 5 seconds pass, and then words before the wake word.
-            await rig.device.send_speech(silence(4.0))
+            # 2 of the window's 3 seconds pass, and then words before the wake word.
+            await rig.device.send_speech(silence(2.0))
             if queued:
                 await rig.service.handle_audio(louder(0.5), None)
             else:
