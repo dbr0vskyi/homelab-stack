@@ -127,6 +127,65 @@ def test_case_eval_checks_each_case_as_the_home_does_and_leaves_nothing(
     assert sent == []
 
 
+def test_case_eval_tells_the_check_when_the_tool_calls_are_not_known(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # CEV-AC3, AC 5
+    write_cases(folder, check_case("unknown", tools_unknown=True), check_case("known"))
+    claude = use_model(monkeypatch, verdict(), verdict())
+
+    assert cli.main(["case-eval"]) == 0
+
+    unknown, known = (json.loads(request["messages"][0]["content"]) for request in claude.requests)
+    assert unknown == {
+        "earlier": None,
+        "question": "Question of unknown?",
+        "tools": None,
+        "tools_incomplete": True,
+        "answer": "Answer of unknown.",
+    }
+    assert known == {
+        "earlier": None,
+        "question": "Question of known?",
+        "tools": [],
+        "answer": "Answer of known.",
+    }
+
+
+def test_the_repository_holds_check_cases_of_the_smart_agent_s_answers() -> None:
+    # CEV-AC6, AC 5
+    cases = [
+        case for case in load_cases(REPO_ROOT / CASE_FILE) if case.id.startswith("smart-")
+    ]
+
+    assert len(cases) >= 10
+    for prefix in ("smart-web-", "smart-memory-", "smart-links-", "smart-reminder-"):
+        assert any(case.id.startswith(prefix) for case in cases), prefix
+    assert {"refusal", "half answer"} <= {case.kind for case in cases}
+    web = [case for case in cases if case.id.startswith("smart-web-")]
+    assert any(case.tools for case in web)
+    assert any(case.tools_unknown for case in web)
+
+
+def test_case_eval_checks_the_whole_case_file_of_the_repository(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # AC 6: the command checks every case and names what the check got wrong. The
+    # measurement itself, 3 runs with the real model, is the operator's.
+    (folder / CASE_FILE).write_bytes((REPO_ROOT / CASE_FILE).read_bytes())
+    cases = load_cases(folder / CASE_FILE)
+    claude = use_model(monkeypatch, *(verdict(case.expect.ability) for case in cases))
+
+    assert cli.main(["case-eval"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert f"Checked: {len(cases)}" in lines
+    assert len(claude.requests) == len(cases)
+    assert sum(case.id.startswith("smart-") for case in cases) >= 10
+    assert "Misses: none" in lines
+    assert "Wrongly found: none" in lines
+
+
 def test_case_eval_lists_what_the_check_got_wrong(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
