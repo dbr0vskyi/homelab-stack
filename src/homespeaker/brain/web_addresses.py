@@ -11,7 +11,7 @@ its page reading.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,18 +42,25 @@ OWN_TOOLS = frozenset(
 # The time that the brain puts before each message of the person's.
 _TIME_MARK = re.compile(r"\[\w+, \d{2} \w+ \d{4}, \d{2}:\d{2}\] ")
 
-# `http://` or `https://`, `www.`, or a name with an ending of letters and a path.
-_ADDRESS = re.compile(
-    r"""(?:
-        (?P<scheme>https?://)(?=[\w\[%@:-])
-      | (?<![\w.-])www\.(?=\w)
-      | (?:[\w-]+\.)+[^\W\d_]+/
-    )
-    [^\s<>"`]*""",
+# An address begins with `http://` or `https://`, with `www.`, or with a name that
+# has an ending of letters and a path.
+_SCHEME = r"https?://(?=[\w\[%@:-])"
+_WWW = r"(?<![\w.-])www\.(?=\w)"
+_NAME_AND_PATH = r"(?:[\w-]+\.)+[^\W\d_]+/"
+_ADDRESS = re.compile(rf"(?P<scheme>{_SCHEME})|{_WWW}|{_NAME_AND_PATH}", re.IGNORECASE)
+# It ends at a sign that a sentence does not put inside an address, and before the
+# next one: any after a comma or a semicolon, and one with a scheme or `www.` also
+# elsewhere. After `/`, `=` or `@` it is a part of the address that it stands in.
+_END = re.compile(
+    rf"""[\s<>"`|“”„«»—…]
+    | (?<=[,;])(?={_SCHEME}|{_WWW}|{_NAME_AND_PATH})
+    | (?<![/=@])(?={_SCHEME}|{_WWW})""",
     re.IGNORECASE | re.VERBOSE,
 )
-_PUNCTUATION = ".,;:!?'”\u2019»"
+# Punctuation and the marks of bold or italic text that may follow an address.
+_PUNCTUATION = ".,;:!?'\u2018\u2019*_~"
 _BRACKETS = {")": "(", "]": "[", "}": "{"}
+_CLOSING_BRACKET = re.compile(r"[)\]}]")
 # What may stand before an address that has no scheme. After any other sign,
 # as in `name@example.org/a`, its host cannot be taken from it.
 _BEFORE_A_HOST = re.compile(r"""[\s(\[{<>"'`“\u2018„«,;:]""")
@@ -118,24 +125,33 @@ def persons_hosts(messages: Sequence[BaseMessage]) -> frozenset[str]:
         if not _is_persons(message):
             continue
         text = message.text
-        for match in _ADDRESS.finditer(text):
-            if not match["scheme"] and not _BEFORE_A_HOST.match(text[: match.start()][-1:]):
+        for start, address in _addresses(text):
+            if not start["scheme"] and not _BEFORE_A_HOST.match(text[: start.start()][-1:]):
                 continue
-            host = _authority(_trimmed(match[0]))
+            host = _authority(address)
             if _is_plain_name(host):
                 hosts.add(host.lower())
     return frozenset(hosts)
 
 
-def _trimmed(address: str) -> str:
-    """The address without the punctuation and brackets of the sentence around it."""
-    while address:
-        last = address[-1]
-        unopened = last in _BRACKETS and address.count(last) > address.count(_BRACKETS[last])
-        if last not in _PUNCTUATION and not unopened:
-            break
-        address = address[:-1]
-    return address
+def _addresses(text: str) -> Iterator[tuple[re.Match[str], str]]:
+    """Each address in the text, with the match of its beginning."""
+    position = 0
+    while start := _ADDRESS.search(text, position):
+        position = _end(text, start)
+        yield start, text[start.start() : position].rstrip(_PUNCTUATION)
+
+
+def _end(text: str, start: re.Match[str]) -> int:
+    """Where the address that begins with `start` ends."""
+    stop = _END.search(text, start.end())
+    end = stop.start() if stop else len(text)
+    # A closing bracket that the address did not open belongs to the text around it.
+    for bracket in _CLOSING_BRACKET.finditer(text, start.end(), end):
+        address = text[start.start() : bracket.end()]
+        if address.count(bracket[0]) > address.count(_BRACKETS[bracket[0]]):
+            return bracket.start()
+    return end
 
 
 def _authority(address: str) -> str:
@@ -158,18 +174,22 @@ def research_task(words: str, *, web_text: bool, hosts: frozenset[str]) -> tuple
     if not web_text:
         return words, OPEN
     named = sorted(host for host in hosts if _names(words, host))
-
-    def keep_or_cut(match: re.Match[str]) -> str:
-        address = _trimmed(match[0])
-        host = _authority(address).rpartition("@")[2].partition(":")[0]
-        if host.lower() in hosts:
-            return match[0]
-        return match[0][len(address) :]
-
-    words = _ADDRESS.sub(keep_or_cut, words)
+    words = _without_other_addresses(words, hosts)
     if named:
         return words, {"allowed_domains": named}
     return f"{words}\n\n{SEARCH_FIRST}", REFUSED
+
+
+def _without_other_addresses(words: str, hosts: frozenset[str]) -> str:
+    """The words without the addresses whose host is not one of these."""
+    left = []
+    copied = 0
+    for start, address in _addresses(words):
+        host = _authority(address).rpartition("@")[2].partition(":")[0]
+        if host.lower() not in hosts:
+            left.append(words[copied : start.start()])
+            copied = start.start() + len(address)
+    return "".join([*left, words[copied:]])
 
 
 def _names(words: str, host: str) -> bool:

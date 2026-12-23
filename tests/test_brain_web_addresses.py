@@ -130,6 +130,11 @@ def test_anything_else_is_web_text(sent: list[AnyMessage]) -> None:
         ("(https://my-site.example.org), please", "my-site.example.org"),
         ("https://example.org?q=1", "example.org"),
         ("https://example.org#part", "example.org"),
+        ("„https://example.org“", "example.org"),
+        ("«www.example.org», please", "www.example.org"),
+        ("**https://example.org**", "example.org"),
+        ("https://example.org—the docs", "example.org"),
+        ("[docs](https://example.org).Then", "example.org"),
     ],
 )
 def test_the_persons_hosts_are_read_from_their_addresses(written: str, host: str) -> None:
@@ -228,6 +233,10 @@ def test_a_longer_or_shorter_name_is_not_the_persons_host(words: str) -> None:
         ("Read https://en.example.net/A_(b) today", "Read  today"),
         ("Read `example.net/`: it helps", "Read ``: it helps"),
         ("Compare and/or, 24/7 and km/h", "Compare and/or, 24/7 and km/h"),
+        ("Read https://example.net/releases—it lists them", "Read —it lists them"),
+        ("Read (https://example.net/a).Then stop", "Read ().Then stop"),
+        ("Read „https://example.net“, then stop", "Read „“, then stop"),
+        ("Read **https://example.net/a** now", "Read **** now"),
     ],
 )
 def test_addresses_are_cut_out_and_the_task_is_told_to_search(words: str, left: str) -> None:
@@ -247,6 +256,34 @@ def test_a_named_hosts_addresses_stay_and_no_sentence_is_added() -> None:
     text, _ = research_task(words, web_text=True, hosts=HOSTS)
 
     assert text == "Read https://example.org/b,  and http://name@example.org:8443/d, not ."
+
+
+# BADDR-AC4
+@pytest.mark.parametrize(
+    ("words", "left"),
+    [
+        (
+            "Read [https://example.org/a](https://evil.test/b)",
+            "Read [https://example.org/a]()",
+        ),
+        ("Read [example.org/a](evil.test/b)", "Read [example.org/a]()"),
+        ("Read https://example.org/a,https://evil.test/b", "Read https://example.org/a,"),
+        ("Read example.org/a;evil.test/b", "Read example.org/a;"),
+        ("Read https://example.org/a|www.evil.test", "Read https://example.org/a|"),
+        ("Read https://example.org/a(https://evil.test/b)", "Read https://example.org/a()"),
+        ("Read **https://example.org**", "Read **https://example.org**"),
+        # An address inside the path or the query of another is a part of it.
+        (
+            "Read https://example.org/r?to=https://example.net/b",
+            "Read https://example.org/r?to=https://example.net/b",
+        ),
+    ],
+)
+def test_each_address_is_judged_by_its_own_host(words: str, left: str) -> None:
+    text, reading = research_task(words, web_text=True, hosts=HOSTS)
+
+    assert text == left
+    assert reading == {"allowed_domains": ["example.org"]}
 
 
 # Runs of the brain against a fake of the API: what each request declares.

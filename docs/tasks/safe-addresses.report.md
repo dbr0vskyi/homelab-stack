@@ -24,12 +24,14 @@ AC 7 is met only as far as the repository can see: its test shows what the resea
 
 What the phases' own test runs showed. They ran single files at different points of the build.
 
-- `uv run pytest tests/test_brain_web_addresses.py`: passed, 98 tests after phase 3.
+- `uv run pytest tests/test_brain_web_addresses.py`: passed, 98 tests after phase 3, and 115 tests after the fixes for the review's findings. 15 of the new cases failed before the fix.
 - `uv run pytest tests/test_brain_client.py tests/test_brain_service.py`: passed, 68 tests after phase 4, three times in parallel.
 - `uv run pytest`: not run by any phase. `tests/test_brain_agent.py` passed with the new tests after phase 2; `tests/test_brain_tasks.py` was run by no phase.
-- `make check`: not run by any phase. `mypy`, `ruff check` and `ruff format --check` were clean after phase 4.
+- `make check`: not run by any phase. `mypy`, `ruff check` and `ruff format --check` were clean after phase 4 and after the fixes for the review's findings.
 
 The final run of the four commands is made after this report is written and is the gate's evidence.
+
+In one such run after the review's fixes, `uv run pytest` had one failure: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which limits a tram query to half a second. The change touches neither the test nor the tram code, and the file passed when run alone, so the load of the full run is the likely cause. The test was left as it is.
 
 ## Deviations
 
@@ -40,6 +42,17 @@ The final run of the four commands is made after this report is written and is t
 - Rows 3.1 and 3.2: the new tests reuse `Gate`, `service`, `asked`, `settled` and `of_task` of `tests/test_brain_tasks.py`, and the `claude` fixture sets `SPEAKER_DATA_DIR`.
 - Rows 4.4 and 4.5: the cancelled caller and the connection closed with no byte are one parametrized test, which carries BASK-AC5, AC 12, BREC-AC26 and AC 13.
 - Row 4.7: `server.py` cancels the handler once, in its `finally`, with `CLIENT_GAVE_UP` or no message, as a second bare cancel would replace the message before `BrainService.handle` sees it.
+- Rows 1.6 and the design, where an address ends (review findings 2 and 3): besides blank space, `<`, `>`, `"` and a backtick, it ends at `|`, `“`, `”`, `„`, `«`, `»`, `—`, `…`, at a closing bracket that it did not open, before an address that follows a comma or a semicolon, and before a further `http://`, `https://` or `www.` that does not follow `/`, `=` or `@`. `*`, `_`, `~` and `‘` after an address are not part of it. Each address is judged by its own host.
+- `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md`, which no row names (review finding 1): its risk now lists a link preview as something this decision does not prevent.
+
+## Review findings not fixed
+
+The review marks findings 4 to 7 as not blocking, and they were not part of what this visit was sent back for.
+
+- 4: a name with no dot counts as a host of the person's.
+- 5: `www.` right after `.`, `-` or `_` stays in a refused task's words.
+- 6: TGB-B40 and its test compare the grace period with 60 seconds, not with 75.
+- 7: no new test shows the caller's one journal entry after a `TimeoutError` reply.
 
 ## Specs outside the plan
 
@@ -55,3 +68,4 @@ Searched for what the changed source files give to someone outside, and read the
 
 - AC 7 is not checked by the run; the operator makes that check.
 - The replaced harness record carries no mark of it, and its "Not limited" line is no longer true; an accepted record is not edited.
+- `origin/main` has since merged the change that turns link previews off in the bot (pull request #50). This branch does not hold it, so the new record does not rest on it.
