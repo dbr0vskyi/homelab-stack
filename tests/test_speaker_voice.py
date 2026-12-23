@@ -24,6 +24,7 @@ FLAGS = (
     "turn_is_say",
     "turn_is_follow_up",
     "follow_up_silenced",
+    "mute_pressed",
     "listen_asked",
     "stream_open",
     "speech_playing",
@@ -884,6 +885,38 @@ def test_a_due_follow_up_turn_is_dropped(drop: str, moment: str) -> None:
         DROPS[drop](device)
     device.pause_passes()
     assert device.starts() == ["Hey Jarvis"]
+
+
+# SPK-AC32, AC 9: the gateway calls `listen` only once its answer is sent, so a press
+# and release during the turn comes before the call
+@pytest.mark.parametrize("moment", ["recording", "answer"])
+@pytest.mark.parametrize("turn", ["wake_word", "follow_up"])
+def test_mute_undone_before_listen_is_called_is_not_forgotten(turn: str, moment: str) -> None:
+    if turn == "follow_up":
+        device = follow_up_turn()
+    else:
+        device = Device()
+        device.wake_word()
+    if moment == "recording":
+        press_mute_twice(device)
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.audio = True
+    device.tick()
+    if moment == "answer":
+        press_mute_twice(device)
+    device.listen()
+    turn_over(device)
+    started = device.starts()
+    device.pause_passes()
+    assert device.starts() == started
+
+    # The next turn of the wake word is listened after again.
+    answer_plays(device)
+    device.listen()
+    turn_over(device)
+    device.pause_passes()
+    assert device.starts() == [*started, "Hey Jarvis", "follow-up"]
 
 
 # SPK-AC32

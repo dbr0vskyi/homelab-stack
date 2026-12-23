@@ -214,9 +214,9 @@ WHEN `listen` is called while no voice turn of the wake word and no follow-up tu
 
 ### SPK-B30 A follow-up turn that is due can be dropped
 
-WHEN the speaker is muted, loses its gateway, is interrupted or starts another voice turn at any moment from a call of `listen` until the follow-up turn it asked for has started THE speaker SHALL start no follow-up turn for that call.
+WHEN the speaker is muted at any moment from the start of a voice turn in which `listen` is called until the follow-up turn it asked for has started, or loses its gateway, is interrupted or starts another voice turn from that call until then, THE speaker SHALL start no follow-up turn for that call.
 
-- GIVEN the pause before a follow-up turn WHEN the mute button is pressed, and pressed again before the pause is over, THEN no follow-up turn starts
+- GIVEN a voice turn or the pause after it WHEN the mute button is pressed, and pressed again at once, THEN no follow-up turn starts, whether `listen` is called before the press or after it
 - GIVEN the pause before a follow-up turn WHEN someone says "Hey Jarvis" or a client calls `speak` THEN that voice turn starts and the follow-up turn of the earlier call never does
 - GIVEN an answer playing after `listen` was called WHEN "Hey Jarvis" stops it THEN the follow-up turn of that call never starts
 
@@ -276,7 +276,7 @@ WHEN the mute button mutes the microphones during a follow-up turn THE speaker S
 - SPK-AC29 (SPK-B9): After "Hey Jarvis" has stopped an answer, speech that the gateway sends before the new voice turn starts is not heard
 - SPK-AC30 (SPK-B28): After `listen` is called during an answer, one follow-up turn starts once the answer has played and the pause has passed, also when it is called twice, and none starts without a call
 - SPK-AC31 (SPK-B29): `listen` called outside a voice turn, in a turn that `speak` started or in a turn that plays no speech starts no follow-up turn
-- SPK-AC32 (SPK-B30): Muting, also when undone at once, a lost gateway, an interruption, "Hey Jarvis" in the pause and `speak` in the pause each keep the follow-up turn of an earlier call from starting
+- SPK-AC32 (SPK-B30): Muting in the turn of a call of `listen`, before or after the call, or in the pause, also when undone at once, a lost gateway, an interruption, "Hey Jarvis" in the pause and `speak` in the pause each keep the follow-up turn of that call from starting
 - SPK-AC33 (SPK-B31): "Hey Jarvis" during a follow-up turn that sends sound fires `barge_in` with `wake_word_in_follow_up` and starts no further voice turn, and nothing is fired once the recording has ended
 - SPK-AC34 (SPK-B32): The ring shows follow-up listening while a follow-up turn sends sound and at no other time, the pause before it included
 - SPK-AC35 (SPK-B33): After mute is pressed during a follow-up turn no sound of the microphones reaches the gateway for the rest of that turn, also after unmuting
