@@ -22,9 +22,9 @@ WHEN `homespeaker` reads its settings THE settings SHALL take each value from th
 
 ### CFG-B2 The settings and their defaults
 
-WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `PHOENIX_URL` `http://127.0.0.1:6006`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_RESEARCHER_MODEL` `claude-haiku-5-5`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
+WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `PHOENIX_URL` `http://127.0.0.1:6006`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_RESEARCHER_MODEL` `claude-haiku-5-5`, `SPEAKER_JUDGE_MODEL` `claude-opus-5-6`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
 
-- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `PHOENIX_URL` is `http://127.0.0.1:6006`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6`, `SPEAKER_RESEARCHER_MODEL` is `claude-haiku-5-5` and `ANTHROPIC_API_KEY` is not set
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `PHOENIX_URL` is `http://127.0.0.1:6006`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6`, `SPEAKER_RESEARCHER_MODEL` is `claude-haiku-5-5`, `SPEAKER_JUDGE_MODEL` is `claude-opus-5-6` and `ANTHROPIC_API_KEY` is not set
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_DATA_DIR` is the folder `.local/share/homespeaker` in the user's home folder
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_LANGUAGE` is `en`, and `SPEAKER_HOST` and `SPEAKER_API_KEY` are not set
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A prompt is a text of the repository that one of the home's agents, or its check of unanswered questions, gives a model as instructions: a Markdown file inside the `homespeaker` package with YAML front matter that says what it is. This capability gives a prompt a name, a version made from its text and the facts about it, so that a trace or a report can say which words a model was given and the owner can compare two wordings. The text that a library adds to a request and the descriptions of tools are not prompts and have no version.
+A prompt is a text of the repository that one of the home's agents, its check of unanswered questions or its judge of answers gives a model as instructions: a Markdown file inside the `homespeaker` package with YAML front matter that says what it is. This capability gives a prompt a name, a version made from its text and the facts about it, so that a trace or a report can say which words a model was given and the owner can compare two wordings. The text that a library adds to a request and the descriptions of tools are not prompts and have no version.
 
 ## Depends on
 
@@ -19,6 +19,7 @@ A prompt is a text of the repository that one of the home's agents, or its check
 - What the brain's prompts ask of its models: `brain.spec.md`
 - What the prompts ask about background tasks: `brain-tasks.spec.md`
 - What the check's prompt asks of the model: `question-cases.spec.md`
+- What the judge's prompts ask of the model: `model-judge.spec.md`
 - What a trace says of the prompts that a request carried: `agent-traces.spec.md`
 - The report of `homespeaker eval` and the fingerprint that it holds: `agent-evaluation.spec.md`
 
@@ -32,17 +33,18 @@ WHEN the file of a prompt of the repository is read THE repository SHALL hold at
 
 ### PRM-B2 The home's prompts have fixed names
 
-WHEN a prompt of the home is listed or traced THE program SHALL name it by its use: `voice-agent` for the text agent's, `chat-agent` the brain's for a text message, `chat-tasks` what a chat with background tasks adds to that, `background-task` a background task's, `researcher` the researcher's, `voice-research` the brain's for a voice question and `answer-check` that of the check of unanswered questions.
+WHEN a prompt of the home is listed or traced THE program SHALL name it by its use: `voice-agent` for the text agent's, `chat-agent` the brain's for a text message, `chat-tasks` what a chat with background tasks adds to that, `background-task` a background task's, `researcher` the researcher's, `voice-research` the brain's for a voice question, `answer-check` that of the check of unanswered questions and `judge-helpful`, `judge-grounded` and `judge-tone` those of the judge.
 
 - GIVEN a spoken question that the text agent answers WHEN its prompt is named THEN the name is `voice-agent`
 - GIVEN a voice question that the brain works on WHEN its prompt is named THEN the name is `voice-research`
+- GIVEN the three prompts of the judge WHEN `homespeaker prompts` lists them THEN their names are `judge-helpful`, `judge-grounded` and `judge-tone`
 
 ### PRM-B3 A prompt is given by its name
 
 WHEN a prompt is asked for by its name THE prompts SHALL give its text, its version, its fingerprint and the fields of its front matter, whichever folder of the `homespeaker` package holds its file.
 
 - GIVEN the name `answer-check` WHEN the prompt is asked for THEN the text, version, fingerprint and four fields of the check's file are given
-- GIVEN a prompt added in a folder of the package that holds none of the home's seven WHEN it is asked for by its name THEN it is given as they are
+- GIVEN a prompt added in a folder of the package that holds none of the prompts that PRM-B2 names WHEN it is asked for by its name THEN it is given as they are
 
 ### PRM-B4 A prompt's text is what follows its front matter
 
@@ -150,13 +152,13 @@ WHEN the guide to prompts is read THE repository SHALL give in it what a trace s
 
 ## Acceptance criteria
 
-- PRM-AC1 (PRM-B1): Each of the seven prompts' files begins with a closed front matter block holding `name`, `purpose`, `used_by` and `model_setting`
-- PRM-AC2 (PRM-B1): `model_setting` is `SPEAKER_LLM_MODEL` for `voice-agent` and `answer-check`, `SPEAKER_BRAIN_MODEL` for `chat-agent`, `chat-tasks`, `background-task` and `voice-research`, and `SPEAKER_RESEARCHER_MODEL` for `researcher`
-- PRM-AC3 (PRM-B2): Asked for by each of `voice-agent`, `chat-agent`, `chat-tasks`, `background-task`, `researcher`, `voice-research` and `answer-check`, the prompt of that use is given
+- PRM-AC1 (PRM-B1): The file of each of the home's prompts begins with a closed front matter block holding `name`, `purpose`, `used_by` and `model_setting`
+- PRM-AC2 (PRM-B1): `model_setting` is `SPEAKER_LLM_MODEL` for `voice-agent` and `answer-check`, `SPEAKER_BRAIN_MODEL` for `chat-agent`, `chat-tasks`, `background-task` and `voice-research`, `SPEAKER_RESEARCHER_MODEL` for `researcher` and `SPEAKER_JUDGE_MODEL` for `judge-helpful`, `judge-grounded` and `judge-tone`
+- PRM-AC3 (PRM-B2): Asked for by each of `voice-agent`, `chat-agent`, `chat-tasks`, `background-task`, `researcher`, `voice-research`, `answer-check`, `judge-helpful`, `judge-grounded` and `judge-tone`, the prompt of that use is given
 - PRM-AC4 (PRM-B3): A prompt asked for by name comes with its text, version, fingerprint and the four fields of its front matter
-- PRM-AC5 (PRM-B3): A prompt added in a folder of the package that holds none of the seven is given by its name and listed by `homespeaker prompts`
+- PRM-AC5 (PRM-B3): A prompt added in a folder of the package that holds none of the home's prompts is given by its name and listed by `homespeaker prompts`
 - PRM-AC6 (PRM-B4): The text of a prompt is everything after the line that closes its front matter, and the whole file where its first line is not `---`
-- PRM-AC7 (PRM-B5): For each of the seven prompts, the system text of a request that carries it holds the prompt's whole text unchanged, and not the front matter
+- PRM-AC7 (PRM-B5): For each of the home's prompts, the system text of a request that carries it holds the prompt's whole text unchanged, and not the front matter
 - PRM-AC8 (PRM-B6): The version is the first 12 hexadecimal digits of the SHA-256 of the text, changes with one character of the text and not with a change to the front matter alone
 - PRM-AC9 (PRM-B7): The fingerprint is all 64 hexadecimal digits of the SHA-256 of the text and begins with the version
 - PRM-AC10 (PRM-B8): After an edit to a prompt's text, a turn, run or check that begins afterwards sends the new text wherever it sends that prompt, with no restart
@@ -170,7 +172,7 @@ WHEN the guide to prompts is read THE repository SHALL give in it what a trace s
 - PRM-AC16 (PRM-B12): `make check` fails for a prompt's file that lacks one of the four fields or holds a further one
 - PRM-AC17 (PRM-B13): `make check` fails for two prompts of one name and for a prompt named as an added line
 - PRM-AC18 (PRM-B14): `make check` fails for a prompt whose name holds a comma
-- PRM-AC19 (PRM-B15): `homespeaker prompts` prints each of the seven with its name, version, purpose, `used_by` and the model that its setting holds now, and exits 0
+- PRM-AC19 (PRM-B15): `homespeaker prompts` prints each of the home's prompts with its name, version, purpose, `used_by` and the model that its setting holds now, and exits 0
 - PRM-AC20 (PRM-B16): With no key set `homespeaker prompts` lists the prompts and exits 0, and with keys set it prints no part of a key
 - PRM-AC21 (PRM-B17): The guide to prompts says why prompts are treated like code, why the version is made from the text, what a prompt registry is and why there is none, and links the standards followed
 - PRM-AC22 (PRM-B18): The guide to prompts says what a trace shows of a prompt, how to compare two versions in Phoenix and how to change a prompt step by step
