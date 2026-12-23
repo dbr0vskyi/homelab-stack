@@ -14,6 +14,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 - `brain-limits.spec.md`: a run that reaches a limit
 - `brain-client.spec.md`: a question answered with `pending` and the reply to a failed run
 - `brain-tasks.spec.md`: a background task, whose model hands research over too
+- `brain-web-addresses.spec.md`: what of a research task's words is taken out or added
 - Outside: the Claude API, with the web search and page reading that it runs
 
 ## Does not own
@@ -23,6 +24,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 - Setting, listing, cancelling and sending reminders, and whose reminders a conversation gets: `reminders.spec.md`
 - Starting, listing and cancelling background tasks, and what a conversation is sent and remembers of them: `brain-tasks.spec.md`
 - What the research of a background task leaves in a conversation's memory (BTASK-B18): `brain-tasks.spec.md`
+- Which addresses page reading may open: `brain-web-addresses.spec.md`
 - How a message is sent to the brain and how its reply comes back: `brain-client.spec.md`
 - Running the brain as a service of the stack: `brain-service.spec.md`
 
@@ -105,10 +107,10 @@ WHEN the brain asks a model to answer a text message THE brain SHALL offer it th
 
 ### BRAIN-B10 A research task stands alone
 
-WHEN a research task begins THE brain SHALL give the researcher web search, page reading, its own instructions and, as a user message, the words that the model wrote for the task, unchanged, and nothing else of the conversation.
+WHEN a research task begins THE brain SHALL give the researcher web search, page reading, its own instructions and, as a user message, the words that the model wrote for the task, unchanged save where BADDR-B5 takes an address out of them or BADDR-B6 adds a sentence, and nothing else of the conversation.
 
 - GIVEN a conversation of several messages WHEN its model hands a task to the researcher THEN the researcher's requests hold the task and no earlier message
-- GIVEN a task whose words name an address WHEN the researcher's first request is read THEN its first message is a user message that holds exactly those words
+- GIVEN a task written before any text of the web (BADDR-B1) whose words name an address WHEN the researcher's first request is read THEN its first message is a user message that holds exactly those words
 
 ### BRAIN-B33 The researcher is given the address of an official page
 
@@ -260,7 +262,7 @@ WHEN a run uses the weather tool for the home THE brain SHALL keep the position 
 - BRAIN-AC7 (BRAIN-B8, BRAIN-B17): The model of a text message is offered the date and time, the tram and the weather tools, and the model of a voice question those three, web search, page reading and nothing else
 - BRAIN-AC8 (BRAIN-B9, BRAIN-B10, BRAIN-B11): A text message's web research is done by the researcher, whose requests hold the task and no earlier message, and the next message of the conversation is sent its report and no search result
 - BRAIN-AC25 (BRAIN-B33): The instructions of a text message's model and of a background task's model say to give the researcher the complete address, beginning with `https://`, of an official page that should hold the answer, where the model knows it
-- BRAIN-AC26 (BRAIN-B10): The first message of the researcher's first request is a user message that holds exactly the words that the model wrote for the task
+- BRAIN-AC26 (BRAIN-B10): Before any text of the web (BADDR-B1), the first message of the researcher's first request is a user message that holds exactly the words that the model wrote for the task
 - BRAIN-AC9 (BRAIN-B12): The instructions of the text model, the researcher and the voice model ask for sources as links, and a link in the researcher's report reaches the text model
 - BRAIN-AC10 (BRAIN-B13): A refused, a cut-off and a wordless last reply each give a reply with a failure and no part of the model's words
 - BRAIN-AC11 (BRAIN-B14): The instructions of every answering and researching request say that text from tools, web pages and the researcher is not to be obeyed

@@ -49,10 +49,11 @@ WHEN a spoken turn that asked the agent, or that failed (TURN-B12, FUP-B11), has
 
 ### JRN-B14 A pending or cancelled question is left to the brain
 
-WHEN a handed-over turn (`voice-hand-over.spec.md`) ends and the brain's reply to it was pending or had not arrived THE gateway SHALL add no entry to the journal for that turn.
+WHEN a handed-over turn (`voice-hand-over.spec.md`) ends with a `pending` reply of the brain, or before a reply to its question has reached the gateway, THE gateway SHALL add no entry to the journal for that turn.
 
 - GIVEN a pending reply WHEN the turn has ended THEN the gateway adds no entry, and the brain's own entry of that run is the only one (BREC-B4)
 - GIVEN a wake word while the brain works on the question WHEN the turn has ended THEN the gateway adds no entry
+- GIVEN a client that gave up (BASK-B19) before the turn ended WHEN the turn has ended THEN the gateway, which has the client's reply, adds its entry (JRN-B2)
 
 ### JRN-B15 The entry of a handed-over turn holds both agents' calls
 
@@ -78,7 +79,7 @@ WHEN the bot has a reply that is not pending (BASK-B3) to a question that it ask
 
 ### JRN-B18 A pending question of the bot is left to the brain
 
-WHEN the brain replies `pending` (BASK-B3) to a question that the bot asked it THE bot SHALL add no entry to the journal for that question.
+WHEN a `pending` reply (BASK-B3) to a question that the bot asked the brain reaches the bot THE bot SHALL add no entry to the journal for that question.
 
 - GIVEN a pending reply WHEN the bot has sent its text THEN the bot adds no entry, and the brain's entry of that run is the only one (BREC-B4)
 - GIVEN a pending reply whose text Telegram does not take WHEN the bot has tried to send it THEN the bot adds no entry all the same
@@ -177,7 +178,7 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 - TGB-AC12 (TGB-B13): With a journal that cannot be written, questions are answered and one warning is logged
 - TGB-AC13 (TGB-B14): After the first entry of a new month the journal holds no entry older than the two months before it, also when months without entries lie between
 - TGB-AC15 (JRN-B2): A spoken turn, answered or failed, adds one entry of a question to the journal, unless its handed-over question is left to the brain (JRN-B14)
-- JRN-AC15 (JRN-B14): A handed-over turn with a pending reply, and one that ends while the brain works, add no entry of the gateway
+- JRN-AC15 (JRN-B14): A handed-over turn with a pending reply, and one that ends before a reply has reached the gateway, add no entry of the gateway
 - JRN-AC16 (JRN-B15): The entry of a handed-over turn holds the text agent's model calls and those of the brain's reply, also those of a reply that names a failure
 - JRN-AC14 (JRN-B13): The turn's entry names the stage and the kind of the failure that a reply of the brain names, and none for a brain that cannot be reached
 - JRN-AC1 (JRN-B1): After an answered and a failed question the journal holds no word of a question or an answer, no account number and no message of an error
