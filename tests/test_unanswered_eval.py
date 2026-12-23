@@ -88,7 +88,7 @@ def use_model(monkeypatch: pytest.MonkeyPatch, *replies: Reply) -> FakeClaude:
     return claude
 
 
-# CEV-AC3, CEV-AC4, CEV-AC5, AC 13
+# CEV-AC3, CEV-AC4, CEV-AC5, AC 13, AC 4
 def test_case_eval_checks_each_case_as_the_home_does_and_leaves_nothing(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -97,7 +97,8 @@ def test_case_eval_checks_each_case_as_the_home_does_and_leaves_nothing(
     monkeypatch.setattr(urllib.request, "urlopen", lambda *args, **kwargs: sent.append(args))
     earlier = {"question": "Earlier question?", "answer": "Earlier answer."}
     tools = [{"name": "tram_departures", "result": "Line 4 in 3 minutes."}]
-    write_cases(folder, check_case("plain"), check_case("full", earlier=earlier, tools=tools))
+    full_case = check_case("full", earlier=earlier, tools=tools, spoken=True)
+    write_cases(folder, check_case("plain"), full_case)
     claude = use_model(monkeypatch, verdict(), verdict())
 
     # CEV-AC4, AC 13: nothing to report
@@ -113,12 +114,14 @@ def test_case_eval_checks_each_case_as_the_home_does_and_leaves_nothing(
     assert plain == {
         "earlier": None,
         "question": "Question of plain?",
+        "spoken": False,
         "tools": [],
         "answer": "Answer of plain.",
     }
     assert full == {
         "earlier": earlier,
         "question": "Question of full?",
+        "spoken": True,
         "tools": tools,
         "answer": "Answer of full.",
     }
@@ -130,7 +133,7 @@ def test_case_eval_checks_each_case_as_the_home_does_and_leaves_nothing(
 def test_case_eval_tells_the_check_when_the_tool_calls_are_not_known(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # CEV-AC3, AC 5
+    # CEV-AC3, AC 5, AC 4
     write_cases(folder, check_case("unknown", tools_unknown=True), check_case("known"))
     claude = use_model(monkeypatch, verdict(), verdict())
 
@@ -140,6 +143,7 @@ def test_case_eval_tells_the_check_when_the_tool_calls_are_not_known(
     assert unknown == {
         "earlier": None,
         "question": "Question of unknown?",
+        "spoken": False,
         "tools": None,
         "tools_incomplete": True,
         "answer": "Answer of unknown.",
@@ -147,6 +151,7 @@ def test_case_eval_tells_the_check_when_the_tool_calls_are_not_known(
     assert known == {
         "earlier": None,
         "question": "Question of known?",
+        "spoken": False,
         "tools": [],
         "answer": "Answer of known.",
     }
@@ -165,12 +170,37 @@ def test_the_repository_holds_check_cases_of_the_smart_agent_s_answers() -> None
     assert any(case.tools_unknown for case in web)
 
 
+def test_the_repository_holds_check_cases_of_asking_back_and_of_spoken_questions() -> None:
+    # CEV-AC7, CEV-AC8, CEV-AC9, CEV-AC10, AC 3, AC 4
+    cases = load_cases(REPO_ROOT / CASE_FILE)
+    by_id = {case.id: case for case in cases}
+
+    # `model_fields_set` holds the fields the file gave, not those left at their default.
+    assert all("spoken" in case.model_fields_set for case in cases)
+    assert {case.spoken for case in cases} == {True, False}
+    assert by_id["ask-back-which-stop"].expect.answered
+    assert not by_id["ask-back-named-stop"].expect.answered
+    weather = by_id["misheard-weather-as-life"]
+    assert weather.spoken
+    assert not weather.expect.answered
+    misheard = [case for case in cases if case.spoken and case.kind == "misheard"]
+    assert sum(not case.expect.answered for case in misheard) >= 2
+    unusual = [case for case in cases if case.id.startswith("unusual-place-")]
+    assert len(unusual) >= 2
+    assert all(case.spoken and case.expect.answered for case in unusual)
+    lists = [case for case in cases if case.id.startswith("smart-list-")]
+    assert all(case.spoken and case.expect.answered for case in lists)
+    assert any(case.tools and not case.tools_unknown for case in lists)
+    assert any(case.tools_unknown for case in lists)
+
+
 def test_case_eval_checks_the_whole_case_file_of_the_repository(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # AC 6, support only: the model is a fake that gives each expected verdict, so this
     # shows that the command checks every case, not how the real model judges them.
     # The criterion is the operator's measurement, 3 runs with the real model.
+    # It supports AC 5 of asking-back in the same way: that measurement is the operator's.
     (folder / CASE_FILE).write_bytes((REPO_ROOT / CASE_FILE).read_bytes())
     cases = load_cases(folder / CASE_FILE)
     claude = use_model(monkeypatch, *(verdict(case.expect.ability) for case in cases))
@@ -180,6 +210,8 @@ def test_case_eval_checks_the_whole_case_file_of_the_repository(
     lines = capsys.readouterr().out.splitlines()
     assert f"Checked: {len(cases)}" in lines
     assert len(claude.requests) == len(cases)
+    sent = [json.loads(request["messages"][0]["content"]) for request in claude.requests]
+    assert [given["spoken"] for given in sent] == [case.spoken for case in cases]
     assert sum(case.id.startswith("smart-") for case in cases) >= 10
     assert "Misses: none" in lines
     assert "Wrongly found: none" in lines

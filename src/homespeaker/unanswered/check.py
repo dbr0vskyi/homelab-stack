@@ -51,6 +51,8 @@ def call(
     answer: str,
     tool_results: Sequence[tuple[str, str]],
     earlier: Exchange | None,
+    *,
+    spoken: bool,
     at_limit: bool = False,
     every_tool_call: bool = True,
 ) -> Message:
@@ -66,6 +68,7 @@ def call(
         if earlier is None
         else {"question": earlier.question, "answer": earlier.answer},
         "question": question,
+        "spoken": spoken,
         # `null`, not `[]`: an empty list says that no tool was used.
         "tools": tools if tools or every_tool_call else None,
         "answer": answer,
