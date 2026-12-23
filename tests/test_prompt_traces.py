@@ -251,7 +251,9 @@ def test_a_closing_request_names_the_closing_line_it_carries(
         assert [named_by(e) for e in calls(exported)].count(expected) == 1
 
 
-# TRACE-AC8, AC 4
+# TRACE-B6: an entry names only what its request carried, and no closing line is
+# appended behind a search that is still open. That a closing line is named at all
+# is proved by the test above.
 def test_a_closing_request_behind_an_open_search_names_no_closing_line(
     exported: InMemorySpanExporter, claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -293,7 +295,9 @@ def test_a_summary_and_a_call_with_no_prompt_name_nothing(
     assert own_prompts(exported) == [{}]
 
 
-# TRACE-AC6, AC 4
+# A kept call is journalled after a restart and never traced, so what it carried is
+# left out of the store, which older code can then still read. Says nothing of a
+# trace's entry.
 def test_a_kept_call_of_a_task_is_stored_without_what_it_carried(tmp_path: Path) -> None:
     store = TaskStore(tmp_path / "tasks.sqlite")
     number = store.add("chat-1", "boats", "about boats", "find out")

@@ -22,7 +22,11 @@
 
 ## Verification
 
-The plan's commands are `uv run pytest` and `make check`. The code step runs them only through the preview, `tempergraph self-check`, which exited 127 with "the engine is not installed" on the two earlier visits. At the gate that followed them, `make check` stopped at its format check on `src/homespeaker/cli.py`. What the step's own runs showed:
+The plan's commands are `uv run pytest` and `make check`. The preview, `tempergraph self-check`, exited 127 with "the engine is not installed" on every visit. At the gate after the second visit, `make check` stopped at its format check on `src/homespeaker/cli.py`.
+
+On the last visit, after the judge's findings, a person asked for the whole of `make check`, and it was run directly: it passed (`ruff check`, `ruff format --check`, `mypy`, the shell syntax check, and `pytest` with 2074 passed, 1 deselected and 83 warnings). Its `pytest` step is `uv run pytest`, which was not run a second time.
+
+What the step's earlier runs showed:
 
 - Phase 1: `tests/test_prompts.py`, `tests/test_prompts_sent.py`, `tests/test_agent.py`, `tests/test_stages.py`, `tests/test_agent_evaluation.py`, `tests/test_gateway_hand_over.py`, `tests/test_gateway_follow_up.py` and `tests/test_brain_agent.py`: 245 passed. `ruff check` and `ruff format --check`: clean.
 - Phase 2: `tests/test_prompt_traces.py` and `tests/test_tracing.py`: 60 passed. `ruff check`, `ruff format --check` and `mypy`: passed.
@@ -30,6 +34,11 @@ The plan's commands are `uv run pytest` and `make check`. The code step runs the
 - Phase 4: `tests/test_prompts_guide.py`: 2 passed.
 - After the gate did not find the test of AC 9: its two cases were renamed to `not-yaml` and `field-missing` and moved out of the decorator, so that the `# AC 9` comment stands on a one-line decorator above the test. What it asserts is unchanged. `tests/test_prompts.py`: 47 passed; `ruff check` and `ruff format --check` on that file and `mypy`: passed. That this is what the gate missed is an inference, not seen, as the preview could not run.
 - After the failed format check: `src/homespeaker/cli.py` was formatted as `ruff format` asks (a missing space after a comma, and the parentheses of an `except` clause with two types). `uv run ruff format --check` on the repository: 457 files already formatted. `uv run ruff check` and `uv run mypy`: passed. `tests/test_prompts.py`: 47 passed.
+- After the judge's findings on the tests (no source file changed):
+  - PRM-AC17: the taken name left the table of wrong files for a test of its own, `test_a_name_that_two_prompts_have_is_found_at_both_files`, which asks that both files are told what only the check of a name held twice says. With the loop over `holders` in `problems()` taken out it failed; the loop was then put back.
+  - `test_a_kept_call_of_a_task_is_stored_without_what_it_carried` lost its tags TRACE-AC6 and AC 4, as it reads no trace entry. Other tests still carry both.
+  - `test_a_closing_request_behind_an_open_search_names_no_closing_line` is now tagged TRACE-B6, with a comment that the test above it proves the naming of a closing line.
+  - `tests/test_prompts.py`, `tests/test_prompt_traces.py` and `tests/test_tracing.py`: 107 passed. `ruff check` and `ruff format --check`: clean.
 
 ## Specs outside the plan's front matter
 
@@ -39,6 +48,7 @@ No behaviour outside the plan's list was found false. Searched `docs/specs/` for
 
 - The design: none.
 - On no visit of the code step did the preview run the verification commands: each time it exited 127 because the `tempergraph` engine is not installed. The installer was not run.
+- On the last visit `make check` was run as a plain command, outside the preview, because a person asked for it and the preview could not run.
 - The plan's status was set to `in-progress` at the end of the first visit of phase 1, not at its start.
 - Phase 2 also ran `ruff check`, `ruff format --check` and `mypy`, which its rows do not name.
 - Row 2.1: no new test reads what a request that got no end carried; the row asks for answered and failed calls only.
