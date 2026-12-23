@@ -2,17 +2,19 @@
 
 ## Purpose
 
-The tram departures tool is what the text agent offers the model for questions about trams: it takes a stop name and an optional line and gives the next trams that leave that stop, or says why it cannot. Agent, turn, model call and tool have the meanings of `text-agent.spec.md`, and stop, stop name and likeness those of `tram-departures.spec.md`.
+The tram departures tool is what the text agent offers the model for questions about trams: it takes a stop name and an optional line and gives the next trams that leave that stop, or says why it cannot. Agent, turn, model call and tool have the meanings of `text-agent.spec.md`, stop and stop name those of `tram-departures.spec.md`, and likeness that of `stop-names.spec.md`.
 
 ## Depends on
 
 - `text-agent.spec.md`: the agent, its model calls and turns, how a tool is offered and the date and time tool
-- `tram-departures.spec.md`: the departures, which lines never stop at a stop, the notices, the stop names, how alike a stop name is to an asked one, the requests for the live feed and the errors of the departure board
+- `tram-departures.spec.md`: the departures, which lines never stop at a stop, the notices, the requests for the live feed and the errors of the departure board
+- `stop-names.spec.md`: which stop names are offered for a name that selects no stop, and how alike a stop name is to an asked one
 
 ## Does not own
 
 - How a tool is described, offered, run and traced, and what a failed tool call does to a turn: `text-agent.spec.md`
-- Which departures a stop has, which lines stop at it, how a line number is compared, which stop a name selects, which stop names are offered, how the live feed is requested and when live data or a timetable is unavailable: `tram-departures.spec.md`
+- Which departures a stop has, which lines stop at it, how a line number is compared, how the live feed is requested and when live data or a timetable is unavailable: `tram-departures.spec.md`
+- Which stop a name selects, how alike two names are and which stop names are offered: `stop-names.spec.md`
 
 ## Behaviours
 
@@ -45,21 +47,27 @@ WHEN the tram departures tool answers for a stop THE agent SHALL log one line at
 - GIVEN a live feed that is 30 seconds old WHEN the tool runs THEN one line says that the feed was used, with the seconds of its download and its parsing and its age
 - GIVEN a live feed that cannot be fetched WHEN the tool runs THEN one line says that it was not used and why
 
-### AGT-B31 The tram departures tool offers stop names for a name that selects none
+### AGT-B31 The tram departures tool asks which stop of several is meant
 
-WHEN the tram departures tool is asked for a name for which `homespeaker trams next` would print stop names (TRAM-B4) and in place of which no stop is taken (TTOOL-B1) THE agent SHALL give the model, in that call's result, those up to 5 stop names, no departures and the instruction to ask which of these stops is meant and to choose none itself.
+WHEN the tram departures tool is asked for a name that no stop has as its whole name and several stop names contain THE agent SHALL give the model, in that call's result, the names that `homespeaker trams next` would print for it (TRAM-B4), no departures and the instruction to ask which of these stops is meant and to choose none itself.
 
 - GIVEN a name that two stop names contain and none equals WHEN the model asks the tool for it THEN the result holds both names and no departure
-- GIVEN a name that no stop name contains, with two stop names at likenesses of 0.86 and 0.81 to it WHEN the model asks the tool for it THEN the result holds both names and no departure
-- GIVEN a name with one similar stop name that is not clearly the closest WHEN the agent answers THEN it asks whether that stop is meant and gives no departure
+
+### TTOOL-B9 A name only like stops is said to be no stop's, with those names
+
+WHEN the tram departures tool is asked for a name that no stop name contains, that has similar stop names (TRAM-B41) and in place of which no stop is taken (TTOOL-B1) THE agent SHALL give the model the names `homespeaker trams next` would print (TRAM-B4), no departure and the instruction to say that no stop has the name and ask whether one of these is meant or, for a name that is clearly another place, to say only that no tram stop has it.
+
+- GIVEN a name that no stop name contains, with two stop names at likenesses by spelling of 0.86 and 0.81 to it WHEN the model asks the tool for it THEN the result holds both names and no departure
 - GIVEN a name of 3 letters and a digit that no stop name contains and one stop name is similar to WHEN the model asks the tool for it THEN the result holds that stop name and no departure
+- GIVEN a name of a place that is no stop and that some stop names are similar to WHEN the model asks the tool for it THEN the result holds those names, and its instruction says to say only that no tram stop has it when the name is clearly another place
 
 ### TTOOL-B1 The tool answers for the clearly closest stop
 
-WHEN the tram departures tool is asked for a name that no stop name contains and that has at least 4 letters, not counting digits, spaces and signs, and one stop's likeness to it (TRAM-B40) is at least 0.8 and at least 0.1 above every other stop's, THE agent SHALL answer for that stop, with the line asked for, as it would for the stop's own name.
+WHEN the tram departures tool is asked for a name that no stop name contains and that has at least 4 letters, not counting digits, spaces and signs, and one stop's likeness by spelling to it (TRAM-B40) is at least 0.8 and at least 0.1 above every other stop's, THE agent SHALL answer for that stop, with the line asked for, as it would for the stop's own name.
 
 - GIVEN a stop `Wierzbowa` that lines 4 and 10 leave, and no other stop similar to `vierzbova` WHEN the model asks for `vierzbova` and line `4` THEN the result holds the departures of line 4 from `Wierzbowa`
-- GIVEN one stop at a likeness of 0.8 to a name and every other at 0.7 or less WHEN the model asks the tool for that name THEN the result holds that stop's departures
+- GIVEN one stop at a likeness by spelling of 0.8 to a name and every other at 0.7 or less by spelling WHEN the model asks the tool for that name THEN the result holds that stop's departures
+- GIVEN a stop `Stara Olszyna`, at a likeness of 1 by sound and 5/7 by spelling to `olshina`, and no other similar stop WHEN the model asks the tool for `olshina` THEN the result holds that stop name and no departure
 
 ### TTOOL-B2 An answer for the closest stop says which stop it is for
 
@@ -131,9 +139,11 @@ WHEN the agent offers the model the tram departures tool THE agent SHALL say in 
 - AGT-AC28 (AGT-B29): The tram departures tool's result holds for each of the 5 soonest departures and for the last one the line, the headsign, the departure time, the minutes from now and live or scheduled, and for every other one its minutes from now under its line and headsign
 - AGT-AC29 (AGT-B30): The tram departures tool's result tells whether the live data was unavailable and whether the timetable may be out of date
 - AGT-AC38 (AGT-B39): The tram departures tool logs one INFO line that says whether the live feed was used, and why when it was not, and that names neither the stop nor the line
-- AGT-AC30 (AGT-B31): For a name that fits several stops, and for a name with similar stop names and no stop taken in its place, the tool's result holds the stop names that `homespeaker trams next` would print, no departure and the instruction to ask which one is meant
-- TTOOL-AC1 (TTOOL-B1): For a name of at least 4 letters that no stop name contains, with one stop at a likeness of at least 0.8 and at least 0.1 above every other, the tool's result holds that stop's departures, of the line asked for when one is given that stops there
-- TTOOL-AC2 (TTOOL-B1, AGT-B31): A misspelling between two stop names, a name of a place that is no stop but like some stop names, and a name of fewer than 4 letters like a stop name each give those stop names and no departure
+- AGT-AC30 (AGT-B31): For a name that fits several stops, the tool's result holds the stop names that `homespeaker trams next` would print, no departure and the instruction to ask which one is meant
+- TTOOL-AC14 (TTOOL-B9): For a name with similar stop names and no stop taken in its place, the tool's result holds the stop names that `homespeaker trams next` would print, no departure and the instruction to say that no stop has the name and ask whether one is meant, or for a clearly other place to say only that no tram stop has it
+- TTOOL-AC1 (TTOOL-B1): For a name of at least 4 letters that no stop name contains, with one stop at a likeness by spelling of at least 0.8 and at least 0.1 above every other, the tool's result holds that stop's departures, of the line asked for when one is given that stops there
+- TTOOL-AC13 (TTOOL-B1): A name that sounds like one stop's name, at a likeness by spelling below 0.8 to it, gives no departure of that stop and no stop used
+- TTOOL-AC2 (TTOOL-B1, TTOOL-B9): A misspelling between two stop names, a name of a place that is no stop but like some stop names, and a name of fewer than 4 letters like a stop name each give those stop names and no departure
 - TTOOL-AC3 (TTOOL-B1, AGT-B31): A name that several stop names contain gives their names and no departure, also when one of them is the closest to it
 - TTOOL-AC4 (TTOOL-B2): The result for a stop taken in place of the name asked for holds that name, the name of the stop used and the instruction, also when no tram leaves in the next 60 minutes
 - TTOOL-AC5 (TTOOL-B2): The result for a stop asked for by its whole name, or by a part that only one stop name contains, holds no name asked for, no stop used and no instruction

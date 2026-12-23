@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The weather forecast sends the home's position exactly as `SPEAKER_HOME_POSITION` has it
+- A spoken question that was written down wrongly is taken for what it most likely meant, or the speaker asks back
+- For an unknown stop the speaker offers up to 3 stop names that are alike by spelling or by sound
+- After "Hey Jarvis" stops an answer, speech that is over within 0.28 s is not taken for a question
+- `homespeaker eval` runs another case file with `--cases` and adds the instructions of a spoken question with `--spoken`
 
 ### Removed
 

@@ -39,6 +39,11 @@ INSTRUCTION = (
     "closest name. Name that stop in the answer. If it is clearly another place, say "
     "instead that no tram stop has the name asked for."
 )
+NAMES_LIKE = (
+    "No stop has the name asked for. Say so and ask whether one of the stops in stop_names "
+    "is meant, and do not choose one yourself. If the name asked for is clearly another "
+    "place, say only that no tram stop has it."
+)
 # The messages for line 50, which no trip of `World` has: with other trams and with none.
 NEVER_STOPS_AT_MOGILSKIE = (
     "Line 50 never stops at Rondo Mogilskie, and the line may have been misheard. These are "
@@ -364,8 +369,10 @@ def tool_over(*names: str) -> Callable[..., dict[str, object]]:
         ("abcdefghxy", ["Abcdefghkl", "Abcdefgklm"], "Abcdefghkl"),  # 0.8 and 0.7
         ("abcdefghij", ["Abcdefghik", "Abcdefghkl"], "Abcdefghik"),  # 0.9 and 0.8
         ("Vola", ["Wola"], "Wola"),  # 4 letters
+        # `Quoxa` sounds the same, but by spelling `Kwoksu` is far closer.
+        ("kwoksa", ["Quoxa", "Kwoksu"], "Kwoksu"),
     ],
-    ids=["a likeness of 0.8", "0.1 ahead", "4 letters"],
+    ids=["a likeness of 0.8", "0.1 ahead", "4 letters", "by spelling, not by sound"],
 )
 def test_the_clearly_closest_stop_is_taken(asked: str, names: list[str], taken: str) -> None:
     # TTOOL-AC1, AC 2
@@ -383,12 +390,12 @@ def test_the_clearly_closest_stop_is_taken(asked: str, names: list[str], taken: 
         ("Vis", ["Wis"], ["Wis"]),
         ("Vis 4", ["Wis 4"], ["Wis 4"]),  # 3 letters
         ("olszyn", ["Olszyna", "Olszynianka"], ["Olszyna", "Olszynianka"]),
-        # The name of a place, like two stop names at 0.824 and 0.8.
+        # The name of a place, like two stop names: by sound at 0.96 and 0.80.
         ("Olszanka", ["Olszanica", "Olszyna"], ["Olszanica", "Olszyna"]),
         (
             "Rondo Molynskie",
             ["Rondo Mogilskie", "Rondo Młyńskie"],
-            ["Rondo Młyńskie", "Rondo Mogilskie"],  # 0.966 and 0.867
+            ["Rondo Młyńskie", "Rondo Mogilskie"],  # 0.976 and 0.867
         ),
     ],
     ids=[
@@ -404,22 +411,47 @@ def test_the_clearly_closest_stop_is_taken(asked: str, names: list[str], taken: 
 def test_without_a_clearly_closest_stop_the_names_are_given(
     asked: str, names: list[str], offered: list[str]
 ) -> None:
-    # TTOOL-AC2, TTOOL-AC3, AC 3
+    # TTOOL-AC2, TTOOL-AC3, TTOOL-AC14, AC 3
     result = tool_over(*names)(asked)
 
     assert set(result) == {"message", "stop_names"}
     assert result["stop_names"] == offered
-    assert "Ask which of these stops is meant" in str(result["message"])
+    if asked == "olszyn":  # part of both names, so it is not a name no stop has
+        assert "Ask which of these stops is meant" in str(result["message"])
+    else:
+        assert result["message"] == NAMES_LIKE
+
+
+def test_similar_names_are_those_of_trams_next_and_said_to_be_no_stops(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # TTOOL-AC14, AC 3
+    cli.main(["trams", "next", "lagiewnicki"])
+    printed = [line.strip() for line in capsys.readouterr().err.splitlines()[1:]]
+
+    result, failed = ask_tool(stop="lagiewnicki")
+
+    assert not failed
+    assert printed
+    assert result == {"message": NAMES_LIKE, "stop_names": printed}
+
+
+def test_a_name_that_only_sounds_like_a_stop_takes_no_stop() -> None:
+    # TTOOL-AC13, AC 4: like `Olszyna` by sound, and below 0.8 by spelling.
+    result = tool_over("Stara Olszyna")("olshina")
+
+    assert result == {"message": NAMES_LIKE, "stop_names": ["Stara Olszyna"]}
 
 
 def test_the_description_says_what_to_do_with_each_kind_of_result() -> None:
-    # TTOOL-B2, TTOOL-B3, AGT-B31. The agent's instructions say that a result is data, so
-    # what the model is to do stands in the tool's description too.
+    # TTOOL-B2, TTOOL-B3, AGT-B31, TTOOL-AC14. The agent's instructions say that a result
+    # is data, so what the model is to do stands in the tool's description too.
     said = " ".join((tool_over("Wawel").__doc__ or "").split())
 
     assert "name the stop_used stop in the answer" in said
     assert "ask which of them is meant, and do not choose one yourself" in said
     assert "do not call this tool with another name" in said
+    assert "say only that no tram stop has it" in said
 
 
 def test_no_timetable_is_said_in_words(world: World) -> None:

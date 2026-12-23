@@ -97,8 +97,8 @@ def test_misspelled_name_gets_close_names(
 ) -> None:
     names = refused("lagiewnicki")
 
-    assert "Łagiewniki" in names
-    assert len(names) <= 5
+    assert names[0] == "Łagiewniki"
+    assert len(names) <= 3
 
     # The command prints those names and exits 2.
     monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
@@ -135,10 +135,13 @@ CITY = [
 ]
 
 
-@pytest.mark.parametrize("asked", ["Bronowice", "Bronowice Małe", "Wieliczka", "Hogwarts"])
+@pytest.mark.parametrize(
+    ("asked", "stops"),
+    [("Hogwarts", CITY), ("kalinowa", [("1", "Wierzbowa"), ("2", "Brzezina")])],
+)
 # TRAM-AC46
-def test_a_name_like_no_stop_gets_no_suggestion(asked: str) -> None:
-    assert refused(asked, CITY) == ()
+def test_a_name_like_no_stop_gets_no_suggestion(asked: str, stops: list[tuple[str, str]]) -> None:
+    assert refused(asked, stops) == ()
 
 
 @pytest.mark.parametrize(
@@ -166,25 +169,70 @@ def test_a_split_name_written_with_v_is_offered_its_stop() -> None:
 
 # TRAM-AC53 (TRAM-B40), AC 3: like the second word, not like the whole name.
 def test_a_name_like_one_word_of_a_stop_name_is_offered_it() -> None:
-    stops = [("1", "Stara Olszyna"), ("2", "Brzezina")]
+    stops = [("1", "Stara Brzozowa Olszyna"), ("2", "Brzezina")]
 
-    assert refused("olszina", stops) == ("Stara Olszyna",)
-
-
-# TRAM-AC54 (TRAM-B41), AC 3: likenesses of 0.7 and 0.6.
-def test_a_name_is_offered_from_a_likeness_of_0_7() -> None:
-    stops = [("1", "Abcdefgklm"), ("2", "Abcdefklmn")]
-
-    assert refused("abcdefgxyz", stops) == ("Abcdefgklm",)
+    assert refused("olszina", stops) == ("Stara Brzozowa Olszyna",)
 
 
-# TRAM-AC6: at most 5, the closest first.
-def test_five_of_the_similar_names_are_given() -> None:
+# TRAM-AC54 (TRAM-B41), AC 3: likenesses by spelling of 0.7, 0.6 and 0.2; by sound
+# the last is below 0.55 too.
+def test_a_name_is_offered_from_a_likeness_of_0_55() -> None:
+    stops = [("1", "Abklmnoprs"), ("2", "Abcdefklmn"), ("3", "Abcdefgklm")]
+
+    assert refused("abcdefgxyz", stops) == ("Abcdefgklm", "Abcdefklmn")
+
+
+# TRAM-AC6: at most 3, the closest first.
+def test_three_of_the_similar_names_are_given() -> None:
     names = ["Łagiewniki", *(f"Łagiewniki {letter}" for letter in "ABCDEF")]
 
     suggested = refused("lagiewnicki", [(name, name) for name in names])
 
-    assert suggested == tuple(names[:5])
+    assert suggested == tuple(names[:3])
+
+
+@pytest.mark.parametrize(
+    ("asked", "name", "likeness"),
+    [("vovil", "Wawel", 0.76), ("olshina", "Stara Olszyna", 1.0)],
+)
+# STOP-AC2 (STOP-B1)
+def test_likeness_by_sound_weighs_the_consonants(asked: str, name: str, likeness: float) -> None:
+    from homespeaker.trams.stops import sound_likeness
+
+    assert sound_likeness(asked, name) == pytest.approx(likeness)
+
+
+@pytest.mark.parametrize(
+    ("asked", "name", "likeness"),
+    [
+        ("mali plasov", "Mały Płaszów", 1.0),
+        ("cervone maki pr", "Czerwone Maki P+R", 1.0),
+        ("+", "Wawel", 0.0),  # no letter or digit to compare
+        ("+", "+", 0.0),
+    ],
+)
+# STOP-AC3 (STOP-B2)
+def test_letters_that_sound_alike_are_written_alike(asked: str, name: str, likeness: float) -> None:
+    from homespeaker.trams.stops import sound_likeness
+
+    assert sound_likeness(asked, name) == pytest.approx(likeness)
+
+
+@pytest.mark.parametrize(
+    ("asked", "name"), [("plak", "Plac"), ("karna", "czarna"), ("vila", "willa")]
+)
+# STOP-AC4 (STOP-B3)
+def test_a_hard_c_is_k_and_a_repeated_letter_is_one(asked: str, name: str) -> None:
+    from homespeaker.trams.stops import sound_likeness
+
+    assert sound_likeness(asked, name) == pytest.approx(1.0)
+
+
+# STOP-AC1 (STOP-B1, TRAM-B41): below 0.55 by spelling, the same by sound.
+def test_a_name_that_only_sounds_like_a_stop_is_offered_it() -> None:
+    stops = [("1", "Quox"), ("2", "Brzezina")]
+
+    assert refused("kwoks", stops) == ("Quox",)
 
 
 # TRAM-B4: an empty name is contained in every name.

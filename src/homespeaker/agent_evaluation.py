@@ -40,8 +40,13 @@ PRICES = {
 }
 
 
-def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFunction:
-    """The agent as the function under test, with a fixed clock, departures and weather."""
+def answer_function(
+    settings: Settings, client: anthropic.Anthropic, lines: Sequence[str] = ()
+) -> AnswerFunction:
+    """The agent as the function under test, with a fixed clock, departures and weather.
+
+    `lines` are added to the instructions of every turn (AGT-B5).
+    """
     tools = default_tools(
         settings, now=lambda: FIXED_NOW, departures=fixed_departures, weather=fixed_weather
     )
@@ -49,7 +54,8 @@ def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFu
     def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         try:
             # The stand-in hands nothing over: the turn ends at its call and says so.
-            # No instruction line is added, so the instructions are those of `ask`.
+            # `lines` is empty, so the instructions are those of `ask`, unless the
+            # caller asks for the lines of a spoken question.
             turn = run_turn(
                 question,
                 settings=settings,
@@ -57,6 +63,7 @@ def answer_function(settings: Settings, client: anthropic.Anthropic) -> AnswerFu
                 tools=tools,
                 earlier=earlier,
                 hand_over=ask_smart_agent,
+                lines=lines,
             )
         except ModelCallError as error:
             send_trace(question, error.turn, settings, evaluation=True)
