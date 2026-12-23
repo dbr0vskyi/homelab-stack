@@ -512,9 +512,10 @@ class BrainService:
             if ending.journalled:
                 try:
                     self._store.delete(ending.number)
-                except sqlite3.Error as error:  # the next start finds the row
+                except sqlite3.Error as error:  # the end may be unwritten: it is tried again
                     _warn_once(ending, "The kept tasks cannot be written", error)
-                del self._endings[ending.number]
+                else:
+                    del self._endings[ending.number]  # only once the row is gone
 
     def settle_ended_tasks(self) -> None:
         """Try again, in the background, what is left of each ended task."""
