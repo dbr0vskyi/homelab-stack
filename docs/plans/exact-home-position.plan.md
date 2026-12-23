@@ -85,21 +85,66 @@ specs: [docs/specs/weather-forecast.spec.md, docs/specs/home-position-entry.spec
 Goal: the forecast sends the home's and a named place's numbers unrounded in plain decimal notation, and tests show that nothing written holds the home's (R1, R2, R3).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R1 | `tests/test_weather_forecast.py` | FCST-AC1 | `forecast_url` defaults to `52.52` and `13.41`, and `found()` to `52.52437` and `13.41053`; every `forecast_url` of a named place takes the exact coordinates of its search answer, and the Tokyo and Paris answers get Berlin points. The one-decimal test becomes the FCST-AC1 test, with `AC 1` in its name's comment: the home `52.5163,13.3777`; `+52.516300,13.3777` sent as `52.516300`; a home value with more than 17 digits sent whole; a named place sent as the search gave it. No test pins the signature of `forecast()` | |
+| 1.2 | test | R2 | `tests/test_weather_forecast.py` | FCST-AC15 | New test: a search answer with longitude `0.00001` gives a request that holds `0.00001` and no `1e-05` | |
+| 1.3 | test | R3 | `tests/test_weather_forecast.py` | FCST-AC2, FCST-AC3 | `SECRETS` gets `13.37` and `13.38`; the failure test answers at `forecast_url("52.5163", "13.3777")`; the answer test looks for `52.5`, `13.4`, `13.38`, `38.25`, `38.2` and `38.3` | |
+| 1.4 | test | R1, R3 | `tests/test_weather_tool.py` | FCST-AC2, FCST-AC3 | The home is answered at `forecast_url("52.5163", "13.3777")` and named places at the URL of the exact search coordinates; `SECRETS` gets `13.37`, `13.38`, `38.2` and `38.3`; after `Journal(Settings()).record("speaker", ran.model_calls)`, no file under `clean_env` holds a secret (not behind a digit or a colon, as in `tests/test_brain_agent.py`), and a journal file is among the files read. The test's comment carries `AC 2` | |
+| 1.5 | test | R3 | `tests/test_brain_agent.py` | BRAIN-AC19 | The weather test answers the home at `forecast_url("52.5163", "13.3777")`; after the run no file under `HOME` holds a secret, matched as for the other written text, and at least one file was read | |
+| 1.6 | code | R1, R2, R4 | `src/homespeaker/weather/open_meteo.py` | | `forecast()` takes `latitude: Decimal` and `longitude: Decimal` and sends `format(value, "f")`; its docstring says that the position is sent unrounded and without an exponent (FCST-B1, FCST-B14). `FoundPlace` keeps its `float` fields | |
+| 1.7 | code | R1, R2 | `src/homespeaker/weather/forecast.py` | | For the home, split the setting's text at the comma and give each part to `Decimal`, and remove the call and the import of `parse_position`; for a named place pass `Decimal(repr(found.latitude))` and `Decimal(repr(found.longitude))` | |
+
 ### Phase 2: The position command
 
 Goal: `./scripts/setup.sh position` stores the position in `.env` as the home position entry spec states, and the full setup still runs without a command (R5 to R11, the help included).
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 2.1 | test | R5 | `tests/test_setup_position.py` | POS-AC1, POS-AC2, POS-AC3 | New file with a helper that runs `bash scripts/setup.sh position` in a temporary folder with `TMPDIR` inside it, stand-ins for `docker` and `systemctl` that only log, `.env` compared as bytes and a timeout on every wait with a clear message, no sleep. Tests: at a `pty.openpty()` terminal `latitude, longitude: ` appears before anything is typed; terminal and pipe, with and without a line end, and a second line that changes nothing; `52.5163,13.3777`, `52.5163, 13.3777` and `+52.5163,13.37770` with spaces around it are stored without spaces, then `main(["config"])` counts the position as set. The comment carries `AC 4` | | |
+| 2.2 | test | R6 | `tests/test_setup_position.py` | POS-AC4, POS-AC5 | Refusals: empty answer, no input at all, no comma, `52.,13.3777`, `.5,13.3777`, a tab, a CR, and values just above 90 or 180 and just below -90 or -180 give a status that is not 0, the expected-input message without the answer, and `.env` byte for byte; 90 and -180 (and -90, 180) and a whole part with leading zeros are taken. The comment carries `AC 5` | | |
+| 2.3 | test | R7 | `tests/test_setup_position.py` | POS-AC8, POS-AC9, POS-AC10, POS-AC11 | Exact bytes of `.env` after storing: two entries of different forms (`export`, quoted name, spaces around `=`, `:`, name alone, other letter case, leading spaces, quoted value over several lines) become one in the place of the last; a comment and a line inside another name's quoted value stay; a quote that never closes ends the assignment at its first line; no entry and no final line end; CR LF kept; a byte order mark kept; an entry without a line end. A `.env` with a NUL byte is refused unchanged. Modes `0644`, `0600` and `0400` are kept; a link to a file in another folder stays a link and its target holds the position; a link to nothing is refused. The comment carries `AC 6` | | |
+| 2.4 | test | R8 | `tests/test_setup_position.py` | POS-AC12, POS-AC13 | Signal cases in a new session, with a Python handler for `SIGINT`, `SIGTERM` and `SIGHUP` in the parent: at the prompt, and from a stand-in `cp` or `mv` that runs `kill -TERM $PPID`; failed writes with `bash -c 'trap "" XFSZ; ulimit -f 0; exec bash "$0" position'` and with a `mv` that exits 1; an unreadable `.env` exits non-zero. Each leaves `.env` whole, no other file that holds a position or a copy (beside `.env`, beside a link's target and in `TMPDIR`) and the terminal's echo flag on. The comment carries `AC 6` | | |
+| 2.5 | test | R9, R10 | `tests/test_setup_position.py` | POS-AC6, POS-AC7, POS-AC14, POS-AC15 | Over an older position: typed characters are not shown at a terminal, and the output holds neither position, also under `bash -x`; with a `PATH` of logging wrappers that run the real programs, no logged argument holds a number of either position; `docker` and `systemctl` are never called and the command succeeds without them; the message says stored, names `./scripts/setup.sh services` and holds no value; arguments after `position` are ignored. The comment carries `AC 7` | | |
+| 2.6 | test | R11 | `tests/test_setup_position.py` | POS-AC16, POS-AC17 | Without `.env` the status is not 0, the output names `./scripts/setup.sh env` and no `.env` is made; `setup.sh help` lists `position` with "Store the home's position in .env" | | |
+| 2.7 | test | R10 | `tests/test_setup_position.py` | SYS-AC16 | `setup.sh` without a command, in a temporary folder with a copy of `.env.example`, a `docker-compose.yml` and recording stand-ins for the programs that the setup starts, makes `.env`, creates the volumes and starts `postgres` and the monitoring services with `--force-recreate`; a second run keeps `.env` | | The full setup that runs without a command (SYS-B16) stays as it is |
+| 2.8 | code | R5, R6, R9, R11 | `scripts/lib/position.sh` | | New module that sources `common.sh`, with `store_home_position`, Bash 3.2 and builtins only for anything that holds the position, no here-string or here-document. Turn tracing off with `{ set +x; } 2>/dev/null`, set `LC_ALL=C`; without a regular file at `$ENV_FILE` exit non-zero naming `./scripts/setup.sh env`; an unreadable file exits non-zero. At a terminal save `stty -g` and run `stty -echo` before the prompt `latitude, longitude: `, read with `IFS= read -r answer \|\| true`, restore and print a line end. Validate with `^ *([+-]?[0-9]+(\.[0-9]+)?) *, *([+-]?[0-9]+(\.[0-9]+)?) *$` and the range check as text (drop sign and leading zeros of the whole part, refuse more than 3 digits, compare `10#$whole` with 90 or 180, at the limit refuse a fraction with a digit other than 0); refuse with status 1 and `Expected a latitude from -90 to 90 and a longitude from -180 to 180 with a comma between them. .env is unchanged.`; keep the two numbers as typed, joined by a comma | | |
+| 2.9 | code | R7, R8, R9, R10 | `scripts/lib/position.sh` | | Write and report: follow links with `readlink` (a relative one from its folder); refuse a file with a NUL byte (`tr -d '\000'` piped to `cmp -s`); read lines into an array keeping CR, the last line end and a byte order mark; step over every assignment whole, by the rules of the hand-off section, and take as entries the name `SPEAKER_HOME_POSITION` in any letter case; put `SPEAKER_HOME_POSITION=<position>` in place of the last entry with its line end, drop the others, or add it at the end with LF. Set `trap _position_cleanup EXIT` only (no `INT`, `TERM` or `HUP` trap), which removes the temporary file and restores the terminal, each step ending in `\|\| true`. `mktemp` `.env.position.XXXXXX` beside the target, `cp -p` the target onto it, `chmod u+w` and `u-w` when it is not writable, `printf '%s'`, check with `cmp -s`, `mv -f`; any failure exits non-zero with a message without a value. On success say that the position is stored in `.env` and that gateway, telegram and brain use it once recreated with `./scripts/setup.sh services` | | |
+| 2.10 | code | R10, R11 | `scripts/setup.sh` | | Source `lib/position.sh`; add a `position` case before the catch-all that calls `store_home_position` without the script's arguments and exits 0; list `position` in the help as "Store the home's position in .env" | | |
+| 2.11 | chore | R8 | `.gitignore` | | Ignore `.env.position.*`, a temporary file that a forced kill can leave | | |
 
 ### Phase 3: The texts
 
 Goal: the setup guide, the README and the changelog say what is true, and the guide names the command (R4, R11).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R4 | `tests/test_readme.py` | FCST-AC16 | New test, with `AC 3` in its comment: the paragraphs of the setup guide on the position say that Open-Meteo gets the exact position with each request for the weather at home and may keep coordinates in its server logs for up to 90 days; neither the guide nor the README holds `one decimal`, and no paragraph of either that names the position holds `rounded` other than `unrounded` | |
+| 3.2 | test | R11 | `tests/test_readme.py` | POS-AC18 | New test: the setup guide names `./scripts/setup.sh position` in the text on setting `SPEAKER_HOME_POSITION` | |
+| 3.3 | docs | R4, R11 | `docs/setup-guide.md` | | In the settings row of `SPEAKER_HOME_POSITION`, keeping its words and one row, name `./scripts/setup.sh position`. In a paragraph under the table: `./scripts/setup.sh position` is the way to set the home's position; Open-Meteo gets the exact position, unrounded, with each request for the weather at home and may keep coordinates in its server logs, which are deleted after 90 days (up to 90 days); recreate the services that are running with `./scripts/setup.sh services`; remove the position by emptying its line by hand. Add `./scripts/setup.sh position` to the Infrastructure block | |
+| 3.4 | docs | R4 | `README.md` | | In the Weather section replace the statement that one decimal of each number is sent: it is a secret, and the weather service gets it exactly as set; keep what the setting is for | |
+| 3.5 | docs | R4 | `CHANGELOG.md` | | Under Unreleased add under Changed that the forecast sends the home's position exactly as set, and under Added the command `./scripts/setup.sh position`, without the word rounded | |
+
 ## 3. Verification
 
 - `uv run pytest tests/test_weather_forecast.py tests/test_weather_tool.py tests/test_brain_agent.py`
 - `uv run pytest tests/test_setup_position.py tests/test_setup.py tests/test_readme.py`
+- `uv run pytest tests/test_stack.py tests/test_thermal_exporter.py tests/test_gateway_compose.py tests/test_brain_compose.py tests/test_settings.py tests/test_trace_store.py tests/test_unanswered_issues.py tests/test_unanswered_store.py`
 - `make check`
+
+`make check` covers the lint, the format, the types, the shell syntax of the new module and the whole test suite.
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_weather_forecast.py` | `uv run pytest tests/test_weather_forecast.py tests/test_weather_tool.py tests/test_brain_agent.py` |
+| AC 2 | `tests/test_weather_tool.py` | `uv run pytest tests/test_weather_forecast.py tests/test_weather_tool.py tests/test_brain_agent.py` |
+| AC 3 | `tests/test_readme.py` | `uv run pytest tests/test_setup_position.py tests/test_setup.py tests/test_readme.py` |
+| AC 4 | `tests/test_setup_position.py` | `uv run pytest tests/test_setup_position.py tests/test_setup.py tests/test_readme.py` |
+| AC 5 | `tests/test_setup_position.py` | `uv run pytest tests/test_setup_position.py tests/test_setup.py tests/test_readme.py` |
+| AC 6 | `tests/test_setup_position.py` | `uv run pytest tests/test_setup_position.py tests/test_setup.py tests/test_readme.py` |
+| AC 7 | `tests/test_setup_position.py` | `uv run pytest tests/test_setup_position.py tests/test_setup.py tests/test_readme.py` |
 
 ## 4. Docs to update
 
