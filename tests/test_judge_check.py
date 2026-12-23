@@ -123,7 +123,7 @@ def test_three_bad_answers_are_cases_that_must_fail() -> None:
         assert (by_id[case_id].quality, by_id[case_id].expect) == ("helpful", "fail")
 
 
-# JCHK-AC1 (JCHK-B1), AC 10
+# JCHK-AC1 (JCHK-B1)
 def test_the_repository_holds_the_rated_answers() -> None:
     from homespeaker.evaluation import judge_check
 
@@ -638,13 +638,16 @@ def test_asking_twice_counts_the_changed_verdicts_and_takes_the_first(
     assert "accepted passed: 2 of 2" in section_of(output, "helpful")
     assert "accepted passed: 2 of 2" in section_of(output, "tone")
 
-    code, output, _ = checked(monkeypatch, capsys, passes(8), "--kept-aside", "--twice")
+    changed: list[Reply] = [reply("pass"), reply("fail"), *passes(6)]
+    code, output, _ = checked(monkeypatch, capsys, changed, "--kept-aside", "--twice")
     assert code == 0
-    assert "Changed verdicts: 0 of 4\n" in output
+    assert "Changed verdicts: 1 of 4\n" in output
 
+    # What was stored comes from the first verdict of each pair too.
     code, output, requests = checked(monkeypatch, capsys, [], "--kept-aside", "--twice")
     assert (code, requests) == (0, [])
     assert "Changed verdicts" not in output
+    assert "accepted passed: 2 of 2" in section_of(output, "helpful")
 
 
 # JCHK-AC16 (JCHK-B28, JCHK-B30): the made-up cases are asked twice too.
@@ -763,5 +766,6 @@ def test_the_page_explains_the_judge_and_its_example_of_ratings_is_accepted(
         assert needed in section
     # One term for each point that the page has to explain (JCHK-B33), and what is open.
     words = " ".join(section.split()).lower()
-    for point in ("code", "one quality", "`unknown`", "two shares", "kept aside", "30", "measured"):
+    points = ("code", "one quality", "pass or fail", "`unknown`", "two shares", "kept aside")
+    for point in (*points, "30", "measured"):
         assert point in words

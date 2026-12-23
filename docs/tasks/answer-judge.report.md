@@ -23,15 +23,15 @@
 
 ## Verification
 
-The final run of the join, each command once. `tempergraph self-check` could not run (`the engine is not installed`), so they were run as plain commands. The gate runs them itself.
+The verification commands of the plan:
 
-- `uv run pytest tests/test_judge.py`: passed, 26 tests
-- `uv run pytest tests/test_judge_report.py`: passed, 16 tests
-- `uv run pytest tests/test_judge_check.py`: passed, 40 tests
-- `uv run pytest tests/test_settings.py tests/test_prompts.py tests/test_prompts_sent.py tests/test_prompts_guide.py tests/test_costs.py tests/test_eval_report.py tests/test_eval_sample.py tests/test_brain_limits.py`: passed, 268 tests
-- `make check`: passed; ruff, format check, mypy (193 source files), shell syntax and 2950 tests, 1 deselected
+- `uv run pytest tests/test_judge.py`
+- `uv run pytest tests/test_judge_report.py`
+- `uv run pytest tests/test_judge_check.py`
+- `uv run pytest tests/test_settings.py tests/test_prompts.py tests/test_prompts_sent.py tests/test_prompts_guide.py tests/test_costs.py tests/test_eval_report.py tests/test_eval_sample.py tests/test_brain_limits.py`
+- `make check`
 
-After that run, the gate found no test for AC 12 and AC 15. In `tests/test_judge_check.py` the comment with the criterion ids of the two named tests moved from above a multi-line decorator to directly above `def`; no code changed. That this is what the gate could not read is an inference: `tempergraph self-check` still says `the engine is not installed`. After the move, `uv run pytest tests/test_judge_check.py` passed (40 tests), as did `uv run ruff check` and `uv run ruff format --check`. The other commands were not run again.
+The last visit changed only tests of the three judge files. Its own run of those three files together passed (82 tests), as did `uv run ruff check tests` and `uv run ruff format --check tests`. The gate runs the five commands itself.
 
 No real model call was made. Neither the judge's agreement with the owner nor the real cost of a call is measured.
 
@@ -51,6 +51,7 @@ The spec folder was searched for what the changed source files give to someone o
 - Phase 5: the `home` fixture of `tests/test_judge_check.py` restores `prompts.ROOT`, because the imported `repository` fixture applies to the whole file and replaces it.
 - Row 3.4: PRM-AC19 is carried by the scoring test of row 3.1 in the same file, which checks that `homespeaker prompts` lists the prompt versions that the scores record.
 - Join: in `tests/test_judge_report.py` the test of a call's contents also carries `AC 4`, and the test of failed calls now asserts the label `error` and the verdicts of the other calls, so that both criteria are shown through the command.
+- Rows 2.2, 3.2, 3.4 and 4.4: the labels `AC 6`, `AC 8` and `AC 10` were removed from the tests that assert nothing about those criteria. Each criterion is still carried, in the file its row names, by a test that asserts it.
 
 ## Notes
 
