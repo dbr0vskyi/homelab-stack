@@ -13,7 +13,20 @@ suite: misheard
 prompts: [voice-agent, spoken-lines]
 ```
 
-`voice-agent` is the voice agent's prompt and `spoken-lines` the lines added to it for a spoken question. There are two suites: `voice-agent` ([`golden.yaml`](golden.yaml)) and `misheard` ([`misheard.yaml`](misheard.yaml)). A file without the key `suite`, such as `sample.yaml`, is no suite.
+`voice-agent` is the voice agent's prompt and `spoken-lines` the lines added to it for a spoken question. There are six suites. A file without the key `suite`, such as `sample.yaml`, is no suite.
+
+| Suite | Case file | `prompts` | How each run is made |
+| --- | --- | --- | --- |
+| `voice-agent` | [`golden.yaml`](golden.yaml) | `voice-agent` | a question to the voice agent |
+| `misheard` | [`misheard.yaml`](misheard.yaml) | `voice-agent`, `spoken-lines` | a question to the voice agent, with the lines of a spoken question |
+| `chat` | [`chat.yaml`](chat.yaml) | `chat-agent`, `chat-tasks` | a message to the smart agent in a chat that can start background tasks, with a stand-in researcher |
+| `background` | [`background.yaml`](background.yaml) | `background-task` | a background task, with a stand-in researcher |
+| `researcher` | [`researcher.yaml`](researcher.yaml) | `researcher` | the researcher alone, with the real web search |
+| `voice-research` | [`voice-research.yaml`](voice-research.yaml) | `voice-research` | a question handed over from the speaker, with the real web search |
+
+The last four are the suites of the smart agent. Each run has a memory, reminders and tasks of its own in a temporary folder, a fixed clock and fixed tram and weather data. No started task is worked on, nothing of the running home is reached and no trace is sent. A stand-in researcher says what the case's `report` holds, or that it found nothing. Only the owner adds, changes or removes a case of these four.
+
+**Checks of every answer.** Every run of a suite is also checked for Markdown signs (`no_markdown`) and for the sentence of an unfinished run (`finished`), without a case saying so. A run of `voice-research` has two more checks on the spoken part: at most 25 words (`spoken_length`), and no link or symbol (`spoken_plain`).
 
 **Path.** A case judges the result and not the path to it: it is [often better to grade what the agent produced](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). The reason is that an agent can reach a right answer by calls that the author of the case did not foresee, so a case that fixes the path fails good answers. A `tool_call` expectation checks the name and the arguments of a call, never the order of the calls or how many there were.
 
@@ -229,7 +242,9 @@ uv run homespeaker eval misheard
 
 The suite names `spoken-lines`, so its questions are asked with the lines of a spoken question added to the instructions. Without a name, `homespeaker eval` runs the suite `voice-agent`.
 
-The command asks the real model, which costs tokens. It starts no further run once the runs made have cost 2 US dollars: `--limit DOLLARS` changes that, and `--no-limit` runs without a limit, which a model whose price the repository does not hold needs. A report of an evaluation that stopped says so.
+The command asks the real model, which costs tokens. It starts no further run once the runs made have cost 2 US dollars: `--limit DOLLARS` raises or lowers that limit, and `--no-limit` runs without one, which a model of the voice agent whose price the repository does not hold needs. A suite of the smart agent is not run with such a model at all. A report of an evaluation that stopped says so.
+
+A report in which a run ended because the model could not be asked, as in an outage or with a refused key, is not accepted as a score. Evaluate again.
 
 ## The merge check
 

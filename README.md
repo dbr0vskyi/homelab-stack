@@ -48,6 +48,21 @@ uv run homespeaker eval --compare evals/reports/baseline.json
 
 `eval [suite]` runs a suite of cases from `evals/` (without a name, `voice-agent`: [`evals/golden.yaml`](evals/golden.yaml)) against the real model, with a fixed time, fixed tram data and fixed weather, so run it from the repository root. It exits 0 only when every case passed and, with `--compare`, none newly fails. It starts no further run once the runs made have cost 2 US dollars; `--limit DOLLARS` changes that and `--no-limit` removes it. It writes `evals/reports/latest.json` and `evals/reports/suites/<suite>.json`, which git ignores. Each run overwrites them, so keep the report you compare against under its own name.
 
+Four suites measure the [smart agent](#smart-agent). They run its own code apart from the running service, with a fixed time and data and a fresh memory for each run, and each needs `ANTHROPIC_API_KEY`:
+
+```bash
+uv run homespeaker eval chat                             # or background, researcher, voice-research
+```
+
+`researcher` and `voice-research` search the real web. The 2 US dollar limit holds for these suites too, so a full run that costs more stops early unless you raise it with `--limit DOLLARS`. No full run has been made with a real model yet:
+
+| Suite | What it measures | Cost of one full run |
+| --- | --- | --- |
+| `chat` | a chat message, with background tasks | not measured |
+| `background` | a background task | not measured |
+| `researcher` | the researcher alone | not measured |
+| `voice-research` | a question handed over from the speaker | not measured |
+
 `eval-accept <suite>` keeps a suite's latest report as its committed score, and `eval-check` compares the scores with the repository and the base branch, with no key: see [Evaluation](evals/README.md#the-merge-check).
 
 ## Weather

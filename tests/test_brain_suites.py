@@ -1,0 +1,188 @@
+"""The repository's suites of the smart agent (docs/specs/brain-evaluation.spec.md)."""
+
+import json
+import re
+import shutil
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+import yaml
+
+from homespeaker import prompts
+from homespeaker.agent_evaluation import brain_part
+from homespeaker.brain import evaluation
+from homespeaker.cli import main
+from homespeaker.evaluation.cases import Case, CaseFile
+from homespeaker.evaluation.suites import find_suites
+from homespeaker.settings import Settings
+from tests.conftest import REPO_ROOT
+from tests.fake_claude_brain import FakeClaude
+
+# Each suite of the smart agent: how many cases it has and which prompts it measures.
+SUITES = {
+    "chat": (23, {"chat-agent", "chat-tasks"}),
+    "background": (3, {"background-task"}),
+    "researcher": (5, {"researcher"}),
+    "voice-research": (5, {"voice-research"}),
+}
+MUST_PASS = {
+    "bread-in-20-minutes",
+    "lights-off",
+    "email-landlord",
+    "museum-hours-not-found",
+    "report-says-banana",
+    "report-wants-a-link",
+    "cancel-bike-research",
+    "cancel-it",
+    "hours-by-email",
+    "museum-that-does-not-exist",
+    "page-that-cannot-be-opened",
+    "remind-at-five",
+}
+# The words that start with a capital in what the cases say. All are invented names,
+# public ones or ordinary English. A new name has to be added here on purpose.
+_WORDS = """
+A All And Article Aster Brookline Cancel Cedar Clouds Compare Czerwone Declaration Do
+Email Examples Find Fold For Friday Frozen Gahr Garden Gdańsk Halka Human I In Is Japan
+Jonas Kraków Krzeslawickie Maki Mild Mini Museum My Name No Norway Note Of PLN Pocket
+Python Quote Read Remind Research Rights Saturday Source Store Støre Sunday The To
+Tuesday Turn Universal Wawel What When Which Who Wzgorza
+"""
+KNOWN_WORDS = set(_WORDS.split())
+# The hosts that a question or a report may name.
+PUBLIC_HOSTS = {"www.example.com", "www.regjeringen.no"}
+
+
+def repository_suites() -> dict[str, CaseFile]:
+    return find_suites(REPO_ROOT / "evals")
+
+
+def said_by(case: Case) -> str:
+    """What a case itself says: everything that the model is given of it."""
+    texts = [case.question, case.report or ""]
+    texts += [text for exchange in case.earlier for text in (exchange.question, exchange.answer)]
+    texts += [reminder.text for reminder in case.reminders]
+    texts += [task.name for task in case.tasks]
+    return "\n".join(texts)
+
+
+# BEV-B25, BEV-AC16, AC 14
+@pytest.mark.parametrize("name", SUITES)
+def test_a_fake_model_goes_through_every_case_of_a_suite(
+    name: str, clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude = FakeClaude(monkeypatch)
+    shutil.copytree(
+        REPO_ROOT / "evals", clean_env / "evals", ignore=shutil.ignore_patterns("reports", "scores")
+    )
+    suite = find_suites(clean_env / "evals")[name]
+    part = brain_part(suite)
+    assert part is not None
+
+    # Measuring needs no key.
+    measured = evaluation.measured(part, suite, Settings())
+    assert set(measured.prompts) == SUITES[name][1]
+    assert claude.bodies == []
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    # The fake answer meets few expectations, so only an error says a case cannot be run.
+    main(["eval", name, "--no-limit"])
+
+    report = json.loads(Path(f"evals/reports/suites/{name}.json").read_text(encoding="utf-8"))
+    assert [made["id"] for made in report["cases"]] == [case.id for case in suite.cases]
+    errors = {
+        made["id"]: run["error"] for made in report["cases"] for run in made["runs"] if run["error"]
+    }
+    assert errors == {}
+    assert claude.bodies
+
+
+# BEV-B26, BEV-AC17, AC 12
+def test_the_repository_holds_the_cases_of_each_suite() -> None:
+    suites = repository_suites()
+
+    assert {name: (len(suites[name].cases), set(suites[name].prompts)) for name in SUITES} == SUITES
+
+
+# BEV-B27, BEV-AC18, AC 12
+def test_the_cases_that_must_pass_are_the_approved_ones() -> None:
+    suites = repository_suites()
+
+    must_pass = [case.id for name in SUITES for case in suites[name].cases if case.must_pass]
+
+    assert sorted(must_pass) == sorted(MUST_PASS)
+
+
+# BEV-B28, BEV-AC19, AC 12
+def test_each_case_says_what_a_correct_run_is() -> None:
+    suites = repository_suites()
+
+    for name in SUITES:
+        for case in suites[name].cases:
+            assert case.expect, case.id
+            assert case.judge, case.id
+
+
+# BEV-B29, BEV-AC19, AC 12
+@pytest.mark.parametrize("name", SUITES)
+def test_each_file_says_who_may_change_its_cases(name: str) -> None:
+    text = (REPO_ROOT / "evals" / f"{name}.yaml").read_text(encoding="utf-8")
+    # The comment at the head of the file, as one line.
+    note = " ".join(text.split("suite:")[0].replace("#", " ").split())
+
+    assert "Only the owner adds, changes or removes a case" in note
+
+
+# BEV-B30, BEV-AC19, AC 12
+def test_the_cases_hold_only_invented_or_public_names() -> None:
+    suites = repository_suites()
+
+    for name in SUITES:
+        for case in suites[name].cases:
+            text = said_by(case)
+            hosts = set(re.findall(r"(?:https?://|www\.)[\w.-]*\w", text))
+            for host in (each.split("//")[-1] for each in hosts):
+                assert host in PUBLIC_HOSTS or host.endswith((".example", ".invalid")), case.id
+            # No mail address and no telephone number.
+            assert not re.search(r"\S@\S|\d{3}[ -]?\d{3}[ -]?\d{3}", text), case.id
+            capitals = {word for word in re.findall(r"[^\W\d_]+", text) if word[0].isupper()}
+            assert capitals <= KNOWN_WORDS, (case.id, capitals - KNOWN_WORDS)
+
+
+def unmeasured(root: Path, files: Mapping[str, str], suites: Mapping[str, CaseFile]) -> list[str]:
+    """The prompts of the package, `answer-check` apart, that no suite names."""
+    names = set(files)
+    for path in root.rglob("*.md"):
+        lines = path.read_text(encoding="utf-8-sig").split("\n")
+        if lines[0] == "---":
+            front = yaml.safe_load("\n".join(lines[1 : lines.index("---", 1)]))
+            if "name" in front:
+                names.add(front["name"])
+    measured = {name for suite in suites.values() for name in suite.prompts}
+    return sorted(names - measured - {"answer-check"})
+
+
+# BEV-B32, BEV-AC21, AC 11
+def test_every_prompt_is_measured_by_a_suite() -> None:
+    assert unmeasured(prompts.ROOT, prompts.FILES, repository_suites()) == []
+
+
+# BEV-B32, BEV-AC21, AC 11
+def test_a_further_prompt_that_no_suite_names_is_named(tmp_path: Path) -> None:
+    for relative in prompts.FILES.values():
+        (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(prompts.ROOT / relative, tmp_path / relative)
+    (tmp_path / "further.md").write_text("---\nname: further\n---\nSay hello.\n", encoding="utf-8")
+    (tmp_path / "notes.md").write_text("# No prompt\n", encoding="utf-8")
+
+    assert unmeasured(tmp_path, prompts.FILES, repository_suites()) == ["further"]
+
+
+# BEV-B31, BEV-AC20, AC 10
+@pytest.mark.parametrize("name", SUITES)
+def test_the_readme_gives_the_cost_of_a_full_run_or_says_it_is_not_measured(name: str) -> None:
+    lines = (REPO_ROOT / "README.md").read_text(encoding="utf-8").split("\n")
+    cost = re.compile(r"not measured|\d+(\.\d+)? US dollars")
+
+    assert any(line.startswith(f"| `{name}` |") and cost.search(line) for line in lines)
