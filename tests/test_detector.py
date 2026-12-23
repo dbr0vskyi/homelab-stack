@@ -286,6 +286,49 @@ def test_starting_over_after_the_recording_has_ended_changes_nothing() -> None:
     assert record(speech(1) + silence(2), recorder).audio != b""
 
 
+def dropping_scraps() -> Recorder:
+    """The recorder of a turn that follows an interruption."""
+    return Recorder(FakeDetector(), drop_scraps=True)
+
+
+# QREC-AC5
+@pytest.mark.parametrize(
+    ("audio", "ended"),
+    [(speech(0.256), True), (speech(0.256), False), (speech(0.256) + silence(1.2), False)],
+    ids=["the audio ends", "a guard fires", "a guard fires after the end pause"],
+)
+def test_a_recording_of_nothing_but_a_scrap_gives_no_audio(audio: bytes, ended: bool) -> None:
+    recorder = Recorder(FakeDetector(), drop_scraps=True, speech_wait=0.05, total_wait=0.2)
+
+    assert record(audio, recorder, ended=ended).audio == b""
+
+
+# QREC-AC5
+def test_speech_after_a_scrap_may_last_the_full_15_seconds() -> None:
+    recording = record(speech(0.256) + silence(3) + speech(20), dropping_scraps())
+
+    assert seconds_of(recording.audio) == pytest.approx(1 + 15, abs=0.05)
+    assert peak(recording.audio[:32_000]) == 0
+
+
+# QREC-AC5
+@pytest.mark.parametrize(("pause", "recorded"), [(3.7, True), (5.0, False)])
+def test_the_wait_for_speech_after_a_scrap_counts_from_the_start(
+    pause: float, recorded: bool
+) -> None:
+    audio = speech(0.256) + silence(pause) + speech(1) + silence(2)
+
+    assert bool(record(audio, dropping_scraps()).audio) is recorded
+
+
+# QREC-AC1
+def test_speech_that_is_no_scrap_keeps_the_second_before_it() -> None:
+    recording = record(silence(2) + speech(1) + silence(2), dropping_scraps())
+
+    assert recording.audio[:32_000] == silence(1)
+    assert seconds_of(recording.audio) == pytest.approx(3, abs=0.05)
+
+
 def loud_is_speech(monkeypatch: pytest.MonkeyPatch) -> None:
     """Have Silero's model hear loud samples as speech; the rest of the detector is real."""
     from pipecat.audio.vad.silero import SileroVADAnalyzer
