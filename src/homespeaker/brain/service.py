@@ -741,6 +741,9 @@ class BrainService:
             source=source,
             failure=failure,
             answered_at_limit=answer is not None and run.recorder.answered_at_limit,
+            # What the caller sent is checked here; an unusable value is left out.
+            below=tracing.read_trace_context(run.incoming.trace_context),
+            session=tracing.read_session_name(run.incoming.session_name),
         )
         # In a thread: sending waits for Phoenix for some seconds at worst.
         await asyncio.get_running_loop().run_in_executor(_TRACE_THREADS, send)
