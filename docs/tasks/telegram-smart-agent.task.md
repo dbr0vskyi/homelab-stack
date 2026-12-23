@@ -8,10 +8,10 @@ The repository is public: no real token, account number, name, place or message 
 
 Acceptance criteria:
 
-1. A text of an approved account is answered by the smart agent, asked with the chat's conversation id and Telegram as its source. `voice_agent` and what only it used are removed.
+1. A text of an approved account is answered by the smart agent: `ask(Incoming(text, conversation, Source.TELEGRAM), wait_seconds=60)` of `homespeaker.brain.client`, with the chat's conversation id as before. `voice_agent` and what only it used are removed, also the bot's own `Incoming` and `Reply`.
 2. When the smart agent is not there, stops during a question, or fails, the person gets a short message that says so, and the bot goes on answering later messages.
-3. Each question is in the journal once, with the cost of its model calls and, if it failed, the stage and kind of failure. The bot writes the line for every reply it gets, except a pending one: the smart agent writes the line of a late result itself.
-4. The spending alert adds up costs with the smart agent's shared function, so that cached tokens and web searches count.
-5. The Compose service `telegram` gets no Claude key and no Langfuse key, and reaches the smart agent's socket. `homespeaker telegram` starts without a Claude key. A test holds this.
+3. The model calls of a question are in the journal once. The bot writes a line for every reply it waited for, and none for a pending one, whose line the smart agent writes (BREC-B4). When the smart agent is stopped during a question that the bot waits for, a second line that counts the failure is allowed, but no model call is in both.
+4. The spending alert uses `homespeaker.costs.entries_cost`, so that cached tokens and web searches count, and the bot's own `cost` is removed. TGB-B10 says so, and a test with cache reads, cache writes and web searches proves it.
+5. The Compose service `telegram` gets no Claude key, no Langfuse key and no home position, and has the folder of the smart agent's socket. `homespeaker telegram` starts without a Claude key. A test holds this.
 6. The bot waits 60 seconds for an answer. One that takes longer comes back as pending: its text is sent as it is, and the result reaches the same chat through the outbox, also after a restart of the bot. When the bot is stopped, it still finishes a wait under way, and the stop grace period leaves time for that.
-7. The setup guide says that the bot needs the smart agent to run.
+7. The setup guide says that the bot needs the smart agent to run and how to start both, and no longer says that the bot does not ask it yet or that alerts leave out web searches and cached tokens. The README and the overview spec are true too.
