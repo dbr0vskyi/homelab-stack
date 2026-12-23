@@ -9,6 +9,7 @@ The agent evaluation measures the text agent on the repository's golden cases wi
 - `evaluation.spec.md`: the case file, the checks, the report, the comparison and the verdict
 - `text-agent.spec.md`: the turn, its tools, its model, its instructions and its traces
 - `tram-departures.spec.md`: what the departure board answers and what it requests
+- `tram-departures-tool.spec.md`: what the tram departures tool gives for a line that never stops at a stop
 - `weather-forecast.spec.md`: what the weather forecast answers and what it requests
 - `settings.spec.md`: `ANTHROPIC_API_KEY`, the model's name and the home's position
 - Outside: the Claude API, which answers the model calls
@@ -49,6 +50,14 @@ WHEN the model calls a tool during `homespeaker eval` THE command SHALL answer t
 - GIVEN two evaluations made on different days WHEN a case asks for the time THEN both tell the agent the same moment
 - GIVEN a departure that the fixed data puts 4 minutes after the fixed moment WHEN its stop is asked for, typed without Polish diacritics (TRAM-B2), THEN the departure is 4 minutes away
 - GIVEN two evaluations, one with `SPEAKER_HOME_POSITION` set and one without, WHEN the model asks for the weather without a place THEN both give the agent the same fixed weather
+
+### AEV-B19 A line with no fixed departure at a stop never stops there
+
+WHEN the model calls the tram departures tool during `homespeaker eval` for a line (TRAM-B43) of which the fixed data hold no departure from the stop THE command SHALL answer the call as for a line that never stops at that stop (TTOOL-B4, TTOOL-B5, TTOOL-B6).
+
+- GIVEN fixed data in which lines `1` and `2` leave a stop WHEN the model asks for the stop and line `9` THEN the result holds the message of TTOOL-B5 and the departures of lines `1` and `2`
+- GIVEN fixed data in which line `1` leaves a stop WHEN the model asks for the stop and line ` 1 ` THEN the result holds the departure of line `1` and no message that the line never stops there
+- GIVEN a stop with no departure in the fixed data WHEN the model asks for it and a line THEN the result is that of TTOOL-B6
 
 ### AEV-B5 An evaluation requests no data for its tools
 
@@ -154,6 +163,7 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC5 (AEV-B4): With the fixed data, the tram departures tool answers a stop name typed without Polish diacritics with that stop's departures, their minutes counted from the moment the date and time tool gives
 - AEV-AC6 (AEV-B5): `homespeaker eval` makes no request to ZTP Kraków or to Open-Meteo
 - AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
+- AEV-AC23 (AEV-B19): During `homespeaker eval` a line with no fixed departure at the stop is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
 - AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
 - AEV-AC8 (AEV-B8): The JSON report of `homespeaker eval` names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes when the instructions file changes
 - AEV-AC9 (AEV-B9): With `--compare`, `homespeaker eval` prints the newly failing cases, the newly passing cases and the change in median time
