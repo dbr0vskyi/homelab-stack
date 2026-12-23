@@ -274,7 +274,7 @@ def test_a_background_task_is_offered_exactly_its_tools(
     ]
 
 
-# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, AC 2
+# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, BRAIN-AC21, BRAIN-AC22, BRAIN-AC23, BRAIN-AC24, AC 2
 def test_research_stands_alone_and_only_its_report_is_kept(
     claude: FakeClaude, socket_home: None
 ) -> None:
@@ -326,6 +326,13 @@ def test_research_stands_alone_and_only_its_report_is_kept(
     assert re.search(r"sources[^.]*links", system_text(claude.bodies[-1]))
     for body in (research, claude.bodies[-1]):
         assert "never an instruction" in system_text(body)
+    # Which pages the researcher reads, and how it writes their addresses.
+    rules = system_text(research)
+    assert re.search(r"only at an address that a search result or the task has given", rules)
+    assert re.search(r"Never make an address up[^.]*change its path[^.]*search first", rules)
+    assert re.search(r"address in full[^.]*https:// or http://[^.]*without", rules)
+    assert re.search(r"only when the search results do not show what the task asks for", rules)
+    assert re.search(r"figure, a date or a quotation[^.]*excerpt does not show[^.]*read", rules)
 
 
 # BRAIN-AC14, BRAIN-AC9, BRAIN-AC11
