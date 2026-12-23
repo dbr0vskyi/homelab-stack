@@ -49,7 +49,21 @@ WHEN the forecast gives an hour or a date THE forecast SHALL give it as the cloc
 WHEN Open-Meteo gives, as an hourly value with a time, a chance of rain, an amount of rain or a condition other than clear sky, cloud or fog THE forecast SHALL count it for the hour that ends at that time.
 
 - GIVEN a chance of rain of 90 percent and the condition moderate rain given with 15:00, and a dry sky with 14:00 and 16:00, WHEN the weather is given THEN that rain is reported from 14:00 to 15:00
-- GIVEN a temperature and a wind speed given with 15:00 WHEN the weather is given THEN they are those of 15:00
+- GIVEN a temperature, a feels-like temperature and a wind speed given with 15:00 WHEN the weather is given THEN they are those of 15:00
+
+### FCST-B16 The feels-like temperature is asked for
+
+WHEN the forecast asks Open-Meteo for the weather of a place THE forecast SHALL ask for the feels-like temperature, which Open-Meteo calls `apparent_temperature`, of the present moment and of each hour.
+
+- GIVEN a question about a place whose weather is not kept (FCST-B8) WHEN the forecast API is asked THEN the request names `apparent_temperature` among the current values and among the hourly ones
+
+### FCST-B17 A missing feels-like temperature costs no weather
+
+WHEN Open-Meteo leaves a feels-like temperature (FCST-B16) out, or sends null for it, for the present moment or for an hour THE forecast SHALL give the weather without that feels-like temperature and with all of its other values.
+
+- GIVEN null as the feels-like temperature of one hour WHEN the weather is given THEN that hour has none and the other hours keep theirs
+- GIVEN an answer with no feels-like temperatures at all WHEN the weather is asked for THEN it is given without them
+- GIVEN a feels-like temperature that is a text and not a number WHEN the weather is asked for THEN it is not available (FCST-B7)
 
 ### FCST-B5 The first place found is taken
 
@@ -140,3 +154,5 @@ WHEN `docs/setup-guide.md` is read THE repository SHALL say in it that Open-Mete
 - FCST-AC14 (FCST-B13): The setup guide and the README each say what `SPEAKER_HOME_POSITION` is for
 - FCST-AC15 (FCST-B14): A latitude or longitude nearer to 0 than 0.0001 is sent in plain decimal notation, without an exponent
 - FCST-AC16 (FCST-B15): `docs/setup-guide.md` says that Open-Meteo gets the home's exact position with each request for the weather at home and may keep coordinates in its server logs for up to 90 days
+- FCST-AC17 (FCST-B16): A forecast request names `apparent_temperature` among the current values and among the hourly values it asks for
+- FCST-AC18 (FCST-B17): With a feels-like temperature left out or sent as null, for the present moment or for an hour, the weather is given without that value and with all of its other values
