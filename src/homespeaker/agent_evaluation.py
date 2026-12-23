@@ -51,6 +51,9 @@ PRICES = {
         0.10, 0.50, 0.01, 0.125, 0.20, long_prompt=Price(0.50, 2.50, 0.05, 0.625, 1.00)
     ),
     "claude-sonnet-5-6": Price(2.00, 10.00, 0.10, 2.50, 4.00),
+    # The model judge. From the pricing page above, as recorded in
+    # docs/research/claude-opus-5-6-judge-calls.rsrch.md.
+    "claude-opus-5-6": Price(4.00, 20.00, 0.20, 5.00, 8.00),
 }
 
 

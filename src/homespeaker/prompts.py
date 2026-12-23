@@ -29,6 +29,9 @@ FILES = {
     "researcher": "brain/researcher_instructions.md",
     "voice-research": "brain/voice_instructions.md",
     "answer-check": "unanswered/instructions.md",
+    "judge-helpful": "evaluation/judge_helpful.md",
+    "judge-grounded": "evaluation/judge_grounded.md",
+    "judge-tone": "evaluation/judge_tone.md",
 }
 
 # The names of the lines that code adds to a request beside the prompts (TRACE-B15).
