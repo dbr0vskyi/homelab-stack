@@ -180,6 +180,8 @@ class Settings(BaseSettings):
     brain_model: str = Field(default="claude-sonnet-5-6", alias="SPEAKER_BRAIN_MODEL")
     # The model of the smart agent's researcher, which searches the web and reads pages.
     researcher_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_RESEARCHER_MODEL")
+    # The model judge, which scores saved answers: it is asked with `ANTHROPIC_API_KEY`.
+    judge_model: str = Field(default="claude-opus-5-6", alias="SPEAKER_JUDGE_MODEL")
     # Where downloaded data is kept. pydantic skips validators for defaults
     # unless asked, and the default's `~` needs expanding too.
     data_dir: UserPath = Field(

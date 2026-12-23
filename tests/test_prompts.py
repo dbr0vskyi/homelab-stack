@@ -32,6 +32,9 @@ HOME_PROMPTS = {
     "researcher": "SPEAKER_RESEARCHER_MODEL",
     "voice-research": "SPEAKER_BRAIN_MODEL",
     "answer-check": "SPEAKER_LLM_MODEL",
+    "judge-helpful": "SPEAKER_JUDGE_MODEL",
+    "judge-grounded": "SPEAKER_JUDGE_MODEL",
+    "judge-tone": "SPEAKER_JUDGE_MODEL",
 }
 FIELDS = ("name", "purpose", "used_by", "model_setting")
 QUESTION = "What time is it?"
@@ -374,6 +377,7 @@ def test_the_prompts_command_lists_each_prompt_without_a_key(
         "SPEAKER_LLM_MODEL": settings.llm_model,
         "SPEAKER_BRAIN_MODEL": "claude-other-brain",
         "SPEAKER_RESEARCHER_MODEL": settings.researcher_model,
+        "SPEAKER_JUDGE_MODEL": settings.judge_model,
     }
 
     code, shown = list_prompts(capsys)

@@ -1,6 +1,6 @@
 # Prompts Guide
 
-A prompt is a text that one of the home's agents, or its check of unanswered questions, gives a model as instructions. Each one is a Markdown file in `src/homespeaker/`. This guide says how to tell which text produced an answer, how to compare two texts and how to change one. The exact rules are in the [prompts spec](specs/prompts.spec.md).
+A prompt is a text that one of the home's agents, its check of unanswered questions or its judge of answers gives a model as instructions. Each one is a Markdown file in `src/homespeaker/`. This guide says how to tell which text produced an answer, how to compare two texts and how to change one. The exact rules are in the [prompts spec](specs/prompts.spec.md).
 
 ## Why prompts are treated like code
 
@@ -39,7 +39,7 @@ With [tracing on](setup-guide.md#traces), Phoenix shows:
 - A line that the code adds to a request has a name and a version too: `speech-recognition`, `hand-over`, `follow-up`, `closing-answer` and `closing-report`.
 - On the first entry of each turn or run, `metadata.prompts`: each prompt that was sent, with its version. Added lines are not in it.
 
-The check of unanswered questions is not traced, so `answer-check` shows in no trace.
+The check of unanswered questions is not traced, so `answer-check` shows in no trace. The judge's calls are not traced either, so `judge-helpful`, `judge-grounded` and `judge-tone` show in no trace.
 
 ## Compare two versions in Phoenix
 
