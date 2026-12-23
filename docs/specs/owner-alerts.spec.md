@@ -104,6 +104,12 @@ WHEN the message about cases counts cases whose missing ability is `other` THE b
 
 - GIVEN two cases of `other` since the last message WHEN the message is sent THEN it holds both explanations
 
+### ALR-B10 The setup guide says what the cost counts
+
+WHEN the setup guide is read THE repository SHALL say in it that the cost of the spending alerts (TGB-B10) counts web searches, cached tokens at the prompt cache's prices and long prompts at their higher prices.
+
+- GIVEN `docs/setup-guide.md` WHEN its parts on the spending alerts are read THEN they say that these count, and no sentence says that the cost leaves one of them out
+
 ## Acceptance criteria
 
 - TGB-AC7 (TGB-B7, TGB-B8): An outage of 3 minutes or more gives one message, also across a restart, and one when it ends, and a shorter one gives none
@@ -120,3 +126,4 @@ WHEN the message about cases counts cases whose missing ability is `other` THE b
 - ALR-AC9 (ALR-B6): The message about cases holds the link of each issue opened or reopened since the last one, and a link alone sends no message
 - ALR-AC10 (ALR-B7): The message about cases holds the explanation of each case of `other` that it counts
 - ALR-AC12 (TGB-B10): A call with cache reads, cache writes of both lifetimes, more than 100,000 input tokens and web searches adds to the month's cost what JRN-B9 and JRN-B16 count for it, its searches included
+- ALR-AC13 (ALR-B10): The setup guide says that the cost of the spending alerts counts web searches, cached tokens and the higher prices of long prompts, and nowhere that it leaves one of them out
