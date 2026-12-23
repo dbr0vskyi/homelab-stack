@@ -85,7 +85,7 @@ Add to `.env`:
 | `SPEAKER_FOLLOW_UP_TURNS` | how many follow-up answers in a row before "Hey Jarvis" is needed again: 0 to 20, `8` by default; `0` turns listening again off |
 | `SPEAKER_HOME_POSITION` | the position whose weather is given when no place is named: latitude and longitude with a comma between them; set it with `./scripts/setup.sh position` |
 
-`./scripts/setup.sh position` is the way to set the home's position: it asks for it without showing what you type and stores it in `.env`. Open-Meteo gets the exact position, unrounded, with each request for the weather at home, and may keep coordinates in its server logs, which are deleted after 90 days (up to 90 days). Then recreate the services that you run with `./scripts/setup.sh services`, which recreates those that are enabled in `.env`. To remove the position, empty its line in `.env` by hand and recreate the services again.
+`./scripts/setup.sh position` is the way to set the home's position: it asks for it without showing what you type and stores it in `.env`. Open-Meteo gets the exact position, unrounded, with each request for the weather at home, and may keep coordinates in its server logs for up to 90 days. Then recreate the services that you run with `./scripts/setup.sh services`, which recreates those that are enabled in `.env`. To remove the position, empty its line in `.env` by hand and recreate the services again.
 
 The gateway does not start without `SPEAKER_HOST`, `SPEAKER_API_KEY` and `ANTHROPIC_API_KEY`. `SPEAKER_HOME_POSITION` may stay empty: then only weather questions that name a place are answered.
 
