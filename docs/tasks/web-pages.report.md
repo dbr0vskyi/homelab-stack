@@ -29,13 +29,15 @@ The phases' own runs showed:
 - After the fixes for the review: `tests/test_brain_tasks.py`, `tests/test_brain_records.py`, `tests/test_brain_service.py`, `tests/test_gateway_hand_over.py`, `tests/test_journal.py` and `tests/test_brain_limits.py`, 264 passed. The two store cases of the BTASK-AC17 test failed before the fix in `service.py`.
 - In a preview of the gate's check after the fixes, `uv run pytest` reported no failure and `make check` failed on one test, `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which allows the tram query 0.5 s. The test passed when run alone, and the command it times imports none of the files this change touches, so the failure is put down to load on the machine.
 - The gate then reported the same single failure. A person confirmed that the test fails under the load of other projects on that computer and passes on its own, and ruled that nothing is changed for it.
+- After the fix for the blocking finding of the review (a second journal entry of a task after a restart): both cases of the new test `tests/test_brain_records.py::test_a_stop_while_the_kept_tasks_take_no_write_leaves_one_entry_of_a_task` failed before the change, each with two entries. After it, `tests/test_brain_records.py`, `tests/test_brain_tasks.py`, `tests/test_brain_service.py` and `tests/test_gateway_hand_over.py` gave 171 passed, and the new test passed in each of 10 further runs, started together. `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` were clean.
 
 ## Deviations
 
 - Row 2.4: the test also holds a second run, of a spoken question, and waits for its reply before it lets the first run go on. It shows without timing that the stop has reached both runs.
 - Row 4.14: a model call that the kept tasks do not take is warned about at each such call. Only the steps that settle an ended task warn once for each task.
 - Phase 4: the completion marks went into the plan in three edits, not one.
-- Phase 4 tests: the helpers `Disk`, `blocked`, `sending`, `Memory` and `tried_again` are in `tests/test_brain_tasks.py`, and the other test files import two of them.
+- Phase 4 tests: the helpers `Disk`, `blocked`, `sending`, `Memory` and `tried_again` are in `tests/test_brain_tasks.py`, and the other test files import some of them.
+- Row 4.16 and step 2 of the phase 4 design write a task's journal entry whatever the task store does. The code writes it only while the store takes writes, as an entry that cannot be marked there was added a second time at the next start. While the store takes no write, the entry waits, also where the journal could take it. It is added when the store takes writes again, or at the next start with the calls that the store holds. The message does not wait. For this, `TaskStore.mark_journalled` also writes that there is no entry yet.
 - Row 4.16 and step 5 of the phase 4 design say to drop an ended task after `store.delete`, also where it failed. The code drops it only once the delete has succeeded, and tries again until then. Dropping it broke BTASK-B27 and left a row that the next start would report as not finished and journal again.
 - Rows 3.2 and 3.3: their tests carry `BREC-B31` and not `BREC-AC24, AC 7`, as they assert only a part of what the journal does. The test of row 3.1 keeps both ids for the journal's part, and the whole criterion is proved in `tests/test_brain_records.py`.
 - Row 1.6: the test of the closing costs carries `BLIM-B12` and not `BLIM-AC9, AC 3`, as it asserts a sum and not what a run spends. Other tests of the file carry `BLIM-AC9`.
@@ -61,11 +63,14 @@ No second store keeps what is to be tried again, so what the task store has not 
 
 After the next start, in either case:
 
-- a chat can get a second message about a task, or `not finished` after its answer;
-- a journal entry that was written, but not marked so in the store, is added once more at that start;
-- a task that could not begin, and whose end the store never took, counts as one that only waited.
+- a chat can get a second message about a task, or `not finished` after its answer, which the owner's ruling on the stop accepts;
+- a task that could not begin, and whose end the store never took, counts as one that only waited, and gets no journal entry.
+
+A journal entry is added a second time only where the store stops taking writes, or the service is killed, between the writing of the entry and of its mark.
 
 ## Follow-up work
 
 - The comment in `src/homespeaker/gateway/hand_over.py` (above `_unreachable`) says that the brain's service never names the stage `connection`. It now does, for a spoken question that a stop cuts short.
 - A failed `outbox.send` can leave its `.tmp` file, as a retried reminder already does.
+- From the review, not blocking and not changed: `RESEARCH_READ_AGAIN` in `src/homespeaker/brain/limits.py` was worked out for pages of 5,000 tokens, so at 25,000 the most cost of a large research request is understated by a few cents.
+- From the review, not blocking and not changed: no test shows the one journal entry of a text message whose caller waits, as no program in `src/` journals one.

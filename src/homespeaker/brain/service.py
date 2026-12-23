@@ -427,19 +427,25 @@ class BrainService:
         self._write_kept(ending)
         return ending
 
-    def _write_kept(self, ending: _Ending) -> None:
-        """Bring the store up to what is done. Where it fails, a later call goes on."""
+    def _write_kept(self, ending: _Ending) -> bool:
+        """Bring the store up to what is done. Say whether it took the writes.
+
+        Where it fails, a later call goes on.
+        """
         try:
             if not ending.kept and ending.message is not None:
                 self._store.end(ending.number, ending.message, ending.failed)
                 ending.kept = True
             # No mark is written before the end is: a failure above leaves these out.
-            if ending.journalled:
-                self._store.mark_journalled(ending.number)
+            # This one is written also while there is no entry yet, so that every
+            # call tries a write and can say whether the store takes one.
+            self._store.mark_journalled(ending.number, ending.journalled)
             if ending.sent:
                 self._store.mark_sent(ending.number)
         except sqlite3.Error as error:
             _warn_once(ending, "The kept tasks cannot be written", error)
+            return False
+        return True
 
     async def recover_tasks(self) -> None:
         """Finish what a stop or a crash left of the kept tasks. None is begun again."""
@@ -472,8 +478,10 @@ class BrainService:
         async with ending.lock:
             if self._endings.get(ending.number) is not ending:
                 return  # an earlier call has done it all
-            self._write_kept(ending)
-            if not ending.journalled:
+            writable = self._write_kept(ending)
+            # An entry that the store could not mark as written would be added a
+            # second time at the next start, so it waits until the store takes writes.
+            if writable and not ending.journalled:
                 # It does not raise. A failure stops no other step.
                 ending.journalled = await asyncio.to_thread(
                     self._journal.record,
