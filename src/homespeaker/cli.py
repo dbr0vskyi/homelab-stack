@@ -265,6 +265,43 @@ def _eval_accept(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _eval_check(args: argparse.Namespace) -> int:
+    """`homespeaker eval-check`: the merge check of the score files. It writes nothing."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker import prompts
+    from homespeaker.agent_evaluation import SUITES_PATH, measured
+    from homespeaker.evaluation.merge_check import check_suite
+    from homespeaker.evaluation.scores import CannotReadError
+    from homespeaker.evaluation.suites import SuiteError, find_suites
+
+    # `model_construct` gives every setting its default and reads neither `.env` nor the
+    # environment: the verdict is the same on every computer, and no key is needed.
+    settings = Settings.model_construct()
+    try:
+        suites = find_suites(SUITES_PATH)
+    except SuiteError as error:
+        print(f"Cannot load the suites: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    failed = False
+    for name, suite in suites.items():
+        try:
+            measure = measured(suite, settings)
+        except (OSError, UnicodeDecodeError) as error:
+            # The voice agent's prompt is the only file that measuring reads.
+            file = prompts.FILES["voice-agent"]
+            print(f"Cannot read the prompt voice-agent ({file}): {error}", file=sys.stderr)
+            return EXIT_BAD_SETTINGS
+        try:
+            verdict = check_suite(name, suite, measure, base=args.base)
+        except CannotReadError as error:
+            print(f"{error}", file=sys.stderr)
+            return EXIT_BAD_SETTINGS
+        for line in verdict.lines:
+            print(line, flush=True)
+        failed = failed or verdict.failed
+    return EXIT_EVALUATION_FAILED if failed else EXIT_OK
+
+
 def _unknown_suite(name: str, suites: Collection[str]) -> None:
     """Say that there is no such suite, with the names of those there are."""
     known = ", ".join(suites) or "none"
@@ -560,6 +597,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="the branch whose score a drop is measured from (default: origin/main)",
     )
     accepting.set_defaults(handler=_eval_accept)
+    checking = commands.add_parser(
+        "eval-check", help="check the committed scores, with no key and no request"
+    )
+    checking.add_argument(
+        "--base",
+        default="origin/main",
+        metavar="BRANCH",
+        help="the branch whose scores are compared (default: origin/main)",
+    )
+    checking.set_defaults(handler=_eval_check)
     case_eval = commands.add_parser(
         "case-eval", help="measure the check of unanswered questions on the check cases"
     )
