@@ -27,7 +27,7 @@ from homespeaker.unanswered.cases import Ability, Case, Cause, WayIn
 FOLDER = "unanswered"
 # How often a running program looks for cases that are too old (STORE-B4).
 TIDY_SECONDS = 3600.0
-_ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{8}")
+ID_PATTERN = re.compile(r"\d{8}-\d{6}-[0-9a-f]{8}")
 _DAY_SECONDS = 24 * 60 * 60
 
 logger = logging.getLogger(__name__)
@@ -102,17 +102,17 @@ class CaseStore:
 
     def has(self, case_id: str) -> bool:
         """Whether the case with this id is kept. It blocks on the disk."""
-        if not _ID.fullmatch(case_id):
+        if not ID_PATTERN.fullmatch(case_id):
             return False
-        case = _read(self._folder / f"{case_id}.json")
+        case =_read(self._folder / f"{case_id}.json")
         return case is not None and not self._too_old(case.at.timestamp())
 
     def delete(self, case_id: str) -> bool:
         """Delete one case, and say whether there was one with this id."""
         # Only an id names a file: `../x` must not reach outside the folder.
-        if not _ID.fullmatch(case_id):
+        if not ID_PATTERN.fullmatch(case_id):
             return False
-        file = self._folder / f"{case_id}.json"
+        file =self._folder / f"{case_id}.json"
         existed = file.exists()
         file.unlink(missing_ok=True)
         return existed
@@ -143,17 +143,22 @@ class CaseStore:
         return self._now().timestamp() - since > self._settings.case_days * _DAY_SECONDS
 
     def _write(self, case: Case) -> None:
-        self._folder.mkdir(parents=True, exist_ok=True)
-        # `mkstemp` makes a file that only this user can read and write (STORE-B2).
-        # The rename makes the case appear whole.
-        descriptor, name = tempfile.mkstemp(dir=self._folder, suffix=".tmp")
-        aside = Path(name)
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write(case.model_dump_json(exclude_none=True))
-            aside.replace(self._folder / f"{case.id}.json")
-        finally:
-            aside.unlink(missing_ok=True)  # gone already when the rename worked
+        write_whole(self._folder / f"{case.id}.json", case.model_dump_json(exclude_none=True))
+
+
+def write_whole(file: Path, text: str) -> None:
+    """Write the file so that it appears whole or not at all, for this user only."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    # `mkstemp` makes a file that only this user can read and write (STORE-B2).
+    # The rename makes the file appear whole.
+    descriptor, name = tempfile.mkstemp(dir=file.parent, suffix=".tmp")
+    aside = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        aside.replace(file)
+    finally:
+        aside.unlink(missing_ok=True)  # gone already when the rename worked
 
 
 def _read(file: Path) -> Case | None:
