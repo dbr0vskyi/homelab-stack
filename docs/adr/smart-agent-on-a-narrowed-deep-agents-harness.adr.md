@@ -101,7 +101,7 @@ At the search size of A4, a voice question that searches twice and then asks for
 
 - A new version adds a tool or a middleware to an agent. Limited by: `deepagents<0.8` in `pyproject.toml`. Noticed by: the test that pins the tool names.
 - `drop_block` hides a mistake that changes the prefix on every request, which the provider warns of. Limited by: the only changes meant are edited instructions and upgrades. Noticed by: cache write tokens in the journal that do not fall after a conversation's first requests.
-- Text from the web steers a text conversation into putting its content into a search. Limited by: the voice agent holds nothing private, pages are read only at addresses already present, and web text is named as data (BRAIN-B14). Noticed by: the searches in the trace (BREC-B6).
+- Text from the web steers a text conversation into putting its content into a search or an address. Limited by: the voice agent holds nothing private, and web text is named as data (BRAIN-B14). Not limited: the answering model may write an address into a research task, and the researcher can open it, so what the address holds reaches that site. Noticed by: the searches in the trace (BREC-B6).
 - A PDF that is read is not cut to the page limit: one of 500 kB adds about 125,000 tokens. With 3 of them in one research request a text message can cost up to about 2.10 dollars, and with 2 in one voice question up to about 1.10: the figures above, the PDFs' tokens beyond the page limit at the write price (0.75 and 0.61 dollars) and their reading again within the request (0.26 and 0.10). A larger PDF costs more. Limited by: 3 page reads (BLIM-B6), and the spending limit stops the next request. Noticed by: a journal entry above the largest cost.
 
 ## Assumptions
