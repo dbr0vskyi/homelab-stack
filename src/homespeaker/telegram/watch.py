@@ -1,6 +1,6 @@
-"""What the bot tells on its own: the speaker is down, yesterday's errors, spending
-and the new cases of questions without a useful answer. It also makes the day's run
-that opens GitHub issues for them.
+"""What the bot tells on its own: the speaker is down, yesterday's errors, spending,
+and the new cases of questions without a useful answer and new feature requests.
+It also makes the day's run that opens GitHub issues for the two.
 
 `Watch.check` starts every 30 seconds, or at once after one that took longer. What
 was already told is kept in a small file, so that a restart repeats nothing. It is
@@ -25,6 +25,7 @@ from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
 from homespeaker.unanswered import issues
 from homespeaker.unanswered.cases import Ability, Case, Cause
+from homespeaker.unanswered.requests import FeatureRequest, RequestStore
 from homespeaker.unanswered.store import CaseStore
 
 CHECK_SECONDS = 30.0
@@ -54,6 +55,7 @@ class _State(BaseModel):
     issues_on: date | None = None
     cases_on: date | None = None
     told_cases: tuple[str, ...] = ()
+    told_requests: tuple[str, ...] = ()
     # The links of issues that no message about cases has held yet.
     issue_links: tuple[str, ...] = ()
 
@@ -87,6 +89,7 @@ class Watch:
         self._case_days = settings.case_days
         self._token = settings.github_issues_token
         self._cases = CaseStore(settings, now=now)
+        self._requests = RequestStore(settings)
         self._send = send
         self._now = now
         self._connected = connected
@@ -170,31 +173,50 @@ class Watch:
     async def _check_issues(self) -> None:
         now = self._now().astimezone(self._zone)
         today = now.date()
-        if self._token is None or self._case_days == 0:
+        if self._token is None:
             return
         if now.time() < SUMMARY_TIME or self._state.issues_on == today:
             return
         # Saved before the first request: a run that fails waits for the next day.
         self._save(issues_on=today)
-        cases = await asyncio.to_thread(self._cases.kept)
+        cases = await self._kept_cases()
+        requests = await asyncio.to_thread(self._requests.kept)
+        # With no kept days only a feature request brings a run.
+        if self._case_days == 0 and not requests:
+            return
         # In a thread: the requests block, and the bot goes on answering.
-        links = await asyncio.to_thread(issues.run, cases, issues.GitHub(self._token))
+        links = await asyncio.to_thread(issues.run, cases, issues.GitHub(self._token), requests)
         if links:
             self._save(issue_links=(*self._state.issue_links, *links))
 
     async def _check_cases(self) -> None:
+        """Send the day's message about new cases and new feature requests."""
         now = self._now().astimezone(self._zone)
         today = now.date()
-        if self._case_days == 0 or now.time() < SUMMARY_TIME or self._state.cases_on == today:
+        if now.time() < SUMMARY_TIME or self._state.cases_on == today:
             return
-        kept = await asyncio.to_thread(self._cases.kept)
-        told = set(self._state.told_cases)
-        new = [case for case in kept if case.id not in told]
-        if not new:
+        cases = await self._kept_cases()
+        requests = await asyncio.to_thread(self._requests.kept)
+        told_cases = set(self._state.told_cases)
+        new_cases = [case for case in cases if case.id not in told_cases]
+        told_requests = set(self._state.told_requests)
+        new_requests = [request for request in requests if request.id not in told_requests]
+        if not new_cases and not new_requests:
             self._save(cases_on=today)  # the links wait for the next message
             return
-        await self._send(case_message(new, self._state.issue_links))
-        self._save(cases_on=today, told_cases=tuple(case.id for case in kept), issue_links=())
+        await self._send(day_message(new_cases, self._state.issue_links, new_requests))
+        self._save(
+            cases_on=today,
+            told_cases=tuple(case.id for case in cases),
+            told_requests=tuple(request.id for request in requests),
+            issue_links=(),
+        )
+
+    async def _kept_cases(self) -> list[Case]:
+        """The kept cases; none where `SPEAKER_CASE_DAYS` is 0."""
+        if self._case_days == 0:
+            return []
+        return await asyncio.to_thread(self._cases.kept)
 
     def _load(self) -> _State:
         try:
@@ -226,8 +248,8 @@ def summary(entries: list[Entry]) -> str | None:
     return "\n".join(lines)
 
 
-def case_message(cases: list[Case], links: tuple[str, ...]) -> str:
-    """What the owner is told about new cases: counts, links and explanations.
+def day_message(cases: list[Case], links: tuple[str, ...], requests: list[FeatureRequest]) -> str:
+    """What the owner is told of a day: new cases, links and new feature requests.
 
     Cases of a cause in `_COUNTED_BY_CAUSE` are no missing ability: they are counted
     under its words, the others by group.
@@ -235,11 +257,15 @@ def case_message(cases: list[Case], links: tuple[str, ...]) -> str:
     others = [case for case in cases if case.cause not in _COUNTED_BY_CAUSE]
     groups = Counter(case.group for case in others)
     causes = Counter(case.cause for case in cases)
-    lines = [f"Questions without a useful answer since the last message: {len(cases)}"]
-    lines += [f"• {group}: {count}" for group, count in groups.most_common()]
-    lines += [
-        f"{words}: {causes[cause]}" for cause, words in _COUNTED_BY_CAUSE.items() if causes[cause]
-    ]
+    lines = []
+    if cases:
+        lines += [f"Questions without a useful answer since the last message: {len(cases)}"]
+        lines += [f"• {group}: {count}" for group, count in groups.most_common()]
+        lines += [
+            f"{words}: {causes[cause]}"
+            for cause, words in _COUNTED_BY_CAUSE.items()
+            if causes[cause]
+        ]
     if links:
         lines += ["Issues:", *links]
     other = [
@@ -249,4 +275,11 @@ def case_message(cases: list[Case], links: tuple[str, ...]) -> str:
     ]
     if other:
         lines += ["Missing, as other:", *other]
+    if requests:
+        lines += [f"Feature requests since the last message: {len(requests)}"]
+    for request in requests:
+        # One line for the title and an indent for the text, so that no line of a
+        # feature request looks like a heading of the message.
+        lines += [f"• {' '.join(request.title.split())}"]
+        lines += [f"  {line}" for line in request.what_it_should_do.splitlines()]
     return "\n".join(lines)
