@@ -40,6 +40,12 @@ One speed test is close to its limit and can fail `make check`: `tests/test_tram
 
 It failed again on the visit that added the `SPEAKER_PLACE_NAMES` assertion: once in the preview's `make check` (1 failed, 1055 passed), then three times alone, with best times of 1.46 s, 0.91 s and 0.66 s, and it passed on the fourth run alone. Nothing on the path of `trams next` changed between those runs.
 
+The gate then refused the change for that one failure of `make check`. On the visit after, the test run alone gave best times of 2.09 s, 2.41 s, 0.55 s and 0.52 s as the load fell, and then passed. The timing test and its limit were not changed.
+
+On that visit one test was also made stronger, for a note of the review: the TRC-AC11 test in `tests/test_trace_store.py` checked only that the gateway gets an empty `PHOENIX_URL`, and now also that the program reads an empty value as the host's loopback port 6006. It passed at once, and the other checks of that file, ruff, format and `uv run mypy` were clean.
+
+That change of the tree made the preview run `make check` anew, and it failed again on the timing test alone (1 failed, 1055 passed), shortly after the test had passed by itself. Run after that, the test failed both with the trace store and tracing tests before it (best 1.49 s) and by itself (best 1.88 s), so the tests that run before it are not what slows it. `make check` has not passed on this tree. It needs a run on a quiet machine, or a decision about the timing test.
+
 `trams next` loads neither `tracing.py` nor the agent; of the changed source files it loads `settings.py`, where only the Phoenix fields replace the Langfuse ones.
 
 ## Checks on a running stack, not run
