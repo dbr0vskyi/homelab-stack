@@ -20,6 +20,7 @@ The agent evaluation measures the text agent on a suite of cases with the real m
 - `tram-departures-tool.spec.md`: what the tram departures tool gives for a line that never stops at a stop
 - `weather-forecast.spec.md`: what the weather forecast answers and what it requests
 - `settings.spec.md`: `ANTHROPIC_API_KEY`, the model's name and the home's position
+- `brain-evaluation.spec.md`: which suites are the brain's and when one is refused for a model's price
 - Outside: the Claude API, which answers the model calls
 
 ## Does not own
@@ -30,12 +31,13 @@ The agent evaluation measures the text agent on a suite of cases with the real m
 - How a turn runs, which tools there are and what a trace holds: `text-agent.spec.md`
 - Which departures a stop has and when live data or a timetable is unavailable: `tram-departures.spec.md`
 - What the weather forecast gives and when the weather is not available: `weather-forecast.spec.md`
+- What a run of a suite of the brain does, what it reaches and what its report states: `brain-evaluation.spec.md`
 
 ## Behaviours
 
 ### AEV-B1 The eval command runs a suite against the agent
 
-WHEN `homespeaker eval` runs THE command SHALL run the cases of one suite, `voice-agent` unless the caller gives another suite's name after `eval`, each as often as EVAL-B14 and EVAL-B39 say unless the cost limit ends the runs (AEV-B34, AEV-B36), each run being one turn of the text agent that is given the case's question and its earlier exchanges (EVAL-B33, AGT-B40).
+WHEN `homespeaker eval` runs THE command SHALL run the cases of one suite, `voice-agent` unless the caller gives another suite's name after `eval`, each as often as EVAL-B14 and EVAL-B39 say unless the cost limit ends the runs (AEV-B34, AEV-B36), each run of a suite of the text agent, which is any that BEV-B1 does not take, being one turn of that agent that is given the case's question and its earlier exchanges (EVAL-B33, AGT-B40).
 
 - GIVEN a case with `runs: 2` and `SPEAKER_LLM_MODEL` naming a model WHEN `homespeaker eval` runs THEN the agent takes two turns with its question, with model calls that name that model (AGT-B4)
 - GIVEN a case that lists an earlier exchange WHEN `homespeaker eval` runs it THEN the model calls of its turn hold that exchange before the question
@@ -63,7 +65,7 @@ WHEN the case files of `evals/` are read THE repository SHALL hold the golden ca
 
 ### AEV-B39 A suite names only prompts that are measured
 
-WHEN `homespeaker eval` or the merge check reads a suite of `evals/` whose `prompts` hold a name other than `voice-agent` and `spoken-lines` THE command SHALL exit with code 2 and name the suite and that name, having run no case.
+WHEN `homespeaker eval` or the merge check reads a suite of `evals/` whose `prompts` hold a name that is none of `voice-agent`, `spoken-lines`, `chat-agent`, `chat-tasks`, `background-task`, `researcher` and `voice-research` THE command SHALL exit with code 2 and name the suite and that name, having run no case.
 
 - GIVEN a suite with `prompts: [voice-agent, spoken_lines]` WHEN it is evaluated THEN the command exits 2, names `spoken_lines` and makes no model call
 
@@ -82,7 +84,7 @@ WHEN a turn of `homespeaker eval` calls the model THE command SHALL offer it the
 
 ### AEV-B22 An evaluated agent has the instructions of ask
 
-WHEN a turn of `homespeaker eval` calls the model for a suite whose prompts do not name `spoken-lines` THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5, TURN-B40).
+WHEN a turn of `homespeaker eval` calls the model for a suite of the text agent whose prompts do not name `spoken-lines` THE command SHALL send it the same instructions as a turn of `homespeaker ask`, with no line of the voice gateway added (HAND-B5, TURN-B40).
 
 - GIVEN the suite `voice-agent` WHEN `homespeaker eval` runs a case of it THEN the instructions of its model calls name no `ask_smart_agent` and hold no line on speech recognition
 
@@ -154,7 +156,7 @@ WHEN `homespeaker eval` writes the report of a suite THE command SHALL leave the
 
 ### AEV-B8 The JSON report says what was measured
 
-WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what was measured (EVAL-B31, EREP-B3): the model that `SPEAKER_LLM_MODEL` names and, as the fingerprint of the instructions that the agent sends (AGT-B5), the fingerprint of the prompt `voice-agent` (PRM-B7) or, with the lines of a spoken question (AEV-B24), that of the prompt's text followed by those lines.
+WHEN `homespeaker eval` writes its JSON report of a suite of the text agent THE command SHALL say in it what was measured (EVAL-B31, EREP-B3): the model that `SPEAKER_LLM_MODEL` names and, as the fingerprint of the instructions that the agent sends (AGT-B5), the fingerprint of the prompt `voice-agent` (PRM-B7) or, with the lines of a spoken question (AEV-B24), that of the prompt's text followed by those lines.
 
 - GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN the JSON report is read THEN it names that model, also in `models` under `SPEAKER_LLM_MODEL`
 - GIVEN an edit to the prompt's text between two evaluations WHEN their JSON reports are read THEN their fingerprints differ, and an edit to its front matter alone leaves them alike
@@ -163,14 +165,14 @@ WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what 
 
 ### AEV-B29 The report fingerprints the prompts of the suite
 
-WHEN `homespeaker eval` writes its JSON report THE command SHALL give in `prompts` (EREP-B2) the fingerprint of the prompt `voice-agent` (PRM-B7) under its name and, for a suite that names `spoken-lines`, the SHA-256 of the text of the two lines of HAND-B5 and TURN-B40 under that name.
+WHEN `homespeaker eval` writes its JSON report of a suite of the text agent THE command SHALL give in `prompts` (EREP-B2) the fingerprint of the prompt `voice-agent` (PRM-B7) under its name and, for a suite that names `spoken-lines`, the SHA-256 of the text of the two lines of HAND-B5 and TURN-B40 under that name.
 
 - GIVEN an edit to the line on speech recognition WHEN both suites are evaluated THEN the report of `misheard` holds another value for `spoken-lines`, and that of `voice-agent` has no such entry
 - GIVEN an edit to the text of the prompt `voice-agent` WHEN both suites are evaluated THEN both reports hold another value for `voice-agent`
 
 ### AEV-B30 The report fingerprints the agent's tools
 
-WHEN `homespeaker eval` writes its JSON report THE command SHALL record in it the fingerprint of the tools that its turns offer the model (AEV-B3, EREP-B5).
+WHEN `homespeaker eval` writes its JSON report of a suite of the text agent THE command SHALL record in it the fingerprint of the tools that its turns offer the model (AEV-B3, EREP-B5).
 
 - GIVEN an edit to the description of the hand-over tool between two evaluations WHEN their JSON reports are read THEN the fingerprints of the tools differ
 
@@ -210,9 +212,9 @@ WHEN `homespeaker eval` is to measure a model whose price the repository does no
 
 ### AEV-B36 The limit can be left out
 
-WHEN the caller of `homespeaker eval` asks to run without a limit THE command SHALL make every run that is due, whatever it costs.
+WHEN the caller of `homespeaker eval` asks to run without a limit THE command SHALL make every run that is due, whatever it costs, unless the suite is refused for a model's price (BEV-B15).
 
-- GIVEN a model without a held price and that request WHEN `homespeaker eval` runs THEN every case runs
+- GIVEN `SPEAKER_LLM_MODEL` naming a model without a held price and that request WHEN `homespeaker eval` runs the golden cases THEN every case runs
 - GIVEN the default model and that request WHEN the runs made have cost more than 2 dollars THEN the next run is made
 
 ### AEV-B9 A comparison with an earlier report is printed
@@ -238,7 +240,7 @@ WHEN `homespeaker eval` has made its report THE command SHALL exit with code 0 e
 
 ### AEV-B11 Each run is traced as an evaluation's
 
-WHEN a run of `homespeaker eval` ends THE command SHALL have the agent trace its turn as part of an evaluation (AGT-B36).
+WHEN a run of a suite of the text agent ends THE command SHALL have the agent trace its turn as part of an evaluation (AGT-B36).
 
 - GIVEN `PHOENIX_API_KEY` set in `.env` WHEN 20 runs end THEN 20 traces are sent with that key, each to the project of evaluations (AGT-B36)
 - GIVEN the key set and a run whose model call fails WHEN it ends THEN its trace is sent to that project too (AGT-B27)
@@ -292,7 +294,7 @@ WHEN the golden case file or the fixed data is read THE repository SHALL hold in
 
 ### AEV-B18 The report gives what the evaluation cost
 
-WHEN `homespeaker eval` has made its report THE command SHALL give in it the tokens of the model calls of every run that ended with an answer or at a hand-over and, for a model whose price the repository holds, their cost (EVAL-B32, EVAL-B36).
+WHEN `homespeaker eval` has made its report of a suite of the text agent THE command SHALL give in it the tokens of the model calls of every run that ended with an answer or at a hand-over and, for a model whose price the repository holds, their cost (EVAL-B32, EVAL-B36).
 
 - GIVEN the default model WHEN the command ends THEN the printed report gives input tokens, output tokens and a cost in US dollars
 - GIVEN a model whose price is not held, run without a limit (AEV-B36), WHEN the command ends THEN the printed report gives the tokens and says that the price is not known
