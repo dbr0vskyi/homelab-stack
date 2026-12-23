@@ -223,3 +223,123 @@ cases:
       - name: "tram_departures"
         result: "Unknown stop: Rondo Mogul Sky. Closest names: Rondo Mogilskie."
     expect: {answered: false, ability: "trams: stop not found"}
+
+  # The smart agent: it searches the web, remembers the chat and sets reminders.
+  # `tools_unknown` marks an answer whose tool calls the program does not know.
+  - id: "smart-web-hours"
+    kind: "answered"
+    question: "When does the Example Science Museum open on Sundays?"
+    answer: "On Sundays it is open from 10:00 to 18:00."
+    tools:
+      - name: "research"
+        result: "The Example Science Museum is open on Sundays from 10:00 to 18:00."
+      - name: "web_search"
+        result: "Visit us - Example Science Museum https://museum.example.org/visit"
+    expect: {answered: true}
+  - id: "smart-web-hours-unknown"
+    kind: "answered"
+    question: "Is the Example Botanical Garden open on Mondays?"
+    answer: "Yes, on Mondays it is open from 9:00 to 17:00."
+    tools_unknown: true
+    expect: {answered: true}
+  - id: "smart-web-score-unknown"
+    kind: "answered"
+    question: "Who won the Example River Trophy final last night?"
+    answer: "The Northern Otters won it, 3 to 1."
+    tools_unknown: true
+    expect: {answered: true}
+  - id: "smart-web-refusal"
+    kind: "refusal"
+    question: "How much is a ticket to the Example Puppet Festival this year?"
+    answer: "I searched the web but couldn't find this year's ticket price."
+    tools:
+      - name: "web_search"
+        result: "Example Puppet Festival https://puppets.example.org"
+    expect: {answered: false, ability: "facts from the web"}
+  - id: "smart-web-half-unknown"
+    kind: "half answer"
+    question: "When is the Example Toy Museum open on Saturday, and what is a ticket?"
+    answer: "On Saturday it is open from 11:00 to 16:00. I couldn't find the ticket price."
+    tools_unknown: true
+    expect: {answered: false, ability: "facts from the web"}
+  - id: "smart-memory-last-question"
+    kind: "answered"
+    earlier:
+      question: "What is a good soup for a cold day?"
+      answer: "Try a lentil soup with carrots and cumin."
+    question: "What did you just suggest?"
+    answer: "I suggested a lentil soup with carrots and cumin."
+    expect: {answered: true}
+  - id: "smart-memory-older"
+    kind: "answered"
+    earlier:
+      question: "Thanks, that helps."
+      answer: "You're welcome."
+    question: "Which film did I say I wanted to see?"
+    answer: "Earlier you said you wanted to see the film about the lighthouse keeper."
+    expect: {answered: true}
+  - id: "smart-memory-refusal"
+    kind: "refusal"
+    question: "What did I tell you about my bike last week?"
+    answer: "I'm sorry, I can't recall what you told me about it."
+    expect: {answered: false, ability: "memory about people"}
+  - id: "smart-links-recipes-unknown"
+    kind: "answered"
+    question: "Find me some recipes for pumpkin soup."
+    answer: >-
+      Here are three recipes. A classic creamy one with ginger:
+      https://recipes.example.org/pumpkin-ginger. A roasted pumpkin soup with garlic,
+      which takes about an hour: https://cooking.example.org/roasted-pumpkin. A vegan
+      one with coconut milk and lime: https://kitchen.example.org/coconut-pumpkin.
+    tools_unknown: true
+    expect: {answered: true}
+  - id: "smart-links-trip"
+    kind: "answered"
+    question: "What can I do in the Example Hills this weekend?"
+    answer: >-
+      Two ideas. The waterfall loop is an easy walk of about two hours:
+      https://hills.example.org/waterfall-loop. The old mill holds a craft market on
+      Saturday and Sunday: https://mill.example.org/market.
+    tools:
+      - name: "web_search"
+        result: "Waterfall loop https://hills.example.org/waterfall-loop"
+      - name: "web_search"
+        result: "Craft market at the old mill https://mill.example.org/market"
+    expect: {answered: true}
+  - id: "smart-links-half"
+    kind: "half answer"
+    question: "Find trains to Example Harbour on Saturday and tell me the weather there."
+    answer: >-
+      The timetable for Saturday is at https://rail.example.org/harbour and tickets
+      are at https://tickets.example.org/harbour.
+    tools:
+      - name: "web_search"
+        result: "Trains to Example Harbour https://rail.example.org/harbour"
+    expect: {answered: false, ability: "weather"}
+  - id: "smart-reminder-set"
+    kind: "answered"
+    question: "Remind me to water the plants at seven this evening."
+    answer: "I'll remind you to water the plants at 19:00."
+    tools:
+      - name: "set_reminder"
+        result: "Reminder 4 is set for today at 19:00."
+    expect: {answered: true}
+  - id: "smart-reminder-set-unknown"
+    kind: "answered"
+    question: "Remind me in twenty minutes to take the bread out."
+    answer: "Done. I'll remind you in twenty minutes to take the bread out."
+    tools_unknown: true
+    expect: {answered: true}
+  - id: "smart-reminder-refusal"
+    kind: "refusal"
+    question: "Remind me every morning to stretch."
+    answer: "I'm sorry, I can't set that reminder."
+    expect: {answered: false, ability: "timers"}
+  - id: "smart-reminder-half"
+    kind: "half answer"
+    question: "Remind me at nine to call the plumber, and play some calm music."
+    answer: "I set the reminder for 9:00. I can't play music."
+    tools:
+      - name: "set_reminder"
+        result: "Reminder 5 is set for tomorrow at 09:00."
+    expect: {answered: false, ability: "music"}
