@@ -8,7 +8,7 @@
 | AC 2 | done | `tests/test_brain_web_addresses.py::test_after_a_report_the_addresses_of_user_messages_are_refused` |
 | AC 3 | done | `tests/test_brain_web_addresses.py::test_a_host_that_the_person_wrote_stays_open` |
 | AC 4 | done | `tests/test_brain_web_addresses.py::test_after_a_report_the_words_lose_their_addresses_and_say_to_search` |
-| AC 5 | done | `tests/test_brain_web_addresses.py::test_a_task_started_after_web_text_refuses_from_its_first_research` |
+| AC 5 | done | `tests/test_brain_web_addresses.py::test_a_task_started_without_web_text_is_open_until_its_first_report` `tests/test_brain_web_addresses.py::test_a_task_started_after_web_text_refuses_from_its_first_research` |
 | AC 6 | done | `tests/test_brain_web_addresses.py::test_every_request_of_a_voice_question_refuses_the_addresses_of_user_messages` |
 | AC 7 | done | `tests/test_brain_web_addresses.py::test_an_official_address_is_open_in_a_new_chat_and_searched_for_after_a_report` |
 | AC 8 | done | The criterion is about what a decision record says, which no user or caller runs, so no test of it can start at a public entry point. |
@@ -18,7 +18,7 @@
 | AC 12 | done | `tests/test_brain_service.py::test_a_caller_that_goes_before_pending_stops_the_run_and_the_brain_journals_it` |
 | AC 13 | done | `tests/test_brain_service.py::test_a_question_the_client_gave_up_on_is_left_to_the_caller` |
 
-AC 7 is met only as far as the repository can see: its test shows what the researcher may open and is told. Whether the real models answer the two questions from official pages is the operator's check, and it has not been made.
+AC 7 is met only as far as the repository can see: its test shows what the researcher may open and is told. Whether the real models answer the two questions from official pages is the operator's check. The run has not made it; the operator makes it.
 
 ## Verification
 
@@ -53,6 +53,5 @@ Searched for what the changed source files give to someone outside, and read the
 
 ## For the pull request to tell the owner
 
-- AC 7 is not checked by the run.
+- AC 7 is not checked by the run; the operator makes that check.
 - The replaced harness record carries no mark of it, and its "Not limited" line is no longer true; an accepted record is not edited.
-- The new record says that link previews are prevented in the bot by a change of its own. Discovery's review found no such change in this worktree.
