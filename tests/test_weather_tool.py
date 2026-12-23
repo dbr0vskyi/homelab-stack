@@ -297,7 +297,6 @@ def test_a_day_of_the_week_is_summed_up() -> None:  # WTOOL-AC13
     assert "rain_likely" not in result["days"][0]
 
 
-# WTOOL-AC18, WTOOL-AC17, AC 3
 @pytest.mark.parametrize(
     ("temperature", "feels_like", "said"),
     [
@@ -308,7 +307,7 @@ def test_a_day_of_the_week_is_summed_up() -> None:  # WTOOL-AC13
         (5.0, 2.5, (5, 2)),  # a half goes to the even number
     ],
 )
-def test_now_says_how_warm_it_feels_when_that_differs(
+def test_now_says_how_warm_it_feels_when_that_differs(  # WTOOL-AC18, WTOOL-AC17, AC 3
     temperature: float, feels_like: float, said: tuple[int, int | None]
 ) -> None:
     current = Current(temperature, 11.6, 3, feels_like=feels_like)
