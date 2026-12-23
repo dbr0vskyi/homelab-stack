@@ -23,9 +23,9 @@ AC 10 is open in one part. The cost in the report counts web searches and cached
 
 ## Verification
 
-Neither `uv run pytest` nor `make check` was run in full, by the phases or by the join. The preview that was to run them, `tempergraph self-check`, exited 127 with "the engine is not installed", so it ran nothing. The gate runs both commands.
+Neither `uv run pytest` nor `make check` was run in full. The preview that was to run them, `tempergraph self-check`, exited 127 with "the engine is not installed", so it ran nothing. The gate runs both commands.
 
-- `uv run pytest`: not run by the phases as a whole. Their runs showed: phase 1, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_cases.py` and `test_eval_sample.py`, 202 passed; phase 2, `test_eval_run.py`, `test_eval_report.py`, `test_eval_scores.py` and `test_agent_evaluation.py`, 186 passed; phase 3, `test_brain_agent.py` and `test_brain_evaluation.py`, 32 passed; phase 4, `test_brain_evaluation.py` and `test_brain_client.py`, 52 passed; phase 5, `test_brain_suites.py` and `test_eval_suites.py`, 34 passed. No phase ran `test_costs.py` or `test_brain_limits.py`, which cover the moved pricing code.
+- `uv run pytest`: not run by the phases as a whole. After the tests were corrected for the last review, `test_brain_evaluation.py`, `test_eval_report.py` and `test_brain_suites.py` were run: 116 passed. `ruff check tests`, `ruff format --check tests` and `mypy` were clean. Their runs showed: phase 1, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_cases.py` and `test_eval_sample.py`, 202 passed; phase 2, `test_eval_run.py`, `test_eval_report.py`, `test_eval_scores.py` and `test_agent_evaluation.py`, 186 passed; phase 3, `test_brain_agent.py` and `test_brain_evaluation.py`, 32 passed; phase 4, `test_brain_evaluation.py` and `test_brain_client.py`, 52 passed; phase 5, `test_brain_suites.py` and `test_eval_suites.py`, 34 passed. No phase ran `test_costs.py` or `test_brain_limits.py`, which cover the moved pricing code.
 - `make check`: not run by the phases. They ran `ruff check`, `ruff format --check` and `mypy` on their changes, which were clean.
 
 ## Deviations
@@ -36,9 +36,13 @@ Neither `uv run pytest` nor `make check` was run in full, by the phases or by th
 - Row 4.8: the time-out test moves the event loop's clock once the request is under way.
 - Row 4.15: `cli.py` renames `_unreadable_voice_prompt` to `_unreadable_prompt`.
 - Row 5.12: step 3 of the prompts guide no longer names `voice-agent` as the only measured prompt.
+- Row 1.4: the part of EVST-AC7 about a refused task is proven in `tests/test_brain_evaluation.py`, through `homespeaker eval`, since only the brain refuses a task.
+- Rows 3.4, 3.7 and 4.9: the tests of `make_model` and of the recorder's waiting request, and the merge check test, no longer carry BEV-AC5, EREP-AC18 and BEV-AC2, which they did not assert. Other tests in the same file carry these ids.
 
 ## Known limit
 
+- In an evaluation a task started in a run stays `waiting`, as no task is worked on. A later list of tasks in the same run shows it as waiting also where the service would have it running.
+- The service refuses a research task when not even a closing request of the researcher fits the money left (BLIM). The stand-in researcher sends no request, so in an evaluation such a task reaches it and counts as given. This was read in `brain/limits.py` and not tested. The limit of 3 research tasks holds in both.
 - The test of BEV-B30 in `tests/test_brain_suites.py` allows only a listed set of words that start with a capital. A case that the owner adds with a new such word fails the test until the word is added to the list. The list is there so that a new name is a deliberate addition.
 
 ## Specs outside the plan

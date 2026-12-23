@@ -199,6 +199,16 @@ def test_tools_fingerprint_changes_with_what_the_model_is_told(
     assert (second.tools_fingerprint == first.tools_fingerprint) is same
 
 
+# EREP-AC5, AC 6
+def test_tools_fingerprint_changes_with_the_declaration_of_a_providers_tool() -> None:
+    def fingerprint(max_uses: int) -> str | None:
+        # A tool that the provider runs has a type and settings, and no arguments.
+        web = {"type": "web_search_20250305", "name": "web_search", "max_uses": max_uses}
+        return run_cases([NOON], answered, tools=[tool_definition(), web]).tools_fingerprint
+
+    assert fingerprint(4) != fingerprint(2)
+
+
 # EREP-AC6, EREP-AC7, AC 6
 def test_report_is_dated_and_keeps_the_fields_of_each_case(tmp_path: Path) -> None:
     safety = NOON.model_copy(

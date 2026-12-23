@@ -207,7 +207,7 @@ def test_the_researcher_alone_is_asked_as_in_a_text_message(
     assert answers == ["A report."]
 
 
-# BEV-AC5, AC 1
+# Measuring a suite builds its model this way, with a class that sends nothing.
 def test_the_model_is_built_of_the_class_it_is_given(claude: FakeClaude) -> None:
     class Offline(ChatAnthropic):
         pass
@@ -294,7 +294,7 @@ def test_a_reply_is_split_as_the_service_splits_it(
     assert with_limit_note(answer, at_limit) == (f"{answer}\n\n{LIMIT}" if at_limit else answer)
 
 
-# EREP-AC18, AC 13
+# An evaluation reads this to tell a time-out of the model from one of anything else.
 def test_the_recorder_says_whether_a_model_request_still_waits(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -590,6 +590,23 @@ def test_the_stand_in_gives_the_cases_report_and_the_web_is_not_asked(
     assert passed == {"told": True, "untold": True, "alone": False}
 
 
+# EVST-AC7, AC 7
+def test_a_task_that_was_refused_does_not_count_as_asked(claude: FakeClaude) -> None:
+    expected = {"researcher_asked": False}
+    write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "Look it up.", expected))
+    # Three calls for an agent that does not exist use up the research tasks of a
+    # message, so the only task for the researcher is refused at that limit.
+    nobody: dict[str, object] = {"description": "Look.", "subagent_type": "nobody"}
+    elsewhere = [use("task", nobody, call=str(number)) for number in range(3)]
+    replies = iter([reply(*elsewhere), reply(task(call="3")), reply("Fine.")])
+    claude.script = lambda body: next(replies)
+
+    code, report = evaluate("chat")
+
+    assert tool_results(claude.bodies[-1])[-1]["is_error"] is True
+    assert (code, one_run(report, "one")["failures"]) == (0, [])
+
+
 # BEV-AC7, BEV-AC12, AC 4, AC 6
 def test_a_run_gives_what_it_stored_and_leaves_nothing_behind(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -775,10 +792,13 @@ def test_the_report_counts_each_models_tokens_cache_and_searches(claude: FakeCla
     assert sonnet["model"] == "claude-sonnet-5-6"
 
 
-# BEV-AC9, AC 10, AC 13
+# BEV-AC9, EREP-AC18, AC 10, AC 13
 @pytest.mark.parametrize("ending", ["refused key", "time-out", "refusal"])
 def test_a_failed_run_keeps_its_calls_and_says_whether_the_model_was_asked(
-    claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, ending: str
+    claude: FakeClaude,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    ending: str,
 ) -> None:
     write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "What is new?"))
 
@@ -807,6 +827,7 @@ def test_a_failed_run_keeps_its_calls_and_says_whether_the_model_was_asked(
 
     assert run["error"]
     assert run["model_unasked"] is (ending != "refusal")
+    assert ("could not be asked" in capsys.readouterr().out) is (ending != "refusal")
     assert run["input_tokens"] == (200 if ending == "refusal" else 100)
 
 
@@ -831,7 +852,7 @@ def git(*arguments: str) -> None:
     subprocess.run(["git", *identity, "-c", "commit.gpgsign=false", *arguments], check=True)
 
 
-# BEV-AC2, AC 14
+# AC 14
 def test_the_merge_check_measures_the_brains_suites_with_no_key_and_writes_nothing(
     claude: FakeClaude,
     tmp_path: Path,
