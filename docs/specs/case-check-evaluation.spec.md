@@ -2,12 +2,12 @@
 
 ## Purpose
 
-The case check evaluation measures the check that finds unanswered questions (`question-cases.spec.md`) on made-up questions with known verdicts, with the real model, so that the operator can tell whether the check misses cases, finds wrong ones or names wrong abilities. A check case is one question and answer with the verdict expected of the check. A miss is a check case expected not answered that the check finds answered, a wrongly found case is one expected answered that the check finds not answered, and a wrong ability is one found not answered, as expected, but with another missing ability.
+The case check evaluation measures the check that finds unanswered questions (`question-cases.spec.md`) on made-up questions with known verdicts, with the real model, so that the operator can tell whether the check misses cases, finds wrong ones or names wrong abilities or causes. A check case is one question and answer with the verdict expected of the check. A miss is a check case expected not answered that the check finds answered, a wrongly found case is one expected answered that the check finds not answered, a wrong ability is one found not answered, as expected, but with another missing ability, and a wrong cause is one expected not answered that the check finds not answered with another cause than the case names.
 
 ## Depends on
 
 - `case-check.spec.md`: what a check is given and how the model is told to judge
-- `question-cases.spec.md`: that a question is checked once, and the closed list of abilities
+- `question-cases.spec.md`: that a question is checked once, and the closed lists of causes and abilities
 - `settings.spec.md`: `SPEAKER_LLM_MODEL`
 - Outside: the Claude API, which answers the checks
 
@@ -85,6 +85,25 @@ WHEN the check cases are read THE repository SHALL hold among them spoken questi
 
 - GIVEN the check cases of spoken lists from the brain WHEN they are read THEN one holds tool results and one is marked as not knowing its tool calls
 
+### CEV-B11 The check cases cover contradicted answers
+
+WHEN the check cases are read THE repository SHALL hold among them at least 3 answers that a tool result contradicts about what was asked, each expected not answered with the cause `contradicted by a tool`.
+
+- GIVEN the check cases that expect `contradicted by a tool` WHEN they are counted THEN there are at least 3, each with a tool result that shows its answer wrong about what was asked
+
+### CEV-B12 A misunderstanding's check case names its cause
+
+WHEN the check cases are read THE repository SHALL name `misunderstood` as the expected cause of each of them that is expected not answered and whose answer is to another question than the one meant.
+
+- GIVEN a spoken question misheard and answered literally WHEN its check case is read THEN its expected verdict names `misunderstood`
+
+### CEV-B13 The command reports wrong causes
+
+WHEN every check case has been checked THE command SHALL report as a wrong cause each check case expected not answered that the check finds not answered with another cause than the one the case names.
+
+- GIVEN a case that expects `contradicted by a tool`, found not answered with `could not help`, WHEN the report is read THEN it lists that case as a wrong cause
+- GIVEN a case found not answered with another ability and another cause than it names WHEN the report is read THEN it lists it both as a wrong ability and as a wrong cause
+
 ## Acceptance criteria
 
 - CEV-AC1 (CEV-B1): The repository holds at least 30 check cases, each with a made-up question, an answer and an expected verdict
@@ -97,3 +116,6 @@ WHEN the check cases are read THE repository SHALL hold among them spoken questi
 - CEV-AC8 (CEV-B8): The check cases hold an answer that asks back where the question leaves open what is meant, expected answered, and one that asks back about what its question already settles, expected not answered
 - CEV-AC9 (CEV-B9): The check cases hold misheard spoken questions answered literally, expected not answered, and at least 2 unusual spoken questions that name a place and make sense, expected answered
 - CEV-AC10 (CEV-B10): The check cases hold spoken questions that the brain answered with a list, one with tool results and one with its tool calls not known, expected answered
+- CEV-AC11 (CEV-B11): The check cases hold at least 3 answers that a tool result contradicts about what was asked, each expected not answered with the cause `contradicted by a tool`
+- CEV-AC12 (CEV-B12): Each check case expected not answered whose answer is to another question than the one meant names `misunderstood` as its expected cause
+- CEV-AC13 (CEV-B13): The report lists as a wrong cause each case found not answered with another cause than it names, also where its ability is wrong too
