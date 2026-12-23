@@ -76,6 +76,33 @@ def test_a_suite_drop_that_is_not_clear(base: Counts, new: Counts) -> None:
     assert not drops.suite.clear
 
 
+# SCORE-B14, SCORE-AC14, AC 15
+@pytest.mark.parametrize(
+    ("base", "new", "chance"),
+    [
+        # Four cases did worse. The fifth has the same share on twice the runs.
+        (
+            worse(suite(5), 1, (2, 3)),
+            worse(suite(5, 3, 6), 1, (4, 6)),
+            Fraction(1, 16),
+        ),
+        # No case's share changed: only the five that always fail ran more often.
+        (
+            worse(suite(10), 5, (0, 3)),
+            worse(suite(10), 5, (0, 6)),
+            Fraction(1),
+        ),
+    ],
+)
+def test_a_case_whose_share_is_the_same_counts_for_nothing(
+    base: Counts, new: Counts, chance: Fraction
+) -> None:
+    drops = find_drops(base, new)
+
+    assert drops.suite is not None
+    assert (drops.suite.chance, drops.suite.clear) == (chance, False)
+
+
 # SCORE-B14, SCORE-B18, AC 15
 def test_cases_of_one_side_only_are_no_drop() -> None:
     drops = find_drops(suite(6), {f"new{number}": (0, 3) for number in range(6)})
