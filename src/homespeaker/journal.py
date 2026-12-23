@@ -80,10 +80,12 @@ class Journal:
         failed_stage: str | None = None,
         cause: str | None = None,
         check: bool = False,
-    ) -> None:
+    ) -> bool:
         """Add one question, or one check of an answer. It blocks on the disk, and never raises.
 
-        A caller on an event loop runs it in a thread.
+        A caller on an event loop runs it in a thread. `False` says that the write failed and
+        may be tried again. `True` says that nothing is left to try: the entry is written, or
+        its month's file is full.
         """
         entry = Entry(
             at=self._now(),
@@ -105,11 +107,19 @@ class Journal:
             check=True if check else None,  # None is left out of the line
         )
         try:
-            self._append(entry)
+            if self._append(entry):
+                return True
         except OSError as error:
-            if not self._warned:
-                self._warned = True
-                logger.warning("The journal cannot be written: %s", type(error).__name__)
+            self._warn(error)
+            return False
+        self._warn(OSError("the journal is full"))
+        return True
+
+    def _warn(self, error: OSError) -> None:
+        """Say once that an entry was not written, by the type of the error only."""
+        if not self._warned:
+            self._warned = True
+            logger.warning("The journal cannot be written: %s", type(error).__name__)
 
     def read(self, first: date, last: date) -> list[Entry]:
         """The questions of the days `first` to `last`, both included, in the order written."""
@@ -128,22 +138,30 @@ class Journal:
                     entries.append(entry)
         return entries
 
-    def _append(self, entry: Entry) -> None:
+    def _append(self, entry: Entry) -> bool:
+        """Write the line of `entry`. `False` where its month's file is full."""
         day = entry.at.astimezone(self._zone).date()
         file = self._file(_month(day))
         if not file.exists():
             self._folder.mkdir(parents=True, exist_ok=True)
             self._remove_old(day)
         elif file.stat().st_size > MAX_FILE_BYTES:
-            msg = "the journal is full"
-            raise OSError(msg)
+            return False
         # O_APPEND and one write: lines of two processes never mix.
         line = f"{entry.model_dump_json(exclude_none=True)}\n".encode()
-        descriptor = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        descriptor = os.open(file, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
         try:
-            os.write(descriptor, line)
+            # A line torn by a full disk or a power cut is ended first, so that it
+            # does not take this one with it.
+            size = os.fstat(descriptor).st_size
+            if size and os.pread(descriptor, 1, size - 1) != b"\n":
+                line = b"\n" + line
+            if os.write(descriptor, line) < len(line):
+                msg = "the entry was written only in part"
+                raise OSError(msg)
         finally:
             os.close(descriptor)
+        return True
 
     def _remove_old(self, today: date) -> None:
         """Delete the files of the months before those kept, `today`'s month being one."""
