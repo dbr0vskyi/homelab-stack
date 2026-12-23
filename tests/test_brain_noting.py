@@ -27,7 +27,7 @@ from homespeaker.clock import utc_now
 from homespeaker.conversation import Exchange
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, WayIn
-from homespeaker.unanswered.cases import Case, Cause
+from homespeaker.unanswered.cases import Ability, Case, Cause
 from homespeaker.unanswered.store import CaseStore, new_case_id
 from tests.fake_claude_brain import (
     Body,
@@ -355,8 +355,11 @@ def test_results_reach_the_outbox_before_their_checks_end(
         async with service(tmp_path, check) as running:
             await running.handle(pending("slow"))
             await held.call(0)
+            # The held call gives up after 10 seconds. The two waits end sooner together,
+            # so a message that waits for a check cannot arrive in time.
+            await outbox_holds(1, seconds=5)
             await running.handle(asked("start:boats", "chat-2"))
-            await outbox_holds(2)
+            await outbox_holds(2, seconds=3)
             held.release(0)
             await held.call(1)
             held.release(1)
@@ -437,7 +440,15 @@ def test_a_task_whose_noting_a_crash_cut_off_has_one_case(
         # Killed after the case was kept.
         number, kept = held_note(tasks, "planes")
         tasks.mark_journalled(number)
-        CaseStore(Settings()).add(way_in=WayIn.TELEGRAM, cause=Cause.LACKED, case_id=kept)
+        CaseStore(Settings()).add(
+            way_in=WayIn.TELEGRAM,
+            cause=Cause.LACKED,
+            question="tell me about planes",
+            answer="All about planes.",
+            ability=Ability.WEATHER,
+            explanation=EXPLANATION,
+            case_id=kept,
+        )
         # Killed before the journal entry.
         _, early = held_note(tasks, "ships")
         async with service(tmp_path, check) as running:
