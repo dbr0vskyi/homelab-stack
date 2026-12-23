@@ -25,11 +25,12 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import anthropic
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import StateSnapshot
 
-from homespeaker import outbox, tracing
+from homespeaker import agent, outbox, tracing
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain import limits, server
 from homespeaker.brain.assistant import Assistant, keep_langsmith_off, make_model, thread_id
@@ -37,10 +38,19 @@ from homespeaker.brain.client import socket_path
 from homespeaker.brain.messages import Failure, Incoming, Reply, Request, Source, failed
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
-from homespeaker.brain.tasks import REMEMBERED_CHARS, REQUEST_CHARS, ChatTasks, TaskStore
+from homespeaker.brain.tasks import (
+    REMEMBERED_CHARS,
+    REQUEST_CHARS,
+    ChatTasks,
+    TaskNote,
+    TaskStore,
+)
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
+from homespeaker.records import ToolCall
 from homespeaker.settings import Settings
+from homespeaker.unanswered import Notes, WayIn, note_late_result
+from homespeaker.unanswered.store import new_case_id
 
 FOLDER = "brain"
 STAGE = "brain"
@@ -116,10 +126,14 @@ def _with_changes(sentence: str, run: _Run) -> str:
     return "\n".join([sentence, *run.recorder.changes])
 
 
+def _request_line(request: str) -> str:
+    """A task's request as one short line, which is also the question of its case."""
+    return " ".join(request.split())[:REQUEST_CHARS]
+
+
 def _task_message(request: str, body: str) -> str:
     """What a chat gets about a background task: its request, then what became of it."""
-    line = " ".join(request.split())[:REQUEST_CHARS]
-    return f"Your request: {line}\n\n{body}"
+    return f"Your request: {_request_line(request)}\n\n{body}"
 
 
 def _carry_on() -> None:
@@ -137,6 +151,7 @@ class BrainService:
         text_seconds: float = limits.TEXT_SECONDS,
         voice_seconds: float = limits.VOICE_SECONDS,
         task_seconds: float = limits.TASK_SECONDS,
+        client: anthropic.Anthropic | None = None,  # of the checks of late results
     ) -> None:
         self._assistant = assistant
         self._settings = assistant.settings
@@ -151,6 +166,11 @@ class BrainService:
         self._slots = asyncio.Semaphore(MAX_TEXT_RUNS)
         self._stopping = False
         self._journal = Journal(self._settings)
+        client = client or agent.make_client(self._settings)
+        self._notes = Notes(self._settings, client, self._journal)
+        self._noting: set[int] = set()  # the tasks whose note is being worked on
+        # Kept in memory alone: a task noted after a restart has none (CASE-B35).
+        self._task_tools: dict[int, list[ToolCall]] = {}
         self._runs: set[_Run] = set()
         self._background: set[asyncio.Task[None]] = set()
 
@@ -342,8 +362,19 @@ class BrainService:
             body = TASK_FAILED if kind else NOT_FINISHED  # without a kind it was stopped
         else:
             body = answer + (f"\n\n{AT_LIMIT}" if run.recorder.answered_at_limit else "")
+        note = None
+        # Work that was cut short has neither, and is no question to note (CASE-B32).
+        if self._settings.case_days > 0 and (answer is not None or kind):
+            note = TaskNote(
+                case_id=new_case_id(utc_now()),
+                question=_request_line(request),
+                answer=None if kind else body,
+                failed=kind or None,
+                at_limit=run.recorder.answered_at_limit,
+            )
+            self._task_tools[number] = run.recorder.all_tool_calls()
         # This changes nothing for a cancelled task.
-        self._store.end(number, _task_message(request, body), kind or None)
+        self._store.end(number, _task_message(request, body), kind or None, note=note)
 
     async def recover_tasks(self) -> None:
         """Finish what a stop or a crash left of the kept tasks. None is begun again."""
@@ -352,6 +383,32 @@ class BrainService:
                 message = _task_message(task.request, NOT_FINISHED)
                 self._store.end(task.number, message, None)
             await self._settle(task.number)
+        # A note outlives its task's row: a crash may have cut its check off (CASE-B34).
+        for number in self._store.noted():
+            self._note_task(number)
+
+    def _note_task(self, number: int) -> None:
+        """Note an ended task in the background, unless that is under way already."""
+        if number not in self._noting:
+            self._noting.add(number)
+            self._keep(self._note_held(number))
+
+    async def _note_held(self, number: int) -> None:
+        note = self._store.note_of(number)
+        if note is not None:
+            await note_late_result(
+                self._notes,
+                way_in=WayIn.TELEGRAM,
+                question=note.question,
+                answer=note.answer,
+                tool_calls=tuple(self._task_tools.pop(number, ())),
+                failure=None if note.failed is None else (STAGE, note.failed),
+                at_limit=note.at_limit,
+                case_id=note.case_id,
+            )
+            # Not in a `finally`: a kill or a cancel must leave the note for the next start.
+            self._store.delete_note(number)
+        self._noting.discard(number)
 
     async def _settle(self, number: int) -> None:
         """Do what is left to do for a task that has ended: record, send and remember it.
@@ -370,6 +427,7 @@ class BrainService:
                 failed_stage=STAGE if task.failed else None,
                 cause=task.failed,
             )
+            self._note_task(number)
             self._store.mark_journalled(number)
         if task.state == "cancelled":
             self._store.delete(number)
@@ -418,11 +476,31 @@ class BrainService:
                 failed_stage=failure.stage if failure else None,
                 cause=failure.kind if failure else None,
             )
+        # A reply that was waited for is noted by the one who waited (CASE-B33). Work
+        # that was cut short has neither an answer nor a kind of failure (CASE-B32).
+        if pending and not run.terminal and (answer is not None or kind):
+            self._note_run(run, reply, kind)
         if pending:
             cut_short = run.stopped and answer is None and not kind
             notice = _with_changes(NOT_FINISHED, run) if cut_short else reply.text
             await self._send_late(run, notice)
         return reply
+
+    def _note_run(self, run: _Run, reply: Reply, kind: str) -> None:
+        """Note a late result in the background, so that its check holds nothing up."""
+        voice = run.incoming.source is Source.VOICE
+        self._keep(
+            note_late_result(
+                self._notes,
+                way_in=WayIn.SPEAKER if voice else WayIn.TELEGRAM,
+                question=run.incoming.text,
+                answer=None if kind else reply.text,
+                tool_calls=tuple(run.recorder.all_tool_calls()),
+                earlier=run.incoming.earlier[-1] if voice and run.incoming.earlier else None,
+                failure=(STAGE, kind) if kind else None,
+                at_limit=run.recorder.answered_at_limit,
+            )
+        )
 
     def _reply(self, run: _Run, answer: str | None, kind: str) -> Reply:
         calls = tuple(run.recorder.model_calls)
@@ -518,6 +596,8 @@ class BrainService:
     async def close(self, grace: float = STOP_SECONDS) -> None:
         """Give the runs `grace` seconds, cut off the rest and wait for every ending."""
         self._stopping = True
+        # First, so that no check is waited for: they are dropped for good (CASE-B16).
+        await self._notes.close()
         tasks = [run.task for run in self._all_runs() if run.task is not None]
         if tasks:
             await asyncio.wait(tasks, timeout=grace)
