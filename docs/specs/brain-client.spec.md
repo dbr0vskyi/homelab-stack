@@ -93,9 +93,9 @@ WHEN a stop asked of the service arrives THE brain SHALL give every run that has
 
 ### BASK-B16 A result that cannot be kept is dropped
 
-WHEN the brain cannot write a late result or a notice into the outbox THE brain SHALL drop it, with a warning in the log that holds none of its words.
+WHEN the brain cannot write a late result, a notice or a message about a background task into the outbox THE brain SHALL drop it, with a warning in the log that holds none of its words.
 
-- GIVEN a data folder that takes no file WHEN a pending run ends THEN a warning is logged and its result is not tried again, also once the folder takes files
+- GIVEN a data folder that takes no file WHEN a pending run or a background task ends THEN a warning is logged and its result is not tried again, also once the folder takes files
 
 ### BASK-B8 An absent service is a reply, not an error
 
@@ -105,7 +105,7 @@ WHEN the brain cannot be reached THE client SHALL return a reply with a `text` t
 
 ### BASK-B9 A failed run is a reply with no error text
 
-WHEN a run fails THE brain SHALL reply with a `text` saying that it could not answer and a `failure` that holds a stage and a kind and no text of an error.
+WHEN the run of a message fails THE brain SHALL reply with a `text` saying that it could not answer and a `failure` that holds a stage and a kind and no text of an error.
 
 - GIVEN a Claude API that cannot be reached WHEN a message is sent THEN `text` holds a sentence without the cause, and `failure` a stage and a kind
 
@@ -143,4 +143,4 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 - BASK-AC10 (BASK-B13): A service killed with a pending run and started again leaves nothing about that run in the outbox
 - BASK-AC11 (BASK-B14): A service killed with a running and a waiting background task and started again leaves one notice for each in the outbox, and one stopped in order leaves none at its next start
 - BASK-AC12 (BASK-B15): A stop cuts short no run that ends within 10 seconds of it, and cuts short a run that has not ended by then
-- BASK-AC13 (BASK-B16): With an outbox that cannot be written, a pending run's result is logged as not sent, without its words, and is in no later outbox
+- BASK-AC13 (BASK-B16): With an outbox that cannot be written, a pending run's result and a background task's are logged as not sent, without their words, and are in no later outbox
