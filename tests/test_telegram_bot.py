@@ -337,12 +337,12 @@ def test_a_command_and_a_photo_get_their_sentence(monkeypatch: pytest.MonkeyPatc
     assert not (Settings().data_dir / FOLDER).exists()
 
 
-# TGB-AC5, AC 2
 @pytest.mark.parametrize(
     "cause",
     [None, asyncio.CancelledError(), failure("Sorry, the run failed.", "Quagga")],
     ids=["no brain", "stopped during the question", "failed run"],
 )
+# TGB-AC5, AC 2
 def test_a_question_the_brain_cannot_answer_gets_its_sentence(
     monkeypatch: pytest.MonkeyPatch, cause: BaseException | Reply | None
 ) -> None:

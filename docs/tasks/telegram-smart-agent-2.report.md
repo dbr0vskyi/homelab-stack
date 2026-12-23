@@ -22,7 +22,9 @@ The phases ran only the test files of their rows:
 - Phase 2: `tests/test_telegram_watch.py` and `tests/test_telegram_bot.py` showed 2 expected failures before the code change and 92 passes after it.
 - Phase 3: `tests/test_gateway_compose.py` and `tests/test_trace_store.py` passed, 36 tests, as did `ruff check` and `ruff format --check` on both.
 
-The plan's two commands, `make check` and the `uv run pytest` run over the listed test files, were not run in this step. The preview that was to run them, `tempergraph self-check`, exited 127 with `the engine is not installed`. Their evidence is the gate's own run. The wording fix in `README.md` was made after the phases' runs, so no test run has seen it.
+After the phases, the comments that carry the criterion ids of the AC 2 and AC 8 tests were moved to directly above the `def` lines, as a gate finding named both rows; `uv run pytest tests/test_telegram_bot.py tests/test_unanswered_telegram.py` then passed, 85 tests.
+
+The phases did not run the plan's two commands, `make check` and the `uv run pytest` run over the listed test files. Their evidence is the gate's own run, not this report. The wording fix in `README.md` was made after the phases' runs.
 
 ## Deviations
 
