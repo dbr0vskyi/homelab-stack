@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `homespeaker brain`: a larger agent on Claude Sonnet, built with Deep Agents, that remembers a conversation, sets reminders and researches on the web, within limits on requests, time and cost. Compose service `brain` in a profile of its own; `ENABLE_BRAIN=true` makes the scripts start it
 - `homespeaker think` asks the running service from a terminal
 - Settings `ENABLE_BRAIN` (read by the scripts) and `SPEAKER_BRAIN_MODEL`
+- `SPEAKER_RESEARCHER_MODEL` setting: the model that researches on the web for the smart agent, `claude-haiku-5-5` by default, for existing installs too
+- A Claude Haiku 5.5 call with more than 100,000 input tokens is counted at its higher prices in the journal's sum, the limits and the evaluation report
 - The journal records the tokens read from and written to the prompt cache and the number of web searches
 - The agent answers questions about the weather, at home or in a named place, with a weather tool (data: Open-Meteo, place names: GeoNames, both CC BY 4.0)
 - `SPEAKER_HOME_POSITION` setting: the secret position whose weather is given when no place is named

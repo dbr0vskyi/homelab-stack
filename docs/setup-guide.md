@@ -190,7 +190,8 @@ A token expires on the date you chose. After that, the bot logs a warning at eac
    | Variable | Value |
    | --- | --- |
    | `ENABLE_BRAIN` | `true`, so that the scripts create its volume and socket folder and start it |
-   | `SPEAKER_BRAIN_MODEL` | the Claude model it uses, `claude-sonnet-5-6` by default. A model without a price in the code is not asked |
+   | `SPEAKER_BRAIN_MODEL` | the Claude model it plans, answers, summarizes and takes spoken questions with, `claude-sonnet-5-6` by default |
+   | `SPEAKER_RESEARCHER_MODEL` | the Claude model that does its research on the web, `claude-haiku-5-5` by default. With a model without a price in the code in either of the two settings, no model is asked |
    | `TELEGRAM_ACCOUNTS` | your account's number first, as for the bot: the owner |
    | `ANTHROPIC_API_KEY` | as for `ask` |
    | `PHOENIX_API_KEY` | optional: with it set, each run is [traced](#traces) |

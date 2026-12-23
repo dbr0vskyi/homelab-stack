@@ -24,6 +24,7 @@ The brain, the home's larger agent, keeps a conversation's memory, shortens it, 
 | langgraph-sdk 0.4.17: `_async/client.py` | code | https://github.com/langchain-ai/langgraph/blob/sdk==0.4.17/libs/sdk-py/langgraph_sdk/_async/client.py |
 | httpx 0.28.1: `_transports/asgi.py` | code | https://github.com/encode/httpx/blob/0.28.1/httpx/_transports/asgi.py |
 | What the project locks | code | `uv.lock` |
+| A trial of page reads against the API | other | reported to this note, 2026-12-23 |
 
 ## Key findings
 
@@ -114,6 +115,18 @@ The documentation says that a sub-agent without a `url` is reached over ASGI in 
 
 `uv.lock` locks no `langgraph-api`, so the import of F21 fails in `homespeaker brain`, and httpx 0.28.1 then calls the missing app (`await self.app(scope, receive, send)`, `_transports/asgi.py`), which cannot succeed. Read in the sources, not run.
 
+### F23 A page read that fails counts against the use limit `supported`
+
+The web fetch page: "Failed fetches count against the limit." The reads of earlier requests of the same turn count too (F8). A read that the API refuses for its address is such a failed read: the answer stays successful and holds an error block, `url_not_in_prior_context` among its codes. The page names no setting that leaves a failed read out of the count.
+
+### F24 A page is read only at an address that the conversation holds, called with its scheme `supported`
+
+The web fetch page: addresses in user messages, in results of the program's own tools and in earlier search and page results can be read, those only in the system prompt or the model's own output cannot, and a call whose scheme is not HTTP or HTTPS is refused. A trial against the API, reported to this note and not repeated for it: with `www.example.org/page` in the user message, a read of `https://www.example.org/page` was accepted, a call with an address without `https://` was refused, and so was an address that the conversation did not hold.
+
+### F25 A sub-agent may name a model of its own, and its summarizer uses it `supported`
+
+In `graph.py` of deepagents 0.7.55 a sub-agent's model is `spec.get("model", model)`, and the middleware every sub-agent starts with holds `create_summarization_middleware(subagent_model, backend)`.
+
 ## Conclusions
 
 1. Without `drop_block`, or without removing earlier thinking, an edited instructions file or a changed tool list fails every later message of a conversation (F1, F2). The library's own summary already leaves the kept thinking out (F3).
@@ -126,9 +139,12 @@ The documentation says that a sub-agent without a `url` is reached over ASGI in 
 8. What a request sends can be bounded before it is sent, by an estimate that leaves out the web tools' definitions, and a page of text can be cut; what a search adds, and a PDF, have no bound of their own (F15, F16).
 9. With the file tools hidden, the moving of large results and messages into files has to be turned off, or the model is pointed to a tool it does not have (F6, F17). A summary still names a file the model cannot open (F18).
 10. At the locked versions, Deep Agents' asynchronous sub-agents do not work in the brain's process as it is: they need a server that speaks the Agent Protocol, either the LangGraph API server that hosts the process or one reached by a `url` (F20 to F22).
+11. A refused page read uses up one of the reads of its turn, so the number of reads bounds the refused ones too, and only the model's instructions can prevent the refusals (F23, F24).
+12. A sub-agent can be given a model of its own, and a summary that Deep Agents makes for it asks that model (F25).
 
 ## Open questions
 
+- Whether a call with `http://` is accepted like one with `https://` was not tried (F24).
 - Summarizing a conversation with `drop_block` was not tried against the real API. It needs a key.
 - The per-turn count of F8 was not tried against the real API.
 - What an Agent Protocol server would add to the memory of the Pi, and whether one can serve with no listening port, was not tried.
