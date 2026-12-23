@@ -18,10 +18,12 @@ The phases' own test runs:
 - `uv run pytest tests/test_unanswered_telegram.py tests/test_telegram_bot.py tests/test_telegram_watch.py tests/test_unanswered_issues.py --clock 08:00 --clock 10:00`: 319 passed, 1 failed (see Deviations)
 - `uv run pytest tests/test_unanswered_telegram.py --clock 08:00 --clock 10:00`, after the fix: passed, 38 tests
 - `uv run ruff check`, `uv run ruff format --check` and `uv run mypy`, after the fix: passed
+- `uv run pytest tests/test_telegram_bot.py --clock 08:00 --clock 10:00`, after `DEV-AC11` was named on the test of row 1.2: passed, 140 tests
+- The tests `test_the_hour_changes_no_message_of_a_test_of_the_bot` and `test_a_running_bot_tells_the_owner_of_a_passed_amount_once`, each run at least 10 times with `--clock` repeated, while the run above was also under way: passed, 30 runs
 
 The plan's commands were not run by this step, because the preview could not start (`tempergraph: the engine is not installed`). They are left to the gate:
 
-- `uv run pytest tests/test_telegram_bot.py tests/test_telegram_watch.py tests/test_unanswered_eval.py tests/test_unanswered_gateway.py tests/test_unanswered_hand_over.py tests/test_unanswered_issues.py tests/test_unanswered_notes.py tests/test_unanswered_store.py tests/test_unanswered_telegram.py --clock 08:00 --clock 10:00`: the files `eval`, `gateway`, `hand_over`, `notes` and `store` of the unanswered questions have not been run with `--clock`
+- `uv run pytest tests/test_telegram_bot.py tests/test_telegram_watch.py tests/test_unanswered_eval.py tests/test_unanswered_gateway.py tests/test_unanswered_hand_over.py tests/test_unanswered_issues.py tests/test_unanswered_notes.py tests/test_unanswered_store.py tests/test_unanswered_telegram.py --clock 08:00 --clock 10:00`
 - `uv run pytest tests/conftest.py tests/fake_feeds.py tests/test_dev_checks.py tests/test_brain_records.py tests/test_costs.py tests/test_gateway_compose.py`
 - `make check`
 

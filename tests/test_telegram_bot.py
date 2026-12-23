@@ -454,7 +454,7 @@ def test_a_rejected_token_ends_the_program_without_showing_it(
     assert TOKEN not in shown + caplog.text
 
 
-# TGB-B7, TGB-B10, AC 8; AC 3
+# TGB-B7, TGB-B10, AC 8; DEV-AC11 (DEV-B11), AC 3
 def test_a_running_bot_tells_the_owner_of_a_passed_amount_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
