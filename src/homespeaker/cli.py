@@ -259,22 +259,23 @@ def _send_to_phoenix(name: str, path: Path, settings: Settings) -> int:
     """Send the report at `path` of the suite `name`, or say in one line why not."""
     # Imported here for the same reason as in `_ask` (TRAM-B31).
     from homespeaker.agent_evaluation import SUITES_PATH
-    from homespeaker.evaluation.suites import SuiteError, find_suites
+    from homespeaker.evaluation.suites import SuiteError, find_suite_files
     from homespeaker.evaluation_in_phoenix import NotSentError, PhoenixError, send_report
 
     # Read here and not handed over by `eval`: a case file that was edited during
     # the evaluation no longer fits its report.
     try:
-        suites = find_suites(SUITES_PATH)
+        suites = find_suite_files(SUITES_PATH)
     except SuiteError as error:
         print(f"Cannot load the suites: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
     if name not in suites:
         _unknown_suite(name, suites)
         return EXIT_BAD_SETTINGS
+    suite_file, suite = suites[name]
     with redacted_logs(settings):
         try:
-            send_report(name, suites[name], path, settings)
+            send_report(name, suite, suite_file, path, settings)
         except NotSentError as error:
             print(f"Not sent to Phoenix: {error}", file=sys.stderr)
             return EXIT_BAD_SETTINGS

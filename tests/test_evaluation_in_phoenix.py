@@ -12,7 +12,9 @@ import http.client
 import json
 import re
 import shlex
+import shutil
 import socket
+import subprocess
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
@@ -176,8 +178,25 @@ def _saved(folder: Path, report: Report) -> Path:
     return path
 
 
+def _git(*arguments: str) -> None:
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    subprocess.run(["git", *identity, "-c", "commit.gpgsign=false", *arguments], check=True)
+
+
 @pytest.fixture
-def settings(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
+def git_repository(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Make the working directory a git repository of the test's own."""
+    # A hook that runs the tests sets these, and they would point git at the real repository.
+    for variable in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
+        monkeypatch.delenv(variable, raising=False)
+    # git looks no higher than this folder, wherever the temporary folder is.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(clean_env.parent))
+    _git("init", "-q", "-b", "main")
+    return clean_env
+
+
+@pytest.fixture
+def settings(git_repository: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("PHOENIX_URL", f"{HOST}/")
     monkeypatch.setenv("PHOENIX_API_KEY", KEY)
     return Settings()
@@ -188,9 +207,14 @@ def phoenix(monkeypatch: pytest.MonkeyPatch) -> FakePhoenix:
     return FakePhoenix(monkeypatch)
 
 
+def _tracked_file() -> Path:
+    """A case file of the suite that git tracks; `send_report` reads no more of it than that."""
+    return _case_file(Path("evals/kettle.yaml"), SUITE)
+
+
 def _send(folder: Path, suite: CaseFile, settings: Settings) -> None:
     path = _saved(folder, _report(suite))
-    evaluation_in_phoenix.send_report(SUITE, suite, path, settings)
+    evaluation_in_phoenix.send_report(SUITE, suite, _tracked_file(), path, settings)
 
 
 def _command(path: Path, cases: Sequence[dict[str, object]] = CASES) -> int:
@@ -289,13 +313,13 @@ def _other_case_id(report: Report) -> Report:
 
 
 @pytest.mark.parametrize(
-    "changes",
+    ("changes", "reason"),
     [
-        {"suite": "toaster"},
-        {"suite": None},
-        {"cases_fingerprint": None},
-        {"cases_fingerprint": "0" * 64},
-        None,
+        ({"suite": "toaster"}, f"not of the suite {SUITE}"),
+        ({"suite": None}, f"not of the suite {SUITE}"),
+        ({"cases_fingerprint": None}, "no fingerprint of its cases"),
+        ({"cases_fingerprint": "0" * 64}, "differ from the suite's case file"),
+        (None, "differ from the suite's case file"),
     ],
     ids=["other suite", "no suite", "no fingerprint", "other fingerprint", "unknown case"],
 )
@@ -304,16 +328,18 @@ def test_a_report_that_is_not_of_the_suites_cases_is_not_sent(
     settings: Settings,
     phoenix: FakePhoenix,
     changes: dict[str, str | None] | None,
+    reason: str,
 ) -> None:
     # PHX-AC17
     suite = _suite()
     report = _report(suite)
     report = _other_case_id(report) if changes is None else report.model_copy(update=changes)
+    path = _saved(tmp_path, report)
 
     with pytest.raises(evaluation_in_phoenix.NotSentError) as raised:
-        evaluation_in_phoenix.send_report(SUITE, suite, _saved(tmp_path, report), settings)
+        evaluation_in_phoenix.send_report(SUITE, suite, _tracked_file(), path, settings)
 
-    assert str(raised.value)
+    assert reason in str(raised.value)
     assert "\n" not in str(raised.value)
     assert phoenix.requests == []
 
@@ -331,7 +357,7 @@ def test_without_a_readable_report_nothing_is_sent(
         path.write_text(content, encoding="utf-8")
 
     with pytest.raises(evaluation_in_phoenix.NotSentError) as raised:
-        evaluation_in_phoenix.send_report(SUITE, _suite(), path, settings)
+        evaluation_in_phoenix.send_report(SUITE, _suite(), _tracked_file(), path, settings)
 
     assert said in str(raised.value)
     assert "PRIVATE-TEXT" not in str(raised.value)
@@ -824,10 +850,17 @@ def test_secrets_in_runs_and_scores_are_masked_and_the_report_kept(
 # The commands: `eval-send` and `eval --send`, in a folder with its own `evals/`.
 
 
-def _case_file(path: Path, suite: str, cases: Sequence[dict[str, object]] = CASES) -> Path:
+def _write_cases(path: Path, suite: str, cases: Sequence[dict[str, object]] = CASES) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     # JSON is YAML too.
     path.write_text(json.dumps({"suite": suite, "cases": list(cases)}), encoding="utf-8")
+    return path
+
+
+def _case_file(path: Path, suite: str, cases: Sequence[dict[str, object]] = CASES) -> Path:
+    """Write a case file and have git track it."""
+    _write_cases(path, suite, cases)
+    _git("add", "--", str(path))
     return path
 
 
@@ -1051,6 +1084,81 @@ def test_eval_with_send_sends_nothing_when_its_report_was_not_written(
 
     assert "Not sent to Phoenix: the report was not written." in capsys.readouterr().err
     assert phoenix.requests == []
+
+
+def _never_added(_monkeypatch: pytest.MonkeyPatch, case_file: Path) -> None:
+    _git("rm", "-q", "--cached", "--", str(case_file))
+
+
+def _named_like_a_pattern(monkeypatch: pytest.MonkeyPatch, case_file: Path) -> None:
+    # git would take `k*.yaml` for a pattern, which the tracked `kitchen.yaml` fits.
+    _never_added(monkeypatch, case_file)
+    case_file.rename(case_file.with_name("k*.yaml"))
+    _case_file(case_file.with_name("kitchen.yaml"), "kitchen", ONE_CASE)
+
+
+def _no_repository(_monkeypatch: pytest.MonkeyPatch, _case_file: Path) -> None:
+    shutil.rmtree(".git")
+
+
+def _no_git(monkeypatch: pytest.MonkeyPatch, _case_file: Path) -> None:
+    monkeypatch.setenv("PATH", str(Path("no-programs").resolve()))
+
+
+@pytest.mark.parametrize(
+    ("command", "code"),
+    [(["eval-send", SUITE], 2), (["eval", SUITE, "--send"], 0)],
+    ids=["eval-send", "eval --send"],
+)
+@pytest.mark.parametrize(
+    ("arrange", "said"),
+    [
+        (_never_added, "git does not track"),
+        (_named_like_a_pattern, "git does not track"),
+        (_no_repository, "git cannot be asked"),
+        (_no_git, "git cannot be asked"),
+    ],
+    ids=["never added", "name like a pattern", "no repository", "no git"],
+)
+def test_a_case_file_that_git_does_not_track_is_not_sent(
+    evaluating: Path,
+    phoenix: FakePhoenix,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+    code: int,
+    arrange: Callable[[pytest.MonkeyPatch, Path], None],
+    said: str,
+) -> None:
+    # PHX-AC23, AC 11
+    suite_report_path(SUITE).parent.mkdir(parents=True)
+    write_report(_report(_loaded()), suite_report_path(SUITE))
+    _model_says(monkeypatch, "yes")
+    arrange(monkeypatch, evaluating)
+
+    assert cli.main(command) == code
+
+    err = capsys.readouterr().err
+    # `eval` writes lines of its own to stderr beside this one.
+    [line] = [line for line in err.splitlines() if line.startswith("Not sent to Phoenix: ")]
+    assert said in line
+    assert phoenix.requests == []
+
+
+def test_a_tracked_case_file_with_changes_that_are_not_committed_is_sent(
+    repository: Path, phoenix: FakePhoenix
+) -> None:
+    # PHX-AC23
+    _git("commit", "-q", "-m", "made up")
+    changed = [{**CASES[0], "question": "Is the kettle still on?"}, *CASES[1:]]
+    _write_cases(Path("evals/kettle.yaml"), SUITE, changed)
+    write_report(_report(_loaded()), suite_report_path(SUITE))
+
+    assert cli.main(["eval-send", SUITE]) == cli.EXIT_OK
+
+    example = phoenix.datasets[SUITE].examples["kettle-on"]
+    assert example["input"]["question"] == "Is the kettle still on?"
+    assert len(phoenix.experiments) == 1
 
 
 def test_the_page_leads_from_sending_reports_to_comparing_them() -> None:

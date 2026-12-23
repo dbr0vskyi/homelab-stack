@@ -20,7 +20,7 @@ The Phoenix behaviour that G2 to G5 and G7 rest on is in `docs/research/phoenix-
 ## Uncertainties closed
 
 - U1: Assumed: default a, as no answer of the owner reached this step (its request held no value for the answers or for the conversation setting). What a case expects is read from the suite's case file when the report is sent, and a report whose cases fingerprint is not the file's is not sent (PHX-B3, PHX-B17). If wrong: an older report, also one with judge scores added later, cannot be sent after a case changed, until the sending is extended
-- U2: Assumed: default a. Every suite that `homespeaker eval` reads from `evals/` can be sent when the report names it and holds the fingerprint of its file's cases (PHX-B16, PHX-B17). If wrong: a case file that someone put into `evals/` without committing it, with real questions in it, can be sent to Phoenix, where it stays until deleted by hand
+- U2: Owner: git has to track the case file (PHX-B22). A suite that `homespeaker eval` reads from `evals/` can be sent when git tracks its case file and the report names it and holds the fingerprint of its file's cases (PHX-B16, PHX-B17, PHX-B22)
 - U3: Assumed: no file says it. The report gets no new field: two reports are one when they differ in nothing but scores of kind `LLM` and `HUMAN`, and the sender looks for that report's experiment before it creates one, because Phoenix creates another at each request (research F4; PHX-B7, PHX-B14). If wrong: two evaluations whose reports are equal in every other part, such as two of one day in which every run raised the same error, become one experiment, and telling them apart needs an optional report field
 - U4: Answered: Phoenix holds one evaluation per run and name, the kind not being part of it, and a later one updates it (`docs/research/phoenix-datasets-and-experiments.rsrch.md`, lines 51-53, F7). The repository gives two `contains` checks two scores of one name (`src/homespeaker/evaluation/runner.py`, lines 27-38), so further scores of a name are numbered and the first keeps its name (PHX-B13)
 - U5: Answered: dataset, experiment, run and evaluation are requests of their own, so what Phoenix took before a break stays; an experiment request is not repeatable, a run held without an error answers 409, an evaluation is updated, and a full database refuses all but evaluations (same note, lines 39-57, F4 to F8). A second sending can therefore finish the experiment with nothing twice (PHX-B15, PHX-B19)
@@ -40,7 +40,7 @@ The Phoenix behaviour that G2 to G5 and G7 rest on is in `docs/research/phoenix-
 ## Decisions
 
 - U1: default taken a
-- U2: default taken a
+- U2: git has to track the case file (PHX-B22)
 
 ## Inferred behaviours
 

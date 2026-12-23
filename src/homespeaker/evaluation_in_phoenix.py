@@ -11,6 +11,8 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import shutil
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,7 +33,7 @@ REQUEST_TIMEOUT_SECONDS = 30.0
 
 
 class NotSentError(Exception):
-    """No request was made: the key or the report does not allow it."""
+    """No request was made: the key, the case file or the report does not allow it."""
 
 
 class PhoenixError(Exception):
@@ -147,6 +149,28 @@ def _reason(error: Exception) -> str:
     if closed or isinstance(error, http.client.HTTPException):
         return "Phoenix gave no answer"
     return failure_reason(error)
+
+
+def _check_tracked(suite_file: Path) -> None:
+    """Refuse a case file that git does not track: its cases may not be made up (PHX-B22).
+
+    Only whether git tracks the file is asked, so changes that are not committed
+    are sent.
+    """
+    cannot_ask = f"git cannot be asked whether it tracks {suite_file}"
+    git = shutil.which("git")
+    if git is None:
+        raise NotSentError(cannot_ask)
+    # `--literal-pathspecs`: a `*` in the name is no pattern that another file could fit.
+    command = [git, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", str(suite_file)]
+    # S603: no shell runs, and the path comes after `--`.
+    done = subprocess.run(command, capture_output=True, check=False)  # noqa: S603
+    # 1 is git's answer for a file that it does not track; other codes are failures.
+    if done.returncode == 1:
+        msg = f"git does not track {suite_file}"
+        raise NotSentError(msg)
+    if done.returncode != 0:
+        raise NotSentError(cannot_ask)
 
 
 def _sendable_report(name: str, suite: CaseFile, path: Path) -> Report:
@@ -322,17 +346,21 @@ def _send_scores(phoenix: _Phoenix, run_id: str, scores: Sequence[Score], at: st
         phoenix.send("POST", "/v1/experiment_evaluations", _Answer[_Id], body)
 
 
-def send_report(name: str, suite: CaseFile, path: Path, settings: Settings) -> None:
+def send_report(
+    name: str, suite: CaseFile, suite_file: Path, path: Path, settings: Settings
+) -> None:
     """Send the report at `path` of the suite `name` to Phoenix.
 
-    Raises `NotSentError` before any request, or `PhoenixError` at the first
-    request that fails; nothing is tried again.
+    `suite_file` is the case file that `suite` was read from. Raises `NotSentError`
+    before any request, or `PhoenixError` at the first request that fails; nothing
+    is tried again.
     """
     key = settings.phoenix_api_key
     if key is None:
         msg = "PHOENIX_API_KEY is not set"
         raise NotSentError(msg)
-    # Read before the first request: a report that may not be sent sends nothing.
+    # Both before the first request: what may not be sent sends nothing.
+    _check_tracked(suite_file)
     report = _sendable_report(name, suite, path)
     phoenix = _Phoenix(settings, key.get_secret_value())
     dataset_id = _upload_dataset(phoenix, name, suite)

@@ -17,9 +17,21 @@
 | AC 11 | done | `tests/test_evaluation_in_phoenix.py::test_eval_send_refuses_a_name_that_is_no_suite` |
 | AC 12 | done | `tests/test_evaluation_in_phoenix.py::test_the_page_leads_from_sending_reports_to_comparing_them` |
 
+## Added after the plan
+
+PHX-B22 with PHX-AC23 (decision U2 of the ruling: git has to track the case file) was added to `docs/specs/evaluation-in-phoenix.spec.md` after the plan was written, so no plan row names it. `eval-send` and `eval --send` now send nothing when git does not track the suite's case file, or when git cannot be asked (not installed, or no repository), and say which in one line. Changes of a tracked file that are not committed are sent.
+
 ## Verification
 
-The plan's commands are `make check` and `uv run pytest tests/test_evaluation_in_phoenix.py`. The preview, `tempergraph self-check`, exited 127 with `tempergraph: the engine is not installed` and ran nothing. `make check` was not run in this visit, so the gate's run is the evidence for both commands. The phases' own test runs, as their notes give them:
+The plan's commands are `make check` and `uv run pytest tests/test_evaluation_in_phoenix.py`. The preview, `tempergraph self-check`, exited 127 with `tempergraph: the engine is not installed` and ran nothing, so this visit did not run `make check`; the gate's run is the evidence.
+
+In the visit that built PHX-B22:
+
+- Before the source change, `uv run pytest tests/test_evaluation_in_phoenix.py` failed: the direct calls of `send_report` passed a case file that it did not take yet, and the refusals of PHX-AC23 did not happen.
+- After it, `uv run pytest tests/test_evaluation_in_phoenix.py tests/test_brain_client.py tests/test_eval_check.py tests/test_eval_scores.py tests/test_eval_sample.py`: 181 passed
+- `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy`: clean
+
+The phases' own test runs, as their notes give them:
 
 - Phase 1: `tests/test_evaluation_in_phoenix.py`: 15 passed (failed first on the missing module); `tests/test_tracing.py` and `tests/test_cli.py`: 78 passed, unchanged
 - Phase 2: `tests/test_evaluation_in_phoenix.py`: 48 passed
@@ -27,14 +39,23 @@ The plan's commands are `make check` and `uv run pytest tests/test_evaluation_in
 - Phase 4: `tests/test_evaluation_in_phoenix.py`: 93 passed; ruff check, ruff format check and mypy clean
 - Phase 5: `tests/test_evaluation_in_phoenix.py`: 94 passed; ruff check and format check clean on it
 
-In the last visit, after the review's findings were fixed:
+In the visit after the first review, once its findings were fixed:
 
 - `uv run pytest tests/test_evaluation_in_phoenix.py tests/test_brain_client.py`: 114 passed
 - ruff check and format check on those two files, and `uv run mypy`: clean
 
 ## Deviations
 
-One file changed that no plan row names: `tests/test_brain_client.py` gained `import homespeaker.evaluation_in_phoenix` in the program that lists what every command but `brain` imports. `eval-send` is such a command, and without the line no test showed that it loads no LangChain or Deep Agents library (BSVC-B9).
+For PHX-B22, which no plan row names:
+
+- `send_report` takes the case file too, `send_report(name, suite, suite_file, path, settings)`, where the plan's Sending module has no `suite_file`. The check is inside it, so nothing can be sent past it.
+- `src/homespeaker/evaluation/suites.py` gained `find_suite_files`, which gives each suite with the path of its file. `find_suites` returns what it did.
+- git is asked with `ls-files --error-unmatch` and `--literal-pathspecs`, so that an untracked file whose name holds a `*` is not taken for a tracked one that the pattern fits.
+- The tests that send run in a git repository of their own, with the case file tracked.
+- The two U2 rows of `docs/tasks/eval-phoenix.handoff.md` now say that git has to track the case file.
+- The spec's `Depends on` has no `Outside:` row for git. The spec was left as it was committed.
+
+One other file changed that no plan row names: `tests/test_brain_client.py` gained `import homespeaker.evaluation_in_phoenix` in the program that lists what every command but `brain` imports. `eval-send` is such a command, and without the line no test showed that it loads no LangChain or Deep Agents library (BSVC-B9).
 
 No phase reports a deviation from the plan's design. Details the notes name:
 
@@ -56,14 +77,16 @@ Changed after the phases, in `tests/test_evaluation_in_phoenix.py`:
 - Each test named under Rows carries its task criterion id (`AC <n>`); the test of `eval --send` also carries `AC 10`, and now checks the one line, the absent key and the kept report.
 - The tests of the experiment's metadata (its name too) and of added scores (nothing twice) assert more of their task criteria.
 - The separate test of PHX-AC6 was merged into `test_the_dataset_follows_the_case_file`, so that the one test of `AC 5` shows both the changed dataset and the unchanged earlier experiment.
+- The test of a refused report (PHX-AC17) asserts the reason of each of its five cases.
 
-## Not tried against a real Phoenix
+## Tried against a real Phoenix
 
-- The plan's check by hand was not done, in the phases or in this visit: no request was made to a real Phoenix. The `{"data": ...}` envelopes (among them `{"data": {"examples": [...]}}`), the `dataset_example_id` of the run listing being the `node_id`, and `"output": null` being accepted are still assumed.
-- The steps of `evals/README.md` for finding and comparing experiments in Phoenix were not tried on a running Phoenix. They follow research F9 and F10 (`docs/research/phoenix-datasets-and-experiments.rsrch.md`), which were read in Phoenix's source and guide.
-
-Try both against a local Phoenix 23.2.0, bound to 127.0.0.1, before relying on them.
+- An operator tried the command on a real local Phoenix 23.2.0 with two real reports. A first sending, a second one, a report with an added score, a sending broken off and repeated, and refused reports all behaved as the spec says.
+- The code sessions made no request to a real Phoenix.
+- That account does not name the refusals of PHX-B22, which tests with a real git cover, or the steps of `evals/README.md` for comparing two experiments in Phoenix, which follow research F9 and F10 (`docs/research/phoenix-datasets-and-experiments.rsrch.md`).
 
 ## Specs outside the plan
 
 Searched for the commands, settings and messages that the changed files give to someone outside, and read the matching lines: `overview.spec.md`, `trace-store.spec.md`, `agent-traces.spec.md`, `brain-records.spec.md`, `brain-service.spec.md`, `follow-up-turn.spec.md`, `question-cases.spec.md`, `question-journal.spec.md`, `prompts.spec.md`, `telegram-bot.spec.md`. None was found to be made false.
+
+For PHX-B22, searched the specs for `git`, `eval-send` and `eval --send` and read the matching lines of `agent-evaluation.spec.md`, `evaluation-report.spec.md`, `evaluation-scores.spec.md`, `speaker-setup.spec.md` and `dev-checks.spec.md`. None was found to be made false.
