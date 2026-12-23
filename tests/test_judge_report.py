@@ -242,7 +242,7 @@ def test_a_call_holds_the_run_and_no_verdict_on_it(monkeypatch: pytest.MonkeyPat
     assert tone == common
 
 
-# JUDGE-AC4 (JUDGE-B4), JUDGE-AC23 (JUDGE-B31), AC 8
+# JUDGE-AC4 (JUDGE-B4), JUDGE-AC23 (JUDGE-B31)
 @pytest.mark.parametrize("older", [True, False])
 def test_what_a_report_does_not_say_is_given_as_not_known(
     monkeypatch: pytest.MonkeyPatch, older: bool
@@ -302,7 +302,7 @@ def test_a_stopped_command_leaves_the_report_as_it_was(monkeypatch: pytest.Monke
     assert list(Path().glob("report*")) == [path]
 
 
-# JUDGE-AC17 (JUDGE-B22, JUDGE-B23), AC 6
+# JUDGE-AC17 (JUDGE-B22, JUDGE-B23)
 @pytest.mark.parametrize(
     ("model", "cost"),
     [
@@ -330,7 +330,7 @@ def test_calls_are_announced_first_and_their_cost_told_last(
     assert capsys.readouterr().out == f"{cost}\n"
 
 
-# JUDGE-AC18 (JUDGE-B24, JUDGE-B25), AC 6
+# JUDGE-AC18 (JUDGE-B24, JUDGE-B25)
 def test_judging_sends_no_trace_and_writes_no_journal(
     monkeypatch: pytest.MonkeyPatch, clean_env: Path
 ) -> None:
@@ -386,7 +386,7 @@ def no_prompt(monkeypatch: pytest.MonkeyPatch) -> str:
     return str(two_answered())
 
 
-# JUDGE-AC25 (JUDGE-B33), JUDGE-AC17 (JUDGE-B22), AC 6
+# JUDGE-AC25 (JUDGE-B33), JUDGE-AC17 (JUDGE-B22)
 @pytest.mark.parametrize("bad", [no_key, no_file, not_a_report, no_prompt])
 def test_bad_input_ends_the_command_before_any_call(
     monkeypatch: pytest.MonkeyPatch,
