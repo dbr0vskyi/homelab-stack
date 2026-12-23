@@ -1,4 +1,4 @@
-"""What a trace says of the prompts (TRACE-B6 to TRACE-B11).
+"""What a trace says of the prompts (TRACE-B14 to TRACE-B19).
 
 The model is replaced at HTTP level and Phoenix by replacing
 `tracing.make_exporter`, so a test reads every span that would be sent.
@@ -167,7 +167,7 @@ def closing_words(body: Body) -> str:
     return content if isinstance(content, str) else str(content[-1]["text"])
 
 
-# TRACE-AC6, TRACE-AC7, TRACE-AC8, TRACE-AC9, AC 4
+# TRACE-AC13, TRACE-AC14, TRACE-AC15, TRACE-AC16, AC 4
 def test_a_turns_calls_name_the_prompt_and_each_added_line_in_order(
     exported: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -197,7 +197,7 @@ def test_a_turns_calls_name_the_prompt_and_each_added_line_in_order(
     ]
 
 
-# TRACE-AC6, TRACE-AC7, AC 4
+# TRACE-AC13, TRACE-AC14, AC 4
 def test_a_runs_calls_name_the_prompts_that_their_agent_carries(
     exported: InMemorySpanExporter, claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -222,7 +222,7 @@ def test_a_runs_calls_name_the_prompts_that_their_agent_carries(
     ]
 
 
-# TRACE-AC8, TRACE-AC9, AC 4
+# TRACE-AC15, TRACE-AC16, AC 4
 def test_a_closing_request_names_the_closing_line_it_carries(
     exported: InMemorySpanExporter, claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -251,7 +251,7 @@ def test_a_closing_request_names_the_closing_line_it_carries(
         assert [named_by(e) for e in calls(exported)].count(expected) == 1
 
 
-# TRACE-B6: an entry names only what its request carried, and no closing line is
+# TRACE-B14: an entry names only what its request carried, and no closing line is
 # appended behind a search that is still open. That a closing line is named at all
 # is proved by the test above.
 def test_a_closing_request_behind_an_open_search_names_no_closing_line(
@@ -269,7 +269,7 @@ def test_a_closing_request_behind_an_open_search_names_no_closing_line(
     assert named_by(calls(exported)[-1]) == of_prompts("voice-research")
 
 
-# TRACE-AC10, AC 4
+# TRACE-AC17, AC 4
 def test_a_summary_and_a_call_with_no_prompt_name_nothing(
     exported: InMemorySpanExporter, claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -291,7 +291,7 @@ def test_a_summary_and_a_call_with_no_prompt_name_nothing(
     failed = FailedModelCall("claude-haiku-5-5", "no prompt", 1, 2)
     tracing.send_trace("q", FailedTurn(failed, (), ()), Settings())
     assert [named_by(entry) for entry in calls(exported)] == [(None, None)]
-    # TRACE-AC12, AC 5: nothing was carried.
+    # TRACE-AC19, AC 5: nothing was carried.
     assert own_prompts(exported) == [{}]
 
 
@@ -311,7 +311,7 @@ def test_a_kept_call_of_a_task_is_stored_without_what_it_carried(tmp_path: Path)
     assert store.calls(number) == [replace(call, carried=())]
 
 
-# TRACE-AC12, AC 5
+# TRACE-AC19, AC 5
 def test_the_own_entry_lists_the_prompts_of_a_turn_and_no_added_line(
     exported: InMemorySpanExporter,
 ) -> None:
@@ -320,7 +320,7 @@ def test_the_own_entry_lists_the_prompts_of_a_turn_and_no_added_line(
     assert own_prompts(exported) == [versions_of("voice-agent")]
 
 
-# TRACE-AC12, AC 5
+# TRACE-AC19, AC 5
 def test_the_own_entry_of_a_run_lists_what_its_requests_carried(
     exported: InMemorySpanExporter, claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -335,7 +335,7 @@ def test_the_own_entry_of_a_run_lists_what_its_requests_carried(
     ]
 
 
-# TRACE-AC13, AC 5
+# TRACE-AC20, AC 5
 def test_a_handed_over_turn_holds_both_versions_of_an_edited_prompt(
     exported: InMemorySpanExporter, package: Path
 ) -> None:
@@ -356,7 +356,7 @@ def test_a_handed_over_turn_holds_both_versions_of_an_edited_prompt(
     assert own_prompts(exported) == [{"voice-agent": f"{before},{after}"}]
 
 
-# TRACE-AC11, AC 6
+# TRACE-AC18, AC 6
 def test_a_turns_trace_names_the_version_that_was_sent(
     exported: InMemorySpanExporter, package: Path
 ) -> None:
@@ -372,7 +372,7 @@ def test_a_turns_trace_names_the_version_that_was_sent(
     assert [named_by(entry) for entry in calls(exported)] == [sent]
 
 
-# TRACE-AC11, AC 6
+# TRACE-AC18, AC 6
 def test_a_runs_trace_names_the_version_that_was_sent(
     exported: InMemorySpanExporter, claude: FakeClaude, package: Path, tmp_path: Path
 ) -> None:

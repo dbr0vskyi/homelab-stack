@@ -58,7 +58,7 @@ FOLLOW_UP_INSTRUCTIONS = (
     "When it is not meant for you, or you cannot tell, write only the word SILENT and "
     "call no tool.\n"
 )
-# The names a trace gives the lines that a caller adds (TRACE-B7).
+# The names a trace gives the lines that a caller adds (TRACE-B15).
 _LINE_NAMES = {INSTRUCTION_LINE: prompts.HAND_OVER}
 
 

@@ -108,7 +108,7 @@ WHEN `homespeaker eval` writes its JSON report THE command SHALL say in it what 
 
 - GIVEN `SPEAKER_LLM_MODEL` naming a model WHEN the JSON report is read THEN it names that model
 - GIVEN an edit to the prompt's text between two evaluations WHEN their JSON reports are read THEN their fingerprints differ, and an edit to its front matter alone leaves them alike
-- GIVEN a report and the trace of a turn of the same text WHEN both are read THEN the fingerprint begins with the version of `voice-agent` that the trace names (TRACE-B11)
+- GIVEN a report and the trace of a turn of the same text WHEN both are read THEN the fingerprint begins with the version of `voice-agent` that the trace names (TRACE-B19)
 
 ### AEV-B9 A comparison with an earlier report is printed
 

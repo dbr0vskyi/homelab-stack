@@ -110,7 +110,7 @@ WHEN `make check` runs on a repository in which the file of a prompt lacks one o
 
 ### PRM-B13 The checks refuse a name that is taken
 
-WHEN `make check` runs on a repository in which a prompt has the name of another prompt, or of a line that the program adds (TRACE-B7), THE check SHALL fail.
+WHEN `make check` runs on a repository in which a prompt has the name of another prompt, or of a line that the program adds (TRACE-B15), THE check SHALL fail.
 
 - GIVEN two prompts' files with `name: researcher` WHEN `make check` runs THEN it fails
 - GIVEN a prompt named `follow-up` WHEN `make check` runs THEN it fails

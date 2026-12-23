@@ -8,8 +8,8 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 
 - G1: `docs/specs/prompts.spec.md` (PRM-B1 to PRM-B7, PRM-B10 to PRM-B14)
 - G2: `docs/specs/prompts.spec.md` (PRM-B15, PRM-B16)
-- G3: `docs/specs/agent-traces.spec.md` (TRACE-B6 to TRACE-B10); the attribute names are in `docs/research/openinference-and-phoenix-prompt-attributes.rsrch.md`
-- G4: `docs/specs/agent-traces.spec.md` (TRACE-B11)
+- G3: `docs/specs/agent-traces.spec.md` (TRACE-B14 to TRACE-B18); the attribute names are in `docs/research/openinference-and-phoenix-prompt-attributes.rsrch.md`
+- G4: `docs/specs/agent-traces.spec.md` (TRACE-B19)
 - G5: `docs/specs/text-agent-instructions.spec.md` (AGT-B5, AGT-AC5, a scenario of AGT-B60): the voice agent sends the text of the prompt `voice-agent`, which holds no front matter (PRM-B4)
 - G6: `docs/specs/prompts.spec.md` (PRM-B6, PRM-B7) and `docs/specs/agent-evaluation.spec.md` (AEV-B8, AEV-AC8)
 - G7: `docs/specs/prompts.spec.md` (PRM-B8)
@@ -19,11 +19,11 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 
 ## Uncertainties closed
 
-- U1: Assumed: option a, as no owner answer reached this step: the hand-over line, the follow-up instruction and both closing lines of a limit are named (TRACE-B7). If wrong: a trace names a text the owner did not care about, and the two closing lines leave TRACE-B7 and its tests.
-- U2: Assumed: option a: each added line has a fixed name and a version made from its words, and stays in code (TRACE-B7, TRACE-B8). If wrong: the lines move into prompt files later, or their versions are dropped.
+- U1: Assumed: option a, as no owner answer reached this step: the hand-over line, the follow-up instruction and both closing lines of a limit are named (TRACE-B15). If wrong: a trace names a text the owner did not care about, and the two closing lines leave TRACE-B15 and its tests.
+- U2: Assumed: option a: each added line has a fixed name and a version made from its words, and stays in code (TRACE-B15, TRACE-B16). If wrong: the lines move into prompt files later, or their versions are dropped.
 - U3: Assumed: option a: a block that nothing closes reads as no file (PRM-B10); under a closed block that is not YAML the text is sent and the fields are empty (PRM-B11). If wrong: a typing mistake stops answers or sends front matter to the model until it is mended.
-- U4: Assumed: option a: only prompts that a request carried are listed (TRACE-B11). If wrong: filtering by a version finds too few or too many traces.
-- U5: Answered: `llm.prompt_template.version` holds a version and `prompt.id` an identifier, each one text, and Phoenix 23.2.0 filters a nested key of `metadata` (`docs/research/openinference-and-phoenix-prompt-attributes.rsrch.md`, F1 to F5). Assumed, as no source gives a form: several values on one call are comma-joined, and `metadata` holds an object `prompts`. If wrong: the form in TRACE-B6, TRACE-B11 and the guide changes.
+- U4: Assumed: option a: only prompts that a request carried are listed (TRACE-B19). If wrong: filtering by a version finds too few or too many traces.
+- U5: Answered: `llm.prompt_template.version` holds a version and `prompt.id` an identifier, each one text, and Phoenix 23.2.0 filters a nested key of `metadata` (`docs/research/openinference-and-phoenix-prompt-attributes.rsrch.md`, F1 to F5). Assumed, as no source gives a form: several values on one call are comma-joined, and `metadata` holds an object `prompts`. If wrong: the form in TRACE-B14, TRACE-B19 and the guide changes.
 - U6: Answered: a system text holds more than the prompt's body: the voice agent's added lines and follow-up instruction (`src/homespeaker/agent.py`, lines 128-131), a second prompt for `chat-tasks` (`src/homespeaker/brain/assistant.py`, lines 263-267) and, in the brain, Deep Agents' own text after ours (deepagents 0.7.55, `deepagents/graph.py`, which does not strip the caller's string). So criterion 2 is stated as the body held unchanged within the system text (PRM-B5), and as equality for the voice agent (AGT-B5).
 
 ## Changed documents
@@ -31,7 +31,7 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 - `docs/specs/prompts.spec.md`: new
 - `docs/specs/text-agent-instructions.spec.md`: new, split from the text agent's spec; AGT-B5, AGT-AC5 and a scenario of AGT-B60 are reworded, the other behaviours and criteria are moved
 - `docs/specs/text-agent.spec.md`: what moved is gone; one `Does not own` row names its new owner
-- `docs/specs/agent-traces.spec.md`: TRACE-B6 to TRACE-B11, TRACE-AC6 to TRACE-AC13, the Purpose and the two lists
+- `docs/specs/agent-traces.spec.md`: TRACE-B14 to TRACE-B19, TRACE-AC13 to TRACE-AC20, the Purpose and the two lists
 - `docs/specs/agent-evaluation.spec.md`: AEV-B8, AEV-AC8 and the `Depends on` rows
 - `docs/specs/overview.spec.md`: the Purpose names the two new specs
 - `docs/specs/voice-hand-over.spec.md`: `Depends on` rows, for the split
@@ -57,10 +57,10 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 - PRM-B8: read in `src/homespeaker/agent.py` (lines 127-131), `src/homespeaker/brain/assistant.py` (lines 263-291, 367, 408, 437-439) and `src/homespeaker/unanswered/check.py` (lines 71-77); tested for the voice agent (`tests/test_agent.py`, lines 161-178)
 - PRM-B9: tested for the voice agent (`tests/test_stages.py`, lines 145-194); read for the rest in `src/homespeaker/cli.py` (lines 73-89, 139), `src/homespeaker/brain/assistant.py` (lines 253-296, 331-337, 367, 408), `src/homespeaker/brain/service.py` (lines 291-351, 404-423) and `src/homespeaker/unanswered/notes.py` (lines 158-190); that no model is asked first is read in `src/homespeaker/agent.py` (lines 127-145) and `src/homespeaker/unanswered/check.py` (lines 71-77)
 - PRM-B10: the default of U3
-- PRM-B13, its part on an added line's name, and PRM-B14: follow from criterion 4 with the names and the comma of TRACE-B6 and TRACE-B7
+- PRM-B13, its part on an added line's name, and PRM-B14: follow from criterion 4 with the names and the comma of TRACE-B14 and TRACE-B15
 - PRM-B18, its scenario on running services: read in `config/gateway/Dockerfile` (lines 15-16), which copies the prompts into the image
-- TRACE-B9: the triage note's assumption A3; read in `src/homespeaker/brain/assistant.py` (lines 210-226) and `src/homespeaker/voice/stages.py` (lines 91-101)
-- TRACE-B11, two texts of one prompt: criterion 6 with the second asking of a hand-over, read in `src/homespeaker/gateway/hand_over.py` (lines 95-101, 125-131)
+- TRACE-B17: the triage note's assumption A3; read in `src/homespeaker/brain/assistant.py` (lines 210-226) and `src/homespeaker/voice/stages.py` (lines 91-101)
+- TRACE-B19, two texts of one prompt: criterion 6 with the second asking of a hand-over, read in `src/homespeaker/gateway/hand_over.py` (lines 95-101, 125-131)
 
 ## Open questions
 
@@ -73,7 +73,7 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 - `homespeaker eval` reads the text of its fingerprint once at the start, while turns read it again (U9)
 - How `load` finds a file by name (front matter or one registry): `make check` must still see a file with no front matter (PRM-B12), and a file whose YAML cannot be read is still asked for by name (PRM-B11)
 - Empty field values, the form of `used_by`, a `model_setting` that names no setting, an empty text
-- One read per use gives text, version and fields together, so that a file replaced mid-way cannot give another text's version (TRACE-B10)
+- One read per use gives text, version and fields together, so that a file replaced mid-way cannot give another text's version (TRACE-B18)
 - The task's names are not in the specs: `homespeaker.prompts` is the only reader of a prompt file, with `load`, `text`, `version` and `fingerprint`
 - No test counts or lists the prompts, and the lasting test of criterion 2 pins no wording or hash; the one comparison with the base commit goes in the code report
 - PRM-B9 holds today because a run reads every prompt that its requests can carry before the first request (`src/homespeaker/brain/assistant.py`, lines 263-271, 287-292, 367, 408), the researcher's also where no researcher is asked. Loading a prompt only when it is first sent would break it
@@ -82,7 +82,7 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 - How a brain call's record learns what its request carried: the recorder ignores the messages it is given today, and a closing line is added by the limits
 - A voice request that got no reply is recorded in the agent, which knows what it carried (`src/homespeaker/agent.py`, lines 234-242); the catch-all of a turn (`src/homespeaker/voice/stages.py`, lines 93-101) also records errors where nothing was sent
 - Whether `metadata` of a turn or run whose requests carried no prompt holds an empty `prompts` or none
-- A further line that code adds and that arrives from `main` needs its own name in TRACE-B7 (criterion 4)
+- A further line that code adds and that arrives from `main` needs its own name in TRACE-B15 (criterion 4)
 - `homespeaker prompts` shows the settings of the process that runs it, which may differ from those of a running service
 - The guide: short and plain; its steps to change a prompt include seeing the new version with `homespeaker prompts`, `make check` and rebuilding the images on the server; `README.md` lists the guides by hand
 - Keep changes outside `homespeaker.prompts` small: other work changes `tracing.py`, `gateway/turn.py` and `gateway/hand_over.py`
@@ -105,7 +105,7 @@ The home's seven prompts are files in Git, but a trace does not say which text o
 ## Reading list
 
 - `docs/specs/prompts.spec.md` (PRM-B1 to PRM-B18): what a prompt, its name and its version are
-- `docs/specs/agent-traces.spec.md` (TRACE-B6 to TRACE-B11): what a trace says of prompts
+- `docs/specs/agent-traces.spec.md` (TRACE-B14 to TRACE-B19): what a trace says of prompts
 - `docs/specs/text-agent-instructions.spec.md` (AGT-B5, AGT-B60): what the voice agent sends
 - `docs/specs/agent-evaluation.spec.md` (AEV-B8, AEV-AC8, AEV-B22): the report's fingerprint
 - `docs/specs/voice-hand-over.spec.md` (HAND-B5, HAND-B15): the gateway's line and the second asking
