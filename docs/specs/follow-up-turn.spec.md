@@ -70,7 +70,7 @@ WHEN no speech begins within `SPEAKER_FOLLOW_UP_SECONDS` seconds of the start of
 
 ### FUP-B7 Words of ending end the conversation
 
-WHEN the transcript of a follow-up turn holds only `stop`, `thanks`, `thank you`, `that's all`, `that's it`, `no thanks`, `never mind`, `goodbye` and `okay`, with at least one of them other than `okay`, letter case and punctuation aside, THE gateway SHALL end the turn without an answer and without a model call.
+WHEN the transcript of a follow-up turn holds only `stop`, `thanks`, `thank you`, `that's all`, `that's it`, `no thanks`, `never mind`, `goodbye`, `okay` and `ok`, with at least one of them other than `okay` and `ok`, letter case and punctuation aside, THE gateway SHALL end the turn without an answer and without a model call.
 
 - GIVEN a follow-up turn WHEN its transcript is `Okay, thanks, that's all.` THEN nothing is spoken, no model is called and the device is not asked to listen again
 - GIVEN a follow-up turn WHEN its transcript is `No.`, `Okay.` or `Thanks, and tomorrow?` THEN the agent is asked
