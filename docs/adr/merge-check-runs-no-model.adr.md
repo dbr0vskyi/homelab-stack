@@ -6,7 +6,7 @@ A pull request that makes a measured prompt clearly worse, or breaks a safety or
 
 ## Current state
 
-`homespeaker eval` asks the real model with the key of the environment or `.env` (AEV-B2, `src/homespeaker/cli.py`). It writes its report under `evals/reports/`, which git ignores (`src/homespeaker/agent_evaluation.py`, `.gitignore:86-87`). CI runs `make check`, `make firmware-check`, on pull requests the merge check (`homespeaker eval-check`), and gitleaks with a read-only token and is given no Claude key (`.github/workflows/ci.yml`). Two reports are compared only where `homespeaker eval --compare` runs (AEV-B9). No job of CI reads a report (`.github/workflows/ci.yml`).
+`homespeaker eval` asks the real model with the key of the environment or `.env` (AEV-B2, `src/homespeaker/cli.py`). It writes its report under `evals/reports/`, which git ignores (`src/homespeaker/agent_evaluation.py`, `.gitignore`). Apart from the merge check that this record decides, CI runs `make check`, `make firmware-check` and gitleaks (`.github/workflows/ci.yml`). It has a read-only token and no Claude key, and no job reads a report. Two reports are compared only where `homespeaker eval --compare` runs (AEV-B9).
 
 ## Forces
 

@@ -224,13 +224,13 @@ A suite with no score file, here and on the base branch, **passes**, whatever ch
 
 A case has clearly dropped when at least 2 of 3 of its runs passed on the base branch and at most 1 of 3 pass now. To tell a real drop from chance, a case that did worse than its accepted score gets 3 more runs, and all runs count.
 
-A suite has clearly dropped when its share of passed runs, over the cases both scores hold, is at least 10 percentage points lower and a [permutation test](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html) gives a chance below 5 percent. The test adds up, over the cases, how far each case's own share of passed runs fell. It asks: if the change made no difference, the two shares of a case could just as well be swapped. In how many of all the possible swaps is that sum at least as big as the one seen? If that happens in fewer than 1 of 20, chance alone is an unlikely explanation. The shares are swapped and not the counts of runs, because the number of runs can differ between the two sides; a case whose share is the same counts for nothing.
+A suite has clearly dropped when its share of passed runs, over the cases both scores hold, is at least 10 percentage points lower and a [permutation test](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html) gives a chance below 5 percent. The test adds up, over the cases, how far each case's own share of passed runs fell. It asks: if the change made no difference, the two shares of a case could just as well be swapped. In how many of all the possible swaps is that sum at least as big as the one seen? If that happens in fewer than 1 of 20, chance alone is an unlikely explanation. The shares are swapped and not the counts of runs, because the number of runs can differ between the two sides; a case whose share is the same counts for nothing. The 10 percentage points are counted over all runs together, so a case that got 3 more runs weighs twice as much there as one that ran 3 times.
 
 A smaller drop is printed and passes, and so are cases that only one score holds, which are listed.
 
 What the check **cannot see**:
 
-- a suite drop under 10 percentage points, or one spread over fewer than five cases, however big;
+- a suite drop under 10 percentage points, or one spread over fewer than five cases, however big. The rule for a single case still applies to each of them;
 - a case that passes only sometimes: one failure more or less does not make a clear drop;
 - a forged score: whoever can write to the repository can write a false file;
 - a model that changes its behaviour behind the same name.
@@ -268,7 +268,7 @@ Notes:
 
 - The first score of a suite has no accepted shares before it, so no case gets further runs.
 - A reason is committed and public: put no question, answer, name or place in it. The command cannot check this. The reason stays in the score until the next acceptance.
-- A score taken with a `SPEAKER_LLM_MODEL` other than the default fails the check.
+- A score taken with a `SPEAKER_LLM_MODEL` other than the default fails the check. Remove that setting from `.env` before you evaluate for a new score.
 
 ## Keep your reports
 
