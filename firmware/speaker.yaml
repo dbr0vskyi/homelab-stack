@@ -128,7 +128,7 @@ api:
                 - not:
                     script.is_running: interrupt
                 # An answer is under way; `speech_playing` may not be set yet.
-                - lambda: return id(stream_open) && !id(turn_is_say);
+                - lambda: return id(stream_open) && !id(turn_is_say) && !id(mute_pressed);
                 - switch.is_off: mic_muted
             then:
               - globals.set:
@@ -166,6 +166,10 @@ switch:
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
     on_turn_on:
+      # Also once unmuted again, `listen` is refused from now on.
+      - globals.set:
+          id: mute_pressed
+          value: "true"
       - script.stop: follow_up
       - globals.set:
           id: listen_asked
@@ -287,6 +291,10 @@ globals:
     restore_value: false
     initial_value: "false"
   - id: follow_up_silenced # mute was pressed during the follow-up turn
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: mute_pressed # since the last wake word; a follow-up turn starts only without
     type: bool
     restore_value: false
     initial_value: "false"
@@ -489,6 +497,9 @@ script:
           value: "false"
       - globals.set:
           id: follow_up_silenced
+          value: "false"
+      - globals.set:
+          id: mute_pressed
           value: "false"
       - script.stop: follow_up # this turn takes its place
       - globals.set:

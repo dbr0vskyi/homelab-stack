@@ -29,7 +29,9 @@ The phases ran only their own test files, never the whole suite. What their last
 - Phase 4: `tests/test_speaker_voice.py`: 116 passed, none skipped
 - Phase 5: `tests/test_speaker_setup.py`: 21 passed
 
-The plan's two commands, `make check` and `uv run pytest`, are run once after this report is written; the gate holds their result.
+The visit that fixed finding 1 of the review saw the new test `tests/test_speaker_voice.py::test_mute_undone_before_listen_is_called_is_not_forgotten` fail in its 4 cases before the firmware change, and then `tests/test_speaker_voice.py` and `tests/test_speaker_setup.py`: 141 passed.
+
+The plan's two commands, `make check` and `uv run pytest`, are run once after this report is written; the gate holds their result. In the first preview of that visit `make check` had 1 failure of 1146 tests, the timing limit in `tests/test_trams_speed.py`; that file then passed alone. The change touches neither the test nor the tram code, so nothing was changed for it, but the test can fail on a busy machine.
 
 `make firmware-check` was not run: it is not a command the run declares. ESPHome has therefore not validated `firmware/speaker.yaml`; CI runs that check on the pull request.
 
@@ -43,10 +45,12 @@ The plan's two commands, `make check` and `uv run pytest`, are run once after th
 - Rows 4.1 to 4.7: the visit that marked them again checked the tests against their files and ran them; tests and code were built earlier, so it saw no failing run.
 - Rows 3.19 and 3.20: a `wake_word_in_follow_up` that arrives before the recorder has begun replaces the recorder instead of calling `start_over`, because `record()` discards an earlier report.
 - Row 4.7: the Change wording was corrected in the plan on the person's feedback. Only the lost-gateway test expects the stop of `follow_up` and the cleared `listen_asked`; a turn's end runs `follow_up` only when it was asked for and speech played. Cases for a turn's end and for a call with nothing played were added to the tests. The firmware was not changed by this.
+- Finding 1 of the review (criterion 9): a mute press undone before the gateway called `listen` did not keep the next follow-up turn from starting. `firmware/speaker.yaml` now has the global `mute_pressed`, set by the mute switch, cleared by the next wake word and checked by `listen`, in turns of the wake word and follow-up turns alike. No plan row describes it.
+- The same fix changes `docs/specs/speaker-voice.spec.md`, which no plan row names: SPK-B30 and SPK-AC32 covered a press only from the call of `listen`, less than criterion 9 asks, and SPK-B28 would have required the follow-up turn. SPK-B30 now covers the whole voice turn in which `listen` is called. The plan's firmware design and discovery's SPK-B30 were short of the criterion here.
 
 ## Specs outside the plan's front matter
 
-Searched for what the changed source files give to someone outside, and the behaviours found were read, in the code step's visit that changed them; no source file has changed since:
+Searched for what the changed source files give to someone outside, and the behaviours found were read, in the code step's visit that changed them. For the later change to mute in the firmware the specs were searched again for mute: SPS-AC20 and the `say` scenario of `voice-gateway.spec.md` that cites SPK-B30 still hold.
 
 - `overview.spec.md`: the Purpose's account of following up, SYS-B1
 - `agent-evaluation.spec.md`: AEV-B8 (the fingerprint of the instructions; `eval` never asks a follow-up)
@@ -61,3 +65,5 @@ The change makes none of them false.
 ## Left for a person
 
 As the plan's hand-off says, the replaced record `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` still reads "before the wake word no audio leaves the device". A replaced record is not edited, so no row touches it; the record `voice-connection-with-follow-up-turns.adr.md` says it replaces it. A person decides whether to add a pointer.
+
+Findings 2 to 5 of `docs/tasks/talking-on.review.md` are marked not blocking and were not changed.
