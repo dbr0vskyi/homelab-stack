@@ -22,12 +22,13 @@
 
 ## Verification
 
-The plan's commands, `uv run pytest` and `make check`, have not been run by the code step, so the gate's run is their first. The preview, `tempergraph self-check`, was tried twice and exited 127 both times with "the engine is not installed". What the phases' own runs showed:
+The plan's commands, `uv run pytest` and `make check`, have not been run by the code step, so the gate's run is their first. The preview, `tempergraph self-check`, exited 127 with "the engine is not installed" each time it was tried, on both visits of the code step. What the step's own runs showed:
 
 - Phase 1: `tests/test_prompts.py`, `tests/test_prompts_sent.py`, `tests/test_agent.py`, `tests/test_stages.py`, `tests/test_agent_evaluation.py`, `tests/test_gateway_hand_over.py`, `tests/test_gateway_follow_up.py` and `tests/test_brain_agent.py`: 245 passed. `ruff check` and `ruff format --check`: clean.
 - Phase 2: `tests/test_prompt_traces.py` and `tests/test_tracing.py`: 60 passed. `ruff check`, `ruff format --check` and `mypy`: passed.
 - Phase 3: `tests/test_prompts.py`: 47 passed.
 - Phase 4: `tests/test_prompts_guide.py`: 2 passed.
+- After the gate did not find the test of AC 9: its two cases were renamed to `not-yaml` and `field-missing` and moved out of the decorator, so that the `# AC 9` comment stands on a one-line decorator above the test. What it asserts is unchanged. `tests/test_prompts.py`: 47 passed; `ruff check` and `ruff format --check` on that file and `mypy`: passed. That this is what the gate missed is an inference, not seen, as the preview could not run.
 
 ## Specs outside the plan's front matter
 

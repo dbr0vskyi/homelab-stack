@@ -288,12 +288,14 @@ def test_without_the_researcher_prompt_only_a_voice_question_is_answered(
     asyncio.run(scenario())
 
 
+BROKEN_FACTS = {
+    "not-yaml": "---\nname: [voice-agent\n---\nBe brief.\n",
+    "field-missing": front_matter(purpose=None) + "Be brief.\n",
+}
+
+
 # PRM-AC15, AC 9
-@pytest.mark.parametrize(
-    "content",
-    ["---\nname: [voice-agent\n---\nBe brief.\n", front_matter(purpose=None) + "Be brief.\n"],
-    ids=["not YAML", "field missing"],
-)
+@pytest.mark.parametrize("content", BROKEN_FACTS.values(), ids=BROKEN_FACTS.keys())
 def test_missing_facts_fail_no_answer(
     keys: Path,
     monkeypatch: pytest.MonkeyPatch,
