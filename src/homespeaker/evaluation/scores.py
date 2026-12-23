@@ -4,6 +4,7 @@ A score file is committed, so it holds numbers, ids and fingerprints only: no
 question, answer or error text.
 """
 
+import os
 import shutil
 import subprocess
 from datetime import date
@@ -113,11 +114,33 @@ def _git(*arguments: str) -> bytes | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def read_base_score(base: str, suite: str) -> ScoreFile | None:
-    """The score of a suite on the branch `base`, or None when that branch has none."""
+def _check_base(base: str) -> None:
+    """Refuse a base branch that git does not know, before it is used for anything else."""
     if _git("rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}") is None:
         msg = f"the base branch {base!r} cannot be read"
         raise CannotReadError(msg)
+
+
+def scored_suites() -> set[str]:
+    """The names of the suites that have a score file here."""
+    return {path.stem for path in SCORES_PATH.glob("*.json")}
+
+
+def base_scored_suites(base: str) -> set[str]:
+    """The names of the suites that have a score file on the branch `base`."""
+    _check_base(base)
+    # The closing `/` lists what the folder holds; `-z` gives each name as it is.
+    listed = _git("ls-tree", "--name-only", "-z", base, "--", f"{SCORES_PATH.as_posix()}/")
+    if listed is None:
+        msg = f"{base}:{SCORES_PATH.as_posix()} cannot be read"
+        raise CannotReadError(msg)
+    paths = [Path(os.fsdecode(name)) for name in listed.split(b"\0") if name]
+    return {path.stem for path in paths if path.suffix == ".json"}
+
+
+def read_base_score(base: str, suite: str) -> ScoreFile | None:
+    """The score of a suite on the branch `base`, or None when that branch has none."""
+    _check_base(base)
     path = score_path(suite).as_posix()
     listed = _git("ls-tree", base, "--", path)
     if listed == b"":

@@ -31,9 +31,12 @@
 
 ## Verification
 
-The plan's commands are `uv run pytest` and `make check`. Neither was run in this session, so the full suite has not run on the finished change. Their one run here was to go through the preview, `tempergraph self-check`, which exited 127 with `tempergraph: the engine is not installed` and ran nothing. The engine was not installed from this session, as installing is not among its listed commands. The gate's run is the first of the two commands.
+The plan's commands are `uv run pytest` and `make check`. Neither was run in the last visit, so the full suite has not run on the finished change. Their one run was to go through the preview, `tempergraph self-check`, which exited 127 with `tempergraph: the engine is not installed` and ran nothing. The engine was not installed from this session, as installing is not among its listed commands. The gate's run is the first of the two commands.
 
-After the comment moves listed under Deviations, `uv run pytest tests/test_eval_check.py tests/test_eval_report.py` passed with 72 tests, and `uv run ruff format --check` of the two files found them formatted.
+The last visit resolved findings 1 and 2 of the review. The new and changed tests in `tests/test_eval_check.py` were run first and 8 of them failed. After the fix:
+
+- `uv run pytest tests/test_eval_check.py tests/test_eval_scores.py tests/test_eval_sample.py`: 54 passed
+- `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy`: no findings
 
 What the phases' own test runs showed, as their notes give it:
 
@@ -47,6 +50,10 @@ What the phases' own test runs showed, as their notes give it:
 
 ## Deviations
 
+- Row 6.3, review finding 1: the plan's design (D11) says that a removed or renamed suite is no suite and that its score files are not judged. That sentence is at fault: a rename let a clear drop merge with no reason, and a removal dropped must-pass cases without a word, against criteria 13, 15, 17 and 19. `eval-check` now fails for a score, here or on the base branch, of a suite that no case file names, and lists its cases (`tests/test_eval_check.py::test_a_scored_suite_that_is_gone_fails_until_the_removal_is_merged`). `evals/README.md` says so.
+  - For the person who merges: removing or renaming a scored suite on purpose now fails the check once, and is merged over that failure after its old score file is deleted.
+  - `docs/specs/evaluation-scores.spec.md` states no behaviour for a suite that is gone. It is not edited, as the plan has no spec row.
+- Row 6.3, review finding 2: the check no longer names `eval <suite> && eval-accept <suite>`, which the row asks for. It names the two commands on lines of their own, because `eval` exits 1 when any case failed a run, and `&&` then never accepts the report.
 - Rows 2.1 and 6.1: in `tests/test_eval_check.py` and `tests/test_eval_report.py`, four comments with criterion ids moved from above a multi-line `parametrize` decorator to directly above the test's `def`, because the gate found no test for AC 13. No test changed otherwise.
 - Row 5.5: `eval-accept` calls no `Settings.model_construct()`, as it needs no setting.
 - Row 5.5: the message about an unknown suite moved into a helper in `src/homespeaker/cli.py` that `eval` shares; its text is the same.

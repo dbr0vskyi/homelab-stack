@@ -206,7 +206,11 @@ def test_a_stale_score_fails_naming_the_suite_and_the_command(
     assert code == 1
     assert "suite travel" in printed
     assert changed in printed
-    assert "uv run homespeaker eval travel && uv run homespeaker eval-accept travel" in printed
+    # Each command stands on its own: `eval` exits 1 when any case failed a run, and the
+    # report of such an evaluation can still be accepted.
+    commands = [line.strip() for line in printed.splitlines()]
+    assert "uv run homespeaker eval travel" in commands
+    assert "uv run homespeaker eval-accept travel" in commands
 
 
 # SCORE-B11, SCORE-B21, SCORE-AC12, SCORE-AC20, AC 13, AC 21, AC 24
@@ -337,6 +341,56 @@ def test_a_suite_without_a_score_passes_only_while_the_base_has_none(
     Path("evals/scores/travel.json").unlink()
 
     code, printed = check(capsys)
+    assert code == 1
+    assert "suite travel" in printed
+
+
+def remove_case_file() -> None:
+    Path("evals/travel.yaml").unlink()
+
+
+def remove_suite_key() -> None:
+    path = Path("evals/travel.yaml")
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("suite: travel\nprompts: [voice-agent]\n", ""), encoding="utf-8")
+
+
+def rename_suite() -> None:
+    Path("evals/travel.yaml").unlink()
+    write_suite("trips", ["safe", "other"], must_pass="safe")
+    # The new name has no score on `main`, so this drop is accepted without a reason.
+    score("trips", failing={"other": 3})
+
+
+@pytest.mark.parametrize("remove", [remove_case_file, remove_suite_key, rename_suite])
+# SCORE-B18, SCORE-B19, SCORE-AC17, SCORE-AC18, AC 13, AC 15, AC 17
+def test_a_scored_suite_that_is_gone_fails_until_the_removal_is_merged(
+    remove: Callable[[], None], capsys: pytest.CaptureFixture[str]
+) -> None:
+    scored_main("travel")
+    remove()
+
+    code, printed = check(capsys)
+
+    assert code == 1
+    assert "suite travel" in printed
+    assert "must-pass case safe" in printed
+    assert "case other" in printed
+
+    Path("evals/scores/travel.json").unlink()
+    assert check(capsys)[0] == 1  # `main` still holds the score
+
+    commit()  # the removal is merged over the failure
+    assert check(capsys)[0] == 0
+
+
+# SCORE-B19
+def test_a_score_file_that_no_suite_names_fails(capsys: pytest.CaptureFixture[str]) -> None:
+    score("travel", base="no-scores")
+    remove_case_file()
+
+    code, printed = check(capsys, base="no-scores")
+
     assert code == 1
     assert "suite travel" in printed
 

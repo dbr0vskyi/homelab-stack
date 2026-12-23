@@ -270,7 +270,7 @@ def _eval_check(args: argparse.Namespace) -> int:
     # Imported here for the same reason as in `_ask` (TRAM-B31).
     from homespeaker import prompts
     from homespeaker.agent_evaluation import SUITES_PATH, measured
-    from homespeaker.evaluation.merge_check import check_suite
+    from homespeaker.evaluation.merge_check import check_gone_suites, check_suite
     from homespeaker.evaluation.scores import CannotReadError
     from homespeaker.evaluation.suites import SuiteError, find_suites
 
@@ -299,6 +299,14 @@ def _eval_check(args: argparse.Namespace) -> int:
         for line in verdict.lines:
             print(line, flush=True)
         failed = failed or verdict.failed
+    try:
+        gone = check_gone_suites(suites, base=args.base)
+    except CannotReadError as error:
+        print(f"{error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    for line in gone.lines:
+        print(line, flush=True)
+    failed = failed or gone.failed
     return EXIT_EVALUATION_FAILED if failed else EXIT_OK
 
 

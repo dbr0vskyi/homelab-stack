@@ -215,6 +215,7 @@ A **score** is the accepted result of a suite: the small file `evals/scores/<sui
 
 - a prompt, a tool definition, a model's default or a case of a suite changed since its score was taken;
 - the base branch has a score of the suite and the repository has none;
+- a score, here or on the base branch, belongs to a suite that no case file names, as after a suite is removed or renamed. Otherwise a rename would hide a drop. If you remove or rename a suite on purpose, delete its old score file and merge over this one failure;
 - a **must-pass** case failed any of its runs. Other cases may fail now and then; a must-pass case [should pass nearly always](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents), and here the rule is that one failed run blocks. Such a case cannot be accepted, with or without a reason;
 - a case or a suite has **clearly dropped** and the score gives no reason.
 
