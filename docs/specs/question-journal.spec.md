@@ -2,13 +2,14 @@
 
 ## Purpose
 
-The journal is the record of the questions asked of the voice gateway and of the Telegram bot: when each was asked and where, what tokens its model calls used and, for a failed one, at which stage and in which way it failed. It lies in the data folder that both programs share. The kind of a failure is a short cause, such as an error's type name, with no message of a provider.
+The journal is the record of the questions asked of the voice gateway, of the Telegram bot and of the brain: when each was asked and where, what its model calls are billed for and, for a failed one, at which stage and in which way it failed. It lies in the data folder that these programs share. The kind of a failure is a short cause, such as an error's type name, with no message of a provider.
 
 ## Depends on
 
 - `telegram-bot.spec.md`: the questions that the bot asks the agent
 - `voice-turn.spec.md`: the spoken turns and their failures
 - `settings.spec.md`: the data folder and the time zone
+- `brain-records.spec.md`: which runs the brain adds, and as asked where
 - Outside: the system clock
 
 ## Does not own
@@ -20,7 +21,7 @@ The journal is the record of the questions asked of the voice gateway and of the
 
 ### JRN-B1 An entry holds no words
 
-WHEN a question is added to the journal THE journal SHALL keep of it only the time, where it was asked, the model and tokens of each model call and, for a failed one, the stage and the kind of the failure.
+WHEN a question is added to the journal THE journal SHALL keep of it only the time, where it was asked, the model of each model call and what it is billed for (JRN-B8) and, for a failed one, the stage and the kind of the failure.
 
 - GIVEN a question that fails with a message of a provider WHEN its entry is read THEN it holds the stage and the kind, and nothing of that message
 - GIVEN an answered question of an approved account WHEN its entry is read THEN it holds no word of the question or the answer and no account number
@@ -80,6 +81,26 @@ WHEN an entry is being written to the journal THE program SHALL go on handling o
 - GIVEN a disk that needs 10 seconds to take an entry WHEN a second account asks a question during that time THEN it is answered before the write ends
 - GIVEN the same disk WHEN the next spoken turn begins during that time THEN it is recorded and answered before the write ends
 
+### JRN-B8 An entry holds what a call is billed for
+
+WHEN a program records a model call in the journal THE journal SHALL hold its model and every number it is billed for: input tokens, cached ones included, output tokens, cache reads, cache writes by lifetime and web searches.
+
+- GIVEN a call that wrote to the cache for 5 minutes and for 1 hour WHEN it is read from the journal THEN the two numbers are held apart
+- GIVEN an entry written without cache and search numbers WHEN it is read THEN they are zero
+
+### JRN-B9 The full cost counts everything that is billed
+
+WHEN `homespeaker.costs` adds up the cost of model calls THE sum SHALL count the input outside the prompt cache, the output, the cache reads and the cache writes of each lifetime at the model's own prices, and each web search at the price of a search.
+
+- GIVEN prices of 2 dollars per million input tokens and 0.10 per million read from the cache WHEN a call has 1,000,000 input tokens, 600,000 of them read from the cache, THEN its input costs 0.86 dollars
+- GIVEN a price of 10 dollars per 1,000 searches WHEN a call ran 2 searches THEN they add 0.02 dollars
+
+### JRN-B10 The default models have held prices
+
+WHEN the prices that the repository holds are read THE repository SHALL hold a price for each model that is a default of the settings (CFG-B2).
+
+- GIVEN the defaults of `SPEAKER_LLM_MODEL` and `SPEAKER_BRAIN_MODEL` WHEN the cost of a call of either is added up THEN it is above zero
+
 ## Acceptance criteria
 
 - TGB-AC12 (TGB-B13): With a journal that cannot be written, questions are answered and one warning is logged
@@ -93,3 +114,6 @@ WHEN an entry is being written to the journal THE program SHALL go on handling o
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one
 - JRN-AC7 (JRN-B7): A journal write held for 10 seconds does not delay the answer to another chat
 - JRN-AC8 (JRN-B7): A journal write of the voice gateway held for 10 seconds does not delay the next spoken turn, which is answered before the write ends
+- JRN-AC9 (JRN-B8): A recorded call is read back from the journal with its input, output, cache read, cache write and search numbers
+- JRN-AC10 (JRN-B9): The sum over calls with cached input, cache writes of both lifetimes and web searches counts each of them once, at its own price
+- JRN-AC11 (JRN-B10): Both default models of the settings have a held price

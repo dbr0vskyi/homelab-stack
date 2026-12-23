@@ -134,7 +134,7 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
 
 
-# GATE-AC20, TGB-AC4, AC 11
+# GATE-AC20, TGB-AC4, BSVC-AC2, AC 11, AC 12
 def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment() -> None:
     keys = {
         field.alias
@@ -142,10 +142,11 @@ def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment()
         if "SecretStr" in str(field.annotation)
     }
     shared = {"ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"}
-    shared |= {"SPEAKER_HOME_POSITION"}  # both ask the agent, which tells the weather
+    shared |= {"SPEAKER_HOME_POSITION"}  # all three offer the weather tool
     expected = {
         "gateway": shared | {"SPEAKER_API_KEY"},
         "telegram": shared | {"TELEGRAM_BOT_TOKEN"},
+        "brain": shared,
     }
     services: dict[str, dict[str, Any]] = compose()["services"]
     given = {name: set(spec["secrets"]) for name, spec in services.items() if "secrets" in spec}
