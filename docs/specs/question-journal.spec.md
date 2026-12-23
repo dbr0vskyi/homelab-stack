@@ -149,7 +149,7 @@ WHEN the sum of JRN-B9 adds up a model call with more than 100,000 input tokens,
 
 WHEN the prices that the repository holds are read THE repository SHALL hold a price for each model that is a default of the settings (CFG-B2).
 
-- GIVEN the defaults of `SPEAKER_LLM_MODEL` and `SPEAKER_BRAIN_MODEL` WHEN the cost of a call of either is added up THEN it is above zero
+- GIVEN the default of each setting that names a model (CFG-B2) WHEN the cost of a call of it is added up THEN it is above zero
 
 ### JRN-B17 Claude Haiku 5.5 has prices for a long prompt
 
@@ -193,7 +193,7 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 - JRN-AC8 (JRN-B7): A journal write of the voice gateway held for 10 seconds does not delay the next spoken turn, which is answered before the write ends
 - JRN-AC9 (JRN-B8): A recorded call is read back from the journal with its input, output, cache read, cache write and search numbers
 - JRN-AC10 (JRN-B9): The sum over calls with cached input, cache writes of both lifetimes and web searches counts each of them once, at its own price
-- JRN-AC11 (JRN-B10): Both default models of the settings have a held price
+- JRN-AC11 (JRN-B10): Every default model of the settings has a held price
 - JRN-AC12 (JRN-B11): A check whose call gets a reply adds one entry marked as a check's, with the model and tokens and no word of anybody, and a call without a reply adds none
 - JRN-AC13 (JRN-B12): An answer that says the agent could not finish and an answer that Telegram does not take add no stage and no kind of failure
 - JRN-AC17 (JRN-B2): A follow-up turn that fails without a sound adds one entry that names its stage and kind
