@@ -99,7 +99,7 @@ def test_bytes_written_out_as_text_are_not_logged(capsys: pytest.CaptureFixture[
     assert "error: invalid message: data=" in err
 
 
-# FUP-AC13
+# FUP-AC13, CFG-AC8
 @pytest.mark.parametrize("released", [True, False], ids=["released", "dropped"])
 def test_the_debug_lines_of_one_question_are_held_until_released_or_dropped(
     capsys: pytest.CaptureFixture[str], released: bool
@@ -120,6 +120,8 @@ def test_the_debug_lines_of_one_question_are_held_until_released_or_dropped(
     async def run() -> None:
         with held.holding():
             program.debug("held by the program: %s", said)
+            # It quotes nothing that was said, and waits all the same.
+            library.debug("Sending HTTP Request")
             await asyncio.create_task(from_a_task())
             program.info("info at once")
             library.warning("warning at once")
@@ -133,6 +135,7 @@ def test_the_debug_lines_of_one_question_are_held_until_released_or_dropped(
     for line in ("info at once", "warning at once", "another context", "after the question"):
         assert line in before
     assert "held" not in before
+    assert "Sending HTTP Request" not in before
 
     if released:
         held.release()
@@ -146,6 +149,7 @@ def test_the_debug_lines_of_one_question_are_held_until_released_or_dropped(
         "held by the program: ['the question']",
         "held in a task",
         "held in a thread",
+        "Sending HTTP Request",
     ):
         assert after.count(line) == int(released), line
 
