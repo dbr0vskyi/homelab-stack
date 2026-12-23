@@ -506,6 +506,7 @@ def test_the_report_counts_a_long_call_alone_at_the_long_prices(
 
 # AEV-AC12, AC 4
 # TRACE-AC1, AC 3
+# TRACE-AC10, AC 3
 def test_every_run_sends_one_trace_to_the_evaluations_project(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -523,6 +524,9 @@ def test_every_run_sends_one_trace_to_the_evaluations_project(
     assert {span.resource.attributes["openinference.project.name"] for span in spans} == {
         "homespeaker-evaluation"
     }
+    # Each is a trace of its own, in no session.
+    assert [span.parent for span in turns] == [None] * 3
+    assert not [span for span in spans if "session.id" in (span.attributes or {})]
 
 
 # AEV-AC13, AC 3

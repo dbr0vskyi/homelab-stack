@@ -11,6 +11,7 @@ How other programs of the home, and the owner at a terminal, ask the brain and g
 - `brain.spec.md`: the memory of a conversation and the naming of changed reminders
 - `brain-tasks.spec.md`: background tasks
 - `brain-records.spec.md`: the model calls that a reply holds and who journals a run
+- `agent-traces.spec.md`: the trace context and the session name that a message may carry
 - Outside: Unix sockets of the host
 
 ## Does not own
@@ -20,15 +21,30 @@ How other programs of the home, and the owner at a terminal, ask the brain and g
 - What a background task sends its chat when its run ends, whether that is tried again, and whether the task is begun again: `brain-tasks.spec.md`
 - What a reply holds of model calls: `brain-records.spec.md`
 - Running the service, and what its client loads: `brain-service.spec.md`
+- What the brain does with a trace context or a session name that it cannot use: `brain-records.spec.md`
 
 ## Behaviours
 
 ### BASK-B1 A message is asked over the socket
 
-WHEN a program sends a message with the client THE client SHALL pass its `text`, `conversation`, `source` and `earlier` exchanges over a Unix socket to the brain and return its reply.
+WHEN a program sends a message with the client THE client SHALL pass its `text`, `conversation`, `source` and `earlier` exchanges, and any trace context and session name (`agent-traces.spec.md`) that the program gives, over a Unix socket to the brain and return its reply.
 
 - GIVEN a running service WHEN a program sends a `voice` message with two earlier exchanges, each a `question` and an `answer` THEN the brain gets them as given
+- GIVEN a running service WHEN a program gives a trace context and a session name with a message THEN the brain gets both as given
 - GIVEN an answered message WHEN the reply is read THEN it holds `text`, `spoken`, `model_calls`, `pending` false and no `failure`
+
+### BASK-B19 A value the brain does not know is ignored
+
+WHEN a request holds a value under a name that the brain does not know THE brain SHALL answer it as it answers the same request without that value.
+
+- GIVEN a client that knows more of a message than the running brain does WHEN it sends one THEN the brain answers as to the same message without the added value
+
+### BASK-B20 A request may leave out its other values
+
+WHEN a request holds its message's `text`, `conversation` and `source` and lacks any of its other values THE brain SHALL answer the message.
+
+- GIVEN a client that knows no trace context or session name WHEN it sends a message without them THEN it is answered and traced as a trace of its own, in no session
+- GIVEN a request with no `wait_seconds` WHEN the run takes a minute THEN its caller gets the answer and no `pending`
 
 ### BASK-B2 Only the service's user may open the socket
 
@@ -149,7 +165,9 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 
 ## Acceptance criteria
 
-- BASK-AC1 (BASK-B1): A message sent to a running service reaches the brain as given and comes back with the answer, `pending` false and no `failure`
+- BASK-AC1 (BASK-B1): A message sent to a running service reaches the brain as given, its trace context and session name included, and comes back with the answer, `pending` false and no `failure`
+- BASK-AC16 (BASK-B19): A request with a value that the brain does not know, in the request or in its message, is answered as the same request without it
+- BASK-AC17 (BASK-B20): A request that holds a message's `text`, `conversation` and `source` and nothing else is answered
 - BASK-AC2 (BASK-B2): Only the service's own user can open its socket
 - BASK-AC3 (BASK-B3, BASK-B4): A run longer than `wait_seconds` replies `pending`, goes on and puts its answer in the outbox for a `telegram` conversation, and for the owner for a `voice` question
 - BASK-AC4 (BASK-B5): Without an owner a `voice` question past its wait ends its run and says it could not be finished in time, with `pending` false

@@ -24,7 +24,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar, cast
 
 import anthropic
@@ -81,6 +81,22 @@ _INPUT_CHUNKS = 1024
 logger = logging.getLogger(__name__)
 
 
+class SpokenSessions:
+    """Names the spoken conversations: each one is a session in Phoenix (TRACE-B8)."""
+
+    def __init__(self) -> None:
+        self._name: str | None = None
+
+    def name_for(self, earlier: tuple[Exchange, ...]) -> str:
+        """The session of a turn that is given these earlier exchanges.
+
+        With nothing remembered a new conversation begins (TRACE-B9).
+        """
+        if not earlier or self._name is None:
+            self._name = tracing.new_session_name()
+        return self._name
+
+
 @dataclass(frozen=True)
 class TurnParts:
     """What every turn uses, loaded once for all of them."""
@@ -98,6 +114,7 @@ class TurnParts:
     notes: Notes  # where the turn's question is noted (question-cases.spec.md)
     follow_ups: FollowUps
     answer_seconds: float = ANSWER_SECONDS
+    sessions: SpokenSessions = field(default_factory=SpokenSessions)
 
 
 @dataclass(repr=False)
@@ -161,6 +178,10 @@ class Turn:
         # Read now, as the question is being asked: the time it takes to speak and
         # transcribe it does not count towards the quiet time (TURN-B30).
         self.earlier = parts.conversation.exchanges()
+        # The conversation's session in Phoenix, and where a hand-over told the
+        # brain this turn's trace would be.
+        self.session = parts.sessions.name_for(self.earlier)
+        self.trace_context: tracing.TraceContext | None = None
         # What `remember` needs: the finished answer, and that some of it was sent.
         self._answer: str | None = None
         self._audio_sent = False
@@ -291,6 +312,8 @@ class Turn:
             self.parts.settings,
             stages=[time for time in times if time is not None],
             source=AskedFrom.VOICE,
+            session=self.session,
+            context=self.trace_context,
         )
 
     async def _note(

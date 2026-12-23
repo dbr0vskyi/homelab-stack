@@ -131,6 +131,20 @@ def test_the_audio_stays_in_memory_and_off_the_network(
     assert not [s for s in spans if piece.hex() in s.to_json() or "\\u00" in s.to_json()]
 
 
+def test_the_trace_is_one_of_its_own_in_no_session(
+    voice: Voice, clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # TRACE-AC10, AC 3
+    keep_traces(monkeypatch)
+
+    assert voice_check(wav(clean_env / "question.wav")) == cli.EXIT_OK
+
+    spans = voice.exported.get_finished_spans()
+    [turn] = [span for span in spans if span.name == "turn"]
+    assert turn.parent is None
+    assert not [span for span in spans if "session.id" in attributes(span)]
+
+
 def test_a_recording_without_words_asks_nothing(
     voice: Voice,
     clean_env: Path,

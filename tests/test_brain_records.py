@@ -33,12 +33,12 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
+from homespeaker import cli, outbox, tracing
 from homespeaker import journal as journal_module
-from homespeaker import outbox, tracing
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.assistant import Assistant
-from homespeaker.brain.client import ask
-from homespeaker.brain.messages import Incoming, Reply, Request, Source
+from homespeaker.brain.client import ask, socket_path
+from homespeaker.brain.messages import Incoming, Reply, Request, Source, reply_from_line
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService, run
 from homespeaker.brain.tasks import TaskStore
@@ -1975,3 +1975,214 @@ def test_a_task_is_a_trace_of_its_own(
     ]
     assert sum(of_tasks) == pytest.approx(entries_cost(journal()))
     assert sum(of_tasks) > 0
+
+
+# A trace id and an entry id with letters, so that capitals are another text.
+TRACE_ID = "ab" * 16
+ENTRY_ID = "cd" * 8
+CONTEXT = f"00-{TRACE_ID}-{ENTRY_ID}-01"
+SESSION = "ef" * 16
+
+
+def named_context(trace_digit: str) -> str:
+    """A trace context of its own for each digit."""
+    return f"00-{trace_digit * 32}-{trace_digit * 16}-01"
+
+
+def runs_by_input(exporter: InMemorySpanExporter) -> dict[str, ReadableSpan]:
+    """The own entry of each run, by the question of its trace."""
+    return {
+        value(span, "input.value"): span
+        for span in exporter.get_finished_spans()
+        if span.name == "turn"
+    }
+
+
+def trace_of(span: ReadableSpan) -> int:
+    assert span.context is not None
+    return int(span.context.trace_id)
+
+
+def sessions_held(exporter: InMemorySpanExporter) -> list[str]:
+    return [
+        value(span, "session.id")
+        for span in exporter.get_finished_spans()
+        if "session.id" in (span.attributes or {})
+    ]
+
+
+# BREC-AC4, TRACE-AC6, AC 2, AC 3
+def test_a_run_of_a_message_with_a_trace_context_joins_that_trace(
+    home: Path,
+    claude: FakeClaude,
+    traced: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    claude.script = lambda body: reply("Done.")
+    slow = Slow(monkeypatch)
+
+    def message(text: str, digit: str) -> Incoming:
+        return Incoming(text, CHAT, Source.TELEGRAM, trace_context=named_context(digit))
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            await ask(message("answered", "1"))
+            claude.script = lambda body: reply("cut", stop="max_tokens")
+            await ask(message("failing", "2"))
+            slow.hold = True
+            before = slow.arrived
+            cancelled = asyncio.create_task(ask(message("cancelled", "3")))
+            await until(lambda: slow.arrived > before)
+            cancelled.cancel()
+            await asyncio.gather(cancelled, return_exceptions=True)
+            await until(lambda: len(runs_by_input(traced)) == 3)
+            slow.open()
+            claude.script = lambda body: reply("Done.")
+            await ask(Incoming("plain", CHAT, Source.TELEGRAM))
+            await until(lambda: len(runs_by_input(traced)) == 4)
+
+    asyncio.run(scenario())
+
+    runs = runs_by_input(traced)
+    assert len([s for s in traced.get_finished_spans() if s.name == "turn"]) == 4
+    for text, digit in (("answered", "1"), ("failing", "2"), ("cancelled", "3")):
+        own = runs[text]
+        assert trace_of(own) == int(digit * 32, 16)
+        assert parent_of(own) == int(digit * 16, 16)
+        assert (own.status.status_code is StatusCode.ERROR) == (text != "answered")
+    assert parent_of(runs["plain"]) is None
+    assert trace_of(runs["plain"]) not in {
+        trace_of(runs[t]) for t in ("answered", "failing", "cancelled")
+    }
+
+
+async def ask_raw(message: dict[str, object]) -> Reply:
+    """Send a message as another program might, with values that `Incoming` does not allow."""
+    reader, writer = await asyncio.open_unix_connection(socket_path())
+    try:
+        incoming = {"conversation": CHAT, "source": "telegram", **message}
+        writer.write(json.dumps({"incoming": incoming}).encode() + b"\n")
+        await writer.drain()
+        return reply_from_line(await reader.readline())
+    finally:
+        writer.close()
+
+
+# BREC-AC26, AC 9
+def test_an_unusable_trace_context_or_session_name_is_left_out(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter
+) -> None:
+    claude.script = lambda body: reply("Done.")
+    contexts: dict[str, object] = {
+        "trace of zeros": f"00-{'0' * 32}-{ENTRY_ID}-01",
+        "entry of zeros": f"00-{TRACE_ID}-{'0' * 16}-01",
+        "other version": f"01-{TRACE_ID}-{ENTRY_ID}-01",
+        "blanks": f" {CONTEXT} ",
+        "capitals": f"00-{TRACE_ID.upper()}-{ENTRY_ID}-01",
+        "number": 5,
+        "list": [CONTEXT],
+        "object": {"traceparent": CONTEXT},
+    }
+    names: dict[str, object] = {
+        "capital name": SESSION.upper(),
+        "spaced name": f"{SESSION} ",
+        "number name": 7,
+        "list name": [SESSION],
+    }
+    messages = [{"text": text, "trace_context": given} for text, given in contexts.items()]
+    messages += [
+        {"text": text, "trace_context": CONTEXT, "session_name": given}
+        for text, given in names.items()
+    ]
+
+    async def scenario() -> list[Reply]:
+        async with service_on_socket():
+            answers = [await ask_raw(message) for message in messages]
+            await until(lambda: len(runs_by_input(traced)) == len(messages))
+            return answers
+
+    answers = asyncio.run(scenario())
+
+    assert {(answer.text, answer.failure) for answer in answers} == {("Done.", None)}
+    runs = runs_by_input(traced)
+    for text in contexts:
+        assert parent_of(runs[text]) is None, text
+        assert trace_of(runs[text]) != int(TRACE_ID, 16), text
+    for text in names:
+        assert trace_of(runs[text]) == int(TRACE_ID, 16), text
+        assert parent_of(runs[text]) == int(ENTRY_ID, 16), text
+    assert sessions_held(traced) == []
+
+
+# TRACE-AC9, AC 5
+def test_the_run_of_a_spoken_question_is_in_the_named_session(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter, tmp_path: Path
+) -> None:
+    claude.script = lambda body: reply("Done.")
+    # No part of the turn is sent. Nobody waits, so the brain journals the question.
+    incoming = Incoming("spoken", CHAT, Source.VOICE, session_name=SESSION)
+
+    handled(tmp_path, Request(incoming, 0))
+
+    own = runs_by_input(traced)["spoken"]
+    assert value(own, "session.id") == SESSION
+    others = [
+        [
+            span.name,
+            {key: held for key, held in (span.attributes or {}).items() if key != "session.id"},
+            span.status.description,
+        ]
+        for span in traced.get_finished_spans()
+    ]
+    assert SESSION not in json.dumps(others)
+    assert journal()
+    assert SESSION not in "".join(entry.model_dump_json() for entry in journal())
+    assert claude.bodies
+    assert SESSION not in json.dumps(claude.bodies)
+
+
+# TRACE-AC10, AC 3
+def test_a_background_task_and_a_telegram_message_are_in_no_session(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter, tmp_path: Path
+) -> None:
+    claude.script = chat_and_tasks
+    incoming = Incoming(
+        "start:alpha", CHAT, Source.TELEGRAM, trace_context=CONTEXT, session_name=SESSION
+    )
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(Request(incoming))
+            await settled()
+            await running.handle(asked("hello"))
+
+    asyncio.run(scenario())
+
+    runs = runs_by_input(traced)
+    # The message itself has both, which the task it started does not take over.
+    assert trace_of(runs["start:alpha"]) == int(TRACE_ID, 16)
+    assert value(runs["start:alpha"], "session.id") == SESSION
+    task_run = runs["Background task: find out about alpha"]
+    assert parent_of(task_run) is None
+    assert trace_of(task_run) != int(TRACE_ID, 16)
+    assert "session.id" not in (task_run.attributes or {})
+    assert "session.id" not in (runs["hello"].attributes or {})
+
+
+# TRACE-AC10, AC 3
+def test_a_question_of_think_is_a_trace_of_its_own_in_no_session(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter
+) -> None:
+    claude.script = lambda body: reply("Done.")
+
+    async def scenario() -> int:
+        async with service_on_socket():
+            # The command runs an event loop of its own, so it gets its own thread.
+            code = await asyncio.to_thread(cli.main, ["think", "a thought"])
+            await until(lambda: "a thought" in runs_by_input(traced))
+            return code
+
+    assert asyncio.run(scenario()) == cli.EXIT_OK
+
+    assert parent_of(runs_by_input(traced)["a thought"]) is None
+    assert sessions_held(traced) == []
