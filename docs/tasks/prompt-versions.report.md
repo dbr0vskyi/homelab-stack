@@ -64,4 +64,4 @@ No behaviour outside the plan's list was found false. Searched `docs/specs/` for
 - With `homespeaker eval --spoken` the fingerprint of the report covers the prompt and the lines of a spoken question, as on `main`. It then does not begin with the version of `voice-agent` that a trace names.
 - The review's findings: 1 is fixed, as the lasting test looks for every line of front matter; 2 is met by a test that each line of a spoken question has a name, while a line that another caller adds without a name is still sent and not shown; 3 is fixed in the guide; 4 holds, as the link opens.
 - The run paused once, when its retries were used up. The judge's findings on three tests were right, and the agent that operated the run sent it back to fix them. This was an agent's decision, not the owner's.
-- The guide's filter was not tried on a real Phoenix.
+- The guide's two filters were then tried on Phoenix 23.2.0 with made-up traces. `==` found the runs with one version of the prompt, and `in` also found the run that held two. The model calls and the top entries showed the names and versions as the guide says.
