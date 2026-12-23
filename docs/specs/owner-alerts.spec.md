@@ -40,7 +40,7 @@ WHEN the speaker is connected after the owner was told that it is down THE bot S
 
 ### TGB-B9 The errors of a day are told the next morning
 
-WHEN it is 9:00 or later in the time zone of `SPEAKER_TIMEZONE` and the journal holds failed questions of the day before THE bot SHALL send the owner, once a day, how many of the questions of the day before failed, counted by where they were asked, stage and kind of failure, no entry of a check (JRN-B8) counting as a question.
+WHEN it is 9:00 or later in the time zone of `SPEAKER_TIMEZONE` and the journal holds failed questions of the day before THE bot SHALL send the owner, once a day, how many of the questions of the day before failed, counted by where they were asked, stage and kind of failure, no entry of a check (JRN-B11) counting as a question.
 
 - GIVEN 3 failed questions out of 20 yesterday WHEN it is 9:00 THEN one message says 3 of 20 and names where they were asked, the stages and the kinds
 - GIVEN 20 questions of yesterday of which 3 failed, and 17 entries of checks WHEN it is 9:00 THEN the message says 3 of 20
@@ -48,7 +48,7 @@ WHEN it is 9:00 or later in the time zone of `SPEAKER_TIMEZONE` and the journal 
 
 ### TGB-B10 The owner is told that the cost passed an amount
 
-WHEN the cost of the current calendar month by the time zone of `SPEAKER_TIMEZONE`, worked out from the tokens of the journal's model calls (JRN-B1, JRN-B8), reaches one or more amounts of `SPEAKER_SPEND_ALERTS` (CFG-B2) that are above every amount already told for that month THE bot SHALL tell the owner in one message about the highest of them, leaving the lower ones untold for the rest of that month.
+WHEN the cost of the current calendar month by the time zone of `SPEAKER_TIMEZONE`, worked out from the tokens of the journal's model calls (JRN-B1, JRN-B11), reaches one or more amounts of `SPEAKER_SPEND_ALERTS` (CFG-B2) that are above every amount already told for that month THE bot SHALL tell the owner in one message about the highest of them, leaving the lower ones untold for the rest of that month.
 
 - GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 5 dollars, the last cents by the call of a check, and then to 6 THEN one message is sent, about 5
 - GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 11 dollars while the bot is stopped THEN one message is sent when it starts, about 10, and none about 5 later

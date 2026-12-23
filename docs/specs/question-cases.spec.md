@@ -27,7 +27,7 @@ The home notes each question that got no useful answer, so that the agent's next
 
 ### CASE-B1 A failed question is a case by rule
 
-WHEN a question fails, or its spoken turn runs out of time (TURN-B12, TGB-B5), with `SPEAKER_CASE_DAYS` (CFG-B12) above 0, THE program SHALL keep it as a case with the stage and kind of the failure (JRN-B1), without a model call.
+WHEN a question fails, or its spoken turn runs out of time (TURN-B12, TGB-B5), with `SPEAKER_CASE_DAYS` (CFG-B14) above 0, THE program SHALL keep it as a case with the stage and kind of the failure (JRN-B1), without a model call.
 
 - GIVEN a spoken question whose model call fails WHEN the turn has ended THEN one case holds the stage `agent`, that kind and no missing ability, and no check is made
 - GIVEN a speech-to-text that fails WHEN the turn has ended THEN one case holds that stage

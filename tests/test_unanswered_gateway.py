@@ -162,7 +162,7 @@ def test_a_silent_turn_is_no_case(caplog: pytest.LogCaptureFixture) -> None:
     assert lines(caplog) == []
 
 
-# CASE-AC2, AC 1; JRN-AC10
+# CASE-AC2, AC 1; JRN-AC13
 def test_an_unfinished_answer_is_a_case_and_no_failure_in_the_journal(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

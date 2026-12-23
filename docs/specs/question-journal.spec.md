@@ -82,7 +82,7 @@ WHEN an entry is being written to the journal THE program SHALL go on handling o
 - GIVEN a disk that needs 10 seconds to take an entry WHEN a second account asks a question during that time THEN it is answered before the write ends
 - GIVEN the same disk WHEN the next spoken turn begins during that time THEN it is recorded and answered before the write ends
 
-### JRN-B8 A check adds an entry of its own
+### JRN-B11 A check adds an entry of its own
 
 WHEN the model call that checks a question of the home gets a reply THE program SHALL add to the journal an entry marked as a check's, that holds only the time, where the question was asked, and the model and tokens of the call.
 
@@ -90,7 +90,7 @@ WHEN the model call that checks a question of the home gets a reply THE program 
 - GIVEN a check whose call gets no reply WHEN it has failed THEN no entry is added
 - GIVEN a check that finds a question not answered WHEN the journal is read THEN no entry holds a word of the question, of the answer or of the explanation
 
-### JRN-B9 A question whose turn did not fail counts as no failure
+### JRN-B12 A question whose turn did not fail counts as no failure
 
 WHEN a question's turn ends without a failure THE journal SHALL keep for it no stage and no kind of failure, also when its answer says that the agent could not finish (AGT-B13, AGT-B35) or Telegram does not take that answer.
 
@@ -111,5 +111,5 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one
 - JRN-AC7 (JRN-B7): A journal write held for 10 seconds does not delay the answer to another chat
 - JRN-AC8 (JRN-B7): A journal write of the voice gateway held for 10 seconds does not delay the next spoken turn, which is answered before the write ends
-- JRN-AC9 (JRN-B8): A check whose call gets a reply adds one entry marked as a check's, with the model and tokens and no word of anybody, and a call without a reply adds none
-- JRN-AC10 (JRN-B9): An answer that says the agent could not finish and an answer that Telegram does not take add no stage and no kind of failure
+- JRN-AC12 (JRN-B11): A check whose call gets a reply adds one entry marked as a check's, with the model and tokens and no word of anybody, and a call without a reply adds none
+- JRN-AC13 (JRN-B12): An answer that says the agent could not finish and an answer that Telegram does not take add no stage and no kind of failure
