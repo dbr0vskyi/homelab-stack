@@ -107,6 +107,15 @@ def test_the_health_check_follows_the_answers_on_the_socket(home: Path) -> None:
     asyncio.run(run())
 
 
+# BSVC-AC8
+def test_the_brain_service_passes_both_models_from_env() -> None:
+    environment = dict(str(item).split("=", 1) for item in brain()["environment"])
+
+    for name in ("SPEAKER_BRAIN_MODEL", "SPEAKER_RESEARCHER_MODEL"):
+        # Empty when `.env` has no value, which counts as not set (CFG-B2).
+        assert environment[name] == f"${{{name}:-}}"
+
+
 @pytest.mark.parametrize(
     ("in_env_file", "in_environment", "wanted"),
     [("true", None, True), (None, "true", True), (None, None, False), ("false", None, False)],

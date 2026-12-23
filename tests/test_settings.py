@@ -17,6 +17,7 @@ from homespeaker.settings import MASK, NOT_SET, LogLevel, Settings, describe
 from homespeaker.trams import next_departures
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import TIMETABLE_URL
+from tests.conftest import REPO_ROOT
 from tests.fake_feeds import FakeWeb, live_feed, timetable_zip
 
 FAKE_KEY = "sk-ant-test-0000000000000000"  # gitleaks:allow (fake value for tests)
@@ -90,6 +91,7 @@ def test_defaults() -> None:
     assert settings.timezone == "Europe/Warsaw"
     assert settings.llm_model == "claude-haiku-5-5"
     assert settings.brain_model == "claude-sonnet-5-6"
+    assert settings.researcher_model == "claude-haiku-5-5"
     assert settings.data_dir == Path.home() / ".local" / "share" / "homespeaker"
     assert settings.speaker_host is None
     assert settings.speaker_api_key is None
@@ -113,6 +115,35 @@ def test_described_model_is_the_default_or_the_one_set(
     assert "SPEAKER_BRAIN_MODEL=claude-sonnet-5-6" in describe(Settings())
     monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-other-test-model")
     assert "SPEAKER_BRAIN_MODEL=claude-other-test-model" in describe(Settings())
+    assert "SPEAKER_RESEARCHER_MODEL=claude-haiku-5-5" in describe(Settings())
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", "claude-third-test-model")
+    assert "SPEAKER_RESEARCHER_MODEL=claude-third-test-model" in describe(Settings())
+
+
+# CFG-AC15
+@pytest.mark.parametrize(
+    ("variable", "default", "work"),
+    [
+        ("SPEAKER_BRAIN_MODEL", "claude-sonnet-5-6", "answers"),
+        ("SPEAKER_RESEARCHER_MODEL", "claude-haiku-5-5", "research"),
+    ],
+)
+def test_the_documents_say_what_each_model_of_the_smart_agent_does(
+    variable: str, default: str, work: str
+) -> None:
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    at = example.index(f"{variable}={default}")
+    comment: list[str] = []
+    for line in reversed(example[:at]):
+        if not line.startswith("#"):
+            break
+        comment.insert(0, line)
+    assert work in " ".join(comment)
+
+    guide = (REPO_ROOT / "docs" / "setup-guide.md").read_text(encoding="utf-8")
+    [row] = [line for line in guide.splitlines() if line.strip().startswith(f"| `{variable}` |")]
+    assert work in row
+    assert f"`{default}`" in row
 
 
 # CFG-B2: an empty value, as .env.example has it, counts as not set
