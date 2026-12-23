@@ -27,6 +27,7 @@ from tests.fake_claude_brain import (
     brain,
     found,
     moving_clock,
+    refused_use,
     reply,
     role,
     search,
@@ -140,6 +141,33 @@ def test_the_reply_of_a_researched_message_holds_every_call_of_its_run(
     assert answered.every_tool_call is True
     # Three requests of the answering model and one of the researcher, not the background task's.
     assert sorted(bool(call.task_id) for call in answered.model_calls) == [False] * 3 + [True]
+
+
+# BREC-AC11, AC 1
+def test_a_reply_holds_of_a_search_and_a_page_read_no_words_of_a_page(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    claude.script = lambda body: reply(
+        search(),
+        found(text="Title"),
+        *page_read(),
+        search("3"),
+        refused_use("3"),
+        "An answer.",
+    )
+
+    async def scenario() -> Reply:
+        async with service(tmp_path) as running:
+            return await running.handle(asked("look it up"))
+
+    answered = asyncio.run(scenario())
+
+    assert [(call.output, call.failed) for call in answered.tool_calls] == [
+        ("Title https://example.org/page", False),
+        (PAGE, False),
+        ("max_uses_exceeded", True),
+    ]
+    assert "PAGEWORDS" not in str(answered.tool_calls)
 
 
 # BREC-AC26, BREC-AC27, BREC-AC30, AC 1
@@ -342,8 +370,7 @@ def test_a_long_argument_result_and_memory_text_are_cut_and_short_ones_are_whole
     answered, after = asyncio.run(scenario())
 
     [value] = the_call(answered, "no_such_tool").arguments.values()
-    assert isinstance(value, str)
-    assert len(value) == CUT
+    assert value == str({"long": long_text})[:CUT]
     assert the_call(answered, "task").output == "r" * CUT
     assert answered.earlier == Exchange(("first " + "q" * CUT)[:CUT], "a" * CUT)
     # Shorter ones are whole: an argument, a result and both texts of the memory.

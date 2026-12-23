@@ -17,7 +17,7 @@
 - `uv run pytest`
 - `make check`
 
-Neither command ran in the visit after the second review: the preview command failed again with `the engine is not installed`, so the gate's run of these commands is the only evidence.
+The visit after the gate's finding on two tests changed `tests/test_brain_reply.py` only, and `uv run pytest tests/test_brain_reply.py` showed 19 passed. The test of a long argument (BREC-AC28) now asserts the first characters that are kept, not only their number. A new test carries BREC-AC11 for a reply: the address of a page read, the code of a refused search and no words of a page. It passed at once, because no source changed for it. After that change `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy` found nothing. The preview command failed again with `the engine is not installed`, so neither `uv run pytest` nor `make check` ran in this visit, and the gate's run of them is the only evidence.
 
 The visit after the second review showed:
 
