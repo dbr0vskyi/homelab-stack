@@ -32,6 +32,7 @@ from homespeaker.evaluation.cases import CaseFile
 from homespeaker.evaluation.interface import AgentResult, AnswerFunction
 from homespeaker.evaluation.report import Price, Report, Score, write_report
 from homespeaker.evaluation.runner import run_cases
+from homespeaker.evaluation.scores import score_path
 from homespeaker.evaluation.suites import find_suites
 from homespeaker.settings import Settings
 from tests.conftest import REPO_ROOT
@@ -523,8 +524,16 @@ def test_a_report_with_added_scores_reaches_its_experiment(
     # PHX-AC14, AC 9
     for answer in (_other_answer, _other_time):
         _send_report(tmp_path, run_cases(_suite().cases, answer, suite=SUITE))
-    report = _report(_suite())
-    report.cases[0].runs[0].scores = []  # its first score is added later
+
+    def breaks_once(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+        if question == "Is the kettle on?":
+            msg = "the kettle broke"
+            raise RuntimeError(msg)
+        return _answer(question, earlier)
+
+    report = run_cases(_suite().cases, breaks_once, suite=SUITE)
+    # A run that raised has no score, so its first one is added later.
+    assert report.cases[0].runs[0].scores == []
     _send_report(tmp_path, report)
     assert len(phoenix.experiments) == 3
     experiment = phoenix.experiments[-1]  # on the second page of the list
@@ -978,25 +987,6 @@ def test_eval_send_says_why_nothing_was_sent(
     assert (report.read_bytes() if report.exists() else None) == before
 
 
-@pytest.mark.parametrize("arrives", [True, False], ids=["sent", "refused"])
-def test_sending_changes_no_file_of_the_repository(
-    repository: Path, phoenix: FakePhoenix, arrives: bool
-) -> None:
-    # PHX-AC20
-    score = repository / "evals" / "scores" / "kettle.json"
-    score.parent.mkdir()
-    score.write_text('{"made": "up"}\n', encoding="utf-8")
-    files = [suite_report_path(SUITE), repository / "evals" / "kettle.yaml", score]
-    before = [path.read_bytes() for path in files]
-    if not arrives:
-        phoenix.fail(401)
-
-    cli.main(["eval-send", SUITE])
-
-    assert phoenix.requests
-    assert [path.read_bytes() for path in files] == before
-
-
 ONE_CASE: list[dict[str, object]] = [
     {"id": "kettle-on", "question": "Is the kettle on?", "runs": 1, "expect": [{"contains": "yes"}]}
 ]
@@ -1084,6 +1074,30 @@ def test_eval_with_send_sends_nothing_when_its_report_was_not_written(
 
     assert "Not sent to Phoenix: the report was not written." in capsys.readouterr().err
     assert phoenix.requests == []
+
+
+@pytest.mark.parametrize(("arrives", "code"), [(True, 0), (False, 1)], ids=["sent", "refused"])
+def test_sending_changes_no_file_of_the_repository(
+    evaluating: Path,
+    phoenix: FakePhoenix,
+    monkeypatch: pytest.MonkeyPatch,
+    arrives: bool,
+    code: int,
+) -> None:
+    # PHX-AC20
+    _model_says(monkeypatch, "yes")
+    assert cli.main(["eval", SUITE]) == cli.EXIT_OK
+    _git("commit", "-q", "-m", "made up")
+    assert cli.main(["eval-accept", SUITE, "--base", "main"]) == cli.EXIT_OK
+    files = [suite_report_path(SUITE), evaluating, score_path(SUITE)]
+    before = [path.read_bytes() for path in files]
+    if not arrives:
+        phoenix.fail(401)
+
+    assert cli.main(["eval-send", SUITE]) == code
+
+    assert phoenix.requests
+    assert [path.read_bytes() for path in files] == before
 
 
 def _never_added(_monkeypatch: pytest.MonkeyPatch, case_file: Path) -> None:
