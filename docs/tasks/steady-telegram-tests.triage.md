@@ -18,11 +18,13 @@ Given by the run's prompt. `tests/test_unanswered_telegram.py::test_a_service_me
 - Assumptions:
   - A1: the bot's clock can be passed in from a test by replacing the name `utc_now` in `homespeaker.telegram.bot`, as `tests/test_unanswered_telegram.py:319` does, so nothing in `src/` changes. If wrong: criterion 3's exception applies and a code file in `src/` changes
   - A2: "a test that runs the bot" is one that starts `homespeaker telegram`, which the tests do through `run` of `tests/test_telegram_bot.py:207`; a test that builds `Watch` itself and passes its own `now` is not one. If wrong: tests such as `tests/test_brain_records.py:1905`, which passes the real time, also need a fixed time
+  - A3: a fixed time keeps today's Warsaw date. The spending message does not wait for `SUMMARY_TIME` (`src/homespeaker/telegram/watch.py:147-163`) and counts the current month's journal, which the tests write at the real time. If wrong: `test_a_running_bot_tells_the_owner_of_a_passed_amount_once` (`tests/test_telegram_bot.py:452`) loses its message
+  - A4: a test about the daily messages keeps the time it sets itself: `test_a_long_message_about_cases_arrives_whole_in_parts` (`tests/test_unanswered_telegram.py:313`) sets `bot.utc_now` to after 9:00 before it calls `run`, so a clock set inside `run` must not override it. If wrong: that test gets no message about cases
 
 ## Existing documents
 
 - `docs/specs/owner-alerts.spec.md`: the bot's alerts. TGB-B9 states 9:00 for yesterday's errors; ALR-B5 (the message about cases) states once a day and no hour
-- `docs/specs/ability-issues.spec.md`: the day's issue run (ISS-B1), which the tests of the bot do not reach without `GITHUB_ISSUES_TOKEN`
+- `docs/specs/ability-issues.spec.md`: the day's issue run (ISS-B1), which sends no message of its own and which the tests of the bot do not reach without `GITHUB_ISSUES_TOKEN`
 - `docs/specs/question-cases.spec.md`: what becomes a case; the failing test proves CASE-B27 and CASE-B5
 - `docs/specs/telegram-bot.spec.md`: the bot, its hint for a message that is not text (TGB-B6)
 - `docs/specs/dev-checks.spec.md`: what `make check` runs; DEV-B7 and DEV-B8 are about network and sound devices, nothing about the time of day
@@ -43,16 +45,4 @@ None
 ## Route
 
 - Deliver: code
-- Route: quick
-
-## Change
-
-- Files: None
-- Tests: `tests/test_telegram_bot.py`, `tests/test_unanswered_telegram.py`
-- Verify: `uv run pytest tests/test_telegram_bot.py tests/test_telegram_watch.py tests/test_unanswered_telegram.py tests/test_unanswered_gateway.py tests/test_unanswered_notes.py tests/test_unanswered_store.py tests/test_unanswered_issues.py tests/test_unanswered_eval.py`
-- Specs: `docs/specs/owner-alerts.spec.md` (ALR-B5, ALR-AC8)
-
-Notes for the code step:
-
-- The message about cases and yesterday's errors wait for `SUMMARY_TIME`; the spending message does not (`watch.py:147-163`) and counts the current month's journal, which the tests write at the real time. A fixed time therefore keeps today's Warsaw date, or `test_a_running_bot_tells_the_owner_of_a_passed_amount_once` (`tests/test_telegram_bot.py:452`) loses its message
-- `test_a_long_message_about_cases_arrives_whole_in_parts` (`tests/test_unanswered_telegram.py:313`) is about the message and sets `bot.utc_now` to after 9:00 before it calls `run`: a clock set inside `run` must not override it
+- Route: discovery
