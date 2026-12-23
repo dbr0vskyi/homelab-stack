@@ -257,14 +257,14 @@ class BrainService:
         run.task = task
         self._runs.add(run)
         task.add_done_callback(lambda _: self._ended(run))
-        # When the caller's client has given up for certain (BASK-B19).
+        # When the caller's client has given up for certain (BASK-B23).
         loop = asyncio.get_running_loop()
         wait = request.wait_seconds
         given_up_at = math.inf if wait is None else loop.time() + wait + brain_client.MARGIN_SECONDS
         try:
             await asyncio.wait([task], timeout=wait)
             # A client that has given up is not told `pending`. After a stall its byte
-            # already waits, and cancels this handler as at any other time (BREC-B33).
+            # already waits, and cancels this handler as at any other time (BREC-B39).
             if not task.done() and not run.settled and loop.time() < given_up_at:
                 # Without an owner to write to, nobody would ever get the result (BASK-B5).
                 if voice and not self._settings.telegram_accounts:

@@ -13,9 +13,9 @@ A web page can steer a model into writing words of a conversation into an addres
 - G5: `docs/specs/brain.spec.md` (BRAIN-B10, BRAIN-AC26). BRAIN-B29 and BRAIN-B33 speak of instructions and hold as they are
 - G6: `docs/specs/brain-tasks.spec.md` (BTASK-B28, BTASK-B29)
 - G7: `docs/specs/brain-web-addresses.spec.md` (BADDR-B8)
-- G8: `docs/specs/brain-client.spec.md` (BASK-B19)
-- G9: `docs/specs/brain-client.spec.md` (BASK-B20; the why is in its Purpose)
-- G10: `docs/specs/brain-records.spec.md` (BREC-B4, BREC-B33) and `docs/specs/question-journal.spec.md` (JRN-B14, JRN-B18)
+- G8: `docs/specs/brain-client.spec.md` (BASK-B23)
+- G9: `docs/specs/brain-client.spec.md` (BASK-B24; the why is in its Purpose)
+- G10: `docs/specs/brain-records.spec.md` (BREC-B4, BREC-B39) and `docs/specs/question-journal.spec.md` (JRN-B14, JRN-B18)
 - G11: no document: BASK-B6 and BASK-AC5 state it and stay
 - G12: `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md` (F26 to F31)
 - G13: `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md`, which replaces the harness record
@@ -28,16 +28,16 @@ A web page can steer a model into writing words of a conversation into an addres
 - U4: Owner: b. `http://`, `https://` and `www.` in any case, and a bare host with a dot and an ending of letters followed by a slash and a path; `and/or`, `24/7` and `km/h` stay
 - U5: Answered: the ruling and the server tools page (research F28, F30): a host as written, in lower case, of ASCII letters, digits, hyphens and dots; a user part, a port or an IP address gives none; subdomains are opened and that is accepted; a redirect stays open
 - U6: Answered: the web fetch page lists both default models (research F27). No fallback: a model that does not know the parameter fails the request, which is the safe side
-- U7: Owner: a. The race may leave two entries (BREC-B33, third scenario)
-- U8: Owner: a. The caller's one entry holds no model call (BREC-B33, first scenario)
+- U7: Owner: a. The race may leave two entries (BREC-B39, third scenario)
+- U8: Owner: a. The caller's one entry holds no model call (BREC-B39, first scenario)
 
 ## Changed documents
 
 - `docs/specs/brain-web-addresses.spec.md`: new
 - `docs/specs/brain.spec.md`: BRAIN-B10, BRAIN-AC26, one row each of Depends on and Does not own
 - `docs/specs/brain-tasks.spec.md`: BTASK-B28, BTASK-B29, BTASK-AC19, BTASK-AC20, the title of BTASK-B7
-- `docs/specs/brain-client.spec.md`: Purpose, BASK-B19, BASK-B20, BASK-AC16 to BASK-AC18
-- `docs/specs/brain-records.spec.md`: BREC-B4, BREC-B33, BREC-AC3, BREC-AC26
+- `docs/specs/brain-client.spec.md`: Purpose, BASK-B23, BASK-B24, BASK-AC20 to BASK-AC22
+- `docs/specs/brain-records.spec.md`: BREC-B4, BREC-B39, BREC-AC3, BREC-AC32
 - `docs/specs/question-journal.spec.md`: JRN-B14, JRN-B18, JRN-AC15
 - `docs/specs/overview.spec.md`: the Purpose names the new spec
 - `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`: F26 to F31 with their sources, conclusions and open questions
@@ -97,8 +97,8 @@ A web page can steer a model into writing words of a conversation into an addres
 
 - `docs/specs/brain-web-addresses.spec.md` (BADDR-B1 to BADDR-B8): which addresses page reading opens
 - `docs/specs/brain-tasks.spec.md` (BTASK-B28, BTASK-B29): what a background task takes over
-- `docs/specs/brain-client.spec.md` (BASK-B6, BASK-B19, BASK-B20): the client's limit
-- `docs/specs/brain-records.spec.md` (BREC-B4, BREC-B33): who journals a given-up question
+- `docs/specs/brain-client.spec.md` (BASK-B6, BASK-B23, BASK-B24): the client's limit
+- `docs/specs/brain-records.spec.md` (BREC-B4, BREC-B39): who journals a given-up question
 - `docs/specs/question-journal.spec.md` (JRN-B14, JRN-B18): the callers' entries
 - `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md` (F26 to F31): how the two settings of page reading behave
 - `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md` (C5, A8, Risks): the decision and what stays open

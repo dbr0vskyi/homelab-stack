@@ -166,7 +166,7 @@ def test_think_refuses_a_blank_question(capsys: pytest.CaptureFixture[str]) -> N
 
 
 @pytest.mark.parametrize("service", ["never answers", "never reads", "sends part of a line"])
-# BASK-AC16, AC 9
+# BASK-AC20, AC 9
 def test_the_client_gives_up_on_a_service_that_hangs(
     monkeypatch: pytest.MonkeyPatch, service: str
 ) -> None:
@@ -240,7 +240,7 @@ async def answered_late(
             return await waiting
 
 
-# BASK-AC17, AC 10
+# BASK-AC21, AC 10
 def test_a_reply_within_the_margin_is_returned_as_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
     result = asyncio.run(
         answered_late(monkeypatch, lambda: ask(HELLO, wait_seconds=1000), seconds=1010)
@@ -254,7 +254,7 @@ def test_a_reply_within_the_margin_is_returned_as_it_is(monkeypatch: pytest.Monk
     [lambda: ask(HELLO), lambda: ask_from_terminal("What day is it?")],
     ids=["no wait", "think"],
 )
-# BASK-AC18, AC 11
+# BASK-AC22, AC 11
 def test_without_a_wait_the_client_waits_for_hours(
     monkeypatch: pytest.MonkeyPatch, asking: Callable[[], Awaitable[Reply]]
 ) -> None:

@@ -53,7 +53,7 @@ WHEN a handed-over turn (`voice-hand-over.spec.md`) ends with a `pending` reply 
 
 - GIVEN a pending reply WHEN the turn has ended THEN the gateway adds no entry, and the brain's own entry of that run is the only one (BREC-B4)
 - GIVEN a wake word while the brain works on the question WHEN the turn has ended THEN the gateway adds no entry
-- GIVEN a client that gave up (BASK-B19) before the turn ended WHEN the turn has ended THEN the gateway, which has the client's reply, adds its entry (JRN-B2)
+- GIVEN a client that gave up (BASK-B23) before the turn ended WHEN the turn has ended THEN the gateway, which has the client's reply, adds its entry (JRN-B2)
 
 ### JRN-B15 The entry of a handed-over turn holds both agents' calls
 
