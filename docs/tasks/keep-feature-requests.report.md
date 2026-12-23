@@ -26,11 +26,17 @@ The full commands run once in the preview after this report, and again in the ga
 
 ## Deviations
 
-- None. The first preview found two assignments in `src/homespeaker/unanswered/store.py` (the file of row 1.4) that `ruff format --check` rejected. This visit added the missing space in each, with no change of behaviour.
+- The review's finding 1 needed more than rows 4.4 and 4.5 describe. A reply that quotes, or a pin of, the message that lists a request brings its words back in an update, which the library logs at DEBUG. `src/homespeaker/telegram/bot.py` now drops the library's lines that hold `reply_to_message`, `pinned_message` or `quote`, in the running bot and in `--list-accounts`, which fetches the same updates. This drops such lines for any quoted message, not only the one about requests, and the whole line of a fetch that returned one.
+- So CFG-B8 and CFG-AC8 in `docs/specs/settings.spec.md` name this second exception, with the matching `Depends on` row, beyond the wording of row 4.5. The plan's section 0 says other chats write as before, which no longer holds for lines about a quoting message.
+- The tests for this are in `tests/test_telegram_bot.py` (the file of row 4.2). Both were seen to fail before the change.
 
 ## Notes
 
-- After the review, this visit changed only `tests/test_unanswered_requests.py` and this report. It removed or corrected criterion ids on four tests that did not assert what the criterion states, and the FREQ-AC16 test now also checks that the setup guide says a request is kept until the owner deletes it.
+- After the second review, this visit ran `tests/test_telegram_bot.py` and `tests/test_logs.py`: 93 passed.
+- A message that lists a request and is forwarded to the bot is a new message with those words, not a quoting one. It is handled as any question of the owner's, and nothing here keeps it out of DEBUG lines or traces.
+- The review's findings 2 and 3, both not blocking, are not addressed.
+- After the first review, a visit changed only `tests/test_unanswered_requests.py` and this report. It removed or corrected criterion ids on four tests that did not assert what the criterion states, and the FREQ-AC16 test now also checks that the setup guide says a request is kept until the owner deletes it.
+- The first preview of an earlier visit found two assignments in `src/homespeaker/unanswered/store.py` that `ruff format --check` rejected. That visit added the missing space in each.
 - The real-model measurement (`uv run homespeaker case-eval`) was not run. The plan leaves it to the operator, and the pull request should say so.
 - Rows 1.1 to 1.3 and 3.4 were marked in a visit that found their tests and code already present, so their tests were not seen to fail in that visit.
 - The change to `evals/case-checks.yaml` only adds lines, so no existing check case or expected verdict changed.

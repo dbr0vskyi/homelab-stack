@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import sys
 from collections.abc import AsyncIterator
 from typing import Any
@@ -55,6 +56,12 @@ _RETRY_SECONDS = 30.0
 # The library's loggers that quote a sent message: its parameters, and a reply
 # that cannot be read (FREQ-B19).
 _QUOTING_LOGGERS = ("telegram.ext.ExtBot", "telegram.Bot", "telegram.request.BaseRequest")
+# A later message can bring such words back: a reply or a pin holds the whole of an
+# earlier message, a quote a part of it. The pattern finds these fields as the
+# library writes them, in a reply's JSON and in an update. The application's logger
+# writes updates too.
+_QUOTED_FIELD = re.compile(r"""\b(?:reply_to_message|pinned_message|quote)['"]?[:=]""")
+_UPDATE_LOGGERS = (*_QUOTING_LOGGERS, "telegram.ext.Application")
 # What a case calls a message that is not text, by the field of the message that is
 # set. The first that is set counts: an animation is a document too.
 _KINDS = {
@@ -264,6 +271,20 @@ def _message(update: Update) -> Message:
     return update.message
 
 
+def _quotes_nothing(record: logging.LogRecord) -> bool:
+    return _QUOTED_FIELD.search(record.getMessage()) is None
+
+
+def _withhold_quoted_messages() -> None:
+    """Keep the library's lines about a message that quotes another out of the log.
+
+    The quoted message can be the bot's own, which lists feature requests (FREQ-B19).
+    """
+    for name in _UPDATE_LOGGERS:
+        # A logger keeps one copy of a filter, however often it is added.
+        logging.getLogger(name).addFilter(_quotes_nothing)
+
+
 def _builder(settings: Settings) -> ApplicationBuilder[Any, Any, Any, Any, Any, Any]:
     """The library's builder with the bot's token. Tests add a fake Telegram."""
     assert settings.telegram_bot_token is not None  # noqa: S101 (the command checks it)
@@ -272,6 +293,7 @@ def _builder(settings: Settings) -> ApplicationBuilder[Any, Any, Any, Any, Any, 
 
 def build(settings: Settings) -> App:
     """The bot, ready to run."""
+    _withhold_quoted_messages()
     journal = Journal(settings)
     notes = Notes(settings, agent.make_client(settings), journal)
     background: list[asyncio.Task[None]] = []
@@ -338,6 +360,7 @@ def list_accounts(settings: Settings) -> int:
 
     Telegram keeps a message for a day, until a running bot has fetched it.
     """
+    _withhold_quoted_messages()
 
     async def fetch() -> tuple[Update, ...]:
         bot: Bot = _builder(settings).build().bot

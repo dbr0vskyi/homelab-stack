@@ -819,6 +819,63 @@ def test_sending_an_alert_puts_no_word_of_it_into_the_log(
     assert "Narwhal" not in logged
 
 
+# A message of the bot as an update holds it, when a later message quotes or pins it.
+SENT_ALERT: dict[str, Any] = {
+    "message_id": 1,
+    "date": 1_797_000_000,
+    "chat": {"id": OWNER, "type": "private"},
+    "text": "Water the Quagga and feed the Narwhal",
+}
+
+
+# CFG-AC8 (CFG-B8), FREQ-B19, AC 4
+@pytest.mark.parametrize(
+    "content",
+    [
+        {"text": "thanks", "reply_to_message": SENT_ALERT},
+        {"pinned_message": SENT_ALERT},
+        {"text": "thanks", "quote": {"text": "the Quagga and feed the Narwhal", "position": 6}},
+    ],
+    ids=["reply", "pin", "quote"],
+)
+def test_an_update_that_quotes_an_alert_puts_no_word_of_it_into_the_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, content: dict[str, Any]
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
+    caplog.set_level(logging.DEBUG)
+    telegram = FakeTelegram(update(2, **content), update(3, text="where is the Okapi"))
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain("ok", "ok")) == 0
+
+    lines = logging.Formatter()
+    logged = "\n".join(lines.format(record) for record in caplog.records)
+    assert "Quagga" not in logged
+    assert "Narwhal" not in logged
+    # The library's lines about a message that quotes nothing are still written.
+    assert any(
+        "Okapi" in record.getMessage()
+        for record in caplog.records
+        if record.name.startswith("telegram")
+    )
+
+
+# CFG-AC8 (CFG-B8), FREQ-B19, AC 4
+def test_listing_accounts_puts_no_word_of_a_quoted_alert_into_the_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
+    caplog.set_level(logging.DEBUG)
+    telegram = FakeTelegram(update(2, text="thanks", reply_to_message=SENT_ALERT))
+
+    assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
+
+    lines = logging.Formatter()
+    logged = "\n".join(lines.format(record) for record in caplog.records)
+    assert "getUpdates" in logged
+    assert "Quagga" not in logged
+    assert "Narwhal" not in logged
+
+
 # TGB-AC18, AC 6
 def test_a_long_answer_holds_up_only_its_own_chat(monkeypatch: pytest.MonkeyPatch) -> None:
     other_answered = threading.Event()
