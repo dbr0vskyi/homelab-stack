@@ -45,16 +45,18 @@ _TIME_MARK = re.compile(r"\[\w+, \d{2} \w+ \d{4}, \d{2}:\d{2}\] ")
 # An address begins with `http://` or `https://`, with `www.`, or with a name that
 # has an ending of letters and a path.
 _SCHEME = r"https?://(?=[\w\[%@:-])"
-_WWW = r"(?<![\w.-])www\.(?=\w)"
+# `[^\W_]` is a letter or a digit: unlike `\w` it leaves out `_`, which marks italics.
+_WWW = r"(?<![^\W_])(?<![.-])www\.(?=\w)"
 _NAME_AND_PATH = r"(?:[\w-]+\.)+[^\W\d_]+/"
 _ADDRESS = re.compile(rf"(?P<scheme>{_SCHEME})|{_WWW}|{_NAME_AND_PATH}", re.IGNORECASE)
 # It ends at a sign that a sentence does not put inside an address, and before the
 # next one: any after a comma or a semicolon, and one with a scheme or `www.` also
-# elsewhere. After `/`, `=` or `@` it is a part of the address that it stands in.
+# elsewhere. After `/`, `=` or `@` it is a part of the address that it stands in,
+# and so is `www.` after `_`.
 _END = re.compile(
     rf"""[\s<>"`|“”„«»—…]
     | (?<=[,;])(?={_SCHEME}|{_WWW}|{_NAME_AND_PATH})
-    | (?<![/=@])(?={_SCHEME}|{_WWW})""",
+    | (?<![/=@])(?={_SCHEME}|(?<!_){_WWW})""",
     re.IGNORECASE | re.VERBOSE,
 )
 # Punctuation and the marks of bold or italic text that may follow an address.

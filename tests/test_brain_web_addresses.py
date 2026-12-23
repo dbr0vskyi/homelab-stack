@@ -237,6 +237,7 @@ def test_a_longer_or_shorter_name_is_not_the_persons_host(words: str) -> None:
         ("Read (https://example.net/a).Then stop", "Read ().Then stop"),
         ("Read „https://example.net“, then stop", "Read „“, then stop"),
         ("Read **https://example.net/a** now", "Read **** now"),
+        ("Read _www.example.net_ now", "Read __ now"),
     ],
 )
 def test_addresses_are_cut_out_and_the_task_is_told_to_search(words: str, left: str) -> None:
@@ -276,6 +277,10 @@ def test_a_named_hosts_addresses_stay_and_no_sentence_is_added() -> None:
         (
             "Read https://example.org/r?to=https://example.net/b",
             "Read https://example.org/r?to=https://example.net/b",
+        ),
+        (
+            "Read https://example.org/a_www.example.net",
+            "Read https://example.org/a_www.example.net",
         ),
     ],
 )

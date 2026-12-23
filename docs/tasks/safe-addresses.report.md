@@ -24,14 +24,20 @@ AC 7 is met only as far as the repository can see: its test shows what the resea
 
 What the phases' own test runs showed. They ran single files at different points of the build.
 
-- `uv run pytest tests/test_brain_web_addresses.py`: passed, 98 tests after phase 3, and 115 tests after the fixes for the review's findings. 15 of the new cases failed before the fix.
+- `uv run pytest tests/test_brain_web_addresses.py`: passed, 98 tests after phase 3, 115 tests after the fixes for the review's findings (15 of the new cases failed before them), and 117 tests after the `_www.` fix.
 - `uv run pytest tests/test_brain_client.py tests/test_brain_service.py`: passed, 68 tests after phase 4, three times in parallel.
 - `uv run pytest`: not run by any phase. `tests/test_brain_agent.py` passed with the new tests after phase 2; `tests/test_brain_tasks.py` was run by no phase.
-- `make check`: not run by any phase. `mypy`, `ruff check` and `ruff format --check` were clean after phase 4 and after the fixes for the review's findings.
+- `make check`: not run by any phase. `mypy`, `ruff check` and `ruff format --check` were clean after phase 4, after the fixes for the review's findings and after the `_www.` fix.
 
 The final run of the four commands is made after this report is written and is the gate's evidence.
 
-In one such run after the review's fixes, `uv run pytest` had one failure: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which limits a tram query to half a second. The change touches neither the test nor the tram code, and the file passed when run alone, so the load of the full run is the likely cause. The test was left as it is.
+After the review's fixes, `uv run pytest` had one failure, also at the gate: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast` (1 failed, 2067 passed), which limits a tram query to half a second. Checked afterwards:
+
+- The timed command is a process of its own that loads no module or dependency this change edits.
+- The test file passed when run alone.
+- `uv run pytest tests/test_brain_client.py tests/test_brain_service.py tests/test_brain_web_addresses.py tests/test_trams_speed.py`, a run made only for this diagnosis: 184 passed. So the new tests leave nothing behind that slows the timed one, at least without the rest of the suite.
+
+The load of the machine during the full run is therefore the likely cause; this is not proven. The speed test and the tram code were left as they are, so the failure can return on a busy machine. The preview reused the failed result while the code was unchanged. The `_www.` fix under Deviations changes the code, so the commands run afresh on it.
 
 ## Deviations
 
@@ -45,12 +51,14 @@ In one such run after the review's fixes, `uv run pytest` had one failure: `test
 - Rows 1.6 and the design, where an address ends (review findings 2 and 3): besides blank space, `<`, `>`, `"` and a backtick, it ends at `|`, `“`, `”`, `„`, `«`, `»`, `—`, `…`, at a closing bracket that it did not open, before an address that follows a comma or a semicolon, and before a further `http://`, `https://` or `www.` that does not follow `/`, `=` or `@`. `*`, `_`, `~` and `‘` after an address are not part of it. Each address is judged by its own host.
 - `docs/adr/brain-harness-narrowed-and-page-reading-restricted.adr.md`, which no row names (review finding 1): its risk now lists a link preview as something this decision does not prevent.
 
+- Row 1.6, part of review finding 5: `www.` right after `_`, as in `_www.example.net_`, was left in a refused task's words. The plan excludes only a letter, digit, dot or hyphen before it, so the code now matches the plan. Inside another address `_www.` stays a part of that address. The new case failed before the fix.
+
 ## Review findings not fixed
 
 The review marks findings 4 to 7 as not blocking, and they were not part of what this visit was sent back for.
 
 - 4: a name with no dot counts as a host of the person's.
-- 5: `www.` right after `.`, `-` or `_` stays in a refused task's words.
+- 5, in part: `www.` right after `.` or `-` stays in a refused task's words. Row 1.6 of the plan says so, while BADDR-B5 takes out what begins with `www.`. The API still refuses to open it from the user message.
 - 6: TGB-B40 and its test compare the grace period with 60 seconds, not with 75.
 - 7: no new test shows the caller's one journal entry after a `TimeoutError` reply.
 
