@@ -88,13 +88,15 @@ class _Run:
     def give_up(self) -> None:
         """Stop the work.
 
-        Only a run at work is cancelled. A text message still waiting keeps its
-        place, to write its note in turn, and a run not yet at work asks no model.
+        A run at work is cancelled, and so is a background task that has not
+        begun. A text message still waiting keeps its place, to write its note in
+        turn, and a run not yet at work asks no model.
         """
         if self.given_up:
             return
         self.given_up = True
-        if self.task is not None and self.working:
+        waiting_task = self.number is not None and not self.began
+        if self.task is not None and (self.working or waiting_task):
             self.task.cancel()
 
     @property
@@ -317,7 +319,12 @@ class BrainService:
 
     async def _carry_task(self, run: _Run, number: int, request: str) -> None:
         """Run one background task from its place to its end."""
-        async with self._task_places:
+        try:
+            await self._task_places.acquire()
+        except asyncio.CancelledError:  # given up while it waited
+            _carry_on()
+            return
+        try:
             if not self._store.begin(number, self._assistant.now()):
                 return  # cancelled while it waited
             answer, kind = await self._work(run)
@@ -328,7 +335,9 @@ class BrainService:
                 self._keep(self._trace(run, answer, kind or "CancelledError"))
             message = _task_message(request, run, answer, kind)
             self._store.end(number, message, kind or None)  # not for a cancelled one
-        # Outside the place: the chat may be busy for minutes, and another task can begin.
+        finally:
+            self._task_places.release()
+        # Without the place: the chat may be busy for minutes, and another task can begin.
         await self._settle(number)
 
     async def _settle(self, number: int) -> None:

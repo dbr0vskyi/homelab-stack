@@ -277,6 +277,31 @@ class ChatTasks:
             self._changed(f"Task {number} is started: {name}")
             return f"Task {number} is started."
 
+        async def list_background_tasks() -> str:
+            """List the background tasks of this chat that are running or waiting."""
+            listed: list[dict[str, object]] = []
+            for kept in self._store.open_of(self._conversation):
+                entry: dict[str, object] = {"id": kept.number, "name": kept.name}
+                entry["state"] = kept.state
+                if kept.started is not None:
+                    seconds = (self._now() - kept.started).total_seconds()
+                    entry["running_for_seconds"] = int(seconds)
+                listed.append(entry)
+            return json.dumps(listed, ensure_ascii=False)
+
+        async def cancel_background_task(task_id: int) -> str:
+            """Cancel one running or waiting background task of this chat.
+
+            `task_id` is the `id` that the list of background tasks gives for it.
+            """
+            cancelled = self._store.cancel(self._conversation, task_id)
+            if cancelled is None:
+                raise ToolException("there is no such task")
+            self._halt(task_id)
+            self._changed(f"Task {task_id} is cancelled: {cancelled.name}")
+            return f"Task {task_id} is cancelled."
+
         return [
-            StructuredTool.from_function(coroutine=start_background_task, handle_tool_error=True)
+            StructuredTool.from_function(coroutine=tool, handle_tool_error=True)
+            for tool in (start_background_task, list_background_tasks, cancel_background_task)
         ]
