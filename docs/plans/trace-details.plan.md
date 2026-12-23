@@ -1,7 +1,7 @@
 ---
 task: trace-details
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/agent-traces.spec.md, docs/specs/brain-records.spec.md, docs/specs/text-agent.spec.md, docs/specs/brain-limits.spec.md, docs/specs/question-journal.spec.md]
 ---
 
@@ -90,25 +90,25 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 1.1 | test | R1 | `tests/test_tracing.py` | TRACE-AC2, AC 1, AC 7 | A turn and a run with a call of 1,500 input tokens, 1,000 read, 200 written for 5 minutes and 300 for 1 hour: its entry has `llm.token_count.prompt` 1500, `llm.token_count.prompt_details.cache_read` 1000 and `llm.token_count.prompt_details.cache_write` 500; a call that only read has no `cache_write` name, one that only wrote has no `cache_read` name | | |
-| 1.2 | test | R2 | `tests/test_tracing.py` | TRACE-AC3, AC 1, AC 7 | A model call with 2 web searches has `metadata` that parses to `{"web_searches": 2}`; a call without searches has no `metadata` attribute | | |
-| 1.3 | test | R4 | `tests/test_tracing.py` | TRACE-AC4, AC 4, AC 7 | The own entry of a turn and of a run has `metadata` `cost_usd` equal to `calls_cost` of its `ModelCall`s, with searches and cache writes of both lifetimes; a `FailedModelCall` and the tokens of a model with no held price add nothing; a turn or run with no priced call and no search holds 0; a turn's `metadata` has no `web_searches` | | |
-| 1.4 | test | R5 | `tests/test_tracing.py` | BREC-AC13, AC 4 | The run's entry has `metadata` `web_searches` 2 for calls that ran 2 searches together, and 0 for a run without a search | | |
-| 1.5 | test | R3 | `tests/test_tracing.py` | TRACE-AC1, AC 3, AC 7 | The own entry's `metadata` `source` is `terminal` for `homespeaker ask`, `evaluation` for `evaluation=True` and `telegram` for a question answered by the bot's `voice_agent`, whose conversation name is in no span. Update what pins today's form: the two exact attribute comparisons of the turn entry gain `metadata`, and both tests that call `send_run_trace` pass `source` | | |
-| 1.6 | test | R3 | `tests/test_gateway_tracing.py` | TRACE-AC1, AC 3, AC 7 | The turn entry of a spoken question has `metadata` `source` `voice`; `send_and_tell` accepts `source` and passes it to `send_trace` | | |
-| 1.7 | test | R3 | `tests/test_voice_check.py` | TRACE-AC1, AC 3 | The turn entry of a `voice-check` run has `metadata` `source` `terminal` | | |
-| 1.8 | test | R3 | `tests/test_agent_evaluation.py` | TRACE-AC1, AC 3 | Every turn entry of `homespeaker eval` has `metadata` `source` `evaluation` | | |
-| 1.9 | test | R3 | `tests/test_brain_records.py` | TRACE-AC1, AC 3 | The run's entry has `metadata` `source` `telegram` for a Telegram message, `voice` for a voice question and `terminal` for a question of `think`, although that one arrives as `telegram`; the conversation name is in no attribute | | |
-| 1.10 | test | R11 | `tests/test_tracing.py` | TRACE-AC5, AC 9 | With `homespeaker.costs.calls_cost` and `tracing.redact` each made to raise (two cases), `homespeaker ask` with the Phoenix key set prints the answer and exits 0 | | A trace that cannot be built leaves `ask` with its printed answer and exit code 0 |
-| 1.11 | test | R11 | `tests/test_brain_records.py` | TRACE-AC5, AC 9 | With the Phoenix key set and the build of the trace made to raise, a run of `think` gives the reply and the journal entry that it gives without a key | | A trace that cannot be built changes no reply and no journal entry of a run |
-| 1.12 | code | R3 | `src/homespeaker/records.py` | | Add `AskedFrom(StrEnum)` with `VOICE = "voice"`, `TELEGRAM = "telegram"`, `TERMINAL = "terminal"`, `EVALUATION = "evaluation"`. A new type: no test pins it | | |
-| 1.13 | code | R1 | `src/homespeaker/tracing.py` | | On a call with a reply add `llm.token_count.prompt_details.cache_read` and `llm.token_count.prompt_details.cache_write` (5 minutes plus 1 hour), each left out when 0 | | |
-| 1.14 | code | R2 | `src/homespeaker/tracing.py` | | Give a model call entry with searches the attribute `metadata`, the JSON text of `{"web_searches": n}`; one without searches gets none | | |
-| 1.15 | code | R3 | `src/homespeaker/tracing.py` | | `send_trace` gains `source: AskedFrom = AskedFrom.TERMINAL`, and with `evaluation=True` the source is `EVALUATION`; `send_run_trace` gains a required keyword `source: AskedFrom`; `_build_spans` puts `source` into the JSON object of the own entry's `metadata`. The tests that call these are updated in rows 1.5 and 1.6 | | |
-| 1.16 | code | R4, R5, R11 | `src/homespeaker/tracing.py` | | Add to the own entry's `metadata` `cost_usd`, the unrounded `calls_cost` of the `ModelCall`s only, and for a run also `web_searches`, their sum, 0 included; a turn has no `web_searches`. Import `calls_cost` inside `_build_spans`, with a comment that `costs` imports `agent_evaluation`, which imports `tracing`; all of it stays inside the guard of `_send` | | |
-| 1.17 | code | R3 | `src/homespeaker/gateway/turn.py` | | `settle` passes `source=AskedFrom.VOICE` to `send_trace` | | |
-| 1.18 | code | R3 | `src/homespeaker/telegram/brain.py` | | `voice_agent` passes `source=AskedFrom.TELEGRAM` to `send_trace` | | |
-| 1.19 | code | R3 | `src/homespeaker/brain/service.py` | | `_trace` passes `source` to `send_run_trace`: `AskedFrom.TERMINAL` if `run.terminal`, else `AskedFrom(run.incoming.source.value)` | | |
+| 1.1 | test | R1 | `tests/test_tracing.py` | TRACE-AC2, AC 1, AC 7 | A turn and a run with a call of 1,500 input tokens, 1,000 read, 200 written for 5 minutes and 300 for 1 hour: its entry has `llm.token_count.prompt` 1500, `llm.token_count.prompt_details.cache_read` 1000 and `llm.token_count.prompt_details.cache_write` 500; a call that only read has no `cache_write` name, one that only wrote has no `cache_read` name | ✓ 2026-12-23 | |
+| 1.2 | test | R2 | `tests/test_tracing.py` | TRACE-AC3, AC 1, AC 7 | A model call with 2 web searches has `metadata` that parses to `{"web_searches": 2}`; a call without searches has no `metadata` attribute | ✓ 2026-12-23 | |
+| 1.3 | test | R4 | `tests/test_tracing.py` | TRACE-AC4, AC 4, AC 7 | The own entry of a turn and of a run has `metadata` `cost_usd` equal to `calls_cost` of its `ModelCall`s, with searches and cache writes of both lifetimes; a `FailedModelCall` and the tokens of a model with no held price add nothing; a turn or run with no priced call and no search holds 0; a turn's `metadata` has no `web_searches` | ✓ 2026-12-23 | |
+| 1.4 | test | R5 | `tests/test_tracing.py` | BREC-AC13, AC 4 | The run's entry has `metadata` `web_searches` 2 for calls that ran 2 searches together, and 0 for a run without a search | ✓ 2026-12-23 | |
+| 1.5 | test | R3 | `tests/test_tracing.py` | TRACE-AC1, AC 3, AC 7 | The own entry's `metadata` `source` is `terminal` for `homespeaker ask`, `evaluation` for `evaluation=True` and `telegram` for a question answered by the bot's `voice_agent`, whose conversation name is in no span. Update what pins today's form: the two exact attribute comparisons of the turn entry gain `metadata`, and both tests that call `send_run_trace` pass `source` | ✓ 2026-12-23 | |
+| 1.6 | test | R3 | `tests/test_gateway_tracing.py` | TRACE-AC1, AC 3, AC 7 | The turn entry of a spoken question has `metadata` `source` `voice`; `send_and_tell` accepts `source` and passes it to `send_trace` | ✓ 2026-12-23 | |
+| 1.7 | test | R3 | `tests/test_voice_check.py` | TRACE-AC1, AC 3 | The turn entry of a `voice-check` run has `metadata` `source` `terminal` | ✓ 2026-12-23 | |
+| 1.8 | test | R3 | `tests/test_agent_evaluation.py` | TRACE-AC1, AC 3 | Every turn entry of `homespeaker eval` has `metadata` `source` `evaluation` | ✓ 2026-12-23 | |
+| 1.9 | test | R3 | `tests/test_brain_records.py` | TRACE-AC1, AC 3 | The run's entry has `metadata` `source` `telegram` for a Telegram message, `voice` for a voice question and `terminal` for a question of `think`, although that one arrives as `telegram`; the conversation name is in no attribute | ✓ 2026-12-23 | |
+| 1.10 | test | R11 | `tests/test_tracing.py` | TRACE-AC5, AC 9 | With `homespeaker.costs.calls_cost` and `tracing.redact` each made to raise (two cases), `homespeaker ask` with the Phoenix key set prints the answer and exits 0 | ✓ 2026-12-23 | A trace that cannot be built leaves `ask` with its printed answer and exit code 0 |
+| 1.11 | test | R11 | `tests/test_brain_records.py` | TRACE-AC5, AC 9 | With the Phoenix key set and the build of the trace made to raise, a run of `think` gives the reply and the journal entry that it gives without a key | ✓ 2026-12-23 | A trace that cannot be built changes no reply and no journal entry of a run |
+| 1.12 | code | R3 | `src/homespeaker/records.py` | | Add `AskedFrom(StrEnum)` with `VOICE = "voice"`, `TELEGRAM = "telegram"`, `TERMINAL = "terminal"`, `EVALUATION = "evaluation"`. A new type: no test pins it | ✓ 2026-12-23 | |
+| 1.13 | code | R1 | `src/homespeaker/tracing.py` | | On a call with a reply add `llm.token_count.prompt_details.cache_read` and `llm.token_count.prompt_details.cache_write` (5 minutes plus 1 hour), each left out when 0 | ✓ 2026-12-23 | |
+| 1.14 | code | R2 | `src/homespeaker/tracing.py` | | Give a model call entry with searches the attribute `metadata`, the JSON text of `{"web_searches": n}`; one without searches gets none | ✓ 2026-12-23 | |
+| 1.15 | code | R3 | `src/homespeaker/tracing.py` | | `send_trace` gains `source: AskedFrom = AskedFrom.TERMINAL`, and with `evaluation=True` the source is `EVALUATION`; `send_run_trace` gains a required keyword `source: AskedFrom`; `_build_spans` puts `source` into the JSON object of the own entry's `metadata`. The tests that call these are updated in rows 1.5 and 1.6 | ✓ 2026-12-23 | |
+| 1.16 | code | R4, R5, R11 | `src/homespeaker/tracing.py` | | Add to the own entry's `metadata` `cost_usd`, the unrounded `calls_cost` of the `ModelCall`s only, and for a run also `web_searches`, their sum, 0 included; a turn has no `web_searches`. Import `calls_cost` inside `_build_spans`, with a comment that `costs` imports `agent_evaluation`, which imports `tracing`; all of it stays inside the guard of `_send` | ✓ 2026-12-23 | |
+| 1.17 | code | R3 | `src/homespeaker/gateway/turn.py` | | `settle` passes `source=AskedFrom.VOICE` to `send_trace` | ✓ 2026-12-23 | |
+| 1.18 | code | R3 | `src/homespeaker/telegram/brain.py` | | `voice_agent` passes `source=AskedFrom.TELEGRAM` to `send_trace` | ✓ 2026-12-23 | |
+| 1.19 | code | R3 | `src/homespeaker/brain/service.py` | | `_trace` passes `source` to `send_run_trace`: `AskedFrom.TERMINAL` if `run.terminal`, else `AskedFrom(run.incoming.source.value)` | ✓ 2026-12-23 | |
 
 ### Phase 2: Research tasks and call names
 

@@ -447,6 +447,67 @@ def test_no_trace_without_the_key(
     assert exported.get_finished_spans() == ()
 
 
+# TRACE-AC1, AC 3
+def test_the_trace_of_a_run_says_where_its_question_came_from(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    claude.script = lambda body: reply("Done.")
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("a message"))
+            await running.handle(asked("spoken", voice=True, wait=30))
+            # A question of `think` arrives as a Telegram message.
+            await running.handle(asked("a thought", terminal=True))
+
+    asyncio.run(scenario())
+
+    spans = exported.get_finished_spans()
+    sources = {
+        str(held["input.value"]): json.loads(str(held["metadata"]))["source"]
+        for held in (span.attributes or {} for span in spans if span.name == "turn")
+    }
+    assert sources == {"a message": "telegram", "spoken": "voice", "a thought": "terminal"}
+    assert CHAT not in json.dumps([dict(span.attributes or {}) for span in spans])
+
+
+# TRACE-AC5, AC 9
+def test_a_trace_that_cannot_be_built_changes_no_reply_and_no_journal_entry(
+    home: Path,
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    claude.script = lambda body: reply("Done.")
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("cannot be built")
+
+    async def think() -> Reply:
+        async with service(tmp_path) as running:
+            return await running.handle(asked("a thought", terminal=True))
+
+    def seen(answered: Reply) -> object:
+        """All of a reply but the times of its calls."""
+        calls = [(c.model, c.input_tokens, c.output_tokens) for c in answered.model_calls]
+        return answered.text, answered.spoken, answered.failure, calls
+
+    monkeypatch.delenv("PHOENIX_API_KEY", raising=False)
+    without = asyncio.run(think())
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    monkeypatch.setattr(tracing, "redact", fail)
+    broken = asyncio.run(think())
+
+    assert seen(broken) == seen(without)
+    first, second = [entry.model_dump(exclude={"at"}) for entry in journal()]
+    assert second == first
+
+
 # BREC-AC6, AC 11
 def test_nothing_is_sent_to_langsmith(
     home: Path, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch

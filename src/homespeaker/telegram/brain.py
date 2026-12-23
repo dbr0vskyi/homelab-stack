@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from homespeaker import agent, tracing
-from homespeaker.records import FailedTurn, ModelCall, ToolCall
+from homespeaker.records import AskedFrom, FailedTurn, ModelCall, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.voice import stages
 
@@ -59,7 +59,9 @@ def voice_agent(settings: Settings) -> Brain:
         turn = (await stages.answer(message.text, settings=settings, client=client)).turn
         # Beside the answer: nobody should wait for Phoenix.
         trace = asyncio.create_task(
-            asyncio.to_thread(tracing.send_trace, message.text, turn, settings)
+            asyncio.to_thread(
+                tracing.send_trace, message.text, turn, settings, source=AskedFrom.TELEGRAM
+            )
         )
         sending.add(trace)
         trace.add_done_callback(sending.discard)

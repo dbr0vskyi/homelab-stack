@@ -413,6 +413,7 @@ def test_the_report_gives_the_tokens_and_the_cost_of_a_known_model(
 
 
 # AEV-AC12, AC 4
+# TRACE-AC1, AC 3
 def test_every_run_sends_one_trace_to_the_evaluations_project(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -425,6 +426,8 @@ def test_every_run_sends_one_trace_to_the_evaluations_project(
     turns = [span for span in spans if span.name == "turn"]
     assert len(turns) == 3
     assert len({span.context.trace_id for span in turns if span.context}) == 3
+    sources = [json.loads(str((span.attributes or {})["metadata"]))["source"] for span in turns]
+    assert sources == ["evaluation"] * 3
     assert {span.resource.attributes["openinference.project.name"] for span in spans} == {
         "homespeaker-evaluation"
     }
