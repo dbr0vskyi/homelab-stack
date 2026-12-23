@@ -48,22 +48,28 @@ def journal() -> list[Entry]:
     return Journal(Settings()).read(today - timedelta(days=1), today + timedelta(days=1))
 
 
+async def interrupt(rig: Gateway, voice: LabelledVoice, interrupted: str) -> int:
+    """Report an interruption; the number of questions the interrupted turn asked."""
+    before = 0
+    if interrupted == "an answer":
+        await rig.ask()
+        await wait_until(lambda: rig.device.received)
+        rig.device.barge_in()
+        await wait_until(lambda: len(journal()) == 1)
+        before = 1
+    else:
+        rig.device.barge_in()
+    voice.seconds = 0.1
+    return before
+
+
 # QREC-AC2, AC 5
 @pytest.mark.parametrize("interrupted", ["an answer", "no turn"])
 def test_a_scrap_after_an_interruption_is_no_question(interrupted: str) -> None:
     async def run() -> None:
         voice = LabelledVoice(seconds=3.0)
         async with gateway(claude(), voice=voice) as rig:
-            before = 0
-            if interrupted == "an answer":
-                await rig.ask()
-                await wait_until(lambda: rig.device.received)
-                rig.device.barge_in()
-                await wait_until(lambda: len(journal()) == 1)
-                before = 1
-            else:
-                rig.device.barge_in()
-            voice.seconds = 0.1
+            before = await interrupt(rig, voice, interrupted)
 
             await turn(rig, SCRAP + NOTHING)
 
@@ -84,15 +90,17 @@ def test_a_scrap_after_an_interruption_is_no_question(interrupted: str) -> None:
 
 
 # QREC-AC2, AC 5, AC 6
-def test_speech_that_is_over_after_the_limit_is_answered() -> None:
+@pytest.mark.parametrize("interrupted", ["an answer", "no turn"])
+def test_speech_that_is_over_after_the_limit_is_answered(interrupted: str) -> None:
     async def run() -> None:
-        async with gateway(claude()) as rig:
-            rig.device.barge_in()
+        voice = LabelledVoice(seconds=3.0)
+        async with gateway(claude(), voice=voice) as rig:
+            before = await interrupt(rig, voice, interrupted)
 
             await turn(rig, SHORT + END)
 
-            assert len(rig.transcriber.heard) == 1
-            assert len(rig.claude.requests) == 1
+            assert len(rig.transcriber.heard) == before + 1
+            assert len(rig.claude.requests) == before + 1
 
     asyncio.run(run())
 

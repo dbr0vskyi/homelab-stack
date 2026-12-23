@@ -1,7 +1,7 @@
 ---
 task: clearer-hearing
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/voice-turn.spec.md, docs/specs/question-recording.spec.md, docs/specs/stop-names.spec.md, docs/specs/tram-departures.spec.md, docs/specs/tram-departures-tool.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/voice-hand-over.spec.md, docs/specs/speaker-voice.spec.md, docs/specs/text-agent.spec.md]
 ---
 
