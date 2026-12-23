@@ -29,18 +29,36 @@ Out of scope: the smart agent's cases, the judge itself, uploading to Phoenix, `
 
 Tests never touch the network. The repository is public: score files hold no answer, question, error text or name, and reports stay ignored by git. The owner is learning evals and Python, so the README explains the practice behind each part in a few sentences, with a link to its source, and the code stays plain.
 
+Where the criteria come from: the owner agreed on 2026-12-23 to one case format and report for all prompts, to several runs of each case, to a merge check that blocks only on clear drops and must-pass cases, and asked for standards to be followed and explained. The rest (the spending limit, scores as committed files, no key in GitHub, accepting a drop with a reason, the numbers) was decided by Claude under the owner's standing instruction to decide and record. The report names these as decisions to confirm.
+
+The numbers of "clear", to be used as they are unless a simulation shows a false alarm above criterion 15's limit:
+
+- A suite's cases run 3 times each unless the case says otherwise.
+- A case that passes a smaller share of its runs than its accepted score is run 3 more times. It has clearly dropped when its accepted share was at least 2 of 3 and at most 2 of its 6 runs pass now.
+- A suite has clearly dropped when its share of passed runs, over the cases that both sides have, is at least 10 percentage points lower and a one-sided permutation test over the cases gives a chance below 5 percent.
+
 Acceptance criteria:
 
-1. A case file can name its suite and its prompts, and a case can have `must_pass`, `covers` and `judge`. A file without them loads as before.
-2. `homespeaker eval` runs the voice agent's suite as today, and `homespeaker eval <suite>` runs the one named. An unknown name exits with code 2 and lists the suites.
-3. The JSON report has the shape above. Each code check of a run is a score of kind `CODE`, with an explanation when it failed. A report written before this change can still be read and compared.
-4. `homespeaker eval` stops before a run would take its counted cost over a limit in dollars, which an option sets and which has a default. It then says so, and its result cannot be accepted.
-5. One command accepts the last report of a suite as its score: it writes `evals/scores/<suite>.json` with the fingerprints of the prompts, the cases and the tool definitions, the models, the date, the cost and, for each case, its id, whether it is must-pass, and how many of its runs passed. It holds no question, answer, error text or explanation.
-6. A command without a key, a model call or a request compares the committed score files with the repository and with the score files of a base branch. CI runs it on every pull request, and it can be run locally.
-7. It fails, naming the suite and the command to run, when a prompt, a model's default, a tool definition or a case of a suite has changed since its score was taken.
-8. It fails when a must-pass case failed any run, naming the case.
-9. It fails on a clear drop against the base branch and passes on a small one. The spec defines "clear" for one case and for the whole suite, with numbers and the chance of a false alarm when nothing has changed. Cases that only one side has are listed and not counted as a drop.
-10. When a case looks worse than its accepted score, `homespeaker eval` runs that case again a few more times before it is reported as a clear drop, and all its runs count.
-11. A clear drop that the owner wants anyway can be accepted with a written reason. The reason stands in the score file, and the check prints it. A failed must-pass case cannot be accepted this way.
-12. A pull request that touches no prompt, model, tool definition or case needs no new score.
-13. `evals/README.md` explains for a learner: what a suite is, why the result is scored and not the path, why cases run several times, the difference between must-pass and other cases, what the merge check can and cannot see, and how to go from an edited prompt to a merged pull request, step by step.
+1. A case file can name its suite and its prompts. A file that names neither loads as before.
+2. A case can have `must_pass`, `covers` and `judge`. A case without them loads as before.
+3. `homespeaker eval` runs the voice agent's suite as today.
+4. `homespeaker eval <suite>` runs the suite named.
+5. `homespeaker eval` with an unknown suite exits with code 2 and lists the suites.
+6. The JSON report has the shape described above.
+7. Each code check of a run is a score of kind `CODE` in the report, with an explanation when it failed.
+8. A report written before this change can still be read and compared.
+9. `homespeaker eval` starts no further run once the counted cost has reached a limit in dollars, 2 by default, that an option changes. It says that it stopped, and that report cannot be accepted.
+10. One command accepts the last report of a suite by writing `evals/scores/<suite>.json`. The file holds the fingerprints of the prompts, the cases and the tool definitions, the models, the date, the cost and, for each case, its id, whether it is must-pass and how many of its runs passed.
+11. A score file holds no question, answer, error text or explanation.
+12. A command that needs no key and makes no request compares the committed score files with the repository and with those of a base branch. It can be run locally, and CI runs it on every pull request.
+13. The check fails, naming the suite and the command to run, when a prompt, a model's default, a tool definition or a case of a suite has changed since its score was taken.
+14. The check fails, naming the case, when a must-pass case failed any of its runs.
+15. The check fails on a clear drop of a case or a suite against the base branch. A simulation in the tests shows that an unchanged suite of 20 cases, each passing 95 percent of its runs, is stopped as a clear drop in at most 5 percent of the comparisons.
+16. The check passes on a drop that is not clear, and prints it.
+17. Cases that only one side has are listed and not counted as a drop.
+18. `homespeaker eval` makes the 3 further runs of a case that did worse than its accepted score by itself, and all runs of the case count.
+19. A clear drop can be accepted with a written reason. The reason stands in the score file, and the check prints it and passes.
+20. A failed must-pass case cannot be accepted, with or without a reason.
+21. A pull request that touches no prompt, model, tool definition or case passes the check without a new score.
+22. `evals/README.md` explains for a learner what a suite is, why the result is scored and not the path, why cases run several times, how must-pass cases differ, and what the merge check can and cannot see, also for a case that passes only sometimes.
+23. `evals/README.md` gives the steps from an edited prompt to a merged pull request.
