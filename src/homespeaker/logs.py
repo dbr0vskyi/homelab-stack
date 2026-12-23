@@ -4,7 +4,8 @@ The program and its libraries log to standard error at `SPEAKER_LOG_LEVEL` or
 higher (CFG-B8). Libraries log whole messages at DEBUG, so audio is replaced by
 its size before any handler sees a line (TURN-B18). Keys are masked by
 `redaction.redacted_logs`. The DEBUG lines of one question can be held back with
-`HeldLines` (FUP-B13).
+`HeldLines` (FUP-B13), and named loggers are silenced for a block with
+`withheld` (FREQ-B19).
 """
 
 from __future__ import annotations
@@ -146,6 +147,31 @@ class _HoldDebugLines(logging.Filter):
             # would, and do not fail the code that logged it.
             self._handler.handleError(record)
             return False
+
+
+_withholding: contextvars.ContextVar[bool] = contextvars.ContextVar("withholding", default=False)
+
+
+def _pass_unless_withheld(_: logging.LogRecord) -> bool:
+    return not _withholding.get()
+
+
+@contextmanager
+def withheld(*logger_names: str) -> Iterator[None]:
+    """Keep the named loggers from writing any line inside the block (FREQ-B19).
+
+    This holds for the code in the block and for the tasks it starts, not for
+    other tasks. A logger's filter does not reach the lines of its child loggers,
+    so name each logger that writes.
+    """
+    for name in logger_names:
+        # A logger keeps one copy of a filter, however often it is added.
+        logging.getLogger(name).addFilter(_pass_unless_withheld)
+    token = _withholding.set(True)
+    try:
+        yield
+    finally:
+        _withholding.reset(token)
 
 
 def configure_logging(level: str) -> None:
