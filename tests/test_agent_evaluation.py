@@ -296,7 +296,7 @@ cases:
     assert (report["input_tokens"], report["output_tokens"]) == (3000, 400)
 
 
-# AEV-AC23, AEV-AC24, AC 11
+# AEV-AC26, AEV-AC24, AC 11
 def test_eval_sends_the_instructions_of_ask_and_asks_no_brain(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

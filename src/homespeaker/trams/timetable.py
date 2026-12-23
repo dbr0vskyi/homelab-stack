@@ -124,6 +124,63 @@ class Timetable:
         )
         return {row[0] for row in rows}
 
+    def lines_at(self, stop_ids: Iterable[str]) -> list[tuple[str, str]]:
+        """`(line, service_id)` of the trips that call at any of the platforms.
+
+        Every service counts, whatever date it is, and so does a trip's last call.
+        """
+        rows = self._rows(
+            """
+            SELECT DISTINCT t.line, t.service_id
+            FROM stop_times AS s JOIN trips AS t ON t.trip_id = s.trip_id
+            WHERE s.stop_id IN (SELECT value FROM json_each(?))
+            """,
+            (json.dumps(list(stop_ids)),),
+        )
+        return [(row[0], row[1]) for row in rows]
+
+    def runs_on_some_date(self, service_ids: Iterable[str]) -> bool:
+        """Whether any of the services runs on any date that the timetable covers."""
+        services = json.dumps(list(service_ids))
+        # A date that `calendar_dates` adds and does not also remove is enough.
+        added = self._rows(
+            """
+            SELECT service_id, date FROM calendar_dates
+                WHERE exception_type = 1 AND service_id IN (SELECT value FROM json_each(?))
+            EXCEPT
+            SELECT service_id, date FROM calendar_dates WHERE exception_type = 2
+            """,
+            (services,),
+        )
+        if added:
+            return True
+        removed = set(
+            self._rows(
+                """
+                SELECT service_id, date FROM calendar_dates
+                    WHERE exception_type = 2 AND service_id IN (SELECT value FROM json_each(?))
+                """,
+                (services,),
+            )
+        )
+        calendar = self._rows(
+            """
+            SELECT service_id, weekdays, start_date, end_date FROM calendar
+                WHERE service_id IN (SELECT value FROM json_each(?))
+            """,
+            (services,),
+        )
+        for service, weekdays, start, end in calendar:
+            if "1" not in weekdays:
+                continue
+            day = date.fromisoformat(start)
+            while day <= date.fromisoformat(end):
+                # weekday() is 0 for Monday, the first character of `weekdays`.
+                if weekdays[day.weekday()] == "1" and (service, _stamp(day)) not in removed:
+                    return True
+                day += timedelta(days=1)
+        return False
+
     def calls_at(self, stop_ids: Iterable[str], service_ids: Iterable[str]) -> list[Call]:
         """The calls at any of the platforms by trips of any of the services."""
         rows = self._rows(

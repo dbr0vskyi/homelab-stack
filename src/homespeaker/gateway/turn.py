@@ -36,6 +36,7 @@ from homespeaker.journal import Journal
 from homespeaker.logs import forward_loguru
 from homespeaker.records import FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
+from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.voice import stages
 from homespeaker.voice.audio import RATE
 from homespeaker.voice.detector import Recorder, SpeechDetector
@@ -87,6 +88,7 @@ class TurnParts:
     apology: bytes  # its audio, made at start, so that a broken voice can say it
     let_me_check: bytes  # the words of a hand-over, made at start too (HAND-B9)
     conversation: Conversation  # what the earlier turns said (TURN-B30)
+    notes: Notes  # where the turn's question is noted (question-cases.spec.md)
     answer_seconds: float = ANSWER_SECONDS
 
 
@@ -138,6 +140,9 @@ class Turn:
         # What `remember` needs: the finished answer, and that some of it was sent.
         self._answer: str | None = None
         self._audio_sent = False
+        # Whether the whole answer reached the device, and whether a part was lost.
+        self.answer_sent = False
+        self._audio_lost = False
 
         # The stage that failed and why, for the journal.
         self.failure: tuple[str, str] | None = None
@@ -183,6 +188,11 @@ class Turn:
         if answer != agent.COULD_NOT_FINISH:
             self._answer = answer
 
+    def all_sent(self) -> None:
+        """Every stage is done: note whether the whole answer reached the device."""
+        if not self.over and not self._failed.is_set():
+            self.answer_sent = not self._audio_lost
+
     def remember(self) -> None:
         """Add the question and its whole answer to the conversation, at most once.
 
@@ -204,28 +214,8 @@ class Turn:
         reply: Reply | None = None
         if answered is not None:
             done, agent_times, reply = await hand_over.outcome(self, answered)
-        # A question the brain still works on, or gave up on, is journalled by
-        # the brain itself (JRN-B11).
-        left_to_brain = self.brain is not None and (reply is None or reply.pending)
-        if not left_to_brain and (done is not None or self.failure is not None):
-            stage, cause = self.failure or (None, None)
-            # A turn ended before its model call failed: nothing was said about it.
-            if self.failure is None and isinstance(done, FailedTurn):
-                stage, cause = stages.AGENT, _kind(done)
-            model_calls = () if done is None else done.model_calls
-            if reply is not None:
-                model_calls += reply.model_calls
-                # A brain that is not there is no failure: the agent answered.
-                if stage is None and reply.failure and reply.failure.stage != "connection":
-                    stage, cause = reply.failure.stage, reply.failure.kind
-            # In a thread: a slow disk must not hold up the next turn's audio.
-            await asyncio.to_thread(
-                self.parts.journal.record,
-                _SOURCE,
-                model_calls,
-                failed_stage=stage,
-                cause=cause,
-            )
+        if done is not None or self.failure is not None:
+            await self._note(done, reply)
         if done is None:
             return
         times = [self.heard, *agent_times, *self.speech_times]
@@ -236,6 +226,43 @@ class Turn:
             done,
             self.parts.settings,
             stages=[time for time in times if time is not None],
+        )
+
+    async def _note(self, done: TurnResult | FailedTurn | None, reply: Reply | None) -> None:
+        """Add the ended turn to the journal and note its question, each at most once."""
+        stage, cause = self.failure or (None, None)
+        # A turn ended before its model call failed: nothing was said about it.
+        if self.failure is None and isinstance(done, FailedTurn):
+            stage, cause = stages.AGENT, _kind(done)
+        model_calls = () if done is None else done.model_calls
+        if reply is not None:
+            model_calls += reply.model_calls
+            # A brain that is not there is no failure: the agent answered.
+            if stage is None and reply.failure and reply.failure.stage != "connection":
+                stage, cause = reply.failure.stage, reply.failure.kind
+        # A question the brain still works on, or gave up on, is journalled by
+        # the brain itself (JRN-B14).
+        if self.brain is None or (reply is not None and not reply.pending):
+            # In a thread: a slow disk must not hold up the next turn's audio.
+            await asyncio.to_thread(
+                self.parts.journal.record,
+                _SOURCE,
+                model_calls,
+                failed_stage=stage,
+                cause=cause,
+            )
+        answer, tool_calls = hand_over.given(done, reply)
+        await self.parts.notes.note(
+            Question(
+                way_in=WayIn.SPEAKER,
+                question=self.question or None,
+                answer=answer,
+                tool_calls=tool_calls,
+                earlier=self.earlier[-1] if self.earlier else None,
+                failure=None if stage is None or cause is None else (stage, cause),
+                sent=self.answer_sent,
+                pending=reply is not None and reply.pending,
+            )
         )
 
     # ------------------------------------------------------ what stages call
@@ -398,6 +425,8 @@ class Turn:
         except APIConnectionError:
             logger.debug("Not connected: audio was not sent")
             self._answer = None  # it does not arrive whole
+            self._audio_lost = True
+            self.answer_sent = False
         else:
             # The words of a hand-over are no part of the answer (TURN-B32).
             if self._words is None or self._words.done():
@@ -523,6 +552,7 @@ class _DeviceStage(_Stage):
         if isinstance(frame, _DoneFrame):
             if not self._turn.over:  # all the audio of the answer has been sent
                 self._turn.remember()
+                self._turn.all_sent()
             self._turn.stages_done.set()
 
     async def handle(self, frame: Frame) -> None:

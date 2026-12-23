@@ -291,6 +291,7 @@ def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env
     run(claude)
     system = claude.requests[0]["system"]
     assert "Use a tool when the question needs information you do not have" in system
+    assert "never for a greeting or a thank-you" in system
     for wanted in (
         "English",
         "at most two short sentences and 25 words",
