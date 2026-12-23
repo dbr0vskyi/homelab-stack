@@ -21,12 +21,18 @@
 
 ## The blocking finding that sent the step back
 
-The finding: a mute press undone before the gateway calls `listen` did not end the listening (criterion 9, `firmware/speaker.yaml`). The tree holds the fix from an earlier visit, and the visits since changed no source or test file.
+The finding: a mute press undone before the gateway calls `listen` did not end the listening (criterion 9, `firmware/speaker.yaml`). The tree holds the fix from an earlier visit.
 
 - The mute switch turning on sets the global `mute_pressed`, the next wake word clears it, and `listen` is refused while it is set, in turns of the wake word and follow-up turns alike.
 - SPK-B30 and SPK-AC32 cover a press from the start of the turn in which `listen` is called, and plan rows 4.8 and 4.9 name `mute_pressed`.
 - `tests/test_speaker_voice.py::test_mute_undone_before_listen_is_called_is_not_forgotten` has the four cases (wake-word or follow-up turn, press while recording or while answering). The visit that made the fix saw all four fail before the firmware change.
-- This visit ran `uv run pytest tests/test_speaker_voice.py -k "mute or dropped or interruption_drops or another_turn_in_the_pause"`: 34 passed, 86 deselected.
+- This visit ran `uv run pytest tests/test_speaker_voice.py`: 120 passed.
+
+## Changes on the person's feedback in this visit
+
+- The follow-up instruction gained one sentence, `So was a question about what the listener saw, did or plans to do.` (`src/homespeaker/agent.py`). The test of AGT-B44 was changed first and failed for the missing sentence.
+- The record's assumption A3 gives the measurements of this wording, and the speaker guide says what mute does and does not stop.
+- `uv run pytest tests/test_agent.py tests/test_gateway_follow_up.py tests/test_speaker_setup.py`: 115 passed.
 
 ## Verification
 
@@ -40,15 +46,21 @@ The phases ran only their own test files, never the whole suite:
 
 The plan's two commands, `make check` and `uv run pytest`, are run once through the preview after this report is written; the gate holds their result.
 
-`tests/test_trams_speed.py` (TRAM-AC37, a 500 ms limit) failed the gate's `uv run pytest` after the previous visit (1148 passed, 1 failed). This visit ran it three times outside the full suite before this report, and it failed each time, with best times of 1.32 s, 0.78 s (run together with `tests/test_trams_cli.py`) and 1.04 s. The whole test took 12 to 24 s; in an earlier visit where it passed it took about 2.5 s, which points to a busy machine.
-
-Neither the test, its limit nor the tram code was changed by this task. Read in the diff against the run's start (`ba9c6d4`), not measured here: what `homespeaker trams next` loads changed only by the three fields in `settings.py` and by `logs.py` (standard library imports, two classes and a filter on the log handler). The operator reported an earlier comparison of the start time, 0.28 s against 0.27 s. The test can fail again under load.
+`tests/test_trams_speed.py` (TRAM-AC37, a 500 ms limit) failed the gate's `uv run pytest` in an earlier visit (1148 passed, 1 failed). The person says other programs loaded the machine heavily then, and asked that the test, its limit and the tram code stay as they are. This task changes none of them. The test can fail again under load.
 
 `make firmware-check` was not run: it is not a command the run declares. ESPHome has therefore not validated `firmware/speaker.yaml`; CI runs that check on the pull request.
 
-The follow-up instruction's wording was changed on the person's feedback. No test calls the real model. The operator reported these measurements of the wording, which the run did not repeat: on sentences not used to choose it, silent 150 of 150 times (the wording before: 101 of 150); on the first set, silent 280 of 300 (before: 264); all 180 messages meant for the speaker answered.
+No test calls the real model. The operator reported these measurements of the follow-up instruction with the agent's newest tools, which the run did not repeat: silent in 636 of 660 runs with speech meant for others (without the new sentence: 571), and an answer in 280 of 285 runs with speech meant for the speaker (without it: 285).
 
 ## Deviations
+
+The follow-up instruction's wording differs from the plan as first written, on the person's feedback: it now also says that a question about what the listener saw, did or plans to do was said to somebody else. The operator's measurements above show that 5 of 285 runs with speech meant for the speaker are no longer answered. In line with it, this visit changed:
+
+- `docs/specs/text-agent.spec.md`: AGT-B44's second scenario, with the example `Did you see what the president said?`.
+- The plan: the Change cells of rows 1.5 and 1.12; their marks carry today's date.
+- `docs/adr/voice-connection-with-follow-up-turns.adr.md`: assumption A3 gives these measurements in place of those of an earlier wording and its link to the task file. No plan row names this file.
+
+`docs/speaker-guide.md` (row 5.3) no longer says that mute ends the conversation "at once": nothing more is sent from then on, but what was said before the press may still be answered.
 
 Rows that were already built when they were marked, so no failing run was seen for them:
 
@@ -73,12 +85,12 @@ Differences from the plan's rows:
 Spec files the code step changed that no plan row names, each following feedback on a review or from the person:
 
 - `docs/specs/speaker-voice.spec.md`: SPK-B30 and SPK-AC32 cover the whole voice turn in which `listen` is called, as criterion 9 asks.
-- `docs/specs/text-agent.spec.md`: AGT-B44's second scenario follows the changed follow-up instruction.
+- `docs/specs/text-agent.spec.md`: AGT-B44's second scenario follows the follow-up instruction as changed on feedback.
 - `docs/specs/follow-up-turn.spec.md`: FUP-B7 treats `OK` like `okay`.
 
 ## Specs outside the plan's front matter
 
-Searched for what the changed source files give to someone outside, and the behaviours found were read, in the code step's visits that changed them. For the later change to mute in the firmware the specs were searched again for mute: SPS-AC20 and the `say` scenario of `voice-gateway.spec.md` that cites SPK-B30 still hold.
+Searched for what the changed source files give to someone outside, and the behaviours found were read, in the code step's visits that changed them. For the later change to mute in the firmware the specs were searched again for mute: SPS-AC20 and the `say` scenario of `voice-gateway.spec.md` that cites SPK-B30 still hold. For the new sentence of the follow-up instruction the specs were searched for AGT-B44 and the instruction: only `follow-up-turn.spec.md` (FUP-B9) and `text-agent.spec.md` speak of it, and AEV-B8 of the instructions file, which is unchanged.
 
 - `overview.spec.md`: the Purpose's account of following up, SYS-B1
 - `agent-evaluation.spec.md`: AEV-B8 (the fingerprint of the instructions; `eval` never asks a follow-up)

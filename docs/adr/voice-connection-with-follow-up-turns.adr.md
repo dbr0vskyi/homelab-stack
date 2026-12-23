@@ -77,7 +77,7 @@ The fake device of the gateway's tests has to follow the contract. A device with
 
 - A1: the order of point 2 plays without a gap or a cut end. Check: on the board. If wrong: the gateway's order changes.
 - A2: a pause of a few hundred milliseconds keeps the speaker from hearing its own answer. Check: on the board. If wrong: the setting is raised.
-- A3: the model tells well enough what is not meant for it; in a try it was silent to 289 of 300 such sentences (`docs/tasks/talking-on.task.md`). Check: in the room, with a television. If wrong: the speaker answers it, and a setting turns the mode off.
+- A3: the model tells well enough what is not meant for it; in a try with the real model and the agent's tools it was silent in 636 of 660 runs with speech meant for others, and gave an answer in 280 of 285 runs with speech meant for the speaker. Check: in the room, with a television. If wrong: the speaker answers it, and a setting turns the mode off.
 - A4: the wake word is heard while a follow-up turn records. Check: on the board. If wrong: what follows "Hey Jarvis" there is answered as a follow-up.
 
 ## Revisit when

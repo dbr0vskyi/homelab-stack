@@ -69,7 +69,7 @@ WHEN the agent makes a model call THE agent SHALL send in its instructions the s
 WHEN the agent makes a model call for a question that the calling program gives as a follow-up THE agent SHALL instruct the model that the message was heard without the wake word right after its last answer, may come from a television, a radio or people talking, and, when it is not meant for the model or the model cannot tell, is to get only the word `SILENT` and no tool call.
 
 - GIVEN a question given as a follow-up WHEN the turn calls the model THEN each of its model calls carries that instruction after the text of the instructions file
-- GIVEN a question given as a follow-up WHEN the turn calls the model THEN the instruction says to answer a message that goes on from the last answer or asks for a fact, an idea, an opinion or what a tool finds, and that a question or request about the home or the people in it was said to somebody else
+- GIVEN a question given as a follow-up WHEN the turn calls the model THEN the instruction says to answer a message that goes on from the last answer or asks for a fact, an idea, an opinion or what a tool finds, and that a question or request about the home or the people in it was said to somebody else, as was a question about what the listener saw, did or plans to do, such as "Did you see what the president said?"
 - GIVEN `homespeaker ask "What day is it?"` WHEN the turn calls the model THEN no instruction speaks of a follow-up or of the word `SILENT`
 
 ### AGT-B7 Tool text is data
