@@ -36,7 +36,7 @@ from tests.test_telegram_bot import (
 )
 from tests.test_tracing import refused
 from tests.test_unanswered_gateway import SortingClaude, cases, lines, questions_journalled
-from tests.test_unanswered_notes import NOT_ANSWERED, verdict
+from tests.test_unanswered_notes import ANSWER, EXPLANATION, NOT_ANSWERED, verdict
 
 pytestmark = pytest.mark.usefixtures("noting")
 
@@ -212,6 +212,29 @@ def test_a_stop_sends_the_answer_and_does_not_wait_for_its_check(
     assert telegram.sent == [(OWNER, "Done.")]
     assert cases() == []
     assert lines(caplog) == [f"{LINE} unchecked; tools: none"]
+
+
+# CASE-AC10, AC 3; CASE-AC21, STORE-AC3, AC 6
+def test_a_text_found_not_answered_is_a_case_and_its_words_stay_out_of_journal_and_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    question = "Will Zanzibar get rain?"
+    claude = SortingClaude(words(ANSWER), verdicts=(NOT_ANSWERED,))
+    telegram = Until(update(1, text=f"{question} {API_KEY}"), done=seen(caplog, 1))
+    before = utc_now()
+
+    assert run(monkeypatch, telegram, claude) == 0
+
+    [case] = cases()
+    assert before <= case.at <= utc_now()
+    assert (case.way_in, case.cause) == (WayIn.TELEGRAM, Cause.COULD_NOT_HELP)
+    assert (case.question, case.answer) == (f"{question} **********", ANSWER)
+    assert (case.ability, case.explanation) == (Ability.WEATHER, EXPLANATION)
+    files = (Settings().data_dir / "journal").glob("*.jsonl")
+    logged = [r.getMessage() for r in caplog.records if r.levelno > logging.DEBUG]
+    outside = "\n".join([*(file.read_text() for file in files), *logged])
+    for word in ("Zanzibar", "Quagga", "Narwhal", API_KEY):
+        assert word not in outside
 
 
 def keep_case(question: str, *, days_old: int) -> None:
