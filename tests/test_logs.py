@@ -154,7 +154,7 @@ def test_the_debug_lines_of_one_question_are_held_until_released_or_dropped(
         assert after.count(line) == int(released), line
 
 
-# FREQ-AC19 (FREQ-B19)
+# FREQ-AC19 (FREQ-B19), CFG-AC8 (CFG-B8)
 def test_a_withheld_logger_writes_nothing_inside_the_block(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
