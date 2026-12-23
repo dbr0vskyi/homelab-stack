@@ -8,6 +8,7 @@ The journal is the record of the questions asked of the voice gateway and of the
 
 - `telegram-bot.spec.md`: the questions that the bot asks the agent
 - `voice-turn.spec.md`: the spoken turns and their failures
+- `follow-up-turn.spec.md`: the follow-up turns that fail without a sound
 - `settings.spec.md`: the data folder and the time zone
 - Outside: the system clock
 
@@ -27,7 +28,7 @@ WHEN a question is added to the journal THE journal SHALL keep of it only the ti
 
 ### JRN-B2 A spoken turn adds one entry
 
-WHEN a spoken turn that asked the agent, or that failed (TURN-B12), has ended THE gateway SHALL add one entry to the journal as a question asked of the speaker.
+WHEN a spoken turn that asked the agent, or that failed (TURN-B12, FUP-B11), has ended THE gateway SHALL add one entry to the journal as a question asked of the speaker.
 
 - GIVEN a turn that is answered WHEN it has ended THEN the journal holds one more entry, with its model call
 - GIVEN a speech-to-text that fails WHEN the turn has ended THEN one entry names that stage and holds no model call
@@ -93,3 +94,5 @@ WHEN an entry is being written to the journal THE program SHALL go on handling o
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one
 - JRN-AC7 (JRN-B7): A journal write held for 10 seconds does not delay the answer to another chat
 - JRN-AC8 (JRN-B7): A journal write of the voice gateway held for 10 seconds does not delay the next spoken turn, which is answered before the write ends
+- JRN-AC9 (JRN-B2): A follow-up turn that fails without a sound adds one entry that names its stage and kind
+- JRN-AC10 (JRN-B2): A follow-up turn answered with the word of silence adds one entry with the tokens of its model calls
