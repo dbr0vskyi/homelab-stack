@@ -8,15 +8,16 @@ How other programs of the home, and the owner at a terminal, ask the brain and g
 
 - `telegram-bot.spec.md`: the owner
 - `outbox.spec.md`: the outbox
-- `brain.spec.md`: the memory of a conversation
+- `brain.spec.md`: the memory of a conversation and the naming of changed reminders
 - `brain-tasks.spec.md`: background tasks
+- `brain-records.spec.md`: the model calls that a reply holds and who journals a run
 - Outside: Unix sockets of the host
 
 ## Does not own
 
 - What the brain does with a message: `brain.spec.md`
 - How much a message may use, and how many messages of all conversations are worked on at once: `brain-limits.spec.md`
-- What a background task sends its chat when its run ends, and whether it is begun again: `brain-tasks.spec.md`
+- What a background task sends its chat when its run ends, whether that is tried again, and whether the task is begun again: `brain-tasks.spec.md`
 - What a reply holds of model calls: `brain-records.spec.md`
 - Running the service, and what its client loads: `brain-service.spec.md`
 
@@ -77,12 +78,13 @@ WHEN a crash or a power cut ends the service while the run of a message is under
 
 - GIVEN a pending `telegram` message WHEN the service is killed and started again THEN its conversation gets neither an answer nor a notice
 
-### BASK-B14 A background task lost in a crash is told at the next start
+### BASK-B14 A task that did not end is told at the next start
 
-WHEN the service starts after a crash or a power cut ended it while a background task was running or waiting THE brain SHALL leave in the outbox, for that task's conversation, that the task was not finished.
+WHEN the service starts and a background task is still kept as running or waiting THE brain SHALL leave in the outbox, for that task's conversation, that the task was not finished.
 
 - GIVEN a service killed while a task runs WHEN it is started THEN the task's chat is told once that it was not finished
-- GIVEN a task told of at an orderly stop WHEN the service starts again THEN nothing more is sent of it
+- GIVEN a task told of at an orderly stop, its end kept, WHEN the service starts again THEN nothing more is sent of it
+- GIVEN a task whose run had ended while the kept tasks took no write, and a service stopped before they took one, WHEN it starts again THEN its chat is told that the task was not finished
 
 ### BASK-B15 A stop gives the runs time to end
 
@@ -91,11 +93,28 @@ WHEN a stop asked of the service arrives THE brain SHALL give every run that has
 - GIVEN a run that ends 5 seconds after a stop is asked WHEN it ends THEN its result is given or sent as without the stop
 - GIVEN a run that needs 60 seconds more WHEN 10 seconds have passed since the stop was asked THEN it is cut short
 
-### BASK-B16 A result that cannot be kept is dropped
+### BASK-B17 A spoken question cut short by a stop is answered as unreachable
 
-WHEN the brain cannot write a late result, a notice or a message about a background task into the outbox THE brain SHALL drop it, with a warning in the log that holds none of its words.
+WHEN a stop of the service cuts short the run of a `voice` question whose caller still waits THE brain SHALL reply with the text of a brain that cannot be reached (BASK-B8) and a failure of stage `connection` and kind `CancelledError`, with no text of an error.
 
-- GIVEN a data folder that takes no file WHEN a pending run or a background task ends THEN a warning is logged and its result is not tried again, also once the folder takes files
+- GIVEN a `voice` question still at work 10 seconds after a stop is asked WHEN the run is cut short THEN its caller gets that reply, with `pending` false and the model calls of the run (BREC-B1)
+- GIVEN a `voice` question that ends 5 seconds after a stop is asked WHEN it ends THEN its caller gets its answer (BASK-B15)
+- GIVEN a `voice` question whose caller was told `pending` WHEN the stop cuts it short THEN the owner is told through the outbox (BASK-B7) and the caller gets no further reply
+
+### BASK-B18 A text message cut short by a stop is answered as unfinished
+
+WHEN a stop of the service cuts short the run of a text message whose caller still waits THE brain SHALL reply that it could not finish, naming each reminder and background task that the run changed, with a failure of stage `brain` and kind `CancelledError` and no text of an error.
+
+- GIVEN a run that set a reminder WHEN a stop cuts it short THEN `text` says that it could not finish and which reminder is set (BRAIN-B24), and the reply holds the model calls of the run (BREC-B1)
+- GIVEN a question of `homespeaker think` WHEN a stop cuts its run short THEN the command prints the reply's text to standard error and exits 1 (BASK-B11)
+- GIVEN a message that still waited for its turn WHEN it is cut short THEN its reply holds no model call
+
+### BASK-B16 A result of a message that cannot be kept is dropped
+
+WHEN the brain cannot write the late result of a message, or the notice that a stop cut its run short (BASK-B7), into the outbox THE brain SHALL drop it, with a warning in the log that holds none of its words.
+
+- GIVEN a data folder that takes no file WHEN a pending run ends THEN a warning is logged and its result is not tried again, also once the folder takes files
+- GIVEN the same folder WHEN a background task ends THEN its message is tried again (BTASK-B25)
 
 ### BASK-B8 An absent service is a reply, not an error
 
@@ -141,6 +160,8 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 - BASK-AC8 (BASK-B10, BASK-B11): `homespeaker think` prints the answer and exits 0, and with a failed run or no service prints the sentence to standard error and exits 1
 - BASK-AC9 (BASK-B12): A second `think` question is sent the first and its answer, and nothing of another conversation
 - BASK-AC10 (BASK-B13): A service killed with a pending run and started again leaves nothing about that run in the outbox
-- BASK-AC11 (BASK-B14): A service killed with a running and a waiting background task and started again leaves one notice for each in the outbox, and one stopped in order leaves none at its next start
+- BASK-AC11 (BASK-B14): A service killed with a running and a waiting background task and started again leaves one notice for each in the outbox, one stopped in order leaves none at its next start, and one stopped before the kept tasks could take the end of a task tells at its next start that it was not finished
 - BASK-AC12 (BASK-B15): A stop cuts short no run that ends within 10 seconds of it, and cuts short a run that has not ended by then
-- BASK-AC13 (BASK-B16): With an outbox that cannot be written, a pending run's result and a background task's are logged as not sent, without their words, and are in no later outbox
+- BASK-AC13 (BASK-B16): With an outbox that cannot be written, a pending run's result is logged as not sent, without its words, and is in no later outbox
+- BASK-AC14 (BASK-B17): A stop that cuts short a `voice` question whose caller still waits gives it the text for a brain that cannot be reached, a failure of stage `connection` and kind `CancelledError`, the run's model calls and no text of an error
+- BASK-AC15 (BASK-B18): A stop that cuts short a text message or a `think` question whose caller still waits gives it the sentence that it could not finish, with each reminder and task the run changed, a failure of stage `brain` and kind `CancelledError`, the run's model calls and no text of an error
