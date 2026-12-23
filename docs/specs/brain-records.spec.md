@@ -89,14 +89,14 @@ WHEN the brain sends the trace of a run that has no answer THE brain SHALL mark 
 - GIVEN a run that was cancelled, or cut short by a stop of the service, WHEN its trace is read THEN the run's entry is an error that names a stage and a kind
 - GIVEN a run that answered although a model request of a research task failed WHEN its trace is read THEN that request's entry is an error and the run's entry is not
 
-### BREC-B10 The run's entry covers the whole run
+### BREC-B28 The run's entry covers the whole run
 
 WHEN the brain sends the trace of a run THE brain SHALL give the run's entry the time from the message's arrival to the end of the run.
 
 - GIVEN a message that waited 10 seconds for its turn WHEN its trace is read THEN the run's entry begins when the message arrived
 - GIVEN a run that sent no model request WHEN its trace is read THEN the run's entry still lasts from the message's arrival to the run's end
 
-### BREC-B11 The run's entry holds the question and the answer
+### BREC-B29 The run's entry holds the question and the answer
 
 WHEN the brain sends the trace of a run THE brain SHALL put on the run's entry the question and, for a run that has one, the answer, with every key in them masked (CFG-B5).
 
@@ -230,8 +230,8 @@ WHEN a run ends THE brain SHALL give its reply without waiting for the run's tra
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
 - BREC-AC8 (BREC-B9): In the traces of an answered, a failed, a cancelled and a stopped run, the run's entry has the error status in the last three only, naming the stage and the kind of the failure and no word of the question, and a failed model request in an answered run has it on its own entry only
-- BREC-AC9 (BREC-B10, BREC-B11, BREC-B12, BREC-B27): The run's entry of a trace is an agent that lasts from the message's arrival to the run's end and holds the question and, for an answered run, the answer, with keys masked, and the trace is in the project `homespeaker`
-- BREC-AC10 (BREC-B13, BREC-B24, BREC-B27): In the trace of a run, each model request that got a reply is a model call with the model's name, the provider and its tokens, and each tool call is a tool with its name, the arguments the model gave and its result
+- BREC-AC21 (BREC-B28, BREC-B29, BREC-B12, BREC-B27): The run's entry of a trace is an agent that lasts from the message's arrival to the run's end and holds the question and, for an answered run, the answer, with keys masked, and the trace is in the project `homespeaker`
+- BREC-AC22 (BREC-B13, BREC-B24, BREC-B27): In the trace of a run, each model request that got a reply is a model call with the model's name, the provider and its tokens, and each tool call is a tool with its name, the arguments the model gave and its result
 - BREC-AC11 (BREC-B16): The result of a web search in the trace holds titles and addresses, that of a page read its address, that of one the API answered with an error the error's code, and none holds words of a page
 - BREC-AC12 (BREC-B17, BREC-B18): In the trace of a message with two research tasks worked at once, each task's model requests, searches and page reads are below the `task` entry that started it, and every other model request and tool call is directly below the run's entry
 - BREC-AC13 (BREC-B19): The run's entry of a researched message with 2 searches holds 2, and that of a run without a search holds 0

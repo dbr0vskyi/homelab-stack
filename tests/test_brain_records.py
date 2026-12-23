@@ -759,7 +759,7 @@ def test_the_recorded_calls_are_those_that_got_a_reply(
     assert [(u.input_tokens, u.output_tokens) for u in entry.usage] == numbers
 
 
-# BREC-AC9, AC 10
+# BREC-AC21, AC 10
 def test_the_entry_of_a_run_covers_it_and_holds_question_and_answer(
     home: Path,
     claude: FakeClaude,
@@ -804,7 +804,7 @@ def all_of(exporter: InMemorySpanExporter) -> list[ReadableSpan]:
     return list(exporter.get_finished_spans())
 
 
-# BREC-AC10, AC 10
+# BREC-AC22, AC 10
 def test_each_call_entry_of_a_run_holds_what_was_asked_and_what_came(
     home: Path, claude: FakeClaude, traced: InMemorySpanExporter, tmp_path: Path
 ) -> None:

@@ -14,7 +14,7 @@ The traces of the brain's runs and of the light agent's turns are flat and leave
 - G6: `docs/specs/brain-records.spec.md` (BREC-B20)
 - G7: `docs/specs/brain-records.spec.md` (BREC-B21)
 - G8: `docs/specs/agent-traces.spec.md` (TRACE-B5, building), `docs/specs/brain-records.spec.md` (BREC-B22, BREC-B23); for a turn, sending is AGT-B19 and AGT-B25 as they are, and no answer waits for a trace by AGT-B24, TGB-B29, TURN-B38 and TURN-B39
-- G9: `docs/specs/brain-records.spec.md` (BREC-B10 to BREC-B16, BREC-B24 to BREC-B27)
+- G9: `docs/specs/brain-records.spec.md` (BREC-B28 to BREC-B16, BREC-B24 to BREC-B27)
 
 ## Uncertainties closed
 
@@ -24,7 +24,7 @@ The traces of the brain's runs and of the light agent's turns are flat and leave
 ## Changed documents
 
 - `docs/specs/agent-traces.spec.md`: new, TRACE-B1 to TRACE-B5 and TRACE-AC1 to TRACE-AC5
-- `docs/specs/brain-records.spec.md`: BREC-B9 and BREC-AC8 changed; BREC-B10 to BREC-B27 and BREC-AC9 to BREC-AC20 new; `Depends on` and `Does not own` rows
+- `docs/specs/brain-records.spec.md`: BREC-B9 and BREC-AC8 changed; BREC-B28 to BREC-B27 and BREC-AC21 to BREC-AC20 new; `Depends on` and `Does not own` rows
 - `docs/specs/overview.spec.md`: the Purpose names the new spec
 - `docs/research/phoenix-limits-keys-and-cost.rsrch.md`: F20 to F22 and conclusion 8, on the difference between the two costs
 
@@ -40,8 +40,8 @@ The traces of the brain's runs and of the light agent's turns are flat and leave
 
 Each states what a run's trace already holds (G9); no criterion asks for it.
 
-- BREC-B10: read in `src/homespeaker/brain/service.py` (lines 63-70, 307-318) and `src/homespeaker/tracing.py` (lines 262-272); the entry's times are tested in `tests/test_tracing.py` (lines 346-372)
-- BREC-B11: tested in `tests/test_tracing.py` (lines 346-383, and 429-472 for masking); the answer without the limit sentence is read in `src/homespeaker/brain/service.py` (lines 278-295)
+- BREC-B28: read in `src/homespeaker/brain/service.py` (lines 63-70, 307-318) and `src/homespeaker/tracing.py` (lines 262-272); the entry's times are tested in `tests/test_tracing.py` (lines 346-372)
+- BREC-B29: tested in `tests/test_tracing.py` (lines 346-383, and 429-472 for masking); the answer without the limit sentence is read in `src/homespeaker/brain/service.py` (lines 278-295)
 - BREC-B12: read in `src/homespeaker/tracing.py` (lines 253-256)
 - BREC-B13: read in `src/homespeaker/brain/recorder.py` (lines 69-104) and `src/homespeaker/tracing.py` (lines 282-302)
 - BREC-B24: read in `src/homespeaker/brain/recorder.py` (lines 115-161) and `src/homespeaker/tracing.py` (lines 304-322)
