@@ -61,7 +61,7 @@ Searched for the messages, files, tools and Compose settings the changed source 
 - A task's journal entry counts as a question in the bot's daily summary, and a failed task as a failed one. `telegram/` is out of this task's scope.
 - Left to the tracing work: a trace name or tag for a task. Today a task's trace is told apart by its input, which begins `Background task: `. A crash sends no trace.
 - Starts that one model reply asks for in parallel run in no fixed order, so which of them is refused or waits first is not tied to the order they are written in.
-- Any SQLite error on reading the file of tasks at a start counts as damage, as the plan says, so a disk error or a lock also sets the tasks aside. The file is renamed, not deleted.
+- A file of tasks that is locked or cannot be read for the moment is not set aside (BTASK-B23): the service then ends with an error, and Docker starts it again.
 
 ## Deviations
 
@@ -81,3 +81,4 @@ Searched for the messages, files, tools and Compose settings the changed source 
   - Warning on the messages of the store tests: taken to mean that the store tests in `tests/test_brain_tasks.py` ended tasks with messages the service never writes. The four `end` calls now give a message that begins with its request.
   - Warning on lean tests: not changed. The lines it names did not reach this visit.
 - After the gate's `make check` finding, tests only: in `tests/test_brain_tasks.py` (row 6.8), the tasks a crash is said to leave as answered now hold a model call, as a real run would.
+- After the merge of main: the ids BREC-B9 and BREC-AC8 were taken there, so the task trace has BREC-B11 and BREC-AC10. A locked file is told from a damaged one, a test covers a stop that cuts short a message with a task (BTASK-AC12), and the trace test covers failed and cancelled tasks (BREC-AC8).
