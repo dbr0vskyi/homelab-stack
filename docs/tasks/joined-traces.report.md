@@ -41,3 +41,11 @@ The changed source files give others two new optional values of a request to the
 ## For the pull request
 
 The plan asks to name one rare path there (U7). In a follow-up turn whose brain connection breaks, or is cut by a stop, the brain may already have sent the run's trace when the gateway judges the turn from the second answer. It matters only if that answer is the word of silence.
+
+## After the run
+
+- `make check` passed on this branch merged with `main`: 2041 tests passed.
+- Three questions about Phoenix (G8, U1, U2) stopped the run, because its judge could not open Phoenix's source. The agent that operated the run read that source at the tag `arize-phoenix-v23.2.0`, found that it confirms the findings, and let the run go on. This was an agent's decision, not the owner's. Nothing was run against a real Phoenix.
+- That reading also covers what the review calls unread: an entry whose parent is not in the trace is drawn as a top entry (`js/app/src/components/trace/utils.ts`), and `session.id` is taken from any entry (`src/phoenix/db/insertion/span.py`).
+- The review's finding 4 is fixed: the test of the plain message now compares with the cancelled run too.
+- The review's finding 2 stays open: Phoenix's list of sessions takes a session's first input and last output from top entries only, so an answered hand-over shows no answer there. The answer is inside the trace, on the run's own entry.
