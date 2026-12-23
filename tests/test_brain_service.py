@@ -24,7 +24,7 @@ import pytest
 from homespeaker import cli, outbox
 from homespeaker.brain import server
 from homespeaker.brain.client import ask, socket_path
-from homespeaker.brain.messages import Incoming, Reply, Request, Source
+from homespeaker.brain.messages import NOT_REACHED, Failure, Incoming, Reply, Request, Source
 from homespeaker.brain.reminders import ReminderStore
 from homespeaker.brain.service import BrainService, run
 from homespeaker.brain.tasks import Task, TaskStore
@@ -49,7 +49,7 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
-from tests.test_brain_tasks import about, calling, chat_and_tasks, of_task, told
+from tests.test_brain_tasks import about, calling, chat_and_tasks, of_task, start, told
 
 NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
 
@@ -575,6 +575,72 @@ def test_without_an_owner_a_slow_voice_question_ends_in_time(
 
     assert len(gate.asked) == 2
     assert left() == []
+
+
+def test_a_stop_tells_a_waiting_voice_caller_that_the_brain_cannot_be_reached(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    # BASK-AC14, AC 8
+    claude.script = lambda body: reply(use("current_date_and_time"))
+
+    async def scenario() -> Reply:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            gate.hold = lambda body: bool(tool_results(body))
+            asking = await arrives(running, asked("slow", voice=True, wait=30))
+            await gate.requests(2)
+            await running.close(grace=0)
+            return await asking
+
+    result = asyncio.run(scenario())
+
+    assert (result.text, result.spoken) == (NOT_REACHED, NOT_REACHED)
+    assert result.failure == Failure("connection", "CancelledError")
+    assert not result.pending
+    assert len(result.model_calls) == 1
+
+
+@pytest.mark.parametrize("terminal", [False, True], ids=["text message", "think"])
+def test_a_stop_tells_a_waiting_text_caller_that_the_work_was_not_finished(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, terminal: bool
+) -> None:
+    # BASK-AC15, AC 8
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+    reminder = use("set_reminder", {"text": "Buy bread.", "at": "2099-01-31T08:30:00"})
+    # The terminal has neither reminders nor tasks, so its run changes nothing.
+    changes = [] if terminal else [reminder, start("alpha")]
+    first = reply(*changes) if changes else reply(use("current_date_and_time"))
+
+    def script(body: Body) -> Body:
+        return reply("A report.") if role(body) == "background" else first
+
+    claude.script = script
+
+    async def scenario() -> Reply:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            gate.hold = lambda body: role(body) == "text" and bool(tool_results(body))
+            asking = await arrives(running, asked("change them", terminal=terminal))
+            async with asyncio.timeout(10):
+                while not any(map(gate.hold, gate.asked)):  # the tools have run
+                    await asyncio.sleep(0.01)
+            await running.close(grace=0)
+            return await asking
+
+    result = asyncio.run(scenario())
+
+    sentence, *lines = result.text.split("\n")
+    assert sentence == "Sorry, I could not finish that. Please try again."
+    if terminal:
+        assert lines == []
+    else:
+        added, started = sorted(lines, key=lambda line: line.startswith("Task "))
+        assert added.startswith("Reminder 1 is set for ")
+        assert added.endswith(": Buy bread.")
+        assert started == "Task 1 is started: alpha"
+    assert result.failure == Failure("brain", "CancelledError")
+    assert not result.pending
+    assert len(result.model_calls) == 1
 
 
 def test_a_stop_while_a_voice_question_is_given_up_does_not_record_it_twice(
