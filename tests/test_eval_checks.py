@@ -209,7 +209,7 @@ def test_handed_over_holds_only_for_a_run_that_went_that_way(
         ("zrodlo", "ŹRÓDŁO", False),
     ],
 )
-# EVAL-AC45, AC 8
+# EVAL-AC45
 def test_not_matches_holds_only_where_the_pattern_is_nowhere(
     pattern: str, answer: str, holds: bool
 ) -> None:
@@ -238,7 +238,7 @@ BOTH = AgentResult(answer="Snow all day, I am afraid.", spoken="Rain.", tool_cal
         ({"max_words": 1}, True, False),
     ],
 )
-# EVAL-AC46, AC 8
+# EVAL-AC46
 def test_part_spoken_reads_the_spoken_part_alone(
     item: dict[str, object], of_spoken: bool, of_answer: bool
 ) -> None:

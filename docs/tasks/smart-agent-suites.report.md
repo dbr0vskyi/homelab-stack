@@ -4,7 +4,7 @@
 
 | Row | Status | Note |
 |---|---|---|
-| AC 1 | done | `tests/test_brain_evaluation.py::test_eval_runs_each_suite_on_its_own_part_of_the_brain` |
+| AC 1 | done | `tests/test_brain_evaluation.py::test_each_part_runs_as_in_service_up_to_its_limits` |
 | AC 2 | done | `tests/test_brain_agent.py::test_the_requests_of_the_service_are_as_before_the_new_options` |
 | AC 3 | done | `tests/test_brain_evaluation.py::test_an_evaluation_reaches_nothing_of_the_home` |
 | AC 4 | done | `tests/test_brain_evaluation.py::test_a_run_gives_what_it_stored_and_leaves_nothing_behind` |
@@ -25,7 +25,7 @@ AC 10 is open in one part. The cost in the report counts web searches and cached
 
 Neither `uv run pytest` nor `make check` was run in full. The preview that was to run them, `tempergraph self-check`, exited 127 with "the engine is not installed", so it ran nothing. The gate runs both commands.
 
-- `uv run pytest`: not run by the phases as a whole. After the tests were corrected for the last review, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_run.py`, `test_eval_report.py`, `test_eval_suites.py` and `test_brain_evaluation.py` were run: 294 passed. `ruff check tests`, `ruff format --check tests` and `mypy` were clean. Their runs showed: phase 1, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_cases.py` and `test_eval_sample.py`, 202 passed; phase 2, `test_eval_run.py`, `test_eval_report.py`, `test_eval_scores.py` and `test_agent_evaluation.py`, 186 passed; phase 3, `test_brain_agent.py` and `test_brain_evaluation.py`, 32 passed; phase 4, `test_brain_evaluation.py` and `test_brain_client.py`, 52 passed; phase 5, `test_brain_suites.py` and `test_eval_suites.py`, 34 passed. No phase ran `test_costs.py` or `test_brain_limits.py`, which cover the moved pricing code.
+- `uv run pytest`: not run by the phases as a whole. After the criterion labels were corrected, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_suites.py`, `test_eval_run.py`, `test_eval_report.py`, `test_agent_evaluation.py`, `test_brain_client.py`, `test_brain_suites.py`, `test_brain_agent.py` and `test_brain_evaluation.py` were run: 396 passed. `ruff check tests`, `ruff format --check tests` and `mypy` were clean. The phases' runs showed: phase 1, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_cases.py` and `test_eval_sample.py`, 202 passed; phase 2, `test_eval_run.py`, `test_eval_report.py`, `test_eval_scores.py` and `test_agent_evaluation.py`, 186 passed; phase 3, `test_brain_agent.py` and `test_brain_evaluation.py`, 32 passed; phase 4, `test_brain_evaluation.py` and `test_brain_client.py`, 52 passed; phase 5, `test_brain_suites.py` and `test_eval_suites.py`, 34 passed. No phase ran `test_costs.py` or `test_brain_limits.py`, which cover the moved pricing code.
 - `make check`: not run by the phases. They ran `ruff check`, `ruff format --check` and `mypy` on their changes, which were clean.
 
 ## Deviations
@@ -36,10 +36,11 @@ Neither `uv run pytest` nor `make check` was run in full. The preview that was t
 - Row 4.8: the time-out test moves the event loop's clock once the request is under way.
 - Row 4.15: `cli.py` renames `_unreadable_voice_prompt` to `_unreadable_prompt`.
 - Row 5.12: step 3 of the prompts guide no longer names `voice-agent` as the only measured prompt.
-- Row 1.4: the part of EVST-AC7 about a refused task is proven in `tests/test_brain_evaluation.py`, through `homespeaker eval`, since only the brain refuses a task.
-- Rows 1.2 to 1.5, 2.1, 2.4, 2.5, 3.4 to 3.7, 4.2 and 4.9: a test that asserts only a neighbouring property of a criterion, such as a refused form or a check the caller adds, carries no criterion id for it, only a behaviour id or none. Another test in the same file carries each id.
-- Row 4.7: an added test drives `homespeaker eval` to an answer from a closing request in `chat`, `background` and `voice`, which carries BEV-AC8 for the sentence of a limit.
-- Row 5.5: the test of the repository's suites also counts the cases of the four suites of the brain, as BEV-AC17 states both.
+- A test carries a criterion id only when it asserts that criterion, and otherwise a behaviour id or none. So the file of these rows has no test of this change with an id that the row's `Proves` names: 1.4 (EVST-AC7, AC 7), 1.5 (AC 8), 1.7 (AC 4), 2.2 (AC 8, AC 9), 2.5 (EREP-AC18, AC 13), 2.7 (EREP-AC17, EREP-AC18, AC 10, AC 13), 3.7 (AC 13), 4.1 (AC 11), 4.8 (AC 13), 4.9 (AC 14), 4.10 (AC 14), 5.4 (AC 10), 5.5 (BEV-AC17, AC 12). Each of these ids is on a test in another file or in the same file under another row, AC 10 only for the part named above. Each command of the proof table still finds its criterion in its file.
+- AC 10 is on `tests/test_eval_report.py` and `tests/test_brain_evaluation.py` for the cost in the report alone: no test can show a measured cost that does not exist.
+- The test of AC 2 compares each request with literal values, the current prompt files and the registered tools. It does not compare with requests recorded at the base commit, and it does not require the system text to hold nothing but the prompt.
+- Where no single test asserted a criterion, one was extended or two were joined, in rows 1.1 to 1.4, 2.1, 2.2, 2.3, 3.1, 4.2 to 4.5, 4.7, 4.8, 5.2 and 5.3.
+- Row 5.5: the test of the repository's suites does not count the cases; `tests/test_brain_suites.py` does.
 
 ## Known limit
 

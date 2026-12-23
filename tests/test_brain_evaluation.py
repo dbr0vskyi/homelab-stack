@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
@@ -24,7 +25,7 @@ from homespeaker.agent import default_tools
 from homespeaker.brain import assistant as assistant_module
 from homespeaker.brain import limits
 from homespeaker.brain.assistant import Assistant, make_model
-from homespeaker.brain.client import Incoming, Source
+from homespeaker.brain.client import Incoming, Source, socket_path
 from homespeaker.brain.messages import Request, voice_parts, with_limit_note
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService
@@ -85,7 +86,7 @@ def words(block: Block) -> str:
     return content if isinstance(content, str) else "".join(part["text"] for part in content)
 
 
-# BEV-AC10, AC 3
+# What the evaluation hands to the assistant in place of the tram and weather sources.
 def test_given_departures_and_weather_answer_the_tools(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -123,7 +124,7 @@ def test_given_departures_and_weather_answer_the_tools(
     assert marked in json.dumps(claude.bodies[0]["messages"])
 
 
-# BEV-AC6, AC 7
+# A stand-in changes who answers a research task and nothing that the models are sent.
 def test_a_stand_in_researcher_takes_the_place_of_the_researcher(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -162,7 +163,7 @@ def test_a_stand_in_researcher_takes_the_place_of_the_researcher(
     assert stood_in == [body for body in real if role(body) != "research"]
 
 
-# BEV-AC5, AC 1
+# BEV-B7
 def test_the_researcher_alone_is_asked_as_in_a_text_message(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -365,7 +366,7 @@ def said(body: Body) -> str:
     return json.dumps(body["messages"], ensure_ascii=False)
 
 
-# BEV-AC1, AC 1
+# BEV-AC1
 def test_eval_runs_each_suite_on_its_own_part_of_the_brain(claude: FakeClaude) -> None:
     for name, measures in BRAIN_PROMPTS.items():
         write_suite(name, measures, case("one", "What is new?"))
@@ -386,7 +387,7 @@ def test_eval_runs_each_suite_on_its_own_part_of_the_brain(claude: FakeClaude) -
     }
 
 
-# BEV-AC2, AC 11
+# BEV-AC2
 @pytest.mark.parametrize(
     "measures",
     [["chat-agent"], ["researcher", "voice-agent"], ["background-task", "researcher"]],
@@ -425,7 +426,7 @@ async def service_requests(claude: FakeClaude, folder: Path) -> dict[str, Body]:
     return {name: claude.of(kind)[0] for name, kind in kinds.items()}
 
 
-# BEV-AC3, BEV-AC4, BEV-AC5, AC 1
+# BEV-B3, BEV-AC4, BEV-B6
 def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -461,13 +462,13 @@ def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
     assert "And another?" in said(bodies["researcher"])
 
 
-# BEV-AC3, BEV-AC9, AC 1
+# BEV-AC3, BEV-AC5, AC 1
 @pytest.mark.parametrize(
     ("name", "requests"),
     [("chat", 12), ("background", 12), ("researcher", 6), ("voice", 5)],
 )
-def test_a_run_stops_at_the_parts_limits_and_is_not_marked(
-    claude: FakeClaude, name: str, requests: int
+def test_each_part_runs_as_in_service_up_to_its_limits(
+    claude: FakeClaude, tmp_path: Path, name: str, requests: int
 ) -> None:
     write_suite(name, BRAIN_PROMPTS[name], case("one", "What is new?"))
     # A model that never ends: it asks for a tool again, or its turn pauses.
@@ -490,6 +491,20 @@ def test_a_run_stops_at_the_parts_limits_and_is_not_marked(
         assert run["error"].startswith("LimitReached")
         assert run["model_unasked"] is False
 
+    # Up to there, each request is that of the part that the suite's prompts name.
+    made = list(claude.bodies)
+    kind = {"chat": "text", "researcher": "research"}.get(name, name)
+    assert [role(body) for body in made] == [kind] * requests
+    model = "claude-haiku-5-5" if name == "researcher" else "claude-sonnet-5-6"
+    assert {body["model"] for body in made} == {model}
+    for prompt in BRAIN_PROMPTS[name]:
+        assert prompts.load(prompt).text.strip() in system_text(made[0]), prompt
+    if name == "researcher":
+        assert "Tuesday, 10 March 2026" in said(made[0])
+        assert "What is new?" in said(made[0])
+    in_service = asyncio.run(service_requests(claude, tmp_path))
+    assert declared(made[0]) == declared(in_service[name])
+
 
 def sent_definition(tool: Mapping[str, Any]) -> dict[str, Any]:
     """What the model is told of a tool: of one the API runs, its whole declaration."""
@@ -503,8 +518,14 @@ def instructions_of(body: Body) -> str:
     return system if isinstance(system, str) else "".join(block["text"] for block in system)
 
 
-# BEV-AC14, AC 1
-def test_the_report_fingerprints_what_each_part_is_sent(claude: FakeClaude) -> None:
+# BEV-AC14
+def test_the_report_fingerprints_what_each_part_is_sent(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for relative in prompts.FILES.values():
+        (tmp_path / "prompts" / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(prompts.ROOT / relative, tmp_path / "prompts" / relative)
+    monkeypatch.setattr(prompts, "ROOT", tmp_path / "prompts")
     for name, measures in BRAIN_PROMPTS.items():
         write_suite(name, measures, case("one", "What is new?"))
 
@@ -521,18 +542,7 @@ def test_the_report_fingerprints_what_each_part_is_sent(claude: FakeClaude) -> N
         tools = [sent_definition(tool) for tool in body["tools"]]
         assert report["tools_fingerprint"] == tools_fingerprint(tools), name
 
-
-# BEV-AC14, AC 1
-def test_an_edit_to_a_prompt_or_a_description_changes_the_reports_values(
-    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    for relative in prompts.FILES.values():
-        (tmp_path / "prompts" / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(prompts.ROOT / relative, tmp_path / "prompts" / relative)
-    monkeypatch.setattr(prompts, "ROOT", tmp_path / "prompts")
-    for name in ("chat", "researcher"):
-        write_suite(name, BRAIN_PROMPTS[name], case("one", "What is new?"))
-
+    # An edit to a prompt or to a tool's description changes the values.
     def both() -> tuple[dict[str, Any], dict[str, Any]]:
         return evaluate("chat")[1], evaluate("researcher")[1]
 
@@ -565,6 +575,7 @@ def test_the_stand_in_gives_the_cases_report_and_the_web_is_not_asked(
         case("told", "Look up the made-up museum.", asked, report="It opens at ten."),
         case("untold", "Look up the made-up garden.", asked),
         case("alone", "What is two and two?", asked),
+        case("unasked", "What is two and two?", {"researcher_asked": False}),
     )
 
     def script(body: Body) -> Body:
@@ -587,24 +598,30 @@ def test_the_stand_in_gives_the_cases_report_and_the_web_is_not_asked(
     assert {role(body) for body in claude.bodies} == {"text" if name == "chat" else name}
     assert not [tool for body in claude.bodies for tool in body["tools"] if "type" in tool]
     passed = {made["id"]: made["passed"] for made in report["cases"]}
-    assert passed == {"told": True, "untold": True, "alone": False}
+    assert passed == {"told": True, "untold": True, "alone": False, "unasked": True}
 
 
-# EVST-AC7, AC 7
-def test_a_task_that_was_refused_does_not_count_as_asked(claude: FakeClaude) -> None:
-    expected = {"researcher_asked": False}
-    write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "Look it up.", expected))
+# EVST-AC7
+def test_a_task_counts_as_asked_unless_it_was_refused(claude: FakeClaude) -> None:
+    write_suite(
+        "chat",
+        BRAIN_PROMPTS["chat"],
+        case("refused", "Look it up.", {"researcher_asked": False}),
+        case("received", "Look it up.", {"researcher_asked": True}),
+    )
     # Three calls for an agent that does not exist use up the research tasks of a
     # message, so the only task for the researcher is refused at that limit.
     nobody: dict[str, object] = {"description": "Look.", "subagent_type": "nobody"}
     elsewhere = [use("task", nobody, call=str(number)) for number in range(3)]
-    replies = iter([reply(*elsewhere), reply(task(call="3")), reply("Fine.")])
+    first = [reply(*elsewhere), reply(task(call="3")), reply("Fine.")]
+    replies = iter([*first, reply(task()), reply("Fine.")])
     claude.script = lambda body: next(replies)
 
     code, report = evaluate("chat")
 
-    assert tool_results(claude.bodies[-1])[-1]["is_error"] is True
-    assert (code, one_run(report, "one")["failures"]) == (0, [])
+    assert tool_results(claude.bodies[2])[-1]["is_error"] is True
+    assert [one_run(report, name)["failures"] for name in ("refused", "received")] == [[], []]
+    assert code == 0
 
 
 # BEV-AC7, BEV-AC12, AC 4, AC 6
@@ -619,6 +636,7 @@ def test_a_run_gives_what_it_stored_and_leaves_nothing_behind(
         "Bread in twenty minutes, research museums, drop the bike research.",
         {"reminder": {"text": "bread", "at": "2026-03-10 12:20"}},
         {"reminder": {"text": "plants", "at": "2026-03-11 08:00"}},
+        {"reminder": {"text": "bread", "from": "2026-03-10 12:00", "to": "2026-03-10 13:00"}},
         {"reminder_count": 2},
         {"task_started": "museum"},
         {"started_task_count": 1},
@@ -696,7 +714,22 @@ def test_an_evaluation_reaches_nothing_of_the_home(
         )
     )
 
-    assert evaluate("chat")[0] == 0
+    # A service is up: it listens on its socket under the home folder, whose path
+    # has to be short for that.
+    with tempfile.TemporaryDirectory(prefix="hs-", dir="/tmp") as home:
+        monkeypatch.setenv("HOME", home)
+        socket_path().parent.mkdir(parents=True)
+        with socket.socket(socket.AF_UNIX) as service:
+            service.bind(str(socket_path()))
+            service.listen()
+            service.setblocking(False)
+
+            assert evaluate("chat")[0] == 0
+
+            with pytest.raises(BlockingIOError):  # nothing connected to it
+                service.accept()
+        kept = [path for path in Path(home).rglob("*") if not path.is_dir()]
+        assert kept == [socket_path()]
 
     registry = default_tools(
         Settings(), now=lambda: FIXED_NOW, departures=fixed_departures, weather=fixed_weather
@@ -706,7 +739,6 @@ def test_an_evaluation_reaches_nothing_of_the_home(
     assert f"{FIXED_TIME} Trams, weather, bread." in said(claude.bodies[0])
     assert web.requests == []
     assert files_below(data) == before
-    assert not (tmp_path / "home").exists()
     assert traces == []
     assert os.environ["LANGSMITH_TRACING"] == "false"
 
@@ -725,26 +757,20 @@ def test_each_parts_answer_is_what_the_brain_would_send(claude: FakeClaude) -> N
         assert run["answer"] == "Short words.\n\nThe full answer.", name
         assert run["spoken"] is None
 
-
-# BEV-AC8, AC 8
-@pytest.mark.parametrize("name", ["chat", "background", "voice"])
-def test_an_answer_given_at_a_limit_says_so(claude: FakeClaude, name: str) -> None:
-    write_suite(name, BRAIN_PROMPTS[name], case("one", "What is new?"))
-    # The model asks for a tool until it may call none, and then it answers.
+    # An answer given at a limit says so. The model asks for a tool until it may
+    # call none, and then it answers.
     claude.script = lambda body: (
         reply("Short words.\n\nThe full answer.")
         if closing(body)
         else reply(use("weather", {"when": "now"}))
     )
-
-    run = one_run(evaluate(name)[1], "one")
-
-    if name == "voice":
-        assert run["spoken"] == f"Short words. {LIMIT}"
-        assert run["answer"] == f"The full answer.\n\n{LIMIT}"
-    else:
+    voice = one_run(evaluate("voice")[1], "one")
+    assert voice["spoken"] == f"Short words. {LIMIT}"
+    assert voice["answer"] == f"The full answer.\n\n{LIMIT}"
+    for name in ("chat", "background"):
+        run = one_run(evaluate(name)[1], "one")
         assert run["spoken"] is None
-        assert run["answer"] == f"Short words.\n\nThe full answer.\n\n{LIMIT}"
+        assert run["answer"] == f"Short words.\n\nThe full answer.\n\n{LIMIT}", name
 
 
 # BEV-AC15, AC 8
@@ -758,7 +784,17 @@ def test_a_spoken_part_is_checked_for_length_links_and_symbols(claude: FakeClaud
         "percent": "It is 50% likely.",
         "degree": "It is 6° outside.",
     }
-    write_suite("voice", BRAIN_PROMPTS["voice"], *(case(name, f"Say {name}.") for name in spoken))
+    # One case states the spoken part and the full answer separately.
+    separately = (
+        {"contains": "word", "part": "spoken"},
+        {"not_contains": "word"},
+        {"contains": "full answer"},
+        {"not_contains": "full answer", "part": "spoken"},
+    )
+    cases = [
+        case(name, f"Say {name}.", *(separately if name == "plain" else ())) for name in spoken
+    ]
+    write_suite("voice", BRAIN_PROMPTS["voice"], *cases)
     claude.script = lambda body: reply(
         next(text for name, text in spoken.items() if f"Say {name}." in said(body))
         + "\n\nThe full answer."
@@ -812,23 +848,53 @@ def test_the_report_counts_each_models_tokens_cache_and_searches(claude: FakeCla
     [sonnet] = one_run(evaluate("chat")[1], "one")["calls"]
     assert sonnet["model"] == "claude-sonnet-5-6"
 
+    # A run that fails keeps the call that was answered, with its cache and searches.
+    claude.script = lambda body: (
+        httpx2.Response(401, json={"type": "error", "error": {"type": "x"}})
+        if tool_results(body)
+        else reply(use("weather", {"when": "now"}), usage=usage)
+    )
+    failed = evaluate("chat")[1]
+    assert one_run(failed, "one")["error"]
+    assert one_run(failed, "one")["calls"] == [{**call, "model": "claude-sonnet-5-6"}]
+    assert failed["input_tokens"] == 6000
+    assert failed["cost_dollars"] > 0.02  # the two searches and the tokens
 
-# BEV-AC9, EREP-AC18, AC 10, AC 13
-@pytest.mark.parametrize("ending", ["refused key", "time-out", "refusal"])
-def test_a_failed_run_keeps_its_calls_and_says_whether_the_model_was_asked(
+
+# EREP-AC18, BEV-B13
+@pytest.mark.parametrize(
+    ("ending", "unasked", "tokens"),
+    [
+        ("refused key", True, 100),
+        ("time-out", True, 100),
+        ("refusal", False, 200),
+        ("limit", False, 1200),
+        ("answered after a failed request", False, 200),
+    ],
+)
+def test_a_run_is_marked_only_when_the_model_could_not_be_asked(
     claude: FakeClaude,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     ending: str,
+    unasked: bool,
+    tokens: int,
 ) -> None:
     write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "What is new?"))
+    overloaded: list[Body] = []
 
     def script(body: Body) -> Body | httpx2.Response:
-        if not tool_results(body):
+        if not tool_results(body) or ending == "limit":
             return reply(use("weather", {"when": "now"}))
         if ending == "refused key":
             return httpx2.Response(401, json={"type": "error", "error": {"type": "x"}})
-        return reply("No.", stop="refusal")
+        if ending == "refusal":
+            return reply("No.", stop="refusal")
+        if not overloaded:  # the client asks again, after the millisecond that is named
+            overloaded.append(body)
+            error = {"type": "error", "error": {"type": "overloaded_error"}}
+            return httpx2.Response(529, headers={"retry-after-ms": "1"}, json=error)
+        return reply("Fine.")
 
     claude.script = script
     if ending == "time-out":
@@ -846,13 +912,13 @@ def test_a_failed_run_keeps_its_calls_and_says_whether_the_model_was_asked(
 
     run = one_run(evaluate("chat")[1], "one")
 
-    assert run["error"]
-    assert run["model_unasked"] is (ending != "refusal")
-    assert ("could not be asked" in capsys.readouterr().out) is (ending != "refusal")
-    assert run["input_tokens"] == (200 if ending == "refusal" else 100)
+    assert bool(run["error"]) is (ending != "answered after a failed request")
+    assert run["model_unasked"] is unasked
+    assert ("could not be asked" in capsys.readouterr().out) is unasked
+    assert run["input_tokens"] == tokens  # the answered calls, however the run ended
 
 
-# BEV-AC11, AC 10
+# BEV-AC11
 @pytest.mark.parametrize("variable", ["SPEAKER_BRAIN_MODEL", "SPEAKER_RESEARCHER_MODEL"])
 def test_an_unpriced_brain_model_is_refused_also_without_a_limit(
     claude: FakeClaude,
@@ -873,7 +939,7 @@ def git(*arguments: str) -> None:
     subprocess.run(["git", *identity, "-c", "commit.gpgsign=false", *arguments], check=True)
 
 
-# AC 14
+# SCORE-B9
 def test_the_merge_check_measures_the_brains_suites_with_no_key_and_writes_nothing(
     claude: FakeClaude,
     tmp_path: Path,

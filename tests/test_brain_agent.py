@@ -17,12 +17,14 @@ import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from homespeaker import prompts, tracing
+from homespeaker.agent import default_tools
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.brain.messages import Request
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService
 from homespeaker.brain.web_addresses import WebText
 from homespeaker.conversation import Exchange
+from homespeaker.settings import Settings
 from tests.fake_claude_brain import (
     Body,
     FakeClaude,
@@ -246,6 +248,15 @@ def web(*, searches: int, pages: int, page_tokens: int) -> list[Body]:
     ]
 
 
+def told(tools: list[Body], names: set[str]) -> list[tuple[str, str, list[str]]]:
+    """The name, description and argument names of each of these tools."""
+    return [
+        (tool["name"], tool["description"], list(tool["input_schema"]["properties"]))
+        for tool in tools
+        if tool["name"] in names
+    ]
+
+
 # AC 2
 def test_the_requests_of_the_service_are_as_before_the_new_options(
     claude: FakeClaude, tmp_path: Path
@@ -298,6 +309,20 @@ def test_the_requests_of_the_service_are_as_before_the_new_options(
     for body in (answering, background):
         [delegate] = [tool for tool in body["tools"] if tool["name"] == "task"]
         assert "researcher" in delegate["description"]
+    # Each is told its own prompt and, last, the words it was given.
+    for body, prompt, given in (
+        (answering, "chat-agent", "Research this."),
+        (background, "background-task", "Look into boats."),
+        (research, "researcher", "Look it up."),
+        (voice, "voice-research", "What time is it?"),
+    ):
+        assert prompts.load(prompt).text.strip() in system_text(body), prompt
+        assert said(body["messages"][-1]).endswith(given), prompt
+    assert re.fullmatch(r"\[[^\]]+\] Research this\.", said(answering["messages"][-1]))
+    # Its own tools are declared as they are registered, with the same arguments.
+    registered = default_tools(Settings()).definitions()
+    for body in (answering, background, voice):
+        assert told(body["tools"], own) == told(registered, own)
 
 
 # BRAIN-AC25, AC 1, AC 4

@@ -192,21 +192,16 @@ def test_cases_fingerprint_changes_with_the_cases_alone(
 def test_tools_fingerprint_changes_with_what_the_model_is_told(
     tools: list[dict[str, object]], same: bool
 ) -> None:
-    first = run_cases([NOON], answered, tools=[tool_definition(), tool_definition("clock")])
-    second = run_cases([NOON], answered, tools=tools)
+    # A tool that the provider runs has a type and settings, and no arguments.
+    web: dict[str, object] = {"type": "web_search_20250305", "name": "web_search", "max_uses": 4}
+    ours = [tool_definition(), tool_definition("clock")]
+    first = run_cases([NOON], answered, tools=[*ours, web])
+    second = run_cases([NOON], answered, tools=[*tools, web])
+    declared_anew = run_cases([NOON], answered, tools=[*ours, {**web, "max_uses": 2}])
 
     assert first.tools_fingerprint is not None
     assert (second.tools_fingerprint == first.tools_fingerprint) is same
-
-
-# EREP-AC5, AC 6
-def test_tools_fingerprint_changes_with_the_declaration_of_a_providers_tool() -> None:
-    def fingerprint(max_uses: int) -> str | None:
-        # A tool that the provider runs has a type and settings, and no arguments.
-        web = {"type": "web_search_20250305", "name": "web_search", "max_uses": max_uses}
-        return run_cases([NOON], answered, tools=[tool_definition(), web]).tools_fingerprint
-
-    assert fingerprint(4) != fingerprint(2)
+    assert declared_anew.tools_fingerprint != first.tools_fingerprint
 
 
 # EREP-AC6, EREP-AC7, AC 6
@@ -295,7 +290,7 @@ def test_each_expectation_of_a_run_is_a_code_score(tmp_path: Path) -> None:
     assert (short["name"], short["score"]) == ("max_words", 1)
 
 
-# EREP-AC9, EREP-AC10, AC 8, AC 9
+# EREP-B9, EREP-B10, EREP-B11
 def test_a_run_of_a_suite_holds_its_spoken_part_and_a_score_for_each_check(
     tmp_path: Path,
 ) -> None:
@@ -352,9 +347,17 @@ def test_each_call_is_counted_at_its_own_model_with_cache_and_searches() -> None
     large = 2000 * 10.0 + 200 * 20.0
     unnamed = 500 * 3.0 + 50 * 4.0
     assert report.cost_dollars == pytest.approx((small + large + unnamed) / 1_000_000 + 0.01)
+    # With one of the models unpriced there is no cost.
+    unpriced = run_cases(
+        [NOON],
+        lambda q, e: result,
+        price=Price(input=3.0, output=4.0),
+        prices={"small": MODEL_PRICES["small"]},
+    )
+    assert unpriced.cost_dollars is None
 
 
-# EREP-AC16, AC 10
+# EREP-B17
 def test_an_unpriced_model_gives_no_cost_and_its_searches_still_count_to_the_limit() -> None:
     calls = [CallTokens(1000, 100, "unknown", web_searches=1)]
     result = AgentResult("noon", [], 1.0, input_tokens=1000, output_tokens=100, calls=calls)
@@ -383,7 +386,7 @@ def failing_with(
     return answer
 
 
-# EREP-AC17, AC 10
+# EREP-AC17
 def test_the_answered_calls_of_a_failed_run_are_counted() -> None:
     answer = failing_with([CallTokens(600_000, 0), CallTokens(400_000, 0)])
 
@@ -412,7 +415,7 @@ def test_a_failed_run_with_no_answered_call_states_no_tokens() -> None:
 
 
 @pytest.mark.parametrize("unasked", [True, False])
-# EREP-AC18, AC 13
+# EREP-B19
 def test_a_run_whose_model_could_not_be_asked_is_marked(tmp_path: Path, unasked: bool) -> None:
     report = run_cases([NOON], failing_with([], model_unasked=unasked))
 
