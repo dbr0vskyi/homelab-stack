@@ -48,7 +48,7 @@ WHEN a model call that a trace shows ran web searches THE trace SHALL give their
 
 ### TRACE-B4 A turn's or a run's own entry holds its cost
 
-WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or the run's own entry (BREC-B10) its cost in US dollars, added up from its model calls as JRN-B9 does at the prices that the repository holds, so that the tokens of a model with no held price add nothing.
+WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or the run's own entry (BREC-B28) its cost in US dollars, added up from its model calls as JRN-B9 does at the prices that the repository holds, so that the tokens of a model with no held price add nothing.
 
 - GIVEN a run whose calls ran 2 web searches and wrote to the cache for 1 hour WHEN its trace is read THEN its cost counts 0.02 dollars for the searches and those tokens at the price of 1 hour, while Phoenix, which has no price for a search and one price for a write, shows other costs for the calls
 - GIVEN a model for which Phoenix's own list holds another price than the repository, or none, WHEN its trace is read THEN the entry holds the cost at the repository's price, not the one that Phoenix shows
