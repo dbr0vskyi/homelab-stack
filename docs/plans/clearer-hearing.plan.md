@@ -23,6 +23,9 @@ specs: [docs/specs/voice-turn.spec.md, docs/specs/question-recording.spec.md, do
 - `src/homespeaker/agent.py`: a function `read_instructions(lines: Sequence[str] = ()) -> str` returns the instructions file followed by each line and a newline. `run_turn` uses it (the follow-up instruction is still added after), and so does `_eval` for the fingerprint
 - `answer_function` in `agent_evaluation.py` takes `lines: Sequence[str] = ()` and passes it to `run_turn`; no test pins its signature
 - `cli.py`: `eval` gets `--cases PATH` (default `CASES_PATH`) and the flag `--spoken` (passes `SPOKEN_LINES`); its help says that it runs a file of cases, the golden cases by default
+- A named case file that cannot be loaded is handled as a bad golden file is today (`cli.py`, the `load_cases` step of `_eval`): a message that names the file, exit code 2 and no run
+- The report path stays `REPORT_PATH` (`evals/reports/latest.json`) with either option or none
+- The new section of `evals/README.md` also notes that the run of R4 overwrites that report
 
 ### Design: stop names (R5 to R8)
 
@@ -36,7 +39,7 @@ specs: [docs/specs/voice-turn.spec.md, docs/specs/question-recording.spec.md, do
 
 ### Design: the scrap (R9 to R12)
 
-- `src/homespeaker/gateway/service.py` keeps a flag that `barge_in` with `wake_word` sets, whether or not a turn is held. Every `handle_start` reads and clears it; only a turn on the wake word passes it on as `after_interruption` (a `say` or follow-up turn uses it up). A lost connection leaves it, as it is no turn (Purpose of `question-recording.spec.md`: the first turn after the report). `wake_word_in_follow_up` does not set it
+- `src/homespeaker/gateway/service.py` keeps a flag that `barge_in` with `wake_word` sets, whether or not a turn is held. Every `handle_start` reads and clears it; only a turn on the wake word passes it on as `after_interruption` (a `say` or follow-up turn uses it up). A lost connection leaves it, as it is no turn (Purpose of `question-recording.spec.md`: the first turn after the report; the spec ranks above the discovery hand-off, which lists a lost connection as ending it). `wake_word_in_follow_up` does not set it
 - `Turn` takes `after_interruption: bool = False` and gives it to its `Recorder` as `drop_scraps`. The `Recorder` of `take_over` drops nothing. `settle` is not touched
 - `src/homespeaker/voice/detector.py`: `SCRAP_SECONDS = 0.28`; the progress of a recording notes the bytes received at the end of the last piece heard as speech. Speech is a scrap when `drop_scraps` is set and that point is below 0.28 s
 - When the end pause passes after a scrap the recorder does not return: it logs, deletes the audio up to the end of the scrap, clears `end_at` and goes on. `received`, the 5 seconds and both wall-clock guards keep counting from the start of the turn; the 15 seconds start with the next speech. `start_over` is not used, and the device is not told to stop sending
@@ -46,14 +49,14 @@ specs: [docs/specs/voice-turn.spec.md, docs/specs/question-recording.spec.md, do
 ### Uncertainties and the discovery's `Left to the plan`
 
 - U3, the option names: R2, R3
-- U4, the report path: R2. Every run keeps writing `evals/reports/latest.json`; no spec asks for another path, and the README says that it is overwritten (R4)
+- U4, the report path: needs no requirement, as criterion 2 fixes only what happens without the options and no spec asks for another path; the design above keeps today's
 - U5, the order of the lines: R1
 - U6, the guards and the 15 seconds after a scrap: R10
 - U7, equal likeness and no consonants: R5, R6
 - A scrap must not end the recording, and one with no end pause: R10
 - Only the first turn follows an interruption; a report with no turn or during `say`: R9
 - The fingerprint covers the added lines: R3 (AEV-B8, the instructions that the agent sends)
-- A named case file that cannot be loaded: R2
+- A named case file that cannot be loaded: needs no requirement, the design above keeps today's handling of a case file that cannot be loaded
 - `--compare` with a report of another case file or of a run without the lines: needs none. Cases are matched by id and one that the earlier report lacks is neither newly failing nor passing; each report's fingerprint says what it measured
 - Different words for similar names and for containing names, and values of its own for the closest stop: R7, R8
 - The tool's description: R7
@@ -76,13 +79,13 @@ specs: [docs/specs/voice-turn.spec.md, docs/specs/question-recording.spec.md, do
 | Req | Criteria | Statement | Spec ids |
 |---|---|---|---|
 | R1 | AC 1 | The first asking of every spoken turn, a follow-up turn included, adds the line on speech recognition, word for word as one line, and after it the hand-over line. The second asking, `homespeaker ask`, the Telegram bot and `voice-check` add no line on speech recognition | TURN-B40, TURN-B41, TURN-AC41, TURN-AC42, HAND-B5, HAND-B15, HAND-AC2 |
-| R2 | AC 2 | `homespeaker eval --cases PATH` runs the cases of that file and no golden case; without it the golden cases run. A named file that cannot be loaded exits 2 naming it, with no run, and every run writes its report to the path of today | AEV-B1, AEV-B7, AEV-AC1, AEV-AC29 |
+| R2 | AC 2 | `homespeaker eval --cases PATH` runs the cases of that file and no golden case; without it the golden cases run | AEV-B1, AEV-AC1, AEV-AC29 |
 | R3 | AC 2 | `homespeaker eval --spoken` sends in every turn the instructions of a spoken question that is no follow-up, both lines; without it those of `ask`. The fingerprint is of the instructions sent, the added lines included | AEV-B8, AEV-B22, AEV-B24, AEV-AC8, AEV-AC26, AEV-AC30, AGT-B5 |
-| R4 | AC 2 | `evals/README.md` gives `uv run homespeaker eval --cases evals/misheard.yaml --spoken` and says that it overwrites `evals/reports/latest.json` | AEV-B25, AEV-AC31 |
+| R4 | AC 2 | `evals/README.md` gives `uv run homespeaker eval --cases evals/misheard.yaml --spoken` | AEV-B25, AEV-AC31 |
 | R5 | AC 3 | A stop name is similar to a name that no stop name contains when the higher of its likeness by spelling and by sound is 0.55 or more, the sound form and the weighing as STOP-B1 to STOP-B3 state them | TRAM-B40, TRAM-B41, STOP-B1, STOP-B2, STOP-B3, STOP-AC1, STOP-AC2, STOP-AC3, STOP-AC4, TRAM-AC52, TRAM-AC53, TRAM-AC54 |
-| R6 | AC 3 | For a name that no stop name contains, `homespeaker trams next` and the tool's result give the same up to 3 similar stop names, the most alike first, and no departure | TRAM-B4, TRAM-AC6, TRAM-AC46, AGT-AC30, TTOOL-AC14 |
+| R6 | AC 3 | For a name that no stop name contains and that has similar stop names, `homespeaker trams next` prints up to 3 of them, the most alike first, and no departure. Only when the tool takes no stop in place of the name does its result give the same names and no departure | TRAM-B4, TRAM-AC6, TTOOL-B1, TTOOL-B9, TTOOL-AC14 |
 | R7 | AC 3 | When such names are given and no stop is taken, the tool's result tells the agent to say that no stop has the name and ask whether one is meant, or for a clearly other place to say only that no tram stop has it, and the tool's description does not contradict this | TTOOL-B9, TTOOL-AC2, TTOOL-AC14, AGT-B8 |
-| R8 | AC 4 | A name with no similar stop name gives today's words. A name that selects a stop, or is taken for the clearly closest one by likeness of spelling alone, gives the same stop as today, and names that several stop names contain keep today's up to 5 names and words | TRAM-B3, TRAM-AC39, TTOOL-B1, TTOOL-B3, AGT-B31, TTOOL-AC1, TTOOL-AC3, TTOOL-AC6, TTOOL-AC13 |
+| R8 | AC 4 | A name that no stop name contains or is similar to gives today's words. A name that selects a stop, or is taken for the clearly closest one by likeness of spelling alone, gives the same stop as today, and names that several stop names contain keep today's up to 5 names and words | TRAM-B3, TRAM-AC39, TRAM-AC46, AGT-AC30, TTOOL-B1, TTOOL-B3, AGT-B31, TTOOL-AC1, TTOOL-AC3, TTOOL-AC6, TTOOL-AC13 |
 | R9 | AC 5, AC 6 | A turn follows an interruption exactly when the device starts it on the wake word as its first turn after `barge_in` with `wake_word`, whatever was playing and also when the gateway held no turn | SPK-B10, SPK-B11, TURN-B1, QREC-AC3 |
 | R10 | AC 5 | In such a turn speech that is over less than 0.28 s after the turn's first audio, with no more within the end pause or before the audio ends, is not transcribed, answered, noted or kept in the conversation. The turn listens on: speech that begins within 5 s of its start is recorded from its first word with nothing of the scrap, and without it the turn ends as one without speech | QREC-B1, QREC-B2, QREC-B3, TURN-B2, TURN-B4, QREC-AC2, QREC-AC5 |
 | R11 | AC 6 | In every other turn, and for speech that ends 0.28 s or later, the recording is as today, and a question that begins within the end pause after a short sound is one recording with it, transcribed whole | QREC-B2, TURN-B3, QREC-AC2, QREC-AC3, QREC-AC4 |
