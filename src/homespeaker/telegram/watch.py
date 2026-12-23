@@ -1,4 +1,6 @@
-"""What the bot tells on its own: the speaker is down, yesterday's errors, spending.
+"""What the bot tells on its own: the speaker is down, yesterday's errors, spending
+and the new cases of questions without a useful answer. It also makes the day's run
+that opens GitHub issues for them.
 
 `Watch.check` starts every 30 seconds, or at once after one that took longer. What
 was already told is kept in a small file, so that a restart repeats nothing. It is
@@ -21,6 +23,9 @@ from homespeaker.agent_evaluation import PRICES
 from homespeaker.gateway import control
 from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
+from homespeaker.unanswered import issues
+from homespeaker.unanswered.cases import Ability, Case
+from homespeaker.unanswered.store import CaseStore
 
 CHECK_SECONDS = 30.0
 # A restart of the gateway or of the speaker takes less.
@@ -41,6 +46,11 @@ class _State(BaseModel):
     summary_on: date | None = None
     spending_month: str = ""
     spending_mark: float = 0.0
+    issues_on: date | None = None
+    cases_on: date | None = None
+    told_cases: tuple[str, ...] = ()
+    # The links of issues that no message about cases has held yet.
+    issue_links: tuple[str, ...] = ()
 
 
 async def speaker_connected() -> bool:
@@ -69,6 +79,9 @@ class Watch:
         self._zone = ZoneInfo(settings.timezone)
         self._path = settings.data_dir / STATE_FILE
         self._journal = journal
+        self._case_days = settings.case_days
+        self._token = settings.github_issues_token
+        self._cases = CaseStore(settings, now=now)
         self._send = send
         self._now = now
         self._connected = connected
@@ -86,7 +99,15 @@ class Watch:
 
     async def check(self) -> None:
         """Send what is due. One part that fails does not hold up the others."""
-        for part in (self._check_speaker, self._check_errors, self._check_spending):
+        parts = (
+            self._check_speaker,
+            self._check_errors,
+            self._check_spending,
+            # Issues before cases: the day's message holds the links of the day's issues.
+            self._check_issues,
+            self._check_cases,
+        )
+        for part in parts:
             try:
                 await part()
             except Exception as error:
@@ -139,6 +160,35 @@ class Watch:
         )
         self._save(spending_month=month, spending_mark=passed)
 
+    async def _check_issues(self) -> None:
+        now = self._now().astimezone(self._zone)
+        today = now.date()
+        if self._token is None or self._case_days == 0:
+            return
+        if now.time() < SUMMARY_TIME or self._state.issues_on == today:
+            return
+        # Saved before the first request: a run that fails waits for the next day.
+        self._save(issues_on=today)
+        cases = await asyncio.to_thread(self._cases.kept)
+        # In a thread: the requests block, and the bot goes on answering.
+        links = await asyncio.to_thread(issues.run, cases, issues.GitHub(self._token))
+        if links:
+            self._save(issue_links=(*self._state.issue_links, *links))
+
+    async def _check_cases(self) -> None:
+        now = self._now().astimezone(self._zone)
+        today = now.date()
+        if self._case_days == 0 or now.time() < SUMMARY_TIME or self._state.cases_on == today:
+            return
+        kept = await asyncio.to_thread(self._cases.kept)
+        told = set(self._state.told_cases)
+        new = [case for case in kept if case.id not in told]
+        if not new:
+            self._save(cases_on=today)  # the links wait for the next message
+            return
+        await self._send(case_message(new, self._state.issue_links))
+        self._save(cases_on=today, told_cases=tuple(case.id for case in kept), issue_links=())
+
     def _load(self) -> _State:
         try:
             return _State.model_validate_json(self._path.read_bytes())
@@ -156,6 +206,7 @@ class Watch:
 
 def summary(entries: list[Entry]) -> str | None:
     """The errors among a day's questions, the most frequent first. `None` without any."""
+    entries = [entry for entry in entries if not entry.check]  # a check is no question
     kinds = Counter(
         f"{entry.source}, {entry.failed_stage}: {entry.cause}"
         for entry in entries
@@ -165,6 +216,23 @@ def summary(entries: list[Entry]) -> str | None:
         return None
     lines = [f"Yesterday {kinds.total()} of {len(entries)} questions failed:"]
     lines += [f"• {kind} ({count}x)" for kind, count in kinds.most_common()]
+    return "\n".join(lines)
+
+
+def case_message(cases: list[Case], links: tuple[str, ...]) -> str:
+    """What the owner is told about new cases: counts by group, links and explanations."""
+    groups = Counter(case.group for case in cases)
+    lines = [f"Questions without a useful answer since the last message: {len(cases)}"]
+    lines += [f"• {group}: {count}" for group, count in groups.most_common()]
+    if links:
+        lines += ["Issues:", *links]
+    other = [
+        f"• {case.explanation}"
+        for case in cases
+        if case.ability is Ability.OTHER and case.explanation
+    ]
+    if other:
+        lines += ["Missing, as other:", *other]
     return "\n".join(lines)
 
 
