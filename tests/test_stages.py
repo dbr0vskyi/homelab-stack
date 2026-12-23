@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import agent, cli, tracing
+from homespeaker import agent, cli, prompts, tracing
 from homespeaker.brain.client import Reply
 from homespeaker.gateway.turn import APOLOGY
 from homespeaker.records import FailedTurn, StageTime, TurnResult
@@ -88,7 +88,7 @@ def test_the_agent_is_told_of_a_follow_up_and_tells_of_a_tool_call(settings: Set
     assert told == ["tool"]
 
 
-# HAND-AC3, TURN-AC42, AC 1
+# HAND-AC3, TURN-AC42, AGT-AC5, AC 1
 def test_ask_and_voice_check_offer_no_hand_over_and_ask_no_brain(
     settings: Settings, clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -107,7 +107,7 @@ def test_ask_and_voice_check_offer_no_hand_over_and_ask_no_brain(
     assert len(voice.claude.requests) == 2
     for request in voice.claude.requests:
         assert request["tools"] == agent.default_tools(settings).definitions()
-        assert request["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+        assert request["system"] == prompts.load("voice-agent").text
     assert brain.requests == []
 
 
@@ -148,7 +148,7 @@ def test_a_failed_model_call_and_any_other_error_give_a_failed_turn(
 ) -> None:
     if cause == "other error":
         # A turn that fails before any model call: its instructions are gone.
-        monkeypatch.setattr(agent, "INSTRUCTIONS_PATH", clean_env / "missing.md")
+        monkeypatch.setitem(prompts.FILES, "voice-agent", str(clean_env / "missing.md"))
     claude = FakeClaude(refused("overloaded"))
 
     async def turn() -> stages.Answered:
@@ -174,9 +174,9 @@ def test_a_turn_that_failed_is_traced_once_with_its_stages(
     failing: str,
     ran: list[str],
 ) -> None:
-    # TURN-AC21, AC 1
+    # TURN-AC21, AC 1; PRM-AC11
     if failing == "the agent's instructions":
-        monkeypatch.setattr(agent, "INSTRUCTIONS_PATH", clean_env / "missing.md")
+        monkeypatch.setitem(prompts.FILES, "voice-agent", str(clean_env / "missing.md"))
 
     async def run() -> None:
         async with gateway(FakeClaude(words("It is noon."))) as rig:

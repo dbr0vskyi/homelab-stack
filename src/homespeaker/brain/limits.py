@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from langchain.agents.middleware import (
@@ -29,16 +29,20 @@ from langchain_core.messages import (
     BaseMessage,
     HumanMessage,
     SystemMessage,
+    ToolCall,
     ToolMessage,
 )
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.tools import BaseTool
 from langgraph.types import Command
 
+from homespeaker import prompts
 from homespeaker.agent_evaluation import PRICES
-from homespeaker.brain.recorder import RunRecorder
+from homespeaker.brain.recorder import CARRIED, RunRecorder
+from homespeaker.brain.web_addresses import REFUSED, Reading, WebText, with_reading
 from homespeaker.costs import DOLLARS_PER_SEARCH, calls_cost
 from homespeaker.evaluation.report import Price
+from homespeaker.records import Carried
 
 TEXT_REQUESTS = 12  # outside research tasks (BLIM-B1)
 RESEARCH_TASKS = 3
@@ -272,6 +276,8 @@ class _ResearchTask:
     requests: int = 0
     closed: bool = False
     no_report: bool = False
+    # What every request of this task declares about addresses. Closed unless said otherwise.
+    reading: Reading = field(default_factory=lambda: dict(REFUSED))
 
 
 # The research task that the running code works on. Each task sets its own.
@@ -289,8 +295,11 @@ class RunLimits:
         researcher_model: str,
         recorder: RunRecorder,
         deadline: float,
+        web: WebText | None = None,
     ) -> None:
         self.voice = voice
+        # What the run knows of the web; without one, everything counts as web text.
+        self.web = web or WebText()
         # A model without a price is never asked (the service sees to that).
         unpriced = Price(input=0, output=0)
         self.price = PRICES.get(model, unpriced)
@@ -342,10 +351,11 @@ class RunLimits:
 class LimitMiddleware(AgentMiddleware):
     """Holds one agent of a run to the run's limits."""
 
-    def __init__(self, limits: RunLimits, role: Role) -> None:
+    def __init__(self, limits: RunLimits, role: Role, carried: tuple[Carried, ...]) -> None:
         super().__init__()
         self._limits = limits
         self._role = role
+        self._carried = carried  # the prompts in this agent's system text
         self._bounds = BOUNDS[role]
 
     async def awrap_model_call(
@@ -372,6 +382,9 @@ class LimitMiddleware(AgentMiddleware):
         ]
         messages = list(request.messages)
         if role == "text":
+            # What the model is sent, a summary included; the stored messages
+            # still hold those that a summary stands for.
+            limits.web.read(request.messages, request.state["messages"])
             messages = _fit_memory(request.system_message, messages, tools)
         count = count_input(request.system_message, messages, tools)
         first = limits.sent == 0
@@ -418,12 +431,19 @@ class LimitMiddleware(AgentMiddleware):
         # The largest cost assumes a cache write of 5 minutes (no `ttl`). The
         # library marks its own requests; this covers one that it did not.
         settings.setdefault("cache_control", {"type": "ephemeral"})
-        changes: dict[str, Any] = {}
+        carried = self._carried
+        # Voice and research requests declare page reading; a text request has none.
+        changes: dict[str, Any] = {
+            "tools": with_reading(request.tools, task.reading if task else REFUSED)
+        }
         if closing:
             # A web use that a reply left open still runs, and until its result
             # has come the API takes no message of ours behind it (BLIM-B9).
             if not searches and not pages:
-                messages = [*messages, HumanMessage(_CLOSE_REPORT if task else _CLOSE)]
+                words = _CLOSE_REPORT if task else _CLOSE
+                name = prompts.CLOSING_REPORT if task else prompts.CLOSING_ANSWER
+                messages = [*messages, HumanMessage(words)]
+                carried = (*carried, prompts.added_line(name, words))
             own = most_cost(
                 send_price(price, web=searches > 0 or pages > 0),
                 count_input(request.system_message, messages, tools),
@@ -448,6 +468,8 @@ class LimitMiddleware(AgentMiddleware):
         else:
             limits.requests += 1
             limits.closed = closing
+        # Set only while this request is sent: a summary is sent outside and names none.
+        token = CARRIED.set(carried)
         try:
             response = await handler(
                 request.override(messages=messages, model_settings=settings, **changes)
@@ -456,6 +478,8 @@ class LimitMiddleware(AgentMiddleware):
             if closing and task is None:
                 raise LimitReached from error
             raise
+        finally:
+            CARRIED.reset(token)
 
         reply = response.result[-1]
         assert isinstance(reply, AIMessage)  # noqa: S101 (a model replies with one)
@@ -502,7 +526,14 @@ class LimitMiddleware(AgentMiddleware):
             return await handler(request)
         if limits.tasks < RESEARCH_TASKS:
             limits.tasks += 1
-            token = _TASK.set(_ResearchTask())
+            research = _ResearchTask()
+            words = arguments.get("description")
+            if isinstance(words, str):  # a call without words fails in the tool
+                # Judged by what the model had been sent when it wrote the call.
+                words, research.reading = limits.web.research_task(words)
+                call: ToolCall = {**request.tool_call, "args": {**arguments, "description": words}}
+                request = request.override(tool_call=call)
+            token = _TASK.set(research)
             try:
                 result = await handler(request)
             except _NoRoomForTaskError:

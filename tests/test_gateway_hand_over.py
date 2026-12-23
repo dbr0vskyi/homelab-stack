@@ -29,7 +29,7 @@ from opentelemetry.sdk.trace.export import SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
-from homespeaker import agent, tracing
+from homespeaker import prompts, tracing
 from homespeaker.brain import server
 from homespeaker.brain.client import Incoming, Reply, Source, socket_path
 from homespeaker.brain.messages import Request, failed
@@ -343,7 +343,7 @@ def test_a_pending_reply_of_the_brain_is_spoken_and_its_result_is_not(
 @pytest.mark.parametrize(
     ("missing", "kind"), [("absent", "FileNotFoundError"), ("broken", "ValidationError")]
 )
-# HAND-AC11, HAND-AC12, TURN-AC41, AC 5
+# HAND-AC11, HAND-AC12, TURN-AC41, AGT-AC5, AC 5
 def test_without_a_brain_the_agent_answers_as_before(
     missing: str, kind: str, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -363,7 +363,7 @@ def test_without_a_brain_the_agent_answers_as_before(
     _, first, second, following = claude.requests
     assert said_in(second) == said_in(first)
     assert "ask_smart_agent" not in offered(second)
-    assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert second["system"] == prompts.load("voice-agent").text
     assert "ask_smart_agent" in offered(following)
     assert following["system"].endswith(f"\n{SPEECH_LINE}\n{LINE}\n")
     [warning] = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
@@ -374,7 +374,7 @@ def test_without_a_brain_the_agent_answers_as_before(
     assert "next tram" not in logged
 
 
-# HAND-AC11, BASK-AC14, AC 8
+# HAND-AC11, BASK-AC14, AGT-AC5, AC 8
 def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journalled_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -404,7 +404,7 @@ def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journall
 
     _, second, following = claude.requests
     assert "ask_smart_agent" not in offered(second)
-    assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert second["system"] == prompts.load("voice-agent").text
     assert "ask_smart_agent" in offered(following)
     assert following["system"].endswith(f"\n{SPEECH_LINE}\n{LINE}\n")
     # One entry for each question, in either order. The first holds two calls of
@@ -809,7 +809,7 @@ class OneFirst(Phoenix):
 
 @pytest.mark.parametrize("run_first", [True, False], ids=["run first", "turn first"])
 @pytest.mark.parametrize("ending", ["answered", "pending", "failed", "cancelled"])
-# TRACE-AC6, AC 1, AC 2
+# TRACE-AC6, TRACE-AC13, TRACE-AC19, AC 1, AC 2
 def test_the_run_of_a_handed_over_question_joins_the_turns_trace(
     ending: str, run_first: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -855,6 +855,13 @@ def test_the_run_of_a_handed_over_question_joins_the_turns_trace(
     traces = {span.context.trace_id for span in phoenix.spans if span.context}
     assert traces == {hand_over_entry.context.trace_id}
     assert (of_run.status.status_code == StatusCode.ERROR) == (ending in ("failed", "cancelled"))
+
+    # Each part of the trace names the prompts of its own requests.
+    for own, name in ((of_turn, "voice-agent"), (of_run, "voice-research")):
+        sent = json.loads(str(attributes(own)["metadata"]))["prompts"]
+        assert sent == {name: prompts.load(name).version}
+    named = {attributes(span).get("prompt.id") for span in phoenix.spans} - {None}
+    assert named == {"voice-agent,speech-recognition,hand-over", "voice-research"}
 
 
 # TRACE-AC12, AC 6

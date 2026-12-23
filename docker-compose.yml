@@ -383,10 +383,10 @@ services:
       - TELEGRAM_BOT_TOKEN
       - ANTHROPIC_API_KEY
       - GITHUB_ISSUES_TOKEN
-    # The bot waits 60 seconds for the smart agent. A stop leaves time for the
-    # wait under way and three queued behind it in one chat (240 seconds), and 60
-    # seconds to send and journal.
-    stop_grace_period: 300s
+    # The bot waits for the smart agent at most 75 seconds. A stop leaves time for
+    # the wait under way and three queued behind it in one chat (300 seconds), and
+    # 60 seconds to send and journal.
+    stop_grace_period: 360s
     volumes:
       # Shared with the gateway and the smart agent: the journal, the outbox and
       # the unanswered cases.

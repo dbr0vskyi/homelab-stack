@@ -8,7 +8,8 @@ A follow-up turn lets a person go on talking to the home speaker without saying 
 
 - `voice-turn.spec.md`: the recording of a turn, the words written from it, its time limit, its apology and its trace
 - `speaker-voice.spec.md`: the follow-up turn the device starts, its request to listen and the wake word it reports
-- `text-agent.spec.md`: the answer, when it is a finished one and what the model is told of a follow-up
+- `text-agent.spec.md`: the answer and when it is a finished one
+- `text-agent-instructions.spec.md`: what the model is told of a follow-up
 - `settings.spec.md`: the follow-up settings and their defaults
 - Outside: the device, which speaks ESPHome's native API
 - `voice-hand-over.spec.md`: a question handed to the brain and the brain that cannot be reached
@@ -18,7 +19,7 @@ A follow-up turn lets a person go on talking to the home speaker without saying 
 
 - What the speaker does on a request to listen, what it sends, what its ring shows and what mute does: `speaker-voice.spec.md`
 - A follow-up turn that the gateway did not ask for, and a device that cannot be asked to listen: `voice-gateway.spec.md`
-- What the model is told in a follow-up turn: `text-agent.spec.md`
+- What the model is told in a follow-up turn: `text-agent-instructions.spec.md`
 - The journal entry of a turn: `question-journal.spec.md`
 - The defaults and limits of the follow-up settings: `settings.spec.md`
 
