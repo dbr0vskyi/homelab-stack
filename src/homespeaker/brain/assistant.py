@@ -262,7 +262,7 @@ class Assistant:
             tools = self._text_tools(incoming.conversation, recorder, terminal=terminal)
             if tasks is not None and not terminal:  # the terminal has no chat (BTASK-B2)
                 prompt += _read("chat_tasks_instructions.md")
-                tools += tasks.tools()
+                tools += tasks.tools(web)
             # The `task` tool is made inside the graph, so it is not counted here.
             # `LimitMiddleware` counts it before the first request is sent.
             limits.check_current_message(SystemMessage(prompt), asked, tools)
@@ -277,13 +277,16 @@ class Assistant:
         state = await graph.ainvoke({"messages": messages}, config)
         return redact(_answer(state["messages"]), self.settings)
 
-    async def run_task(self, text: str, recorder: RunRecorder, *, deadline: float) -> str:
+    async def run_task(
+        self, text: str, recorder: RunRecorder, *, deadline: float, web: WebText
+    ) -> str:
         """Do one background task and return its answer. It fails as `run` does.
 
         It has no memory: the model is sent the task text and nothing of the chat.
+        `web` is what the task took over from the chat that started it.
         """
         graph = self._text_graph(
-            self._limits(False, recorder, deadline),
+            self._limits(False, recorder, deadline, web),
             tools=list(self._shared_tools()),
             prompt=_read("background_instructions.md"),
             memory=None,
