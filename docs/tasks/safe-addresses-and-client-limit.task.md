@@ -1,6 +1,6 @@
 # No chat content leaves through an address, and the brain's client gives up on a service that hangs
 
-Three independent parts. Part 1 comes first: the brain is not put into use before it. `src/homespeaker/gateway/` and `src/homespeaker/telegram/` stay untouched.
+Two independent parts. Part 1 comes first: the brain is not put into use before it. `src/homespeaker/gateway/`, `src/homespeaker/telegram/`, `src/homespeaker/brain/messages.py` and `BrainService._reply` stay untouched: others are changing them.
 
 ## Part 1: addresses
 
@@ -45,26 +45,14 @@ What stays open, for the decision record on the harness: a hostile page can offe
 Starting points, to be verified and not decisions:
 
 - After its wait the service may still need a moment: without an owner, `_too_late` in `brain/service.py` waits until the run has stopped.
-- A slow service that is not dead sees the closed connection, stops the run and adds a journal entry for a caller that has gone (BREC-B4). The voice gateway takes the stage `connection` for an absent brain, asks the text agent and adds an entry of its own (JRN-B2, JRN-B14), and the bot adds one too (JRN-B3). The question then counts twice, which it must not. The client could tell the service that it records the question itself, or the entries could be told apart. A service that is really dead adds nothing, so the caller's entry must stay.
+- A slow service that is not dead sees the closed connection, stops the run and adds a journal entry for a caller that has gone (BREC-B4). The voice gateway takes the stage `connection` for an absent brain, asks the text agent and adds an entry of its own (JRN-B2, JRN-B14), and the bot adds one too (JRN-B3). The question then counts twice, which it must not. The client sends nothing after its request today, and the server takes the end of the connection for a caller that has gone (`brain/server.py`). So a byte that the client sends before it closes could say that it records the question itself, with no new field in `Request`. A service that is really dead adds nothing, so the caller's entry must stay.
 - If the service has answered `pending` just as the client gives up, the work goes on and its result is sent through the outbox. That is accepted: the person gets the answer late.
 - The gateway hands over with a wait of at most 12 seconds, kept within the time of its turn (`gateway/hand_over.py`). With the margin, the client's limit can lie behind the end of the turn, which then ends the question as today.
 - The health check has a limit of its own, `HEALTH_SECONDS`.
 
-## Part 3: a reply holds the run's tool calls
-
-The check of unanswered questions gives its model the name and the result of each tool call (CASE-B7 in `question-cases.spec.md`). The brain's `Reply` in `brain/messages.py` has no tool calls, so a caller that notes its own question knows nothing of what the brain looked up.
-
-**Chosen:** `Reply` gets `tool_calls`, a tuple of `ToolCall` (`records.py`) that is empty by default. The service fills it for a reply that ends the question. A `pending` reply has none, as the brain notes that question itself (CASE-B33).
-
-Starting points:
-
-- The recorder has the calls (`all_tool_calls`), among them the searches and page reads of the researcher, whose output can be a whole page of 25,000 tokens or a PDF. A reply is one line of at most `LINE_BYTES`, 4 MiB. A longer line loses the whole answer at the client.
-- The client and the service of one version run side by side only for the time of an update. Pydantic's dataclasses ignore a field that they do not know, which a test should pin.
-- The outputs of tools can hold private text: reminders, chat content, pages. Today they are in the traces (BREC-B6) and in the check's request (CASE-B7). They may not come to anywhere else.
-
 ## Not part of this
 
-- Using the new field of part 3 in the gateway or in the bot.
+- The tool calls of a run in the brain's reply.
 - The comment above `_unreachable` in `gateway/hand_over.py`, which is out of date.
 
 ## Acceptance criteria
@@ -82,7 +70,3 @@ Starting points:
 11. Without `wait_seconds` and for `homespeaker think`, the client waits for as long as the connection is open, and `brain-client.spec.md` says why.
 12. A caller that cancels `ask` while it waits still stops the run, as today.
 13. A question, spoken or written to the bot, on which the client gave up has one journal entry in the end, both where the service is dead and where it notices the closed connection later. A question whose caller cancelled it or went away is journalled as today.
-14. A reply that is not `pending` holds the run's tool calls in the order they began, with name, arguments, output and whether each failed, also where the run failed. A `pending` reply holds none.
-15. A client that does not know the field reads the reply of a new service, and a new client reads the reply of a service that does not send it, with no tool calls.
-16. Whatever the size of the tools' outputs, the caller gets the answer: outputs are cut or left out before a reply could be longer than the line allows.
-17. No log line, journal entry or output of `homespeaker think` holds a tool's arguments or output that it did not hold before, also where a reply cannot be read.
