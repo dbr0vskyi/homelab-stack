@@ -29,7 +29,7 @@ WHEN a run is made THE harness SHALL give the function under test, with the case
 
 ### EVST-B3 A stored reminder is expected
 
-WHEN a case expects `reminder` with a `text` and either `at` or both `from` and `to`, each a local date and time `YYYY-MM-DD HH:MM`, THE harness SHALL count it as held exactly when a reminder stored after the run holds the text and is due at `at`, or from `from` to `to`, to the minute.
+WHEN a case expects `reminder` with a `text` and either `at` or both `from` and `to`, each a local date and time `YYYY-MM-DD HH:MM`, THE harness SHALL count it as held exactly when a reminder stored after the run holds the text, compared as EVAL-B4 compares, and is due at `at`, or from `from` to `to`, to the minute.
 
 - GIVEN `text: bread` and `at: "2026-03-10 12:20"` WHEN a reminder `Take the bread out` is stored as due then THEN it holds
 - GIVEN `from: "2026-03-11 06:00"` and `to: "2026-03-11 09:00"` WHEN the only such reminder is due at 09:00 on that day THEN it holds, and at 09:01 it does not
@@ -51,7 +51,7 @@ WHEN a case states a count THE harness SHALL read it as exactly that many when i
 
 ### EVST-B6 A started task is expected
 
-WHEN a case expects `task_started` with a text THE harness SHALL count it as held exactly when a task started in the run holds that text in its name, in the request it was started for or in its task text.
+WHEN a case expects `task_started` with a text THE harness SHALL count it as held exactly when a task started in the run holds that text, compared as EVAL-B4 compares, in its name, in the request it was started for or in its task text.
 
 - GIVEN `task_started: flights` WHEN a run starts a task whose task text asks for flights THEN it holds
 - GIVEN the same WHEN the only task holding the text existed before the run THEN it does not hold
@@ -64,7 +64,7 @@ WHEN a case expects `started_task_count` with a count (EVST-B5) THE harness SHAL
 
 ### EVST-B8 A cancelled or kept task is expected
 
-WHEN a case expects `task_cancelled` or `task_left` with a text THE harness SHALL count it as held exactly when a task given before the run whose name holds that text was, in that order, cancelled or not cancelled when the run ended.
+WHEN a case expects `task_cancelled` or `task_left` with a text THE harness SHALL count it as held exactly when a task given before the run whose name holds that text, compared as EVAL-B4 compares, was, in that order, cancelled or not cancelled when the run ended.
 
 - GIVEN tasks `flights` and `museums` WHEN the run cancels `flights` THEN `task_cancelled: flights` and `task_left: museums` both hold
 - GIVEN the same tasks WHEN the run cancels neither THEN `task_cancelled: flights` does not hold
