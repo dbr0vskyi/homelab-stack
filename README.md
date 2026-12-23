@@ -56,7 +56,7 @@ uv run homespeaker ask "Do I need an umbrella today?"
 uv run homespeaker ask "What is the weather like in Gdańsk tomorrow?"
 ```
 
-`SPEAKER_HOME_POSITION` in `.env` is the home's position, latitude and longitude with a comma between them: its weather is given when no place is named. Without it, only questions that name a place are answered. It is a secret, and only one decimal of each number is sent to the weather service.
+`SPEAKER_HOME_POSITION` in `.env` is the home's position, latitude and longitude with a comma between them: its weather is given when no place is named. Without it, only questions that name a place are answered. It is a secret, and the weather service gets it exactly as set.
 
 The weather comes from [Open-Meteo](https://open-meteo.com/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The place names come from GeoNames, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
