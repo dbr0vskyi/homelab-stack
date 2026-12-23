@@ -1,7 +1,7 @@
 ---
 task: prompt-versions
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/prompts.spec.md, docs/specs/agent-traces.spec.md, docs/specs/text-agent-instructions.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/dev-checks.spec.md]
 ---
 
