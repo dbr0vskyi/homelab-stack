@@ -132,12 +132,13 @@ class Turn:
         on_finished: Callable[[Turn], None],
         *,
         follow_up: bool = False,
+        after_interruption: bool = False,
     ) -> None:
         self.parts = parts
         self._on_finished = on_finished
         self.follow_up = follow_up  # false again once the wake word takes over
         wait = parts.settings.follow_up_seconds if follow_up else NO_SPEECH_SECONDS
-        self.recorder = Recorder(parts.detector, no_speech=wait)
+        self.recorder = Recorder(parts.detector, no_speech=wait, drop_scraps=after_interruption)
         self.recording = False  # the recorder has begun
         # What tells whether a follow-up turn may fail aloud.
         self._answered = False

@@ -14,6 +14,10 @@ hands it what the device reports:
 Each of these acts, before anything else can run, on the turn that was current
 when the signal arrived, so that the signal of an old turn never ends a new one.
 
+The turn that the device starts next after `barge_in` with the wake word follows
+an interruption: if it is a turn of the wake word, it drops a scrap of sound. A
+lost connection and `wake_word_in_follow_up` change nothing of this.
+
 `run` is `homespeaker gateway`: it opens the control socket, loads the models,
 connects, and keeps going until it is told to stop.
 """
@@ -105,6 +109,7 @@ class GatewayService:
         )
         self._turn: Turn | say_turns.SayTurn | None = None
         self._connected = False
+        self._interrupted = False  # `barge_in` came and no turn has started since
         self._speak_action: UserService | None = None
         self._request: _SayRequest | None = None
         self._background: set[asyncio.Task[None]] = set()
@@ -136,6 +141,8 @@ class GatewayService:
         # Whatever starts, no follow-up turn is expected after it.
         asked = self._parts.follow_ups.take_asked()
         request, self._request = self._request, None
+        # Only the first turn after the report follows the interruption.
+        interrupted, self._interrupted = self._interrupted, False
         turn: Turn | say_turns.SayTurn
         if say or (follow_up and not asked):
             # A turn that nobody asked for ends unanswered (GATE-B13).
@@ -146,7 +153,12 @@ class GatewayService:
         else:
             if not follow_up:
                 self._parts.follow_ups.wake_word()
-            turn = Turn(self._parts, on_finished=self._finished, follow_up=follow_up)
+            turn = Turn(
+                self._parts,
+                on_finished=self._finished,
+                follow_up=follow_up,
+                after_interruption=interrupted and not follow_up,
+            )
         if request is not None and not request.started.done():
             request.met_follow_up = follow_up
             request.started.set_result(turn)
@@ -168,6 +180,7 @@ class GatewayService:
     def barge_in(self, event_type: str) -> None:
         """The device's `barge_in` event: a wake word while a turn is under way."""
         if event_type == "wake_word":
+            self._interrupted = True
             self._end_turn(close=True, wake_word=True)
         elif (
             event_type == "wake_word_in_follow_up"
