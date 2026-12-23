@@ -202,6 +202,7 @@ class Notes:
             question.answer,
             [(tool.name, tool.output) for tool in question.tool_calls],
             question.earlier,
+            spoken=question.way_in is WayIn.SPEAKER,
             at_limit=question.at_limit,
             every_tool_call=question.every_tool_call,
         )
