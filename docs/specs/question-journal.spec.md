@@ -2,37 +2,62 @@
 
 ## Purpose
 
-The journal is the record of the questions asked of the voice gateway and of the Telegram bot: when each was asked and where, what tokens its model calls used and, for a failed one, at which stage and in which way it failed. It lies in the data folder that both programs share. The kind of a failure is a short cause, such as an error's type name, with no message of a provider.
+The journal is the record of the questions asked of the voice gateway, of the Telegram bot and of the brain: when each was asked and where, what its model calls are billed for and, for a failed one, at which stage and in which way it failed. A background task of the brain counts as a question of its own (BREC-B4). Apart from those entries it keeps one for each model call that checks whether a question was answered. It lies in the data folder that these programs share. The kind of a failure is a short cause, such as an error's type name, with no message of a provider.
 
 ## Depends on
 
 - `telegram-bot.spec.md`: the questions that the bot asks the agent
 - `voice-turn.spec.md`: the spoken turns and their failures
 - `follow-up-turn.spec.md`: the follow-up turns that fail without a sound
+- `voice-hand-over.spec.md`: handed-over turns and the brain's replies to them
+- `text-agent.spec.md`: the answer that says the agent could not finish
 - `settings.spec.md`: the data folder and the time zone
+- `brain-records.spec.md`: which runs the brain adds, and as asked where
 - Outside: the system clock
 
 ## Does not own
 
 - What is told from the entries of the journal: `owner-alerts.spec.md`
 - Keeping message texts and account numbers out of the log: `telegram-bot.spec.md`
+- When a question is checked and what a check finds: `question-cases.spec.md`
 
 ## Behaviours
 
 ### JRN-B1 An entry holds no words
 
-WHEN a question is added to the journal THE journal SHALL keep of it only the time, where it was asked, the model and tokens of each model call and, for a failed one, the stage and the kind of the failure.
+WHEN a question is added to the journal THE journal SHALL keep of it only the time, where it was asked, the model of each model call and what it is billed for (JRN-B8) and, for a failed one, the stage and the kind of the failure.
 
 - GIVEN a question that fails with a message of a provider WHEN its entry is read THEN it holds the stage and the kind, and nothing of that message
 - GIVEN an answered question of an approved account WHEN its entry is read THEN it holds no word of the question or the answer and no account number
 
 ### JRN-B2 A spoken turn adds one entry
 
-WHEN a spoken turn that asked the agent, or that failed (TURN-B12, FUP-B11), has ended THE gateway SHALL add one entry to the journal as a question asked of the speaker.
+WHEN a spoken turn that asked the agent, or that failed (TURN-B12, FUP-B11), has ended, unless JRN-B14 leaves it to the brain, THE gateway SHALL add one entry to the journal as a question asked of the speaker.
 
-- GIVEN a turn that is answered WHEN it has ended THEN the journal holds one more entry, with its model call
+- GIVEN a turn that is answered WHEN it has ended THEN the journal holds one more entry of a question, with its model call
 - GIVEN a speech-to-text that fails WHEN the turn has ended THEN one entry names that stage and holds no model call
 - GIVEN a wake word followed by silence WHEN the turn has ended THEN no entry is added
+
+### JRN-B14 A pending or cancelled question is left to the brain
+
+WHEN a handed-over turn (`voice-hand-over.spec.md`) ends and the brain's reply to it was pending or had not arrived THE gateway SHALL add no entry to the journal for that turn.
+
+- GIVEN a pending reply WHEN the turn has ended THEN the gateway adds no entry, and the brain's own entry of that run is the only one (BREC-B4)
+- GIVEN a wake word while the brain works on the question WHEN the turn has ended THEN the gateway adds no entry
+
+### JRN-B15 The entry of a handed-over turn holds both agents' calls
+
+WHEN the gateway adds the entry of a handed-over turn THE gateway SHALL give it the model calls of the text agent and those that the brain's reply holds.
+
+- GIVEN a brain whose reply holds two model calls WHEN the turn's entry is read THEN it holds the text agent's call and those two
+- GIVEN no brain running WHEN the turn's entry is read THEN it holds the text agent's calls of both times it was asked
+
+### JRN-B13 A brain's failure is named in the entry
+
+WHEN the reply to a handed-over question names a failure other than that the brain cannot be reached, and the turn does not fail (TURN-B12), THE gateway SHALL name that reply's stage and kind as the failure in the turn's entry.
+
+- GIVEN a brain still busy with an earlier question by voice WHEN the turn's entry is read THEN it names the stage and kind of the reply
+- GIVEN no brain running and a text agent that answers WHEN the turn's entry is read THEN it names no failure
 
 ### JRN-B3 A question asked of the bot adds one entry
 
@@ -81,18 +106,62 @@ WHEN an entry is being written to the journal THE program SHALL go on handling o
 - GIVEN a disk that needs 10 seconds to take an entry WHEN a second account asks a question during that time THEN it is answered before the write ends
 - GIVEN the same disk WHEN the next spoken turn begins during that time THEN it is recorded and answered before the write ends
 
+### JRN-B8 An entry holds what a call is billed for
+
+WHEN a program records a model call in the journal THE journal SHALL hold its model and every number it is billed for: input tokens, cached ones included, output tokens, cache reads, cache writes by lifetime and web searches.
+
+- GIVEN a call that wrote to the cache for 5 minutes and for 1 hour WHEN it is read from the journal THEN the two numbers are held apart
+- GIVEN an entry written without cache and search numbers WHEN it is read THEN they are zero
+
+### JRN-B9 The full cost counts everything that is billed
+
+WHEN `homespeaker.costs` adds up the cost of model calls THE sum SHALL count the input outside the prompt cache, the output, the cache reads and the cache writes of each lifetime at the model's own prices, and each web search at the price of a search.
+
+- GIVEN prices of 2 dollars per million input tokens and 0.10 per million read from the cache WHEN a call has 1,000,000 input tokens, 600,000 of them read from the cache, THEN its input costs 0.86 dollars
+- GIVEN a price of 10 dollars per 1,000 searches WHEN a call ran 2 searches THEN they add 0.02 dollars
+
+### JRN-B10 The default models have held prices
+
+WHEN the prices that the repository holds are read THE repository SHALL hold a price for each model that is a default of the settings (CFG-B2).
+
+- GIVEN the defaults of `SPEAKER_LLM_MODEL` and `SPEAKER_BRAIN_MODEL` WHEN the cost of a call of either is added up THEN it is above zero
+
+### JRN-B11 A check adds an entry of its own
+
+WHEN the model call that checks a question of the home gets a reply THE program SHALL add to the journal an entry marked as a check's, that holds only the time, where the question was asked, and the model of the call with what it is billed for (JRN-B8).
+
+- GIVEN an answered spoken question WHEN its check has got its reply THEN the journal holds the question's entry and one marked as a check's, with the tokens of the check's call
+- GIVEN a check whose call gets no reply WHEN it has failed THEN no entry is added
+- GIVEN a check that finds a question not answered WHEN the journal is read THEN no entry holds a word of the question, of the answer or of the explanation
+
+### JRN-B12 A question whose turn did not fail counts as no failure
+
+WHEN a question's turn ends without a failure THE journal SHALL keep for it no stage and no kind of failure, also when its answer says that the agent could not finish (AGT-B13, AGT-B35) or Telegram does not take that answer.
+
+- GIVEN a spoken question answered with the sentence that the agent could not finish WHEN its entry is read THEN it names no stage
+- GIVEN an answer on Telegram that Telegram does not take WHEN its entry is read THEN it names no stage
+- GIVEN a question whose model call failed and whose apology Telegram does not take WHEN its entry is read THEN it names the stage `agent` and no other
+
 ## Acceptance criteria
 
 - TGB-AC12 (TGB-B13): With a journal that cannot be written, questions are answered and one warning is logged
 - TGB-AC13 (TGB-B14): After the first entry of a new month the journal holds no entry older than the two months before it, also when months without entries lie between
-- TGB-AC15 (JRN-B2): A spoken turn, answered or failed, adds one entry to the journal
+- TGB-AC15 (JRN-B2): A spoken turn, answered or failed, adds one entry of a question to the journal, unless its handed-over question is left to the brain (JRN-B14)
+- JRN-AC15 (JRN-B14): A handed-over turn with a pending reply, and one that ends while the brain works, add no entry of the gateway
+- JRN-AC16 (JRN-B15): The entry of a handed-over turn holds the text agent's model calls and those of the brain's reply, also those of a reply that names a failure
+- JRN-AC14 (JRN-B13): The turn's entry names the stage and the kind of the failure that a reply of the brain names, and none for a brain that cannot be reached
 - JRN-AC1 (JRN-B1): After an answered and a failed question the journal holds no word of a question or an answer, no account number and no message of an error
 - JRN-AC2 (JRN-B2): A turn that hears no speech adds no entry
-- JRN-AC3 (JRN-B3): Each question the bot asks the agent adds one entry as asked on Telegram, and a command, a photo and a stranger's message add none
+- JRN-AC3 (JRN-B3): Each question the bot asks the agent adds one entry of a question as asked on Telegram, and a command, a photo and a stranger's message add none
 - JRN-AC4 (JRN-B4): A run of `homespeaker ask` adds no entry
 - JRN-AC5 (JRN-B5): Entries that two processes add at once are all readable
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one
 - JRN-AC7 (JRN-B7): A journal write held for 10 seconds does not delay the answer to another chat
 - JRN-AC8 (JRN-B7): A journal write of the voice gateway held for 10 seconds does not delay the next spoken turn, which is answered before the write ends
-- JRN-AC9 (JRN-B2): A follow-up turn that fails without a sound adds one entry that names its stage and kind
-- JRN-AC10 (JRN-B2): A follow-up turn answered with the word of silence adds one entry with the tokens of its model calls
+- JRN-AC9 (JRN-B8): A recorded call is read back from the journal with its input, output, cache read, cache write and search numbers
+- JRN-AC10 (JRN-B9): The sum over calls with cached input, cache writes of both lifetimes and web searches counts each of them once, at its own price
+- JRN-AC11 (JRN-B10): Both default models of the settings have a held price
+- JRN-AC12 (JRN-B11): A check whose call gets a reply adds one entry marked as a check's, with the model and tokens and no word of anybody, and a call without a reply adds none
+- JRN-AC13 (JRN-B12): An answer that says the agent could not finish and an answer that Telegram does not take add no stage and no kind of failure
+- JRN-AC17 (JRN-B2): A follow-up turn that fails without a sound adds one entry that names its stage and kind
+- JRN-AC18 (JRN-B2): A follow-up turn answered with the word of silence adds one entry with the tokens of its model calls

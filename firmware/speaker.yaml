@@ -59,7 +59,7 @@ logger:
   # The board's USB port. Improv Serial needs the logger on it.
   hardware_uart: USB_SERIAL_JTAG
   logs:
-    script: INFO # `turn_limit` restarts ten times a second during an answer
+    script: INFO # two scripts restart ten times a second during an answer
 
 i2c:
   sda: 11
@@ -311,6 +311,10 @@ globals:
     restore_value: false
     initial_value: "false"
   - id: speech_playing # the loudspeaker has begun to play it
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: answer_silent # nothing has played for a second, but the answer goes on
     type: bool
     restore_value: false
     initial_value: "false"
@@ -577,6 +581,16 @@ script:
                 msg.event_type = esphome::api::enums::VOICE_ASSISTANT_RUN_END;
                 id(assistant).on_event(msg);
 
+  # After "Let me check." an answer can take seconds to go on. Only the ring asks:
+  # for everything else, such as the wake word, the answer still plays.
+  - id: answer_silence
+    mode: restart
+    then:
+      - delay: 1s
+      - globals.set:
+          id: answer_silent
+          value: "true"
+
   - id: apply_mute
     then:
       - if:
@@ -656,7 +670,7 @@ script:
     then:
       - if:
           condition:
-            lambda: return id(speech_playing);
+            lambda: return id(speech_playing) && !id(answer_silent);
           then:
             - globals.set: { id: ring_state, value: '"speaking"' }
           else:
@@ -828,7 +842,11 @@ interval:
             - globals.set:
                 id: speech_playing
                 value: "true"
-            - script.execute: turn_limit # from the last sound on
+            - globals.set:
+                id: answer_silent
+                value: "false"
+            - script.execute: answer_silence # from the last sound on
+            - script.execute: turn_limit # this one too
       # The turn is over: forget it and give the microphone back.
       - if:
           condition:
