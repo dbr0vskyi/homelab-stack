@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import shutil
+import sqlite3
 import tempfile
 import threading
 import time
@@ -30,6 +31,7 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
+from homespeaker import journal as journal_module
 from homespeaker import outbox, tracing
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.assistant import Assistant
@@ -65,11 +67,15 @@ from tests.test_brain_service import killed_with_tasks
 from tests.test_brain_tasks import (
     Gate,
     about,
+    blocked,
     cancel,
     chat_and_tasks,
     has_result,
+    sending,
     settled,
     start,
+    tasks_kept,
+    tried_again,
     turn,
 )
 
@@ -1633,6 +1639,114 @@ def test_a_task_lost_in_a_crash_is_journalled_once_at_the_next_start(
     ]
     asyncio.run(start_and_stop())
     assert len(journal()) == 3
+
+
+@pytest.mark.parametrize("month", ["has room", "is full"])
+# BREC-AC24, AC 7
+def test_a_tasks_entry_is_added_once_the_journal_takes_it(
+    home: Path,
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    month: str,
+) -> None:
+    claude.script = chat_and_tasks
+    tried = sending(monkeypatch)
+    # The outbox takes nothing either, so that the task is still to be tried later.
+    out = blocked("outbox")
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            if month == "is full":
+                Journal(Settings()).record("speaker")
+                with monkeypatch.context() as full:
+                    full.setattr(journal_module, "MAX_FILE_BYTES", 0)
+                    await running.handle(asked("start:boats"))
+                    await until(lambda: tried)
+            else:
+                folder = blocked("journal")
+                await running.handle(asked("start:boats"))
+                await until(lambda: tried)
+                await tried_again(running, lambda: len(tried) >= 2)
+                folder.unlink()
+            out.unlink()
+            await tried_again(running, lambda: not tasks_kept())
+            running.settle_ended_tasks()
+            expected = "speaker" if month == "is full" else "Telegram"
+            assert [entry.source for entry in journal()] == [expected]
+
+    asyncio.run(scenario())
+
+    assert len(journal()) == 1
+
+
+# BREC-AC25, AC 7
+def test_a_tasks_entry_holds_the_calls_that_the_kept_tasks_did_not_take(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) != "background":
+            return chat_and_tasks(body)
+        usage = {"input_tokens": 777, "output_tokens": 20}
+        if tool_results(body):
+            return reply("All about boats.", usage=usage)
+        return reply(use("current_date_and_time"), usage=usage)
+
+    def full(store: TaskStore, number: int, call: ModelCall) -> None:
+        msg = "database or disk is full"
+        raise sqlite3.OperationalError(msg)
+
+    claude.script = script
+    monkeypatch.setattr(TaskStore, "add_call", full)
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("start:boats"))
+            await settled()
+            [entry] = journal()
+            assert [usage.input_tokens for usage in entry.usage] == [777, 777]
+            assert entry.failed_stage is None
+
+    asyncio.run(scenario())
+
+    assert [message.text for _, message in outbox.waiting(Settings())] == [about("boats")]
+
+
+@pytest.mark.parametrize("run_", ["ran", "could not begin"])
+# BREC-AC9, AC 7
+def test_a_start_adds_the_entry_that_a_stop_could_not_write(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_: str
+) -> None:
+    claude.script = chat_and_tasks
+    tried = sending(monkeypatch)
+    folder = blocked("journal")
+    if run_ == "could not begin":
+
+        def full(store: TaskStore, number: int, now: datetime) -> bool:
+            msg = "database or disk is full"
+            raise sqlite3.OperationalError(msg)
+
+        monkeypatch.setattr(TaskStore, "begin", full)
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home_:
+            running = BrainService(home_.assistant)
+            await running.handle(asked("start:boats"))
+            await until(lambda: tried)
+            await running.close(grace=1)
+            folder.unlink()
+            for _ in range(2):  # the second start finds nothing to add
+                running = BrainService(home_.assistant)
+                await running.recover_tasks()
+                await running.close()
+                [entry] = journal()
+                if run_ == "ran":
+                    assert (len(entry.usage), entry.cause) == (1, None)
+                else:
+                    assert (len(entry.usage), entry.cause) == (0, "OperationalError")
+                    assert entry.failed_stage == "brain"
+
+    asyncio.run(scenario())
 
 
 # BREC-AC8, BREC-AC10, TRACE-AC1, TRACE-AC4, AC 12

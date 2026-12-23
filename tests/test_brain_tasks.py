@@ -12,17 +12,20 @@ import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, closing
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import httpx2
 import pytest
 
 from homespeaker import outbox
+from homespeaker.brain import service as brain_service
+from homespeaker.brain.assistant import Assistant
 from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.service import NOT_FINISHED, BrainService
 from homespeaker.brain.tasks import Task, TaskStore
+from homespeaker.journal import Entry, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from tests.fake_claude_brain import (
@@ -782,6 +785,295 @@ def test_a_sound_file_that_is_locked_is_not_set_aside(
 
     assert [file.name for file in tmp_path.iterdir()] == ["tasks.sqlite"]
     assert kept(TaskStore(path), number).state == "waiting"
+
+
+class Disk:
+    """The disk under the kept tasks, which takes everything, reads only or nothing."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.takes = "everything"
+        connect = TaskStore._connect
+
+        def connected(store: TaskStore) -> sqlite3.Connection:
+            if self.takes == "nothing":
+                msg = "disk I/O error"
+                raise sqlite3.OperationalError(msg)
+            db = connect(store)
+            if self.takes == "reads":
+                db.execute("PRAGMA query_only = ON")  # every write fails
+            return db
+
+        monkeypatch.setattr(TaskStore, "_connect", connected)
+
+
+def blocked(folder: str) -> Path:
+    """Put a file where a folder of the data folder belongs, so that nothing can be kept in it."""
+    path = Settings().data_dir / folder
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("a file where the folder belongs")
+    return path
+
+
+def sending(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Each text that was tried to be left in the outbox, whether it was taken or not."""
+    tried: list[str] = []
+    send = outbox.send
+
+    def counted(settings: Settings, text: str, *, conversation: str | None = None) -> None:
+        try:
+            send(settings, text, conversation=conversation)
+        finally:
+            tried.append(text)
+
+    monkeypatch.setattr(outbox, "send", counted)
+    return tried
+
+
+class Memory:
+    """The chat's memory of what was sent, which a test can stop from taking writes."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.takes = True
+        self.tried: list[str] = []
+        remember = Assistant.remember_sent
+
+        async def remembering(assistant: Assistant, conversation: str, text: str) -> None:
+            if not self.takes:
+                self.tried.append(text)
+                raise sqlite3.OperationalError
+            await remember(assistant, conversation, text)
+            self.tried.append(text)
+
+        # On the class: the assistant itself takes no new attribute.
+        monkeypatch.setattr(Assistant, "remember_sent", remembering)
+
+
+async def tried_again(running: BrainService, condition: Callable[[], object]) -> None:
+    """Have the service try what is left, as its loop does, until the condition holds."""
+    async with asyncio.timeout(10):
+        while not condition():
+            running.settle_ended_tasks()
+            await asyncio.sleep(0.01)
+
+
+def journal() -> list[Entry]:
+    today = date.today()
+    return Journal(Settings()).read(today - timedelta(days=1), today + timedelta(days=1))
+
+
+# BTASK-AC16, AC 5
+def test_a_task_whose_run_is_over_holds_no_place_where_the_kept_tasks_failed(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listing = use("list_background_tasks", call="list")
+    claude.script = calling({"working": listing, "drop-first": cancel(1), "drop-third": cancel(3)})
+    disk, memory = Disk(monkeypatch), Memory(monkeypatch)
+
+    async def scenario() -> None:
+        alpha, beta, zeta = (gate.hold(of_task(name)) for name in ("alpha", "beta", "zeta"))
+        async with service(tmp_path) as running:
+            for name in ("alpha", "beta", "gamma", "delta", "epsilon"):  # as many as may be open
+                await running.handle(asked(f"start:{name}"))
+            await until(lambda: len(gate.of(of_task())) == 2)
+            # From here no write is taken: one task runs and ends, three cannot begin.
+            disk.takes = "reads"
+            alpha.set()
+            await until(lambda: len(memory.tried) == 4)
+            disk.takes = "everything"
+
+            await running.handle(asked("start:zeta"))
+            assert told(claude.of("text")[-1]) == ("Task 6 is started.", False)
+            await until(lambda: gate.of(of_task("zeta")))
+            await running.handle(asked("What are you working on?"))
+            listed = json.loads(told(claude.of("text")[-1])[0])
+            assert [entry["id"] for entry in listed] == [2, 6]
+            for word in ("drop-first", "drop-third"):
+                await running.handle(asked(word))
+                words, is_error = told(claude.of("text")[-1])
+                assert "there is no such task" in words
+                assert is_error
+            beta.set()
+            zeta.set()
+            await until(lambda: len(memory.tried) == 6)
+
+    asyncio.run(scenario())
+
+    assert sorted(left()) == sorted(
+        [(about(name), "chat-1") for name in ("alpha", "beta", "zeta")]
+        + [(about(name, COULD_NOT_DO), "chat-1") for name in ("gamma", "delta", "epsilon")]
+    )
+
+
+@pytest.mark.parametrize("answered", [True, False], ids=["answered", "failed"])
+@pytest.mark.parametrize("failing", ["tasks", "journal", "outbox"])
+# BTASK-AC17, AC 6
+def test_a_task_gets_its_one_message_whatever_fails_as_it_ends(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    failing: str,
+    answered: bool,
+) -> None:
+    if not answered:
+        claude.script = lambda body: (
+            reply("half", stop="max_tokens") if role(body) == "background" else chat_and_tasks(body)
+        )
+    disk, memory, tried = Disk(monkeypatch), Memory(monkeypatch), sending(monkeypatch)
+    message = (about("boats", None if answered else COULD_NOT_DO), "chat-1")
+
+    async def scenario() -> None:
+        work = gate.hold(of_task())
+        async with service(tmp_path) as running:
+            await running.handle(asked("start:boats"))
+            await until(lambda: gate.of(of_task()))
+            if failing == "tasks":
+                disk.takes = "nothing"
+            else:
+                folder = blocked(failing)
+            work.set()
+            if failing == "outbox":
+                await until(lambda: len(tried) == 1)
+                await tried_again(running, lambda: len(tried) >= 2)
+                assert left() == []
+                folder.unlink()
+            await tried_again(running, lambda: memory.tried)
+            assert left() == [message]
+            if failing == "journal":
+                folder.unlink()
+            if failing == "tasks":
+                disk.takes = "everything"
+            else:
+                await tried_again(running, lambda: not tasks_kept())
+            running.settle_ended_tasks()
+        assert left() == [message]
+        assert len(journal()) == 1
+
+    asyncio.run(scenario())
+
+    lines = [record.getMessage() for record in caplog.records if record.levelno > logging.DEBUG]
+    for words in ("about boats", "All about", COULD_NOT_DO, "half"):
+        assert not [line for line in lines if words in line]
+    warned = sorted(line.rsplit(":", 1)[0] for line in lines if "cannot" in line)
+    expected = {
+        "tasks": ["A model call cannot be kept", "The kept tasks cannot be written"],
+        "journal": ["The journal cannot be written"],
+        "outbox": ["A result cannot be sent"],
+    }
+    assert warned == expected[failing]
+
+
+# BTASK-AC17, AC 6
+def test_the_running_service_sends_a_message_once_the_outbox_takes_it(
+    claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(brain_service, "TASK_CHECK_SECONDS", 0.01)
+    tried = sending(monkeypatch)
+    folder = blocked("outbox")
+
+    async def scenario() -> None:
+        async with service_on_socket():
+            await ask(Incoming("start:boats", "chat-1", Source.TELEGRAM))
+            await until(lambda: tried)
+            assert left() == []
+            folder.unlink()
+            await until(left)
+            await settled()
+
+    with tempfile.TemporaryDirectory(prefix="hs-", dir="/tmp") as home:
+        monkeypatch.setenv("HOME", home)  # a Unix socket's path has a length limit
+        asyncio.run(scenario())
+
+    assert left() == [(about("boats"), "chat-1")]
+
+
+@pytest.mark.parametrize("remembered", ["by a later try", "at the next start"])
+# BTASK-AC10, AC 6
+def test_a_result_that_the_memory_did_not_take_is_remembered_later(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remembered: str
+) -> None:
+    memory = Memory(monkeypatch)
+    memory.takes = False
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            await running.handle(asked("start:boats"))
+            await until(lambda: memory.tried)
+            if remembered == "by a later try":
+                memory.takes = True
+                await tried_again(running, lambda: not tasks_kept())
+            else:
+                await running.close(grace=1)  # its last try fails too
+                memory.takes = True
+                running = BrainService(home.assistant)
+                await running.recover_tasks()
+            await running.handle(asked("what about it"))
+            await running.close(grace=1)
+
+    asyncio.run(scenario())
+
+    assert said(claude.bodies[-1]).count(about("boats")) == 1
+    assert left() == [(about("boats"), "chat-1")]
+
+
+@pytest.mark.parametrize("disk_takes", ["everything again", "nothing"])
+# BTASK-AC18, AC 6
+def test_a_stop_tries_once_more_what_is_left_of_an_ended_task(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, disk_takes: str
+) -> None:
+    disk, memory, tried = Disk(monkeypatch), Memory(monkeypatch), sending(monkeypatch)
+    folders = [blocked("outbox"), blocked("journal")]
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            await running.handle(asked("start:boats"))
+            await until(lambda: tried)
+            if disk_takes == "nothing":
+                disk.takes, memory.takes = "nothing", False
+            else:
+                for folder in folders:
+                    folder.unlink()
+            async with asyncio.timeout(10):
+                await running.close(grace=1)
+
+    asyncio.run(scenario())
+
+    if disk_takes == "nothing":
+        assert left() == []
+    else:
+        assert left() == [(about("boats"), "chat-1")]
+        assert len(journal()) == 1
+        assert memory.tried == [about("boats")]
+        assert tasks_kept() == []
+
+
+# BTASK-AC13, AC 6
+def test_a_start_sends_the_answer_that_a_stop_could_not_leave_in_the_outbox(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tried = sending(monkeypatch)
+    folder = blocked("outbox")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            await running.handle(asked("start:boats"))
+            await until(lambda: tried)
+            await running.close(grace=1)
+            folder.unlink()
+            running = BrainService(home.assistant)
+            await running.recover_tasks()
+            await running.handle(asked("what now"))
+            await running.close(grace=1)
+
+    asyncio.run(scenario())
+
+    assert left() == [(about("boats"), "chat-1")]
+    assert about("boats") in said(claude.bodies[-1])
+    assert NOT_FINISHED not in sent(claude.bodies[-1])
 
 
 def add(store: TaskStore, conversation: str = "chat-a", name: str = "boats") -> int:
