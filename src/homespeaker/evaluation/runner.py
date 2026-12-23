@@ -17,7 +17,11 @@ from homespeaker.evaluation.report import (
     RunResult,
     Score,
     build_report,
+    run_cost,
 )
+
+# How many more runs a case gets that did worse than its accepted share (EVAL-B39).
+FURTHER_RUNS = 3
 
 
 def _score(expectation: Expectation, failure: Failure | None) -> Score:
@@ -84,17 +88,43 @@ def run_cases(
     prompts: Mapping[str, str] | None = None,
     models: Mapping[str, str] | None = None,
     tools: Sequence[Mapping[str, Any]] | None = None,
+    accepted: Mapping[str, float] | None = None,
+    limit_dollars: float | None = None,
 ) -> Report:
     """Run the cases one after another, each as often as it says.
 
-    `tools` are the definitions of the tools the function offers its model; the
-    report holds their fingerprint. The other arguments after `answer` are only
-    passed on to the report.
+    A case whose share of passed runs is then below the one `accepted` holds for
+    its id gets further runs. Once the runs made have cost `limit_dollars`, as
+    `price` counts them, no run starts any more. `tools` are the definitions of
+    the tools the function offers its model; the report holds their fingerprint.
+    The other arguments after `answer` are only passed on to the report.
     """
     if not cases:
         msg = "there is no case to run"
         raise ValueError(msg)
-    results = [(case.id, [_run(case, answer) for _ in range(case.runs)]) for case in cases]
+    results: list[tuple[str, list[RunResult]]] = []
+    unfinished: list[str] = []
+    spent = 0.0
+    for case in cases:
+        runs: list[RunResult] = []
+        due = case.runs
+        while len(runs) < due:
+            # The margin keeps a sum of floats from falling just short of the limit.
+            if limit_dollars is not None and spent >= limit_dollars - 1e-9:
+                unfinished.append(case.id)
+                break
+            run = _run(case, answer)
+            runs.append(run)
+            spent += run_cost(run, price)
+            # Only once, when the case's own runs are made: did it do worse than accepted?
+            if (
+                len(runs) == case.runs
+                and accepted is not None
+                and case.id in accepted
+                and sum(made.passed for made in runs) / len(runs) < accepted[case.id]
+            ):
+                due += FURTHER_RUNS
+        results.append((case.id, runs))
     return build_report(
         results,
         model=model,
@@ -106,4 +136,6 @@ def run_cases(
         models=models,
         cases_fingerprint=cases_fingerprint(cases),
         tools_fingerprint=None if tools is None else tools_fingerprint(tools),
+        unfinished=unfinished,
+        stopped_at_limit=bool(unfinished),
     )
