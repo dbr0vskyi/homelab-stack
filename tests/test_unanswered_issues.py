@@ -650,6 +650,7 @@ def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) ->
     for _ in range(3):
         # A failed question is a case by rule: no check explains it.
         bot.keep(stage="agent", kind="QuaggaError", **heard)
+        bot.keep(stage="Quagga stage", kind="QuaggaError", **heard)
 
     bot.check(hours=1)
 
@@ -657,9 +658,8 @@ def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) ->
         whole = f"{request.full_url} {request.header_items()} {request.data!r}"
         assert "Quagga" not in whole
     opened = {sent["title"]: sent["body"] for sent in github.sent("POST")}
-    assert sorted(opened) == sorted(
-        [WEATHER, "Technical failure: agent, other", MISUNDERSTOOD, CONTRADICTED]
-    )
+    failures = ["Technical failure: agent, other", "Technical failure: other, other"]
+    assert sorted(opened) == sorted([WEATHER, *failures, MISUNDERSTOOD, CONTRADICTED])
     assert "lacked a tool or data" in opened[WEATHER]
     for title, body in opened.items():
         assert not any(character.isdigit() for character in title + body)
