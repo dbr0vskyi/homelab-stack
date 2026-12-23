@@ -28,6 +28,7 @@ The phases' own runs showed:
 - Phase 4: `tests/test_brain_tasks.py`, `tests/test_brain_records.py` and `tests/test_brain_service.py`, 125 passed, also repeated file by file under concurrent runs. `ruff check`, `ruff format --check` and `mypy` were clean.
 - After the fixes for the review: `tests/test_brain_tasks.py`, `tests/test_brain_records.py`, `tests/test_brain_service.py`, `tests/test_gateway_hand_over.py`, `tests/test_journal.py` and `tests/test_brain_limits.py`, 264 passed. The two store cases of the BTASK-AC17 test failed before the fix in `service.py`.
 - In a preview of the gate's check after the fixes, `uv run pytest` reported no failure and `make check` failed on one test, `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which allows the tram query 0.5 s. The test passed when run alone, and the command it times imports none of the files this change touches, so the failure is put down to load on the machine.
+- The gate then reported the same single failure. A person confirmed that the test fails under the load of other projects on that computer and passes on its own, and ruled that nothing is changed for it.
 
 ## Deviations
 
