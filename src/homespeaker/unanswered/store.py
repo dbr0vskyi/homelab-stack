@@ -104,7 +104,7 @@ class CaseStore:
         """Whether the case with this id is kept. It blocks on the disk."""
         if not ID_PATTERN.fullmatch(case_id):
             return False
-        case =_read(self._folder / f"{case_id}.json")
+        case = _read(self._folder / f"{case_id}.json")
         return case is not None and not self._too_old(case.at.timestamp())
 
     def delete(self, case_id: str) -> bool:
@@ -112,7 +112,7 @@ class CaseStore:
         # Only an id names a file: `../x` must not reach outside the folder.
         if not ID_PATTERN.fullmatch(case_id):
             return False
-        file =self._folder / f"{case_id}.json"
+        file = self._folder / f"{case_id}.json"
         existed = file.exists()
         file.unlink(missing_ok=True)
         return existed
