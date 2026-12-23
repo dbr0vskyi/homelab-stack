@@ -16,6 +16,8 @@ import threading
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
+from http.client import HTTPMessage
+from typing import IO
 
 from opentelemetry import trace
 from opentelemetry.context import Context
@@ -34,6 +36,33 @@ from homespeaker.settings import Settings
 SEND_TIMEOUT_SECONDS = 5.0  # AGT-B25
 
 logger = logging.getLogger(__name__)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow no redirect: it could lead the trace and its key elsewhere (AGT-B50)."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> None:
+        """Make no new request, so the redirect is raised as an `HTTPError`."""
+
+
+def post_once(request: urllib.request.Request, *, timeout: float) -> None:
+    """Send `request` to the host it names and no other; raise if that fails.
+
+    `urlopen` is not used: it follows redirects and takes a proxy from the
+    environment (AGT-B49). The empty `ProxyHandler` turns proxies off.
+    """
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    # The opener raises for any status that is not a success.
+    with opener.open(request, timeout=timeout):
+        pass
 
 
 class PhoenixExporter(SpanExporter):
@@ -60,9 +89,8 @@ class PhoenixExporter(SpanExporter):
             },
             method="POST",
         )
-        # `urlopen` raises for any status that is not a success.
-        with urllib.request.urlopen(request, timeout=SEND_TIMEOUT_SECONDS):  # noqa: S310
-            return SpanExportResult.SUCCESS
+        post_once(request, timeout=SEND_TIMEOUT_SECONDS)
+        return SpanExportResult.SUCCESS
 
 
 def make_exporter(settings: Settings) -> SpanExporter:
@@ -121,6 +149,9 @@ def _reason(error: Exception) -> str:
     # `HTTPError` is a kind of `URLError`, so it is checked first.
     if isinstance(error, urllib.error.HTTPError):
         match error.code:
+            case 301 | 302 | 303 | 307 | 308:
+                text = "Phoenix answered with a redirect"
+                return f"{text} (HTTP {error.code}), which is not followed"
             case 401 | 403:
                 text = "Phoenix refused the key"
             case 503:
