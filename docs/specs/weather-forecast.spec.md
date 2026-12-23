@@ -20,19 +20,21 @@ The weather forecast gets the weather of the home or of a named place from Open-
 
 ## Behaviours
 
-### FCST-B1 A position is sent with one decimal
+### FCST-B1 A position is sent unrounded
 
-WHEN the forecast asks Open-Meteo for the weather of a place THE forecast SHALL send that place's latitude and longitude rounded to one decimal place.
+WHEN the forecast asks Open-Meteo for the weather of a place THE forecast SHALL send, without rounding, the latitude and longitude that `SPEAKER_HOME_POSITION` holds, for the home, or that the place search gave, for a named place.
 
-- GIVEN `SPEAKER_HOME_POSITION=52.5163,13.3777` WHEN the weather of the home is asked for THEN the request holds `52.5` and `13.4` and no more exact number
-- GIVEN a named place that the search finds at `54.3521,18.6466` WHEN its weather is asked for THEN the request holds `54.4` and `18.6`
+- GIVEN `SPEAKER_HOME_POSITION=52.5163,13.3777` WHEN the weather of the home is asked for THEN the request holds `52.5163` and `13.3777`
+- GIVEN `SPEAKER_HOME_POSITION=+52.516300,13.3777` WHEN the weather of the home is asked for THEN the request holds the number 52.5163, with or without the `+` and the last two zeros
+- GIVEN a named place that the search finds at `52.52437,13.41053` WHEN its weather is asked for THEN the request holds `52.52437` and `13.41053`
 
 ### FCST-B2 Nothing written says where the home is
 
-WHEN `homespeaker` logs, reports an error, traces a turn, answers a tool call or writes a file THE program SHALL put in it neither the home's position, exact or rounded to one decimal, nor any coordinate or elevation that a service returns for the home.
+WHEN `homespeaker` logs, reports an error, traces, answers a tool call, asks a model, journals a question or writes a file THE program SHALL put in it neither a coordinate that it takes from `SPEAKER_HOME_POSITION` nor a coordinate or elevation that a service returns for the home, exact or rounded to any number of decimals.
 
-- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` and a forecast API that refuses the request with a reason that repeats the position WHEN the weather of the home is asked for THEN no log line, error, tool result or trace holds the position, exact or rounded
-- GIVEN a forecast API that cannot be reached, and an error that names the address of the request, WHEN the weather of the home is asked for THEN no log line, error, tool result or trace holds that address or the position
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` and a forecast API that refuses the request with a reason that repeats the position WHEN the weather of the home is asked for THEN no log line, error, tool result, model request, trace, journal entry or file holds the position, exact or rounded
+- GIVEN a forecast API that cannot be reached, and an error that names the address of the request, WHEN the weather of the home is asked for THEN none of these holds that address or the position
+- GIVEN a forecast API whose answer names the coordinates and the elevation of the point it used WHEN the weather of the home is asked for THEN the weather is given and none of these holds any of those numbers
 
 ### FCST-B3 Times and dates are those of the set time zone
 
@@ -108,11 +110,23 @@ WHEN `docs/setup-guide.md` and `README.md` are read THE repository SHALL say in 
 
 - GIVEN the setup guide WHEN its settings are read THEN it says that this is the position whose weather is given when no place is named, written as latitude and longitude with a comma between them
 
+### FCST-B14 A sent number has no exponent
+
+WHEN the forecast sends a latitude or a longitude to Open-Meteo THE forecast SHALL write it in plain decimal notation, without an exponent.
+
+- GIVEN a named place that the search finds at a longitude of 0.00001 WHEN its weather is asked for THEN the request holds `0.00001` and not `1e-05`
+
+### FCST-B15 The setup guide says what Open-Meteo gets
+
+WHEN `docs/setup-guide.md` is read THE repository SHALL say in it that Open-Meteo gets the home's exact position with each request for the weather at home and may keep coordinates in its server logs for up to 90 days.
+
+- GIVEN the setup guide WHEN its part on the home's position is read THEN it says that the position goes to Open-Meteo unrounded, and that Open-Meteo's server logs may hold coordinates and are deleted after 90 days
+
 ## Acceptance criteria
 
-- FCST-AC1 (FCST-B1): A request for the weather holds the position rounded to one decimal, for the home and for a named place
-- FCST-AC2 (FCST-B2): After a refused request, an unreachable service and an unreadable answer, at DEBUG level, no log line, error text, trace or tool result holds the home's position, exact or rounded
-- FCST-AC3 (FCST-B2): After a successful answer, no log line, trace or tool result holds the home's position, exact or rounded, or a coordinate or elevation that a service returned for it
+- FCST-AC1 (FCST-B1): A request for the weather at home holds the latitude and longitude of `SPEAKER_HOME_POSITION` without rounding, and a request for a named place holds the coordinates that the place search gave
+- FCST-AC2 (FCST-B2): After a refused request, an unreachable service and an unreadable answer, at DEBUG level, no log line, error text, tool result, model request, trace, journal entry or file that the program writes holds the home's position, exact or rounded, or a coordinate or elevation that the service returned for it
+- FCST-AC3 (FCST-B2): After a successful answer, at DEBUG level, no log line, error text, tool result, model request, trace, journal entry or file that the program writes holds the home's position, exact or rounded, or a coordinate or elevation that a service returned for it
 - FCST-AC4 (FCST-B3): Hours and dates are those of `SPEAKER_TIMEZONE`, also in a week in which the clocks change and for a place in another zone
 - FCST-AC5 (FCST-B4): A chance of rain, an amount and a condition of rain given with a time are reported for the hour that ends at that time
 - FCST-AC6 (FCST-B5): For a name that the search matches with several places, the first is taken
@@ -124,3 +138,5 @@ WHEN `docs/setup-guide.md` and `README.md` are read THE repository SHALL say in 
 - FCST-AC12 (FCST-B11): `README.md` names Open-Meteo, with a link, and GeoNames as sources, each with CC BY 4.0
 - FCST-AC13 (FCST-B12): `.env.example` holds `SPEAKER_HOME_POSITION` with an empty value
 - FCST-AC14 (FCST-B13): The setup guide and the README each say what `SPEAKER_HOME_POSITION` is for
+- FCST-AC15 (FCST-B14): A latitude or longitude nearer to 0 than 0.0001 is sent in plain decimal notation, without an exponent
+- FCST-AC16 (FCST-B15): `docs/setup-guide.md` says that Open-Meteo gets the home's exact position with each request for the weather at home and may keep coordinates in its server logs for up to 90 days
