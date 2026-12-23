@@ -27,7 +27,7 @@ WHEN the cases have run THE harness SHALL report for each case its id, whether i
 
 ### EVAL-B20 The report says why a run failed
 
-WHEN a run failed THE harness SHALL report why: each expectation that did not hold, with what was expected and what was seen, or the error that the function under test raised.
+WHEN a run failed THE harness SHALL report why: each expectation that did not hold and each check of every answer (EVAL-B15) that failed, with what was expected and what was seen, or the error that the function under test raised.
 
 - GIVEN a run in which two expectations did not hold WHEN the report is made THEN it lists both, each with what was expected and what was seen
 - GIVEN a run in which the function under test raised an error WHEN the report is made THEN it gives that error
@@ -118,21 +118,22 @@ WHEN a run is put in the JSON report THE harness SHALL give as `question` and `e
 
 ### EREP-B9 The JSON report says what each run did
 
-WHEN the function under test has returned a result for a run THE harness SHALL give in the JSON report that run's `answer` and, under `tool_calls`, each call's `name`, `arguments` and `result`, with a null `result` where the function gave none.
+WHEN the function under test has returned a result for a run THE harness SHALL give in the JSON report that run's `answer`, its spoken part where the function gives one and, under `tool_calls`, each call's `name`, `arguments` and `result`, with a null `result` where the function gave none.
 
 - GIVEN a run with one tool call whose result the function gives WHEN the report file is read THEN `tool_calls` holds its name, arguments and result
 - GIVEN a function that gives no result for a call WHEN the report file is read THEN that call's `result` is null
+- GIVEN a function that gives a spoken part that differs from its answer WHEN the report file is read THEN the run holds both
 
 ### EREP-B10 Each code check of a run is a score
 
-WHEN a run's result is checked THE harness SHALL give under the run's `scores` in the JSON report one score for each expectation: `name` its kind (EVAL-B2), `annotator_kind` `CODE`, `score` 1 or 0 as it held or not, `label` `pass` or `fail`, and an empty mapping `metadata`.
+WHEN a run's result is checked THE harness SHALL give under the run's `scores` in the JSON report one score for each expectation and for each check of every answer (EVAL-B15): `name` its kind (EVAL-B2) or the check's name, `annotator_kind` `CODE`, `score` 1 or 0 as it held or not, `label` `pass` or `fail`, and an empty mapping `metadata`.
 
 - GIVEN a case with `contains` and `max_words` and an answer that meets the first alone WHEN the report file is read THEN the run's `scores` are `contains` with 1 and `pass`, and `max_words` with 0 and `fail`
 - GIVEN a case with two `contains` expectations WHEN the report file is read THEN the run holds a score named `contains` for each
 
 ### EREP-B11 A failed check's score says why
 
-WHEN an expectation of a run did not hold THE harness SHALL give as the `explanation` of its score what was expected and what was seen.
+WHEN an expectation of a run did not hold, or a check of every answer failed, THE harness SHALL give as the `explanation` of its score what was expected and what was seen.
 
 - GIVEN `contains: rain` and the answer `Sunny.` WHEN the report file is read THEN that score's explanation holds the expected text and the answer
 - GIVEN an expectation that held WHEN the report file is read THEN its score has no explanation
@@ -150,6 +151,13 @@ WHEN the function under test raised an error in a run THE harness SHALL give tha
 
 - GIVEN a function that raises WHEN the report file is read THEN the run holds its question and the error (EVAL-B20), and no answer, tool call or score
 
+### EREP-B19 The report marks a run whose model could not be asked
+
+WHEN a run failed because a request to the model got no answer of the model, the request having failed, run out of time or been answered with an error status, THE harness SHALL say for that run, in the text report and in the JSON report, that the model could not be asked.
+
+- GIVEN a refused key, a failed connection, a time-out, a rate limit, an overload or another error status that ends a run, or a run whose time ran out while a request waited, WHEN the report is made THEN the run is marked
+- GIVEN a run stopped at a limit of the function under test, or one that returns an answer after a request that failed, WHEN the report is made THEN it is not marked
+
 ### EREP-B14 The report says that the evaluation stopped
 
 WHEN the harness has stopped at the cost limit (EVAL-B40) THE harness SHALL say in the text report and in the JSON report that the evaluation stopped at its limit.
@@ -159,7 +167,7 @@ WHEN the harness has stopped at the cost limit (EVAL-B40) THE harness SHALL say 
 
 ### EVAL-B32 The report gives the tokens and their cost
 
-WHEN a report is made THE harness SHALL give the sum of the input tokens and the sum of the output tokens of the runs whose result states them and, when the caller gives the model's price, their cost in US dollars; in a report without a run that states them, each is given as not known.
+WHEN a report is made THE harness SHALL give the sum of the input tokens, cached ones included, and the sum of the output tokens of the runs that state them and, when the caller gives the price of every model that their calls name, their cost in US dollars; in a report without a run that states them, each is given as not known.
 
 - GIVEN two runs of 1,000 input and 100 output tokens each and a price of $0.10 and $0.50 per million WHEN the report is made THEN it gives 2,000 and 200 tokens and a cost of $0.0003
 - GIVEN no price WHEN the report is made THEN it gives the tokens and no cost
@@ -172,6 +180,20 @@ WHEN a report's cost is worked out from a price that has higher prices for a lon
 - GIVEN a run with two model calls of 60,000 input tokens each WHEN the report is made THEN both are counted at the prices for a shorter prompt
 - GIVEN a run with one model call of 100,001 input tokens WHEN the report is made THEN it is counted at the prices for a long prompt
 - GIVEN an answer function that gives only the totals of a run WHEN the report is made THEN the run is counted as one call of those totals
+
+### EREP-B17 Each call is counted at its own model, with its cache and searches
+
+WHEN a model call of a run states its model, its cache reads and writes or its web searches THE harness SHALL count that call in the cost as JRN-B9 and JRN-B16 count it, at the prices of the call's own model.
+
+- GIVEN a run whose calls used two models of different prices and one web search WHEN the report is made THEN each call is priced at its own model and the search is added
+- GIVEN a call that names a model for which the caller gives no price WHEN the report is made THEN it gives the tokens and no cost
+
+### EREP-B18 A failed run's answered calls are counted
+
+WHEN the function under test raised an error in a run and states the model calls that had been answered in it THE harness SHALL count their tokens and cost in the report and toward the cost limit (EVAL-B40).
+
+- GIVEN a run that fails after two answered calls WHEN the report is made THEN their tokens and cost are in its totals
+- GIVEN a limit of $1.20 and failed runs whose answered calls cost $0.60 each WHEN six runs are due THEN two are made
 
 ### EVAL-B24 A comparison lists the newly failing cases
 
@@ -245,3 +267,6 @@ WHEN a file is written under `evals/reports/` THE repository SHALL have git igno
 - EVAL-AC27 (EVAL-B27): The verdict is a failure below the threshold or with a newly failing case, and a pass at the threshold with none
 - EREP-AC14 (EREP-B15): A report file with results and times, with or without other parts such as a model's name and tokens, is read and compared, its pass marks and its median used
 - EREP-AC15 (EREP-B16): Git lists no file written under `evals/reports/` as a change of the repository
+- EREP-AC16 (EREP-B17): The cost of a report with calls of two models, a cached input and a web search is that of each call at its model's prices plus the search, and with one model unpriced no cost is given
+- EREP-AC17 (EREP-B18): The answered calls of a failed run are in the report's tokens and cost, and they count toward the cost limit
+- EREP-AC18 (EREP-B19): A run ended by a failed model request is marked in both forms of the report, and one ended by a limit or answered despite a failed request is not
