@@ -545,10 +545,26 @@ SAME_HOST = "http://phoenix.example.test:6006/other"
         (303, ELSEWHERE, False),
         (307, ELSEWHERE, False),
         (308, ELSEWHERE, False),
+        (301, SAME_HOST, False),
         (302, SAME_HOST, False),
+        (303, SAME_HOST, False),
+        (307, SAME_HOST, False),
+        (308, SAME_HOST, False),
         (307, ELSEWHERE, True),
     ],
-    ids=["301", "302", "303", "307", "308", "same host", "proxy"],
+    ids=[
+        "301",
+        "302",
+        "303",
+        "307",
+        "308",
+        "301 same host",
+        "302 same host",
+        "303 same host",
+        "307 same host",
+        "308 same host",
+        "proxy",
+    ],
 )
 @pytest.mark.usefixtures("phoenix_key")
 def test_a_trace_and_its_key_go_to_phoenix_alone(
