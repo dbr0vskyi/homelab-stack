@@ -137,7 +137,7 @@ To end a conversation, do any of these:
 
 - say nothing: the turn ends without a sound
 - say only words of ending, such as "thanks", "that's all", "never mind" or "goodbye"
-- mute the microphones with KEY1, which ends the conversation at once: nothing more is sent, also if you unmute straight away
+- mute the microphones with KEY1, which ends the conversation: nothing more is sent from then on, also if you unmute straight away, but what you said before the press may still be answered
 
 Saying "Hey Jarvis" while the ring pulses starts your question over, as a normal one.
 
