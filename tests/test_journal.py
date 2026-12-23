@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import threading
 from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, date, datetime, timedelta
@@ -17,13 +18,16 @@ from homespeaker.gateway import control
 from homespeaker.journal import FOLDER, MAX_FILE_BYTES, Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
+from tests import fake_claude_brain as fake_brain
+from tests import test_brain_tasks as brain_tasks
 from tests.fake_device import QUESTION, gateway, tone, wait_until
 from tests.fake_speech import FakeTranscriber
 from tests.test_agent import API_KEY, FakeClaude, words
+from tests.test_brain_tasks import claude
 from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
 from tests.test_tracing import refused
 
-__all__ = ["fakes", "gateway_env"]  # fixtures
+__all__ = ["claude", "fakes", "gateway_env"]  # fixtures
 
 NOON = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 TODAY = NOON.date()
@@ -138,6 +142,127 @@ def test_a_month_over_its_size_takes_no_entry(caplog: pytest.LogCaptureFixture) 
     assert file.stat().st_size == full
     warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert warnings == ["The journal cannot be written: OSError"]
+
+
+# BREC-B31
+@pytest.mark.usefixtures("clean_env")
+def test_record_says_whether_anything_is_left_to_try() -> None:
+    folder = Settings().data_dir / FOLDER
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    folder.touch()  # a file where the folder belongs
+    assert journal().record("Telegram", [CALL]) is False
+
+    folder.unlink()
+    assert journal().record("Telegram", [CALL]) is True
+    assert [entry.source for entry in journal().read(TODAY, TODAY)] == ["Telegram"]
+
+    file = folder / "2026-12.jsonl"
+    file.write_bytes(b" " * MAX_FILE_BYTES + b"\n")
+    assert journal().record("Telegram", [CALL]) is True  # full: not to be tried again
+    assert journal().record("Telegram", [CALL]) is True  # nor later
+    assert journal().read(TODAY, TODAY) == []
+    assert file.stat().st_size == MAX_FILE_BYTES + 1
+
+
+# BREC-B31
+@pytest.mark.usefixtures("clean_env")
+def test_an_entry_written_only_in_part_can_be_tried_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write = os.write
+    with monkeypatch.context() as full_disk:
+        full_disk.setattr(os, "write", lambda descriptor, data: write(descriptor, data[:10]))
+        assert journal().record("speaker", [CALL]) is False
+
+    assert journal().record("speaker", [CALL]) is True
+    (entry,) = journal().read(TODAY, TODAY)
+    assert (entry.source, entry.usage[0].input_tokens) == ("speaker", 100)
+
+
+# BREC-B31
+@pytest.mark.usefixtures("clean_env")
+def test_an_entry_after_a_torn_line_is_read_whole() -> None:
+    journal().record("speaker", [CALL])
+    with files()[0].open("a") as file:
+        file.write('{"at": "2026-')  # cut off before its newline
+    journal().record("Telegram", [CALL])
+
+    assert [entry.source for entry in journal().read(TODAY, TODAY)] == ["speaker", "Telegram"]
+
+
+# JRN-AC22
+@pytest.mark.usefixtures("clean_env")
+def test_the_entry_of_a_task_is_written_once_whatever_month_holds_it() -> None:
+    # The task's turn came in October, and its entry was written in November.
+    began = datetime(2026, 10, 31, 12, 0, tzinfo=UTC)
+    in_november = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
+
+    assert journal(in_november).record("Telegram", [CALL], task_began=began) is True
+    # Tried again in December, as after a restart: the journal holds it already.
+    assert journal().record("Telegram", [CALL], task_began=began) is True
+    assert journal().record("Telegram", [CALL], task_began=NOON) is True  # another task
+    assert journal().record("Telegram", [CALL]) is True  # not a task
+
+    entries = journal().read(date(2026, 11, 1), TODAY)
+    assert [(entry.at, entry.task_began) for entry in entries] == [
+        (in_november, began),
+        (NOON, NOON),
+        (NOON, None),
+    ]
+    lines = [line for file in files() for line in file.read_text().splitlines()]
+    assert ["task_began" in json.loads(line) for line in lines] == [True, True, False]
+
+
+# BREC-AC24, AC 7
+def test_a_disk_that_cuts_a_tasks_entry_short_leaves_one_whole_entry_of_it(
+    claude: fake_brain.FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tried = brain_tasks.sending(monkeypatch)
+    write = os.write
+    cut: list[bytes] = []
+
+    def part(descriptor: int, data: bytes) -> int:
+        if b'"source"' not in data:  # not a line of the journal
+            return write(descriptor, data)
+        cut.append(data)
+        return write(descriptor, data[:10])
+
+    async def scenario() -> None:
+        async with brain_tasks.service(tmp_path) as running:
+            with monkeypatch.context() as full_disk:
+                full_disk.setattr(os, "write", part)
+                await running.handle(brain_tasks.asked("start:boats"))
+                await brain_tasks.until(lambda: tried and cut)
+                assert brain_tasks.journal() == []
+            # The disk takes files again, and the service goes on.
+            await brain_tasks.tried_again(running, lambda: not brain_tasks.tasks_kept())
+            assert [entry.source for entry in brain_tasks.journal()] == ["Telegram"]
+
+    asyncio.run(scenario())
+
+    assert len(brain_tasks.journal()) == 1
+
+
+# AC 6, AC 7
+def test_a_byte_that_is_not_utf_8_harms_only_its_own_line(
+    claude: fake_brain.FakeClaude, tmp_path: Path
+) -> None:
+    # Dated by the real clock, so that they share the month of the task's entry.
+    Journal(Settings()).record("speaker", [CALL])
+    with files()[0].open("ab") as file:
+        file.write(b'{"at": "\xff\n')  # as a damaged card leaves it
+    Journal(Settings()).record("speaker", [CALL])
+
+    async def scenario() -> None:
+        async with brain_tasks.service(tmp_path) as running:
+            await running.handle(brain_tasks.asked("start:boats"))
+            await brain_tasks.settled()
+
+    asyncio.run(scenario())
+
+    assert len(brain_tasks.left()) == 1  # the task's message
+    sources = [entry.source for entry in brain_tasks.journal()]
+    assert sources == ["speaker", "speaker", "Telegram"]
 
 
 def _write_many(number: int) -> None:

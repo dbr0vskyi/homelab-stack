@@ -24,7 +24,7 @@ import pytest
 from homespeaker import cli, outbox
 from homespeaker.brain import server
 from homespeaker.brain.client import ask, socket_path
-from homespeaker.brain.messages import Incoming, Reply, Request, Source
+from homespeaker.brain.messages import NOT_REACHED, Failure, Incoming, Reply, Request, Source
 from homespeaker.brain.reminders import ReminderStore
 from homespeaker.brain.service import BrainService, run
 from homespeaker.brain.tasks import Task, TaskStore
@@ -49,7 +49,17 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
-from tests.test_brain_tasks import about, calling, chat_and_tasks, of_task, told
+from tests.test_brain_tasks import (
+    Disk,
+    about,
+    blocked,
+    calling,
+    chat_and_tasks,
+    of_task,
+    sending,
+    start,
+    told,
+)
 
 NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
 
@@ -577,6 +587,74 @@ def test_without_an_owner_a_slow_voice_question_ends_in_time(
     assert left() == []
 
 
+def test_a_stop_tells_a_waiting_voice_caller_that_the_brain_cannot_be_reached(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    # BASK-AC14, AC 8
+    claude.script = lambda body: reply(use("current_date_and_time"))
+
+    async def scenario() -> Reply:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            gate.hold = lambda body: bool(tool_results(body))
+            asking = await arrives(running, asked("slow", voice=True, wait=30))
+            await gate.requests(2)
+            await running.close(grace=0)
+            return await asking
+
+    result = asyncio.run(scenario())
+
+    assert (result.text, result.spoken) == (NOT_REACHED, NOT_REACHED)
+    assert result.failure == Failure("connection", "CancelledError")
+    assert not result.pending
+    assert len(result.model_calls) == 1
+
+
+@pytest.mark.parametrize("terminal", [False, True], ids=["text message", "think"])
+def test_a_stop_tells_a_waiting_text_caller_that_the_work_was_not_finished(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, terminal: bool
+) -> None:
+    # BASK-AC15, AC 8
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+    reminder = use("set_reminder", {"text": "Buy bread.", "at": "2099-01-31T08:30:00"})
+    # The terminal has neither reminders nor tasks, so its run changes nothing.
+    changes = [] if terminal else [reminder, start("alpha")]
+    first = reply(*changes) if changes else reply(use("current_date_and_time"))
+
+    def script(body: Body) -> Body:
+        return reply("A report.") if role(body) == "background" else first
+
+    claude.script = script
+
+    async def scenario() -> Reply:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            gate.hold = lambda body: role(body) == "text" and bool(tool_results(body))
+            asking = await arrives(running, asked("change them", terminal=terminal))
+            async with asyncio.timeout(10):
+                while not any(map(gate.hold, gate.asked)):  # the tools have run
+                    await asyncio.sleep(0.01)
+            await running.close(grace=0)
+            return await asking
+
+    result = asyncio.run(scenario())
+
+    sentence, *lines = result.text.split("\n")
+    assert sentence == "Sorry, I could not finish that. Please try again."
+    if terminal:
+        assert lines == []
+    else:
+        added, started = sorted(lines, key=lambda line: line.startswith("Task "))
+        assert added.startswith("Reminder 1 is set for ")
+        assert added.endswith(": Buy bread.")
+        assert started == "Task 1 is started: alpha"
+    assert result.failure == Failure("brain", "CancelledError")
+    assert not result.pending
+    assert len(result.model_calls) == 1
+    # The caller got it: only the background task has a message of its own.
+    assert [text for text, _ in left() if not text.startswith("Your request: ")] == []
+
+
 def test_a_stop_while_a_voice_question_is_given_up_does_not_record_it_twice(
     claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -649,31 +727,6 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
     assert later.index("alpha") < later.index("bravo") < later.index("charlie")
     assert later.count(NOTE) == 2
     assert "tool_use" not in later
-
-
-# BASK-AC14
-def test_a_stop_that_cuts_a_waited_for_run_reads_as_a_brain_that_cannot_be_reached(
-    claude: FakeClaude, gate: Gate, tmp_path: Path
-) -> None:
-    async def scenario() -> Reply:
-        async with service(tmp_path) as running:
-            listening = await server.serve(running.handle, socket_path())
-            gate.hold = holding("slow")
-            incoming = Incoming("slow", "chat-1", Source.TELEGRAM)
-            asking = asyncio.create_task(ask(incoming, wait_seconds=30))
-            await gate.requests(1)
-            listening.close()
-            await running.close(grace=0.1)
-            return await asking
-
-    result = asyncio.run(scenario())
-    socket_path().unlink(missing_ok=True)
-    unreached = asyncio.run(ask(Incoming("next", "chat-1", Source.TELEGRAM)))
-
-    assert result.text == unreached.text
-    assert result.failure is not None
-    assert result.pending is False
-    assert left() == []
 
 
 @pytest.mark.parametrize(("voice", "conversation"), [(False, "chat-1"), (True, None)])
@@ -1206,24 +1259,20 @@ def test_a_stop_gives_tasks_the_same_time_to_end(
     assert not [body for body in asked_for if of_task("gamma")(body)]
 
 
-# BASK-AC13
+# BASK-AC13, AC 6
 def test_what_cannot_be_put_in_the_outbox_is_dropped_with_a_warning(
     claude: FakeClaude, gate: Gate, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    claude.script = chat_and_tasks
-    blocked = Settings().data_dir / "outbox"
-    blocked.parent.mkdir(parents=True, exist_ok=True)
-    blocked.write_text("a file where the folder belongs")
+    folder = blocked("outbox")
 
     async def scenario() -> None:
         async with brain(tmp_path) as home:
             running = BrainService(home.assistant)
             gate.hold = holding("slow")
             assert (await running.handle(asked("slow", "chat-2", wait=0.05))).pending
-            await running.handle(asked("start:boats"))
             gate.open()
             await running.close()
-            blocked.unlink()  # the folder takes files from here on
+            folder.unlink()  # the folder takes files from here on
             next_start = BrainService(home.assistant)
             await next_start.recover_tasks()
             await next_start.close()
@@ -1232,5 +1281,36 @@ def test_what_cannot_be_put_in_the_outbox_is_dropped_with_a_warning(
 
     assert left() == []
     warnings = [r.getMessage() for r in caplog.records if "cannot be sent" in r.getMessage()]
-    assert len(warnings) == 2
-    assert not [line for line in warnings if "boats" in line or "answer" in line]
+    assert len(warnings) == 1
+    assert "answer" not in warnings[0]
+
+
+# BASK-AC11, AC 6
+def test_a_start_tells_of_a_task_whose_end_the_kept_tasks_did_not_take(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = chat_and_tasks
+    disk, tried = Disk(monkeypatch), sending(monkeypatch)
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            hold_tasks(gate)
+            await running.handle(asked("start:alpha"))
+            await tasks_at_work(gate, 1)
+            disk.takes = "reads"
+            folder = blocked("outbox")
+            gate.open()
+            async with asyncio.timeout(10):
+                while not tried:  # the run has ended
+                    await asyncio.sleep(0.01)
+            await running.close()
+            disk.takes = "everything"
+            folder.unlink()
+            next_start = BrainService(home.assistant)
+            await next_start.recover_tasks()
+            await next_start.close()
+
+    asyncio.run(scenario())
+
+    assert left() == [not_finished("alpha")]

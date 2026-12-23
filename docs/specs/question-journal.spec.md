@@ -26,10 +26,18 @@ The journal is the record of the questions asked of the voice gateway, of the Te
 
 ### JRN-B1 An entry holds no words
 
-WHEN a question is added to the journal THE journal SHALL keep of it only the time, where it was asked, the model of each model call and what it is billed for (JRN-B8) and, for a failed one, the stage and the kind of the failure.
+WHEN a question is added to the journal THE journal SHALL keep of it only the time of writing, where it was asked, the model of each model call and what it is billed for (JRN-B8), for a failed one the stage and the kind of the failure, and for a background task the time its turn came, as `task_began`.
 
 - GIVEN a question that fails with a message of a provider WHEN its entry is read THEN it holds the stage and the kind, and nothing of that message
 - GIVEN an answered question of an approved account WHEN its entry is read THEN it holds no word of the question or the answer and no account number
+- GIVEN a question that is no background task WHEN its line is read THEN it has no `task_began`
+
+### JRN-B19 A background task's entry is added once
+
+WHEN the entry of a background task is to be added and its `task_began` tells that it is there already THE journal SHALL add nothing.
+
+- GIVEN a task's entry written in the month after the task's turn came WHEN it is to be added again, also in a later month, THEN the kept months from that of `task_began` on hold its source and `task_began`, and nothing is added
+- GIVEN only the entry of another task, with the same source and another `task_began`, WHEN a task's entry is to be added THEN it is written
 
 ### JRN-B2 A spoken turn adds one entry
 
@@ -65,7 +73,7 @@ WHEN the reply to a handed-over question names a failure other than that the bra
 WHEN the bot has a reply that is not pending (BASK-B3) to a question that it asked the brain (TGB-B24) THE bot SHALL add one entry to the journal as a question asked on Telegram, whether or not the reply can be sent.
 
 - GIVEN a question of an approved account that the brain answers, or fails at, within the wait WHEN the bot has the reply THEN one entry holds the reply's model calls and, for a failure, its stage and kind
-- GIVEN a run that a stop of the brain cuts short while the bot waits for it (BASK-B17) WHEN the bot has the reply THEN the bot's entry names that failure and holds no model call, while the brain's entry holds the run's calls (BREC-B4)
+- GIVEN a run that a stop of the brain cuts short while the bot waits for it (BASK-B18) WHEN the bot has the reply THEN the bot's entry names that failure and holds the run's model calls, and the brain adds none (BREC-B4)
 - GIVEN a command, a photo or a message of an account that is not approved WHEN it arrives THEN no entry is added
 
 ### JRN-B18 A pending question of the bot is left to the brain
@@ -176,7 +184,7 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 - JRN-AC2 (JRN-B2): A turn that hears no speech adds no entry
 - JRN-AC3 (JRN-B3): Each question of the bot whose reply is not pending adds one entry of a question as asked on Telegram, with the reply's model calls and any failure, and a command, a photo and a stranger's message add none
 - JRN-AC20 (JRN-B18): A question of the bot whose reply is pending adds no entry of the bot
-- JRN-AC21 (JRN-B3): With a run that a stop of the brain cuts short while the bot waits for it, the bot's entry names the failure and holds no model call
+- JRN-AC21 (JRN-B3): With a run that a stop of the brain cuts short while the bot waits for it, the bot's entry names the failure and holds the run's model calls
 - JRN-AC4 (JRN-B4): A run of `homespeaker ask` adds no entry
 - JRN-AC5 (JRN-B5): Entries that two processes add at once are all readable
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one
@@ -190,3 +198,4 @@ WHEN a question's turn ends without a failure THE journal SHALL keep for it no s
 - JRN-AC17 (JRN-B2): A follow-up turn that fails without a sound adds one entry that names its stage and kind
 - JRN-AC18 (JRN-B2): A follow-up turn answered with the word of silence adds one entry with the tokens of its model calls
 - JRN-AC19 (JRN-B16, JRN-B17): A `claude-haiku-5-5` call of 100,001 input tokens has every token counted at its prices for a long prompt, while one of 100,000, and two of 60,000 added up together, are counted at its other prices
+- JRN-AC22 (JRN-B19, JRN-B1): A background task's entry that is to be added again, also in a later month than the one that holds it, adds nothing, and only the line of a background task's entry holds `task_began`
