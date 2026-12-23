@@ -21,7 +21,7 @@
 
 ## The blocking finding that sent the step back
 
-The finding: a mute press undone before the gateway calls `listen` did not end the listening (criterion 9, `firmware/speaker.yaml`). The tree holds the fix from an earlier visit, and this visit changed no source or test file for it.
+The finding: a mute press undone before the gateway calls `listen` did not end the listening (criterion 9, `firmware/speaker.yaml`). The tree holds the fix from an earlier visit, and the visits since changed no source or test file.
 
 - The mute switch turning on sets the global `mute_pressed`, the next wake word clears it, and `listen` is refused while it is set, in turns of the wake word and follow-up turns alike.
 - SPK-B30 and SPK-AC32 cover a press from the start of the turn in which `listen` is called, and plan rows 4.8 and 4.9 name `mute_pressed`.
@@ -40,7 +40,9 @@ The phases ran only their own test files, never the whole suite:
 
 The plan's two commands, `make check` and `uv run pytest`, are run once through the preview after this report is written; the gate holds their result.
 
-`tests/test_trams_speed.py` (TRAM-AC37, a 500 ms limit) has failed `make check` in earlier visits on a busy machine and passed on a quieter one. Neither the test, its limit nor the tram code was changed by this task, and it can fail again under load.
+`tests/test_trams_speed.py` (TRAM-AC37, a 500 ms limit) failed the gate's `uv run pytest` after the previous visit (1148 passed, 1 failed). This visit ran it three times outside the full suite before this report, and it failed each time, with best times of 1.32 s, 0.78 s (run together with `tests/test_trams_cli.py`) and 1.04 s. The whole test took 12 to 24 s; in an earlier visit where it passed it took about 2.5 s, which points to a busy machine.
+
+Neither the test, its limit nor the tram code was changed by this task. Read in the diff against the run's start (`ba9c6d4`), not measured here: what `homespeaker trams next` loads changed only by the three fields in `settings.py` and by `logs.py` (standard library imports, two classes and a filter on the log handler). The operator reported an earlier comparison of the start time, 0.28 s against 0.27 s. The test can fail again under load.
 
 `make firmware-check` was not run: it is not a command the run declares. ESPHome has therefore not validated `firmware/speaker.yaml`; CI runs that check on the pull request.
 
