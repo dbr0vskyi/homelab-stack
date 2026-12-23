@@ -1,5 +1,7 @@
 # Give the gateway its keys as Compose secrets read from .env
 
+Beside: `docs/adr/phoenix-reads-its-keys-from-secret-files.adr.md`
+
 ## Context
 
 The gateway's container needs the Claude key, the speaker's key and, when tracing is on, the two Langfuse keys. The owner asked whether the keys need a secrets manager, as `.env` can be read. An environment variable of a container shows in `docker inspect` and reaches every child process, such as Piper.

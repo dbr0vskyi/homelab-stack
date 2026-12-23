@@ -145,10 +145,10 @@ WHEN the `gateway` service is restarted or recreated after it has fetched its sp
 
 ### GATE-B20 The gateway service gets its keys as secret files
 
-WHEN the `gateway` service starts THE service SHALL give the gateway exactly `ANTHROPIC_API_KEY`, `SPEAKER_API_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, as Compose secrets and none of them as an environment variable.
+WHEN the `gateway` service starts THE service SHALL give the gateway exactly `ANTHROPIC_API_KEY`, `SPEAKER_API_KEY` and `PHOENIX_API_KEY`, as Compose secrets and none of them as an environment variable.
 
 - GIVEN a running service WHEN its environment and `docker inspect` are read THEN neither holds a key
-- GIVEN `.env` with an empty `LANGFUSE_SECRET_KEY` WHEN the service starts THEN the gateway counts it as not set
+- GIVEN `.env` with an empty `PHOENIX_API_KEY` WHEN the service starts THEN the gateway counts it as not set
 
 ### GATE-B21 The gateway comes first on busy cores
 
@@ -185,6 +185,6 @@ WHEN a program on the same computer asks the gateway for its status, through the
 - GATE-AC17 (GATE-B17): The gateway image runs as a user other than root
 - GATE-AC18 (GATE-B18): The health check of the gateway service passes with loaded models and no device, and fails while models load and when the process hangs
 - GATE-AC19 (GATE-B19): The gateway's models are in a named volume, and a recreated service starts with no access to the model hosts
-- GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names the four keys of GATE-B20 as secrets and no key in its environment, and no other service names `SPEAKER_API_KEY`
+- GATE-AC20 (GATE-B20): The gateway service of `docker-compose.yml` names the three keys of GATE-B20 as secrets and no key in its environment, and no other service names `SPEAKER_API_KEY`
 - GATE-AC21 (GATE-B21): The gateway service of `docker-compose.yml` runs in `speaker.slice`, no other service does, and `config/systemd/speaker.slice` sets a `CPUWeight` of 1000
 - GATE-AC22 (GATE-B22): The status answered on the control socket is `connected` while the device is connected, also during a turn, and `not connected` after the connection is lost

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The homelab stack is the infrastructure of a Raspberry Pi home server, the Python project of a home voice assistant that runs on it and the firmware of the assistant's speaker. The speaker is described in `speaker-voice.spec.md` (what it hears, plays and shows) and `speaker-setup.spec.md` (how it is built, secured, connected and installed). The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, its settings are described in `settings.spec.md` and its text agent in `text-agent.spec.md`. A question asked of the home speaker is handled as described in `voice-turn.spec.md`, and the gateway that connects to the speaker and runs as a service of the stack is described in `voice-gateway.spec.md`. The short memory of a conversation's latest questions and answers, which lets a follow-up question be understood, is described in `conversation-memory.spec.md`. The Telegram bot, which lets approved accounts ask the same agent in text and sends alerts, is described in `telegram-bot.spec.md`, what it tells its owner on its own in `owner-alerts.spec.md`, how programs of the home write to people through it in `outbox.spec.md`, and the record of questions that it shares with the gateway in `question-journal.spec.md`. The tram departures it reports are described in `tram-departures.spec.md`, and the tool through which the text agent asks for them in `tram-departures-tool.spec.md`. It also holds the harness that measures how its agents answer golden cases, described in `evaluation.spec.md`. The `homespeaker eval` command, which measures the text agent on the repository's golden cases, is described in `agent-evaluation.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
+The homelab stack is the infrastructure of a Raspberry Pi home server, the Python project of a home voice assistant that runs on it and the firmware of the assistant's speaker. The speaker is described in `speaker-voice.spec.md` (what it hears, plays and shows) and `speaker-setup.spec.md` (how it is built, secured, connected and installed). The infrastructure is a Docker Compose stack with a database, private remote access, metrics and dashboards, plus shell scripts that set up, run, back up and monitor it. The Python project, `homespeaker`, holds the voice gateway and its agents; it is built in milestones, its settings are described in `settings.spec.md` and its text agent in `text-agent.spec.md`. A question asked of the home speaker is handled as described in `voice-turn.spec.md`, and the gateway that connects to the speaker and runs as a service of the stack is described in `voice-gateway.spec.md`. The short memory of a conversation's latest questions and answers, which lets a follow-up question be understood, is described in `conversation-memory.spec.md`. The Telegram bot, which lets approved accounts ask the same agent in text and sends alerts, is described in `telegram-bot.spec.md`, what it tells its owner on its own in `owner-alerts.spec.md`, how programs of the home write to people through it in `outbox.spec.md`, and the record of questions that it shares with the gateway in `question-journal.spec.md`. The tram departures it reports are described in `tram-departures.spec.md`, and the tool through which the text agent asks for them in `tram-departures-tool.spec.md`. The service of the stack that keeps the traces of the agent's turns, for the owner to read, is described in `trace-store.spec.md`. It also holds the harness that measures how its agents answer golden cases, described in `evaluation.spec.md`. The `homespeaker eval` command, which measures the text agent on the repository's golden cases, is described in `agent-evaluation.spec.md`. How every change to the repository is checked, including the scan for secrets, is described in `dev-checks.spec.md`.
 
 ## Depends on
 
@@ -14,9 +14,9 @@ The homelab stack is the infrastructure of a Raspberry Pi home server, the Pytho
 
 ### SYS-B1 The stack defines a fixed set of services
 
-WHEN the Compose file is read with every profile enabled THE stack SHALL define exactly the services `postgres`, `tailscale`, `redis`, `prometheus`, `grafana`, `node-exporter`, `thermal-exporter`, `watchtower`, `gateway` and `telegram`.
+WHEN the Compose file is read with every profile enabled THE stack SHALL define exactly the services `postgres`, `tailscale`, `redis`, `prometheus`, `grafana`, `node-exporter`, `thermal-exporter`, `watchtower`, `gateway`, `telegram` and `phoenix`.
 
-- GIVEN the Compose file WHEN its services are listed with all profiles THEN the list holds those ten names and no other
+- GIVEN the Compose file WHEN its services are listed with all profiles THEN the list holds those eleven names and no other
 - GIVEN the Compose file WHEN its services are listed with no profile THEN the list holds `postgres` only
 
 ### SYS-B2 The tailnet node publishes nothing to the internet
@@ -74,16 +74,50 @@ WHEN `scripts/setup.sh` starts the services while `ENABLE_TELEGRAM` is `true` TH
 - GIVEN `ENABLE_TELEGRAM=false` WHEN `scripts/setup.sh services` runs THEN the `telegram` service is not started
 - GIVEN `ENABLE_TELEGRAM=yes` WHEN `scripts/setup.sh services` runs THEN the `telegram` service is not started
 
-### SYS-B10 Setup completes the secret lines of an enabled Telegram bot
+### SYS-B10 Setup completes the secret lines of an enabled gateway or bot
 
-WHEN `scripts/setup.sh` prepares the volumes or starts the services while `ENABLE_TELEGRAM` is `true` and `.env` has no line for a secret of `docker-compose.yml` THE script SHALL add that secret's line with an empty value.
+WHEN `scripts/setup.sh` prepares the volumes or starts the services while `ENABLE_GATEWAY` or `ENABLE_TELEGRAM` is `true` and `.env` has no line for a secret of `docker-compose.yml` THE script SHALL add a line for it, with an empty value unless the script writes one of its own (SYS-B12).
 
-- GIVEN `.env` without a line for `TELEGRAM_BOT_TOKEN` WHEN `scripts/setup.sh volumes` runs THEN `.env` holds the line `TELEGRAM_BOT_TOKEN=`
+- GIVEN `.env` without a line for `TELEGRAM_BOT_TOKEN` and `ENABLE_TELEGRAM=true` WHEN `scripts/setup.sh volumes` runs THEN `.env` holds the line `TELEGRAM_BOT_TOKEN=`
+- GIVEN `ENABLE_GATEWAY=true` alone and no line for `SPEAKER_API_KEY` WHEN `scripts/setup.sh services` runs THEN `.env` holds the line `SPEAKER_API_KEY=`
 - GIVEN a line that holds a value WHEN the script runs THEN that line is as it was
+
+### SYS-B11 Setup creates the trace store's volume
+
+WHEN `scripts/setup.sh` prepares the volumes THE script SHALL create the volume `homelab_phoenix_data`.
+
+- GIVEN `.env` that enables no optional service WHEN `scripts/setup.sh volumes` runs THEN the volume exists
+- GIVEN the volume holds traces WHEN `scripts/setup.sh volumes` runs again THEN the traces are kept
+
+### SYS-B12 Setup generates the trace store's secrets
+
+WHEN `scripts/setup.sh` prepares the volumes THE script SHALL write to `.env`, for each of `PHOENIX_API_KEY`, `PHOENIX_SECRET` and `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` that has no value there, a random value of 32 characters or more with a digit and a lower case letter.
+
+- GIVEN `.env` without any of the three WHEN `scripts/setup.sh volumes` runs THEN it holds each with such a value, and no two are alike
+- GIVEN the line `PHOENIX_API_KEY=` with no value WHEN the script runs THEN that line holds such a value
+
+### SYS-B13 Setup keeps the values it finds
+
+WHEN `scripts/setup.sh` prepares the volumes THE script SHALL leave every value that `.env` already holds as it was.
+
+- GIVEN a value for `PHOENIX_SECRET` and none for the other two WHEN the script runs THEN that value is unchanged and the others are written
+- GIVEN the value of another setting, such as a key added by hand WHEN the script runs THEN that line is as it was
+
+### SYS-B14 Setup prints no secret that it generates
+
+WHEN `scripts/setup.sh` writes a value of SYS-B12 THE script SHALL print no part of it.
+
+- GIVEN `.env` without the three WHEN `scripts/setup.sh volumes` runs THEN neither its output nor its errors hold any of the written values
+
+### SYS-B15 Setup keeps .env to its owner
+
+WHEN `scripts/setup.sh` prepares the volumes THE script SHALL leave `.env` readable by its owner only.
+
+- GIVEN `.env` that the group and others can read WHEN `scripts/setup.sh volumes` has run THEN only its owner can read it
 
 ## Acceptance criteria
 
-- SYS-AC1 (SYS-B1): The services of `docker-compose.yml` with every profile enabled are exactly the ten of SYS-B1, and with no profile only `postgres`
+- SYS-AC1 (SYS-B1): The services of `docker-compose.yml` with every profile enabled are exactly the eleven of SYS-B1, and with no profile only `postgres`
 - SYS-AC2 (SYS-B2): The `tailscale` service of `docker-compose.yml` sets no `TS_SERVE_CONFIG`
 - SYS-AC3 (SYS-B3): No file in the repository reads `N8N_WEBHOOK_URL`, and the thermal exporter and the Wi-Fi monitor read `ALERT_WEBHOOK_URL`
 - SYS-AC4 (SYS-B4): Every password, key, secret or token line of `.env.example` has an empty value or one that starts with `your_` or `change_me`
@@ -92,4 +126,9 @@ WHEN `scripts/setup.sh` prepares the volumes or starts the services while `ENABL
 - SYS-AC7 (SYS-B7): Without `vcgencmd` the exporter exports the CPU frequency from the kernel's file and every active throttling reason from the firmware's mailbox, and exports no value for a reading it cannot get
 - SYS-AC8 (SYS-B8): With `ENABLE_TELEGRAM=true`, `scripts/setup.sh volumes` creates the volume `homelab_gateway_data` and the control socket's folder
 - SYS-AC9 (SYS-B9): With `ENABLE_TELEGRAM` set to `true` setup starts the `telegram` service, and with any other value it does not
-- SYS-AC10 (SYS-B10): With `ENABLE_TELEGRAM=true`, setup adds an empty line for each secret name that `.env` lacks and leaves the other lines as they were
+- SYS-AC10 (SYS-B10): With `ENABLE_GATEWAY` or `ENABLE_TELEGRAM` set to `true`, setup adds a line for each secret name that `.env` lacks, empty unless the script writes a value of its own, and leaves the other lines as they were
+- SYS-AC11 (SYS-B11): With no optional service enabled, `scripts/setup.sh volumes` creates the volume `homelab_phoenix_data`
+- SYS-AC12 (SYS-B12): After `scripts/setup.sh volumes` on a `.env` without the three names, or with empty ones, each holds 32 characters or more with a digit and a lower case letter, and the three differ
+- SYS-AC13 (SYS-B13): Every value that `.env` held before `scripts/setup.sh volumes` is the same after it
+- SYS-AC14 (SYS-B14): What `scripts/setup.sh volumes` prints holds none of the values that it wrote
+- SYS-AC15 (SYS-B15): After `scripts/setup.sh volumes`, neither the group nor others may read `.env`
