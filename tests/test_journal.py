@@ -50,6 +50,20 @@ def test_what_is_recorded_is_read_for_its_day_in_the_homes_time_zone() -> None:
     assert (second.source, second.usage, second.failed_stage) == ("Telegram", (), "agent")
 
 
+# JRN-AC9, AC 12
+@pytest.mark.usefixtures("clean_env")
+def test_only_the_entry_of_a_check_is_marked_as_one() -> None:
+    journal().record("speaker", [CALL], check=True)
+    journal().record("speaker", [CALL])
+
+    marked, plain = (json.loads(line) for line in files()[0].read_text().splitlines())
+    assert marked["check"] is True
+    assert set(marked) == {"at", "source", "usage", "check"}
+    assert set(marked["usage"][0]) == {"model", "input_tokens", "output_tokens"}
+    assert "check" not in plain
+    assert [entry.check for entry in journal().read(TODAY, TODAY)] == [True, None]
+
+
 @pytest.mark.usefixtures("clean_env")
 def test_a_damaged_line_is_skipped() -> None:
     journal().record("speaker", [CALL])

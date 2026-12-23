@@ -1,7 +1,7 @@
 ---
 task: unanswered-questions
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/question-cases.spec.md, docs/specs/case-store.spec.md, docs/specs/ability-issues.spec.md, docs/specs/case-check-evaluation.spec.md, docs/specs/question-journal.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/settings.spec.md, docs/specs/telegram-bot.spec.md, docs/specs/text-agent.spec.md, docs/specs/overview.spec.md]
 ---
 
@@ -136,18 +136,18 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R5, R10 | `tests/test_settings.py` | CFG-AC2, CFG-AC12, CFG-AC6 | Extend `test_defaults`: `case_days == 30` and `github_issues_token is None`. New tests: `homespeaker config` exits 2 and names `SPEAKER_CASE_DAYS` for `-1` and for `1.5`, and exits 0 for `0`; with a made-up `GITHUB_ISSUES_TOKEN` it prints `GITHUB_ISSUES_TOKEN=**********` and never the value. Comments `# CFG-AC2`, `# CFG-AC12, AC 5`, `# CFG-AC6, AC 10` | |
-| 1.2 | code | R5, R6, R10 | `src/homespeaker/settings.py` | | Add `case_days: NonNegativeInt = Field(default=30, alias="SPEAKER_CASE_DAYS")` and `github_issues_token: SecretStr \| None = Field(default=None, alias="GITHUB_ISSUES_TOKEN")`, each with a comment. `describe` and `redact` cover them as they are | |
-| 1.3 | test | R10 | `tests/test_gateway_compose.py` | TGB-AC4 | `test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment` expects `GITHUB_ISSUES_TOKEN` among the `telegram` keys. `test_the_telegram_service_is_optional_bounded_and_closed` expects the five secrets and that no other service names the bot's token or the GitHub token. Comment `# TGB-AC4, AC 10` | |
-| 1.4 | test | R5 | `tests/test_gateway_compose.py` | CFG-AC2 | New test: the environment of `gateway` and of `telegram` each holds `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}`, and `.env.example` has a `SPEAKER_CASE_DAYS` line. Comment `# CFG-AC2, AC 5` | |
-| 1.5 | test | R10 | `tests/test_gateway_compose.py` | SYS-AC10 | `test_setup_completes_the_secret_lines_of_an_enabled_bot` also removes `GITHUB_ISSUES_TOKEN=` and expects it appended empty after `TELEGRAM_BOT_TOKEN=`. Comment `# SYS-AC10, AC 10` | |
-| 1.6 | code | R5, R10 | `docker-compose.yml` | | Add `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` to the environment of `gateway` and `telegram`; add `GITHUB_ISSUES_TOKEN` to the secrets of `telegram` and to the top-level `secrets` (`environment: GITHUB_ISSUES_TOKEN`) | |
-| 1.7 | code | R5, R10 | `.env.example` | | Add `SPEAKER_CASE_DAYS=30` (days unanswered questions are kept, 0 turns the keeping off) and `GITHUB_ISSUES_TOKEN=` (empty, a fine-grained token for this repository's issues), each with a comment | |
-| 1.8 | code | R10 | `scripts/lib/services.sh` | | Add `GITHUB_ISSUES_TOKEN` last in the list of `add_missing_secret_names` | |
-| 1.9 | test | R12 | `tests/test_journal.py` | JRN-AC9 | New test: `record(..., check=True)` writes a line with `"check":true` that holds only time, source, model and tokens, and an entry recorded without it has no `check` key and reads as `None`. Comment `# JRN-AC9, AC 12` | |
-| 1.10 | code | R12 | `src/homespeaker/journal.py` | | Add `Entry.check: bool \| None = None` and the keyword `check: bool = False` of `record`, stored as `True` or left out. No test constructs `Entry` or passes `record` arguments by position beyond the two it keeps | |
-| 1.11 | test | R12 | `tests/test_telegram_watch.py` | TGB-AC8, ALR-AC7 | New test: with 20 questions of yesterday of which 3 failed and 17 entries of checks, the summary says 3 of 20; a day with entries of checks alone sends nothing; the tokens of a check's entry take the month's cost past an amount. Comment `# TGB-AC8, ALR-AC7, AC 12` | |
-| 1.12 | code | R12 | `src/homespeaker/telegram/watch.py` | | `summary` leaves entries with `check` out of the failures and of the number of questions; `cost` stays as it is | |
+| 1.1 | test | R5, R10 | `tests/test_settings.py` | CFG-AC2, CFG-AC12, CFG-AC6 | Extend `test_defaults`: `case_days == 30` and `github_issues_token is None`. New tests: `homespeaker config` exits 2 and names `SPEAKER_CASE_DAYS` for `-1` and for `1.5`, and exits 0 for `0`; with a made-up `GITHUB_ISSUES_TOKEN` it prints `GITHUB_ISSUES_TOKEN=**********` and never the value. Comments `# CFG-AC2`, `# CFG-AC12, AC 5`, `# CFG-AC6, AC 10` | ✓ 2026-12-23 |
+| 1.2 | code | R5, R6, R10 | `src/homespeaker/settings.py` | | Add `case_days: NonNegativeInt = Field(default=30, alias="SPEAKER_CASE_DAYS")` and `github_issues_token: SecretStr \| None = Field(default=None, alias="GITHUB_ISSUES_TOKEN")`, each with a comment. `describe` and `redact` cover them as they are | ✓ 2026-12-23 |
+| 1.3 | test | R10 | `tests/test_gateway_compose.py` | TGB-AC4 | `test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment` expects `GITHUB_ISSUES_TOKEN` among the `telegram` keys. `test_the_telegram_service_is_optional_bounded_and_closed` expects the five secrets and that no other service names the bot's token or the GitHub token. Comment `# TGB-AC4, AC 10` | ✓ 2026-12-23 |
+| 1.4 | test | R5 | `tests/test_gateway_compose.py` | CFG-AC2 | New test: the environment of `gateway` and of `telegram` each holds `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}`, and `.env.example` has a `SPEAKER_CASE_DAYS` line. Comment `# CFG-AC2, AC 5` | ✓ 2026-12-23 |
+| 1.5 | test | R10 | `tests/test_gateway_compose.py` | SYS-AC10 | `test_setup_completes_the_secret_lines_of_an_enabled_bot` also removes `GITHUB_ISSUES_TOKEN=` and expects it appended empty after `TELEGRAM_BOT_TOKEN=`. Comment `# SYS-AC10, AC 10` | ✓ 2026-12-23 |
+| 1.6 | code | R5, R10 | `docker-compose.yml` | | Add `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` to the environment of `gateway` and `telegram`; add `GITHUB_ISSUES_TOKEN` to the secrets of `telegram` and to the top-level `secrets` (`environment: GITHUB_ISSUES_TOKEN`) | ✓ 2026-12-23 |
+| 1.7 | code | R5, R10 | `.env.example` | | Add `SPEAKER_CASE_DAYS=30` (days unanswered questions are kept, 0 turns the keeping off) and `GITHUB_ISSUES_TOKEN=` (empty, a fine-grained token for this repository's issues), each with a comment | ✓ 2026-12-23 |
+| 1.8 | code | R10 | `scripts/lib/services.sh` | | Add `GITHUB_ISSUES_TOKEN` last in the list of `add_missing_secret_names` | ✓ 2026-12-23 |
+| 1.9 | test | R12 | `tests/test_journal.py` | JRN-AC9 | New test: `record(..., check=True)` writes a line with `"check":true` that holds only time, source, model and tokens, and an entry recorded without it has no `check` key and reads as `None`. Comment `# JRN-AC9, AC 12` | ✓ 2026-12-23 |
+| 1.10 | code | R12 | `src/homespeaker/journal.py` | | Add `Entry.check: bool \| None = None` and the keyword `check: bool = False` of `record`, stored as `True` or left out. No test constructs `Entry` or passes `record` arguments by position beyond the two it keeps | ✓ 2026-12-23 |
+| 1.11 | test | R12 | `tests/test_telegram_watch.py` | TGB-AC8, ALR-AC7 | New test: with 20 questions of yesterday of which 3 failed and 17 entries of checks, the summary says 3 of 20; a day with entries of checks alone sends nothing; the tokens of a check's entry take the month's cost past an amount. Comment `# TGB-AC8, ALR-AC7, AC 12` | ✓ 2026-12-23 |
+| 1.12 | code | R12 | `src/homespeaker/telegram/watch.py` | | `summary` leaves entries with `check` out of the failures and of the number of questions; `cost` stays as it is | ✓ 2026-12-23 |
 
 ### Phase 2: Cases, their store and the command
 

@@ -156,6 +156,7 @@ class Watch:
 
 def summary(entries: list[Entry]) -> str | None:
     """The errors among a day's questions, the most frequent first. `None` without any."""
+    entries = [entry for entry in entries if not entry.check]  # a check is no question
     kinds = Counter(
         f"{entry.source}, {entry.failed_stage}: {entry.cause}"
         for entry in entries
