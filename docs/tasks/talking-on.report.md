@@ -1,0 +1,60 @@
+# Code report: talking-on
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_gateway_follow_up.py::test_after_a_whole_answer_the_device_is_asked_to_listen_before_the_turn_ends` |
+| AC 2 | done | `tests/test_speaker_voice.py::test_a_follow_up_turn_starts_after_the_answer_and_the_pause` |
+| AC 3 | done | `tests/test_gateway_follow_up.py::test_a_follow_up_turn_without_words_ends_without_a_sound` |
+| AC 4 | done | `tests/test_gateway_follow_up.py::test_follow_up_turns_in_a_row_are_limited_and_the_wake_word_starts_anew` |
+| AC 5 | done | `tests/test_gateway_follow_up.py::test_words_of_ending_end_the_conversation_without_a_sound` |
+| AC 6 | done | `tests/test_gateway_follow_up.py::test_a_follow_up_turn_not_meant_for_the_speaker_leaves_no_line_that_quotes_it` |
+| AC 7 | done | `tests/test_gateway_follow_up.py::test_a_follow_up_turn_that_fails_early_ends_without_a_sound` |
+| AC 8 | done | `tests/test_speaker_voice.py::test_the_wake_word_takes_over_a_follow_up_turn` |
+| AC 9 | done | `tests/test_speaker_voice.py::test_mute_silences_a_follow_up_turn_to_the_end_of_its_recording` |
+| AC 10 | done | `tests/test_speaker_voice.py::test_the_ring_follows_a_follow_up_turn` |
+| AC 11 | done | `tests/test_speaker_voice.py::test_only_the_wake_word_speak_and_a_follow_up_start_a_turn` |
+| AC 12 | done | `tests/test_settings.py::test_a_follow_up_setting_outside_its_range_is_named` |
+| AC 13 | done | `tests/test_gateway_follow_up.py::test_only_a_follow_up_turn_tells_the_model_that_no_wake_word_was_said` |
+| AC 14 | done | `tests/test_speaker_setup.py::test_the_guide_explains_talking_on_and_how_it_ends` |
+
+## Verification
+
+The phases ran only their own test files, never the whole suite. What their runs showed:
+
+- Phase 1: `tests/test_settings.py`, `tests/test_gateway_compose.py`, `tests/test_agent.py`, `tests/test_stages.py`: 93 passed; ruff check, ruff format check and mypy clean
+- Phase 2: `tests/test_detector.py`, `tests/test_audio.py`, `tests/test_logs.py`: 49 passed; mypy and ruff clean
+- Phase 3: `tests/test_gateway_follow_up.py`, `tests/test_gateway_connection.py`, `tests/test_gateway_memory.py`: passed, the follow-up file also twice in one session; mypy, ruff check and ruff format check passed
+- Phase 4: `tests/test_speaker_voice.py`: 116 passed; ruff check, ruff format check and mypy on it clean
+- Phase 5: `tests/test_speaker_setup.py`: 21 passed
+
+The plan's two commands, `make check` and `uv run pytest`, are run once after this report is written; the gate holds their result.
+
+`make firmware-check` was not run: it is not a command the run declares. ESPHome has therefore not validated `firmware/speaker.yaml`; CI runs that check on the pull request.
+
+## Deviations
+
+- Row 1.4: proved by extending the existing instructions test in `tests/test_agent.py`, not by adding a second test like it.
+- Row 2.5: the constants `SPEECH_GUARD_SECONDS` and `TOTAL_GUARD_SECONDS` are replaced by the margin constants `SPEECH_GUARD_MARGIN_SECONDS` and `TOTAL_GUARD_MARGIN_SECONDS`; nothing else used them.
+- Rows 2.1 and 2.2: the new detector tests were not seen failing before the code, as the first run stopped at import errors in the other two test files of the phase.
+- Rows 3.19 and 3.20: a `wake_word_in_follow_up` that arrives before the recorder has begun replaces the recorder instead of calling `start_over`, because `record()` discards an earlier report.
+- Row 4.7: the Change wording was corrected in the plan on the person's feedback. Only the lost-gateway test expects the stop of `follow_up` and the cleared `listen_asked`; a turn's end runs `follow_up` only when it was asked for and speech played. Cases for a turn's end and for a call with nothing played were added to the tests. The firmware was not changed by this.
+
+## Specs outside the plan's front matter
+
+Searched for what the changed files give to someone outside, and the behaviours found were read:
+
+- `overview.spec.md`: the Purpose's account of following up, SYS-B1
+- `agent-evaluation.spec.md`: AEV-B8 (the fingerprint of the instructions; `eval` never asks a follow-up)
+- `evaluation.spec.md`: EVAL-B31
+- `conversation-memory.spec.md`: CONV-B6
+- `telegram-bot.spec.md`: TGB-B12, TGB-B28
+- `owner-alerts.spec.md`: TGB-B7, TGB-B9
+- `dev-checks.spec.md`, `outbox.spec.md`, `tram-departures.spec.md`, `tram-departures-tool.spec.md`: searched, nothing that the change touches
+
+The change makes none of them false.
+
+## Left for a person
+
+As the plan's hand-off says, the replaced record `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` still reads "before the wake word no audio leaves the device". A replaced record is not edited, so no row touches it; the record `voice-connection-with-follow-up-turns.adr.md` says it replaces it. A person decides whether to add a pointer.
