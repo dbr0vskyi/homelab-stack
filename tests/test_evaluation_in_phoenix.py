@@ -7,7 +7,6 @@ fake Phoenix. All data is made up.
 
 from __future__ import annotations
 
-import contextlib
 import copy
 import http.client
 import json
@@ -192,6 +191,22 @@ def _send(folder: Path, suite: CaseFile, settings: Settings) -> None:
     evaluation_in_phoenix.send_report(SUITE, suite, path, settings)
 
 
+def _command(path: Path, cases: Sequence[dict[str, object]] = CASES) -> int:
+    """Send the report at `path` as the owner does, with the suite's file in `evals/`."""
+    # A case that does not say runs once, as in `_suite`; in a suite's file it would run 3 times.
+    _case_file(Path("evals/kettle.yaml"), SUITE, [{"runs": 1, **case} for case in cases])
+    return cli.main(["eval-send", SUITE, "--report", str(path)])
+
+
+def _send_report(
+    folder: Path, report: Report, name: str = "r", cases: Sequence[dict[str, object]] = CASES
+) -> None:
+    """Save the report and send it with `eval-send`, which has to succeed."""
+    path = folder / f"{name}.json"
+    write_report(report, path)
+    assert _command(path, cases) == cli.EXIT_OK
+
+
 def test_the_first_sending_makes_a_dataset_with_an_example_for_each_case(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
@@ -206,7 +221,7 @@ def test_the_first_sending_makes_a_dataset_with_an_example_for_each_case(
     report = run_cases(suite.cases, costly, suite=SUITE, price=price, limit_dollars=2)
     assert report.cases[-1].runs == []
 
-    evaluation_in_phoenix.send_report(SUITE, suite, _saved(tmp_path, report), settings)
+    _send_report(tmp_path, report)
 
     assert list(phoenix.datasets) == [SUITE]
     examples = phoenix.datasets[SUITE].examples
@@ -229,11 +244,11 @@ def test_a_later_report_of_unchanged_cases_adds_nothing_to_the_dataset(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
     # PHX-AC4
-    _send(tmp_path, _suite(), settings)
+    _send_report(tmp_path, _report(_suite()))
     dataset = phoenix.datasets[SUITE]
     node_ids = dict(dataset.node_ids)
 
-    _send(tmp_path, _suite(), settings)
+    _send_report(tmp_path, _report(_suite()))
 
     assert list(phoenix.datasets) == [SUITE]
     assert len(dataset.versions) == 1
@@ -244,7 +259,7 @@ def test_the_dataset_follows_the_case_file(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
     # PHX-AC5
-    _send(tmp_path, _suite(), settings)
+    _send_report(tmp_path, _report(_suite()))
     node_id = phoenix.datasets[SUITE].node_ids["kettle-on"]
     changed = {**CASES[0], "question": "Is the kettle still on?"}
     added: dict[str, object] = {
@@ -253,7 +268,8 @@ def test_the_dataset_follows_the_case_file(
         "expect": [{"contains": "no"}],
     }
 
-    _send(tmp_path, _suite([changed, CASES[1], added]), settings)
+    cases = [changed, CASES[1], added]
+    _send_report(tmp_path, _report(_suite(cases)), cases=cases)
 
     dataset = phoenix.datasets[SUITE]
     assert list(dataset.examples) == ["kettle-on", "kettle-again", "kettle-full"]
@@ -420,12 +436,6 @@ def test_every_request_is_masked_authorized_and_limited_in_time(
 # The experiment of a report: its name, metadata, runs and evaluations.
 
 
-def _send_report(folder: Path, report: Report, settings: Settings, name: str = "r") -> None:
-    path = folder / f"{name}.json"
-    write_report(report, path)
-    evaluation_in_phoenix.send_report(SUITE, _suite(), path, settings)
-
-
 def _with_scores(report: Report, *scores: Score, case: int = 0) -> Report:
     """A copy of the report with `scores` added to the first run of one case."""
     later = report.model_copy(deep=True)
@@ -471,7 +481,7 @@ def test_two_different_reports_are_two_experiments(
     models = {"agent_model": "model-a"}
     for answer in (_answer, other):
         report = run_cases(_suite().cases, answer, suite=SUITE, prompts=prompts, models=models)
-        _send_report(tmp_path, report, settings)
+        _send_report(tmp_path, report)
 
     assert len(phoenix.experiments) == 2
     assert [len(experiment.runs) for experiment in phoenix.experiments] == [3, 3]
@@ -482,16 +492,16 @@ def test_a_report_with_added_scores_reaches_its_experiment(
 ) -> None:
     # PHX-AC14
     for answer in (_other_answer, _other_time):
-        _send_report(tmp_path, run_cases(_suite().cases, answer, suite=SUITE), settings)
+        _send_report(tmp_path, run_cases(_suite().cases, answer, suite=SUITE))
     report = _report(_suite())
     report.cases[0].runs[0].scores = []  # its first score is added later
-    _send_report(tmp_path, report, settings)
+    _send_report(tmp_path, report)
     assert len(phoenix.experiments) == 3
     experiment = phoenix.experiments[-1]  # on the second page of the list
 
-    _send_report(tmp_path, report, settings, "copy")
+    _send_report(tmp_path, report, "copy")
     judged = _with_scores(report, _judged("helpful"), _judged("liked", kind="HUMAN"))
-    _send_report(tmp_path, judged, settings)
+    _send_report(tmp_path, judged)
 
     assert len(phoenix.experiments) == 3
     run = _run_of(phoenix, experiment, "kettle-on")
@@ -519,7 +529,7 @@ def test_the_experiment_is_named_for_the_suite_and_its_prompts(
     # PHX-AC8
     report = run_cases(_suite().cases, _answer, suite=SUITE, prompts=prompts)
 
-    _send_report(tmp_path, report, settings)
+    _send_report(tmp_path, report)
 
     assert [experiment.name for experiment in phoenix.experiments] == [name]
 
@@ -543,7 +553,7 @@ def test_the_metadata_of_the_experiment_says_what_was_measured(
         price=Price(input=10_000, output=0) if priced else None,
     )
 
-    _send_report(tmp_path, report, settings)
+    _send_report(tmp_path, report)
 
     [experiment] = phoenix.experiments
     metadata = dict(experiment.metadata)
@@ -594,10 +604,8 @@ def test_every_run_is_a_run_of_the_experiment(
 ) -> None:
     # PHX-AC10
     report = _uneven_report().model_copy(update={"made_on": made_on})
-    path = _saved(tmp_path, report)
-    suite = _suite([{**CASES[0], "runs": 3}, CASES[1], CASES[2]])
 
-    evaluation_in_phoenix.send_report(SUITE, suite, path, settings)
+    _send_report(tmp_path, report, cases=[{**CASES[0], "runs": 3}, CASES[1], CASES[2]])
 
     [experiment] = phoenix.experiments
     node_ids = phoenix.datasets[SUITE].node_ids
@@ -628,12 +636,14 @@ def test_the_experiment_has_room_for_the_most_runs(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix, ran: bool
 ) -> None:
     # PHX-AC11
-    suite = _suite([{**CASES[0], "runs": 3}, CASES[1], CASES[2]])
+    cases = [{**CASES[0], "runs": 3}, CASES[1], CASES[2]]
     report = (
-        _uneven_report() if ran else run_cases(suite.cases, _answer, suite=SUITE, limit_dollars=0)
+        _uneven_report()
+        if ran
+        else run_cases(_suite(cases).cases, _answer, suite=SUITE, limit_dollars=0)
     )
 
-    evaluation_in_phoenix.send_report(SUITE, suite, _saved(tmp_path, report), settings)
+    _send_report(tmp_path, report, cases=cases)
 
     [experiment] = phoenix.experiments
     assert experiment.repetitions == (3 if ran else 1)
@@ -656,7 +666,7 @@ def test_every_score_of_a_run_is_an_evaluation(
         name="max_words", annotator_kind="CODE", score=0, label="fail", explanation="too long"
     )
 
-    _send_report(tmp_path, report, settings)
+    _send_report(tmp_path, report)
 
     [experiment] = phoenix.experiments
     run = _run_of(phoenix, experiment, "kettle-on")
@@ -686,13 +696,13 @@ def test_scores_of_one_name_stay_apart(
 ) -> None:
     # PHX-AC13
     report = _with_scores(_report(_suite()), _judged("contains 2", score=0.5, kind="HUMAN"))
-    _send_report(tmp_path, report, settings)
+    _send_report(tmp_path, report)
     [experiment] = phoenix.experiments
     run = _run_of(phoenix, experiment, "kettle-on")
     assert sorted(_evaluations(experiment, run)) == ["contains", "contains 2"]
 
     later = _with_scores(report, _judged("contains", score=0.25, kind="HUMAN"))
-    _send_report(tmp_path, later, settings)
+    _send_report(tmp_path, later)
 
     evaluations = _evaluations(experiment, run)
     assert {name: each["result"]["score"] for name, each in evaluations.items()} == {
@@ -720,17 +730,16 @@ def test_sending_again_leaves_everything_once(
     fault: int | Exception,
 ) -> None:
     # PHX-AC15
-    report = _report(_suite())
+    path = _saved(tmp_path, _report(_suite()))
     if after is not None:
         phoenix.fail(fault, after=after)
         # A full storage still takes evaluations, so it may not end the sending.
-        with contextlib.suppress(evaluation_in_phoenix.PhoenixError):
-            _send_report(tmp_path, report, settings)
+        _command(path)
         phoenix.mend()
     else:
-        _send_report(tmp_path, report, settings)
+        assert _command(path) == cli.EXIT_OK
 
-    _send_report(tmp_path, report, settings)
+    assert _command(path) == cli.EXIT_OK
 
     assert list(phoenix.datasets) == [SUITE]
     assert len(phoenix.datasets[SUITE].versions) == 1
@@ -745,7 +754,7 @@ def test_sending_again_leaves_everything_once(
     ]
 
     sent_before = len(phoenix.requests)
-    _send_report(tmp_path, report, settings)
+    assert _command(path) == cli.EXIT_OK
 
     posted = [
         sent.url
@@ -760,9 +769,9 @@ def test_a_changed_added_score_replaces_its_evaluation(
 ) -> None:
     # PHX-AC15
     report = _report(_suite())
-    _send_report(tmp_path, _with_scores(report, _judged("helpful", score=0.25)), settings)
+    _send_report(tmp_path, _with_scores(report, _judged("helpful", score=0.25)))
 
-    _send_report(tmp_path, _with_scores(report, _judged("helpful", score=0.75)), settings)
+    _send_report(tmp_path, _with_scores(report, _judged("helpful", score=0.75)))
 
     [experiment] = phoenix.experiments
     run = _run_of(phoenix, experiment, "kettle-on")
@@ -775,13 +784,12 @@ def test_an_earlier_experiment_keeps_what_it_held(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
     # PHX-AC6
-    _send_report(tmp_path, _report(_suite()), settings)
+    _send_report(tmp_path, _report(_suite()))
     [earlier] = phoenix.experiments
     held = copy.deepcopy(earlier)
-    changed = _suite([{**CASES[0], "question": "Is the kettle still on?"}, CASES[1]])
+    changed = [{**CASES[0], "question": "Is the kettle still on?"}, CASES[1]]
 
-    path = _saved(tmp_path, _report(changed))
-    evaluation_in_phoenix.send_report(SUITE, changed, path, settings)
+    _send_report(tmp_path, _report(_suite(changed)), cases=changed)
 
     assert len(phoenix.experiments) == 2
     assert phoenix.experiments[0] == held
@@ -802,8 +810,8 @@ def test_secrets_in_runs_and_scores_are_masked_and_the_report_kept(
     path = _saved(tmp_path, report)
     content = path.read_bytes()
 
-    evaluation_in_phoenix.send_report(SUITE, _suite(), path, settings)
-    evaluation_in_phoenix.send_report(SUITE, _suite(), path, settings)
+    assert _command(path) == cli.EXIT_OK
+    assert _command(path) == cli.EXIT_OK
 
     [experiment] = phoenix.experiments
     run = _run_of(phoenix, experiment, "kettle-on")
@@ -888,6 +896,10 @@ def _refusing(_monkeypatch: pytest.MonkeyPatch, phoenix: FakePhoenix) -> None:
     phoenix.fail(401)
 
 
+def _no_key(monkeypatch: pytest.MonkeyPatch, _phoenix: FakePhoenix) -> None:
+    monkeypatch.delenv("PHOENIX_API_KEY")
+
+
 def _bad_setting(monkeypatch: pytest.MonkeyPatch, _phoenix: FakePhoenix) -> None:
     monkeypatch.setenv("PHOENIX_URL", "not a url")
 
@@ -900,11 +912,12 @@ def _bad_suite(_monkeypatch: pytest.MonkeyPatch, _phoenix: FakePhoenix) -> None:
     ("break_it", "code", "said"),
     [
         (_no_report, 2, "Not sent to Phoenix: there is no report"),
+        (_no_key, 2, "Not sent to Phoenix: PHOENIX_API_KEY is not set"),
         (_refusing, 1, "Not sent to Phoenix: Phoenix refused the key (HTTP 401)"),
         (_bad_setting, 2, "PHOENIX_URL"),
         (_bad_suite, 2, "broken.yaml"),
     ],
-    ids=["no report", "refused", "bad settings", "bad suites"],
+    ids=["no report", "no key", "refused", "bad settings", "bad suites"],
 )
 def test_eval_send_says_why_nothing_was_sent(
     repository: Path,
@@ -915,7 +928,7 @@ def test_eval_send_says_why_nothing_was_sent(
     code: int,
     said: str,
 ) -> None:
-    # PHX-AC16, PHX-AC19
+    # PHX-AC16, PHX-AC18, PHX-AC19
     break_it(monkeypatch, phoenix)
 
     assert cli.main(["eval-send", SUITE]) == code

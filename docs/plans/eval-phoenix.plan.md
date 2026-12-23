@@ -1,7 +1,7 @@
 ---
 task: eval-phoenix
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/evaluation-in-phoenix.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/text-agent.spec.md, docs/specs/settings.spec.md, docs/specs/evaluation-report.spec.md, docs/specs/evaluation.spec.md]
 ---
 
