@@ -204,8 +204,8 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 5.1 | test | R22 | `tests/test_speaker_setup.py` | SPS-AC19, SPS-AC20, SPS-AC21 | The guide says the speaker listens again after an answer without "Hey Jarvis" and its ring table holds the follow-up look; it names silence, words of ending and mute as ways to end; it names `SPEAKER_FOLLOW_UP_SECONDS` and `SPEAKER_FOLLOW_UP_TURNS` with 0 as off; comment `# SPS-AC19, SPS-AC20, SPS-AC21, AC 14` | |
-| 5.2 | test | R22 | `tests/test_speaker_setup.py` | SPS-AC22, SPS-AC23 | The guide says that what a follow-up turn hears goes to Claude as text, never as sound, also when not meant for the speaker, and that such words are kept in no conversation, log or trace; comment `# SPS-AC22, SPS-AC23, AC 14` | |
+| 5.1 | test | R22 | `tests/test_speaker_setup.py` | SPS-AC19, SPS-AC20, SPS-AC21 | The guide says the speaker listens again after an answer without "Hey Jarvis" and its ring table holds the follow-up look; it names silence, words of ending and mute as ways to end; it names `SPEAKER_FOLLOW_UP_SECONDS` and `SPEAKER_FOLLOW_UP_TURNS` with 0 as off; comment `# SPS-AC19, SPS-AC20, SPS-AC21, AC 14` | ✓ 2026-12-23 |
+| 5.2 | test | R22 | `tests/test_speaker_setup.py` | SPS-AC22, SPS-AC23 | The guide says that what a follow-up turn hears goes to Claude as text, never as sound, also when not meant for the speaker, and that such words are kept in no conversation, log or trace; comment `# SPS-AC22, SPS-AC23, AC 14` | ✓ 2026-12-23 |
 | 5.3 | docs | R22 | `docs/speaker-guide.md` | | In section 5, explain talking on: when the speaker listens again and for how long, how to end (silence, words of ending such as "thanks" or "that's all", mute), how to turn it off, what goes to Claude and what is not kept; add the ring table's row for the slow blue pulse; add board checks for the echo after an answer, a television, the wake word during a follow-up turn and the look, claiming no measurement | ✓ 2026-12-23 |
 
 ## 3. Verification
