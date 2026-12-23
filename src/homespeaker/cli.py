@@ -199,6 +199,12 @@ def _eval(args: argparse.Namespace) -> int:
     except ScoreFileError as error:
         print(f"{error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
+    # Before the earlier report is removed: with no prompt, nothing is run (PRM-B9).
+    try:
+        measure = measured(suite, settings)
+    except (OSError, UnicodeDecodeError) as error:
+        _unreadable_voice_prompt(error)
+        return EXIT_BAD_SETTINGS
     suite_path = suite_report_path(name)
     try:
         suite_path.parent.mkdir(parents=True, exist_ok=True)
@@ -209,7 +215,6 @@ def _eval(args: argparse.Namespace) -> int:
         return EXIT_BAD_SETTINGS
 
     with redacted_logs(settings):
-        measure = measured(suite, settings)
         report = run_cases(
             suite.cases,
             answer_function(settings, make_client(settings), measure.lines),
@@ -273,7 +278,6 @@ def _eval_accept(args: argparse.Namespace) -> int:
 def _eval_check(args: argparse.Namespace) -> int:
     """`homespeaker eval-check`: the merge check of the score files. It writes nothing."""
     # Imported here for the same reason as in `_ask` (TRAM-B31).
-    from homespeaker import prompts
     from homespeaker.agent_evaluation import SUITES_PATH, measured, unmeasured_prompt
     from homespeaker.evaluation.merge_check import check_gone_suites, check_suite
     from homespeaker.evaluation.scores import CannotReadError
@@ -303,9 +307,7 @@ def _eval_check(args: argparse.Namespace) -> int:
         try:
             measure = measured(suite, settings)
         except (OSError, UnicodeDecodeError) as error:
-            # The voice agent's prompt is the only file that measuring reads.
-            file = prompts.FILES["voice-agent"]
-            print(f"Cannot read the prompt voice-agent ({file}): {error}", file=sys.stderr)
+            _unreadable_voice_prompt(error)
             return EXIT_BAD_SETTINGS
         try:
             verdict = check_suite(name, suite, measure, base=args.base)
@@ -332,6 +334,15 @@ def _unknown_suite(name: str, suites: Collection[str]) -> None:
     """Say that there is no such suite, with the names of those there are."""
     known = ", ".join(suites) or "none"
     print(f"Unknown suite: {name}. The suites are: {known}", file=sys.stderr)
+
+
+def _unreadable_voice_prompt(error: Exception) -> None:
+    """Say that a suite cannot be measured. The prompt is the only file that measuring reads."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker import prompts
+
+    file = prompts.FILES["voice-agent"]
+    print(f"Cannot read the prompt voice-agent ({file}): {error}", file=sys.stderr)
 
 
 def _case_eval(_: argparse.Namespace) -> int:

@@ -31,9 +31,16 @@
 
 ## Verification
 
-The plan's commands are `uv run pytest` and `make check`. Neither was run in the last visit, so the full suite has not run on the finished change. Their one run was to go through the preview, `tempergraph self-check`, which exited 127 with `tempergraph: the engine is not installed` and ran nothing. The engine was not installed from this session, as installing is not among its listed commands. The gate's run is the first of the two commands.
+The plan's commands are `uv run pytest` and `make check`. Neither was run in the last visit, so the full suite has not run on the finished change. Their one run was to go through the preview, `tempergraph self-check`, which exited 127 with `tempergraph: the engine is not installed` and ran nothing. The engine was not installed from this session, as installing is not among its listed commands. The gate's run is the first of the two commands on this visit's change.
 
-The last visit did the six points it was sent back with, among them SCORE-B25, SCORE-B26 and AEV-B39, which the operator added to the specs. The new tests of SCORE-B26 (`tests/test_eval_check.py::test_a_check_that_finds_no_suite_is_no_pass`) and AEV-B39 (`tests/test_eval_check.py::test_a_suite_with_a_prompt_that_is_not_measured_is_refused`, `tests/test_agent_evaluation.py::test_a_suite_with_a_prompt_that_is_not_measured_makes_no_model_call`) were run first and failed, 4 cases in all. After the fix:
+The last visit answered the review's two partial findings and its notes:
+
+- `eval` with a missing or unclosed voice prompt ended in a traceback after it had removed the suite's earlier report. It now exits 2 with the message of `eval-check`, and keeps that report. The test (`tests/test_agent_evaluation.py::test_an_unreadable_voice_prompt_exits_2_with_no_run`) was run first and failed, both cases.
+- The test of AEV-AC1 now has a case without `runs` and sees three turns of it, and the test of AEV-AC29 also runs `eval` with no suite. The test of a gone suite whose score exists only here now asserts that its cases are listed. These three passed as written, as the code already did what they assert.
+- `uv run pytest tests/test_agent_evaluation.py tests/test_eval_check.py tests/test_unanswered_notes.py`: 132 passed. `uv run pytest tests/test_agent_evaluation.py` after a change of formatting: 59 passed
+- `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy`: no findings
+
+The visit before it did the six points it was sent back with, among them SCORE-B25, SCORE-B26 and AEV-B39, which the operator added to the specs. The new tests of SCORE-B26 (`tests/test_eval_check.py::test_a_check_that_finds_no_suite_is_no_pass`) and AEV-B39 (`tests/test_eval_check.py::test_a_suite_with_a_prompt_that_is_not_measured_is_refused`, `tests/test_agent_evaluation.py::test_a_suite_with_a_prompt_that_is_not_measured_makes_no_model_call`) were run first and failed, 4 cases in all. After the fix:
 
 - `uv run pytest tests/test_eval_check.py tests/test_agent_evaluation.py`: 84 passed
 - `uv run pytest tests/test_eval_sample.py tests/test_prompts_guide.py tests/test_eval_scores.py`: 32 passed
@@ -59,6 +66,7 @@ What the phases' own test runs showed, as their notes give it:
 - `docs/adr/merge-check-runs-no-model.adr.md` is corrected beyond row 7.6: its list of what CI runs names the merge check, read as the state after this change because the same paragraph cites the files as they are now, and its consequences say that a suite with no score passes. `docs/adr/only-clear-drops-block-a-merge.adr.md`, which no row names, is corrected in its current state.
 - Row 6.3, review finding 2: the check no longer names `eval <suite> && eval-accept <suite>`, which the row asks for. It names the two commands on lines of their own, because `eval` exits 1 when any case failed a run, and `&&` then never accepts the report.
 - Rows 2.1 and 6.1: in `tests/test_eval_check.py` and `tests/test_eval_report.py`, four comments with criterion ids moved from above a multi-line `parametrize` decorator to directly above the test's `def`, because the gate found no test for AC 13. No test changed otherwise.
+- Row 4.8: the plan's design (D8) loads the prompts after the suite's earlier report is removed. `eval` now measures the suite before that, so an unreadable voice prompt refuses the command as the other refusals do, with the earlier report left in place (PRM-B9, which no row asks to test).
 - Row 5.5: `eval-accept` calls no `Settings.model_construct()`, as it needs no setting.
 - Row 5.5: the message about an unknown suite moved into a helper in `src/homespeaker/cli.py` that `eval` shares; its text is the same.
 - Row 5.4: `src/homespeaker/evaluation/scores.py` also has `read_base_score`, `counts`, `CannotReadError` and `NotAcceptedError`, which the merge check of phase 6 uses.

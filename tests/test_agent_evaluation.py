@@ -92,10 +92,17 @@ def report_in(folder: Path, name: str = "latest.json") -> dict[str, Any]:
 def test_each_case_takes_its_runs_in_turns_with_the_set_model(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    claude = answer_with(monkeypatch, *PASSING)
-    main(["eval"])
+    # A case without `runs`, which a suite runs three times.
+    without_runs = (
+        "  - id: thank\n    question: Say thanks.\n    expect:\n      - contains: thanks\n"
+    )
+    (folder / "evals" / "golden.yaml").write_text(CASES + without_runs, encoding="utf-8")
+    claude = answer_with(monkeypatch, *PASSING, *[words("thanks")] * 3)
+
+    assert main(["eval"]) == EXIT_OK
+
     asked = [request["messages"][0]["content"] for request in claude.requests]
-    assert asked == ["Say hello.", "Say hello.", "Say goodbye."]
+    assert asked == ["Say hello."] * 2 + ["Say goodbye."] + ["Say thanks."] * 3
     assert {request["model"] for request in claude.requests} == {MODEL}
 
 
@@ -334,8 +341,7 @@ cases:
     assert (report["input_tokens"], report["output_tokens"]) == (3000, 400)
 
 
-# AEV-AC29, AC 3, AC 4. Every `eval` here that names no suite shows that
-# `voice-agent` is the default.
+# AEV-AC29, AC 3, AC 4
 def test_eval_runs_the_cases_of_the_named_suite_and_no_other(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -362,6 +368,14 @@ cases:
     assert [request["messages"][0]["content"] for request in claude.requests] == ["Say thanks."]
     assert [case["id"] for case in report_in(folder)["cases"]] == ["other"]
 
+    # With no suite named, the golden cases run.
+    claude = answer_with(monkeypatch, *PASSING)
+
+    assert main(["eval"]) == EXIT_OK
+
+    asked = [request["messages"][0]["content"] for request in claude.requests]
+    assert asked == ["Say hello.", "Say hello.", "Say goodbye."]
+
 
 # AEV-AC32, AC 5
 def test_an_unknown_suite_exits_2_and_lists_every_suite(
@@ -378,6 +392,31 @@ def test_an_unknown_suite_exits_2_and_lists_every_suite(
     assert "voice-agent" in error
     assert claude.requests == []
     assert not (folder / "evals" / "reports" / "latest.json").exists()
+
+
+@pytest.mark.parametrize("content", [None, "---\nnever closed\n"], ids=["missing", "unclosed"])
+# PRM-B9: the evaluation fails before it asks a model.
+def test_an_unreadable_voice_prompt_exits_2_with_no_run(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str | None,
+) -> None:
+    prompt = folder / "instructions.md"
+    if content is not None:
+        prompt.write_text(content, encoding="utf-8")
+    monkeypatch.setitem(prompts.FILES, "voice-agent", str(prompt))
+    earlier_report = folder / "evals" / "reports" / "suites" / "voice-agent.json"
+    earlier_report.parent.mkdir(parents=True)
+    earlier_report.write_text("an earlier report", encoding="utf-8")
+    claude = answer_with(monkeypatch)
+
+    assert main(["eval"]) == EXIT_BAD_SETTINGS
+
+    assert "Cannot read the prompt voice-agent" in capsys.readouterr().err
+    assert claude.requests == []
+    # Nothing was run, so the report of the evaluation before is still there.
+    assert earlier_report.read_text(encoding="utf-8") == "an earlier report"
 
 
 # AEV-B39, AEV-AC45
