@@ -74,7 +74,7 @@ See the [Setup Guide](docs/setup-guide.md#the-voice-gateway).
 ```
 src/homespeaker/     Python package (voice gateway and agents)
 src/homespeaker/evaluation/  evaluation harness: golden cases, checks, reports
-evals/               golden case files (start at evals/README.md)
+evals/               golden cases and check cases (start at evals/README.md)
 tests/               pytest suite; network is blocked in tests
 docs/specs/          behaviour specs: what the system does (start at overview.spec.md)
 docs/adr/            decision records: why it is built this way

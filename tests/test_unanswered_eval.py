@@ -1,0 +1,199 @@
+"""Tests of `case-check-evaluation.spec.md`: the check cases and `homespeaker case-eval`.
+
+The model is replaced at HTTP level, so no test asks the real one.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+# The SDK is built on `httpx2`, the successor of `httpx`.
+import httpx2 as httpx
+import pytest
+import yaml
+
+from homespeaker import agent, cli
+from homespeaker.unanswered.evaluation import load_cases
+from tests.conftest import REPO_ROOT
+from tests.test_agent import API_KEY, FakeClaude, Reply, message, text, words
+
+MODEL = "claude-test-model"
+CASE_FILE = Path("evals/case-checks.yaml")
+
+
+def test_the_repository_holds_enough_check_cases_of_every_kind() -> None:
+    # CEV-AC1, AC 13
+    cases = load_cases(REPO_ROOT / CASE_FILE)
+
+    assert len(cases) >= 30
+    assert len({case.id for case in cases}) == len(cases)
+    for case in cases:
+        assert case.question.strip()
+        assert case.answer.strip()
+        assert case.expect.answered or case.expect.ability is not None
+    # CEV-AC2, AC 13
+    assert {case.kind for case in cases} == {
+        "answered",
+        "honest no",
+        "refusal",
+        "half answer",
+        "misheard",
+        "misheard stop",
+    }
+
+
+def check_case(case_id: str, ability: str | None = None, **more: object) -> dict[str, Any]:
+    """A case expected answered, or not answered when an ability is given."""
+    expect: dict[str, Any] = {"answered": ability is None}
+    if ability is not None:
+        expect["ability"] = ability
+    return {
+        "id": case_id,
+        "kind": "answered" if ability is None else "refusal",
+        "question": f"Question of {case_id}?",
+        "answer": f"Answer of {case_id}.",
+        "expect": expect,
+    } | more
+
+
+def verdict(ability: str | None = None) -> dict[str, Any]:
+    reply = {
+        "answered": ability is None,
+        "cause": None if ability is None else "could not help",
+        "ability": ability,
+        "explanation": "",
+    }
+    return words(json.dumps(reply))
+
+
+@pytest.fixture
+def folder(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    monkeypatch.setenv("SPEAKER_LLM_MODEL", MODEL)
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
+    (clean_env / "evals").mkdir()
+    return clean_env
+
+
+def write_cases(folder: Path, *cases: dict[str, Any]) -> None:
+    (folder / CASE_FILE).write_text(yaml.safe_dump({"cases": list(cases)}), encoding="utf-8")
+
+
+def use_model(monkeypatch: pytest.MonkeyPatch, *replies: Reply) -> FakeClaude:
+    claude = FakeClaude(*replies)
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+    return claude
+
+
+def test_case_eval_checks_each_case_as_the_home_does_and_leaves_nothing(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GITHUB_ISSUES_TOKEN", "github-fake-token")  # gitleaks:allow
+    sent: list[object] = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *args, **kwargs: sent.append(args))
+    earlier = {"question": "Earlier question?", "answer": "Earlier answer."}
+    tools = [{"name": "tram_departures", "result": "Line 4 in 3 minutes."}]
+    write_cases(folder, check_case("plain"), check_case("full", earlier=earlier, tools=tools))
+    claude = use_model(monkeypatch, verdict(), verdict())
+
+    # CEV-AC4, AC 13: nothing to report
+    assert cli.main(["case-eval"]) == 0
+
+    out = capsys.readouterr().out
+    assert "Checked: 2" in out
+    for heading in ("Misses", "Wrongly found", "Wrong abilities", "No verdict"):
+        assert f"{heading}: none" in out
+    # CEV-AC3, AC 13
+    assert [request["model"] for request in claude.requests] == [MODEL, MODEL]
+    plain, full = (json.loads(request["messages"][0]["content"]) for request in claude.requests)
+    assert plain == {
+        "earlier": None,
+        "question": "Question of plain?",
+        "tools": [],
+        "answer": "Answer of plain.",
+    }
+    assert full == {
+        "earlier": earlier,
+        "question": "Question of full?",
+        "tools": tools,
+        "answer": "Answer of full.",
+    }
+    # CEV-AC5, AC 13: no case, no journal entry, no request to GitHub
+    assert not [path for path in (folder / "data").rglob("*") if path.is_file()]
+    assert sent == []
+
+
+def test_case_eval_lists_what_the_check_got_wrong(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # CEV-AC4, AC 13
+    write_cases(
+        folder,
+        check_case("missed", "weather"),
+        check_case("wrongly-found"),
+        check_case("other-ability", "music"),
+        check_case("cut-off"),
+        check_case("unreachable"),
+        check_case("right", "news"),
+    )
+    use_model(
+        monkeypatch,
+        verdict(),
+        verdict("timers"),
+        verdict("news"),
+        message([text("{")], "max_tokens"),
+        httpx.ConnectError("no connection"),
+        verdict("news"),
+    )
+
+    assert cli.main(["case-eval"]) == 1
+
+    lines = capsys.readouterr().out.splitlines()
+    assert "Checked: 6" in lines
+    assert "Misses: missed" in lines
+    assert "Wrongly found: wrongly-found" in lines
+    assert "Wrong abilities: other-ability (expected music, got news)" in lines
+    assert "No verdict: cut-off, unreachable" in lines
+
+
+def test_case_eval_without_the_api_key_exits_2(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # CEV-AC3, AC 13
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    write_cases(folder, check_case("plain"))
+    claude = use_model(monkeypatch)
+
+    assert cli.main(["case-eval"]) == 2
+
+    assert "ANTHROPIC_API_KEY" in capsys.readouterr().err
+    assert claude.requests == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,  # no file
+        "cases: [",  # not YAML
+        yaml.safe_dump({"cases": [check_case("twice"), check_case("twice")]}),
+        yaml.safe_dump({"cases": [check_case("plain", expect={"answered": False})]}),
+    ],
+)
+def test_case_eval_with_a_file_it_cannot_load_exits_2_and_names_it(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str | None,
+) -> None:
+    # CEV-AC3, AC 13
+    if content is not None:
+        (folder / CASE_FILE).write_text(content, encoding="utf-8")
+    claude = use_model(monkeypatch)
+
+    assert cli.main(["case-eval"]) == 2
+
+    assert str(CASE_FILE) in capsys.readouterr().err
+    assert claude.requests == []

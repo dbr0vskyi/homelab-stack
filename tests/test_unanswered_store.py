@@ -19,6 +19,7 @@ from homespeaker.settings import Settings
 from homespeaker.unanswered import WayIn, store
 from homespeaker.unanswered.cases import Ability, Case, Cause
 from homespeaker.unanswered.store import CaseStore
+from tests.conftest import REPO_ROOT
 
 NOW = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 
@@ -300,3 +301,20 @@ def test_with_zero_days_every_form_of_the_command_deletes_the_cases(
     cli.main(["unanswered", *argv])
 
     assert files(data_dir) == set()
+
+
+# STORE-AC10, AC 14
+def test_the_setup_guide_says_what_is_kept() -> None:
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+    bot_part = guide.split("\n## The Telegram bot\n")[1].split("\n## ")[0]
+
+    for named in (
+        "guests",
+        "data folder",
+        "homelab_gateway_data",
+        "`SPEAKER_CASE_DAYS`",
+        "30 by default",
+        "homespeaker unanswered",
+        "`0` turns the keeping off",
+    ):
+        assert named in bot_part

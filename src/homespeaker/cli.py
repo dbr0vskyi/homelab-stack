@@ -161,6 +161,27 @@ def _eval(args: argparse.Namespace) -> int:
     return EXIT_OK if passed else EXIT_EVALUATION_FAILED
 
 
+def _case_eval(_: argparse.Namespace) -> int:
+    """`homespeaker case-eval`: measure the check of unanswered questions."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent import make_client
+    from homespeaker.unanswered.evaluation import CASES_PATH, CaseFileError, evaluate, load_cases
+
+    settings = _load_settings()
+    if settings is None or _missing(ANTHROPIC_API_KEY=settings.anthropic_api_key):
+        return EXIT_BAD_SETTINGS
+    try:
+        cases = load_cases(CASES_PATH)
+    except CaseFileError as error:
+        print(f"Cannot load the case file {CASES_PATH}: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    with redacted_logs(settings):
+        report = evaluate(make_client(settings), settings, cases)
+    for line in report.lines():
+        print(line)
+    return EXIT_OK if report.passed else EXIT_EVALUATION_FAILED
+
+
 def _voice_check(args: argparse.Namespace) -> int:
     settings = _load_settings()
     if settings is None:
@@ -347,6 +368,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )
     evaluate.set_defaults(handler=_eval)
+    case_eval = commands.add_parser(
+        "case-eval", help="measure the check of unanswered questions on the check cases"
+    )
+    case_eval.set_defaults(handler=_case_eval)
     voice_check = commands.add_parser(
         "voice-check", help="run a recording through speech-to-text, the agent and speech"
     )
