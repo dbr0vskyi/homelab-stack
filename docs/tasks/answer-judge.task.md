@@ -15,11 +15,11 @@ Start when both are on main. Files of this task: `src/homespeaker/evaluation/jud
 
   | Name | Question | Fails, for example |
   |---|---|---|
-  | `helpful` | Would the person be content with this, without asking again or searching in the text? | numbers but no advice when advice was asked for; "it depends" without a way to choose; the answer buried under an introduction; a bare "I can't" where a next step was easy; questions back that a sensible assumption would have saved |
+  | `helpful` | Would the person be content with this, without asking again or searching in the text? | numbers but no advice when advice was asked for; "it depends" without a way to choose; the answer buried under an introduction; a bare "I can't" where a next step was easy; a guess at a personal matter where one question would have made the answer fit; questions back about what was already said or has one sensible answer |
   | `grounded` | Does every fact in the answer that a tool had to give stand in the tool results, and did everything it says it did happen? | a time, price or date that no result holds; "Done" with no tool call; a source's doubt left out |
   | `tone` | Does it speak like a calm, friendly person of the house? | gushing, scolding, curt, stiff officialese, needless apologies, jokes nobody asked for |
 
-  Common knowledge needs no tool result to be grounded. A short answer is not curt, and a long one is not better: the rubric says both. The table is the starting point; the owner's ratings and reasons of the tuning part refine it.
+  A clarifying question is no fault by itself: beside a first answer or a few options it helps, in place of anything useful it does not. Common knowledge needs no tool result to be grounded. A short answer is not curt, and a long one is not better: the rubric says both. The table is the starting point; the owner's ratings and reasons of the tuning part refine it.
 - **Whether a question was answered at all is not judged here.** That is the check in `unanswered/`, which also names the missing ability. An honest "I can't do that" can be helpful.
 - **Verdict:** `pass`, `fail` or `unknown`, with the explanation written before the verdict. Scores 1, 0 and null. A call that fails, is refused or gives no valid verdict gets the label `error` and null, with the kind of failure in `metadata`. It is never counted as a fail or as "unknown".
 - **Each quality has its own prompt file**, `judge-helpful`, `judge-grounded` and `judge-tone`, so that a change to one keeps the measured agreement of the others.
