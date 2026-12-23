@@ -10,24 +10,29 @@ from __future__ import annotations
 import contextlib
 import copy
 import http.client
+import json
 import socket
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from homespeaker import evaluation_in_phoenix, phoenix_http
+from homespeaker import agent, cli, evaluation_in_phoenix, phoenix_http, tracing
+from homespeaker.agent_evaluation import suite_report_path
 from homespeaker.conversation import Exchange
+from homespeaker.evaluation import report as report_module
 from homespeaker.evaluation.cases import CaseFile
 from homespeaker.evaluation.interface import AgentResult, AnswerFunction
 from homespeaker.evaluation.report import Price, Report, Score, write_report
 from homespeaker.evaluation.runner import run_cases
+from homespeaker.evaluation.suites import find_suites
 from homespeaker.settings import Settings
 from tests.fake_phoenix import REFUSAL_BODY, Experiment, FakePhoenix
+from tests.test_agent import API_KEY, FakeClaude, words
 from tests.test_tracing import FakeSocket
 
 KEY = "phoenix-fake-key-0123456789"  # gitleaks:allow
@@ -807,3 +812,215 @@ def test_secrets_in_runs_and_scores_are_masked_and_the_report_kept(
     assert "**********" in error
     assert KEY not in str([sent.body for sent in phoenix.requests])
     assert path.read_bytes() == content
+
+
+# The commands: `eval-send` and `eval --send`, in a folder with its own `evals/`.
+
+
+def _case_file(path: Path, suite: str, cases: Sequence[dict[str, object]] = CASES) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # JSON is YAML too.
+    path.write_text(json.dumps({"suite": suite, "cases": list(cases)}), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def repository(settings: Settings, clean_env: Path) -> Path:
+    """A working directory with the suite's case file and its latest report."""
+    _case_file(clean_env / "evals" / "kettle.yaml", SUITE)
+    suite_report_path(SUITE).parent.mkdir(parents=True)
+    write_report(_report(_loaded()), suite_report_path(SUITE))
+    return clean_env
+
+
+def _loaded() -> CaseFile:
+    """The suite as its file gives it, with the runs that loading sets."""
+    return find_suites(Path("evals"))[SUITE]
+
+
+@pytest.mark.parametrize(
+    ("options", "output"),
+    [([], "yes"), (["--report", "kept.json"], "no")],
+    ids=["latest report", "named report"],
+)
+def test_eval_send_sends_a_saved_report_of_the_suite(
+    repository: Path,
+    phoenix: FakePhoenix,
+    capsys: pytest.CaptureFixture[str],
+    options: list[str],
+    output: str,
+) -> None:
+    # PHX-AC1, PHX-AC2
+    write_report(run_cases(_loaded().cases, _other_answer, suite=SUITE), Path("kept.json"))
+
+    assert cli.main(["eval-send", SUITE, *options]) == cli.EXIT_OK
+
+    [experiment] = phoenix.experiments
+    assert _run_of(phoenix, experiment, "kettle-on")["output"] == output
+    assert all(sent.url.startswith(f"{HOST}/") for sent in phoenix.requests)
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("name", ["travel", "toaster"], ids=["no suite", "outside evals"])
+def test_eval_send_refuses_a_name_that_is_no_suite(
+    repository: Path, phoenix: FakePhoenix, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    # PHX-AC16
+    _case_file(repository / "evals" / "kitchen.yaml", "kitchen")
+    _case_file(repository / "elsewhere" / "toaster.yaml", "toaster")
+
+    assert cli.main(["eval-send", name]) == cli.EXIT_BAD_SETTINGS
+
+    said = capsys.readouterr().err
+    assert SUITE in said
+    assert "kitchen" in said
+    assert phoenix.requests == []
+
+
+def _no_report(_monkeypatch: pytest.MonkeyPatch, _phoenix: FakePhoenix) -> None:
+    suite_report_path(SUITE).unlink()
+
+
+def _refusing(_monkeypatch: pytest.MonkeyPatch, phoenix: FakePhoenix) -> None:
+    phoenix.fail(401)
+
+
+def _bad_setting(monkeypatch: pytest.MonkeyPatch, _phoenix: FakePhoenix) -> None:
+    monkeypatch.setenv("PHOENIX_URL", "not a url")
+
+
+def _bad_suite(_monkeypatch: pytest.MonkeyPatch, _phoenix: FakePhoenix) -> None:
+    Path("evals/broken.yaml").write_text("suite: broken\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("break_it", "code", "said"),
+    [
+        (_no_report, 2, "Not sent to Phoenix: there is no report"),
+        (_refusing, 1, "Not sent to Phoenix: Phoenix refused the key (HTTP 401)"),
+        (_bad_setting, 2, "PHOENIX_URL"),
+        (_bad_suite, 2, "broken.yaml"),
+    ],
+    ids=["no report", "refused", "bad settings", "bad suites"],
+)
+def test_eval_send_says_why_nothing_was_sent(
+    repository: Path,
+    phoenix: FakePhoenix,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    break_it: Callable[[pytest.MonkeyPatch, FakePhoenix], None],
+    code: int,
+    said: str,
+) -> None:
+    # PHX-AC16, PHX-AC19
+    break_it(monkeypatch, phoenix)
+
+    assert cli.main(["eval-send", SUITE]) == code
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert said in err
+    assert KEY not in err
+
+
+@pytest.mark.parametrize("arrives", [True, False], ids=["sent", "refused"])
+def test_sending_changes_no_file_of_the_repository(
+    repository: Path, phoenix: FakePhoenix, arrives: bool
+) -> None:
+    # PHX-AC20
+    score = repository / "evals" / "scores" / "kettle.json"
+    score.parent.mkdir()
+    score.write_text('{"made": "up"}\n', encoding="utf-8")
+    files = [suite_report_path(SUITE), repository / "evals" / "kettle.yaml", score]
+    before = [path.read_bytes() for path in files]
+    if not arrives:
+        phoenix.fail(401)
+
+    cli.main(["eval-send", SUITE])
+
+    assert phoenix.requests
+    assert [path.read_bytes() for path in files] == before
+
+
+ONE_CASE: list[dict[str, object]] = [
+    {"id": "kettle-on", "question": "Is the kettle on?", "runs": 1, "expect": [{"contains": "yes"}]}
+]
+
+
+def _model_says(
+    monkeypatch: pytest.MonkeyPatch,
+    said: str,
+    meanwhile: Callable[[], object] = lambda: None,
+) -> None:
+    """Fake the model of the next evaluation; `meanwhile` happens once the suite is read."""
+    claude = FakeClaude(words(said))
+
+    def client(_settings: Settings) -> object:
+        meanwhile()
+        return claude.client
+
+    monkeypatch.setattr(agent, "make_client", client)
+
+
+@pytest.fixture
+def evaluating(settings: Settings, clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A working directory in which `eval` can run the suite; no trace is sent."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    monkeypatch.setattr(tracing, "post_once", lambda *_args, **_kwargs: None)
+    return _case_file(clean_env / "evals" / "kettle.yaml", SUITE, ONE_CASE)
+
+
+@pytest.mark.parametrize(("said", "code"), [("yes", 0), ("no", 1)], ids=["passes", "fails"])
+@pytest.mark.parametrize("sending", ["sent", "refused", "cases edited", "not asked"])
+def test_eval_with_send_sends_its_report_and_keeps_the_verdict(
+    evaluating: Path,
+    phoenix: FakePhoenix,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    said: str,
+    code: int,
+    sending: str,
+) -> None:
+    # AEV-AC46
+    edited = [{**ONE_CASE[0], "question": "Is it still on?"}]
+    if sending == "cases edited":
+        _model_says(monkeypatch, said, lambda: _case_file(evaluating, SUITE, edited))
+    else:
+        _model_says(monkeypatch, said)
+    if sending == "refused":
+        phoenix.fail(401)
+    options = [] if sending == "not asked" else ["--send"]
+
+    assert cli.main(["eval", SUITE, *options]) == code
+
+    err = capsys.readouterr().err
+    assert ("Not sent to Phoenix: " in err) == (sending in ("refused", "cases edited"))
+    if sending == "sent":
+        [experiment] = phoenix.experiments
+        assert _run_of(phoenix, experiment, "kettle-on")["output"] == said
+    elif sending != "refused":
+        assert phoenix.requests == []
+
+
+def test_eval_with_send_sends_nothing_when_its_report_was_not_written(
+    evaluating: Path,
+    phoenix: FakePhoenix,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # AEV-AC46
+    _model_says(monkeypatch, "yes")
+    write = report_module.write_report
+
+    def write_all_but_the_suites(report: Report, path: Path) -> None:
+        if path == suite_report_path(SUITE):
+            msg = "disk full"
+            raise OSError(msg)
+        write(report, path)
+
+    monkeypatch.setattr(report_module, "write_report", write_all_but_the_suites)
+
+    assert cli.main(["eval", SUITE, "--send"]) == cli.EXIT_OK
+
+    assert "Not sent to Phoenix: the report was not written." in capsys.readouterr().err
+    assert phoenix.requests == []
