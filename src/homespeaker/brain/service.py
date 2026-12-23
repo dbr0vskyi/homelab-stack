@@ -36,6 +36,7 @@ from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
+from homespeaker.records import AskedFrom
 from homespeaker.settings import Settings
 
 FOLDER = "brain"
@@ -305,6 +306,8 @@ class BrainService:
             logger.warning("A result cannot be sent: %s", type(error).__name__)
 
     async def _trace(self, run: _Run, answer: str | None, cause: str) -> None:
+        # A question of `think` arrives as a Telegram message, so `terminal` wins.
+        source = AskedFrom.TERMINAL if run.terminal else AskedFrom(run.incoming.source.value)
         # In a thread: sending waits for Phoenix for some seconds at worst.
         await asyncio.to_thread(
             tracing.send_run_trace,
@@ -315,6 +318,7 @@ class BrainService:
             model_calls=run.recorder.all_model_calls(cause),
             tool_calls=run.recorder.all_tool_calls(),
             answer=answer,
+            source=source,
         )
 
     async def send_due_reminders(self, now: datetime) -> None:

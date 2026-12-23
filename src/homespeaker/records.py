@@ -7,6 +7,16 @@ fields are clock times in nanoseconds, as `time.time_ns()` returns them.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
+
+
+class AskedFrom(StrEnum):
+    """Where a question came from, as its trace says it."""
+
+    VOICE = "voice"
+    TELEGRAM = "telegram"
+    TERMINAL = "terminal"
+    EVALUATION = "evaluation"
 
 
 @dataclass(frozen=True)

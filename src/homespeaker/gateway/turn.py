@@ -31,7 +31,7 @@ from homespeaker.gateway.device import DeviceClient
 from homespeaker.gateway.pacing import Pacer
 from homespeaker.journal import Journal
 from homespeaker.logs import forward_loguru
-from homespeaker.records import FailedTurn, StageTime
+from homespeaker.records import AskedFrom, FailedTurn, StageTime
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.voice import stages
@@ -236,6 +236,7 @@ class Turn:
             answered.turn,
             self.parts.settings,
             stages=[time for time in times if time is not None],
+            source=AskedFrom.VOICE,
         )
 
     # ------------------------------------------------------ what stages call

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 from collections.abc import Sequence
 from pathlib import Path
@@ -12,7 +13,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
 from homespeaker import agent, tracing
-from homespeaker.records import FailedTurn, StageTime, TurnResult
+from homespeaker.records import AskedFrom, FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
 from tests.fake_device import QUESTION, SPOKEN, LabelledVoice, gateway, tone, wait_until
 from tests.fake_speech import FakeTranscriber, silence, speech
@@ -66,6 +67,7 @@ def test_a_turn_that_asked_the_agent_is_traced_once(
     phoenix: Phoenix, ending: str, stages: list[str], outcome: str
 ) -> None:
     # TURN-AC21, AC 2
+    # TRACE-AC1, AC 3, AC 7: the question was spoken.
     reply = refused("overloaded") if ending == "failed" else words("It is noon.")
     claude = FakeClaude(reply)
     release = threading.Event()
@@ -92,6 +94,7 @@ def test_a_turn_that_asked_the_agent_is_traced_once(
     [turn] = phoenix.named("turn")
     assert [span.name for span in phoenix.spans if span.name in STAGES] == stages
     assert QUESTION in turn.to_json()
+    assert json.loads(str((turn.attributes or {})["metadata"]))["source"] == "voice"
     # The answer is on the turn's span, a failed call's cause on the call's.
     assert any(outcome in span.to_json() for span in phoenix.spans)
     # The agent had all its tools, and no span holds audio.
@@ -132,8 +135,9 @@ def test_without_the_phoenix_key_a_question_is_answered_and_nothing_is_sent(
         settings: Settings,
         *,
         stages: Sequence[StageTime],
+        source: AskedFrom,
     ) -> None:
-        send_trace(question, turn, settings, stages=stages)
+        send_trace(question, turn, settings, stages=stages, source=source)
         traced.set()
 
     # So that the test knows when the gateway is done with the turn's trace.
