@@ -747,7 +747,7 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
 
 
 @pytest.mark.parametrize("end", ["cancelled", "connection closed"])
-# BASK-AC5, AC 12, BREC-AC26, AC 13
+# BASK-AC5, AC 12, BREC-AC32, AC 13
 def test_a_caller_that_goes_before_pending_stops_the_run_and_the_brain_journals_it(
     claude: FakeClaude, gate: Gate, end: str
 ) -> None:
@@ -777,7 +777,7 @@ def test_a_caller_that_goes_before_pending_stops_the_run_and_the_brain_journals_
 
 
 @pytest.mark.parametrize("voice", [False, True], ids=["chat", "spoken"])
-# BREC-AC26, AC 13
+# BREC-AC32, AC 13
 def test_a_question_the_client_gave_up_on_is_left_to_the_caller(
     claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch, voice: bool
 ) -> None:
@@ -807,7 +807,7 @@ def test_a_question_the_client_gave_up_on_is_left_to_the_caller(
     assert journal() == []
 
 
-# BREC-AC26, AC 13
+# BREC-AC32, AC 13
 @pytest.mark.parametrize("voice", [False, True], ids=["chat", "spoken"])
 def test_a_wait_that_runs_out_after_the_client_gave_up_stops_the_run(
     claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch, voice: bool
@@ -840,7 +840,7 @@ def test_a_wait_that_runs_out_after_the_client_gave_up_stops_the_run(
     assert left() == []
 
 
-# BREC-AC26, AC 13
+# BREC-AC32, AC 13
 def test_a_service_that_reads_late_still_leaves_the_question_to_the_caller(
     claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -936,7 +936,7 @@ def brain_in_a_thread(folder: Path) -> Iterator[None]:
 
 
 @pytest.mark.parametrize("runs_it", [False, True], ids=["never run", "noticed later"])
-# BREC-AC26, AC 13
+# BREC-AC32, AC 13
 def test_a_question_the_bot_gave_up_on_has_one_entry_in_the_end(
     claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, runs_it: bool
 ) -> None:
@@ -964,7 +964,7 @@ def test_a_question_the_bot_gave_up_on_has_one_entry_in_the_end(
     assert len(gate.asked) == int(runs_it)
 
 
-# BREC-AC26, AC 13
+# BREC-AC32, AC 13
 def test_a_line_that_was_cut_off_is_no_request(claude: FakeClaude) -> None:
     async def scenario() -> bytes:
         async with service_on_socket():
@@ -981,7 +981,7 @@ def test_a_line_that_was_cut_off_is_no_request(claude: FakeClaude) -> None:
     assert journal() == []
 
 
-# BREC-AC26, AC 13
+# BREC-AC32, AC 13
 def test_a_pending_run_is_journalled_by_the_brain_whatever_the_client_then_says(
     claude: FakeClaude, gate: Gate
 ) -> None:

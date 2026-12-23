@@ -266,7 +266,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a profile that n
 
 ### TGB-B40 A stop of the service leaves time for an answer
 
-WHEN the Compose file is read THE `telegram` service SHALL have a stop grace period longer than the 75 seconds that the bot can wait for a reply: the 60 seconds it gives the brain (TGB-B24) and the client's margin (BASK-B19).
+WHEN the Compose file is read THE `telegram` service SHALL have a stop grace period longer than the 75 seconds that the bot can wait for a reply: the 60 seconds it gives the brain (TGB-B24) and the client's margin (BASK-B23).
 
 - GIVEN a question asked just before the service is stopped, whose run takes 90 seconds WHEN 60 seconds have passed THEN the bot has not been killed, and the chat gets the sentence that the answer will follow
 

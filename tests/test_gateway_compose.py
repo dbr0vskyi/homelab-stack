@@ -263,7 +263,7 @@ def test_the_telegram_service_reaches_the_folder_of_the_brains_socket() -> None:
 def test_a_stop_of_the_telegram_service_leaves_time_for_an_answer() -> None:
     period = str(compose()["services"]["telegram"]["stop_grace_period"])
     assert period.endswith("s")
-    # The client waits its margin longer than the bot asks it to (BASK-B19).
+    # The client waits its margin longer than the bot asks it to (BASK-B23).
     assert float(period.removesuffix("s")) > bot.WAIT_SECONDS + client.MARGIN_SECONDS
 
 

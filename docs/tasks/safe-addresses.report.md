@@ -56,7 +56,7 @@ The load of the machine during the full run is therefore the likely cause; this 
 - Row 2.2, "memory from before": covered by the case of a memory opened anew, as nothing new is stored.
 - Row 2.11: a `task` call without a string `description` is passed on unchanged, and its page reading stays refused.
 - Rows 3.1 and 3.2: the new tests reuse `Gate`, `service`, `asked`, `settled` and `of_task` of `tests/test_brain_tasks.py`, and the `claude` fixture sets `SPEAKER_DATA_DIR`.
-- Rows 4.4 and 4.5: the cancelled caller and the connection closed with no byte are one parametrized test, which carries BASK-AC5, AC 12, BREC-AC26 and AC 13.
+- Rows 4.4 and 4.5: the cancelled caller and the connection closed with no byte are one parametrized test, which carries BASK-AC5, AC 12, BREC-AC32 and AC 13.
 - Row 4.5, a test beyond the row: the other given-up cases show only that the brain adds no entry. The added one asks through `homespeaker telegram` and finds the caller's one entry, where the service never runs the question and where it notices the give-up later. It moves the bot's clock past its limit instead of shortening the margin.
 - Row 4.7: `server.py` cancels the handler once, in its `finally`, with `CLIENT_GAVE_UP` or no message, as a second bare cancel would replace the message before `BrainService.handle` sees it.
 - Rows 1.6 and the design, where an address ends: besides blank space, `<`, `>`, `"` and a backtick, it ends at an apostrophe (`'`, `‘`, `’`), so an address that holds one is cut there, and at `|`, `“`, `”`, `„`, `«`, `»`, `‹`, `›`, `–`, `—`, `…`, at a closing bracket that it did not open, before an address that follows a comma or a semicolon, before a further `http://` or `https://` that does not follow `/`, `=` or `@`, and before a further `www.` where a name may begin. Signs after an address that cannot end one, such as a full stop, a quote, `*` or an emoji, are not part of it. Each address is judged by its own host.
@@ -65,7 +65,7 @@ The load of the machine during the full run is therefore the likely cause; this 
 
 ## Fixes for the last review
 
-- Finding 1: where the service's wait has run out and `wait_seconds` plus the client's margin has passed since `BrainService.handle` began, it does not say `pending` and goes on waiting. The client's byte then cancels it, so the run stops with no journal entry and no late answer. The plan's design gives `handle` no such check. A new test moves the clock past both limits in one step, for a chat and a spoken question, over the real server and client. BREC-B33 and BREC-AC26 now name only the instant in which both happen as the case of two entries.
+- Finding 1: where the service's wait has run out and `wait_seconds` plus the client's margin has passed since `BrainService.handle` began, it does not say `pending` and goes on waiting. The client's byte then cancels it, so the run stops with no journal entry and no late answer. The plan's design gives `handle` no such check. A new test moves the clock past both limits in one step, for a chat and a spoken question, over the real server and client. BREC-B39 and BREC-AC32 now name only the instant in which both happen as the case of two entries.
 - Finding 2: an apostrophe ends an address. One row more in the table of forms.
 
 ## Fixes for the review before it
