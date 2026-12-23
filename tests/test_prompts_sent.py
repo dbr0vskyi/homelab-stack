@@ -1,6 +1,6 @@
 """What a model is sent of each of the home's prompts (PRM-B5, PRM-B8).
 
-Each of the seven is asked for by the use that carries it, with the model
+Each of the ten is asked for by the use that carries it, with the model
 replaced at HTTP level, so a test reads the system text of the real request.
 """
 
@@ -14,6 +14,7 @@ import pytest
 
 from homespeaker import agent, prompts
 from homespeaker.brain.service import BrainService
+from homespeaker.evaluation import judge
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
 from homespeaker.unanswered import check
@@ -22,7 +23,7 @@ from tests.test_agent import API_KEY, words
 from tests.test_agent import FakeClaude as FakeTurnClaude
 from tests.test_brain_tasks import asked, chat_and_tasks, service, settled
 
-SEVEN = (
+TEN = (
     "voice-agent",
     "chat-agent",
     "chat-tasks",
@@ -30,13 +31,16 @@ SEVEN = (
     "researcher",
     "voice-research",
     "answer-check",
+    "judge-helpful",
+    "judge-grounded",
+    "judge-tone",
 )
 
 
 def bodies_of_files() -> dict[str, str]:
     """What follows the front matter in each prompt's file, read here and not by `load`."""
     texts = {}
-    for name in SEVEN:
+    for name in TEN:
         content = (prompts.ROOT / prompts.FILES[name]).read_text(encoding="utf-8")
         texts[name] = content.partition("\n---\n")[2]
     return texts
@@ -48,7 +52,7 @@ def front_matter_lines() -> list[str]:
     for file in prompts.FILES.values():
         block = (prompts.ROOT / file).read_text(encoding="utf-8").partition("\n---\n")[0]
         lines += block.splitlines()[1:]
-    assert len(lines) >= 4 * len(SEVEN)
+    assert len(lines) >= 4 * len(TEN)
     return lines
 
 
@@ -71,8 +75,15 @@ async def system_texts(running: BrainService, claude: FakeClaude) -> dict[str, s
     agent.run_turn("q", settings=Settings(), client=turn.client, tools=ToolRegistry([]))
     checking = FakeTurnClaude(words("{}"))
     check.call(checking.client, Settings(), "q", "a", [], None, spoken=False)
+    # The judge sends each request once; a reply of any words will do here.
+    judging = FakeTurnClaude(*(words("{}") for _ in judge.QUALITIES))
+    what = judge.ToJudge(question="q", answer="a", spoken=False)
+    for quality, prompt in judge.load_prompts().items():
+        judge.ask(judging.client, Settings().judge_model, quality, prompt, what)
+    judged = zip(judge.QUALITIES, judging.requests, strict=True)
 
     return {
+        **{f"judge-{quality}": request["system"] for quality, request in judged},
         "voice-agent": turn.requests[0]["system"],
         "chat-agent": chat,
         "chat-tasks": chat,
@@ -109,13 +120,13 @@ def test_each_request_carries_its_prompts_text_as_the_file_has_it_now(
         async with service(tmp_path) as running:
             assert_sent(await system_texts(running, claude), bodies_of_files())
 
-            for name in SEVEN:
+            for name in TEN:
                 path = copy / prompts.FILES[name]
                 path.write_text(
                     path.read_text(encoding="utf-8") + f"Edited {name}.\n", encoding="utf-8"
                 )
             edited = bodies_of_files()
-            assert all(f"Edited {name}." in edited[name] for name in SEVEN)
+            assert all(f"Edited {name}." in edited[name] for name in TEN)
             assert_sent(await system_texts(running, claude), edited)
 
     asyncio.run(scenario())
