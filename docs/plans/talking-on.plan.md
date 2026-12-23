@@ -107,29 +107,120 @@ specs: [docs/specs/follow-up-turn.spec.md, docs/specs/speaker-voice.spec.md, doc
 Goal: the three settings `SPEAKER_FOLLOW_UP_SECONDS`, `SPEAKER_FOLLOW_UP_PAUSE_MS` and `SPEAKER_FOLLOW_UP_TURNS` are whole-number fields of `Settings` with their ranges, reach the gateway through `docker-compose.yml` and are listed in `.env.example` and the setup guide's table; the second line of `instructions.md` holds the sentence for a talk; `run_turn` and `stages.answer` add the follow-up instruction for a follow-up only and report a tool call.
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R1 | `tests/test_settings.py` | CFG-AC2 | `test_defaults` also asserts the defaults 5, 300 and 8 of `follow_up_seconds`, `follow_up_pause_ms` and `follow_up_turns`; comment `# CFG-AC2, AC 12` | |
+| 1.2 | test | R1 | `tests/test_settings.py` | CFG-AC12 | `homespeaker config` exits 2 and names the variable for 16, -1 and 2.5 seconds, a pause of 5001 and -1, 21 and 2.5 turns and a word; it exits 0 and prints the value at each end: seconds 0 and 15, pause 0 and 5000, turns 0 and 20; comment `# CFG-AC12, AC 12` | |
+| 1.3 | test | R2 | `tests/test_gateway_compose.py` | GATE-AC26 | The gateway's environment names every variable of GATE-B26, each of the three follow-up ones as `NAME=${NAME:-}`, so that a value not in `.env` is empty and the default holds | |
+| 1.4 | test | R3 | `tests/test_agent.py` | AGT-AC42 | A model call's instructions hold the sentence of AGT-B43 word for word and still ask for at most two short sentences and 25 words; comment `# AGT-AC42, AGT-AC6` | |
+| 1.5 | test | R4 | `tests/test_agent.py` | AGT-AC43, AGT-AC5 | With `follow_up=True` every model call of the turn, the one after a tool round too, carries the file's text followed by the tried follow-up wording (who may be speaking, what to answer, only `SILENT` and no tool); without it the instructions are the file's text alone and hold no `SILENT`; comment `# AGT-AC43, AGT-AC5, FUP-AC9, AC 13` | |
+| 1.6 | test | R13 | `tests/test_agent.py` | FUP-AC11 | `run_turn` calls `on_tool_call` before the tool's function runs, once for each tool it runs, also when a later model call fails, and not at all in a turn without a tool; comment `# FUP-AC11` | |
+| 1.7 | test | R4, R13 | `tests/test_stages.py` | FUP-AC9 | `stages.answer` hands `follow_up` and `on_tool_call` to the agent: the request carries the follow-up instruction and the callback is called for a tool; comment `# FUP-AC9` | |
+| 1.8 | code | R1 | `src/homespeaker/settings.py` | | Add the whole-number fields `follow_up_seconds` (`SPEAKER_FOLLOW_UP_SECONDS`, default 5, 0 to 15), `follow_up_pause_ms` (`SPEAKER_FOLLOW_UP_PAUSE_MS`, default 300, 0 to 5000) and `follow_up_turns` (`SPEAKER_FOLLOW_UP_TURNS`, default 8, 0 to 20), with the ranges as pydantic `Field` limits; no test constructs `Settings` by position | |
+| 1.9 | code | R2 | `docker-compose.yml` | | The `gateway` service's environment gains `SPEAKER_FOLLOW_UP_SECONDS`, `SPEAKER_FOLLOW_UP_PAUSE_MS` and `SPEAKER_FOLLOW_UP_TURNS`, each as `NAME=${NAME:-}` | |
+| 1.10 | code | R2 | `.env.example` | | In the homespeaker block, list the three settings with their defaults 5, 300 and 8, each with a comment on what it does, its range and that 0 seconds or 0 turns turns listening again off | |
+| 1.11 | code | R3 | `src/homespeaker/instructions.md` | | The second line becomes: "Answer in English, in at most two short sentences and 25 words. Give only what was asked, and say each thing once. Only when the person wants to talk something over, such as an opinion, a feeling, an idea or a story, use up to 50 words and, if it helps the talk, ask one short question back." | |
+| 1.12 | code | R4, R13 | `src/homespeaker/agent.py` | | `run_turn` gains the keywords `follow_up: bool = False` and `on_tool_call: Callable[[], None] \| None = None`; the follow-up instruction is a constant with the wording of lines 41-42 of the task file, put after the file's text only when `follow_up`; `on_tool_call` is called just before each tool runs. No test pins the signature by position | |
+| 1.13 | code | R4, R13 | `src/homespeaker/voice/stages.py` | | `answer` and `_answer` gain the same two keywords with the same defaults and pass them to `run_turn`; the other callers stay as they are | |
+| 1.14 | docs | R2 | `docs/setup-guide.md` | | The gateway's settings table gains a row for each of the three follow-up settings with its default, its range and what 0 does | |
+
 ### Phase 2: Recording and held log lines
 
 Goal: `Recorder` takes its wait for speech as `no_speech`, derives its guards from it and can start over during a recording; `voice/audio.py` gives the root mean square of samples; `logs.py` can hold one question's DEBUG lines and later write or drop them, as the recorder design and the gateway design of section 0 say.
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R7 | `tests/test_detector.py` | FUP-AC6 | With `Recorder(FakeDetector(), no_speech=10)` speech that begins after 8 s is recorded and 11 s without speech give no recording; with `no_speech=2` speech after 3 s is not recorded; without guard times given, audio that stops arriving is waited for in line with `no_speech` (1 s more for speech, 17 s more in all); comment `# FUP-AC6, AC 3` | |
+| 2.2 | test | R14 | `tests/test_detector.py` | FUP-AC10 | `start_over(no_speech)` during a recording forgets all audio heard before it and starts the wait and the 15 s anew, also when called right after the detector has answered; after the recording has ended it changes nothing of the next one; comment `# FUP-AC10` | |
+| 2.3 | test | R15 | `tests/test_audio.py` | FUP-AC15 | The root mean square of samples of one known loudness is that loudness, of silence and of no audio 0; comment `# FUP-AC15` | |
+| 2.4 | test | R11 | `tests/test_logs.py` | FUP-AC13 | Reading standard error after `configure_logging("DEBUG")`: DEBUG lines of the program and of a library logged while held, from a task and from a thread it starts too, are not written until released, then written once with the text they had when logged; dropped ones never are; INFO and higher pass at once; lines of another context pass; comment `# FUP-AC13` | |
+| 2.5 | code | R7, R14 | `src/homespeaker/voice/detector.py` | | `Recorder` takes `no_speech: float = NO_SPEECH_SECONDS`; `speech_wait` and `total_wait`, when not given, are `no_speech + 1` and `no_speech + 15 + 2`; `start_over(no_speech)` sets a flag that the loop of `record` honours, also right after the detector's answer, by forgetting all audio and starting its times again. The keywords of `tests/test_detector.py` stay | |
+| 2.6 | code | R15 | `src/homespeaker/voice/audio.py` | | Add a function that gives the root mean square of 16-bit samples as a number, 0 for no audio | |
+| 2.7 | code | R11 | `src/homespeaker/logs.py` | | Add a holder for one question's DEBUG records, kept in a `contextvars.ContextVar` and applied by a filter on the program's handler; a held record stores its finished message, not its arguments, and is later written through the same handler or dropped; INFO and higher pass as now | |
 
 ### Phase 3: The gateway's follow-up turn
 
 Goal: against the fake device the gateway asks to listen, limits and expects follow-up turns, records, answers or silently ends them, takes one over on the wake word, keeps nothing of speech not meant for it, and serves a device without `listen` as before, as the gateway design of section 0 says, in `gateway/follow_up.py`, `gateway/turn.py`, `gateway/service.py`, `gateway/connection.py` (`find_controls` also gives `listen`) and `gateway/say.py` (its caller); the docstrings of `turn.py` and `service.py` name what holds now.
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 3.1 | chore | R5, R14 | `tests/fake_device.py` | | The fake gains the action `listen` with its integer argument `pause_ms` (on by default, `has_listen` leaves it out), records each call's pause in the log, can be told to fail the call, can report `wake_word_in_follow_up` while the turn keeps listening, and its docstring names the record `voice-connection-with-follow-up-turns.adr.md`; `serve()` still hands the service no action | | |
+| 3.2 | test | R8 | `tests/test_gateway_memory.py` | TURN-AC34 | `not_remembered` picks the `speak` action by its name, as the device now lists two actions | | TURN-B33: a `say` turn is not remembered |
+| 3.3 | test | R5 | `tests/test_gateway_follow_up.py` | FUP-AC1, FUP-AC2, FUP-AC4 | New file, with `listen` passed to `connected()`: one call with 300, or the set pause, before `RUN_END`, after a wake-word answer and a follow-up answer; none after `say`, a failed turn and its apology, the "could not finish" answer, a turn without speech, an answer cut by the wake word, a stop request or a lost connection, or with seconds or turns at 0; a failed call logs one warning with the error's type and the turn still ends; comment `# FUP-AC1, FUP-AC2, FUP-AC4, AC 1` | | |
+| 3.4 | test | R5 | `tests/test_gateway_connection.py` | GATE-AC24 | Through `keep_connected`: a device with `listen` is asked to listen after an answer; one without it gets its question answered, no `listen` call, and no warning or error is logged; comment `# GATE-AC24` | | |
+| 3.5 | test | R6 | `tests/test_gateway_follow_up.py` | FUP-AC3 | With the setting 2, `listen` follows the wake-word answer and the first follow-up answer, not the second, and again after the next wake word, a takeover of a running turn too; comment `# FUP-AC3, AC 4` | | |
+| 3.6 | test | R7 | `tests/test_gateway_follow_up.py` | FUP-AC5, FUP-AC6 | A follow-up question is answered with the earlier exchanges, is remembered and is recorded within the set window; no speech in the window, or no word or no letter or digit written, ends with no sound, no model call, no trace and no journal entry; comment `# FUP-AC5, FUP-AC6, AC 3, AC 4` | | |
+| 3.7 | test | R8 | `tests/test_gateway_follow_up.py` | GATE-AC13, GATE-AC10, GATE-AC12 | A `follow-up` start never asked for, or asked for and then preceded by another turn, a lost connection or a failed call, ends with nothing transcribed or spoken; `say` between `listen` and the follow-up start is spoken and the follow-up is then unasked; `say` during a follow-up turn is answered "busy"; comment `# GATE-AC13, GATE-AC10, GATE-AC12` | | |
+| 3.8 | test | R9 | `tests/test_gateway_follow_up.py` | FUP-AC7, TURN-AC5 | `Okay, thanks, that's all.`, with either apostrophe, ends a follow-up turn with no sound, model call or `listen`; `No.`, `Okay.`, `Thanks, and tomorrow?` and a wake-word `Thank you.` reach the agent; comment `# FUP-AC7, TURN-AC5, AC 5` | | |
+| 3.9 | test | R10 | `tests/test_gateway_follow_up.py` | FUP-AC8, TURN-AC6 | `SILENT`, `"Silent."` and a sentence holding `SILENT` as a word are not spoken or remembered and ask for nothing, in a follow-up and a wake-word turn; `Please be silent in the library.` is spoken; a wake-word turn with the word is still traced and journalled; comment `# FUP-AC8, TURN-AC6, AC 6` | | |
+| 3.10 | test | R4 | `tests/test_gateway_follow_up.py` | FUP-AC9 | The model call of a follow-up turn carries the follow-up instruction, that of a wake-word turn and of a taken-over turn does not; comment `# FUP-AC9, AC 13` | | |
+| 3.11 | test | R11 | `tests/test_gateway_follow_up.py` | FUP-AC13, TURN-AC20 | Reading standard error at DEBUG: a follow-up turn answered `SILENT`, one that fails before an answer or tool call, and one ended while the agent works leave no line quoting the transcript or answer, the Claude client's request line included; a meant one writes `Transcript:`, `Answer:` and the request line; at INFO none quotes; comment `# FUP-AC13, TURN-AC20, AC 6` | | |
+| 3.12 | test | R12 | `tests/test_gateway_follow_up.py` | FUP-AC14, TURN-AC21, JRN-AC10 | With both Langfuse keys, a follow-up turn not meant for the speaker sends nothing, also after the agent ends, and one that ran out of time and then gets a finished answer is traced; a `SILENT` follow-up adds one journal entry with its tokens; comment `# FUP-AC14, TURN-AC21, JRN-AC10` | | |
+| 3.13 | test | R13 | `tests/test_gateway_follow_up.py` | FUP-AC11, FUP-AC12, TURN-AC12, JRN-AC9 | A follow-up whose first model call or speech-to-text fails, or that runs out of time before an answer or tool call, ends with no sound, one warning naming stage and kind without a said word, and one journal entry; after a tool call it speaks the apology; an answer that could not finish is spoken; comment `# FUP-AC11, FUP-AC12, TURN-AC12, JRN-AC9, AC 7` | | |
+| 3.14 | test | R14 | `tests/test_gateway_follow_up.py` | FUP-AC10 | After `wake_word_in_follow_up` the same turn records from the report with the full times, words before it (queued ones too) are not transcribed, `Thanks.` is asked, a failure is apologised for and the count starts anew; a report after the recording ended changes nothing; comment `# FUP-AC10, AC 8` | | |
+| 3.15 | test | R15 | `tests/test_gateway_follow_up.py` | FUP-AC15 | At DEBUG a follow-up recording with speech gives a line with its level as a number, at INFO none, and a wake-word recording gives none; comment `# FUP-AC15` | | |
+| 3.16 | code | R5, R6, R9, R10 | `src/homespeaker/gateway/follow_up.py` | | New module: `is_silence`, `is_ending` and `FollowUps` (the `listen` action, the count of answered follow-up turns, the "asked" flag; asks only with the action, seconds above 0 and count below the turns setting; a failed call warns with the error's type only), as the gateway design of section 0 says | | |
+| 3.17 | code | R5 | `src/homespeaker/gateway/connection.py` | | `find_controls` also gives the `listen` action, or `None`, and `_connect` hands it to `service.connected`; no warning for a device without it | | |
+| 3.18 | code | R5 | `src/homespeaker/gateway/say.py` | | `_say_on` unpacks the third value of `find_controls` and does not use it; no test calls `find_controls` | | |
+| 3.19 | code | R5, R6, R7, R8, R14 | `src/homespeaker/gateway/service.py` | | `connected(speak, listen=None)` keeps one `FollowUps`; a `follow-up` start asked for makes a follow-up `Turn`, one not asked for a `SayTurn` with no text; every start and a lost connection drop the "asked" flag, a wake word or takeover resets the count, a follow-up start never counts as a wake word for `remember()`; `say` meeting a follow-up turn answers busy; `barge_in` of `wake_word_in_follow_up` takes the recording turn over; docstring updated. The one-argument call of `tests/test_gateway_memory.py` keeps working | | |
+| 3.20 | code | R7, R9, R14, R15 | `src/homespeaker/gateway/turn.py` | | `Turn` gains `follow_up`: its recorder waits `follow_up_seconds`; a transcript with no letter or digit counts as no word; words of ending end the turn unanswered; a speech recording logs its level at DEBUG; a takeover clears `follow_up`, empties the queue, calls `start_over` and puts `b""`; the docstring names the new record and what holds now | | |
+| 3.21 | code | R4, R5, R10 | `src/homespeaker/gateway/turn.py` | | Pass `follow_up` to `stages.answer`; do not speak or remember the word of silence; note that the whole finished answer was sent when the last stage is done and then, before `RUN_END`, have `FollowUps` ask | | |
+| 3.22 | code | R11, R12, R13 | `src/homespeaker/gateway/turn.py` | | Pass `on_tool_call` and note a tool call; at `fail()` a follow-up with no finished answer and no tool call is marked quiet, once, and gets no apology; hold the DEBUG lines around `stages.answer` in a follow-up turn; `settle()` decides after the agent ended whether it was meant (not the word of silence, and a tool call or a finished answer) and only then writes its `Transcript:`, `Answer:` and held lines and sends the trace; the journal entry is written either way | | |
+
 ### Phase 4: The speaker's firmware
 
 Goal: `firmware/speaker.yaml` has the action `listen`, starts the follow-up turn after the answer and the pause, drops it, hands a recording follow-up turn to the wake word, silences it on mute and shows follow-up listening, as the firmware design of section 0 says.
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 4.1 | test | R16 | `tests/test_speaker_voice.py` | SPK-AC30, SPK-AC31 | The pretend speaker learns the new flags and `listen_pause`, the action `listen`, `script.stop`, and holds the script `follow_up` as due until a test lets the pause pass. One follow-up turn with phrase `follow-up` follows an answered turn after playing and pause, also with two calls; none without a call, outside a turn, in a `say` turn, without speech or with `interrupt` running; an answer not yet marked playing still counts; comment `# SPK-AC30, SPK-AC31, AC 2` | | |
+| 4.2 | test | R17 | `tests/test_speaker_voice.py` | SPK-AC32 | Mute (also undone at once), a lost gateway, an interruption, "Hey Jarvis" and `speak` in the pause each keep the due follow-up turn from starting; comment `# SPK-AC32` | | |
+| 4.3 | test | R18 | `tests/test_speaker_voice.py` | SPK-AC33, SPK-AC8, SPK-AC10 | "Hey Jarvis" in a recording, unsilenced follow-up turn fires `barge_in` with `wake_word_in_follow_up`, starts no turn and restarts `turn_limit`; after the recording ended or when muted nothing fires; the event's types are `wake_word` and `wake_word_in_follow_up`, and the existing assertion of a single type is changed; during a follow-up answer it interrupts with `wake_word`; comment `# SPK-AC33, SPK-AC8, SPK-AC10, AC 8` | | |
+| 4.4 | test | R19 | `tests/test_speaker_voice.py` | SPK-AC35 | After mute is pressed in a recording follow-up turn the microphone stays muted when unmuted again until the recording ends, then it is unmuted for the wake word; `test_apply_mute` gains these cases; comment `# SPK-AC35, AC 9` | | |
+| 4.5 | test | R20 | `tests/test_speaker_voice.py` | SPK-AC34, SPK-AC14, SPK-AC19 | Eight states with a look each, `follow_up` blue with `Slow pulse`; shown exactly while a follow-up sends sound; ready in the pause, thinking after the recording and when silenced, listening after a takeover; comment `# SPK-AC34, SPK-AC14, SPK-AC19, AC 10` | | |
+| 4.6 | test | R21 | `tests/test_speaker_voice.py` | SPK-AC2, SPK-AC3 | Only the wake word, `speak` and the script `follow_up` start a turn; a follow-up start unmutes an unmuted speaker, forgets the earlier stream and starts `turn_limit`; a `listen` call alone and the pause start no turn and send nothing; comment `# SPK-AC2, SPK-AC3, AC 11` | | |
+| 4.7 | test | R17 | `tests/test_speaker_voice.py` | SPK-AC7 | The lost-gateway and turn-end tests expect the stop of `follow_up` and the cleared `listen_asked` beside `speaker.stop`, and the new flags cleared or set anew | | SPK-B7: a lost gateway ends the turn and nothing is played |
+| 4.8 | code | R16, R18, R19 | `firmware/speaker.yaml` | | Add the globals `turn_is_follow_up`, `follow_up_silenced`, `listen_asked` and `listen_pause`; `speak` and `start_wake_turn` set the first three anew | | |
+| 4.9 | code | R16 | `firmware/speaker.yaml` | | Add the API action `listen` (`pause_ms: int`), noting the call only with the gateway connected, a turn running, `interrupt` not running, `stream_open`, not a `say` turn and not muted; in the tick's turn-is-over block, before the flags are cleared, `listen_asked` with `speech_playing` runs the new script `follow_up` (mode `restart`): delay `listen_pause`, check gateway, no turn, no `interrupt` and not muted, set the flags, `apply_mute`, `forget_old_stream`, start with phrase `follow-up`, `turn_limit` | | |
+| 4.10 | code | R17 | `firmware/speaker.yaml` | | The mute switch turning on, `on_client_disconnected`, `interrupt`, `start_wake_turn` and `speak` stop the script `follow_up` and clear `listen_asked` | | |
+| 4.11 | code | R18, R21 | `firmware/speaker.yaml` | | `barge_in` gains the type `wake_word_in_follow_up`; in `on_wake_word_detected`, after the interrupt branch, a recording, unsilenced follow-up turn of an unmuted speaker fires it, clears `turn_is_follow_up` and restarts `turn_limit` | | |
+| 4.12 | code | R19 | `firmware/speaker.yaml` | | The mute switch turning on in a follow-up turn sets `follow_up_silenced`; `apply_mute` keeps the microphone muted while `turn_recording && follow_up_silenced` | | |
+| 4.13 | code | R20 | `firmware/speaker.yaml` | | `update_ring` gives `follow_up` for a recording, unsilenced follow-up turn and `thinking` for a silenced one; `show_state` gives `follow_up` the blue of listening with `Slow pulse` | | |
 
 ### Phase 5: The speaker guide
 
 Goal: `docs/speaker-guide.md` tells the owner in plain words how talking on works and ends, how to turn it off, what goes to Claude and what is not kept, lists the eighth ring look, and adds the checks that only the room can make (the echo after an answer, a television, the wake word during a follow-up turn, the look), claiming no measurement.
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 5.1 | test | R22 | `tests/test_speaker_setup.py` | SPS-AC19, SPS-AC20, SPS-AC21 | The guide says the speaker listens again after an answer without "Hey Jarvis" and its ring table holds the follow-up look; it names silence, words of ending and mute as ways to end; it names `SPEAKER_FOLLOW_UP_SECONDS` and `SPEAKER_FOLLOW_UP_TURNS` with 0 as off; comment `# SPS-AC19, SPS-AC20, SPS-AC21, AC 14` | |
+| 5.2 | test | R22 | `tests/test_speaker_setup.py` | SPS-AC22, SPS-AC23 | The guide says that what a follow-up turn hears goes to Claude as text, never as sound, also when not meant for the speaker, and that such words are kept in no conversation, log or trace; comment `# SPS-AC22, SPS-AC23, AC 14` | |
+| 5.3 | docs | R22 | `docs/speaker-guide.md` | | In section 5, explain talking on: when the speaker listens again and for how long, how to end (silence, words of ending such as "thanks" or "that's all", mute), how to turn it off, what goes to Claude and what is not kept; add the ring table's row for the slow blue pulse; add board checks for the echo after an answer, a television, the wake word during a follow-up turn and the look, claiming no measurement | |
+
 ## 3. Verification
 
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_gateway_follow_up.py` | `make check` |
+| AC 2 | `tests/test_speaker_voice.py` | `make check` |
+| AC 3 | `tests/test_gateway_follow_up.py` | `make check` |
+| AC 4 | `tests/test_gateway_follow_up.py` | `make check` |
+| AC 5 | `tests/test_gateway_follow_up.py` | `make check` |
+| AC 6 | `tests/test_gateway_follow_up.py` | `make check` |
+| AC 7 | `tests/test_gateway_follow_up.py` | `make check` |
+| AC 8 | `tests/test_speaker_voice.py` | `make check` |
+| AC 9 | `tests/test_speaker_voice.py` | `make check` |
+| AC 10 | `tests/test_speaker_voice.py` | `make check` |
+| AC 11 | `tests/test_speaker_voice.py` | `make check` |
+| AC 12 | `tests/test_settings.py` | `make check` |
+| AC 13 | `tests/test_agent.py` | `make check` |
+| AC 14 | `tests/test_speaker_setup.py` | `make check` |
 
 ## 4. Docs to update
 
