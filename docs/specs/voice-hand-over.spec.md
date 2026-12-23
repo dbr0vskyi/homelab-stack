@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A spoken question whose answer needs information that the text agent does not surely have is handed to the brain, and the voice gateway speaks what the brain replies. The text agent's model hands a question over by asking for the tool `ask_smart_agent`, a hand-over tool (AGT-B54). A question is handed over when the agent's turn ends at that tool while the spoken turn is still under way, and such a spoken turn is a handed-over turn. The reply is what the brain's client returns for the question. The brain cannot be reached when no connection to it can be made, or the connection breaks before its reply (BASK-B8). A hand-over fails when its reply names a failure, that of a brain that cannot be reached included (BASK-B8, BASK-B9); a failed hand-over does not by itself make the spoken turn a failed one (TURN-B12). The record of a spoken turn is what the gateway keeps of the turn for other parts of `homespeaker` to read once it has ended.
+A spoken question whose answer needs information that the text agent does not surely have is handed to the brain, and the voice gateway speaks what the brain replies. The text agent's model hands a question over by asking for the tool `ask_smart_agent`, a hand-over tool (AGT-B54). A question is handed over when the agent's turn ends at that tool while the spoken turn is still under way, and such a spoken turn is a handed-over turn. The reply is what the brain's client returns for the question. The brain cannot be reached when no connection to it can be made, the connection breaks before its reply (BASK-B8), or its reply says that it cannot be reached (BASK-B17). A hand-over fails when its reply names a failure, that of a brain that cannot be reached included (BASK-B8, BASK-B9); a failed hand-over does not by itself make the spoken turn a failed one (TURN-B12). The record of a spoken turn is what the gateway keeps of the turn for other parts of `homespeaker` to read once it has ended.
 
 ## Depends on
 
@@ -56,7 +56,7 @@ WHEN the voice gateway asks the text agent about a transcript, but for the secon
 
 ### HAND-B6 Only the gateway offers the hand-over
 
-WHEN `homespeaker ask`, `homespeaker voice-check` or the Telegram bot has the text agent answer a question THE program SHALL give the agent neither the hand-over tool nor the gateway's line.
+WHEN `homespeaker ask` or `homespeaker voice-check` has the text agent answer a question THE program SHALL give the agent neither the hand-over tool nor the gateway's line.
 
 - GIVEN `homespeaker ask` WHEN the model is asked THEN it is offered no `ask_smart_agent` and its instructions do not name it
 - GIVEN a recording with a question about today's news WHEN `voice-check` runs on it THEN no brain is asked
@@ -188,7 +188,7 @@ WHEN a document of HAND-B22 describes what the speaker's questions cost THE repo
 
 - HAND-AC1 (HAND-B1, HAND-B2, HAND-B3, HAND-B4): The model calls of the first asking about a spoken question offer `ask_smart_agent` with no argument and a description that says what it is, when to use it and when not to
 - HAND-AC2 (HAND-B5): The instructions of the model calls of the first asking about a spoken question end with the line that asks for the hand-over
-- HAND-AC3 (HAND-B6): `homespeaker ask`, `voice-check` and the Telegram bot offer no `ask_smart_agent`, send no line about it and ask no brain
+- HAND-AC3 (HAND-B6): `homespeaker ask` and `voice-check` offer no `ask_smart_agent`, send no line about it and ask no brain
 - HAND-AC4 (HAND-B7): A handed-over question reaches the brain once, with the transcript, the source `voice`, the earlier exchanges of the agent's turn and a conversation name that is the same for every turn
 - HAND-AC5 (HAND-B8): The brain is given a wait of 12 seconds, and a shorter one that ends before the 20 seconds do when less than that is left
 - HAND-AC6 (HAND-B9, HAND-B10): `Let me check.` is sent from audio made at the start, without waiting for the brain, and the brain receives the question without waiting for the words
@@ -196,7 +196,7 @@ WHEN a document of HAND-B22 describes what the speaker's questions cost THE repo
 - HAND-AC8 (HAND-B12, HAND-B24): The audio that follows `Let me check.` begins only after its end, and with no silence between them when it is ready by then
 - HAND-AC9 (HAND-B13): The `spoken` of an answered reply and of one that names a failure is spoken unchanged and whole, also the sentence that the brain is still at work on an earlier question
 - HAND-AC10 (HAND-B14): A pending reply is spoken as its `spoken`, or its `text` when `spoken` is empty, and nothing of the later result is spoken
-- HAND-AC11 (HAND-B1, HAND-B5, HAND-B15): With no brain running, or with a connection that breaks before the reply, the text agent answers the transcript without the tool and its line and that answer is spoken, and the next question is given both
+- HAND-AC11 (HAND-B1, HAND-B5, HAND-B15): With no brain running, with a connection that breaks before the reply or with a reply that says the brain cannot be reached, the text agent answers the transcript without the tool and its line and that answer is spoken, and the next question is given both
 - HAND-AC12 (HAND-B16): With no brain running, one warning names the stage and the kind, and no log line at INFO or above holds a word of the question
 - HAND-AC13 (HAND-B17): A turn that a wake word, a stop request, a lost connection or the apology ends before the reply cancels the question, and a wake word after a pending reply leaves the brain's run going
 - HAND-AC14 (HAND-B18): A turn that ends before the text agent asks for the hand-over asks no brain

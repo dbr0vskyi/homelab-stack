@@ -7,7 +7,7 @@ The bot tells the owner on its own what needs attention: that the speaker is dow
 ## Depends on
 
 - `telegram-bot.spec.md`: the bot that sends the alerts and tries again what could not be sent
-- `question-journal.spec.md`: the questions of a day, their failures and their model calls, those of checks too, and the held prices
+- `question-journal.spec.md`: the questions of a day, their failures and their model calls, those of checks too, and how the cost of those calls is added up at the held prices
 - `question-cases.spec.md`: the cases, their missing abilities and the explanations of the check
 - `ability-issues.spec.md`: the issues that are opened or reopened
 - `voice-gateway.spec.md`: whether the speaker is connected
@@ -48,30 +48,18 @@ WHEN it is 9:00 or later in the time zone of `SPEAKER_TIMEZONE` and the journal 
 
 ### TGB-B10 The owner is told that the cost passed an amount
 
-WHEN the cost of the current calendar month by the time zone of `SPEAKER_TIMEZONE`, worked out from the tokens of the journal's model calls (JRN-B1, JRN-B11), reaches one or more amounts of `SPEAKER_SPEND_ALERTS` (CFG-B2) that are above every amount already told for that month THE bot SHALL tell the owner in one message about the highest of them, leaving the lower ones untold for the rest of that month.
+WHEN the cost of the current calendar month by the time zone of `SPEAKER_TIMEZONE`, added up from the journal's model calls (JRN-B1, JRN-B11) as JRN-B9 and JRN-B16 do, cached tokens and web searches included, reaches one or more amounts of `SPEAKER_SPEND_ALERTS` (CFG-B2) that are above every amount already told for that month THE bot SHALL tell the owner in one message about the highest of them, leaving the lower ones untold for the rest of that month.
 
-- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 5 dollars, the last cents by the call of a check, and then to 6 THEN one message is sent, about 5
+- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 5 dollars, the last cents by web searches and the call of a check, and then to 6 THEN one message is sent, about 5
 - GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 11 dollars while the bot is stopped THEN one message is sent when it starts, about 10, and none about 5 later
 - GIVEN an amount told for January and `SPEAKER_TIMEZONE=Europe/Warsaw` WHEN a call at 23:30 UTC on 31 January takes the cost of February past that amount THEN it is told for February
 
-### ALR-B1 A model with no known price costs nothing
+### ALR-B1 Tokens of a model with no known price cost nothing
 
-WHEN the cost of a month is worked out THE bot SHALL count as costing nothing each model call of a model for which the repository holds no price.
+WHEN the cost of a month is worked out THE bot SHALL count nothing for the tokens of a model call whose model has no price in the repository.
 
-- GIVEN calls of a model with no price and calls of a priced one WHEN the cost is worked out THEN it is the cost of the priced calls alone
-
-### ALR-B8 The alert takes one input and one output price per model
-
-WHEN the cost of a month is worked out THE bot SHALL count each call of a priced model as its input tokens, cached ones included, at the model's input price plus its output tokens at its output price, taking those for a shorter prompt where the model has prices for a long one (JRN-B17).
-
-- GIVEN a `claude-haiku-5-5` call with 200,000 input tokens WHEN the cost is worked out THEN they are counted at its input price for a prompt of up to 100,000 tokens
-- GIVEN a call of which 600,000 input tokens were read from the cache WHEN the cost is worked out THEN those are counted at the input price, as the others are
-
-### ALR-B9 The alert counts no web search
-
-WHEN the cost of a month is worked out THE bot SHALL count nothing for the web searches of a call.
-
-- GIVEN two calls that differ only in how many web searches they ran WHEN the cost of each is worked out THEN it is the same
+- GIVEN calls of a model with no price and calls of a priced one, none of which ran a web search, WHEN the cost is worked out THEN it is the cost of the priced calls alone
+- GIVEN a call of a model with no price that ran a web search WHEN the cost is worked out THEN it is the price of that search
 
 ### ALR-B2 A start with an unpriced model is warned about
 
@@ -116,6 +104,12 @@ WHEN the message about cases counts cases whose missing ability is `other` THE b
 
 - GIVEN two cases of `other` since the last message WHEN the message is sent THEN it holds both explanations
 
+### ALR-B10 The setup guide says what the cost counts
+
+WHEN the setup guide is read THE repository SHALL say in it that the cost of the spending alerts (TGB-B10) counts web searches, cached tokens at the prompt cache's prices and long prompts at their higher prices.
+
+- GIVEN `docs/setup-guide.md` WHEN its parts on the spending alerts are read THEN they say that these count, and no sentence says that the cost leaves one of them out
+
 ## Acceptance criteria
 
 - TGB-AC7 (TGB-B7, TGB-B8): An outage of 3 minutes or more gives one message, also across a restart, and one when it ends, and a shorter one gives none
@@ -131,4 +125,5 @@ WHEN the message about cases counts cases whose missing ability is `other` THE b
 - ALR-AC8 (ALR-B5): A day with cases kept since the last message gives one message that counts them by missing ability and by stage and kind, and a day without gives none
 - ALR-AC9 (ALR-B6): The message about cases holds the link of each issue opened or reopened since the last one, and a link alone sends no message
 - ALR-AC10 (ALR-B7): The message about cases holds the explanation of each case of `other` that it counts
-- ALR-AC11 (ALR-B8, ALR-B9): A call with cached input, more than 100,000 input tokens and web searches adds to the month's cost its input tokens at the input price and its output tokens at the output price, both those for a shorter prompt, and nothing for its searches
+- ALR-AC12 (TGB-B10): A call with cache reads, cache writes of both lifetimes, more than 100,000 input tokens and web searches adds to the month's cost what JRN-B9 and JRN-B16 count for it, its searches included
+- ALR-AC13 (ALR-B10): The setup guide says that the cost of the spending alerts counts web searches, cached tokens and the higher prices of long prompts, and nowhere that it leaves one of them out

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import shutil
 import tempfile
@@ -165,7 +166,7 @@ def cache_markers(value: object) -> set[str]:
 @pytest.mark.parametrize(
     "researcher", ["claude-sonnet-5-6", "claude-haiku-5-5"], ids=["one model", "two models"]
 )
-# BRAIN-AC20, AC 3
+# BRAIN-AC20, BLIM-AC12, AC 3
 def test_the_researcher_is_asked_the_way_the_answering_model_is(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, researcher: str
 ) -> None:
@@ -211,10 +212,60 @@ def test_the_researcher_is_asked_the_way_the_answering_model_is(
                 "type": "web_fetch_20260318",
                 "name": "web_fetch",
                 "max_uses": 3,
-                "max_content_tokens": 5_000,
+                "max_content_tokens": 25_000,
                 "allowed_callers": ["direct"],
             },
         ]
+
+
+# BRAIN-AC25, AC 1, AC 4
+def test_both_answering_models_are_told_to_give_the_complete_address_of_a_page(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(tmp_path / "data"))
+    claude.script = chat_and_tasks
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            service = BrainService(home.assistant)
+            request = Request(Incoming("start:boats", "chat-1", Source.TELEGRAM), None, False)
+            await service.handle(request)
+            await settled()
+            await service.close(grace=1)
+
+    asyncio.run(scenario())
+
+    line = (
+        "- When you know the address of an official page that should hold the answer, give it "
+        "to the researcher in full, beginning with https://. It can open an address that your "
+        "task gives, and searches when the page is not there."
+    )
+    assert line in system_text(claude.of("text")[0])
+    assert line in system_text(claude.of("background")[0])
+
+
+# BRAIN-AC26, AC 1
+def test_the_researcher_is_given_the_words_of_the_task_as_a_user_message(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    words = (
+        "Find the current fact.\n\n"
+        "- Start at https://example.org/official/page?year=2026\n"
+        "- Say what you could not check."
+    )
+    claude.script = lambda body: (
+        reply(task(words)) if role(body) == "text" and not tool_results(body) else reply("Fine.")
+    )
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Research this.")
+
+    asyncio.run(scenario())
+
+    [research] = claude.of("research")
+    first = research["messages"][0]
+    assert (first["role"], said(first)) == ("user", words)
 
 
 # BRAIN-AC5
@@ -429,7 +480,7 @@ def test_the_weather_of_the_home_is_told_without_its_position(
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     caplog.set_level(logging.DEBUG)
     web = FakeWeb(monkeypatch)
-    web.answers[forecast_url()] = body_of_today(-7)
+    web.answers[forecast_url("52.5163", "13.3777")] = body_of_today(-7)
     claude.script = lambda body: (
         reply("Minus seven degrees.")
         if tool_results(body)
@@ -459,6 +510,9 @@ def test_the_weather_of_the_home_is_told_without_its_position(
         [[span.name, dict(span.attributes or {}), span.status.description] for span in spans]
     )
     written = json.dumps(claude.bodies) + str(replies) + traced + caplog.text
+    files = [path for path in Path(os.environ["HOME"]).rglob("*") if path.is_file()]
+    assert files
+    written += "\n" + "\n".join(path.read_text(errors="replace") for path in files)
     for secret in SECRETS:
         # Behind a digit or a colon it is the end of a time stamp in the log.
         assert not re.search(rf"(?<![\d:]){re.escape(secret)}", written)

@@ -58,7 +58,7 @@ From 0.97 to 0.90 the tries heard rise from 598 to 691, 9.1 points more; resampl
 
 ### F6 A lower cutoff wakes more often without the phrase `supported`
 
-The same voices read text that does not hold the name (this repository's documents) in one simulated room, and 510 short sentences made to sound like the phrase. False alarms:
+The same voices read text that does not hold the name (this repository's documents) in one simulated room, and 30 short sentences made to sound like the phrase, each in the 17 voices, 510 in all. False alarms:
 
 | Cutoff | 0.97 | 0.95 | 0.93 | 0.90 | 0.85 | 0.80 | 0.70 |
 |---|---|---|---|---|---|---|---|
@@ -77,7 +77,7 @@ After the wake word the speaker records what is said, and the words written from
 
 ## Conclusions
 
-1. The cutoff is 0.90, over the model's own 5 values (F1, F2). From 0.93 to 0.90 the share heard rises by about 3 points (657 to 691 tries) for one more false alarm in 19 hours; below 0.90 the false alarms double while the share heard rises by less than 3 points (F5, F6).
+1. The cutoff is 0.90, over the model's own 5 values (F1, F2). From 0.93 to 0.90 the share heard rises by about 3 points (657 to 691 tries) for one more false alarm in 19 hours; from 0.90 to 0.85 the false alarms in 19 hours of text double, from 2 to 4, while the share heard rises by less than 3 points (F5, F6).
 2. A false alarm costs more than a miss (F8), so the cutoff stops at 0.90 and does not go lower for the few tries it would gain.
 3. The numbers compare cutoffs and say little in absolute terms: computer voices and a simulated room are no people in a real one. The false alarms are few, so the difference between 1 and 2 may be chance.
 4. 0.90 was not measured on the speaker: every result on the speaker is at the model's 0.97 (F4). The owner's own voice from the usual place decides, and the value is easy to change: `probability_cutoff` of the model in `firmware/speaker.yaml`, which takes effect when the speaker is flashed again.
