@@ -7,7 +7,8 @@ A spoken turn turns a question said to the home speaker into an answer spoken on
 ## Depends on
 
 - `question-recording.spec.md`: where the recording of a question begins and ends, and the end pause
-- `text-agent.spec.md`: the answer to a transcript, its instructions, the earlier exchanges it takes, its trace and the times of its stages
+- `text-agent.spec.md`: the answer to a transcript, the earlier exchanges it takes, its trace and the times of its stages
+- `text-agent-instructions.spec.md`: the lines that a program adds to a turn's instructions
 - `voice-hand-over.spec.md`: which questions go to the brain, what is said while the reply is awaited and what is spoken of it
 - `conversation-memory.spec.md`: the exchanges of a conversation, how many it gives and when it forgets them
 - `settings.spec.md`: the language, the log level and how the list of place names is read
