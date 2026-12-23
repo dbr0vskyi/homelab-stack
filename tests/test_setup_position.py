@@ -232,12 +232,12 @@ def test_the_command_asks_before_anything_is_typed(
     assert (stack / ".env").read_bytes() == ENTRY + b"\n"
 
 
-# POS-AC2, AC 4. At a terminal, Ctrl-D twice ends a line that has no line end.
 @pytest.mark.parametrize(
     "keys",
     [POSITION + b"\x04\x04", POSITION + b"\n1.0,2.0\n"],
     ids=["no line end", "second line"],
 )
+# POS-AC2, AC 4. At a terminal, Ctrl-D twice ends a line that has no line end.
 def test_the_first_line_typed_is_the_answer(
     tmp_path: Path, terminals: list[Terminal], keys: bytes
 ) -> None:
@@ -252,12 +252,12 @@ def test_the_first_line_typed_is_the_answer(
     assert (stack / ".env").read_bytes() == ENTRY + b"\n"
 
 
-# POS-AC2, AC 4
 @pytest.mark.parametrize(
     "answer",
     [POSITION + b"\n", POSITION, POSITION + b"\n1.0,2.0\n"],
     ids=["line end", "no line end", "second line"],
 )
+# POS-AC2, AC 4
 def test_the_first_line_of_a_pipe_is_the_answer(tmp_path: Path, answer: bytes) -> None:
     stack = prepare(tmp_path)
 
@@ -267,7 +267,6 @@ def test_the_first_line_of_a_pipe_is_the_answer(tmp_path: Path, answer: bytes) -
     assert (stack / ".env").read_bytes() == ENTRY + b"\n"
 
 
-# POS-AC3, AC 4
 @pytest.mark.parametrize(
     ("answer", "stored"),
     [
@@ -276,6 +275,7 @@ def test_the_first_line_of_a_pipe_is_the_answer(tmp_path: Path, answer: bytes) -
         ("  +52.5163 , 13.37770  ", "+52.5163,13.37770"),
     ],
 )
+# POS-AC3, AC 4
 def test_a_position_is_stored_without_spaces_and_counts_as_set(
     clean_env: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -297,7 +297,6 @@ def test_a_position_is_stored_without_spaces_and_counts_as_set(
 # ------------------------------------------------------------- refusals (AC 5)
 
 
-# POS-AC4, POS-AC5, AC 5
 @pytest.mark.parametrize(
     "answer",
     [
@@ -316,6 +315,7 @@ def test_a_position_is_stored_without_spaces_and_counts_as_set(
         b"52.5163,1000\n",
     ],
 )
+# POS-AC4, POS-AC5, AC 5
 def test_anything_else_is_refused_and_changes_nothing(tmp_path: Path, answer: bytes | None) -> None:
     env_file = b"A=1\n" + OLD
     stack = prepare(tmp_path, env_file)
@@ -330,8 +330,8 @@ def test_anything_else_is_refused_and_changes_nothing(tmp_path: Path, answer: by
     assert files(tmp_path) == ["stack/.env"]
 
 
-# POS-AC4, AC 5. The limits themselves are positions.
 @pytest.mark.parametrize("answer", ["90,-180", "-90.000,180.0", "0090,-000180.0"])
+# POS-AC4, AC 5. The limits themselves are positions.
 def test_the_limits_are_taken(tmp_path: Path, answer: str) -> None:
     stack = prepare(tmp_path, b"")
 
@@ -347,7 +347,6 @@ def test_the_limits_are_taken(tmp_path: Path, answer: str) -> None:
 NEW = ENTRY + b"\n"
 
 
-# POS-AC8, POS-AC9, AC 6
 @pytest.mark.parametrize(
     ("before", "after"),
     [
@@ -400,6 +399,7 @@ NEW = ENTRY + b"\n"
         ),
     ],
 )
+# POS-AC8, POS-AC9, AC 6
 def test_only_the_entries_change_and_one_is_left(
     tmp_path: Path, before: bytes, after: bytes
 ) -> None:
@@ -423,8 +423,8 @@ def test_a_file_with_a_nul_byte_is_refused(tmp_path: Path) -> None:
     assert files(tmp_path) == ["stack/.env"]
 
 
-# POS-AC10, AC 6
 @pytest.mark.parametrize("mode", [0o644, 0o600, 0o400])
+# POS-AC10, AC 6
 def test_the_file_keeps_its_mode(tmp_path: Path, mode: int) -> None:
     stack = prepare(tmp_path)
     (stack / ".env").chmod(mode)
@@ -473,8 +473,8 @@ def test_a_link_to_nothing_is_refused(tmp_path: Path) -> None:
 # -------------------------------------------- ended runs, failed writes (AC 6)
 
 
-# POS-AC12, POS-AC13, AC 6
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+# POS-AC12, POS-AC13, AC 6
 def test_a_signal_at_the_prompt_changes_nothing(
     tmp_path: Path,
     terminals: list[Terminal],
@@ -494,7 +494,6 @@ def test_a_signal_at_the_prompt_changes_nothing(
     assert terminal.echoes()
 
 
-# POS-AC12, POS-AC13, AC 6. The stand-in ends the script while it writes.
 @pytest.mark.parametrize(
     ("program", "script", "left"),
     [
@@ -504,6 +503,7 @@ def test_a_signal_at_the_prompt_changes_nothing(
     ],
     ids=["after the copy", "before the rename", "after the rename"],
 )
+# POS-AC12, POS-AC13, AC 6. The stand-in ends the script while it writes.
 def test_a_signal_while_writing_leaves_the_file_whole(
     tmp_path: Path,
     terminals: list[Terminal],
@@ -571,8 +571,8 @@ def test_an_unreadable_file_is_left_alone(tmp_path: Path) -> None:
 # ----------------------------------------------- what is shown and run (AC 7)
 
 
-# POS-AC6, AC 7
 @pytest.mark.parametrize("options", [(), ("-x",)], ids=["plain", "traced"])
+# POS-AC6, AC 7
 def test_no_position_is_shown(
     tmp_path: Path, terminals: list[Terminal], options: tuple[str, ...]
 ) -> None:
