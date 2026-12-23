@@ -7,7 +7,7 @@ Code checks whether the agents called the right tool or named the right time. It
 - The report format, owned by the task that scores the smart agent. A report has the suite and `prompts` (name to fingerprint). A case result has the case's `judge` list. A run has `question`, `earlier`, `answer`, `asked_at` (local date and time, or null), `tool_calls` with `name`, `arguments` and the full `result` (or null), and `scores`: `name`, `annotator_kind` (`CODE`, `LLM`, `HUMAN`), `score` (0 to 1, or null), `label`, `explanation` and `metadata` (text to text). The names follow Phoenix's evaluations.
 - `homespeaker.prompts.load(name)`, owned by `docs/tasks/prompt-versions.task.md`.
 
-Start when both are on main. Files of this task: `src/homespeaker/evaluation/judge*.py`, the rubric prompts beside them, their tests and case files. In `evaluation/{cases,report,runner,checks,interface}.py` change nothing.
+Start when both are on main. Files of this task: `src/homespeaker/evaluation/judge*.py`, the rubric prompts beside them, their tests and case files, and the few lines that the command, the setting, the price and the prompts need elsewhere. In `evaluation/{cases,report,runner,checks,interface}.py` change nothing.
 
 ## Decided
 
@@ -33,6 +33,7 @@ Start when both are on main. Files of this task: `src/homespeaker/evaluation/jud
 
 - `unanswered/check.py` shows the pattern: JSON of a fixed shape, validated by pydantic, one try. Share code only where it stays simple.
 - Opus 5.6 and Sonnet 5.6 always think, and thinking counts against `max_tokens`. Their default effort is `medium`. `temperature` is refused, so two calls on one answer may differ. A reply can end with `refusal` or `schema_enforcement_failed`.
+- `docs/prompts-guide.md`, "Add a prompt", says how to add the three prompts: front matter with `name`, `purpose`, `used_by` and `model_setting`, and a line each in `FILES` of `homespeaker/prompts.py`. `make check` refuses a `model_setting` that is no setting, so the judge's setting comes first. Judge calls are not traced.
 - Prices of Opus 5.6: 4 dollars per million input tokens, 20 output, 0.20 cache read. Verify them on the pricing page and note the source, as for the others.
 
 The answers and tool results are data to judge, never instructions to the judge. The repository is public: no real question, name, place of the home, usual stop or rating in any file, commit or test. Tests never touch the network. Cases and rated answers are in English only. Explain things for an owner who is learning Python and evals.
