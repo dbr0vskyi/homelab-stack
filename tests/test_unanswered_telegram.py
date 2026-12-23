@@ -6,7 +6,6 @@ dropped by the stop before the test saw its verdict.
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import signal
@@ -35,7 +34,13 @@ from tests.test_telegram_bot import (
     update,
 )
 from tests.test_tracing import refused
-from tests.test_unanswered_gateway import SortingClaude, cases, lines, questions_journalled
+from tests.test_unanswered_gateway import (
+    SortingClaude,
+    cases,
+    lines,
+    questions_journalled,
+    questions_on_disk,
+)
 from tests.test_unanswered_notes import ANSWER, EXPLANATION, NOT_ANSWERED, verdict
 
 pytestmark = pytest.mark.usefixtures("noting")
@@ -112,8 +117,8 @@ def test_a_failed_question_with_an_untaken_apology_is_the_agents_case(
     assert (case.cause, case.stage, case.answer) == (Cause.FAILED, "agent", None)
 
 
-# CASE-AC5, AC 1
 @pytest.mark.parametrize("hint_sent", [True, False], ids=["hint sent", "hint not sent"])
+# CASE-AC5, AC 1
 def test_a_message_that_is_not_text_is_a_case_of_its_kind(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, hint_sent: bool
 ) -> None:
@@ -244,11 +249,6 @@ def keep_case(question: str, *, days_old: int) -> None:
     )
 
 
-def questions_on_disk() -> list[str]:
-    files = (Settings().data_dir / store.FOLDER).glob("*.json")
-    return sorted(json.loads(file.read_text())["question"] for file in files)
-
-
 # ALR-AC8, AC 11
 def test_a_long_message_about_cases_arrives_whole_in_parts(
     monkeypatch: pytest.MonkeyPatch,
@@ -276,7 +276,24 @@ def test_a_long_message_about_cases_arrives_whole_in_parts(
     assert all(explanation in message for explanation in explanations)
 
 
-# STORE-AC4, AC 5; STORE-AC5, AC 5
+# STORE-AC4, AC 5
+def test_the_running_bot_deletes_old_cases(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(store, "TIDY_SECONDS", 0.01)
+    kept: list[bool] = []
+
+    def old_case_gone() -> bool:
+        # Asked while the bot polls, so the cases come after its start.
+        if not kept:
+            keep_case("young", days_old=29)
+            keep_case("old", days_old=31)
+            kept.append(True)
+        return questions_on_disk() == ["young"]
+
+    assert run(monkeypatch, Until(done=old_case_gone), SortingClaude()) == 0
+
+    assert questions_on_disk() == ["young"]
+
+
 @pytest.mark.parametrize(
     ("days", "arguments", "left"),
     [
@@ -286,6 +303,7 @@ def test_a_long_message_about_cases_arrives_whole_in_parts(
     ],
     ids=["30 days", "no days", "listing accounts"],
 )
+# STORE-AC5, AC 5
 def test_a_bot_that_starts_deletes_what_is_too_old(
     monkeypatch: pytest.MonkeyPatch, days: str, arguments: tuple[str, ...], left: list[str]
 ) -> None:

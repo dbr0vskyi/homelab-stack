@@ -163,7 +163,6 @@ def test_case_eval_lists_what_the_check_got_wrong(
 def test_case_eval_without_the_api_key_exits_2(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # CEV-AC3, AC 13
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     write_cases(folder, check_case("plain"))
     claude = use_model(monkeypatch)
@@ -189,7 +188,6 @@ def test_case_eval_with_a_file_it_cannot_load_exits_2_and_names_it(
     capsys: pytest.CaptureFixture[str],
     content: str | None,
 ) -> None:
-    # CEV-AC3, AC 13
     if content is not None:
         (folder / CASE_FILE).write_text(content, encoding="utf-8")
     claude = use_model(monkeypatch)

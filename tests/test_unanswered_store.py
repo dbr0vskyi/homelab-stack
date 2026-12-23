@@ -100,7 +100,6 @@ def test_keys_are_masked_in_every_text_of_a_case(
     assert "made-up" not in (data_dir / "unanswered" / name).read_text(encoding="utf-8")
 
 
-# STORE-AC2, AC 5
 def test_a_folder_that_cannot_be_written_is_warned_about_once(
     data_dir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -143,8 +142,8 @@ def test_kept_leaves_out_old_and_unreadable_files_and_is_oldest_first(data_dir: 
     assert [case.id for case in kept] == [first.id, second.id]
 
 
-# STORE-AC5, AC 5
 @pytest.mark.parametrize(("days", "left"), [("0", 0), ("1", 1)])
+# STORE-AC5, AC 5
 def test_zero_days_deletes_every_case(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch, days: str, left: int
 ) -> None:
@@ -267,12 +266,12 @@ def test_deleting_all_cases_leaves_none(data_dir: Path) -> None:
     assert files(data_dir) == set()
 
 
-# STORE-AC7, AC 7
-# STORE-AC8, AC 7
 @pytest.mark.parametrize(
     "argv",
     [["show", "music"], ["delete", "20260101-000000-00000000"], ["delete", "../kept"]],
 )
+# STORE-AC7, AC 7
+# STORE-AC8, AC 7
 def test_an_unknown_group_or_id_is_refused(
     data_dir: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
 ) -> None:
@@ -288,10 +287,10 @@ def test_an_unknown_group_or_id_is_refused(
     assert (data_dir / "kept.json").exists()
 
 
-# STORE-AC5, AC 5
 @pytest.mark.parametrize(
     "argv", [[], ["show", "weather"], ["delete", "20260101-000000-00000000"], ["delete", "--all"]]
 )
+# STORE-AC5, AC 5
 def test_with_zero_days_every_form_of_the_command_deletes_the_cases(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str]
 ) -> None:
