@@ -42,7 +42,7 @@ def environment(name: str) -> dict[str, str]:
     return dict(str(item).split("=", 1) for item in service(name)["environment"])
 
 
-# TRC-AC1, TRC-AC2, TRC-AC3, TRC-B8, AC 8
+# TRC-AC1, TRC-AC2, TRC-AC3, TRC-AC7, AC 8
 def test_the_trace_store_is_optional_pinned_bounded_and_not_root() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
     phoenix = services["phoenix"]
@@ -65,7 +65,7 @@ def test_the_trace_store_is_optional_pinned_bounded_and_not_root() -> None:
     assert phoenix["deploy"]["resources"]["limits"] == {"memory": "1G", "cpus": "1.0"}
 
 
-# TRC-B9, TRC-AC9, TRC-AC10, AC 8, AC 9
+# TRC-AC8, TRC-AC9, TRC-AC10, AC 8, AC 9
 def test_the_trace_store_keeps_its_data_and_is_published_on_loopback_only() -> None:
     phoenix = service("phoenix")
 
@@ -83,7 +83,7 @@ def test_the_trace_store_keeps_its_data_and_is_published_on_loopback_only() -> N
     assert "network_mode" not in phoenix
 
 
-# TRC-AC4, TRC-AC5, TRC-B13, TRC-AC15, TRC-AC16, TRC-AC17, AC 10
+# TRC-AC4, TRC-AC5, TRC-AC12, TRC-AC15, TRC-AC16, TRC-AC17, AC 10
 def test_the_trace_store_asks_for_a_login_and_is_bounded_and_quiet() -> None:
     wanted = {
         "PHOENIX_ENABLE_AUTH": "true",
@@ -156,7 +156,7 @@ def replacements(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[str], 
     return calls
 
 
-# TRC-B14, TRC-B15, AC 11
+# TRC-AC13, TRC-AC14, AC 11
 def test_the_program_hands_phoenix_its_secrets_and_serves(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -176,7 +176,7 @@ def test_the_program_hands_phoenix_its_secrets_and_serves(
     assert f"./{PROGRAM}:/opt/homelab/start.py:ro" in service("phoenix")["volumes"]
 
 
-# TRC-B15, TRC-B19, AC 11
+# TRC-AC22, AC 11
 @pytest.mark.parametrize("empty", SECRETS)
 def test_the_program_refuses_an_empty_secret(
     tmp_path: Path,
