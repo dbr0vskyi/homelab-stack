@@ -7,23 +7,27 @@ fake Phoenix. All data is made up.
 
 from __future__ import annotations
 
+import contextlib
+import copy
 import http.client
 import socket
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from homespeaker import evaluation_in_phoenix, phoenix_http
 from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import CaseFile
-from homespeaker.evaluation.interface import AgentResult
-from homespeaker.evaluation.report import Price, Report, write_report
+from homespeaker.evaluation.interface import AgentResult, AnswerFunction
+from homespeaker.evaluation.report import Price, Report, Score, write_report
 from homespeaker.evaluation.runner import run_cases
 from homespeaker.settings import Settings
-from tests.fake_phoenix import REFUSAL_BODY, FakePhoenix
+from tests.fake_phoenix import REFUSAL_BODY, Experiment, FakePhoenix
 from tests.test_tracing import FakeSocket
 
 KEY = "phoenix-fake-key-0123456789"  # gitleaks:allow
@@ -403,3 +407,403 @@ def test_every_request_is_masked_authorized_and_limited_in_time(
         assert sent.url.startswith(f"{HOST}/v1/")
         assert sent.authorization == f"Bearer {KEY}"
         assert sent.timeout == 30.0
+
+
+# The experiment of a report: its name, metadata, runs and evaluations.
+
+
+def _send_report(folder: Path, report: Report, settings: Settings, name: str = "r") -> None:
+    path = folder / f"{name}.json"
+    write_report(report, path)
+    evaluation_in_phoenix.send_report(SUITE, _suite(), path, settings)
+
+
+def _with_scores(report: Report, *scores: Score, case: int = 0) -> Report:
+    """A copy of the report with `scores` added to the first run of one case."""
+    later = report.model_copy(deep=True)
+    later.cases[case].runs[0].scores.extend(scores)
+    return later
+
+
+def _judged(name: str, score: float | None = 1.0, kind: str = "LLM") -> Score:
+    return Score.model_validate({"name": name, "annotator_kind": kind, "score": score})
+
+
+def _run_of(
+    phoenix: FakePhoenix, experiment: Experiment, case_id: str, number: int = 1
+) -> dict[str, Any]:
+    return experiment.runs[(phoenix.datasets[SUITE].node_ids[case_id], number)]
+
+
+def _evaluations(experiment: Experiment, run: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {
+        name: each for (run_id, name), each in experiment.evaluations.items() if run_id == run["id"]
+    }
+
+
+def _held(phoenix: FakePhoenix) -> object:
+    """Everything the fake keeps, to compare before and after."""
+    return copy.deepcopy((phoenix.datasets, phoenix.experiments))
+
+
+def _other_answer(_question: str, _earlier: Sequence[Exchange]) -> AgentResult:
+    return AgentResult(answer="no", tool_calls=[], seconds=1.5)
+
+
+def _other_time(_question: str, _earlier: Sequence[Exchange]) -> AgentResult:
+    return AgentResult(answer="yes", tool_calls=[], seconds=2.5)
+
+
+@pytest.mark.parametrize("other", [_other_answer, _other_time], ids=["answer", "time"])
+def test_two_different_reports_are_two_experiments(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix, other: AnswerFunction
+) -> None:
+    # PHX-AC7
+    prompts = {"voice-agent": "a" * 64}
+    models = {"agent_model": "model-a"}
+    for answer in (_answer, other):
+        report = run_cases(_suite().cases, answer, suite=SUITE, prompts=prompts, models=models)
+        _send_report(tmp_path, report, settings)
+
+    assert len(phoenix.experiments) == 2
+    assert [len(experiment.runs) for experiment in phoenix.experiments] == [3, 3]
+
+
+def test_a_report_with_added_scores_reaches_its_experiment(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix
+) -> None:
+    # PHX-AC14
+    for answer in (_other_answer, _other_time):
+        _send_report(tmp_path, run_cases(_suite().cases, answer, suite=SUITE), settings)
+    report = _report(_suite())
+    report.cases[0].runs[0].scores = []  # its first score is added later
+    _send_report(tmp_path, report, settings)
+    assert len(phoenix.experiments) == 3
+    experiment = phoenix.experiments[-1]  # on the second page of the list
+
+    _send_report(tmp_path, report, settings, "copy")
+    judged = _with_scores(report, _judged("helpful"), _judged("liked", kind="HUMAN"))
+    _send_report(tmp_path, judged, settings)
+
+    assert len(phoenix.experiments) == 3
+    run = _run_of(phoenix, experiment, "kettle-on")
+    assert sorted(_evaluations(experiment, run)) == ["helpful", "liked"]
+
+
+@pytest.mark.parametrize(
+    ("prompts", "name"),
+    [
+        (
+            {"voice-agent": "0123456789ab" + "c" * 52, "spoken-lines": "f" * 64},
+            "kettle: voice-agent 0123456789ab, spoken-lines ffffffffffff",
+        ),
+        ({}, "kettle"),
+    ],
+    ids=["two prompts", "no prompt"],
+)
+def test_the_experiment_is_named_for_the_suite_and_its_prompts(
+    tmp_path: Path,
+    settings: Settings,
+    phoenix: FakePhoenix,
+    prompts: dict[str, str],
+    name: str,
+) -> None:
+    # PHX-AC8
+    report = run_cases(_suite().cases, _answer, suite=SUITE, prompts=prompts)
+
+    _send_report(tmp_path, report, settings)
+
+    assert [experiment.name for experiment in phoenix.experiments] == [name]
+
+
+@pytest.mark.parametrize("priced", [True, False], ids=["cost known", "cost not known"])
+def test_the_metadata_of_the_experiment_says_what_was_measured(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix, priced: bool
+) -> None:
+    # PHX-AC9
+    def answer(_question: str, _earlier: Sequence[Exchange]) -> AgentResult:
+        return AgentResult("yes", [], 1.0, input_tokens=1, output_tokens=0)
+
+    prompts = {"voice-agent": "a" * 64}
+    models = {"agent_model": "model-a"}
+    report = run_cases(
+        _suite().cases,
+        answer,
+        suite=SUITE,
+        prompts=prompts,
+        models=models,
+        price=Price(input=10_000, output=0) if priced else None,
+    )
+
+    _send_report(tmp_path, report, settings)
+
+    [experiment] = phoenix.experiments
+    metadata = dict(experiment.metadata)
+    assert len(metadata.pop("report")) == 64
+    assert metadata == {
+        "prompts": prompts,
+        "models": models,
+        "cost_usd": pytest.approx(0.03) if priced else None,
+        "share_passed": report.share_passed,
+        "stopped_at_limit": False,
+    }
+    [created] = [
+        sent
+        for sent in phoenix.requests
+        if sent.method == "POST" and sent.url.endswith("/experiments")
+    ]
+    assert "version_id" not in created.body
+
+
+def _uneven_report() -> Report:
+    """Three runs of the first case, the last raising; one of the second; none of the third."""
+    cases = [{**CASES[0], "runs": 3}, CASES[1], CASES[2]]
+    asked = 0
+
+    def answer(_question: str, _earlier: Sequence[Exchange]) -> AgentResult:
+        nonlocal asked
+        asked += 1
+        if asked == 3:
+            msg = "the kettle broke"
+            raise RuntimeError(msg)
+        return AgentResult("yes", [], 1.5, input_tokens=1, output_tokens=0)
+
+    price = Price(input=1_000_000, output=0)
+    # The raising run costs nothing, so the limit is reached after the fourth run.
+    report = run_cases(_suite(cases).cases, answer, suite=SUITE, price=price, limit_dollars=3)
+    assert [len(case.runs) for case in report.cases] == [3, 1, 0]
+    report.cases[0].runs[1].answer = None  # a run can be reported without an answer
+    return report
+
+
+@pytest.mark.parametrize(
+    ("made_on", "day"),
+    [(date(2026, 3, 4), "2026-03-04"), (None, "1970-01-01")],
+    ids=["dated", "no date"],
+)
+def test_every_run_is_a_run_of_the_experiment(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix, made_on: date | None, day: str
+) -> None:
+    # PHX-AC10
+    report = _uneven_report().model_copy(update={"made_on": made_on})
+    path = _saved(tmp_path, report)
+    suite = _suite([{**CASES[0], "runs": 3}, CASES[1], CASES[2]])
+
+    evaluation_in_phoenix.send_report(SUITE, suite, path, settings)
+
+    [experiment] = phoenix.experiments
+    node_ids = phoenix.datasets[SUITE].node_ids
+    assert sorted(experiment.runs) == sorted(
+        [(node_ids["kettle-on"], n) for n in (1, 2, 3)] + [(node_ids["kettle-again"], 1)]
+    )
+    first = dict(_run_of(phoenix, experiment, "kettle-on", 1))
+    del first["id"]
+    assert first == {
+        "dataset_example_id": node_ids["kettle-on"],
+        "repetition_number": 1,
+        "output": "yes",
+        "start_time": f"{day}T00:00:00+00:00",
+        "end_time": f"{day}T00:00:01.500000+00:00",
+    }
+    second = _run_of(phoenix, experiment, "kettle-on", 2)
+    assert second["output"] is None
+    assert "error" not in second
+    third = _run_of(phoenix, experiment, "kettle-on", 3)
+    assert third["error"] == report.cases[0].runs[2].error
+    assert third["error"] is not None
+    assert third["output"] is None
+    assert third["end_time"] == third["start_time"] == f"{day}T00:00:00+00:00"
+
+
+@pytest.mark.parametrize("ran", [True, False], ids=["uneven runs", "no run"])
+def test_the_experiment_has_room_for_the_most_runs(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix, ran: bool
+) -> None:
+    # PHX-AC11
+    suite = _suite([{**CASES[0], "runs": 3}, CASES[1], CASES[2]])
+    report = (
+        _uneven_report() if ran else run_cases(suite.cases, _answer, suite=SUITE, limit_dollars=0)
+    )
+
+    evaluation_in_phoenix.send_report(SUITE, suite, _saved(tmp_path, report), settings)
+
+    [experiment] = phoenix.experiments
+    assert experiment.repetitions == (3 if ran else 1)
+
+
+def test_every_score_of_a_run_is_an_evaluation(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix
+) -> None:
+    # PHX-AC12
+    judged = Score(
+        name="helpful",
+        annotator_kind="LLM",
+        explanation="cannot say",
+        metadata={"model": "judge-a"},
+    )
+    bare = _judged("liked", score=None, kind="HUMAN")
+    # The first case passes its check; the last one does not say "no tool call".
+    report = _with_scores(_report(_suite()), judged, bare)
+    report.cases[1].runs[0].scores[1] = Score(
+        name="max_words", annotator_kind="CODE", score=0, label="fail", explanation="too long"
+    )
+
+    _send_report(tmp_path, report, settings)
+
+    [experiment] = phoenix.experiments
+    run = _run_of(phoenix, experiment, "kettle-on")
+    evaluations = _evaluations(experiment, run)
+    assert evaluations["helpful"] == {
+        "experiment_run_id": run["id"],
+        "name": "helpful",
+        "annotator_kind": "LLM",
+        "start_time": run["end_time"],
+        "end_time": run["end_time"],
+        "result": {"explanation": "cannot say"},
+        "metadata": {"model": "judge-a"},
+    }
+    assert evaluations["liked"]["result"] == {}
+    assert evaluations["liked"]["annotator_kind"] == "HUMAN"
+    assert evaluations["contains"]["result"] == {"score": 1.0, "label": "pass"}
+    again = _run_of(phoenix, experiment, "kettle-again")
+    assert _evaluations(experiment, again)["max_words"]["result"] == {
+        "score": 0.0,
+        "label": "fail",
+        "explanation": "too long",
+    }
+
+
+def test_scores_of_one_name_stay_apart(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix
+) -> None:
+    # PHX-AC13
+    report = _with_scores(_report(_suite()), _judged("contains 2", score=0.5, kind="HUMAN"))
+    _send_report(tmp_path, report, settings)
+    [experiment] = phoenix.experiments
+    run = _run_of(phoenix, experiment, "kettle-on")
+    assert sorted(_evaluations(experiment, run)) == ["contains", "contains 2"]
+
+    later = _with_scores(report, _judged("contains", score=0.25, kind="HUMAN"))
+    _send_report(tmp_path, later, settings)
+
+    evaluations = _evaluations(experiment, run)
+    assert {name: each["result"]["score"] for name, each in evaluations.items()} == {
+        "contains": 1.0,
+        "contains 2": 0.5,
+        "contains 3": 0.25,
+    }
+    assert evaluations["contains"]["annotator_kind"] == "CODE"
+    assert evaluations["contains 3"]["annotator_kind"] == "HUMAN"
+
+
+# A first sending of the report of `CASES` makes: the upload, the examples, the list of
+# experiments, the experiment, the list of runs, then each run with its evaluations.
+@pytest.mark.parametrize(
+    "after",
+    [4, 6, 9, 11, None],
+    ids=["experiment made", "one run", "some evaluations", "last run", "sent in full"],
+)
+@pytest.mark.parametrize("fault", [507, urllib.error.URLError("gone")], ids=["full", "gone"])
+def test_sending_again_leaves_everything_once(
+    tmp_path: Path,
+    settings: Settings,
+    phoenix: FakePhoenix,
+    after: int | None,
+    fault: int | Exception,
+) -> None:
+    # PHX-AC15
+    report = _report(_suite())
+    if after is not None:
+        phoenix.fail(fault, after=after)
+        # A full storage still takes evaluations, so it may not end the sending.
+        with contextlib.suppress(evaluation_in_phoenix.PhoenixError):
+            _send_report(tmp_path, report, settings)
+        phoenix.mend()
+    else:
+        _send_report(tmp_path, report, settings)
+
+    _send_report(tmp_path, report, settings)
+
+    assert list(phoenix.datasets) == [SUITE]
+    assert len(phoenix.datasets[SUITE].versions) == 1
+    [experiment] = phoenix.experiments
+    # Three runs, on two pages of the list, and every score of each.
+    assert len(experiment.runs) == 3
+    assert sorted(name for _, name in experiment.evaluations) == [
+        "contains",
+        "max_words",
+        "no_tool_call",
+        "tool_call",
+    ]
+
+    sent_before = len(phoenix.requests)
+    _send_report(tmp_path, report, settings)
+
+    posted = [
+        sent.url
+        for sent in phoenix.requests[sent_before:]
+        if sent.method == "POST" and sent.url.endswith(("/runs", "/experiments"))
+    ]
+    assert posted == []
+
+
+def test_a_changed_added_score_replaces_its_evaluation(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix
+) -> None:
+    # PHX-AC15
+    report = _report(_suite())
+    _send_report(tmp_path, _with_scores(report, _judged("helpful", score=0.25)), settings)
+
+    _send_report(tmp_path, _with_scores(report, _judged("helpful", score=0.75)), settings)
+
+    [experiment] = phoenix.experiments
+    run = _run_of(phoenix, experiment, "kettle-on")
+    evaluations = _evaluations(experiment, run)
+    assert sorted(evaluations) == ["contains", "helpful"]
+    assert evaluations["helpful"]["result"] == {"score": 0.75}
+
+
+def test_an_earlier_experiment_keeps_what_it_held(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix
+) -> None:
+    # PHX-AC6
+    _send_report(tmp_path, _report(_suite()), settings)
+    [earlier] = phoenix.experiments
+    held = copy.deepcopy(earlier)
+    changed = _suite([{**CASES[0], "question": "Is the kettle still on?"}, CASES[1]])
+
+    path = _saved(tmp_path, _report(changed))
+    evaluation_in_phoenix.send_report(SUITE, changed, path, settings)
+
+    assert len(phoenix.experiments) == 2
+    assert phoenix.experiments[0] == held
+
+
+def test_secrets_in_runs_and_scores_are_masked_and_the_report_kept(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix
+) -> None:
+    # PHX-AC22
+    def answer(question: str, _earlier: Sequence[Exchange]) -> AgentResult:
+        if question == "And now?":
+            msg = f"refused {KEY}"
+            raise RuntimeError(msg)
+        return AgentResult(f"the key is {KEY}", [], 1.0)
+
+    judged = Score(name="helpful", annotator_kind="LLM", explanation=f"it says {KEY}")
+    report = _with_scores(run_cases(_suite().cases, answer, suite=SUITE), judged)
+    path = _saved(tmp_path, report)
+    content = path.read_bytes()
+
+    evaluation_in_phoenix.send_report(SUITE, _suite(), path, settings)
+    evaluation_in_phoenix.send_report(SUITE, _suite(), path, settings)
+
+    [experiment] = phoenix.experiments
+    run = _run_of(phoenix, experiment, "kettle-on")
+    assert run["output"] == "the key is **********"
+    assert _evaluations(experiment, run)["helpful"]["result"] == {
+        "explanation": "it says **********"
+    }
+    error = _run_of(phoenix, experiment, "kettle-again")["error"]
+    assert "**********" in error
+    assert KEY not in str([sent.body for sent in phoenix.requests])
+    assert path.read_bytes() == content

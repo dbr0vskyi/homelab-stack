@@ -1,23 +1,28 @@
 """Show a saved evaluation report in Phoenix (evaluation-in-phoenix.spec.md).
 
-The cases of the suite become a dataset. Phoenix is only written to: the
-repository stays the source of the cases and the scores.
+The cases of the suite become a dataset and the report an experiment of it, with
+its runs and their scores. No case and no score is taken from Phoenix: the
+repository stays their source. Only ids are read, so that a report that is sent
+again adds nothing twice.
 """
 
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator, Sequence
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from homespeaker.evaluation.cases import CaseFile
 from homespeaker.evaluation.fingerprints import cases_fingerprint
-from homespeaker.evaluation.report import Report, read_report
+from homespeaker.evaluation.report import Report, RunResult, Score, read_report
 from homespeaker.phoenix_http import failure_reason, send_once
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
@@ -47,8 +52,29 @@ class _Examples(BaseModel):
     examples: list[_Example]
 
 
+class _Experiment(BaseModel):
+    id: str
+    # An experiment made by hand can hold anything here.
+    metadata: dict[str, object] = Field(default_factory=dict)
+
+
+class _Run(BaseModel):
+    id: str
+    dataset_example_id: str
+    repetition_number: int
+
+
+class _Id(BaseModel):
+    id: str
+
+
 class _Answer[Data](BaseModel):
     data: Data
+
+
+class _Page[Item](BaseModel):
+    data: list[Item]
+    next_cursor: str | None = None
 
 
 def _masked(value: object, settings: Settings) -> object:
@@ -99,6 +125,16 @@ class _Phoenix:
             return answer.model_validate_json(content)
         except ValidationError:
             raise PhoenixError("Phoenix's answer could not be read") from None
+
+    def listed[Item: BaseModel](self, path: str, item: type[Item]) -> Iterator[Item]:
+        """Every item of a list that Phoenix gives in pages."""
+        query = ""
+        while True:
+            page = self.send("GET", f"{path}{query}", _Page[item])  # type: ignore[valid-type]
+            yield from page.data
+            if page.next_cursor is None:
+                return
+            query = f"?cursor={urllib.parse.quote(page.next_cursor, safe='')}"
 
 
 def _reason(error: Exception) -> str:
@@ -173,6 +209,119 @@ def _node_ids(phoenix: _Phoenix, dataset_id: str, suite: CaseFile) -> dict[str, 
     return node_ids
 
 
+def _identity(report: Report) -> str:
+    """What makes two reports the same experiment: all but the added scores.
+
+    Values that are a field's default are left out, so that the identity stays when
+    a run gets its first score and when the report gains a field with a default.
+    """
+    measured = report.model_copy(deep=True)
+    for case in measured.cases:
+        for run in case.runs:
+            run.scores = [score for score in run.scores if score.annotator_kind == "CODE"]
+    content = json.dumps(
+        measured.model_dump(mode="json", exclude_defaults=True),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(content.encode()).hexdigest()
+
+
+def _experiment_id(phoenix: _Phoenix, dataset_id: str, report: Report) -> str:
+    """The id of the dataset's experiment of this report, made if there is none."""
+    path = f"/v1/datasets/{urllib.parse.quote(dataset_id, safe='')}/experiments"
+    identity = _identity(report)
+    for experiment in phoenix.listed(path, _Experiment):
+        if experiment.metadata.get("report") == identity:
+            return experiment.id
+    prompts = ", ".join(f"{name} {digest[:12]}" for name, digest in report.prompts.items())
+    body = {
+        "name": f"{report.suite}: {prompts}" if prompts else report.suite,
+        "metadata": {
+            "prompts": report.prompts,
+            "models": report.models,
+            "cost_usd": report.cost_dollars,
+            "share_passed": report.share_passed,
+            "stopped_at_limit": report.stopped_at_limit,
+            "report": identity,
+        },
+        "repetitions": max([1, *(len(case.runs) for case in report.cases)]),
+    }
+    return phoenix.send("POST", path, _Answer[_Id], body).data.id
+
+
+def _score_names(scores: Sequence[Score]) -> list[str]:
+    """A name for each score of a run that no other score of the run has.
+
+    A name does not change when scores are appended, so that a later sending
+    updates the evaluations that Phoenix holds.
+    """
+    counts: dict[str, int] = {}
+    names: list[str] = []
+    for score in scores:
+        number = counts.get(score.name, 0) + 1
+        name = score.name if number == 1 else f"{score.name} {number}"
+        while name in names:
+            number += 1
+            name = f"{score.name} {number}"
+        counts[score.name] = number
+        names.append(name)
+    return names
+
+
+def _times(made_on: date | None, run: RunResult) -> tuple[str, str]:
+    """A run's start and end, from the report alone, so that they never differ."""
+    start = datetime.combine(made_on or date(1970, 1, 1), time(), tzinfo=UTC)
+    end = start + timedelta(seconds=run.seconds or 0)
+    return start.isoformat(), end.isoformat()
+
+
+def _send_runs(
+    phoenix: _Phoenix, experiment_id: str, report: Report, node_ids: dict[str, str]
+) -> None:
+    """Send every run that the experiment lacks, and every score of every run."""
+    path = f"/v1/experiments/{urllib.parse.quote(experiment_id, safe='')}/runs"
+    held = {
+        (run.dataset_example_id, run.repetition_number): run.id
+        for run in phoenix.listed(path, _Run)
+    }
+    for case in report.cases:
+        for number, run in enumerate(case.runs, start=1):
+            start, end = _times(report.made_on, run)
+            run_id = held.get((node_ids[case.id], number))
+            # A held run is not sent again: Phoenix refuses it, or, with an
+            # error, replaces it and deletes its evaluations.
+            if run_id is None:
+                body: dict[str, object] = {
+                    "dataset_example_id": node_ids[case.id],
+                    "repetition_number": number,
+                    "output": run.answer,
+                    "start_time": start,
+                    "end_time": end,
+                }
+                if run.error is not None:
+                    body["error"] = run.error
+                run_id = phoenix.send("POST", path, _Answer[_Id], body).data.id
+            _send_scores(phoenix, run_id, run.scores, end)
+
+
+def _send_scores(phoenix: _Phoenix, run_id: str, scores: Sequence[Score], at: str) -> None:
+    """Send each score of a run; Phoenix updates the evaluation of the same name."""
+    for name, score in zip(_score_names(scores), scores, strict=True):
+        body = {
+            "experiment_run_id": run_id,
+            "name": name,
+            "annotator_kind": score.annotator_kind,
+            "start_time": at,
+            "end_time": at,
+            "result": score.model_dump(
+                include={"score", "label", "explanation"}, exclude_none=True
+            ),
+            "metadata": score.metadata,
+        }
+        phoenix.send("POST", "/v1/experiment_evaluations", _Answer[_Id], body)
+
+
 def send_report(name: str, suite: CaseFile, path: Path, settings: Settings) -> None:
     """Send the report at `path` of the suite `name` to Phoenix.
 
@@ -184,7 +333,9 @@ def send_report(name: str, suite: CaseFile, path: Path, settings: Settings) -> N
         msg = "PHOENIX_API_KEY is not set"
         raise NotSentError(msg)
     # Read before the first request: a report that may not be sent sends nothing.
-    _sendable_report(name, suite, path)
+    report = _sendable_report(name, suite, path)
     phoenix = _Phoenix(settings, key.get_secret_value())
     dataset_id = _upload_dataset(phoenix, name, suite)
-    _node_ids(phoenix, dataset_id, suite)
+    node_ids = _node_ids(phoenix, dataset_id, suite)
+    experiment_id = _experiment_id(phoenix, dataset_id, report)
+    _send_runs(phoenix, experiment_id, report, node_ids)
