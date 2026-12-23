@@ -92,7 +92,10 @@ cases:
 | `question`, `answer` | What was asked and what the assistant said. |
 | `earlier` | Optional: the `question` and `answer` just before. |
 | `tools` | Optional list of the tools used, each with a `name` and its `result`. |
+| `tools_unknown` | Optional, `false` by default. With `true` the check is told that not all tool calls are known. |
 | `expect` | `answered: true`, or `answered: false` with the missing `ability`, one of those the check can name (`src/homespeaker/unanswered/instructions.md`). |
+
+The cases whose `id` begins `smart-` are answers of the smart agent: from the web, from the chat's memory, with links and about reminders.
 
 To add one, add an item under `cases`. Make it up: never copy what somebody at home said, this repository is public.
 

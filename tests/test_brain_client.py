@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 import stat
 import subprocess
@@ -101,6 +102,47 @@ def test_no_service_and_a_cancelled_handler_are_a_reply_and_no_error() -> None:
     assert absent.failure.kind
     assert dropped.text == absent.text
     assert dropped.failure is not None
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        {},
+        {
+            "tool_calls": [],
+            "every_tool_call": True,
+            "earlier": {"question": "First?", "answer": "One."},
+            "a_part_of_a_later_version": {"x": 1},
+        },
+    ],
+    ids=["fewer parts", "more parts"],
+)
+# BASK-AC17, AC 1
+def test_a_reply_of_a_service_of_another_version_is_read(parts: dict[str, object]) -> None:
+    line = json.dumps({"text": "The answer.", **parts}).encode() + b"\n"
+
+    async def scenario() -> Reply:
+        async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            await reader.readline()
+            writer.write(line)
+            await writer.drain()
+            writer.close()
+
+        socket_path().parent.mkdir(parents=True)
+        async with await asyncio.start_unix_server(answer, socket_path()):
+            return await ask(HELLO)
+
+    reply = asyncio.run(scenario())
+
+    assert reply.text == "The answer."
+    assert reply.failure is None
+    if not parts:
+        assert reply.tool_calls == ()
+        assert reply.every_tool_call is False
+        assert reply.earlier is None
+    else:
+        assert reply.every_tool_call is True
+        assert reply.earlier == Exchange("First?", "One.")
 
 
 # BASK-AC8, AC 14
