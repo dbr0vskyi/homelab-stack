@@ -289,7 +289,7 @@ Phoenix, which keeps the traces, can also show evaluations, so that you read two
 - A **dataset** is a set of test cases, each with its input and the expected output. Here a suite is one dataset with the suite's name, and each case of its file is one example.
 - An **experiment** is one run of a task over a dataset, with an evaluation of each output. Here each report is one experiment, each run of a case is a run in it and each score of a run is an evaluation.
 
-Sending needs the settings `PHOENIX_URL` (where Phoenix is) and `PHOENIX_API_KEY` (its key). To send a report as soon as the evaluation has written it, add `--send` (`eval --send`):
+Sending needs the setting `PHOENIX_API_KEY` (Phoenix's key). On the Pi, leave `PHOENIX_URL` empty in `.env`: the default is right there, and a value would also apply to the gateway and the smart agent, which reach Phoenix at other addresses. On another computer, set `PHOENIX_URL` to the address at which that computer reaches Phoenix. To send a report as soon as the evaluation has written it, add `--send` (`eval --send`):
 
 ```bash
 uv run homespeaker eval voice-agent --send
