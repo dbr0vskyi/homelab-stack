@@ -84,7 +84,7 @@ WHEN the service starts and a background task is still kept as running or waitin
 
 - GIVEN a service killed while a task runs WHEN it is started THEN the task's chat is told once that it was not finished
 - GIVEN a task told of at an orderly stop, its end kept, WHEN the service starts again THEN nothing more is sent of it
-- GIVEN a task whose run had ended while the kept tasks took no write, and a service stopped before they took one, WHEN it starts again THEN its chat is told that the task was not finished
+- GIVEN a task whose run had ended while the kept tasks took no write, and a service stopped before they took one, WHEN it starts again THEN its chat is told that the task was not finished, also after its answer
 
 ### BASK-B15 A stop gives the runs time to end
 

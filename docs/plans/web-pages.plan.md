@@ -126,6 +126,10 @@ Weight: light
 | 1.11 | code | R1, R6 | `src/homespeaker/brain/background_instructions.md` | | After line 6 add the same line as row 1.10 | ✓ 2026-12-23 | |
 | 1.12 | code | R3, R4, R5, R6 | `src/homespeaker/brain/limits.py` | | Set `TEXT_PAGE_TOKENS = 25_000`; `VOICE_PAGE_TOKENS` and everything else stay | ✓ 2026-12-23 | |
 | 1.13 | docs | R3, R4 | `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md` | | Under `## Consequences`, before the table, add one pointer line: the figures count 5,000 tokens a page for a research task, the limit in force is that of BLIM-B18, and the bounds are held by BLIM-B12 and BLIM-B30, not by these figures | ✓ 2026-12-23 | |
+| 1.14 | test | R4 | `tests/test_brain_limits.py` | BLIM-AC26 | A new case of `test_each_request_is_priced_at_the_model_it_goes_to` in which a research request no longer fits because of what it can read again of pages of 25,000 tokens; the third case's `billed` goes to 350,000, so that it still discriminates; the research request of the record's test takes `read_again=0.11` and costs 0.4925; the highest case of BLIM-AC30 comes to about 0.96 dollars | ✓ 2026-12-23 | |
+| 1.15 | chore | R4 | `tests/fake_claude_brain.py` | | A research request billed at the most reads 1,100,000 tokens again, 0.11 dollars | ✓ 2026-12-23 | |
+| 1.16 | code | R4, R5 | `src/homespeaker/brain/limits.py` | | Set `RESEARCH_READ_AGAIN = 0.11`: by the method of the decision record, worked out for pages of 25,000 tokens (row 1.12's "everything else stays" gives way to this) | ✓ 2026-12-23 | |
+| 1.17 | docs | R4 | `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md` | | The research request's amount read again goes from 0.08 to 0.11, with the sums that hold it (0.49, 0.81 and 1.47), and the line above the table says that this amount counts 25,000 tokens a page | ✓ 2026-12-23 | |
 
 ### Phase 2: A stop answers the caller who waits
 
@@ -154,6 +158,9 @@ Weight: light
 | 3.3 | test | R11 | `tests/test_journal.py` | BREC-AC24 | A new test, marked `# BREC-AC24, AC 7`: after a torn line with no newline at the end of the month's file, the next entry is read back whole | ✓ 2026-12-23 |
 | 3.4 | code | R11 | `src/homespeaker/journal.py` | | `record` returns `bool`: `True` when nothing is left to try (written, or the month's file is full), `False` when the write failed; it still never raises and warns once, with today's text for both (`The journal cannot be written: OSError` for a full month). `_append` returns `False` for a full month, which `record` turns into `True`, and raises `OSError` when `os.write` takes fewer bytes than the line. The callers in `gateway/`, `telegram/` and `unanswered/` ignore the value and do not change; no test pins the `None` return | ✓ 2026-12-23 |
 | 3.5 | code | R11 | `src/homespeaker/journal.py` | | `_append` opens with `os.O_RDWR \| os.O_CREAT \| os.O_APPEND`, and where the file (`os.fstat`, `os.pread` of its last byte) is not empty and does not end in a newline, puts one in front of the new line, in the same single `os.write` | ✓ 2026-12-23 |
+| 3.6 | test | R11 | `tests/test_journal.py` | JRN-AC20 | A new test, marked `# JRN-AC20`: an entry given `task_began` is written once, also where it is added again in a later month than the one that holds it, and only such a line holds `task_began` | ✓ 2026-12-23 |
+| 3.7 | code | R11 | `src/homespeaker/journal.py` | | Every entry is dated with the time it is written. `Entry` and `record` get the optional `task_began`, left out of the line where none is given; `record` adds nothing where an entry of the same source and `task_began` is in a kept month from that of `task_began` on. This takes the place of the phase 4 design's accepted limit of a second entry after a mark that was not kept | ✓ 2026-12-23 |
+| 3.8 | docs | R11 | `docs/specs/question-journal.spec.md` | | JRN-B1 names the time of writing and `task_began`; add JRN-B18 (`task_began` tells whether a task's entry is there already) and JRN-AC20 | ✓ 2026-12-23 |
 
 ### Phase 4: The end of a background task is kept until it is done
 
@@ -183,6 +190,8 @@ Every failure in these tests is forced, never timed: the store by wrapping `Task
 | 4.17 | code | R8, R9, R11 | `src/homespeaker/brain/service.py` | | Add `TASK_CHECK_SECONDS = 5.0`, read at each turn of the loop; `settle_ended_tasks()`, which starts with `_keep` a `_settle` for every ending whose lock is free; `watch_tasks()`, which sleeps and calls it with no limit of tries. `run()` starts it beside `watch_reminders` and cancels it before `close()` | ✓ 2026-12-23 | |
 | 4.18 | code | R10 | `src/homespeaker/brain/service.py` | | In `close()`, after the runs have ended and the background work is done, await `_settle` once for each ending left, then drain the background work again; it ends whatever those tries give | ✓ 2026-12-23 | |
 | 4.19 | code | R10, R11 | `src/homespeaker/brain/service.py` | | `recover_tasks` builds an `_Ending` from each kept row (with `store.calls`) and settles it: an open row gets `NOT_FINISHED` and `kept=False`, a cancelled row no message, an entry is due where `not journalled and (started is not None or failed is not None)`, a kept message is sent as it is. A failing write at start is caught; a store that cannot be opened or read still ends the start | ✓ 2026-12-23 | |
+| 4.20 | test | R11 | `tests/test_brain_records.py` | BREC-AC24, BREC-AC9 | A failed task whose entry is written after the next morning's 9:00 check is told the morning after; a task begun before midnight at the end of a month, its entry written after it, counts in the new month, and a start there adds no second entry. These take the place of the test that dated an entry by the task's start | ✓ 2026-12-23 | |
+| 4.21 | code | R11 | `src/homespeaker/brain/service.py` | | `_settle` gives the journal the task's start as `task_began`, not as the time of the entry | ✓ 2026-12-23 | |
 
 ## 3. Verification
 

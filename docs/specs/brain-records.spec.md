@@ -114,7 +114,7 @@ WHEN the journal entry of a background task cannot be written, unless its month'
 
 - GIVEN a journal that takes nothing as a task ends WHEN it takes entries again THEN it holds one entry of the task, with no restart
 - GIVEN a month's journal that is full (JRN-B6) WHEN a task ends THEN its entry is not tried again, also once the next month has begun
-- GIVEN a service stopped while the journal still takes nothing WHEN it starts again and the journal takes entries THEN one entry of the task is added (BREC-B10)
+- GIVEN a service stopped while the journal still takes nothing, the task's start or end kept, WHEN it starts again and the journal takes entries THEN one entry of the task is added (BREC-B10)
 
 ### BREC-B32 A task's entry holds every call that the brain knows
 

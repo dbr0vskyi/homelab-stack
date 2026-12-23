@@ -71,7 +71,7 @@ TASKS_PER_MESSAGE = 2
 SEARCH_TOKENS = 10_000  # what one search adds to a request
 TOOL_RESULT_TOKENS = 2_000  # results of our own tools before the next request
 REPORT_TOKENS = 8_000  # one research report that is still to come
-RESEARCH_READ_AGAIN = 0.08  # dollars, read again between a request's own web uses
+RESEARCH_READ_AGAIN = 0.11  # dollars, read again between a request's own web uses
 VOICE_READ_AGAIN = 0.03
 SUMMARY_INPUT_TOKENS = 32_000  # what is summarized (30,000) and the instructions for it
 

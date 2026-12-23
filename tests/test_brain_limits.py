@@ -440,10 +440,10 @@ def test_a_run_that_no_closing_request_fits_could_not_finish(
 def test_the_most_cost_is_that_of_the_decision_record() -> None:
     price = PRICES["claude-sonnet-5-6"]
     research = most_cost(
-        price, 50_000, 8_000, searches=4, pages=3, page_tokens=5_000, read_again=0.08
+        price, 50_000, 8_000, searches=4, pages=3, page_tokens=5_000, read_again=0.11
     )
     voice = most_cost(price, 16_000, 4_000, searches=2, pages=2, page_tokens=2_500, read_again=0.03)
-    assert research == pytest.approx(0.4625)
+    assert research == pytest.approx(0.4925)
     assert voice == pytest.approx(0.1925)
     assert most_cost(price, 113_000, 4_000) == pytest.approx(0.3225)
     assert most_cost(price, 47_000, 2_000) == pytest.approx(0.1375)
@@ -476,9 +476,12 @@ SONNET, HAIKU = "claude-sonnet-5-6", "claude-haiku-5-5"
         (SONNET, HAIKU, 300_000, False),
         # 0.70 dollars: none for one at Sonnet's, whatever the answering model costs.
         (HAIKU, SONNET, 1_400_000, True),
-        # 0.72 dollars: the answering model's closing request is priced at Sonnet's.
+        # 0.70 dollars: the answering model's closing request is priced at Sonnet's.
         # Priced at Haiku's, the research request would still be sent.
-        (SONNET, HAIKU, 360_000, True),
+        (SONNET, HAIKU, 350_000, True),
+        # 0.13 dollars: no room for a research request at Sonnet's prices, with the
+        # 0.11 dollars that it can read again of pages of 25,000 tokens.
+        (SONNET, SONNET, 66_500, True),
     ],
 )
 # BLIM-AC26, AC 6
@@ -529,7 +532,7 @@ def cache_written(tokens: int, output: int) -> Body:
     ("tasks", "summarized", "left", "closes"),
     [
         (1, False, None, False),
-        # The highest case: what is spent and what is kept free come to about 0.93 dollars.
+        # The highest case: what is spent and what is kept free come to about 0.96 dollars.
         (3, True, None, False),
         (1, False, 50.0, True),
     ],

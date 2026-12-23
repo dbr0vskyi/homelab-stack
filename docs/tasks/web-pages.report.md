@@ -29,21 +29,34 @@ The phases' own runs showed:
 - After the fixes for the review: `tests/test_brain_tasks.py`, `tests/test_brain_records.py`, `tests/test_brain_service.py`, `tests/test_gateway_hand_over.py`, `tests/test_journal.py` and `tests/test_brain_limits.py`, 264 passed. The two store cases of the BTASK-AC17 test failed before the fix in `service.py`.
 - In a preview of the gate's check after the fixes, `uv run pytest` reported no failure and `make check` failed on one test, `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which allows the tram query 0.5 s. The test passed when run alone, and the command it times imports none of the files this change touches, so the failure is put down to load on the machine.
 - The gate then reported the same single failure. A person confirmed that the test fails under the load of other projects on that computer and passes on its own, and ruled that nothing is changed for it.
+- For the blocking finding of the review (a second journal entry of a task after a restart) and the findings of the gate after it: both cases of `tests/test_brain_records.py::test_a_stop_while_the_kept_tasks_take_no_write_leaves_one_entry_of_a_task` now expect the entry as soon as the journal takes it, and one entry after a restart. Both failed with no entry before the last change, and `tests/test_journal.py::test_an_entry_dated_by_its_writer_is_written_once` failed for the missing argument. After it, `tests/test_journal.py`, `tests/test_brain_records.py`, `tests/test_brain_tasks.py`, `tests/test_brain_service.py` and `tests/test_gateway_hand_over.py` gave 194 passed. These tests and `tests/test_journal.py::test_a_disk_that_cuts_a_tasks_entry_short_leaves_one_whole_entry_of_it` passed in each of 10 further runs, started together. `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` were clean.
+- For the two findings of the gate after that fix: `tests/test_brain_records.py::test_a_task_that_could_not_begin_is_journalled_once_where_its_mark_was_not_kept` failed with a second entry before the change in `service.py` and `tasks.py`.
+- For the person's ruling on the time of an entry and on `RESEARCH_READ_AGAIN` (rows 1.14 to 1.17, 3.6 to 3.8, 4.20 and 4.21): four tests failed before the change in the source files, one in `tests/test_journal.py`, two in `tests/test_brain_records.py` and the new case of the test of BLIM-AC26 in `tests/test_brain_limits.py`. After it, `tests/test_journal.py`, `tests/test_brain_records.py`, `tests/test_brain_limits.py`, `tests/test_brain_tasks.py`, `tests/test_brain_service.py` and `tests/test_gateway_hand_over.py` gave 272 passed, and the new tests passed in each of 10 runs, some started together. `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` were clean.
+- For the gate's finding on two tests that named criteria they do not assert: `BREC-AC24`, `BREC-B31` and `AC 7` came off the test of the morning summary, and `BREC-AC9` off the test of the month's end. A repeat of the full-month case came out of `tests/test_journal.py`. After it, `tests/test_brain_records.py` and `tests/test_journal.py` gave 71 passed.
+- For the gate's finding that the test of the month's end also named `ALR-AC1`, which it does not prove: the id came off its comment. `tests/test_telegram_watch.py` carries that criterion. After it, `tests/test_brain_records.py`, run alone, gave 48 passed.
+
+- For the review's second set of findings: `tests/test_journal.py::test_a_byte_that_is_not_utf_8_harms_only_its_own_line` failed with `UnicodeDecodeError` out of `record` before the change in `journal.py`. After it, `tests/test_journal.py` gave 24 passed.
 
 ## Deviations
 
+- After the review, `journal.py` reads a journal file with `errors="replace"`, so a damaged byte harms only its own line. No plan row names this change or its test.
+- Rows 1.13 and 1.17 ask for a line above the decision record's table that says what its figures count. As the run's review ruled, that line is gone and the figures are rewritten for 25,000 tokens a page: the research column and its sums, three research requests (1.92), the cost with PDFs (2.10) and, under A1, the cost if a request's own tool uses are billed as input (3.80, being 1.06 and seven more bills of 165,000 tokens at 2.50 per million, less the 0.11 already counted). The record also says that with a dearer researcher model a first research request after a long chat can be a closing one.
+- A scenario of BREC-B31 and one of BASK-B14 say the two accepted limits of having no second store. No code changed for them.
+- Row 4.20 names `BREC-AC24` and `BREC-AC9` in its Proves cell, but its two tests no longer carry them. Other tests of `tests/test_brain_records.py` prove both. The cell is unchanged, as the code step edits only marks and status.
 - Row 2.4: the test also holds a second run, of a spoken question, and waits for its reply before it lets the first run go on. It shows without timing that the stop has reached both runs.
 - Row 4.14: a model call that the kept tasks do not take is warned about at each such call. Only the steps that settle an ended task warn once for each task.
 - Phase 4: the completion marks went into the plan in three edits, not one.
-- Phase 4 tests: the helpers `Disk`, `blocked`, `sending`, `Memory` and `tried_again` are in `tests/test_brain_tasks.py`, and the other test files import two of them.
+- Phase 4 tests: the helpers `Disk`, `blocked`, `sending`, `Memory` and `tried_again` are in `tests/test_brain_tasks.py`, and the other test files import some of them.
+- The phase 4 design accepts that an entry whose mark the store never took is added once more at the next start. A second entry breaks BREC-B4, and holding the entry back until the store takes writes breaks BREC-B31 and BTASK-B27. So, as a person ruled, an entry is dated when it is written, and a background task's entry also holds when the task's turn came, as `task_began` (JRN-B18). `Journal.record` adds nothing where an entry of that source and `task_began` is in a kept month from that of `task_began` on. `TaskStore.end` has a new argument `started`, which keeps that time for a task whose start the store did not take. The store's tables do not change. The plan rows for this are 3.6 to 3.8, 4.20 and 4.21.
+- Rows 1.14 to 1.17 replace "everything else stays" of row 1.12: `RESEARCH_READ_AGAIN` is 0.11 dollars, worked out for pages of 25,000 tokens by the method of the decision record.
 - Row 4.16 and step 5 of the phase 4 design say to drop an ended task after `store.delete`, also where it failed. The code drops it only once the delete has succeeded, and tries again until then. Dropping it broke BTASK-B27 and left a row that the next start would report as not finished and journal again.
-- Rows 3.2 and 3.3: their tests carry `BREC-B31` and not `BREC-AC24, AC 7`, as they assert only a part of what the journal does. The test of row 3.1 keeps both ids for the journal's part, and the whole criterion is proved in `tests/test_brain_records.py`.
+- Rows 3.1 to 3.3: their tests carry `BREC-B31` and not `BREC-AC24, AC 7`, as they assert only what the journal does. `BREC-AC24` is carried in `tests/test_journal.py` by one further test, which runs a background task through the brain on a disk that cuts the entry short.
 - Row 1.6: the test of the closing costs carries `BLIM-B12` and not `BLIM-AC9, AC 3`, as it asserts a sum and not what a run spends. Other tests of the file carry `BLIM-AC9`.
 - Test-first order, in the fix after the review: the gate reported that a source file of phase 2 was changed before its test file was first written. The file is `service.py`, which phases 2 and 4 share. The fix is of phase 4, and its test in `tests/test_brain_tasks.py` failed before it; no phase 2 test had been written first.
 
 ## Specs read outside the plan
 
-Searched for what the changed files give to someone outside; none of these behaviours is made false by the change:
+Searched for what the changed files give to someone outside. None of these behaviours is made false by the change:
 
 - `owner-alerts.spec.md` (TGB-B9, TGB-B10)
 - `question-cases.spec.md` (CASE-B1)
@@ -61,11 +74,11 @@ No second store keeps what is to be tried again, so what the task store has not 
 
 After the next start, in either case:
 
-- a chat can get a second message about a task, or `not finished` after its answer;
-- a journal entry that was written, but not marked so in the store, is added once more at that start;
-- a task that could not begin, and whose end the store never took, counts as one that only waited.
+- a chat can get a second message about a task, or `not finished` after its answer, which the owner's ruling on the stop accepts;
+- a task that could not begin, and whose end the store never took, counts as one that only waited: the start adds no journal entry for it, where the running service had not written one.
 
 ## Follow-up work
 
 - The comment in `src/homespeaker/gateway/hand_over.py` (above `_unreachable`) says that the brain's service never names the stage `connection`. It now does, for a spoken question that a stop cuts short.
 - A failed `outbox.send` can leave its `.tmp` file, as a retried reminder already does.
+- From the review, not blocking and not changed: no test shows the one journal entry of a text message whose caller waits, as no program in `src/` journals one.
