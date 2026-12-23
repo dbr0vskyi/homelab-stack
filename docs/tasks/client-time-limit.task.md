@@ -21,7 +21,7 @@ Starting points, to be verified and not decisions:
 
 ## Part 2: a reply holds the run's tool calls
 
-The check of unanswered questions gives its model the name and the result of each tool call (CASE-B15 and its neighbours in `question-cases.spec.md`). The brain's `Reply` in `brain/messages.py` has no tool calls, so a caller that notes its own question knows nothing of what the brain looked up.
+The check of unanswered questions gives its model the name and the result of each tool call (CASE-B7 in `question-cases.spec.md`). The brain's `Reply` in `brain/messages.py` has no tool calls, so a caller that notes its own question knows nothing of what the brain looked up.
 
 **Chosen:** `Reply` gets `tool_calls`, a tuple of `ToolCall` (`records.py`) that is empty by default. The service fills it for a reply that ends the question. A `pending` reply has none, as the brain notes that question itself (CASE-B33).
 
@@ -29,7 +29,7 @@ Starting points:
 
 - The recorder has the calls (`all_tool_calls`), among them the searches and page reads of the researcher, whose output can be a whole page of 25,000 tokens or a PDF. A reply is one line of at most `LINE_BYTES`, 4 MiB. A longer line loses the whole answer at the client.
 - The client and the service of one version run side by side only for the time of an update. Pydantic's dataclasses ignore a field that they do not know, which a test should pin.
-- The outputs of tools can hold private text: reminders, chat content, pages. Today they are in the traces (BREC-B6) and in the check's request (CASE-B15). They may not come to anywhere else.
+- The outputs of tools can hold private text: reminders, chat content, pages. Today they are in the traces (BREC-B6) and in the check's request (CASE-B7). They may not come to anywhere else.
 
 ## Not part of this
 
