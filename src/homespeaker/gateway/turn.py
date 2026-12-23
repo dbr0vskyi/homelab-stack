@@ -334,6 +334,7 @@ class Turn:
                 failure=None if stage is None or cause is None else (stage, cause),
                 sent=self.answer_sent,
                 pending=reply is not None and reply.pending,
+                every_tool_call=hand_over.every_call_known(done, reply),
             )
         )
 

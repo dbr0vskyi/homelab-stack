@@ -521,7 +521,7 @@ def test_with_no_days_at_the_start_a_held_note_is_dropped(
     assert cases() == []
 
 
-# CASE-AC31, AC 10
+# CASE-AC31, AC 10, AC 3
 def test_a_task_checked_after_a_restart_is_given_no_tool_result(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -553,7 +553,106 @@ def test_a_task_checked_after_a_restart_is_given_no_tool_result(
     [request] = check.requests
     sent = given(request)
     assert (sent["question"], sent["answer"]) == ("tell me about boats", "All about boats.")
-    assert sent["tools"] == []
+    assert (sent["tools"], sent["tools_incomplete"]) == (None, True)
+
+
+# CHK-AC3, AC 2
+def test_a_late_result_is_checked_with_the_exchange_before_its_question(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    long = "sk-ant-fake " + "x" * 3000
+
+    def script(body: Body) -> Body:
+        return reply(long if "first question" in json.dumps(body["messages"][-1]) else "Short.")
+
+    claude.script = script
+    check = CheckClaude(verdict(), verdict(), verdict())
+    given_with_it = (Exchange("older?", "Older."), Exchange("latest?", "Latest."))
+
+    async def scenario() -> None:
+        async with service(tmp_path, check) as running:
+            await running.handle(pending("first question sk-ant-fake"))
+            await until(lambda: len(check.requests) == 1)
+            await running.handle(pending("second question"))
+            await until(lambda: len(check.requests) == 2)
+            await running.handle(pending("spoken question", voice=True, earlier=given_with_it))
+            await until(lambda: len(check.requests) == 3)
+
+    asyncio.run(scenario())
+
+    first, second, spoken = [given(request) for request in check.requests]
+    assert first["earlier"] is None
+    assert second["earlier"] == {
+        "question": "first question **********",
+        "answer": ("********** " + "x" * 3000)[:2000],
+    }
+    assert spoken["earlier"] == {"question": "latest?", "answer": "Latest."}
+    assert not any("tools_incomplete" in sent for sent in (first, second, spoken))
+
+
+# CHK-AC4, AC 2
+def test_a_task_is_checked_without_the_exchange_of_its_chat(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    check = CheckClaude(verdict())
+
+    async def scenario() -> None:
+        async with service(tmp_path, check) as running:
+            await running.handle(asked("one question"))
+            await running.handle(asked("another question"))
+            await running.handle(asked("start:boats"))
+            await until(lambda: check.requests)
+
+    asyncio.run(scenario())
+
+    [request] = check.requests
+    sent = given(request)
+    assert (sent["question"], sent["earlier"]) == ("tell me about boats", None)
+
+
+# CASE-AC27, CASE-AC21, AC 7
+def test_the_basis_of_a_late_result_goes_to_its_check_and_to_nobody_else(
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "INFO")
+    caplog.set_level(logging.INFO)
+
+    def script(body: Body) -> Body:
+        if "Zanzibar" in json.dumps(body["messages"][-1]):
+            return reply("Narwhal.")
+        done = len(tool_results(body))
+        if done == 0:
+            due = "2099-01-31T08:30:00"
+            return reply(use("set_reminder", {"text": "Quagga.", "at": due}))
+        if done == 1:
+            return reply(use("list_reminders", call="2"))
+        return reply("Done.")
+
+    claude.script = script
+    check = CheckClaude(NOT_ANSWERED)
+
+    async def scenario() -> None:
+        async with service(tmp_path, check) as running:
+            await running.handle(asked("Zanzibar?"))
+            await running.handle(pending("remind me"))
+            await until(cases)
+
+    asyncio.run(scenario())
+
+    [request] = check.requests
+    sent = given(request)
+    assert sent["earlier"] == {"question": "Zanzibar?", "answer": "Narwhal."}
+    assert "Quagga" in sent["tools"][-1]["result"]
+    assert left() == [("Done.", "chat-1")]
+    files = (Settings().data_dir / "journal").glob("*.jsonl")
+    written = "".join(file.read_text(encoding="utf-8") for file in files)
+    logged = "\n".join(r.getMessage() for r in caplog.records if r.levelno > logging.DEBUG)
+    for word in ("Zanzibar", "Quagga", "Narwhal"):
+        assert word not in written
+        assert word not in logged
 
 
 # CASE-AC21, AC 5

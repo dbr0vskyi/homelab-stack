@@ -140,6 +140,9 @@ class Chat:
                         question=message.text,
                         # The text of a failed or pending reply is not an answer.
                         answer=None if failure or reply.pending else reply.text,
+                        tool_calls=reply.tool_calls,
+                        every_tool_call=reply.every_tool_call,
+                        earlier=reply.earlier,
                         failure=(failure.stage, failure.kind) if failure else None,
                         undelivered=undelivered,
                         sent=sent,
