@@ -62,7 +62,7 @@ add_missing_secret_names() {
     [[ -f "$ENV_FILE" ]] || return 0
     local name
     for name in ANTHROPIC_API_KEY SPEAKER_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY \
-        TELEGRAM_BOT_TOKEN; do
+        TELEGRAM_BOT_TOKEN GITHUB_ISSUES_TOKEN; do
         if ! grep -q "^${name}=" "$ENV_FILE"; then
             # On a line of its own, also after a last line without a line end.
             [[ -z "$(tail -c 1 "$ENV_FILE")" ]] || echo >> "$ENV_FILE"
