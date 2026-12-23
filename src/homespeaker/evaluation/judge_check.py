@@ -1,9 +1,13 @@
-"""The data of the check of the judge (judge-check.spec.md).
+"""The check of the judge: its data, its figures and its stored result (judge-check.spec.md).
 
 Three YAML files: the made-up rated answers, the made-up cases whose verdict is
 known, and the owner's private ratings of the rated answers. Each is validated by
 pydantic as a whole, so that a mistake is found before the first model call, which
 costs money.
+
+The judge is measured by two shares and never by one: of the answers the owner
+accepted those it passed, and of those the owner rejected those it failed. A judge
+that passes everything would otherwise look good.
 
 The paths are taken from the working directory, the root of the repository. git
 ignores what lies below `evals/private/`.
@@ -11,8 +15,11 @@ ignores what lies below `evals/private/`.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
+from statistics import NormalDist
 from typing import Annotated, Literal
 
 import yaml
@@ -25,7 +32,8 @@ from pydantic import (
     model_validator,
 )
 
-from homespeaker.evaluation.judge import Quality, Verdict
+from homespeaker.evaluation.interface import ToolCall
+from homespeaker.evaluation.judge import Outcome, Quality, ToJudge, Verdict
 
 RATED_ANSWERS_PATH = Path("evals/rated-answers.yaml")
 CASES_PATH = Path("evals/judge-cases.yaml")
@@ -37,6 +45,11 @@ PAGE = "evals/README.md"
 
 Part = Literal["tuning", "kept aside"]
 Rating = Literal["accept", "reject", "unsure"]
+# The qualities that the owner rates. `grounded` is checked on made-up cases alone.
+RatedQuality = Literal["helpful", "tone"]
+RATED_QUALITIES: tuple[RatedQuality, ...] = ("helpful", "tone")
+# The verdict that agrees with each rating. An answer rated `unsure` is never judged.
+_AGREEING: dict[Rating, Verdict] = {"accept": "pass", "reject": "fail"}
 
 
 class CheckFileError(ValueError):
@@ -205,3 +218,213 @@ def _load[F: _Strict](path: Path, shape: type[F]) -> F:
 
 def _broken(path: Path, problem: str) -> CheckFileError:
     return CheckFileError(f"Cannot read {path}: {problem}. {PAGE} says how to add ratings.")
+
+
+# What is asked
+
+
+@dataclass(frozen=True)
+class Item:
+    """One verdict that the check needs: about a rated answer or a made-up case."""
+
+    id: str
+    quality: Quality
+    what: ToJudge
+    # Of a rated answer: what the owner said. It is compared with, never sent.
+    opinion: Opinion | None = field(default=None, repr=False)
+    # Of a made-up case: the verdict it expects.
+    expect: Verdict | None = None
+
+
+@dataclass(frozen=True)
+class Judged:
+    """An item with the outcome of its call, and of the second one when asked twice."""
+
+    item: Item
+    first: Outcome
+    second: Outcome | None = None
+
+
+def answer_items(
+    answers: Sequence[RatedAnswer],
+    ratings: dict[str, RatingEntry],
+    qualities: Sequence[RatedQuality],
+) -> list[Item]:
+    """What to ask about rated answers, leaving out those rated `unsure`."""
+    return [
+        Item(
+            answer.id,
+            quality,
+            # Nothing of the ratings and nothing of `looked_up` goes in here.
+            ToJudge(question=answer.question, answer=answer.answer, spoken=answer.spoken),
+            opinion=opinion,
+        )
+        for answer in answers
+        for quality in qualities
+        if (opinion := _opinion(ratings[answer.id], quality)).rating != "unsure"
+    ]
+
+
+def case_items(cases: Sequence[JudgeCase]) -> list[Item]:
+    """What to ask about the made-up cases: each on its own quality."""
+    return [
+        Item(
+            case.id,
+            case.quality,
+            ToJudge(
+                question=case.question,
+                answer=case.answer,
+                spoken=case.spoken,
+                tool_calls=None
+                if case.tool_calls is None
+                else [ToolCall(one.name, one.arguments, one.result) for one in case.tool_calls],
+            ),
+            expect=case.expect,
+        )
+        for case in cases
+    ]
+
+
+def _opinion(entry: RatingEntry, quality: RatedQuality) -> Opinion:
+    return entry.helpful if quality == "helpful" else entry.tone
+
+
+# The figures. All of them come from the first verdict of a pair.
+
+
+class Group(_Strict):
+    """The verdicts on the answers with one rating."""
+
+    agreed: int = 0  # passed an accepted answer, or failed a rejected one
+    disagreed: int = 0
+    unknown: int = 0
+    error: int = 0
+
+
+class QualityTotals(_Strict):
+    """What a run gave for one quality. It names no answer, so it can be stored."""
+
+    quality: RatedQuality
+    model: str
+    prompt_version: str
+    accepted: Group
+    rejected: Group
+    unsure: int
+
+
+def totals_of(
+    quality: RatedQuality,
+    model: str,
+    prompt_version: str,
+    ratings: Sequence[RatingEntry],
+    judged: Sequence[Judged],
+) -> QualityTotals:
+    """Count the verdicts on one quality. `ratings` are those of the answers of the part."""
+    groups: dict[Rating, Group] = {}
+    for rating, agreeing in _AGREEING.items():
+        verdicts = [
+            one.first.verdict
+            for one in judged
+            if one.item.quality == quality
+            and one.item.opinion is not None
+            and one.item.opinion.rating == rating
+        ]
+        groups[rating] = Group(
+            agreed=verdicts.count(agreeing),
+            disagreed=sum(verdict not in (agreeing, "unknown", None) for verdict in verdicts),
+            unknown=verdicts.count("unknown"),
+            error=verdicts.count(None),
+        )
+    return QualityTotals(
+        quality=quality,
+        model=model,
+        prompt_version=prompt_version,
+        accepted=groups["accept"],
+        rejected=groups["reject"],
+        unsure=sum(_opinion(entry, quality).rating == "unsure" for entry in ratings),
+    )
+
+
+def wilson_interval(count: int, total: int) -> tuple[float, float]:
+    """The 95% Wilson score interval of the share `count` of `total`, which is not 0.
+
+    It says where the true share may lie, given so few answers. Unlike the simpler
+    "share plus or minus" formula it keeps a width when all or none agree.
+    """
+    z = NormalDist().inv_cdf(0.975)  # 1.96: 2.5% is left out on each side
+    share = count / total
+    denominator = 1 + z * z / total
+    centre = (share + z * z / (2 * total)) / denominator
+    spread = math.sqrt(share * (1 - share) / total + z * z / (4 * total * total))
+    half = z * spread / denominator
+    # Rounding of floating point numbers must not show a share below 0 or above 1.
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+def disagreements(judged: Sequence[Judged]) -> list[Judged]:
+    """The rated answers whose verdict is not what the owner's rating asks for."""
+    return [
+        one
+        for one in judged
+        if one.item.opinion is not None
+        and one.first.verdict is not None
+        and one.first.verdict != _AGREEING[one.item.opinion.rating]
+    ]
+
+
+def wrong_cases(judged: Sequence[Judged]) -> list[Judged]:
+    """The made-up cases with another verdict than the expected one, or with none."""
+    return [
+        one
+        for one in judged
+        if one.item.expect is not None and one.first.verdict != one.item.expect
+    ]
+
+
+def changed_pairs(judged: Sequence[Judged]) -> tuple[int, int]:
+    """Of the items with two verdicts, how many got two that differ, and how many there are."""
+    pairs = [
+        (one.first.verdict, one.second.verdict)
+        for one in judged
+        if one.second is not None
+        and one.first.verdict is not None
+        and one.second.verdict is not None
+    ]
+    return sum(first != second for first, second in pairs), len(pairs)
+
+
+# The stored result of the part kept aside
+
+
+class _Store(_Strict):
+    results: tuple[QualityTotals, ...] = ()
+
+
+def read_stored(path: Path = KEPT_ASIDE_PATH) -> tuple[QualityTotals, ...]:
+    """The stored results, none when there is no file. Raises `CheckFileError`."""
+    if not path.exists():
+        return ()
+    try:
+        return _Store.model_validate_json(path.read_text(encoding="utf-8")).results
+    except (OSError, UnicodeDecodeError, ValidationError) as error:
+        msg = f"Cannot read the stored result {path}. Remove it to have the part judged anew."
+        raise CheckFileError(msg) from error
+
+
+def stored_for(
+    results: Sequence[QualityTotals], quality: RatedQuality, model: str, prompt_version: str
+) -> QualityTotals | None:
+    """The stored result of this quality for this very model and rubric, if there is one."""
+    wanted = (quality, model, prompt_version)
+    return next(
+        (one for one in results if (one.quality, one.model, one.prompt_version) == wanted), None
+    )
+
+
+def store_text(results: Sequence[QualityTotals], added: Sequence[QualityTotals]) -> str:
+    """The new text of the file: what it held, and the results just judged.
+
+    A quality is judged only when none is stored for its model and prompt version,
+    so nothing is replaced and the results of other versions are kept.
+    """
+    return _Store(results=(*results, *added)).model_dump_json(indent=2)
