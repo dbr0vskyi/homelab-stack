@@ -1,8 +1,8 @@
 ---
 task: unanswered-late-answers
 complexity: complex
-status: completed
-specs: [docs/specs/question-cases.spec.md, docs/specs/brain-service.spec.md, docs/specs/ability-issues.spec.md, docs/specs/case-store.spec.md, docs/specs/brain-tasks.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain-records.spec.md, docs/specs/question-journal.spec.md, docs/specs/telegram-bot.spec.md, docs/specs/voice-hand-over.spec.md, docs/specs/case-check-evaluation.spec.md, docs/specs/settings.spec.md]
+status: planned
+specs: [docs/specs/question-cases.spec.md, docs/specs/brain.spec.md, docs/specs/brain-service.spec.md, docs/specs/ability-issues.spec.md, docs/specs/case-store.spec.md, docs/specs/brain-tasks.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain-records.spec.md, docs/specs/question-journal.spec.md, docs/specs/telegram-bot.spec.md, docs/specs/voice-hand-over.spec.md, docs/specs/case-check-evaluation.spec.md, docs/specs/settings.spec.md]
 ---
 
 # Plan: note late results of the brain, and four corrections
@@ -45,6 +45,7 @@ specs: [docs/specs/question-cases.spec.md, docs/specs/brain-service.spec.md, doc
 - `unanswered/issues.py`: `_Issue.body: str | None = None`. The marker lines are built once per issue and used for the body and for `_find`, which takes the issues whose `(body or "").splitlines()` hold every marker line, whatever the title; the choice among several stays. The module docstring says so.
 - `docker-compose.yml`: `brain` gets `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`; no secret and no limit changes.
 - `docs/setup-guide.md`, inside `## The Telegram bot`: the smart agent keeps questions too; the four commands (list, `show weather`, `delete <id>`, `delete --all`) with `docker compose --profile gateway exec gateway homespeaker unanswered` for a home without the bot. The table of `## The smart agent` gets `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL`.
+- `docs/specs/brain.spec.md`: the brain's service now also sends the check, with the model of `SPEAKER_LLM_MODEL` (CASE-B6), so BRAIN-B1 is narrowed to the model requests of a run, as its criterion BRAIN-AC3 already reads. A check is no run. The tests that carry `BRAIN` ids (`tests/test_brain_agent.py`, `tests/test_brain_service.py`) are of runs and need no change.
 
 **Tests the rows must cover**
 
@@ -92,7 +93,7 @@ specs: [docs/specs/question-cases.spec.md, docs/specs/brain-service.spec.md, doc
 | R4 | AC 3 | Noting changes and delays nothing the person gets; a failed or slow check keeps no case, and a stop drops checks for good without waiting | CASE-B31, CASE-B13, CASE-B14, CASE-B16, CASE-AC27, CASE-AC15 |
 | R5 | AC 10 | A task whose noting a crash cut off is noted after the next start, without tool results, and never gets a second case | CASE-B34, CASE-B35, CASE-AC30, CASE-AC31 |
 | R6 | AC 5 | No words of a question, answer or explanation reach the journal or a log line above DEBUG | CASE-B24, JRN-B11, CASE-AC21 |
-| R7 | AC 4 | The `brain` service gets the number of days and the check's model, and no GitHub token | BSVC-B10, BSVC-B6, BSVC-AC8 |
+| R7 | AC 4 | The `brain` service gets the number of days and the check's model, and no GitHub token; a check names that model, while every model request of a run names `SPEAKER_BRAIN_MODEL` | BSVC-B10, BSVC-B6, BSVC-AC8, BRAIN-B1, BRAIN-AC3, CASE-B6 |
 | R8 | AC 6 | A service message gets the hint and is no case; a voice message and a photo stay cases | CASE-B27, CASE-B5, CASE-AC5 |
 | R9 | AC 7 | An issue is found by its marker whatever its title, and reopened as any other | ISS-B14, ISS-B9, ISS-B10, ISS-AC8, ISS-AC13 |
 | R10 | AC 8 | The setup guide lists, shows and deletes cases through the `gateway` service | STORE-B11, STORE-B10, STORE-AC11 |
@@ -157,7 +158,7 @@ Weight: light
 
 ### Phase 4: Settings of the service and the setup guide
 
-Goal: the `brain` service has the two settings and the guide serves a home with only the gateway (R7, R10).
+Goal: the `brain` service has the two settings, the brain's spec keeps its own model to the requests of a run, and the guide serves a home with only the gateway (R7, R10).
 Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
@@ -167,6 +168,7 @@ Weight: light
 | 4.3 | test | R10 | `tests/test_unanswered_store.py` | STORE-AC11 | New test, commented `# STORE-AC11, AC 8`: the part `## The Telegram bot` of the setup guide holds `docker compose --profile gateway exec gateway homespeaker unanswered` alone on a line or before a comment, and the same with `show weather`, `delete <id>` and `delete --all` | ✓ 2026-12-23 |
 | 4.4 | code | R7 | `docker-compose.yml` | | The `brain` service's environment gets `SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}` and `SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}`; no secret and no limit changes | ✓ 2026-12-23 |
 | 4.5 | docs | R7, R10 | `docs/setup-guide.md` | | Inside `## The Telegram bot`, under Unanswered questions: say that the smart agent keeps questions too, and give the four commands (list, `show weather`, `delete <id>`, `delete --all`) also as `docker compose --profile gateway exec gateway homespeaker unanswered` for a home without the bot, keeping the words that the guide's tests read. The table under `## The smart agent` gets `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` | ✓ 2026-12-23 |
+| 4.6 | docs | R7 | `docs/specs/brain.spec.md` | | In BRAIN-B1 only: its sentence speaks of "a model request of a run" in place of "a model request", its first scenario ends "every request of the run names `claude-sonnet-5-6`" and its second "every request of the run, those of the research included, names that model". BRAIN-AC3, which reads so already, and every other line stay | |
 
 ## 3. Verification
 
@@ -196,3 +198,4 @@ Weight: light
 ## 4. Docs to update
 
 - `docs/setup-guide.md`: it says that only the speaker and the bot keep questions, gives the commands through the `telegram` service only and lacks the two settings in the brain's table
+- `docs/specs/brain.spec.md`: BRAIN-B1 says that every model request the brain sends names the model of `SPEAKER_BRAIN_MODEL`, and the check that the brain's service sends names that of `SPEAKER_LLM_MODEL`
