@@ -144,6 +144,7 @@ class _Ending:
     message: str | None  # none for a cancelled task, which sends nothing
     failed: str | None  # the kind of failure, where it ended with one
     calls: list[ModelCall]
+    request: str
     begun: datetime | None = None  # when its turn came, by which its journal entry is found
     kept: bool = False  # the store has the end
     journalled: bool = False  # the entry is written, or none is due
@@ -151,6 +152,17 @@ class _Ending:
     remembered: bool = False  # and in the chat's memory
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one try at a time
     warned: set[str] = field(default_factory=set)  # the steps that have said they failed
+
+    @property
+    def memory_id(self) -> str:
+        """The id of the message in the chat's memory, the same also after a restart.
+
+        A start that does not know of a kept answer says that the work was not
+        finished. That notice has an id of its own, so it does not replace the answer.
+        """
+        turn = self.begun.isoformat() if self.begun else self.request
+        unfinished = self.message == _task_message(self.request, NOT_FINISHED)
+        return f"task-{self.number}-{turn}" + ("-unfinished" if unfinished else "")
 
 
 def _warn_once(ending: _Ending, words: str, error: Exception) -> None:
@@ -426,6 +438,7 @@ class BrainService:
             message,
             failed=None if run.cancelled else kind or None,
             calls=list(run.recorder.model_calls),
+            request=request,
             begun=run.begun,
             kept=run.cancelled,  # the cancel has already changed the store
             journalled=not recorded,
@@ -462,6 +475,7 @@ class BrainService:
                 message,
                 task.failed,
                 calls=self._store.calls(task.number),
+                request=task.request,
                 begun=task.started,
                 kept=kept,
                 journalled=task.journalled or not due,
@@ -516,7 +530,9 @@ class BrainService:
                         text = text[:REMEMBERED_CHARS] + CUT_FOR_MEMORY
                     async with self._turns[thread_id(ending.conversation)]:
                         try:
-                            await self._assistant.remember_sent(ending.conversation, text)
+                            await self._assistant.remember_sent(
+                                ending.conversation, text, message_id=ending.memory_id
+                            )
                         except Exception as error:
                             _warn_once(ending, "A result cannot be remembered", error)
                             return
