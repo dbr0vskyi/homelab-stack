@@ -33,6 +33,8 @@
 
 The plan's commands are `uv run pytest` and `make check`. Neither was run in this session, so the full suite has not run on the finished change. Their one run here was to go through the preview, `tempergraph self-check`, which exited 127 with `tempergraph: the engine is not installed` and ran nothing. The engine was not installed from this session, as installing is not among its listed commands. The gate's run is the first of the two commands.
 
+After the comment moves listed under Deviations, `uv run pytest tests/test_eval_check.py tests/test_eval_report.py` passed with 72 tests, and `uv run ruff format --check` of the two files found them formatted.
+
 What the phases' own test runs showed, as their notes give it:
 
 - Phase 1: `tests/test_eval_cases.py`, `tests/test_eval_suites.py`: 65 passed
@@ -45,6 +47,7 @@ What the phases' own test runs showed, as their notes give it:
 
 ## Deviations
 
+- Rows 2.1 and 6.1: in `tests/test_eval_check.py` and `tests/test_eval_report.py`, four comments with criterion ids moved from above a multi-line `parametrize` decorator to directly above the test's `def`, because the gate found no test for AC 13. No test changed otherwise.
 - Row 5.5: `eval-accept` calls no `Settings.model_construct()`, as it needs no setting.
 - Row 5.5: the message about an unknown suite moved into a helper in `src/homespeaker/cli.py` that `eval` shares; its text is the same.
 - Row 5.4: `src/homespeaker/evaluation/scores.py` also has `read_base_score`, `counts`, `CannotReadError` and `NotAcceptedError`, which the merge check of phase 6 uses.

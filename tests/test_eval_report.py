@@ -121,7 +121,6 @@ cases:
 """
 
 
-# EREP-AC4, AC 6
 @pytest.mark.parametrize(
     ("change", "same"),
     [
@@ -134,6 +133,7 @@ cases:
         ({"must_pass": "true"}, False),
     ],
 )
+# EREP-AC4, AC 6
 def test_cases_fingerprint_changes_with_the_cases_alone(
     tmp_path: Path, change: dict[str, str], same: bool
 ) -> None:
@@ -158,7 +158,6 @@ def test_cases_fingerprint_changes_with_the_cases_alone(
     assert (fingerprint(written | change) == fingerprint(written)) is same
 
 
-# EREP-AC5, AC 6
 @pytest.mark.parametrize(
     ("tools", "same"),
     [
@@ -187,6 +186,7 @@ def test_cases_fingerprint_changes_with_the_cases_alone(
         ),
     ],
 )
+# EREP-AC5, AC 6
 def test_tools_fingerprint_changes_with_what_the_model_is_told(
     tools: list[dict[str, object]], same: bool
 ) -> None:
