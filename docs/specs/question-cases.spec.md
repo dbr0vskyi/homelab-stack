@@ -10,6 +10,7 @@ The home notes each question that got no useful answer, so that the agent's next
 - `voice-turn.spec.md`: the failures of a spoken turn, its time limit and the exchanges that the agent is given
 - `voice-gateway.spec.md`: a connection lost during a turn
 - `voice-hand-over.spec.md`: a handed-over question, its reply and a brain that cannot be reached
+- `follow-up-turn.spec.md`: a question that is not noted, as it was not meant for the speaker (FUP-B17)
 - `telegram-bot.spec.md`: a failed question of the bot, an answer that Telegram does not take, messages that are not text and the bot's stop
 - `text-agent.spec.md`: the answer that says the agent could not finish, the tool calls of a turn and the model
 - `conversation-memory.spec.md`: what an earlier exchange holds

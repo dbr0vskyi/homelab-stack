@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
@@ -19,11 +19,11 @@ from homespeaker.voice.audio import BYTES_PER_SECOND, RATE
 END_PAUSE_SECONDS = 1.0
 NO_SPEECH_SECONDS = 5.0
 MAX_SPEECH_SECONDS = 15.0
-# The wall-clock guards, for a device that stops sending: for the first speech, and
-# for the whole recording. Longer than the limits above, which count the audio, as
-# the audio starts to arrive a little after the wait does.
-SPEECH_GUARD_SECONDS = 6.0
-TOTAL_GUARD_SECONDS = 22.0
+# The wall-clock guards, for a device that stops sending, are longer than the limits
+# above, which count the audio, as the audio starts to arrive a little after the
+# wait does: by this much for the first speech, and for the whole recording.
+SPEECH_GUARD_MARGIN_SECONDS = 1.0
+TOTAL_GUARD_MARGIN_SECONDS = 2.0
 # How much audio from before the speech the recording keeps.
 LEAD_SECONDS = 1.0
 # The detector is asked about this much audio at a time: 32 ms.
@@ -110,6 +110,25 @@ def _bytes_of(seconds: float) -> int:
     return round(seconds * RATE) * 2
 
 
+@dataclass
+class _Progress:
+    """How far a recording has got. Starting over replaces the whole of it."""
+
+    no_speech_bytes: int  # received without speech, this ends the recording
+    speech_wait: float  # the wall-clock guard until speech
+    total_wait: float  # the wall-clock guard for the whole recording
+    started: float
+    last_arrival: float = field(init=False)
+    audio: bytearray = field(default_factory=bytearray)  # before speech, only its lead
+    waiting: bytearray = field(default_factory=bytearray)  # not yet given to the detector
+    received: int = 0
+    end_at: int | None = None  # the longest the recording may be, once speech began
+    pause_bytes: int = 0
+
+    def __post_init__(self) -> None:
+        self.last_arrival = self.started
+
+
 class Recorder:
     """Takes one question out of the audio that arrives in a queue."""
 
@@ -117,69 +136,105 @@ class Recorder:
         self,
         detector: SpeechDetector,
         *,
-        speech_wait: float = SPEECH_GUARD_SECONDS,
-        total_wait: float = TOTAL_GUARD_SECONDS,
+        no_speech: float = NO_SPEECH_SECONDS,
+        speech_wait: float | None = None,
+        total_wait: float | None = None,
     ) -> None:
         self._detector = detector
+        self._no_speech = no_speech
+        # `None`: the guard follows the wait for speech.
         self._speech_wait = speech_wait
         self._total_wait = total_wait
+        # The new wait for speech, when the recording is to start over.
+        self._start_over: float | None = None
+
+    def start_over(self, no_speech: float) -> None:
+        """Forget what has been heard and record anew, waiting `no_speech` for speech.
+
+        The recording acts on it when the next audio arrives, which may be empty.
+        """
+        self._start_over = no_speech
+
+    def _take_start_over(self) -> float | None:
+        """The new wait if `start_over` has been called, which this call uses up."""
+        no_speech, self._start_over = self._start_over, None
+        return no_speech
+
+    def _begin(self, no_speech: float) -> _Progress:
+        """A recording that has heard nothing yet and waits `no_speech` for speech."""
+        self._detector.reset()
+        speech_wait = self._speech_wait
+        if speech_wait is None:
+            speech_wait = no_speech + SPEECH_GUARD_MARGIN_SECONDS
+        total_wait = self._total_wait
+        if total_wait is None:
+            total_wait = no_speech + MAX_SPEECH_SECONDS + TOTAL_GUARD_MARGIN_SECONDS
+        # A speech that begins at the last moment is reported a little later.
+        return _Progress(
+            no_speech_bytes=_bytes_of(no_speech + self._detector.start_delay),
+            speech_wait=speech_wait + self._detector.start_delay,
+            total_wait=total_wait,
+            started=time.monotonic(),
+        )
 
     async def record(self, chunks: asyncio.Queue[bytes | None]) -> Recording:
         """Read `chunks` until the question has ended. `None` means no audio follows."""
-        self._detector.reset()
+        # A report that came after the last recording had ended is not for this one.
+        self._start_over = None
         lead_bytes = _bytes_of(LEAD_SECONDS + self._detector.start_delay)
-        # A speech that begins at the last moment is reported a little later.
-        no_speech_bytes = _bytes_of(NO_SPEECH_SECONDS + self._detector.start_delay)
-
-        audio = bytearray()  # before speech, only its last `lead_bytes`
-        waiting = bytearray()  # not yet given to the detector
-        received = 0
-        end_at: int | None = None  # the longest the recording may be, once speech began
-        pause_bytes = 0
-        started = last_arrival = time.monotonic()
-
-        # A speech that begins at the last moment is reported a little later.
-        speech_wait = self._speech_wait + self._detector.start_delay
+        now = self._begin(self._no_speech)
 
         while True:
-            wait = self._total_wait if end_at is not None else speech_wait
+            wait = now.total_wait if now.end_at is not None else now.speech_wait
             try:
-                async with asyncio.timeout(started + wait - time.monotonic()):
+                async with asyncio.timeout(now.started + wait - time.monotonic()):
                     chunk = await chunks.get()
             except TimeoutError:
-                # The time waited for more audio is silence too.
-                silent = time.monotonic() - last_arrival
-                break
+                chunk, timed_out = None, True
+            else:
+                timed_out = False
+            if (no_speech := self._take_start_over()) is not None:
+                # What has just arrived belongs to the new start.
+                now = self._begin(no_speech)
+                if timed_out:
+                    continue
             if chunk is None:
-                silent = 0.0
+                # Time waited for audio that did not come is silence too.
+                silent = time.monotonic() - now.last_arrival if timed_out else 0.0
                 break
-            last_arrival = time.monotonic()
-            waiting += chunk
+            now.last_arrival = time.monotonic()
+            now.waiting += chunk
 
-            while len(waiting) >= _CHUNK_BYTES:
-                piece = bytes(waiting[:_CHUNK_BYTES])
-                del waiting[:_CHUNK_BYTES]
-                received += len(piece)
-                audio += piece
+            while len(now.waiting) >= _CHUNK_BYTES:
+                piece = bytes(now.waiting[:_CHUNK_BYTES])
+                del now.waiting[:_CHUNK_BYTES]
+                now.received += len(piece)
+                now.audio += piece
                 heard = await self._detector.hear(piece)
-                pause_bytes = pause_bytes + len(piece) if heard is Hearing.PAUSE else 0
+                if (no_speech := self._take_start_over()) is not None:
+                    # Asked for while the detector was busy: this piece is old.
+                    now = self._begin(no_speech)
+                    break
+                now.pause_bytes = now.pause_bytes + len(piece) if heard is Hearing.PAUSE else 0
 
-                if end_at is None:
+                if now.end_at is None:
                     if heard is Hearing.SPEECH:
                         # The speech began `start_delay` before this moment.
-                        began = len(audio) - _bytes_of(self._detector.start_delay)
-                        end_at = max(began, 0) + _bytes_of(MAX_SPEECH_SECONDS)
-                    elif received >= no_speech_bytes:
+                        began = len(now.audio) - _bytes_of(self._detector.start_delay)
+                        now.end_at = max(began, 0) + _bytes_of(MAX_SPEECH_SECONDS)
+                    elif now.received >= now.no_speech_bytes:
                         return Recording(b"")
                     else:
-                        del audio[:-lead_bytes]
+                        del now.audio[:-lead_bytes]
                 elif heard is Hearing.QUIET:
                     # The end pause has passed.
                     silence = END_PAUSE_SECONDS
-                    return Recording(bytes(audio[:end_at]), silence)
-                elif len(audio) >= end_at:
-                    return Recording(bytes(audio[:end_at]), pause_bytes / BYTES_PER_SECOND)
+                    return Recording(bytes(now.audio[: now.end_at]), silence)
+                elif len(now.audio) >= now.end_at:
+                    pause = now.pause_bytes / BYTES_PER_SECOND
+                    return Recording(bytes(now.audio[: now.end_at]), pause)
 
-        if end_at is None:
+        if now.end_at is None:
             return Recording(b"")
-        return Recording(bytes(audio[:end_at]), pause_bytes / BYTES_PER_SECOND + silent)
+        pause = now.pause_bytes / BYTES_PER_SECOND
+        return Recording(bytes(now.audio[: now.end_at]), pause + silent)

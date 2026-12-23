@@ -9,10 +9,10 @@ How the brain runs: as the `brain` service of the stack, started with `homespeak
 - `outbox.spec.md`: the data folder that the service shares with the bot
 - `brain-client.spec.md`: the socket that the service answers on
 - `brain-limits.spec.md`: how many text messages and background tasks are worked on at once
-- `brain.spec.md`: how many voice questions are worked on at once
+- `brain.spec.md`: how many voice questions are worked on at once, and the model the researcher asks for
 - `brain-tasks.spec.md`: background tasks
 - `question-cases.spec.md`: the noting of late results and the check
-- `settings.spec.md`: `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL`
+- `settings.spec.md`: `SPEAKER_CASE_DAYS`, `SPEAKER_LLM_MODEL` and the default of the researcher's model
 - Outside: Docker with Compose v2
 
 ## Does not own
@@ -85,6 +85,13 @@ WHEN a `homespeaker` command other than `brain` starts, or a program loads the b
 - GIVEN `homespeaker ask`, `gateway`, `telegram` or `think` WHEN it starts THEN neither library is loaded
 - GIVEN a program that loads the client WHEN it sends a message THEN neither library is loaded
 
+### BSVC-B10 The models of `.env` reach the brain
+
+WHEN the `brain` service starts THE service SHALL give the brain the values that `.env` holds for `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL`.
+
+- GIVEN `.env` with `SPEAKER_RESEARCHER_MODEL` naming a model WHEN the service starts THEN the brain's researcher asks for that model (BRAIN-B27)
+- GIVEN `.env` without a line for it WHEN the service starts THEN the researcher asks for the default (CFG-B2)
+
 ### BSVC-B11 The service gets the settings for noting questions
 
 WHEN the `brain` service starts THE service SHALL give the brain the values of `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` (CFG-B14, CFG-B2) that the stack's environment holds.
@@ -101,4 +108,5 @@ WHEN the `brain` service starts THE service SHALL give the brain the values of `
 - BSVC-AC5 (BSVC-B8): With `ENABLE_BRAIN=true` the scripts make what the service needs and start it, and without it they do not
 - BSVC-AC6 (BSVC-B9): Starting each `homespeaker` command but `brain`, and loading the client, loads neither LangChain nor Deep Agents
 - BSVC-AC7 (BSVC-B2): With three text messages and two background tasks, each researching, and two voice questions, each searching the web, at work at once, the peak memory of the service's process is below the limit of `docker-compose.yml`
+- BSVC-AC8 (BSVC-B10): The `brain` service of `docker-compose.yml` passes `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` from `.env` to the brain
 - BSVC-AC9 (BSVC-B11): The `brain` service of `docker-compose.yml` passes `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` from the stack's environment

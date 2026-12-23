@@ -17,6 +17,7 @@ from homespeaker.settings import MASK, NOT_SET, LogLevel, Settings, describe
 from homespeaker.trams import next_departures
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import TIMETABLE_URL
+from tests.conftest import REPO_ROOT
 from tests.fake_feeds import FakeWeb, live_feed, timetable_zip
 
 FAKE_KEY = "sk-ant-test-0000000000000000"  # gitleaks:allow (fake value for tests)
@@ -80,7 +81,7 @@ def test_config_hides_the_github_token(
 
 
 @pytest.mark.usefixtures("clean_env")
-# CFG-AC2
+# CFG-AC2, AC 12
 def test_defaults() -> None:
     settings = Settings()
     assert settings.anthropic_api_key is None
@@ -90,6 +91,7 @@ def test_defaults() -> None:
     assert settings.timezone == "Europe/Warsaw"
     assert settings.llm_model == "claude-haiku-5-5"
     assert settings.brain_model == "claude-sonnet-5-6"
+    assert settings.researcher_model == "claude-haiku-5-5"
     assert settings.data_dir == Path.home() / ".local" / "share" / "homespeaker"
     assert settings.speaker_host is None
     assert settings.speaker_api_key is None
@@ -99,20 +101,110 @@ def test_defaults() -> None:
     assert settings.telegram_bot_token is None
     assert settings.telegram_accounts == ()
     assert settings.spend_alerts == (5.0, 10.0, 20.0)
+    assert settings.follow_up_seconds == 5
+    assert settings.follow_up_pause_ms == 300
+    assert settings.follow_up_turns == 8
     assert settings.case_days == 30
     assert settings.github_issues_token is None
 
 
-# CFG-AC2
-def test_described_model_is_the_default_or_the_one_set(
-    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("SPEAKER_FOLLOW_UP_SECONDS", "16"),
+        ("SPEAKER_FOLLOW_UP_SECONDS", "-1"),
+        ("SPEAKER_FOLLOW_UP_SECONDS", "2.5"),
+        ("SPEAKER_FOLLOW_UP_PAUSE_MS", "5001"),
+        ("SPEAKER_FOLLOW_UP_PAUSE_MS", "-1"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "21"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "2.5"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "many"),
+    ],
+)
+# CFG-AC15, AC 12
+def test_a_follow_up_setting_outside_its_range_is_named(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+    value: str,
 ) -> None:
-    assert "SPEAKER_LLM_MODEL=claude-haiku-5-5" in describe(Settings())
+    monkeypatch.setenv(variable, value)
+
+    assert main(["config"]) == EXIT_BAD_SETTINGS
+
+    assert variable in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("SPEAKER_FOLLOW_UP_SECONDS", "0"),
+        ("SPEAKER_FOLLOW_UP_SECONDS", "15"),
+        ("SPEAKER_FOLLOW_UP_PAUSE_MS", "0"),
+        ("SPEAKER_FOLLOW_UP_PAUSE_MS", "5000"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "0"),
+        ("SPEAKER_FOLLOW_UP_TURNS", "20"),
+    ],
+)
+# CFG-AC15, AC 12
+def test_a_follow_up_setting_takes_each_end_of_its_range(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    assert main(["config"]) == 0
+
+    assert f"{variable}={value}" in capsys.readouterr().out.splitlines()
+
+
+# CFG-AC2, AC 1
+def test_described_model_is_the_default_or_the_one_set(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def shown() -> list[str]:
+        assert main(["config"]) == 0
+        return capsys.readouterr().out.splitlines()
+
+    assert "SPEAKER_LLM_MODEL=claude-haiku-5-5" in shown()
     monkeypatch.setenv("SPEAKER_LLM_MODEL", "claude-test-model")
-    assert "SPEAKER_LLM_MODEL=claude-test-model" in describe(Settings())
-    assert "SPEAKER_BRAIN_MODEL=claude-sonnet-5-6" in describe(Settings())
+    assert "SPEAKER_LLM_MODEL=claude-test-model" in shown()
+    assert "SPEAKER_BRAIN_MODEL=claude-sonnet-5-6" in shown()
     monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-other-test-model")
-    assert "SPEAKER_BRAIN_MODEL=claude-other-test-model" in describe(Settings())
+    assert "SPEAKER_BRAIN_MODEL=claude-other-test-model" in shown()
+    assert "SPEAKER_RESEARCHER_MODEL=claude-haiku-5-5" in shown()
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", "claude-third-test-model")
+    assert "SPEAKER_RESEARCHER_MODEL=claude-third-test-model" in shown()
+
+
+@pytest.mark.parametrize(
+    ("variable", "default", "work"),
+    [
+        ("SPEAKER_BRAIN_MODEL", "claude-sonnet-5-6", "answers"),
+        ("SPEAKER_RESEARCHER_MODEL", "claude-haiku-5-5", "research"),
+    ],
+)
+# CFG-AC16, AC 1
+def test_the_documents_say_what_each_model_of_the_smart_agent_does(
+    variable: str, default: str, work: str
+) -> None:
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    at = example.index(f"{variable}={default}")
+    comment: list[str] = []
+    for line in reversed(example[:at]):
+        if not line.startswith("#"):
+            break
+        comment.insert(0, line)
+    assert work in " ".join(comment)
+
+    guide = (REPO_ROOT / "docs" / "setup-guide.md").read_text(encoding="utf-8")
+    [row] = [line for line in guide.splitlines() if line.strip().startswith(f"| `{variable}` |")]
+    assert work in row
+    assert f"`{default}`" in row
 
 
 # CFG-B2: an empty value, as .env.example has it, counts as not set

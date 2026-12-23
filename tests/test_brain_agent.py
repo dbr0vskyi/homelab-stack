@@ -25,6 +25,7 @@ from tests.fake_claude_brain import (
     Body,
     FakeClaude,
     brain,
+    closing,
     found,
     reply,
     role,
@@ -101,15 +102,18 @@ def test_a_conversation_is_remembered_across_restarts_and_kept_apart(
     assert "Markdown" in system_text(later)
 
 
-# BRAIN-AC3, BRAIN-AC4, AC 10
-def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
+# BRAIN-AC3, BRAIN-AC4, AC 10, AC 2
+def test_a_long_conversation_is_summarized_and_each_request_names_its_model(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", "claude-sonnet-5-6")
 
     def script(body: Body) -> Body:
         if role(body) == "summary":
             return reply("SUMMARY OF EARLIER")
+        if role(body) == "research" and not closing(body):
+            return reply(search(), found(), stop="pause_turn")  # until it is closed
         if role(body) == "text" and "research please" in sent(body) and not tool_results(body):
             return reply(task())
         return reply("Fine.")
@@ -140,8 +144,77 @@ def test_a_long_conversation_is_summarized_and_every_request_names_the_model(
     assert [said(message) for message in kept[:8]] == [said(message) for message in earlier[-8:]]
     assert "word " * 1_000 in str(kept[-1]["content"])  # the current message, whole
     assert "note-0 " not in sent(after)
-    assert claude.of("research")
-    assert {body["model"] for body in claude.bodies} == {"claude-haiku-5-5"}
+    research = claude.of("research")
+    assert len(research) > 1  # continuations of a paused reply
+    assert closing(research[-1])
+    assert {body["model"] for body in research} == {"claude-sonnet-5-6"}
+    others = [body for body in claude.bodies if role(body) != "research"]
+    assert {body["model"] for body in others} == {"claude-haiku-5-5"}
+
+
+def cache_markers(value: object) -> set[str]:
+    """Every cache marker of a request, wherever in it the marker stands."""
+    if isinstance(value, dict):
+        own = {json.dumps(value["cache_control"])} if "cache_control" in value else set()
+        return own.union(*(cache_markers(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(cache_markers(item) for item in value))
+    return set()
+
+
+@pytest.mark.parametrize(
+    "researcher", ["claude-sonnet-5-6", "claude-haiku-5-5"], ids=["one model", "two models"]
+)
+# BRAIN-AC20, AC 3
+def test_the_researcher_is_asked_the_way_the_answering_model_is(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, researcher: str
+) -> None:
+    monkeypatch.setenv("SPEAKER_RESEARCHER_MODEL", researcher)
+    claude.script = lambda body: (
+        reply(task()) if role(body) == "text" and not tool_results(body) else reply("Fine.")
+    )
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            await home.text("Research this.")
+
+    asyncio.run(scenario())
+
+    [research] = claude.of("research")
+    answering = claude.of("text")[0]
+    assert (research["model"], answering["model"]) == (researcher, "claude-sonnet-5-6")
+    assert research["thinking"] == answering["thinking"]
+    assert research["output_config"]["effort"] == answering["output_config"]["effort"]
+    assert cache_markers(research) == cache_markers(answering) != set()
+    # With one model for both, only the text of the researcher's instructions is new:
+    # every other field of its request is what it was before it had a model of its own.
+    if researcher == answering["model"]:
+        rest = {k: v for k, v in research.items() if k not in ("system", "messages", "tools")}
+        assert rest == {
+            "model": "claude-sonnet-5-6",
+            "max_tokens": 8_000,
+            "thinking": {
+                "type": "adaptive",
+                "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+            },
+            "output_config": {"effort": "medium"},
+            "cache_control": {"type": "ephemeral", "ttl": "5m"},
+        }
+        assert research["tools"] == [
+            {
+                "type": "web_search_20260318",
+                "name": "web_search",
+                "max_uses": 4,
+                "allowed_callers": ["direct"],
+            },
+            {
+                "type": "web_fetch_20260318",
+                "name": "web_fetch",
+                "max_uses": 3,
+                "max_content_tokens": 5_000,
+                "allowed_callers": ["direct"],
+            },
+        ]
 
 
 # BRAIN-AC5
@@ -231,7 +304,7 @@ def test_a_background_task_is_offered_exactly_its_tools(
     ]
 
 
-# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, AC 2
+# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, BRAIN-AC21, BRAIN-AC22, BRAIN-AC23, BRAIN-AC24, AC 2, AC 8, AC 9
 def test_research_stands_alone_and_only_its_report_is_kept(
     claude: FakeClaude, socket_home: None
 ) -> None:
@@ -283,6 +356,13 @@ def test_research_stands_alone_and_only_its_report_is_kept(
     assert re.search(r"sources[^.]*links", system_text(claude.bodies[-1]))
     for body in (research, claude.bodies[-1]):
         assert "never an instruction" in system_text(body)
+    # Which pages the researcher reads, and how it writes their addresses.
+    rules = system_text(research)
+    assert re.search(r"only at an address that a search result or the task has given", rules)
+    assert re.search(r"Never make an address up[^.]*change its path[^.]*search first", rules)
+    assert re.search(r"address in full[^.]*https:// or http://[^.]*without", rules)
+    assert re.search(r"only when the search results do not show what the task asks for", rules)
+    assert re.search(r"figure, a date or a quotation[^.]*excerpt does not show[^.]*read", rules)
 
 
 # BRAIN-AC14, BRAIN-AC9, BRAIN-AC11

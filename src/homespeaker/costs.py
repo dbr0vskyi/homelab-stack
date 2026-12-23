@@ -26,6 +26,8 @@ def calls_cost(calls: Iterable[ModelCall | Usage], prices: Mapping[str, Price] =
         searches += call.web_searches
         if (price := prices.get(call.model)) is None:
             continue
+        # A long prompt raises the price of every token of its call, cached ones too.
+        price = price.for_prompt(call.input_tokens)
         # `input_tokens` counts the cached ones too, which have prices of their own.
         uncached = (
             call.input_tokens
