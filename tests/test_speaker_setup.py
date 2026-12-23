@@ -82,6 +82,16 @@ def test_the_firmware_check_runs_the_locked_esphome(tmp_path: Path) -> None:
     assert run.arguments[:5] == ["run", "--project", str(run.firmware), "--locked", "esphome"]
 
 
+# AC 5
+def test_the_firmware_check_validates_the_wake_words_cutoff(tmp_path: Path) -> None:
+    run = run_firmware_check(tmp_path, 0)
+    assert run.exit_code == 0
+    checked = load_esphome_yaml(run.checked / "speaker.yaml")
+    assert checked["micro_wake_word"]["models"] == [
+        {"model": "hey_jarvis", "probability_cutoff": 0.9}
+    ]
+
+
 # This reads what a compile takes from the repository and does not compile: a compile
 # downloads ESPHome's toolchain, so it is run by hand before merge (SPS-B2).
 def test_the_configuration_is_for_the_board() -> None:
@@ -238,6 +248,16 @@ def test_the_guide_explains_talking_on_and_how_it_ends() -> None:
 def test_the_guide_says_what_goes_to_claude_and_what_is_not_kept() -> None:
     assert guide_says("claude", "as text", "never as sound", "not meant for")
     assert guide_says("not meant for", "not kept", "conversation", "log", "trace")
+
+
+# SPS-AC24, AC 4
+def test_the_guide_says_how_to_tune_the_wake_word() -> None:
+    assert guide_says(
+        'wakes by itself, without "hey jarvis", raise `probability_cutoff`',
+        "firmware/speaker.yaml",
+        'misses "hey jarvis", lower it',
+        "flash the speaker again",
+    )
 
 
 # SPS-AC1

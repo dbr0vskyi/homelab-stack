@@ -8,6 +8,7 @@ The speaker is the voice device of the home assistant: it hears its wake word by
 
 - Outside: ESPHome's voice assistant, which carries a voice turn's audio and events over the speaker's native API
 - Outside: the Waveshare ESP32-S3-AUDIO-Board, with its microphones, loudspeaker, LED ring and buttons
+- Outside: ESPHome's wake word detection and the microWakeWord model of "Hey Jarvis", which reports how probable it is that the phrase was said
 
 ## Does not own
 
@@ -244,6 +245,14 @@ WHEN the mute button mutes the microphones during a follow-up turn THE speaker S
 - GIVEN a follow-up turn that records WHEN the mute button is pressed and then pressed again THEN the gateway receives no more of what is said in that turn
 - GIVEN that turn is over WHEN someone says "Hey Jarvis" to the unmuted speaker THEN a voice turn starts and sends what is said
 
+### SPK-B34 How sure the speaker must be of its wake word
+
+WHEN the average of the last 5 probabilities that its wake word model reports for "Hey Jarvis" is over the cutoff of 0.90 THE speaker SHALL take "Hey Jarvis" as said, for starting a voice turn (SPK-B1), silencing speech (SPK-B9) and taking over a follow-up turn (SPK-B31) alike.
+
+- GIVEN a ready speaker WHEN what it hears brings the average to 0.92 THEN a voice turn starts
+- GIVEN a ready speaker WHEN what it hears brings the average to 0.88 and no higher THEN no voice turn starts
+- GIVEN an answer is playing WHEN what it hears brings the average to 0.92 THEN the speaker falls silent
+
 ## Acceptance criteria
 
 - SPK-AC1 (SPK-B1): Saying "Hey Jarvis" to a ready speaker makes the gateway receive the start of a voice turn, and talk without it starts none
@@ -282,3 +291,5 @@ WHEN the mute button mutes the microphones during a follow-up turn THE speaker S
 - SPK-AC34 (SPK-B32): The ring shows follow-up listening while a follow-up turn sends sound and at no other time, the pause before it included
 - SPK-AC35 (SPK-B33): After mute is pressed during a follow-up turn no sound of the microphones reaches the gateway for the rest of that turn, also after unmuting
 - SPK-AC36 (SPK-B20): While nothing of an answer has played for a second, an unmuted speaker shows thinking, a muted one shows muted, both show speaking once it goes on, and "Hey Jarvis" stops the answer as during its speech
+- SPK-AC37 (SPK-B34): The model of "Hey Jarvis" has a cutoff of 0.90 over the average of its last 5 probabilities
+- SPK-AC38 (SPK-B34): The speaker has one wake word model with one cutoff, and it serves for starting a voice turn, silencing speech and taking over a follow-up turn

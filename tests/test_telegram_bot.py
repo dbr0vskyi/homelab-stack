@@ -18,9 +18,10 @@ import threading
 import time
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from telegram.error import NetworkError
@@ -49,6 +50,9 @@ START: dict[str, Any] = {
     "entities": [{"type": "bot_command", "offset": 0, "length": 6}],
 }
 CALL = ModelCall("claude-sonnet-5-6", 10, 5, 1, 2)
+# The time the bot's watch gets, so that what it tells from 9:00 does not depend on the
+# hour of the test run.
+BEFORE_NINE = datetime(2026, 12, 22, 6, 0, tzinfo=UTC)  # 7:00 in Warsaw
 
 
 def update(
@@ -201,6 +205,7 @@ def environment(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[No
     # Short enough for a Unix socket, and so that no test reaches a brain of this machine.
     home = Path(tempfile.mkdtemp(prefix="hs-", dir="/tmp"))
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(bot, "utc_now", lambda: BEFORE_NINE)
     yield
     shutil.rmtree(home, ignore_errors=True)
 
@@ -471,7 +476,7 @@ def test_a_rejected_token_ends_the_program_without_showing_it(
     assert TOKEN not in shown + caplog.text
 
 
-# TGB-B7, TGB-B10, AC 8
+# TGB-B7, TGB-B10, AC 8; DEV-AC11 (DEV-B11), AC 3
 def test_a_running_bot_tells_the_owner_of_a_passed_amount_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -480,6 +485,10 @@ def test_a_running_bot_tells_the_owner_of_a_passed_amount_once(
     brain = FakeBrain(Reply("Noon.", model_calls=(costly,)))
     assert run(monkeypatch, asked, FakeClaude(), brain=brain) == 0
     monkeypatch.setenv("SPEAKER_SPEND_ALERTS", "0.000001")  # that question cost more
+    # The watch counts the month up to its own date, so it takes the date of that question.
+    [entry] = journalled()
+    asked_at = datetime.fromisoformat(entry["at"]).astimezone(ZoneInfo(Settings().timezone))
+    monkeypatch.setattr(bot, "utc_now", lambda: asked_at.replace(hour=8))
 
     told, restarted = FakeTelegram(), FakeTelegram()
     assert run(monkeypatch, told, FakeClaude()) == 0

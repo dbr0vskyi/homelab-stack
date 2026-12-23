@@ -10,8 +10,10 @@ failure: never a word of a question or an answer (JRN-B1).
 
 from __future__ import annotations
 
+import fcntl
 import logging
 import os
+import time
 from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from pathlib import Path
@@ -28,6 +30,10 @@ FOLDER = "journal"
 MONTHS_KEPT = 3
 # Some 20,000 questions: no real month reaches it, a program gone wrong might.
 MAX_FILE_BYTES = 5_000_000
+# A writer holds the file's lock over one look and one write, so a lock held this
+# long is a journal that cannot be written.
+LOCK_WAIT_SECONDS = 5.0
+LOCK_RETRY_SECONDS = 0.01
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +91,9 @@ class Journal:
         check: bool = False,
         task_began: datetime | None = None,
     ) -> bool:
-        """Add one question, or one check of an answer. It blocks on the disk, and never raises.
+        """Add one question, or one check of an answer. It never raises.
+
+        It blocks on the disk, and on the file's lock while another writer holds it.
 
         A caller on an event loop runs it in a thread. `False` says that the write failed and
         may be tried again. `True` says that nothing is left to try: the entry is written, or
@@ -177,10 +185,12 @@ class Journal:
             self._remove_old(day)
         elif file.stat().st_size > MAX_FILE_BYTES:
             return False
-        # O_APPEND and one write: lines of two processes never mix.
+        # Lines of two writers never mix: each holds an exclusive lock on the file
+        # from the look at its end to its one write. Closing the file releases it.
         line = f"{entry.model_dump_json(exclude_none=True)}\n".encode()
         descriptor = os.open(file, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
         try:
+            _lock(descriptor)
             # A line torn by a full disk or a power cut is ended first, so that it
             # does not take this one with it.
             size = os.fstat(descriptor).st_size
@@ -205,6 +215,21 @@ class Journal:
 
     def _file(self, month: str) -> Path:
         return self._folder / f"{month}.jsonl"
+
+
+def _lock(descriptor: int) -> None:
+    """Take the exclusive lock on an open file, or raise `TimeoutError` if it stays held."""
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    # `flock` has no time limit of its own, so it is asked not to block, again and again.
+    while True:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                msg = "the journal stays locked"
+                raise TimeoutError(msg) from None
+            time.sleep(LOCK_RETRY_SECONDS)
 
 
 def _month(day: date) -> str:

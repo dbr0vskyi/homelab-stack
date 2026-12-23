@@ -5,8 +5,11 @@ from __future__ import annotations
 import logging
 import urllib.request
 from collections.abc import Iterator
+from datetime import UTC, datetime, time, tzinfo
 from pathlib import Path
+from types import SimpleNamespace
 from typing import NoReturn
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -15,6 +18,45 @@ from homespeaker.unanswered import Notes
 from homespeaker.weather.forecast import KeptAnswers
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def set_clock(monkeypatch: pytest.MonkeyPatch, at: str) -> None:
+    """Move the program's clock to `at` (`HH:MM`) of today in Warsaw, and let it run on."""
+    warsaw = ZoneInfo("Europe/Warsaw")
+    wanted = datetime.combine(datetime.now(warsaw).date(), time.fromisoformat(at), warsaw)
+    # Taken in UTC, so that a change of daylight saving time does not move it.
+    shift = wanted.astimezone(UTC) - datetime.now(UTC)
+
+    def shifted_now(zone: tzinfo) -> datetime:
+        return datetime.now(zone) + shift
+
+    # `utc_now` looks `datetime` up at each call. Replacing the name `utc_now` instead
+    # would miss the classes that already hold the function as their default.
+    monkeypatch.setattr("homespeaker.clock.datetime", SimpleNamespace(now=shifted_now))
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--clock",
+        metavar="HH:MM",
+        action="append",
+        default=[],
+        help="run each test with the program's clock at this Warsaw time; may be repeated",
+    )
+
+
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    """With `--clock`, run each test once at each given hour, through `wall_clock`."""
+    hours = metafunc.config.getoption("--clock")
+    if hours:
+        metafunc.parametrize("wall_clock", hours, indirect=True)
+
+
+@pytest.fixture(autouse=True)
+def wall_clock(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Set the program's clock to the hour of `--clock`, when the run gives one."""
+    if hasattr(request, "param"):
+        set_clock(monkeypatch, request.param)
 
 
 @pytest.fixture
