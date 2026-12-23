@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The running Telegram bot turns cases into GitHub issues of the repository that holds this project, one for each missing ability and for each repeated technical failure, so that what to build next is chosen from real needs. The repository is public and a question can hold anything, so code builds an issue from closed lists and no word of anybody reaches it. A technical failure is the stage and kind of failure of cases that name no missing ability, each as the closed list of stages and of kinds names it, a value on no list being named `other`.
+The running Telegram bot turns cases into GitHub issues of the repository that holds this project, one for each missing ability and for each repeated technical failure, so that what to build next is chosen from real needs. The repository is public and a question can hold anything, so code builds an issue from closed lists and no word of anybody reaches it. A technical failure is the stage and kind of failure of cases that name no missing ability, each as the closed list of stages and of kinds names it, a value on no list being named `other`. The marker of an issue is what in its text names its ability or failure.
 
 ## Depends on
 
@@ -73,19 +73,21 @@ WHEN the bot opens or reopens an issue THE bot SHALL send GitHub as its title an
 
 - GIVEN cases whose question, answer and explanation hold marker words WHEN the run opens their issues THEN no request to GitHub holds a marker word
 - GIVEN a failure of a kind that is on no closed list WHEN its issue is opened THEN the issue names the kind as `other`
+- GIVEN 3 cases of the stage `brain` and the kind `limit` WHEN their issue is opened THEN it names the stage and the kind as `other`
 
 ### ISS-B9 The bot finds the issue it opened
 
-WHEN a run looks for the issue of a missing ability or technical failure THE bot SHALL find the issue it opened for it earlier, open or closed, also after the bot's data folder has been lost.
+WHEN a run looks for the issue of a missing ability or technical failure THE bot SHALL find, by its marker (ISS-B14) and whatever its title, the issue it opened for it earlier, open or closed, also after the bot's data folder has been lost.
 
 - GIVEN an open issue for `weather` and a bot whose data folder was emptied WHEN a case that misses `weather` is kept and the run ends THEN no second issue is opened
-- GIVEN a closed issue for `weather` and the same emptied folder WHEN the run ends after a later case THEN that issue is reopened
+- GIVEN an open issue for `weather` whose title was changed WHEN a case that misses `weather` is kept and the run ends THEN no second issue is opened
+- GIVEN a closed issue for `weather` whose title was changed WHEN the run ends after a later case THEN that issue is reopened
 
 ### ISS-B10 Another account's issue is not the bot's
 
 WHEN an issue of the repository was opened by another GitHub account than the token's THE bot SHALL not take it for the issue of any ability or technical failure.
 
-- GIVEN an issue that a stranger opened with the title of the `weather` issue WHEN a case that misses `weather` is kept and the run ends THEN the bot opens its own issue and leaves the stranger's as it was
+- GIVEN an issue that a stranger opened with the title and the marker of the `weather` issue WHEN a case that misses `weather` is kept and the run ends THEN the bot opens its own issue and leaves the stranger's as it was
 
 ### ISS-B11 A failed request waits for the next day
 
@@ -107,6 +109,14 @@ WHEN the setup guide is read THE repository SHALL give in it the steps to make t
 
 - GIVEN `docs/setup-guide.md` WHEN its part on the token is read THEN it names a fine-grained token for this repository only, the permission to read and write issues and `GITHUB_ISSUES_TOKEN`
 
+### ISS-B14 The marker of an issue
+
+WHEN the bot opens an issue THE bot SHALL write in its text, as whole lines, `Ability: ` followed by the ability or, for a technical failure, `Stage: ` followed by the stage and `Kind of failure: ` followed by the kind.
+
+- GIVEN a case that misses `weather` WHEN its issue is opened THEN the text holds the line `Ability: weather`
+- GIVEN 3 cases of one technical failure WHEN its issue is opened THEN the text holds the line of its stage and the line of its kind
+- GIVEN an issue of the token's account that holds the line `Ability: music` under any title WHEN a run looks for the issue of `music` THEN that issue is taken (ISS-B9)
+
 ## Acceptance criteria
 
 - ISS-AC1 (ISS-B1, ISS-B2): With a case that misses an ability and no issue for it, the day's run opens one issue for that ability
@@ -116,8 +126,9 @@ WHEN the setup guide is read THE repository SHALL give in it the steps to make t
 - ISS-AC5 (ISS-B6): Cases of one technical failure open an issue at the third within 7 days, not at the second and not when the three are spread over more than 7 days
 - ISS-AC6 (ISS-B7): A closed issue of a technical failure is reopened only after 3 cases noted since the closing, within 7 days
 - ISS-AC7 (ISS-B8): With cases whose question, answer and explanation hold marker words, no request to GitHub holds one of them
-- ISS-AC8 (ISS-B9, ISS-B10): With the bot's data lost, the issue it opened earlier is found, and an issue of another account is not taken for it
+- ISS-AC8 (ISS-B9, ISS-B10): With the bot's data lost and the title of an issue changed, the issue it opened earlier is found, and an issue of another account is not taken for it
 - ISS-AC9 (ISS-B11): After a run that could not reach GitHub, the next day's run opens the issue, and no run opens a second issue for one ability
 - ISS-AC10 (ISS-B12): Without the token nothing is asked of GitHub, cases are kept and the owner is told of them
 - ISS-AC11 (ISS-B13): The setup guide says how to make the token for the issues of this one repository and where to set it
 - ISS-AC12 (ISS-B1): With `SPEAKER_CASE_DAYS` 0, no issue is opened or reopened
+- ISS-AC13 (ISS-B14): The text of an opened issue holds the marker of its ability, or of its stage and kind of failure, as whole lines made from the closed lists
