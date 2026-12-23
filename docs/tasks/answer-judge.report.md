@@ -31,6 +31,8 @@ The final run of the join, each command once. `tempergraph self-check` could not
 - `uv run pytest tests/test_settings.py tests/test_prompts.py tests/test_prompts_sent.py tests/test_prompts_guide.py tests/test_costs.py tests/test_eval_report.py tests/test_eval_sample.py tests/test_brain_limits.py`: passed, 268 tests
 - `make check`: passed; ruff, format check, mypy (193 source files), shell syntax and 2950 tests, 1 deselected
 
+After that run, the gate found no test for AC 12 and AC 15. In `tests/test_judge_check.py` the comment with the criterion ids of the two named tests moved from above a multi-line decorator to directly above `def`; no code changed. That this is what the gate could not read is an inference: `tempergraph self-check` still says `the engine is not installed`. After the move, `uv run pytest tests/test_judge_check.py` passed (40 tests), as did `uv run ruff check` and `uv run ruff format --check`. The other commands were not run again.
+
 No real model call was made. Neither the judge's agreement with the owner nor the real cost of a call is measured.
 
 ## Specs read outside the plan
