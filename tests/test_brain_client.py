@@ -79,6 +79,64 @@ def test_a_message_arrives_as_given_and_its_reply_comes_back() -> None:
     assert reply.failure is None
 
 
+# BASK-AC1, AC 10
+def test_a_trace_context_and_a_session_name_arrive_as_given_and_stay_out_of_repr() -> None:
+    context = "00-" + "ab" * 16 + "-" + "cd" * 8 + "-01"
+    name = "ef" * 16
+    incoming = Incoming("Hi?", "chat-1", Source.VOICE, trace_context=context, session_name=name)
+    handler = Recording(Reply(text="Hello."))
+
+    with serving(handler):
+        asyncio.run(ask(incoming))
+
+    [received] = [request.incoming for request in handler.requests]
+    assert received is not None
+    assert (received.trace_context, received.session_name) == (context, name)
+    assert context not in repr(received)
+    assert name not in repr(received)
+
+
+def answered_to_line(line: bytes) -> tuple[bytes, list[Request]]:
+    """Write a raw request line to the socket; return the reply line and what arrived."""
+    handler = Recording(Reply(text="Hello."))
+
+    async def write() -> bytes:
+        reader, writer = await asyncio.open_unix_connection(socket_path())
+        try:
+            writer.write(line)
+            await writer.drain()
+            return await reader.readline()
+        finally:
+            writer.close()
+
+    with serving(handler):
+        answer = asyncio.run(write())
+    return answer, handler.requests
+
+
+PLAIN = b'{"incoming": {"text": "Hi?", "conversation": "chat-1", "source": "telegram"}}\n'
+
+
+# BASK-AC16, AC 10
+def test_a_value_the_brain_does_not_know_is_ignored() -> None:
+    unknown = (
+        b'{"newer": 1, "incoming": {"text": "Hi?", "conversation": "chat-1",'
+        b' "source": "telegram", "newer": {"a": [1]}}}\n'
+    )
+
+    assert answered_to_line(unknown) == answered_to_line(PLAIN)
+
+
+# BASK-AC17, AC 10
+def test_a_request_of_an_older_program_is_answered() -> None:
+    answer, requests = answered_to_line(PLAIN)
+
+    assert b"Hello." in answer
+    assert [request.incoming for request in requests] == [
+        Incoming("Hi?", "chat-1", Source.TELEGRAM)
+    ]
+
+
 # BASK-AC2
 def test_only_the_services_user_may_open_the_socket() -> None:
     with serving(Recording(Reply(text="ready"))):
@@ -117,7 +175,7 @@ def test_no_service_and_a_cancelled_handler_are_a_reply_and_no_error() -> None:
     ],
     ids=["fewer parts", "more parts"],
 )
-# BASK-AC17, AC 1
+# BASK-AC19, AC 1
 def test_a_reply_of_a_service_of_another_version_is_read(parts: dict[str, object]) -> None:
     line = json.dumps({"text": "The answer.", **parts}).encode() + b"\n"
 

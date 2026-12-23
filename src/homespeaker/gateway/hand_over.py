@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from homespeaker import tracing
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.records import FailedTurn, StageTime, ToolCall, TurnResult
@@ -56,6 +57,15 @@ async def _ask_brain(turn: Turn, question: str, wait_seconds: float) -> Reply:
     ending = "cancelled"
     try:
         incoming = Incoming(question, CONVERSATION, Source.VOICE, turn.earlier)
+        # Without the key the turn sends no trace, so there is none to join.
+        if turn.parts.settings.phoenix_api_key is not None:
+            # Chosen now, so that neither program waits for the other's trace.
+            turn.trace_context = tracing.new_trace_context()
+            incoming = replace(
+                incoming,
+                trace_context=turn.trace_context.traceparent(),
+                session_name=turn.session,
+            )
         reply = await ask(incoming, wait_seconds=wait_seconds)
         failed = reply.failure is not None
         turn.hand_over_record = HandOverRecord(True, reply.pending, failed)

@@ -6,12 +6,12 @@ The check of an answer gets no tool call of the smart agent and no previous exch
 
 ## Gaps closed
 
-- G1: `docs/specs/brain-records.spec.md` (BREC-B2, BREC-B33, BREC-B35, BREC-B37)
-- G2: `docs/specs/brain-client.spec.md` (BASK-B19), with BREC-B33 and BREC-B37 for calls that are left out
-- G3: `docs/specs/brain-client.spec.md` (BASK-B20)
+- G1: `docs/specs/brain-records.spec.md` (BREC-B2, BREC-B38, BREC-B35, BREC-B37)
+- G2: `docs/specs/brain-client.spec.md` (BASK-B21), with BREC-B38 and BREC-B37 for calls that are left out
+- G3: `docs/specs/brain-client.spec.md` (BASK-B22)
 - G4: `docs/specs/brain.spec.md` (BRAIN-B35); its texts are cut and masked by BREC-B35 and BREC-B36
 - G5: `docs/specs/brain.spec.md` (BRAIN-B34, BRAIN-B35). What else the memory holds is already stated: BRAIN-B5, BRAIN-B11, BRAIN-B15, BRAIN-B24, REM-B9, BTASK-B17
-- G6: `docs/specs/brain-records.spec.md` (BREC-B16 now for replies too, BREC-B33, BREC-B34, BREC-B36)
+- G6: `docs/specs/brain-records.spec.md` (BREC-B16 now for replies too, BREC-B38, BREC-B34, BREC-B36)
 - G7: `docs/specs/case-check.spec.md` (CASE-B7, CHK-B1, CHK-B2, CHK-B3, CHK-B4), `docs/specs/question-cases.spec.md` (CASE-B20)
 - G8: `docs/specs/case-check.spec.md` (CHK-B5, CASE-B35), `docs/specs/question-cases.spec.md` (CASE-B22, CASE-B38)
 - G9: `docs/specs/case-check.spec.md` (CASE-B8, CHK-B6)
@@ -30,8 +30,8 @@ The check of an answer gets no tool call of the smart agent and no previous exch
 
 - `docs/specs/case-check.spec.md`: new. What a check is given and told, split from `question-cases.spec.md`
 - `docs/specs/question-cases.spec.md`: CASE-B20, B22, B24, the new CASE-B38 and their criteria; CASE-B7, B8, B30, B35, B36 and B37 moved out with their ids
-- `docs/specs/brain-records.spec.md`: BREC-B2 and B16 changed, BREC-B33 to B37 new
-- `docs/specs/brain-client.spec.md`: BASK-B19 and B20 new
+- `docs/specs/brain-records.spec.md`: BREC-B2 and B16 changed, BREC-B34 to B38 new
+- `docs/specs/brain-client.spec.md`: BASK-B21 and B22 new
 - `docs/specs/brain.spec.md`: BRAIN-B34 and B35 new
 - `docs/specs/case-check-evaluation.spec.md`: CEV-B3 changed, CEV-B6 new
 - `docs/specs/overview.spec.md`: names `case-check.spec.md`
@@ -41,7 +41,7 @@ The check of an answer gets no tool call of the smart agent and no previous exch
 - U1: default taken a. The tools are unknown where a reply does not say that it holds every call, and a current brain says so when its run used none
 - U2: default taken a. A background task's check gets nothing of its chat
 - `question-cases.spec.md` was about 29 KB of its 30 KB, so what a check is given and told now has a spec of its own
-- The triage note's assumptions A1 to A6 are written as they stand (BRAIN-B35; BREC-B33 and CASE-B38; CHK-B2; CASE-B22; CEV-B3; CASE-B8). A7 writes no behaviour
+- The triage note's assumptions A1 to A6 are written as they stand (BRAIN-B35; BREC-B38 and CASE-B38; CHK-B2; CASE-B22; CEV-B3; CASE-B8). A7 writes no behaviour
 
 ## Inferred behaviours
 
@@ -61,11 +61,11 @@ The check of an answer gets no tool call of the smart agent and no previous exch
 - Fact from the operator, read in deepagents 0.7.55 outside this workspace: shortening a chat leaves `state["messages"]` intact (the summary sits in a private `_summarization_event` and only builds the request), so `memory_before(thread).values["messages"]` still holds the real questions and answers
 - The memory holds the model's own texts, before `redact`: mask them before they go into a reply (BREC-B36)
 - U3: the fixed number or numbers at which arguments, results and exchange texts are cut (BREC-B35)
-- U4: how a reply is kept within `LINE_BYTES` when per-text cuts do not suffice (BASK-B19). A reply that leaves a call out must not say that it holds every one (BREC-B37). `server.py` writes a reply with no size check today
+- U4: how a reply is kept within `LINE_BYTES` when per-text cuts do not suffice (BASK-B21). A reply that leaves a call out must not say that it holds every one (BREC-B37). `server.py` writes a reply with no size check today
 - U5: mask before cutting, so that no part of a key survives a cut (BREC-B36). The recorder masks argument values and output, not names or argument keys; the trace masks the name too (`tracing.py` line 312)
 - U6, criterion 6: the operator measures and no test proves it (A7). The report lists misses, wrongly found cases and wrong abilities (CEV-B4)
 - The mark that says a reply holds every call should read as "not all" when absent, so that an older brain's reply and one the client makes itself are unknown (BASK-B8, CHK-B5)
-- BASK-B20: the adapters set no `extra` (`messages.py` lines 71-72), and pydantic's default is to ignore unknown keys (https://pydantic.dev/docs/validation/latest/api/pydantic/config/; version 2.14.4 in `uv.lock`). No test reads a reply with an unknown key or without a field: write both
+- BASK-B22: the adapters set no `extra` (`messages.py` lines 71-72), and pydantic's default is to ignore unknown keys (https://pydantic.dev/docs/validation/latest/api/pydantic/config/; version 2.14.4 in `uv.lock`). No test reads a reply with an unknown key or without a field: write both
 - The check gets a tool's name and result only (`check.py` line 65). Whether the arguments, which the reply carries, also reach the model is open
 - A search's or a page read's result holds titles and addresses only (BREC-B16), so the instructions must not take a result that does not show the answer as one that contradicts it (CASE-B8, CHK-B6)
 - The instructions' rule that the input is data (`instructions.md` lines 60-63) has no behaviour in a spec; keep it, as web titles and more chat text now reach the check
@@ -102,8 +102,8 @@ The check of an answer gets no tool call of the smart agent and no previous exch
 ## Reading list
 
 - `docs/specs/case-check.spec.md` (CASE-B7, CASE-B8, CASE-B35, CHK-B1 to CHK-B6): what a check is given and told
-- `docs/specs/brain-records.spec.md` (BREC-B2, BREC-B16, BREC-B33 to BREC-B37): the tool calls of a reply
-- `docs/specs/brain-client.spec.md` (BASK-B19, BASK-B20): the line limit and version differences
+- `docs/specs/brain-records.spec.md` (BREC-B2, BREC-B16, BREC-B34 to BREC-B38): the tool calls of a reply
+- `docs/specs/brain-client.spec.md` (BASK-B21, BASK-B22): the line limit and version differences
 - `docs/specs/brain.spec.md` (BRAIN-B34, BRAIN-B35): the previous exchange
 - `docs/specs/question-cases.spec.md` (CASE-B20, CASE-B22, CASE-B24, CASE-B38): late results, the line and the log
 - `docs/specs/case-check-evaluation.spec.md` (CEV-B3, CEV-B6): the check cases
