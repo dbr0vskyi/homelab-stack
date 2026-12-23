@@ -8,7 +8,7 @@ The bot tells the owner on its own what needs attention: that the speaker is dow
 
 - `telegram-bot.spec.md`: the bot that sends the alerts and tries again what could not be sent
 - `question-journal.spec.md`: the questions of a day, their failures and their model calls, those of checks too, and how the cost of those calls is added up at the held prices
-- `question-cases.spec.md`: the cases, their missing abilities and the explanations of the check
+- `question-cases.spec.md`: the cases, their causes and missing abilities and the explanations of the check
 - `ability-issues.spec.md`: the issues that are opened or reopened
 - `voice-gateway.spec.md`: whether the speaker is connected
 - `settings.spec.md`: the speaker's address, the amounts, the time zone and `SPEAKER_CASE_DAYS`
@@ -85,9 +85,9 @@ WHEN one kind of alert cannot be made or sent THE bot SHALL send the other kinds
 
 ### ALR-B5 Cases are told once a day
 
-WHEN the bot is first running at 9:00 or later on a calendar day of `SPEAKER_TIMEZONE`, and cases have been kept by then since the last message about cases, with `SPEAKER_CASE_DAYS` above 0, THE bot SHALL send the owner one message about them that says how many there are of each missing ability (CASE-B12) and, of those without one, of each stage and kind of failure (CASE-B1).
+WHEN the bot is first running at 9:00 or later on a calendar day of `SPEAKER_TIMEZONE`, and cases have been kept by then since the last message about cases, with `SPEAKER_CASE_DAYS` above 0, THE bot SHALL send the owner one message that counts those of the cause `misunderstood` as misunderstood questions, those of `contradicted by a tool` as contradicted answers and the others by missing ability (CASE-B12) or, without one, by stage and kind of failure (CASE-B1).
 
-- GIVEN two cases that miss `weather` and one that failed at the agent, all kept before 9:00 WHEN 9:00 comes THEN one message, none sent before, says `weather` 2 and that stage and kind 1
+- GIVEN two cases that miss `weather`, one `misunderstood` case that names `weather` and one that failed at the agent, all kept before 9:00 WHEN 9:00 comes THEN one message, none sent before, says `weather` 2, 1 misunderstood question and that stage and kind 1
 - GIVEN a bot that ran at 9:00 with no case since the last message, or that has sent today's message about cases, WHEN a case is kept later that day and the bot is restarted THEN no message counts it before the next day's
 - GIVEN a bot that did not run from 9:00 to 14:00 and a case kept since the last message WHEN it is started at 14:00 THEN the message is sent
 
@@ -100,9 +100,10 @@ WHEN the message about cases is sent THE bot SHALL put in it the link of each is
 
 ### ALR-B7 The message explains what is missing for `other`
 
-WHEN the message about cases counts cases whose missing ability is `other` THE bot SHALL put in it the check's explanation of each of them (CASE-B10).
+WHEN the message about cases counts cases under the missing ability `other` THE bot SHALL put in it the check's explanation of each of them (CASE-B10).
 
 - GIVEN two cases of `other` since the last message WHEN the message is sent THEN it holds both explanations
+- GIVEN a `misunderstood` case that names `other` since the last message WHEN the message is sent THEN it holds no explanation of it
 
 ### ALR-B10 The setup guide says what the cost counts
 
@@ -122,9 +123,9 @@ WHEN the setup guide is read THE repository SHALL say in it that the cost of the
 - ALR-AC5 (ALR-B4): With one alert's sending failing, another that is due is sent in the same check
 - ALR-AC6 (TGB-B7): A restart less than 3 minutes into an outage starts the count of 3 minutes over
 - ALR-AC7 (TGB-B10): The cost of the checks' model calls counts towards the amounts
-- ALR-AC8 (ALR-B5): When the bot is first running at 9:00 or later on a day, one message counts the cases kept since the last message by missing ability and by stage and kind, and with no such case none is sent
+- ALR-AC8 (ALR-B5): When the bot is first running at 9:00 or later on a day, one message counts the cases kept since the last message, the misunderstood and contradicted ones as such and the others by missing ability and by stage and kind, and with no such case none is sent
 - ALR-AC14 (ALR-B5): No message about cases is sent before 9:00 of `SPEAKER_TIMEZONE`, and a case kept after that day's message, or after the bot has run at 9:00 or later with no new case, is counted no earlier than the next day
 - ALR-AC9 (ALR-B6): The message about cases holds the link of each issue opened or reopened since the last one, and a link alone sends no message
-- ALR-AC10 (ALR-B7): The message about cases holds the explanation of each case of `other` that it counts
+- ALR-AC10 (ALR-B7): The message about cases holds the explanation of each case that it counts under `other`, and of no case that is `misunderstood` or `contradicted by a tool`
 - ALR-AC12 (TGB-B10): A call with cache reads, cache writes of both lifetimes, more than 100,000 input tokens and web searches adds to the month's cost what JRN-B9 and JRN-B16 count for it, its searches included
 - ALR-AC13 (ALR-B10): The setup guide says that the cost of the spending alerts counts web searches, cached tokens and the higher prices of long prompts, and nowhere that it leaves one of them out

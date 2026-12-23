@@ -343,11 +343,18 @@ def test_the_alert_counts_cached_tokens_long_prompts_and_searches(home: Home) ->
     assert home.sent == ["Claude has cost about $10.07 this month. That is past your $10 mark."]
 
 
-def keep(home: Home, ability: Ability | None = None, **fields: str) -> None:
-    """Keep a case now: of a missing ability or, without one, of a failed stage."""
+def keep(
+    home: Home, ability: Ability | None = None, cause: Cause | None = None, **fields: str
+) -> None:
+    """Keep a case now: of a missing ability or, without one, of a failed stage.
+
+    A `cause` that is given is the case's instead of the one that follows from that.
+    """
+    if cause is None:
+        cause = Cause.FAILED if ability is None else Cause.LACKED
     CaseStore(Settings(), now=lambda: home.now).add(
         way_in=WayIn.SPEAKER,
-        cause=Cause.FAILED if ability is None else Cause.LACKED,
+        cause=cause,
         ability=ability,
         **fields,
     )
@@ -379,6 +386,39 @@ def test_the_new_cases_are_told_once_a_day_from_nine(home: Home) -> None:
     home.now += timedelta(days=1)  # no new case
     home.pass_time(1)
     assert len(home.sent) == 2
+
+
+# ALR-AC8, AC 3
+def test_misunderstood_and_contradicted_cases_are_counted_apart_from_missing_abilities(
+    home: Home,
+) -> None:
+    keep(home, Ability.WEATHER)
+    keep(home, Ability.WEATHER)
+    keep(home, stage="agent", kind="TimeoutError")
+    keep(home, Ability.WEATHER, Cause.CONTRADICTED)
+    keep(home, Ability.WEATHER, Cause.MISUNDERSTOOD)
+    home.now += timedelta(hours=2)  # 9:00
+
+    home.pass_time(1)
+
+    assert home.sent == [
+        cases_told(
+            5,
+            "• weather: 2",
+            "• agent, TimeoutError: 1",
+            "Misunderstood questions: 1",
+            "Answers contradicted by a tool: 1",
+        )
+    ]
+
+    keep(home, Ability.WEATHER, Cause.MISUNDERSTOOD)
+    keep(home, Ability.WEATHER, Cause.CONTRADICTED)
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+
+    assert home.sent[1:] == [
+        cases_told(2, "Misunderstood questions: 1", "Answers contradicted by a tool: 1")
+    ]
 
 
 # ALR-AC14
@@ -446,6 +486,30 @@ def test_the_message_explains_what_is_missing_for_other(home: Home) -> None:
     assert sorted(explanations.splitlines()) == [
         "• A joke was asked for.",
         "• A recipe was asked for.",
+    ]
+
+
+# ALR-AC10, AC 3
+def test_no_misunderstood_or_contradicted_case_is_explained_as_other(home: Home) -> None:
+    def keep_both() -> None:
+        keep(home, Ability.OTHER, Cause.MISUNDERSTOOD, explanation="Another word was heard.")
+        keep(home, Ability.OTHER, Cause.CONTRADICTED, explanation="The tool said otherwise.")
+
+    counted = ("Misunderstood questions: 1", "Answers contradicted by a tool: 1")
+    keep_both()
+    home.now += timedelta(hours=2)  # 9:00
+
+    home.pass_time(1)
+
+    assert home.sent == [cases_told(2, *counted)]
+
+    keep_both()
+    keep(home, Ability.OTHER, explanation="A recipe was asked for.")
+    home.now += timedelta(days=1)
+    home.pass_time(1)
+
+    assert home.sent[1:] == [
+        cases_told(3, "• other: 1", *counted, "Missing, as other:", "• A recipe was asked for.")
     ]
 
 
