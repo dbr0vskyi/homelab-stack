@@ -105,9 +105,10 @@ WHEN a run of a suite of the brain ends with an answer THE command SHALL give th
 
 ### BEV-B12 A run gives its tool calls
 
-WHEN a run of a suite of the brain ends with an answer THE command SHALL give the harness each tool call of the run with its arguments and result, as the brain records them (`brain-records.spec.md`).
+WHEN a run of a suite of the brain ends with an answer THE command SHALL give the harness each tool call of the run that the brain records (`brain-records.spec.md`), with each argument under the name that the model gave it and with the call's result.
 
 - GIVEN a run that sets a reminder WHEN it ends THEN its tool calls hold that call and its result
+- GIVEN a run that asks for the weather of a named place WHEN it is checked THEN a `tool_call` expectation with that place under `args` holds (EVAL-B5)
 
 ### BEV-B13 A run gives its answered model calls
 
@@ -170,7 +171,7 @@ WHEN `homespeaker eval` writes its JSON report of a suite of the brain THE comma
 
 ### BEV-B22 The report fingerprints the offered tools
 
-WHEN `homespeaker eval` writes its JSON report of a suite of the brain THE command SHALL record the fingerprint (EREP-B5) of every tool that a request of the part that runs offers its model, as declared, web search and page reading among them.
+WHEN `homespeaker eval` writes its JSON report of a suite of the brain THE command SHALL record the fingerprint (EREP-B5) of every tool that a request of the part that runs offers its model, web search and page reading among them.
 
 - GIVEN an edit to the description of the background task tool WHEN the `chat` suite is evaluated THEN the fingerprint of the tools differs
 
@@ -245,7 +246,7 @@ WHEN the repository's checks run while a prompt of the repository (PRM-B1, PRM-B
 - BEV-AC4 (BEV-B4, BEV-B5): A `chat` or voice run holds the case's earlier exchanges before the question, and a background task's requests hold none
 - BEV-AC5 (BEV-B6, BEV-B7): A run of the researcher sends the researcher's requests alone, with the fixed date and the question, within one research task's limits
 - BEV-AC6 (BEV-B8, BEV-B9): In a `chat` or `background` run each research task gets the case's report, or one that found nothing, and no request searches the web or reads a page
-- BEV-AC7 (BEV-B10, BEV-B12): A run that sets a reminder gives the harness the stored reminder and the tool call with its result
+- BEV-AC7 (BEV-B10, BEV-B12): A run that sets a reminder gives the harness the stored reminder and the tool call with its arguments by name and its result
 - BEV-AC8 (BEV-B11): A voice answer is split at its first empty line, a limit's sentence stays, a background answer has no request line and the researcher's answer is its report
 - BEV-AC9 (BEV-B13): The report of a run counts its searches and cached input, and a failed run's answered calls
 - BEV-AC10 (BEV-B14): The brain's tools answer from the fixed data and its messages carry the fixed moment's time

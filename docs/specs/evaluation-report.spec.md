@@ -90,10 +90,10 @@ WHEN the cases have run THE harness SHALL record in the JSON report a fingerprin
 
 ### EREP-B5 The JSON report fingerprints the tool definitions
 
-WHEN the caller states the tools that the function under test offers its model THE harness SHALL record in the JSON report a fingerprint computed from all that the model is told of those tools, their names, descriptions and arguments, and from nothing else.
+WHEN the caller states the tools that the function under test offers its model THE harness SHALL record in the JSON report a fingerprint computed from all that the model is told of those tools, their names, descriptions and arguments, plus, of a tool that the model's provider runs, all that its declaration holds, and from nothing else.
 
-- GIVEN two sets of tools that differ in one tool's description WHEN a report is made with each THEN the two fingerprints differ
-- GIVEN two sets that differ only in whether one argument may be left out WHEN a report is made with each THEN the two fingerprints differ
+- GIVEN two sets of tools that differ in one tool's description, or only in whether one argument may be left out, WHEN a report is made with each THEN the two fingerprints differ
+- GIVEN two sets that differ only in how many uses are declared for a tool that the provider runs WHEN a report is made with each THEN the two fingerprints differ
 - GIVEN the same tools WHEN two reports are made THEN both hold the same fingerprint
 
 ### EREP-B6 The JSON report is dated
@@ -250,7 +250,7 @@ WHEN a file is written under `evals/reports/` THE repository SHALL have git igno
 - EREP-AC2 (EREP-B2): `prompts` maps each stated prompt's name to the SHA-256 of its text, and a change of one character changes that value
 - EREP-AC3 (EREP-B3): `models` maps each stated setting's name to the model's name
 - EREP-AC4 (EREP-B4): The fingerprint of the cases is the same for files that differ only in a comment, and differs after a change to a question, an expectation, `runs` or `must_pass` of a case
-- EREP-AC5 (EREP-B5): The fingerprint of the tools differs after a change to a tool's name, description or arguments and is the same for the same tools
+- EREP-AC5 (EREP-B5): The fingerprint of the tools differs after a change to a tool's name, description or arguments, or to the declaration of a tool that the provider runs, and is the same for the same tools
 - EREP-AC6 (EREP-B6): The JSON report holds the date on which it was made
 - EREP-AC7 (EREP-B7): Each case result of the JSON report holds `must_pass`, `covers` and `judge` as its case has them
 - EREP-AC8 (EREP-B8): Each run of the JSON report holds the case's `question` and `earlier`, and `asked_at` as the function gave it or null
