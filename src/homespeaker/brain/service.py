@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import contextvars
 import logging
+import math
 import signal
 import sqlite3
 import time
@@ -33,6 +34,7 @@ from langgraph.types import StateSnapshot
 
 from homespeaker import agent, outbox, tracing
 from homespeaker.agent_evaluation import PRICES
+from homespeaker.brain import client as brain_client
 from homespeaker.brain import limits, server, web_addresses
 from homespeaker.brain.assistant import Assistant, keep_langsmith_off, make_model, thread_id
 from homespeaker.brain.client import socket_path
@@ -255,9 +257,15 @@ class BrainService:
         run.task = task
         self._runs.add(run)
         task.add_done_callback(lambda _: self._ended(run))
+        # When the caller's client has given up for certain (BASK-B19).
+        loop = asyncio.get_running_loop()
+        wait = request.wait_seconds
+        given_up_at = math.inf if wait is None else loop.time() + wait + brain_client.MARGIN_SECONDS
         try:
-            await asyncio.wait([task], timeout=request.wait_seconds)
-            if not task.done() and not run.settled:
+            await asyncio.wait([task], timeout=wait)
+            # A client that has given up is not told `pending`. After a stall its byte
+            # already waits, and cancels this handler as at any other time (BREC-B33).
+            if not task.done() and not run.settled and loop.time() < given_up_at:
                 # Without an owner to write to, nobody would ever get the result (BASK-B5).
                 if voice and not self._settings.telegram_accounts:
                     return await self._too_late(run, task)
