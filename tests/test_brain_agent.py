@@ -186,6 +186,35 @@ def test_the_researcher_is_asked_the_way_the_answering_model_is(
     assert research["thinking"] == answering["thinking"]
     assert research["output_config"]["effort"] == answering["output_config"]["effort"]
     assert cache_markers(research) == cache_markers(answering) != set()
+    # With one model for both, only the text of the researcher's instructions is new:
+    # every other field of its request is what it was before it had a model of its own.
+    if researcher == answering["model"]:
+        rest = {k: v for k, v in research.items() if k not in ("system", "messages", "tools")}
+        assert rest == {
+            "model": "claude-sonnet-5-6",
+            "max_tokens": 8_000,
+            "thinking": {
+                "type": "adaptive",
+                "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+            },
+            "output_config": {"effort": "medium"},
+            "cache_control": {"type": "ephemeral", "ttl": "5m"},
+        }
+        assert research["tools"] == [
+            {
+                "type": "web_search_20260318",
+                "name": "web_search",
+                "max_uses": 4,
+                "allowed_callers": ["direct"],
+            },
+            {
+                "type": "web_fetch_20260318",
+                "name": "web_fetch",
+                "max_uses": 3,
+                "max_content_tokens": 5_000,
+                "allowed_callers": ["direct"],
+            },
+        ]
 
 
 # BRAIN-AC5
