@@ -16,11 +16,15 @@
 | AC 10 | done | `tests/test_trace_store.py::test_the_trace_store_asks_for_a_login_and_is_bounded_and_quiet` |
 | AC 11 | done | `tests/test_setup.py::test_setup_keeps_every_value_it_finds` |
 | AC 12 | done | `tests/test_trace_store.py::test_the_guide_says_how_to_start_read_and_empty_the_trace_store` |
-| AC 13 | open | No test inside the suite can observe the exit code of `make check`, and the one full run seen failed on the speed test named under Verification. |
+| AC 13 | done | No test inside the suite can observe the exit code of the `make check` that runs it; the latest run of the command, named under Verification, passed. |
 
 ## Verification
 
-The two commands of the plan are `make check` and the `uv run pytest` run over the listed test files. Their final run comes after this report, and the gate runs them itself. What the phases' latest test runs showed:
+The two commands of the plan are `make check` and the `uv run pytest` run over the listed test files. The gate runs them itself.
+
+- `make check`, run on the built change before this report was brought up to date: passed (ruff, format check, mypy, shell syntax and pytest, 1056 passed, 1 deselected).
+
+What the phases' latest test runs showed:
 
 - Phase 1: `tests/test_tracing.py` and `tests/test_settings.py`, 62 passed; ruff and format check clean on `tests/test_tracing.py`.
 - Phase 2: the seven test files of the callers, 141 passed; ruff and format check clean on `tests/test_cli.py` and `tests/test_agent_evaluation.py`.
@@ -28,7 +32,7 @@ The two commands of the plan are `make check` and the `uv run pytest` run over t
 - Phase 4: `tests/test_trace_store.py`, `tests/test_stack.py` and `tests/test_gateway_compose.py`, 33 passed.
 - Phase 5: `tests/test_trace_store.py`, 13 passed; ruff and format check clean on that file.
 
-One speed test is close to its limit and can fail `make check`: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast` (TRAM-AC37, the best of three runs under 0.5 s). It failed the first preview of the join (1 failed, 1055 passed). Alone it then passed twice, and in ten runs in a row it failed once, at 0.502 s. The run changes neither that test nor the code of `trams`, `trams next` does not import the tracing module, and `uv.lock` only drops packages. It was not timed at the base commit. The test and its limit are unchanged, as no row names them; the owner decides whether that is worth a task.
+One speed test is close to its limit and can fail `make check`: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast` (TRAM-AC37, the best of three runs under 0.5 s). It failed the first preview of the join (1 failed, 1055 passed). Alone it then passed twice, and in ten runs in a row it failed once, at 0.502 s. The operator then ran it 10 times on the base commit 09b669a and 10 times on cebad4a at a lower load, and all 20 passed: the failure came from a busy machine, not from this change. The test and its limit are unchanged.
 
 ## Checks on a running stack, not run
 
