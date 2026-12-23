@@ -61,6 +61,7 @@ The phases' own runs showed:
 - Rows 3.1 to 3.3: their tests carry `BREC-B31` and not `BREC-AC24, AC 7`, as they assert only what the journal does. `BREC-AC24` is carried in `tests/test_journal.py` by one further test, which runs a background task through the brain on a disk that cuts the entry short.
 - Row 1.6: the test of the closing costs carries `BLIM-B12` and not `BLIM-AC9, AC 3`, as it asserts a sum and not what a run spends. Other tests of the file carry `BLIM-AC9`.
 - Test-first order, in the fix after the review: the gate reported that a source file of phase 2 was changed before its test file was first written. The file is `service.py`, which phases 2 and 4 share. The fix is of phase 4, and its test in `tests/test_brain_tasks.py` failed before it; no phase 2 test had been written first.
+- Test-first order, in the fixes for the third review: the gate reported the same for `service.py`. The change there is the fixed id of a remembered message, whose test is also in `tests/test_brain_tasks.py`, of phase 4. The fixes are committed as they are; no source or test file was changed after that report.
 
 ## Specs read outside the plan
 
