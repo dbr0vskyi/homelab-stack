@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 
+from homespeaker.settings import Settings
+from homespeaker.voice.detector import MAX_SPEECH_SECONDS, TOTAL_GUARD_MARGIN_SECONDS
 from tests.conftest import REPO_ROOT
 from tests.esphome_yaml import Tagged, load_esphome_yaml
 
@@ -71,6 +73,7 @@ class Device:
         self.flags = {name: name in flags for name in FLAGS}
         self.mic_muted = False
         self.limit = False  # the script `turn_limit` is counting
+        self.limit_seconds = 0  # and for how long, from its last start
         self.due = False  # the script `follow_up` is waiting out its pause
         self.pause = 0  # the global `listen_pause`
         self.pause_ms = 0  # the argument of the last call of `listen`
@@ -147,6 +150,8 @@ class Device:
                 self.log.append((value["id"], self.flags[value["id"]]))
             case "script.execute" | "script.stop" if value == "turn_limit":
                 self.limit = kind == "script.execute"
+                if self.limit:
+                    self.limit_seconds = self._limit_length()
             case "script.execute" | "script.stop" if value == "follow_up":
                 self.due = kind == "script.execute"
                 self.log.append((kind, value))
@@ -198,8 +203,11 @@ class Device:
                     self.turn = False
                 self.log.append(("turn over", None))
             case "delay" if isinstance(value, Tagged):
-                assert value.value.strip() == "return id(listen_pause);", value.value
-                self.log.append((kind, f"{self.pause}ms"))
+                if "listen_pause" in value.value:
+                    assert value.value.strip() == "return id(listen_pause);", value.value
+                    self.log.append((kind, f"{self.pause}ms"))
+                else:  # the delay of `turn_limit`, worked out as it started
+                    self.log.append((kind, f"{self.limit_seconds}s"))
             case "delay" | "voice_assistant.stop":
                 self.log.append((kind, value))
             case "lambda":
@@ -271,6 +279,18 @@ class Device:
             assert value.value.strip() == "return id(ring_state);", value.value
             return self.ring["ring_state"]
         return str(value).strip('"')
+
+    def _limit_length(self) -> int:
+        """The seconds `turn_limit` counts, worked out as it starts, as ESPHome does."""
+        (limit,) = [s for s in self.config["script"] if s["id"] == "turn_limit"]
+        delay = limit["then"][0]["delay"]
+        if not isinstance(delay, Tagged):
+            return int(delay.removesuffix("s"))
+        # `return <flags> ? <milliseconds> : <milliseconds>;`
+        found = re.fullmatch(r"return (.+) \? (\d+) : (\d+);", delay.value.strip())
+        assert found, f"unknown lambda {delay.value}"
+        holds = self._flag_lambda(f"return {found[1]};")
+        return int(found[2] if holds else found[3]) // 1000
 
     def _volume(self, value: Tagged) -> float:
         """`return a + b * step;`, where the step is `x` or the number's state."""
@@ -523,12 +543,14 @@ def turn_ends(device: Device) -> bool:
 def test_a_silent_gateway_does_not_hold_the_speaker_for_ever() -> None:
     recording = Device()
     recording.wake_word()
+    assert recording.limit_seconds == 30
     assert turn_ends(recording)
 
     thinking = Device()
     thinking.wake_word()
     thinking.limit = False
     thinking.run(thinking.config["voice_assistant"]["on_stt_vad_end"])
+    assert thinking.limit_seconds == 30
     assert turn_ends(thinking)
 
     # It opened the stream of its answer, and hung before any audio.
@@ -540,11 +562,11 @@ def test_a_silent_gateway_does_not_hold_the_speaker_for_ever() -> None:
 
     said = Device()
     said.speak()
+    assert said.limit_seconds == 30
     assert turn_ends(said)
 
     (limit,) = [s for s in speaker()["script"] if s["id"] == "turn_limit"]
     assert limit["mode"] == "restart"
-    assert limit["then"][0] == {"delay": "30s"}
 
 
 # SPK-AC8
@@ -958,6 +980,36 @@ def test_a_follow_up_turn_sends_what_is_then_said() -> None:
     assert turn_ends(device)  # SPK-B8
 
 
+# SPK-AC8: only a follow-up turn that still records is given 40 seconds
+def test_a_follow_up_turn_that_records_is_given_40_seconds() -> None:
+    device = follow_up_turn()
+    assert device.limit_seconds == 40
+    assert turn_ends(device)
+
+    # Once its recording has ended it is 30 seconds, from the last speech too.
+    device = follow_up_turn()
+    device.run(device.config["voice_assistant"]["on_stt_vad_end"])
+    assert device.limit_seconds == 30
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.audio = True
+    device.limit_seconds = 0
+    device.tick()
+    assert device.limit_seconds == 30
+
+    # And the next turn of the wake word has 30.
+    turn_over(device)
+    device.wake_word()
+    assert device.limit_seconds == 30
+
+
+# SPK-AC8: at the longest wait that may be set, the speaker still outwaits the gateway
+def test_a_follow_up_turn_outlasts_the_gateways_longest_recording() -> None:
+    wait = Settings.model_json_schema()["properties"]["SPEAKER_FOLLOW_UP_SECONDS"]
+    # The gateway's wall-clock guard for a whole recording (`voice/detector.py`).
+    gateway_guard = wait["maximum"] + MAX_SPEECH_SECONDS + TOTAL_GUARD_MARGIN_SECONDS
+    assert follow_up_turn().limit_seconds > gateway_guard
+
+
 # SPK-AC33, SPK-AC8, AC 8
 def test_the_wake_word_takes_over_a_follow_up_turn() -> None:
     device = follow_up_turn()
@@ -969,6 +1021,7 @@ def test_the_wake_word_takes_over_a_follow_up_turn() -> None:
     assert device.starts() == []
     assert device.turn
     assert device.limit  # the 30 seconds start at the wake word
+    assert device.limit_seconds == 30
     # From now on it is a turn of the wake word, so a second one does nothing.
     device.log.clear()
     device.wake_word()

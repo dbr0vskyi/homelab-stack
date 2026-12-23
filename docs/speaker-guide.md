@@ -102,7 +102,7 @@ The speaker never opens a Wi-Fi network of its own.
 
 ## 5. Using the speaker
 
-Say **"Hey Jarvis"**, then speak. Saying it again during an answer stops the answer and starts a new turn. If the gateway hangs, the speaker gives up after 30 seconds and is ready again.
+Say **"Hey Jarvis"**, then speak. Saying it again during an answer stops the answer and starts a new turn. If the gateway hangs, the speaker gives up after 30 seconds (40 while it listens for a follow-up question) and is ready again.
 
 | Button | What it does |
 | --- | --- |

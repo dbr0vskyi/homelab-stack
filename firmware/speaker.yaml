@@ -554,10 +554,13 @@ script:
   # A gateway that hangs while connected would leave the speaker recording or
   # thinking for ever. The gateway's own limits are 20 s for each. The end of the
   # recording starts the time again, and so does every bit of an answer that plays.
+  # A follow-up turn that records has 40 s: the gateway may wait for its speech and
+  # then record it for longer than 30 s.
   - id: turn_limit
     mode: restart
     then:
-      - delay: 30s
+      # Milliseconds, worked out each time the script starts.
+      - delay: !lambda "return id(turn_is_follow_up) && id(turn_recording) ? 40000 : 30000;"
       - if:
           condition:
             voice_assistant.is_running:

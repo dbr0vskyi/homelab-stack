@@ -19,16 +19,29 @@
 | AC 13 | done | `tests/test_gateway_follow_up.py::test_only_a_follow_up_turn_tells_the_model_that_no_wake_word_was_said` |
 | AC 14 | done | `tests/test_speaker_setup.py::test_the_guide_explains_talking_on_and_how_it_ends` |
 
-## The blocking finding that sent the step back
+## This visit: findings 1 and 6 of the review
+
+Finding 1: at `SPEAKER_FOLLOW_UP_SECONDS=15` the speaker's 30 s limit could stop a follow-up turn before the gateway, whose guard is 32 s, ended the recording.
+
+- `turn_limit` in `firmware/speaker.yaml` has a templated delay: 40 s for a follow-up turn that records, 30 s for everything else. The range of the setting stays 0 to 15.
+- SPK-B8 and SPK-AC8 say so, with one scenario for the 40 seconds; the two earlier 30 second scenarios are merged, as a behaviour has at most three.
+- `tests/test_speaker_voice.py` gained `test_a_follow_up_turn_that_records_is_given_40_seconds` and `test_a_follow_up_turn_outlasts_the_gateways_longest_recording`, which reads the largest wait from `Settings` and the guard's parts from `voice/detector.py`. Both failed with 30 s before the firmware change. The pretend speaker now works out the length of `turn_limit` as it starts.
+- The speaker guide names the 40 seconds.
+
+Finding 6: `CHANGELOG.md` has an entry under `Unreleased` for talking on and its three settings.
+
+`uv run pytest tests/test_speaker_voice.py tests/test_speaker_setup.py`: 143 passed. Findings 2 to 5 were left as the reason of this visit says: the operator handles finding 2 when the branch is merged, and 3 to 5 need no change.
+
+## An earlier visit: the mute finding
 
 The finding: a mute press undone before the gateway calls `listen` did not end the listening (criterion 9, `firmware/speaker.yaml`). The tree holds the fix from an earlier visit.
 
 - The mute switch turning on sets the global `mute_pressed`, the next wake word clears it, and `listen` is refused while it is set, in turns of the wake word and follow-up turns alike.
 - SPK-B30 and SPK-AC32 cover a press from the start of the turn in which `listen` is called, and plan rows 4.8 and 4.9 name `mute_pressed`.
 - `tests/test_speaker_voice.py::test_mute_undone_before_listen_is_called_is_not_forgotten` has the four cases (wake-word or follow-up turn, press while recording or while answering). The visit that made the fix saw all four fail before the firmware change.
-- This visit ran `uv run pytest tests/test_speaker_voice.py`: 120 passed.
+- That visit ran `uv run pytest tests/test_speaker_voice.py`: 120 passed.
 
-## Changes on the person's feedback in this visit
+## Changes on the person's feedback in an earlier visit
 
 - The follow-up instruction gained one sentence, `So was a question about what the listener saw, did or plans to do.` (`src/homespeaker/agent.py`). The test of AGT-B44 was changed first and failed for the missing sentence.
 - The record's assumption A3 gives the measurements of this wording, and the speaker guide says what mute does and does not stop.
@@ -53,6 +66,11 @@ The plan's two commands, `make check` and `uv run pytest`, are run once through 
 No test calls the real model. The operator reported these measurements of the follow-up instruction with the agent's newest tools, which the run did not repeat: silent in 636 of 660 runs with speech meant for others (without the new sentence: 571), and an answer in 280 of 285 runs with speech meant for the speaker (without it: 285).
 
 ## Deviations
+
+From this visit's fix of finding 1, each asked for by the reason of the visit:
+
+- The plan's design line "The speaker's 30 s limit (SPK-B8) gets no other number for a follow-up turn", and assumption A4 of the triage note that it rests on, no longer hold. Neither was edited: the code step changes only marks and status in the plan.
+- `docs/specs/speaker-voice.spec.md` (SPK-B8, SPK-AC8) and `CHANGELOG.md` are changed, and no plan row names them.
 
 The follow-up instruction's wording differs from the plan as first written, on the person's feedback: it now also says that a question about what the listener saw, did or plans to do was said to somebody else. The operator's measurements above show that 5 of 285 runs with speech meant for the speaker are no longer answered. In line with it, this visit changed:
 
@@ -105,5 +123,6 @@ The change makes none of them false.
 ## Left for a person
 
 - The replaced record `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` still reads "before the wake word no audio leaves the device". A replaced record is not edited, so no row touches it; `voice-connection-with-follow-up-turns.adr.md` says it replaces it. A person decides whether to add a pointer.
-- The findings of the latest `docs/tasks/talking-on.review.md` are all marked not blocking and were not changed.
+- Findings 2 to 5 of the latest `docs/tasks/talking-on.review.md` are marked not blocking and were not changed.
+- The 40 seconds are proved against the pretend speaker only. ESPHome has not validated the templated delay here (`make firmware-check`, see Verification), and no board has run it.
 - One narrow case around mute, read in the code and not tested: if "Hey Jarvis" stops a follow-up answer and KEY1 is pressed twice before the new turn starts (at most about 2 seconds), that new turn of the wake word starts and sends sound. SPK-B33 covers the rest of the follow-up turn only, so this follows the specs; a person decides whether such a press should also stop the new turn.
