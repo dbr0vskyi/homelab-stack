@@ -297,6 +297,104 @@ def test_a_day_of_the_week_is_summed_up() -> None:  # WTOOL-AC13
     assert "rain_likely" not in result["days"][0]
 
 
+# WTOOL-AC18, WTOOL-AC17, AC 3
+@pytest.mark.parametrize(
+    ("temperature", "feels_like", "said"),
+    [
+        (24.0, 27.0, (24, 27)),
+        (5.0, 2.0, (5, 2)),
+        (4.0, 2.0, (4, None)),
+        (4.6, 2.4, (5, 2)),
+        (5.0, 2.5, (5, 2)),  # a half goes to the even number
+    ],
+)
+def test_now_says_how_warm_it_feels_when_that_differs(
+    temperature: float, feels_like: float, said: tuple[int, int | None]
+) -> None:
+    current = Current(temperature, 11.6, 3, feels_like=feels_like)
+
+    result = ask("now", at(10, 12), weather_of(hours(), current=current))
+
+    assert (result["temperature"], result.get("feels_like")) == said
+
+
+def felt(
+    first: datetime, *pairs: tuple[float, float | None]
+) -> dict[datetime, dict[str, float | None]]:
+    """Hours from `first` on, each with its temperature and what it feels like."""
+    return {
+        first + timedelta(hours=i): {"temperature": temperature, "feels_like": feels_like}
+        for i, (temperature, feels_like) in enumerate(pairs)
+    }
+
+
+def feelings(stretch: dict[str, Any]) -> dict[str, int]:
+    return {key: value for key, value in stretch.items() if key.startswith("feels_")}
+
+
+# WTOOL-AC19, WTOOL-AC20, WTOOL-AC17, AC 4
+def test_a_stretch_says_how_warm_it_feels_when_that_differs() -> None:
+    changes = {
+        # The lowest is felt in an hour that is not the coldest.
+        **felt(at(11, 0), (2, 1), (4, -1), (5, 5)),
+        **felt(at(11, 3), (2, 0), (4, 3), (5, 5)),
+        **felt(at(11, 6), (2, 1), (3, 2), (5, 2)),
+        **felt(at(11, 9), (2, 1), (3, 2), (5, 3)),
+        # Warmer than it is, at the lowest and at the highest.
+        **felt(at(11, 12), (2, 5), (3, 6), (5, 6)),
+        **felt(at(11, 15), (2, 2), (3, 3), (5, 8)),
+        # A half goes to the even number before the two are compared.
+        **felt(at(11, 18), (4.6, 2.5), (5, 5), (5, 5)),
+        **felt(at(11, 21), (5, 5), (5, 5), (5, 7.5)),
+    }
+
+    blocks = ask("tomorrow", at(10, 12), weather_of(hours(changes)))["blocks"]
+
+    assert [feelings(block) for block in blocks] == [
+        {"feels_lowest": -1},
+        {},
+        {"feels_highest": 2},
+        {},
+        {"feels_lowest": 5},
+        {"feels_highest": 8},
+        {"feels_lowest": 2},
+        {"feels_highest": 8},
+    ]
+
+
+# WTOOL-AC19, WTOOL-AC20, AC 4
+def test_a_day_of_the_week_says_how_warm_it_feels() -> None:
+    day: list[tuple[float, float]] = [(5, 5)] * 24
+    day[3], day[15] = (5, -1), (5, 9)
+
+    result = ask("week", at(10, 12), weather_of(hours(felt(at(12, 0), *day))))
+
+    assert feelings(result["days"][1]) == {"feels_lowest": -1, "feels_highest": 9}
+
+
+# WTOOL-AC21, AC 5
+def test_a_missing_feels_like_value_drops_only_feels_like_values() -> None:
+    changes = {at(10, 14): {"rain_chance": 70.0}, at(10, 15): {"rain_chance": 95.0}}
+    current = Current(4.4, 11.6, 3, feels_like=None)
+
+    now = ask("now", at(10, 14, 20), weather_of(hours(changes), current=current))
+
+    assert now == {
+        "when": "now",
+        "temperature": 4,
+        "wind_kmh": 12,
+        "conditions": "overcast",
+        "rain_chance": 70,
+        "rain_likely": ["14:00 to 15:00"],
+    }
+
+    stretches = felt(at(11, 0), (5, 0), (5, None), (5, 0), (5, 0), (5, 0), (5, 0))
+    lacking, full = ask("tomorrow", at(10, 12), weather_of(hours(stretches)))["blocks"][:2]
+
+    assert lacking == ask("tomorrow", at(10, 12))["blocks"][0]
+    assert feelings(full) == {"feels_lowest": 0, "feels_highest": 0}
+
+
 CODE_WORDS = {
     0: "clear sky",
     1: "mainly clear",
@@ -413,6 +511,7 @@ def body_of_today(temperature: float | None = None) -> bytes:
     body = forecast_body(today - timedelta(days=1), hours=264)
     if temperature is not None:
         body["hourly"]["temperature_2m"] = [temperature] * 264
+        body["hourly"]["apparent_temperature"] = [temperature] * 264
     return encode(body)
 
 
@@ -476,7 +575,8 @@ def test_a_service_that_cannot_answer_ends_in_time(  # WTOOL-AC15, AC 6
     assert ran.answer == "Done."
 
 
-def test_every_model_call_offers_the_weather_tool(clean_env: Path) -> None:  # WTOOL-AC1, AC 1
+# WTOOL-AC1, AC 1, WTOOL-AC22, AC 6
+def test_every_model_call_offers_the_weather_tool(clean_env: Path) -> None:
     claude = FakeClaude(words())
     agent.run_turn(
         "Hello", settings=Settings(), client=claude.client, tools=agent.default_tools(Settings())
@@ -491,6 +591,11 @@ def test_every_model_call_offers_the_weather_tool(clean_env: Path) -> None:  # W
     said = " ".join(weather["description"].split())
     for wanted in ("tonight", "7 days", "weekend", "place", "Celsius", "km/h", "snow"):
         assert wanted in said
+    assert (
+        "name it in the answer. feels_like, or feels_lowest and feels_highest, says how warm "
+        "it feels, and is given only when that differs from the temperature by 3 degrees or "
+        "more."
+    ) in said
 
 
 # The home's position, exact and rounded, and what the answer says of where it is.
