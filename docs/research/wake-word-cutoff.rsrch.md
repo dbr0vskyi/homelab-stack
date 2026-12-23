@@ -75,15 +75,18 @@ Right after 4 different texts, 5 voices were heard 40 times out of 40. In the mi
 
 After the wake word the speaker records what is said, and the words written from that recording go to the text agent, a Claude model, as text; no audio leaves the home server's computer (TURN-B5, TURN-B19).
 
+### F9 On the speaker at 0.90 the same 20 phrases were heard 18 times `supported`
+
+The 20 phrases of F4 at the same volumes, in the same room on the same day, with the firmware at 0.90: 18 were heard, 12 before. By the Mac's volume: 6 of 7 at 25, 6 of 7 at 35 and 6 of 6 at 45. Both misses were the voice "Daniel", heard in 2 of its 4 tries. Of the 18, 14 were detected at an average under 0.97. In 28 conversations at volume 40 the phrase was heard in 28 of 30 tries, again with "Daniel" missed twice, and said over the speaker's own answer it was heard 10 times out of 10. 7.3 minutes of ordinary speech woke the speaker 0 times, and so did its own answers.
+
 ## Conclusions
 
 1. The cutoff is 0.90, over the model's own 5 values (F1, F2). From 0.93 to 0.90 the share heard rises by about 3 points (657 to 691 tries) for one more false alarm in 19 hours; from 0.90 to 0.85 the false alarms in 19 hours of text double, from 2 to 4, while the share heard rises by less than 3 points (F5, F6).
 2. A false alarm costs more than a miss (F8), so the cutoff stops at 0.90 and does not go lower for the few tries it would gain.
 3. The numbers compare cutoffs and say little in absolute terms: computer voices and a simulated room are no people in a real one. The false alarms are few, so the difference between 1 and 2 may be chance.
-4. 0.90 was not measured on the speaker: every result on the speaker is at the model's 0.97 (F4). The owner's own voice from the usual place decides, and the value is easy to change: `probability_cutoff` of the model in `firmware/speaker.yaml`, which takes effect when the speaker is flashed again.
+4. On the speaker 0.90 hears more than 0.97 did, without a false alarm in a short test (F4, F9). These are computer voices too: the owner's own voice from the usual place decides, and the value is easy to change: `probability_cutoff` of the model in `firmware/speaker.yaml`, which takes effect when the speaker is flashed again.
 
 ## Open questions
 
 - How often the speaker hears its owner's voice at 0.90 from the usual place: to be measured on the speaker.
-- How often it wakes by itself at 0.90 in its own room: to be measured on the speaker.
-- How often 0.90 wakes it while it plays its own answer or records a follow-up turn: no measurement was made there.
+- How often it wakes by itself at 0.90 in its own room over days: the test on the speaker lasted minutes (F9).
