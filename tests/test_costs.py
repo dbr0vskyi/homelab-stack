@@ -85,7 +85,7 @@ def test_the_calls_and_the_entries_are_added_up() -> None:
     assert entries_cost([entry(made, made), entry(made)], TEST_PRICES) == pytest.approx(6.00)
 
 
-# JRN-AC17 (JRN-B16, JRN-B17)
+# JRN-AC17 (JRN-B16, JRN-B17), AC 5
 def test_a_long_prompt_is_counted_at_its_higher_prices_call_by_call() -> None:
     model = "claude-haiku-5-5"
 

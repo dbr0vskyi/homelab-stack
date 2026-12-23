@@ -458,7 +458,7 @@ def test_three_of_four_messages_run_and_the_fourth_begins_when_one_ends(
 
 
 @pytest.mark.parametrize("variable", ["SPEAKER_BRAIN_MODEL", "SPEAKER_RESEARCHER_MODEL"])
-# BLIM-AC15
+# BLIM-AC15, AC 7
 def test_a_model_without_a_price_is_not_asked_and_reminders_are_still_sent(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variable: str
 ) -> None:

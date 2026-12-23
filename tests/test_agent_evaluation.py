@@ -486,7 +486,7 @@ def test_the_report_gives_the_tokens_and_the_cost_of_a_known_model(
         assert f"Tokens: 5000 in, 600 out ({shown})" in capsys.readouterr().out
 
 
-# AEV-AC28
+# AEV-AC28, AC 5
 def test_the_report_counts_a_long_call_alone_at_the_long_prices(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

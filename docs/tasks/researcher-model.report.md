@@ -18,6 +18,8 @@
 
 The phases ran only the test files their rows name. Neither command of the plan was run by a phase; both are run once after this report is written, and the gate's run is the evidence.
 
+After the `AC <n>` marks were added, `tests/test_settings.py`, `tests/test_brain_agent.py`, `tests/test_brain_records.py`, `tests/test_costs.py`, `tests/test_agent_evaluation.py`, `tests/test_brain_limits.py` and `tests/test_brain_service.py` were run: 229 passed, with `ruff check`, `ruff format --check` and `mypy` clean.
+
 - `uv run pytest`: not run by the phases as a whole suite. Their runs showed:
   - Phase 1: `tests/test_costs.py`, `tests/test_eval_report.py`, `tests/test_agent_evaluation.py` and `tests/test_telegram_watch.py`, 89 passed
   - Phase 2: `tests/test_settings.py`, `tests/test_brain_compose.py`, `tests/test_costs.py`, `tests/test_brain_agent.py`, `tests/test_brain_records.py` and `tests/test_brain_service.py`, 143 passed
@@ -28,6 +30,9 @@ The phases ran only the test files their rows name. Neither command of the plan 
 ## Deviations
 
 - Row 2.7: a plain HTTP 400 on a researcher's request fails the whole run. The run still answers only when the 400 says "prompt is too long", after which the built-in summarizer shortens the request and retries. That is reachable only with a smaller model window, so the test sets `SPEAKER_BRAIN_MODEL=claude-haiku-4-5`, puts a price for it into `PRICES` for the test, and leaves the researcher on its default.
+- Rows 2.1 to 2.17, 3.2 to 3.6 and 4.1: the phases marked their tests with spec ids only. The join added the task's `AC <n>` to the comment above the tests that carry each criterion.
+- Row 2.1: the described-model test now reads what `homespeaker config` prints instead of calling `describe`, so that it starts at a public entry point.
+- Row 2.6: the test also asserts which model each of the two requests names.
 
 ## Limits to name in the pull request
 
@@ -40,4 +45,4 @@ The phases ran only the test files their rows name. Neither command of the plan 
 
 ## Specs checked outside the plan's front matter
 
-None of these is made false by the change: `overview.spec.md` (Purpose, SYS-B1), `brain-tasks.spec.md`, `brain-client.spec.md`, `voice-hand-over.spec.md` (HAND-B22, HAND-B23; a voice question has no researcher), `text-agent.spec.md` (AGT-B4, AGT-B16), `trace-store.spec.md`, `question-cases.spec.md` and `case-check-evaluation.spec.md`.
+None of these is made false by the change: `overview.spec.md` (Purpose, SYS-B1), `brain-tasks.spec.md`, `brain-client.spec.md`, `voice-hand-over.spec.md` (HAND-B22, HAND-B23; a voice question has no researcher), `text-agent.spec.md` (AGT-B4, AGT-B16), `trace-store.spec.md`, `question-cases.spec.md`, `case-check-evaluation.spec.md`, `telegram-bot.spec.md`, `voice-gateway.spec.md` and `weather-forecast.spec.md`.

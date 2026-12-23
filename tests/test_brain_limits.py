@@ -229,7 +229,7 @@ def test_a_web_use_that_the_api_refuses_ends_nothing(claude: FakeClaude, tmp_pat
     run(tmp_path, steps)
 
 
-# BLIM-AC25
+# BLIM-AC25, AC 8
 def test_a_page_read_refused_for_its_address_ends_nothing(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -474,7 +474,7 @@ SONNET, HAIKU = "claude-sonnet-5-6", "claude-haiku-5-5"
         (SONNET, HAIKU, 450_000, True),
     ],
 )
-# BLIM-AC26
+# BLIM-AC26, AC 6
 def test_each_request_is_priced_at_the_model_it_goes_to(
     claude: FakeClaude,
     tmp_path: Path,
@@ -542,7 +542,7 @@ def greedy(body: Body) -> Body:
 
 @pytest.mark.parametrize(("voice", "dollars"), [(False, 1.06), (True, 0.34)])
 @pytest.mark.parametrize("researcher", sorted(PRICES))
-# BLIM-AC9, BLIM-AC13
+# BLIM-AC9, BLIM-AC13, AC 6
 def test_billed_at_the_most_a_run_stays_within_its_spending_and_still_answers(
     claude: FakeClaude,
     tmp_path: Path,

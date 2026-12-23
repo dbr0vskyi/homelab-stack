@@ -277,7 +277,7 @@ def test_a_waited_reply_holds_every_call_and_is_not_journalled(
     assert journal() == []
 
 
-# BREC-AC11
+# BREC-AC11, AC 4
 def test_every_record_names_the_model_that_the_request_asked_for(
     home: Path,
     claude: FakeClaude,

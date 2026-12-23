@@ -102,7 +102,7 @@ def test_a_conversation_is_remembered_across_restarts_and_kept_apart(
     assert "Markdown" in system_text(later)
 
 
-# BRAIN-AC3, BRAIN-AC4, AC 10
+# BRAIN-AC3, BRAIN-AC4, AC 10, AC 2
 def test_a_long_conversation_is_summarized_and_each_request_names_its_model(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -165,7 +165,7 @@ def cache_markers(value: object) -> set[str]:
 @pytest.mark.parametrize(
     "researcher", ["claude-sonnet-5-6", "claude-haiku-5-5"], ids=["one model", "two models"]
 )
-# BRAIN-AC20
+# BRAIN-AC20, AC 3
 def test_the_researcher_is_asked_the_way_the_answering_model_is(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, researcher: str
 ) -> None:
@@ -182,6 +182,7 @@ def test_the_researcher_is_asked_the_way_the_answering_model_is(
 
     [research] = claude.of("research")
     answering = claude.of("text")[0]
+    assert (research["model"], answering["model"]) == (researcher, "claude-sonnet-5-6")
     assert research["thinking"] == answering["thinking"]
     assert research["output_config"]["effort"] == answering["output_config"]["effort"]
     assert cache_markers(research) == cache_markers(answering) != set()
@@ -274,7 +275,7 @@ def test_a_background_task_is_offered_exactly_its_tools(
     ]
 
 
-# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, BRAIN-AC21, BRAIN-AC22, BRAIN-AC23, BRAIN-AC24, AC 2
+# BRAIN-AC8, BRAIN-AC9, BRAIN-AC11, BRAIN-AC21, BRAIN-AC22, BRAIN-AC23, BRAIN-AC24, AC 2, AC 8, AC 9
 def test_research_stands_alone_and_only_its_report_is_kept(
     claude: FakeClaude, socket_home: None
 ) -> None:
