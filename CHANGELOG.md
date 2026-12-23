@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `SECURITY.md`: how to report a vulnerability privately
+- Dependabot opens weekly pull requests for actions, Python packages and Docker images
 - `./scripts/setup.sh position` asks for the home's position without showing it and stores it in `.env`
 - `homespeaker brain`: a larger agent on Claude Sonnet, built with Deep Agents, that remembers a conversation, sets reminders and researches on the web, within limits on requests, time and cost. Compose service `brain` in a profile of its own; `ENABLE_BRAIN=true` makes the scripts start it
 - `homespeaker think` asks the running service from a terminal
