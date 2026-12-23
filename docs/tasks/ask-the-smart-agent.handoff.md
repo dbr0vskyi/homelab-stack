@@ -8,7 +8,7 @@ The text agent (the task's "quick agent") answers "I can't look that up" to anyt
 
 - G1: `docs/specs/text-agent.spec.md` (AGT-B45 to AGT-B47; AGT-B5, AGT-B11, AGT-B14)
 - G2: `docs/specs/voice-hand-over.spec.md` (HAND-B1 to HAND-B8, HAND-B13 to HAND-B18); not in `voice-turn.spec.md`, which the hand-over would put over 400 lines
-- G3: `docs/specs/voice-hand-over.spec.md` (HAND-B9 to HAND-B12) and `docs/specs/voice-turn.spec.md` (TURN-B12)
+- G3: `docs/specs/voice-hand-over.spec.md` (HAND-B9 to HAND-B12, HAND-B24) and `docs/specs/voice-turn.spec.md` (TURN-B12)
 - G4: `docs/specs/voice-turn.spec.md` (Purpose, TURN-B31, TURN-B32)
 - G5: `docs/specs/question-journal.spec.md` (JRN-B2, JRN-B11 to JRN-B13)
 - G6: `docs/specs/text-agent.spec.md` (AGT-B47) and `docs/specs/voice-hand-over.spec.md` (HAND-B19)
@@ -16,7 +16,7 @@ The text agent (the task's "quick agent") answers "I can't look that up" to anyt
 - G8: `docs/specs/voice-hand-over.spec.md` (HAND-B21) and `docs/specs/voice-turn.spec.md` (TURN-B21)
 - G9: `docs/specs/agent-evaluation.spec.md` (AEV-B3, AEV-B4, AEV-B18 to AEV-B21)
 - G10: `docs/specs/evaluation.spec.md` (EVAL-B2, EVAL-B13, EVAL-B28, EVAL-B34, EVAL-B35)
-- G11: `docs/specs/text-agent.spec.md` (AGT-B48, AGT-B49)
+- G11: `docs/specs/text-agent.spec.md` (AGT-B48 to AGT-B50)
 - G12: `docs/specs/voice-hand-over.spec.md` (HAND-B22, HAND-B23)
 - G13: `docs/specs/voice-gateway.spec.md` (GATE-B24, GATE-B25)
 - G14: no document: `docs/specs/brain-service.spec.md` covers it (BSVC-B9, BSVC-AC6)
@@ -76,7 +76,7 @@ The text agent (the task's "quick agent") answers "I can't look that up" to anyt
 - A turn that fails after a pending reply, or by the 20 seconds while the brain works: no entry of the gateway, and the brain's entry does not hold the gateway's failure
 - A turn that fails by itself after a failed reply of the brain: which failure the entry names (today the turn's, `turn.py` lines 193-196)
 - A connection broken mid-run: the brain journals the run and the gateway writes its entry too (triage A6), two entries for one question
-- What the record says of pending and failed for a question cancelled before its reply, and of one not handed over because the turn had ended (HAND-B18; the agent's own record still says handed over, AGT-B47)
+- What the record says of pending and of a failed hand-over for a question cancelled before its reply, and what it says of one not handed over because the turn had ended (HAND-B18; the agent's own record still says handed over, AGT-B47)
 - A wake word while the brain works, then a new hand-over at once: the brain must see the cancel first, else it says it is busy (`src/homespeaker/brain/service.py` lines 139-140, 156-159)
 - A home without the brain (no setting switches the hand-over off): each handed-over question says "Let me check." and asks the text agent a second time
 - The audio of "Let me check." made at start: a text-to-speech that fails then fails the start, as for the apology (`src/homespeaker/gateway/service.py` lines 100-103)
@@ -96,8 +96,8 @@ The text agent (the task's "quick agent") answers "I can't look that up" to anyt
 ## Reading list
 
 - `docs/tasks/ask-the-smart-agent.task.md` (lines 15-23, 59-73): the exact tool description, both instruction lines and the limits
-- `docs/specs/voice-hand-over.spec.md` (HAND-B1 to HAND-B23): the hand-over itself
-- `docs/specs/text-agent.spec.md` (AGT-B5, B11, B14, B45 to B49): the agent's side
+- `docs/specs/voice-hand-over.spec.md` (HAND-B1 to HAND-B24): the hand-over itself
+- `docs/specs/text-agent.spec.md` (AGT-B5, B11, B14, B45 to B50): the agent's side
 - `docs/specs/voice-turn.spec.md` (Purpose, TURN-B12, B20, B21, B31, B32): 20 seconds, log, trace and memory
 - `docs/specs/question-journal.spec.md` (JRN-B2, B11 to B13): the entry
 - `docs/specs/agent-evaluation.spec.md` (AEV-B3, B4, B18 to B21): the stand-in

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A spoken question whose answer needs information that the text agent does not surely have is handed to the brain, and the voice gateway speaks what the brain replies. The text agent's model hands a question over by asking for the tool `ask_smart_agent`, a hand-over tool (AGT-B46). A question is handed over when the agent's turn ends at that tool while the spoken turn is still under way, and such a spoken turn is a handed-over turn. The reply is what the brain's client returns for the question. The brain cannot be reached when no connection to it can be made, or the connection breaks before its reply (BASK-B8).
+A spoken question whose answer needs information that the text agent does not surely have is handed to the brain, and the voice gateway speaks what the brain replies. The text agent's model hands a question over by asking for the tool `ask_smart_agent`, a hand-over tool (AGT-B46). A question is handed over when the agent's turn ends at that tool while the spoken turn is still under way, and such a spoken turn is a handed-over turn. The reply is what the brain's client returns for the question. The brain cannot be reached when no connection to it can be made, or the connection breaks before its reply (BASK-B8). A hand-over fails when its reply names a failure, that of a brain that cannot be reached included (BASK-B8, BASK-B9); a failed hand-over does not by itself make the spoken turn a failed one (TURN-B12). The record of a spoken turn is what the gateway keeps of the turn for other parts of `homespeaker` to read once it has ended.
 
 ## Depends on
 
@@ -24,37 +24,39 @@ A spoken question whose answer needs information that the text agent does not su
 
 ### HAND-B1 The gateway offers the hand-over tool
 
-WHEN the voice gateway has the text agent answer a transcript, except after the brain could not be reached (HAND-B15), THE gateway SHALL give that turn the tool `ask_smart_agent`, which takes no argument, as a hand-over tool.
+WHEN the voice gateway asks the text agent about a transcript, but for the second asking of HAND-B15, THE gateway SHALL give the agent's turn the tool `ask_smart_agent`, which takes no argument, as a hand-over tool.
 
 - GIVEN a spoken question WHEN the gateway has the agent answer it THEN the model is offered the agent's own tools and `ask_smart_agent`, which has no argument (AGT-B8)
+- GIVEN a previous question for which the brain could not be reached WHEN the next question is asked THEN the model is offered `ask_smart_agent`
 
 ### HAND-B2 The tool says what it is
 
 WHEN the model is offered `ask_smart_agent` THE gateway SHALL give the tool a description that says it looks something up on the web with a slower and more thorough assistant, is slow and costly and gives its answer to the person directly.
 
-- GIVEN a spoken question WHEN the model is offered the tool THEN the description says that the tool's answer goes to the person, so that the model is not to expect it
+- GIVEN a spoken question WHEN the model is offered the tool THEN the description says that the tool's answer goes to the person
 
 ### HAND-B3 The tool is for what the model does not surely know
 
-WHEN the model is offered `ask_smart_agent` THE gateway SHALL give the tool a description that says to use it, instead of saying that something cannot be looked up, when the answer needs information that the model does not surely know or that may have changed since it was trained.
+WHEN the model is offered `ask_smart_agent` THE gateway SHALL give the tool a description that says to use it, instead of answering that something is not known or cannot be looked up, when the answer needs information that the model does not surely know or that may have changed since the model was trained.
 
-- GIVEN the description WHEN it is read THEN it names as such information news, opening hours, prices, results, events, traffic, who holds an office now, someone's age, a product, a search and a comparison
+- GIVEN the description WHEN it is read THEN it gives as examples news, opening hours, prices, results, events, traffic, who holds an office now, someone's age, a product, a search and a comparison
 
 ### HAND-B4 The tool is not for the other tools' questions or for doing things
 
 WHEN the model is offered `ask_smart_agent` THE gateway SHALL give the tool a description that says not to use it for what the other tools answer, for general knowledge, advice, ideas, sums or small talk, or for doing something, such as music, lights, timers, reminders, messages, mail or a calendar.
 
-- GIVEN the description WHEN it is read THEN it says that the tool cannot do any of those things
+- GIVEN the description WHEN it is read THEN it says that the tool cannot play music or set a timer
 
 ### HAND-B5 The gateway's instructions ask for the hand-over
 
-WHEN the voice gateway has the text agent answer a transcript, except after the brain could not be reached (HAND-B15), THE gateway SHALL give that turn an instruction line that says to call `ask_smart_agent` for information not surely known or maybe changed since training, and never to say that something is unknown, cannot be looked up or is out of reach before calling it.
+WHEN the voice gateway asks the text agent about a transcript, but for the second asking of HAND-B15, THE gateway SHALL give the agent's turn an instruction line that says to call `ask_smart_agent` for information not surely known or maybe changed since training, and never to say that something is unknown, cannot be looked up or is out of reach before calling it.
 
 - GIVEN a spoken question WHEN the model is asked THEN its instructions end with that line (AGT-B5)
+- GIVEN a previous question for which the brain could not be reached WHEN the next question is asked THEN the instructions of its model calls end with that line
 
 ### HAND-B6 Only the gateway offers the hand-over
 
-WHEN `homespeaker ask`, `homespeaker voice-check` or the Telegram bot has the text agent answer a question THE program SHALL give that turn neither the hand-over tool nor the gateway's line.
+WHEN `homespeaker ask`, `homespeaker voice-check` or the Telegram bot has the text agent answer a question THE program SHALL give the agent neither the hand-over tool nor the gateway's line.
 
 - GIVEN `homespeaker ask` WHEN the model is asked THEN it is offered no `ask_smart_agent` and its instructions do not name it
 - GIVEN a recording with a question about today's news WHEN `voice-check` runs on it THEN no brain is asked
@@ -68,10 +70,10 @@ WHEN a question is handed over THE gateway SHALL ask the brain once, with the tr
 
 ### HAND-B8 The brain has twelve seconds, or what the turn has left
 
-WHEN the gateway asks the brain THE gateway SHALL give it as `wait_seconds` (BASK-B3) 12 seconds, or fewer when 12 would leave no time to speak the reply within the 20 seconds of TURN-B12.
+WHEN the gateway asks the brain THE gateway SHALL give it as `wait_seconds` (BASK-B3) 12 seconds, or fewer when 12 would not let the reply's audio begin within the 20 seconds of TURN-B12.
 
 - GIVEN a question handed over with 17 of the 20 seconds left WHEN the brain is asked THEN its wait is 12 seconds
-- GIVEN a question handed over with 8 seconds left WHEN the brain is asked THEN its wait is shorter than 8 seconds, so that the reply can start before the 20 seconds are over
+- GIVEN a question handed over with 8 seconds left WHEN the brain is asked THEN its wait is shorter than 8 seconds
 
 ### HAND-B9 The gateway says that it is looking
 
@@ -92,34 +94,41 @@ WHEN the question of a spoken turn is not handed over THE gateway SHALL send the
 
 - GIVEN a question about the time WHEN the text agent answers it THEN the device plays that answer and nothing before it
 
-### HAND-B12 What follows the words follows them whole
+### HAND-B12 What follows the words waits for their end
 
-WHEN the gateway speaks the reply, the answer of HAND-B15 or the apology in a handed-over turn THE gateway SHALL send its audio only after the whole of `Let me check.`, and directly after it when its audio is ready by then.
+WHEN the gateway speaks the reply, the answer of HAND-B15 or the apology in a handed-over turn THE gateway SHALL send that audio only after the whole of `Let me check.`.
 
-- GIVEN a brain that replies at once WHEN a question is handed over THEN the device plays `Let me check.` to its end and then the reply, with no gap and no overlap
+- GIVEN a brain that replies at once WHEN a question is handed over THEN the device plays `Let me check.` to its end and only then the reply
+
+### HAND-B24 What is ready follows the words with no silence
+
+WHEN the audio of the reply, of the answer of HAND-B15 or of the apology is ready before `Let me check.` has been sent to its end THE gateway SHALL have the device play it right after those words, with no silence between the two.
+
+- GIVEN a brain that replies at once WHEN `Let me check.` ends THEN the reply's audio follows without a pause
 - GIVEN a brain that replies 8 seconds later WHEN the reply arrives THEN its audio is sent as soon as it is made
 
 ### HAND-B13 The reply's spoken words are spoken as they are
 
 WHEN the reply to a handed-over question arrives that is not pending and does not say that the brain cannot be reached THE gateway SHALL speak the reply's `spoken` on the device, unchanged and whole.
 
-- GIVEN a reply with a `spoken` of 26 words and a longer `text` WHEN it arrives THEN the device plays the 26 words and nothing else of the `text`
+- GIVEN a reply with a `spoken` of 40 words and a longer `text` WHEN it arrives THEN the device plays all 40 words and not the `text`
 - GIVEN a brain still at work on an earlier question by voice (BRAIN-B23) WHEN another is handed over THEN the sentence saying so is spoken
 - GIVEN a reply saying that the brain could not answer (BASK-B9) WHEN it arrives THEN that sentence is spoken
 
 ### HAND-B14 A pending reply is told and nothing more
 
-WHEN the reply to a handed-over question is pending (BASK-B3) THE gateway SHALL speak on the device the reply's `spoken`, or its `text` when `spoken` is empty, and nothing of the result that the brain sends later.
+WHEN the reply to a handed-over question is pending (BASK-B3) THE gateway SHALL speak the reply's `spoken`, or its `text` when `spoken` is empty, as the last thing that the device plays for that question.
 
 - GIVEN a pending reply WHEN it arrives THEN the device plays what it says about the delay and the turn ends
-- GIVEN a pending reply whose run ends a minute later WHEN the device is ready THEN it speaks nothing of the result
+- GIVEN a pending reply whose run ends a minute later WHEN the brain sends the result (BASK-B4) THEN the device speaks nothing of it
 
 ### HAND-B15 A brain that cannot be reached leaves the text agent to answer
 
-WHEN the brain cannot be reached for a handed-over question THE gateway SHALL have the text agent answer the transcript, with the same earlier exchanges and with neither the hand-over tool nor the gateway's line.
+WHEN the brain cannot be reached for a handed-over question THE gateway SHALL ask the text agent about that transcript a second time, with the same earlier exchanges and with neither the hand-over tool nor the gateway's line.
 
 - GIVEN no brain running WHEN a question about today's news is asked THEN the text agent's answer to it is spoken and no apology
 - GIVEN a brain whose service stops while it works on a question WHEN the connection breaks THEN the text agent is asked about the transcript without the tool
+- GIVEN a question that was answered in this second way WHEN the next question is asked THEN the agent is given the tool and the line (HAND-B1, HAND-B5)
 
 ### HAND-B16 A brain that cannot be reached is logged
 
@@ -129,7 +138,7 @@ WHEN the brain cannot be reached for a handed-over question THE gateway SHALL lo
 
 ### HAND-B17 An ended turn cancels the question
 
-WHEN a turn ends before the brain's reply to its question has arrived THE gateway SHALL cancel the question to the brain (BASK-B6).
+WHEN a spoken turn ends before the brain's reply to its question has arrived THE gateway SHALL cancel the question to the brain (BASK-B6).
 
 - GIVEN a turn waiting for the brain WHEN "Hey Jarvis" is said THEN the brain's run is stopped and nothing of its answer is spoken (TURN-B15)
 - GIVEN a brain that sends no reply at all WHEN the 20 seconds of TURN-B12 are over THEN the apology is spoken and the question is cancelled
@@ -137,21 +146,21 @@ WHEN a turn ends before the brain's reply to its question has arrived THE gatewa
 
 ### HAND-B18 An ended turn asks the brain nothing
 
-WHEN a turn has ended before the text agent's turn ends at the hand-over tool THE gateway SHALL ask the brain nothing.
+WHEN the text agent's turn ends at the hand-over tool after the spoken turn has ended THE gateway SHALL ask the brain nothing.
 
-- GIVEN a turn that a wake word ends while the text agent's model is at work WHEN that model then asks for the hand-over THEN no brain is asked
+- GIVEN a spoken turn that a wake word ends while the text agent's model is at work WHEN that model then asks for the hand-over THEN no brain is asked
 
 ### HAND-B19 The turn records what became of the hand-over
 
-WHEN a question is handed over THE gateway SHALL keep in the turn's record that it was handed over, whether the reply was pending and whether it failed, with no word of the question or the answer.
+WHEN a question is handed over THE gateway SHALL keep in the turn's record, for other parts of `homespeaker` to read, that it was handed over, whether its reply was pending and whether the hand-over failed, with no word of the question or the answer.
 
-- GIVEN a reply that names a failure WHEN the turn has ended THEN its record says handed over and failed, not pending
-- GIVEN a pending reply WHEN the turn has ended THEN its record says handed over and pending, not failed
-- GIVEN no brain running, so that the text agent answered, WHEN the turn has ended THEN its record says handed over and failed
+- GIVEN a reply that names a failure WHEN the turn has ended THEN its record says that the question was handed over, the reply not pending and the hand-over failed
+- GIVEN a pending reply WHEN the turn has ended THEN its record says that the question was handed over, the reply pending and the hand-over not failed
+- GIVEN no brain running and an answer of the text agent WHEN the turn has ended THEN its record says that the question was handed over and the hand-over failed, while the spoken turn did not fail
 
 ### HAND-B20 How a hand-over ended is logged
 
-WHEN the gateway has the reply to a handed-over question, or has cancelled the question, THE gateway SHALL log one line at INFO level that says it was handed over, how long the brain was waited for and whether it was answered, pending, failed or cancelled, with no word of the question or the answer.
+WHEN the gateway has the reply to a handed-over question, or has cancelled the question, THE gateway SHALL log one line at INFO level that says it was handed over, how long the brain was waited for and whether the hand-over ended answered, pending, failed or cancelled, with no word of the question or the answer.
 
 - GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN a handed-over question is answered THEN one line says so, with the time, and no line quotes the question or the reply
 - GIVEN a wake word while the brain works WHEN the turn ends THEN the line says cancelled
@@ -177,21 +186,21 @@ WHEN a document of HAND-B22 describes what the speaker's questions cost THE repo
 
 ## Acceptance criteria
 
-- HAND-AC1 (HAND-B1, HAND-B2, HAND-B3, HAND-B4): The model call of a spoken question offers `ask_smart_agent` with no argument and a description that says what it is, when to use it and when not to
-- HAND-AC2 (HAND-B5): The instructions of a spoken question's model calls end with the line that asks for the hand-over
+- HAND-AC1 (HAND-B1, HAND-B2, HAND-B3, HAND-B4): The model calls of the first asking about a spoken question offer `ask_smart_agent` with no argument and a description that says what it is, when to use it and when not to
+- HAND-AC2 (HAND-B5): The instructions of the model calls of the first asking about a spoken question end with the line that asks for the hand-over
 - HAND-AC3 (HAND-B6): `homespeaker ask`, `voice-check` and the Telegram bot offer no `ask_smart_agent`, send no line about it and ask no brain
 - HAND-AC4 (HAND-B7): A handed-over question reaches the brain once, with the transcript, the source `voice`, the earlier exchanges of the agent's turn and a conversation name that is the same for every turn
 - HAND-AC5 (HAND-B8): The brain is given a wait of 12 seconds, and a shorter one that ends before the 20 seconds do when less than that is left
 - HAND-AC6 (HAND-B9, HAND-B10): `Let me check.` is sent from audio made at the start, without waiting for the brain, and the brain receives the question without waiting for the words
 - HAND-AC7 (HAND-B11): A question that the text agent answers itself brings no `Let me check.`
-- HAND-AC8 (HAND-B12): The audio that follows `Let me check.` begins only after its end, and directly after it when ready
-- HAND-AC9 (HAND-B13): The `spoken` of an answered and of a failed reply is spoken unchanged and whole, also the sentence that the brain is still at work on an earlier question
+- HAND-AC8 (HAND-B12, HAND-B24): The audio that follows `Let me check.` begins only after its end, and with no silence between them when it is ready by then
+- HAND-AC9 (HAND-B13): The `spoken` of an answered reply and of one that names a failure is spoken unchanged and whole, also the sentence that the brain is still at work on an earlier question
 - HAND-AC10 (HAND-B14): A pending reply is spoken as its `spoken`, or its `text` when `spoken` is empty, and nothing of the later result is spoken
-- HAND-AC11 (HAND-B15): With no brain running, or with a connection that breaks before the reply, the text agent answers the transcript without the tool and its line, and that answer is spoken
+- HAND-AC11 (HAND-B1, HAND-B5, HAND-B15): With no brain running, or with a connection that breaks before the reply, the text agent answers the transcript without the tool and its line and that answer is spoken, and the next question is given both
 - HAND-AC12 (HAND-B16): With no brain running, one warning names the stage and the kind, and no log line at INFO or above holds a word of the question
 - HAND-AC13 (HAND-B17): A turn that a wake word, a stop request, a lost connection or the apology ends before the reply cancels the question, and a wake word after a pending reply leaves the brain's run going
 - HAND-AC14 (HAND-B18): A turn that ends before the text agent asks for the hand-over asks no brain
-- HAND-AC15 (HAND-B19): The record of an answered, a pending and a failed hand-over says what was handed over, pending and failed, a brain that cannot be reached counting as failed, and holds no word
+- HAND-AC15 (HAND-B19): The record of an answered, a pending and a failed hand-over says that the question was handed over, whether the reply was pending and whether the hand-over failed, a brain that cannot be reached counting as a failed hand-over, and holds no word of the question or the answer
 - HAND-AC16 (HAND-B20): An answered, a pending, a failed and a cancelled hand-over each leave one INFO line with the duration and the outcome, and no line holds a word of the question or the answer
 - HAND-AC17 (HAND-B21): The trace of a handed-over turn holds the question and the text agent's calls and no word of the brain's reply, and one trace holds both askings when the brain cannot be reached
 - HAND-AC18 (HAND-B22): `README.md` and the guides that describe the speaker's answers say what is handed over, where its text goes and what it costs

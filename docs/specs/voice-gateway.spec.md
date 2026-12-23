@@ -184,7 +184,7 @@ WHEN the `gateway` and `brain` services run on one host THE `gateway` service SH
 
 ### GATE-B25 The gateway runs without the brain
 
-WHEN Compose starts the `gateway` service while no `brain` service runs (BSVC-B1) THE stack SHALL start it all the same.
+WHEN the stack starts with the gateway's profile enabled and not the brain's (BSVC-B1) THE stack SHALL start the `gateway` service.
 
 - GIVEN only the gateway's profile enabled WHEN the stack starts THEN the gateway runs and reports healthy
 - GIVEN the Compose file WHEN the `gateway` service is read THEN it declares no dependency on the `brain` service

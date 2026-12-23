@@ -108,9 +108,14 @@ WHEN the agent makes a model call THE agent SHALL instruct the model to give the
 
 ### AGT-B49 The model is told when to say minus
 
-WHEN the agent makes a model call THE agent SHALL instruct the model to say `minus` only for a temperature below zero and `zero degrees` for a temperature of 0.
+WHEN the agent makes a model call THE agent SHALL instruct the model to say `minus` only for a temperature below zero.
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to use `minus` only below zero
+
+### AGT-B50 The model is told what to call a temperature of 0
+
+WHEN the agent makes a model call THE agent SHALL instruct the model to call a temperature of 0 `zero degrees`.
+
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to call a temperature of 0 `zero degrees`
 
 ### AGT-B8 A tool describes itself
@@ -350,4 +355,5 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC45 (AGT-B46): With a model that asks for a hand-over tool, the turn makes no model call after that reply, also when it has run another tool before
 - AGT-AC46 (AGT-B47): What a turn that ended at a hand-over gives its caller is marked as handed over, and what a turn that ended with an answer gives is not
 - AGT-AC47 (AGT-B48): The instructions say to give the units of a weather answer in words
-- AGT-AC48 (AGT-B49): The instructions say to use `minus` only for a temperature below zero and to call a temperature of 0 `zero degrees`
+- AGT-AC48 (AGT-B49): The instructions say to use `minus` only for a temperature below zero
+- AGT-AC49 (AGT-B50): The instructions say to call a temperature of 0 `zero degrees`
