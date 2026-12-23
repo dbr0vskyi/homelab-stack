@@ -62,6 +62,10 @@ VOICE_SEARCHES = 2
 VOICE_PAGES = 2
 TEXT_PAGE_TOKENS = 5_000
 VOICE_PAGE_TOKENS = 2_500
+TASK_SECONDS = 900.0  # the working time of a background task, without its wait
+TASKS_AT_ONCE = 2  # background tasks, over all chats
+TASKS_WAITING = 3
+TASKS_PER_MESSAGE = 2
 
 # What is assumed to work out the most a request can cost (the decision record).
 SEARCH_TOKENS = 10_000  # what one search adds to a request
