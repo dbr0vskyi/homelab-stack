@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from aioesphomeapi import UserService
 
-from homespeaker import agent
+from homespeaker import agent, prompts
 from homespeaker.gateway.turn import APOLOGY
 from homespeaker.hand_over_tool import INSTRUCTION_LINE
 from homespeaker.journal import Entry, Journal
@@ -468,7 +468,7 @@ def test_only_a_follow_up_turn_tells_the_model_that_no_wake_word_was_said() -> N
 
     asyncio.run(run())
 
-    plain = agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8") + f"{INSTRUCTION_LINE}\n"
+    plain = prompts.load("voice-agent").text + f"{INSTRUCTION_LINE}\n"
     assert [request["system"] for request in claude.requests] == [
         plain,
         plain + agent.FOLLOW_UP_INSTRUCTIONS,

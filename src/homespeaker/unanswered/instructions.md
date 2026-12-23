@@ -1,3 +1,9 @@
+---
+name: answer-check
+purpose: Judges whether a person got what they asked for
+used_by: the check of unanswered questions and homespeaker case-eval
+model_setting: SPEAKER_LLM_MODEL
+---
 You judge whether a home voice assistant gave a person what they asked for.
 
 You get one JSON object:

@@ -8,19 +8,18 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Literal
 
 import anthropic
 from anthropic.types import Message
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from homespeaker import prompts
 from homespeaker.agent import MAX_TOKENS
 from homespeaker.conversation import Exchange
 from homespeaker.settings import Settings
 from homespeaker.unanswered.cases import Ability, Cause
 
-INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
 # How long a check may take (CASE-B13).
 CHECK_SECONDS = 30.0
 
@@ -71,7 +70,7 @@ def call(
     return client.with_options(timeout=CHECK_SECONDS, max_retries=0).messages.create(
         model=settings.llm_model,
         max_tokens=MAX_TOKENS,
-        system=INSTRUCTIONS_PATH.read_text(encoding="utf-8"),
+        system=prompts.load("answer-check").text,
         output_config={"format": {"type": "json_schema", "schema": Verdict.model_json_schema()}},
         messages=[{"role": "user", "content": json.dumps(asked, ensure_ascii=False)}],
     )

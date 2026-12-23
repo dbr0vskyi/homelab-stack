@@ -28,6 +28,15 @@ class CallKind(StrEnum):
 
 
 @dataclass(frozen=True)
+class Carried:
+    """A prompt, or a line that code adds, that a request to the model carried."""
+
+    name: str
+    version: str
+    added_line: bool = False
+
+
+@dataclass(frozen=True)
 class ModelCall:
     """One request to the model and what it cost."""
 
