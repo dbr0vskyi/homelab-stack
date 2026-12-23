@@ -14,7 +14,7 @@ The traces of the brain's runs and of the light agent's turns are flat and leave
 - G6: `docs/specs/brain-records.spec.md` (BREC-B20)
 - G7: `docs/specs/brain-records.spec.md` (BREC-B21)
 - G8: `docs/specs/agent-traces.spec.md` (TRACE-B5, building), `docs/specs/brain-records.spec.md` (BREC-B22, BREC-B23); for a turn, sending is AGT-B19 and AGT-B25 as they are, and no answer waits for a trace by AGT-B24, TGB-B29, TURN-B38 and TURN-B39
-- G9: `docs/specs/brain-records.spec.md` (BREC-B10 to BREC-B16)
+- G9: `docs/specs/brain-records.spec.md` (BREC-B10 to BREC-B16, BREC-B24 to BREC-B27)
 
 ## Uncertainties closed
 
@@ -24,7 +24,7 @@ The traces of the brain's runs and of the light agent's turns are flat and leave
 ## Changed documents
 
 - `docs/specs/agent-traces.spec.md`: new, TRACE-B1 to TRACE-B5 and TRACE-AC1 to TRACE-AC5
-- `docs/specs/brain-records.spec.md`: BREC-B9 and BREC-AC8 changed; BREC-B10 to BREC-B23 and BREC-AC9 to BREC-AC16 new; `Depends on` and `Does not own` rows
+- `docs/specs/brain-records.spec.md`: BREC-B9 and BREC-AC8 changed; BREC-B10 to BREC-B27 and BREC-AC9 to BREC-AC20 new; `Depends on` and `Does not own` rows
 - `docs/specs/overview.spec.md`: the Purpose names the new spec
 - `docs/research/phoenix-limits-keys-and-cost.rsrch.md`: F20 to F22 and conclusion 8, on the difference between the two costs
 
@@ -32,8 +32,9 @@ The traces of the brain's runs and of the light agent's turns are flat and leave
 
 - U1: default taken a — the trace of a `voice-check` run says terminal
 - A turn's entry has no number of web searches: the light agent's records never hold one (triage A2). A run's entry holds it, 0 included (BREC-B19)
-- Criterion 3's second half, that a trace names no conversation, chat or account, is BREC-B8 for a run and TGB-B42 for the bot's turns, as they are; TRACE-B1 adds that the source itself names none
+- Criterion 3's second half, that a trace names no conversation, chat or account, is BREC-B8 for a run and TGB-B42 for the bot's turns, as they are, and no behaviour repeats them. A spoken, terminal or evaluation turn has none to name: `send_trace` is given no conversation
 - The rules that hold for a turn and a run alike are in a spec of their own and not in `docs/specs/text-agent.spec.md`: that file is at 379 of its 400 lines and close to 30 KB, and the rules are not the text agent's alone. `text-agent.spec.md` is unchanged
+- The tokens of a model with no held price add nothing to a trace's cost, as `calls_cost` counts them (`src/homespeaker/costs.py`, lines 21-43; `tests/test_costs.py`, lines 88-92); TRACE-B4 says so
 
 ## Inferred behaviours
 
@@ -42,9 +43,13 @@ Each states what a run's trace already holds (G9); no criterion asks for it.
 - BREC-B10: read in `src/homespeaker/brain/service.py` (lines 63-70, 307-318) and `src/homespeaker/tracing.py` (lines 262-272); the entry's times are tested in `tests/test_tracing.py` (lines 346-372)
 - BREC-B11: tested in `tests/test_tracing.py` (lines 346-383, and 429-472 for masking); the answer without the limit sentence is read in `src/homespeaker/brain/service.py` (lines 278-295)
 - BREC-B12: read in `src/homespeaker/tracing.py` (lines 253-256)
-- BREC-B13: read in `src/homespeaker/brain/recorder.py` (lines 69-161) and `src/homespeaker/tracing.py` (lines 282-322)
+- BREC-B13: read in `src/homespeaker/brain/recorder.py` (lines 69-104) and `src/homespeaker/tracing.py` (lines 282-302)
+- BREC-B24: read in `src/homespeaker/brain/recorder.py` (lines 115-161) and `src/homespeaker/tracing.py` (lines 304-322)
+- BREC-B25: read in `src/homespeaker/brain/recorder.py` (lines 44-67, 77-141) and `src/homespeaker/tracing.py` (lines 294-322)
+- BREC-B26: read in `src/homespeaker/brain/recorder.py` (lines 54-61, 79-84, 143-161)
+- BREC-B27: read in `src/homespeaker/tracing.py` (lines 262-322)
 - BREC-B14: read in `src/homespeaker/brain/recorder.py` (lines 44-52, 106-113) and `src/homespeaker/brain/service.py` (line 259); that the entry of a cancelled request is there is tested in `tests/test_brain_records.py` (lines 375-376)
-- BREC-B15: refused calls tested in `tests/test_brain_records.py` (lines 379-424); a call without a result read in `src/homespeaker/brain/recorder.py` (lines 54-61)
+- BREC-B15: refused calls tested in `tests/test_brain_records.py` (lines 379-424); a failed call and one without a result read in `src/homespeaker/brain/recorder.py` (lines 54-61, 127-141)
 - BREC-B16: read in `src/homespeaker/brain/recorder.py` (lines 143-195)
 
 ## Open questions
@@ -58,7 +63,8 @@ Each states what a run's trace already holds (G9); no criterion asks for it.
 - U5 (Detail): the three names of the model-call entries
 - `tracing.py` cannot import `homespeaker.costs` as the modules stand: `costs.py` imports `PRICES` from `agent_evaluation.py`, which imports `tracing` (a cycle)
 - `calls_cost` takes no `FailedModelCall`; a call without a reply holds no numbers and adds nothing (triage A3)
-- A model with no held price shows the cost of its searches alone, so 0 without any; the text agent can be set to such a model, the brain asks none (BLIM-B22). A turn or run without a model call costs 0
+- A turn or run without a model call costs 0, as `calls_cost` of no calls
+- ALR-B1 says that a call of a model with no held price counts as costing nothing in a month's cost, while `calls_cost` counts its searches. No such call has a search today: the brain asks no such model (BLIM-B22) and the text agent searches nothing
 - The recorder is not told which request closes: `limits.py` (lines 355-411) sets `tool_choice` to none and usually appends a message, but none behind an open web use; a summary request carries the metadata `lc_source` = `summarization` (`assistant.py`, lines 209-224). Whether the callback's arguments show either was not checked
 - The recorder keys calls by `run_id` and reads no `parent_run_id`; how Deep Agents ties a researcher's runs to its `task` call was not verified (no library source in the workspace). `limits.py` marks the current task in a context variable (lines 253-261, 472-484), which `recorder.py` cannot import (`limits.py` imports the recorder)
 - Requests of a run go one at a time (BLIM-B20), so the times of two tasks' entries do not tell them apart
@@ -70,7 +76,7 @@ Each states what a run's trace already holds (G9); no criterion asks for it.
 - The brain's source is `run.incoming.source`, but `run.terminal` wins: `homespeaker think` sends `telegram` (`brain/client.py`, lines 52-58). `send_trace` takes no source, so each caller of the light agent has to give one
 - The light agent's turn entry keeps the cause of its failed call as AGT-B45 says; only the run's error text changes, though both come from one builder (`tracing.py`, lines 324-328)
 - Tests that pin today's form: the turn entry's exact attributes (`tests/test_tracing.py`, lines 139-143, 247), the run's error text (lines 379-380) and the entry name `model-call` of a run (`tests/test_brain_records.py`, lines 365-376, 415-424)
-- The tool entries of a run hold the arguments as one text under `input`, not as the object the model gave (`recorder.py`, lines 66, 125, 154); no test pins the form and no behaviour states it
+- The tool entries of a run hold the arguments as one text under `input`, not as the object the model gave (`recorder.py`, lines 66, 125, 154); no test pins the form and no behaviour states it. What LangChain puts into that text for a `task` call was not checked
 - A message refused as busy starts no run and has no trace (`service.py`, lines 139-140); a crash loses the trace of the runs under way, as BASK-B13 loses their replies
 - A stop of the service waits for traces still being sent (`service.py`, lines 380-381)
 - The trace and the journal write both run through `asyncio.to_thread` (`service.py`, lines 263 and 309), so many traces waiting on a dead Phoenix at once could hold up a journalled reply, which BREC-B23 does not allow
@@ -90,8 +96,8 @@ Each states what a run's trace already holds (G9); no criterion asks for it.
 ## Reading list
 
 - `docs/specs/agent-traces.spec.md` (TRACE-B1 to TRACE-B5, TRACE-AC1 to TRACE-AC5): the behaviours both traces share
-- `docs/specs/brain-records.spec.md` (BREC-B9 to BREC-B23, BREC-AC8 to BREC-AC16): the behaviours of a run's trace
-- `docs/specs/text-agent.spec.md` (lines 168-325, AGT-B15 to AGT-B19, AGT-B46, AGT-B51, AGT-B52): what a turn's trace holds already, which BREC-B13 links
+- `docs/specs/brain-records.spec.md` (BREC-B9 to BREC-B27, BREC-AC8 to BREC-AC20): the behaviours of a run's trace
+- `docs/specs/text-agent.spec.md` (lines 168-325, AGT-B15 to AGT-B19, AGT-B46, AGT-B51, AGT-B52): what a turn's trace holds already, which BREC-B13 and BREC-B24 to BREC-B27 link
 - `docs/specs/brain-limits.spec.md` (lines 3-5, BLIM-B9, BLIM-B20, BLIM-B25): what a closing request is, one request at a time and the limit sentence
 - `docs/specs/question-journal.spec.md` (JRN-B8, JRN-B9): the numbers of a call and how cost is added up
 - `docs/research/phoenix-limits-keys-and-cost.rsrch.md` (F18, F20 to F22): the names Phoenix reads and where its costs differ
@@ -111,4 +117,5 @@ Each states what a run's trace already holds (G9); no criterion asks for it.
 - `src/homespeaker/voice/check.py` (lines 89-102): the trace of `voice-check`
 - `tests/test_tracing.py` (lines 100-265, 346-426, 575-599): assertions on both traces
 - `tests/test_brain_records.py` (lines 101-182, 327-448): the brain's trace tests
+- `tests/test_costs.py` (lines 88-92): pins what a model with no held price costs
 - `tests/fake_claude_brain.py` (lines 55-105, 157-181): the fake API that bills searches and cache tokens
