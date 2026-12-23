@@ -153,6 +153,9 @@ Weight: light
 ## 3. Verification
 
 - `uv run pytest tests/test_unanswered_notes.py tests/test_unanswered_issues.py tests/test_telegram_watch.py tests/test_unanswered_eval.py tests/test_unanswered_store.py`
+- `uv run pytest tests/test_brain_noting.py tests/test_unanswered_gateway.py tests/test_unanswered_hand_over.py tests/test_unanswered_telegram.py`
+- `uv run pytest tests/test_brain_records.py tests/test_costs.py tests/test_gateway_compose.py tests/test_telegram_bot.py tests/test_outbox.py`
+- `uv run pytest tests/test_readme.py tests/test_trace_store.py tests/test_settings.py tests/test_eval_sample.py`
 - `make check`
 
 | Criterion | Test | Command |
