@@ -180,6 +180,7 @@ Weight: light
 - `uv run pytest tests/test_unanswered_issues.py`
 - `uv run pytest tests/test_brain_compose.py`
 - `uv run pytest tests/test_unanswered_store.py`
+- `uv run pytest tests/test_brain_agent.py tests/test_brain_client.py tests/test_brain_memory.py tests/test_brain_service.py tests/test_gateway_compose.py tests/test_readme.py tests/test_stack.py tests/test_trace_store.py tests/test_unanswered_gateway.py tests/test_unanswered_hand_over.py`
 
 `make check` runs the whole of `tests/`, so every test file that carries an id of a spec of this plan or reads a file that a row changes is run, beside the lint and the types.
 
