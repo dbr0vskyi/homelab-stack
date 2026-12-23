@@ -25,6 +25,10 @@ from homespeaker.records import CallKind, FailedModelCall, ModelCall, ToolCall
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 
+# The error of a research task that the money limit refuses before its first
+# request. It is told by its name: `limits` imports this module, not the other way.
+_REFUSED_TASK = "_NoRoomForTaskError"
+
 
 @dataclass(frozen=True)
 class _Asking:
@@ -219,7 +223,9 @@ class RunRecorder(BaseCallbackHandler):
         self._tool_ended(run_id, str(getattr(output, "content", output)), failed=failed)
 
     def on_tool_error(self, error: BaseException, *, run_id: UUID, **kwargs: object) -> None:
-        self._tool_ended(run_id, type(error).__name__, failed=True)
+        kind = type(error).__name__
+        # A refused task has started its tool call, and reads like any call not run.
+        self._tool_ended(run_id, "not run" if kind == _REFUSED_TASK else kind, failed=True)
 
     def _tool_ended(self, run_id: UUID, output: str, *, failed: bool) -> None:
         running = self._running.pop(run_id)
