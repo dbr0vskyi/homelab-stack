@@ -283,7 +283,7 @@ def test_a_file_without_a_suite_gets_no_check_of_every_answer() -> None:
     assert [score.name for score in run.scores] == ["contains"]
 
 
-# EVAL-AC47, AC 9
+# EVAL-B15
 def test_a_check_that_the_caller_adds_is_made_on_every_answer() -> None:
     def short(result: AgentResult) -> Failure | None:
         if len(result.answer) <= 4:

@@ -218,7 +218,7 @@ def test_not_matches_holds_only_where_the_pattern_is_nowhere(
     assert (check(expectation, answered(answer)) is None) is holds
 
 
-# EVAL-AC45, AC 8
+# EVAL-B43
 def test_not_matches_refuses_a_pattern_that_does_not_compile() -> None:
     with pytest.raises(ValidationError, match="regular expression"):
         NotMatches(not_matches="(")

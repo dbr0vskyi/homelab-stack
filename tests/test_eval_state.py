@@ -122,7 +122,7 @@ def test_the_function_is_given_what_the_case_states(tmp_path: Path) -> None:
     ]
 
 
-# EVST-AC2, AC 5
+# EVST-B2
 def test_a_function_of_two_arguments_is_still_called_with_two(tmp_path: Path) -> None:
     def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         return AgentResult(answer="a", tool_calls=[], seconds=1.0)
@@ -170,7 +170,7 @@ def test_a_reminder_needs_the_text_and_the_time(
         '{text: x, at: "2026-06-03 08:00", to: "2026-06-03 09:00"}',
     ],
 )
-# EVST-AC3, AC 4
+# EVST-B3
 def test_a_reminder_has_exactly_one_of_the_two_forms(tmp_path: Path, form: str) -> None:
     with pytest.raises(CaseFileError, match="case 'a'"):
         load(tmp_path, f"reminder: {form}")
@@ -193,7 +193,8 @@ def test_a_count_is_a_number_or_a_bound(
     tmp_path: Path, count: str, number: int, wanted: bool
 ) -> None:
     reminders = [reminder()] * number
-    tasks = [task("x", started=True)] * number
+    # A task that existed before the run is not one of the started tasks.
+    tasks = [task("x", started=True)] * number + [task("given")]
 
     assert holds(load(tmp_path, f"reminder_count: {count}"), stored(reminders=reminders)) is wanted
     assert holds(load(tmp_path, f"started_task_count: {count}"), stored(tasks=tasks)) is wanted

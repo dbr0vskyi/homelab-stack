@@ -215,7 +215,7 @@ def test_the_model_is_built_of_the_class_it_is_given(claude: FakeClaude) -> None
     assert type(make_model(Settings(), Offline)) is Offline
 
 
-# BEV-AC7, AC 4
+# BEV-B12
 def test_each_call_gives_its_arguments_under_the_names_the_model_gave(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -260,7 +260,7 @@ def test_each_call_gives_its_arguments_under_the_names_the_model_gave(
     assert searched.arguments == {"input": "{'query': 'a query'}"}
 
 
-# BEV-AC8, AC 8
+# BEV-B11
 @pytest.mark.parametrize(
     ("answer", "at_limit", "spoken", "text"),
     [
@@ -461,7 +461,7 @@ def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
     assert "And another?" in said(bodies["researcher"])
 
 
-# BEV-AC3, BEV-AC9, AC 1, AC 13
+# BEV-AC3, BEV-AC9, AC 1
 @pytest.mark.parametrize(
     ("name", "requests"),
     [("chat", 12), ("background", 12), ("researcher", 6), ("voice", 5)],
@@ -724,6 +724,27 @@ def test_each_parts_answer_is_what_the_brain_would_send(claude: FakeClaude) -> N
     for name, run in runs.items():
         assert run["answer"] == "Short words.\n\nThe full answer.", name
         assert run["spoken"] is None
+
+
+# BEV-AC8, AC 8
+@pytest.mark.parametrize("name", ["chat", "background", "voice"])
+def test_an_answer_given_at_a_limit_says_so(claude: FakeClaude, name: str) -> None:
+    write_suite(name, BRAIN_PROMPTS[name], case("one", "What is new?"))
+    # The model asks for a tool until it may call none, and then it answers.
+    claude.script = lambda body: (
+        reply("Short words.\n\nThe full answer.")
+        if closing(body)
+        else reply(use("weather", {"when": "now"}))
+    )
+
+    run = one_run(evaluate(name)[1], "one")
+
+    if name == "voice":
+        assert run["spoken"] == f"Short words. {LIMIT}"
+        assert run["answer"] == f"The full answer.\n\n{LIMIT}"
+    else:
+        assert run["spoken"] is None
+        assert run["answer"] == f"Short words.\n\nThe full answer.\n\n{LIMIT}"
 
 
 # BEV-AC15, AC 8
