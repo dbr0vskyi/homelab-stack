@@ -13,7 +13,7 @@ The smart agent works on one message of a chat at a time, so long work keeps the
 - G5: `docs/specs/brain.spec.md` (BRAIN-B23); the voice tools stay as BRAIN-B17 states them, which leaves out every tool of background tasks
 - G6: `docs/specs/brain-limits.spec.md` (BLIM-B10, BLIM-B11, BLIM-B20, BLIM-B23, BLIM-B25 to BLIM-B32)
 - G7: `docs/specs/brain-client.spec.md` (BASK-B7, BASK-B13, BASK-B14)
-- G8: `docs/specs/brain-records.spec.md` (BREC-B1, BREC-B4, BREC-B9, BREC-B10)
+- G8: `docs/specs/brain-records.spec.md` (BREC-B1, BREC-B4, BREC-B11, BREC-B10)
 - G9: `docs/specs/brain-service.spec.md` (BSVC-B2, BSVC-B7, BSVC-AC7)
 - G10: `docs/specs/brain-client.spec.md` (BASK-B15)
 - G11: `docs/specs/brain-client.spec.md` (BASK-B16)
@@ -29,7 +29,7 @@ The smart agent works on one message of a chat at a time, so long work keeps the
 - U4: Owner: b, by the ruling: a crash or a power cut is a stop too; a task is kept in the data folder until it has ended, its chat is told once, and it is not started again (BASK-B14, BTASK-B19)
 - U5: Owner: a, by the ruling: `homespeaker think` starts no background task (BTASK-B2)
 - U6: Owner: b, by the ruling: spoken questions have two places of their own beside the three of text messages, tasks their own two, seven runs at most (BRAIN-B23, BLIM-B11, BLIM-B26, BSVC-AC7)
-- U7: Answered: `send_run_trace` takes a question, times, records and an answer and no name or tag, and each call is a trace of its own (`src/homespeaker/tracing.py`, lines 96-122 and 176-189), so only the content tells two traces apart (BREC-B9)
+- U7: Answered: `send_run_trace` takes a question, times, records and an answer and no name or tag, and each call is a trace of its own (`src/homespeaker/tracing.py`, lines 96-122 and 176-189), so only the content tells two traces apart (BREC-B11)
 
 ## Changed documents
 
@@ -37,7 +37,7 @@ The smart agent works on one message of a chat at a time, so long work keeps the
 - `docs/specs/brain-limits.spec.md`: Purpose, Depends on, Does not own, BLIM-B10, BLIM-B11, BLIM-B20, BLIM-B23, BLIM-B25, new BLIM-B26 to BLIM-B32, BLIM-AC7, BLIM-AC8, BLIM-AC13, BLIM-AC16, BLIM-AC18, new BLIM-AC19 to BLIM-AC23
 - `docs/specs/brain.spec.md`: Does not own, BRAIN-B7, BRAIN-B11, BRAIN-B23, BRAIN-AC6, BRAIN-AC16
 - `docs/specs/brain-client.spec.md`: Depends on, Does not own, BASK-B7, BASK-B9, BASK-B13, new BASK-B14 to BASK-B16, BASK-AC6, new BASK-AC11 to BASK-AC13
-- `docs/specs/brain-records.spec.md`: Depends on, BREC-B1, BREC-B4, new BREC-B9 and BREC-B10, BREC-AC1, BREC-AC3, new BREC-AC8 and BREC-AC9
+- `docs/specs/brain-records.spec.md`: Depends on, BREC-B1, BREC-B4, new BREC-B11 and BREC-B10, BREC-AC1, BREC-AC3, new BREC-AC10 and BREC-AC9
 - `docs/specs/brain-service.spec.md`: Depends on, BSVC-B2, BSVC-B7, BSVC-AC4, new BSVC-AC7
 - `docs/specs/overview.spec.md`: Purpose
 - `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`: sources, F20 to F22, conclusion 10
@@ -55,7 +55,7 @@ The smart agent works on one message of a chat at a time, so long work keeps the
 - The brain runs tasks itself, not as Deep Agents' asynchronous sub-agents (`docs/adr/brain-runs-background-tasks-itself.adr.md`).
 - One message can now cause 3.18 US dollars (BLIM-B32). Constraint C4 of the harness record, about 1 dollar a message, is read as bounding the message's own run; each task is a run of its own with that same bound. Both figures hold while no PDF is read, as for a message today (the record's Risks, BLIM-AC9, BLIM-AC21).
 - A task cut off by a crash or a power cut is journalled at the next start with its answered calls (BREC-B10), because criterion 12 counts the cost of every task and U4 makes a crash a stop.
-- A task's trace is told apart by its input, `Background task: ` and then the task text (BREC-B9). Nothing in `tracing.py` changes, so a trace name or tag of its own is left to the tracing work, for the report.
+- A task's trace is told apart by its input, `Background task: ` and then the task text (BREC-B11). Nothing in `tracing.py` changes, so a trace name or tag of its own is left to the tracing work, for the report.
 
 ## Inferred behaviours
 
@@ -116,7 +116,7 @@ The smart agent works on one message of a chat at a time, so long work keeps the
 - `docs/specs/brain-limits.spec.md` (BLIM-B11, BLIM-B20, BLIM-B23, BLIM-B25 to BLIM-B32): places, waiting, amounts, time and the limit sentence
 - `docs/specs/brain.spec.md` (BRAIN-B7, BRAIN-B11, BRAIN-B17, BRAIN-B23, BRAIN-B24): order of messages, research in memory, voice tools, two voice questions, unfinished runs
 - `docs/specs/brain-client.spec.md` (BASK-B7, BASK-B9, BASK-B13 to BASK-B16): stops, crashes, failures and the outbox
-- `docs/specs/brain-records.spec.md` (BREC-B1, BREC-B4, BREC-B9, BREC-B10): replies, journal, trace and the crash entry
+- `docs/specs/brain-records.spec.md` (BREC-B1, BREC-B4, BREC-B11, BREC-B10): replies, journal, trace and the crash entry
 - `docs/specs/brain-service.spec.md` (BSVC-B2, BSVC-B7): the measured limit and the private folder
 - `docs/adr/brain-runs-background-tasks-itself.adr.md` (Decision, Risks): own runs, and the context a task must not take over
 - `src/homespeaker/brain/service.py` (lines 44-130, 131-275, 297-391, 402-442): runs, places, endings, stop and start

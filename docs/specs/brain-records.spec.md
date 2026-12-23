@@ -78,7 +78,7 @@ WHEN the brain writes a log line or a trace THE brain SHALL leave the conversati
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a message is remembered and a reminder is kept THEN no line holds the name
 - GIVEN a run that fails WHEN it is logged and traced THEN neither holds the name
 
-### BREC-B9 A background task's trace says what it is
+### BREC-B11 A background task's trace says what it is
 
 WHEN the brain sends the trace of a background task's run THE brain SHALL give as its input `Background task: ` followed by the task text.
 
@@ -101,5 +101,5 @@ WHEN the service starts after a crash or a power cut ended it before the run of 
 - BREC-AC5 (BREC-B6): The trace of a researched message holds every model request and tool call, the researcher's and its searches included
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
-- BREC-AC8 (BREC-B5, BREC-B9): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `
+- BREC-AC10 (BREC-B5, BREC-B11): A message that starts a background task and the task send one trace each, and the input of the task's trace begins with `Background task: `
 - BREC-AC9 (BREC-B10): A service killed with a running background task, or after a task's run ended and before its entry was added, and started again adds one journal entry with the task's answered model calls; a further start adds none, and a task that only waited has none

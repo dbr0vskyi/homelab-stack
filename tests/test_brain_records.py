@@ -661,7 +661,7 @@ def test_a_task_lost_in_a_crash_is_journalled_once_at_the_next_start(
     assert len(journal()) == 3
 
 
-# BREC-AC8, AC 12
+# BREC-AC10, AC 12
 def test_a_task_is_a_trace_of_its_own(
     home: Path,
     claude: FakeClaude,

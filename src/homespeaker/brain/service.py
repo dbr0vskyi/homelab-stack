@@ -106,7 +106,7 @@ class _Run:
 
     @property
     def traced(self) -> str:
-        """The question of the run's trace, which tells a task from the message (BREC-B9)."""
+        """The question of the run's trace, which tells a task from the message (BREC-B11)."""
         text = self.incoming.text
         return text if self.number is None else f"Background task: {text}"
 
