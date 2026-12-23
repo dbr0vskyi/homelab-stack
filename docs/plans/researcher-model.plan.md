@@ -1,7 +1,7 @@
 ---
 task: researcher-model
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/brain.spec.md, docs/specs/settings.spec.md, docs/specs/brain-service.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain-records.spec.md, docs/specs/question-journal.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/evaluation.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 
