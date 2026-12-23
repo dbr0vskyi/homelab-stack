@@ -56,7 +56,7 @@ WHEN no stop name contains an asked name THE departure board SHALL take as a sto
 
 WHEN the departure board compares names by sound THE departure board SHALL write each without case, Polish diacritics (TRAM-B2) and any character but letters, digits and spaces, and then replace in this order: `sch`→`s`, `szcz`→`s`, `sz`→`s`, `cz`→`c`, `ch`→`h`, `sh`→`s`, `rz`→`z`, `zh`→`z`, `dz`→`z`, `ck`→`k`, `ph`→`f`, `th`→`t`, `qu`→`kw`, `x`→`ks`, `w`→`v`, `j`→`y`, `tz`→`c`, `ts`→`c`, `ie`→`e`, `ee`→`i`, `oo`→`u`, `ou`→`u`, `y`→`i`, `q`→`k`.
 
-- GIVEN the stop `Mistrzejowice` WHEN it is compared by sound THEN it is written `misceiovice`
+- GIVEN the stop `Mały Płaszów` WHEN it is compared by sound THEN it is written `mali plasov`
 - GIVEN the stop `Czerwone Maki P+R` WHEN it is compared by sound THEN it is written `cervone maki pr`
 - GIVEN the stop `Rondo Mogilskie` WHEN it is compared by sound THEN it is written `rondo mogilske`
 
@@ -82,7 +82,7 @@ WHEN no stop name contains an asked name THE departure board SHALL count a stop 
 - TRAM-AC3 (TRAM-B3): A whole stop name selects that stop alone, though a longer stop name contains it
 - TRAM-AC4 (TRAM-B3): A text that only one stop name contains selects that stop
 - TRAM-AC5 (TRAM-B4): A text that is part of two stop names and the whole of none makes the command exit 2 and print both names
-- TRAM-AC6 (TRAM-B4): A misspelled name that no stop name contains, and that is more alike to the stop meant than to any other, makes the command exit 2 and print at most 3 stop names, that stop's first
+- TRAM-AC6 (TRAM-B4, TRAM-B41): A misspelled name that no stop name contains, similar to the stop meant and more alike to it than to any other, makes the command exit 2 and print at most 3 stop names, that stop's first
 - TRAM-AC39 (TRAM-B4): Of more than 5 stop names that contain the text, the 5 closest to it are printed
 - TRAM-AC46 (TRAM-B4): A name that no stop name contains or is similar to makes the command exit 2 and say that no stop has a similar name, with no stop name
 - TRAM-AC52 (TRAM-B40): A name that no stop name contains, and that reads as a stop's name once spaces are left out and `w` is read as `v`, makes the command offer that stop
@@ -90,5 +90,5 @@ WHEN no stop name contains an asked name THE departure board SHALL count a stop 
 - TRAM-AC54 (TRAM-B41, TRAM-B4): With no stop name that contains the asked name, a stop name below 0.55 to it by spelling and by sound is never offered, and one at 0.55 or more by either is offered when no more than 3 reach 0.55
 - STOP-AC1 (STOP-B1, TRAM-B41): A name that no stop name contains, below 0.55 to a stop name by spelling and at 0.55 or more by sound, makes the command offer that stop when no more than 3 names are similar
 - STOP-AC2 (STOP-B1): The likeness by sound of `vovil` to `Wawel` is 0.76, and that of `olshina` to `Stara Olszyna` is 1
-- STOP-AC3 (STOP-B2): `Mistrzejowice` and `misceiovice` have a likeness by sound of 1, and so have `Czerwone Maki P+R` and `cervone maki pr`
+- STOP-AC3 (STOP-B2): `Mały Płaszów` and `mali plasov` have a likeness by sound of 1, and so have `Czerwone Maki P+R` and `cervone maki pr`
 - STOP-AC4 (STOP-B3): Each of `Plac` and `plak`, `czarna` and `karna`, and `willa` and `vila` has a likeness by sound of 1
