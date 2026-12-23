@@ -386,7 +386,7 @@ def test_the_model_is_told_what_tool_results_show(caplog: pytest.LogCaptureFixtu
         assert named in system
 
 
-# CHK-AC14, CHK-AC15, CHK-AC10, CASE-AC8, AC 2
+# CHK-AC14, CHK-AC15, CHK-AC10, AC 2
 def test_the_model_is_told_when_a_tool_contradicts(caplog: pytest.LogCaptureFixture) -> None:
     rig = rig_with(caplog, verdict())
 

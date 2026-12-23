@@ -20,7 +20,12 @@ What the phases' own test runs showed, as their notes say:
 - `uv run pytest tests/test_telegram_watch.py` (phase 3): 26 passed
 - `uv run pytest tests/test_unanswered_eval.py` (phase 4): 17 passed
 
-The plan's verification commands were not run in this step. The preview, `tempergraph self-check`, exited 127 with "the engine is not installed" and ran none of them, so the gate's run is their first on the whole change:
+After the changes to the tests that the review asked for:
+
+- `uv run pytest tests/test_unanswered_issues.py tests/test_unanswered_eval.py tests/test_unanswered_notes.py`: 149 passed
+- `uv run ruff check tests`, `uv run ruff format --check tests` and `uv run mypy`: passed
+
+The plan's verification commands were not run in this step. The preview, `tempergraph self-check`, exited 127 with "the engine is not installed" and ran none of them, so their result is the gate's:
 
 - `uv run pytest tests/test_unanswered_notes.py tests/test_unanswered_issues.py tests/test_telegram_watch.py tests/test_unanswered_eval.py tests/test_unanswered_store.py`
 - `uv run pytest tests/test_brain_noting.py tests/test_unanswered_gateway.py tests/test_unanswered_hand_over.py tests/test_unanswered_telegram.py`
@@ -38,4 +43,9 @@ The spec folder was searched for what the changed files give to someone outside:
 - Phase 2: the `words` dict of the ISS-AC7 test is typed `dict[str, Any]` for mypy.
 - Phases 2 and 3: the completed marks of a phase were written in three and in two edits of the plan, not in one.
 - Row 4.4: its two exit-2 inputs already passed before the code change, because `cause` was then refused as an unknown field.
+- Row 1.2: the new test's comment leaves out CASE-AC8, as the test asserts only the contradiction part of it; two other tests of the file carry it.
+- Row 2.1: there is no "none" case of one `misunderstood` or contradicted case opening its issue. A check that finds a case always names an ability, so the tests' `case` helper gives these causes `other` where no ability is named.
+- Row 2.4: the test of the message's links leaves out ISS-AC9, as it makes one run and no retry; other tests of the file carry it.
+- Row 2.6: the ISS-AC7 test keeps its technical failures as the program writes them, with no explanation, the stage `agent` and a kind on no list, so the issue it expects is `Technical failure: agent, other`.
+- Row 4.4: its comment leaves out CEV-AC13, as refusing a case file proves nothing about the report's wrong causes; `test_case_eval_lists_each_wrong_cause` carries it.
 - AC 6 is open: the measurement with the real model is the operator's, after delivery.

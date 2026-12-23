@@ -345,7 +345,7 @@ def test_case_eval_without_the_api_key_exits_2(
         "cases: [",  # not YAML
         yaml.safe_dump({"cases": [check_case("twice"), check_case("twice")]}),
         yaml.safe_dump({"cases": [check_case("plain", expect={"answered": False})]}),
-        # CEV-AC13: an answered case with a cause, and a cause that no check gives
+        # An answered case with a cause, and a cause that no check gives.
         yaml.safe_dump(
             {"cases": [check_case("plain", expect={"answered": True, "cause": "misunderstood"})]}
         ),
