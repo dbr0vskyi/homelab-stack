@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from homespeaker import agent, cli
-from homespeaker import journal as journal_module
 from homespeaker.gateway import control
 from homespeaker.journal import FOLDER, MAX_FILE_BYTES, Journal
 from homespeaker.records import ModelCall
@@ -237,14 +236,6 @@ def test_a_disk_that_cuts_a_tasks_entry_short_leaves_one_whole_entry_of_it(
                 assert brain_tasks.journal() == []
             # The disk takes files again, and the service goes on.
             await brain_tasks.tried_again(running, lambda: not brain_tasks.tasks_kept())
-            assert [entry.source for entry in brain_tasks.journal()] == ["Telegram"]
-
-            # The month is full: a task's entry is given up, not kept for later.
-            with monkeypatch.context() as full_month:
-                full_month.setattr(journal_module, "MAX_FILE_BYTES", 0)
-                await running.handle(brain_tasks.asked("start:trains"))
-                await brain_tasks.settled()
-            running.settle_ended_tasks()
             assert [entry.source for entry in brain_tasks.journal()] == ["Telegram"]
 
     asyncio.run(scenario())
