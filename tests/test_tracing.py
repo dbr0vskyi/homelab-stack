@@ -2,7 +2,8 @@
 
 The model is replaced at HTTP level and Phoenix by replacing
 `tracing.make_exporter`, so a test reads every span that would be sent. The
-tests of the sender itself replace `urllib.request.urlopen` instead.
+tests of the sender itself replace `tracing.post_once` instead, or, where they
+count the connections it opens, `socket.create_connection`.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 import email.message
 import io
 import json
+import socket
 import threading
 import time
 import urllib.error
@@ -162,7 +164,7 @@ def test_a_turn_returns_before_anything_is_sent(exported: InMemorySpanExporter) 
 def test_each_model_call_is_an_entry_with_model_provider_and_tokens(
     exported: InMemorySpanExporter,
 ) -> None:
-    # AGT-AC16, AGT-B16, AGT-AC43, AGT-AC46, AC 1
+    # AGT-AC16, AGT-B16, AGT-AC42, AGT-AC43, AGT-AC46, AC 1
     claude = FakeClaude(
         asks(use("set_timer", {"minutes": 3}), tokens=(10, 5)), words(tokens=(20, 7))
     )
@@ -392,11 +394,10 @@ def test_the_exporter_posts_the_spans_to_phoenix_with_the_key(
         monkeypatch.setenv("PHOENIX_URL", url)
     posted: list[tuple[urllib.request.Request, float]] = []
 
-    def accept(request: urllib.request.Request, *, timeout: float) -> io.BytesIO:
+    def accept(request: urllib.request.Request, *, timeout: float) -> None:
         posted.append((request, timeout))
-        return io.BytesIO()
 
-    monkeypatch.setattr(urllib.request, "urlopen", accept)
+    monkeypatch.setattr(tracing, "post_once", accept)
     run(FakeClaude(words("It is noon.")))
 
     [(request, timeout)] = posted
@@ -417,12 +418,14 @@ def test_nothing_is_sent_without_the_phoenix_key(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # AGT-AC18, AC 3
-    # `no_web` makes `urlopen` raise, so a request would show in the made list too.
     made: list[Settings] = []
     monkeypatch.setattr(tracing, "make_exporter", made.append)
+    requested: list[object] = []
+    monkeypatch.setattr(tracing, "post_once", lambda request, *, timeout: requested.append(request))
 
     assert run(FakeClaude(words("It is noon."))).answer == "It is noon."
     assert made == []
+    assert requested == []
     assert capsys.readouterr() == ("", "")
 
 
@@ -469,7 +472,7 @@ def test_a_failed_send_is_explained_at_debug_only(
     def fail(*_args: object, **_kwargs: object) -> None:
         raise error
 
-    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    monkeypatch.setattr(tracing, "post_once", fail)
     answer_ask_with(monkeypatch, words("It is noon."))
     caplog.set_level("DEBUG", logger="homespeaker")
 
@@ -504,6 +507,95 @@ def test_a_failure_while_the_spans_are_built_is_explained_at_debug_only(
     assert run(FakeClaude(words("It is noon."))).answer == "It is noon."
 
     assert_only_debug_lines(caplog, "KeyError")
+
+
+class FakeSocket:
+    """The connection the sender opens: it keeps what was sent and gives one reply."""
+
+    def __init__(self, reply: bytes) -> None:
+        self.reply = reply
+        self.sent = b""
+
+    def setsockopt(self, *_args: object) -> None:
+        pass
+
+    def settimeout(self, _timeout: float | None) -> None:
+        pass
+
+    def sendall(self, data: bytes) -> None:
+        self.sent += data
+
+    def makefile(self, *_args: object, **_kwargs: object) -> io.BytesIO:
+        return io.BytesIO(self.reply)
+
+    def close(self) -> None:
+        pass
+
+
+# A redirect to each of these must reach neither of the hosts they name.
+ELSEWHERE = "http://elsewhere.example.test/v1/traces"
+SAME_HOST = "http://phoenix.example.test:6006/other"
+
+
+@pytest.mark.parametrize(
+    ("status", "location", "proxy"),
+    [
+        (301, ELSEWHERE, False),
+        (302, ELSEWHERE, False),
+        (303, ELSEWHERE, False),
+        (307, ELSEWHERE, False),
+        (308, ELSEWHERE, False),
+        (302, SAME_HOST, False),
+        (307, ELSEWHERE, True),
+    ],
+    ids=["301", "302", "303", "307", "308", "same host", "proxy"],
+)
+@pytest.mark.usefixtures("phoenix_key")
+def test_a_trace_and_its_key_go_to_phoenix_alone(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+    location: str,
+    proxy: bool,
+) -> None:
+    # AGT-AC48, AGT-AC49, AC 5
+    monkeypatch.setenv("PHOENIX_URL", "http://phoenix.example.test:6006")
+    for name in ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"):
+        if proxy:
+            monkeypatch.setenv(name, "http://proxy.example.test:3128")
+        else:
+            monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+
+    reply = (
+        f"HTTP/1.1 {status} Moved\r\nLocation: {location}\r\n"
+        "Content-Length: 0\r\nConnection: close\r\n\r\n"
+    ).encode()
+    opened: list[tuple[tuple[str, int], FakeSocket]] = []
+
+    def connect(address: tuple[str, int], *_args: object, **_kwargs: object) -> FakeSocket:
+        opened.append((address, FakeSocket(reply)))
+        return opened[-1][1]
+
+    monkeypatch.setattr(socket, "create_connection", connect)
+    # So that `send_trace` returns only after the sending has ended.
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 30)
+    answer_ask_with(monkeypatch, words("It is noon."))
+    caplog.set_level("DEBUG", logger="homespeaker")
+
+    assert cli.main(["ask", QUESTION]) == cli.EXIT_OK
+
+    assert capsys.readouterr().out == "It is noon.\n"
+    [(address, connection)] = opened
+    assert address == ("phoenix.example.test", 6006)
+    assert connection.sent.count(b"POST ") == 1
+    assert connection.sent.startswith(b"POST /v1/traces HTTP/1.1\r\n")
+    assert f"Bearer {PHOENIX_KEY}".encode() in connection.sent
+    assert_only_debug_lines(
+        caplog, f"Phoenix answered with a redirect (HTTP {status}), which is not followed"
+    )
 
 
 class BlockingExporter(SpanExporter):
