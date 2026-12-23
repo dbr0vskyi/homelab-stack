@@ -6,6 +6,7 @@ at HTTP level and Phoenix by an exporter that keeps the spans.
 
 from __future__ import annotations
 
+import json
 import re
 import wave
 from collections.abc import Callable
@@ -104,6 +105,7 @@ def test_the_audio_stays_in_memory_and_off_the_network(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # TURN-AC18, TURN-AC19, TURN-AC21, AC 1
+    # TRACE-AC1, AC 3: `voice-check` is run at a terminal.
     keep_traces(monkeypatch)
     monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
     recording = wav(clean_env / "question.wav")
@@ -125,6 +127,7 @@ def test_the_audio_stays_in_memory_and_off_the_network(
     assert sorted(span.name for span in spans) == sorted(["turn", "model-call", *STAGES])
     [turn] = [span for span in spans if span.name == "turn"]
     assert attributes(turn)["input.value"] == QUESTION
+    assert json.loads(attributes(turn)["metadata"])["source"] == "terminal"
     assert not [s for s in spans if piece.hex() in s.to_json() or "\\u00" in s.to_json()]
 
 
