@@ -127,6 +127,7 @@ Weight: heavy (many-tests)
 - `make check`
 - `uv run pytest tests/test_tracing.py tests/test_brain_client.py tests/test_brain_records.py`
 - `uv run pytest tests/test_gateway_hand_over.py tests/test_gateway_tracing.py tests/test_gateway_sessions.py`
+- `uv run pytest tests/test_agent_evaluation.py tests/test_brain_limits.py tests/test_brain_service.py tests/test_gateway_turn.py tests/test_journal.py tests/test_readme.py tests/test_stages.py tests/test_voice_check.py tests/test_unanswered_hand_over.py`
 
 `make check` runs the lint, the format, the types, the shell syntax and the whole test suite, so every test that carries an id of a spec of this work, globs the spec files or names a changed file is run.
 
