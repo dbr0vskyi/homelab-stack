@@ -3,9 +3,12 @@
 `GatewayService` holds the models and the one turn under way. The connection
 hands it what the device reports:
 
-- a start request starts a turn, and ends an earlier one with nothing sent;
+- a start request starts a turn, and ends an earlier one with nothing sent; a
+  follow-up turn that was not asked for ends unanswered;
 - a wake word during a turn (`barge_in`) or a stop request ends the turn and
   sends what closes it on the device;
+- a wake word during a follow-up turn that records
+  (`wake_word_in_follow_up`) goes on with it as a turn of the wake word;
 - a lost connection ends it, with nobody to tell.
 
 Each of these acts, before anything else can run, on the turn that was current
@@ -35,6 +38,7 @@ from homespeaker.gateway import control
 from homespeaker.gateway import say as say_turns
 from homespeaker.gateway.connection import keep_connected
 from homespeaker.gateway.device import DeviceClient, make_device
+from homespeaker.gateway.follow_up import FOLLOW_UP_PHRASE, FollowUps
 from homespeaker.gateway.turn import ANSWER_SECONDS, APOLOGY, Turn, TurnParts
 from homespeaker.journal import Journal
 from homespeaker.settings import Settings
@@ -62,6 +66,7 @@ class _SayRequest:
     text: str
     # The turn the device started next, or `None` when the connection was lost.
     started: asyncio.Future[Turn | say_turns.SayTurn | None]
+    met_follow_up: bool = False  # that turn was a follow-up turn
 
 
 class GatewayService:
@@ -89,6 +94,7 @@ class GatewayService:
             apology=b"",
             journal=Journal(settings),
             conversation=Conversation(CONVERSATION_QUIET_SECONDS, clock=clock),
+            follow_ups=FollowUps(device, settings),
             answer_seconds=answer_seconds,
         )
         self._turn: Turn | say_turns.SayTurn | None = None
@@ -102,10 +108,11 @@ class GatewayService:
         pieces = [audio async for audio in self._parts.synthesizer.speak(APOLOGY)]
         self._parts = replace(self._parts, apology=b"".join(pieces))
 
-    def connected(self, speak: UserService | None) -> None:
-        """The device is connected, with its `speak` action if it has one."""
+    def connected(self, speak: UserService | None, listen: UserService | None = None) -> None:
+        """The device is connected, with its `speak` and `listen` actions if it has them."""
         self._connected = True
         self._speak_action = speak
+        self._parts.follow_ups.listen = listen
 
     async def handle_start(
         self,
@@ -115,19 +122,26 @@ class GatewayService:
         wake_word_phrase: str | None,
     ) -> int:
         """The device starts a turn, so an earlier one is over there (TURN-B14)."""
-        # A `say` turn starts on no wake word.
-        self._end_turn(close=False, wake_word=wake_word_phrase != say_turns.SAY_PHRASE)
+        say = wake_word_phrase == say_turns.SAY_PHRASE
+        follow_up = wake_word_phrase == FOLLOW_UP_PHRASE
+        # Neither a `say` turn nor a follow-up turn starts on a wake word.
+        self._end_turn(close=False, wake_word=not say and not follow_up)
+        # Whatever starts, no follow-up turn is expected after it.
+        asked = self._parts.follow_ups.take_asked()
         request, self._request = self._request, None
         turn: Turn | say_turns.SayTurn
-        if wake_word_phrase == say_turns.SAY_PHRASE:
-            # Without a request nobody asked for it: it ends unanswered (GATE-B13).
-            text = None if request is None else request.text
+        if say or (follow_up and not asked):
+            # A turn that nobody asked for ends unanswered (GATE-B13).
+            text = request.text if say and request is not None else None
             turn = say_turns.SayTurn(
                 self._parts.device, self._parts.synthesizer, text, on_finished=self._finished
             )
         else:
-            turn = Turn(self._parts, on_finished=self._finished)
+            if not follow_up:
+                self._parts.follow_ups.wake_word()
+            turn = Turn(self._parts, on_finished=self._finished, follow_up=follow_up)
         if request is not None and not request.started.done():
+            request.met_follow_up = follow_up
             request.started.set_result(turn)
         self._turn = turn
         self._keep(turn.start())
@@ -148,9 +162,17 @@ class GatewayService:
         """The device's `barge_in` event: a wake word while a turn is under way."""
         if event_type == "wake_word":
             self._end_turn(close=True, wake_word=True)
+        elif (
+            event_type == "wake_word_in_follow_up"
+            and isinstance(self._turn, Turn)
+            and self._turn.take_over()
+        ):
+            self._parts.follow_ups.wake_word()
 
     def connection_lost(self) -> None:
         self._connected, self._speak_action = False, None
+        self._parts.follow_ups.listen = None
+        self._parts.follow_ups.take_asked()
         self._end_turn(close=False)
         if self._request is not None and not self._request.started.done():
             self._request.started.set_result(None)
@@ -183,6 +205,8 @@ class GatewayService:
                 self._request = None
         if turn is None:
             return _NOT_CONNECTED
+        if request.met_follow_up:
+            return _BUSY
         if not isinstance(turn, say_turns.SayTurn):
             return say_turns.WAKE_WORD_FIRST
         assert turn.task is not None  # noqa: S101 (`handle_start` started it)

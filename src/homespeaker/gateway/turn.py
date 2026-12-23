@@ -1,15 +1,21 @@
-"""One spoken turn, from the wake word to the end of its answer (voice-turn.spec.md).
+"""One spoken turn, from its start to the end of its answer (voice-turn.spec.md).
 
-Each turn is one Pipecat pipeline of its own:
+A turn starts on the wake word, or, as a follow-up turn, because the gateway
+asked the device to listen again (follow-up-turn.spec.md). Each turn is one
+Pipecat pipeline of its own:
 
     recorder -> speech-to-text -> agent -> text-to-speech -> device
 
 Cancelling the pipeline is what ends a turn early. The events the device gets are
 those of the contract with the firmware
-(docs/adr/voice-connection-between-gateway-and-speaker.adr.md, point 2).
+(docs/adr/voice-connection-with-follow-up-turns.adr.md).
 
 Words that were said or are to be said are logged at DEBUG only, and a warning
 names the stage and the kind of failure, never an error's message (TURN-B20).
+What a follow-up turn hears may not be meant for the speaker: its DEBUG lines
+wait until the agent has ended, and unless it was meant they are dropped and
+nothing is traced (FUP-B13, FUP-B14). Until it has answered or called a tool, a
+follow-up turn also fails without a sound (FUP-B11).
 """
 
 from __future__ import annotations
@@ -17,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable
-from contextlib import aclosing
+from contextlib import aclosing, nullcontext
 from dataclasses import dataclass
 from typing import ClassVar, cast
 
@@ -28,14 +34,15 @@ from aioesphomeapi.core import APIConnectionError
 from homespeaker import agent, tracing
 from homespeaker.conversation import Conversation, Exchange
 from homespeaker.gateway.device import DeviceClient
+from homespeaker.gateway.follow_up import FollowUps, is_ending, is_silence
 from homespeaker.gateway.pacing import Pacer
 from homespeaker.journal import Journal
-from homespeaker.logs import forward_loguru
-from homespeaker.records import FailedTurn, StageTime
+from homespeaker.logs import HeldLines, forward_loguru
+from homespeaker.records import FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
 from homespeaker.voice import stages
-from homespeaker.voice.audio import RATE
-from homespeaker.voice.detector import Recorder, SpeechDetector
+from homespeaker.voice.audio import RATE, rms
+from homespeaker.voice.detector import NO_SPEECH_SECONDS, Recorder, SpeechDetector
 from homespeaker.voice.speech_to_text import Transcriber
 from homespeaker.voice.text_to_speech import Synthesizer
 
@@ -83,6 +90,7 @@ class TurnParts:
     journal: Journal
     apology: bytes  # its audio, made at start, so that a broken voice can say it
     conversation: Conversation  # what the earlier turns said (TURN-B30)
+    follow_ups: FollowUps
     answer_seconds: float = ANSWER_SECONDS
 
 
@@ -111,10 +119,26 @@ def _kind(failed: FailedTurn) -> str:
 class Turn:
     """One turn under way. `end` may be called at any moment."""
 
-    def __init__(self, parts: TurnParts, on_finished: Callable[[Turn], None]) -> None:
+    def __init__(
+        self,
+        parts: TurnParts,
+        on_finished: Callable[[Turn], None],
+        *,
+        follow_up: bool = False,
+    ) -> None:
         self.parts = parts
         self._on_finished = on_finished
-        self.recorder = Recorder(parts.detector)
+        self.follow_up = follow_up  # false again once the wake word takes over
+        wait = parts.settings.follow_up_seconds if follow_up else NO_SPEECH_SECONDS
+        self.recorder = Recorder(parts.detector, no_speech=wait)
+        self.recording = False  # the recorder has begun
+        # What tells whether a follow-up turn may fail aloud.
+        self._answered = False
+        self._tool_called = False
+        self._quiet = False  # it failed early: no apology (FUP-B11)
+        self._sent_whole = False  # all of a finished answer has been sent
+        # The DEBUG lines of a follow-up turn, until it is known whether it was meant.
+        self.held = HeldLines()
         self.chunks: asyncio.Queue[bytes | None] = asyncio.Queue(_INPUT_CHUNKS)
         self.pacer = Pacer(self._send_audio)
         # What the trace holds.
@@ -158,6 +182,24 @@ class Turn:
         if self._listening and not self.chunks.full():
             self.chunks.put_nowait(None)
 
+    def take_over(self) -> bool:
+        """The wake word during a follow-up turn that records: record anew as its turn.
+
+        `False`, with nothing changed, when this is no such turn.
+        """
+        if self.over or not self.follow_up or not self._listening:
+            return False
+        self.follow_up = False
+        # What was said before the wake word is not part of the question.
+        while not self.chunks.empty():
+            self.chunks.get_nowait()
+        if self.recording:
+            self.recorder.start_over(NO_SPEECH_SECONDS)
+            self.chunks.put_nowait(b"")  # wakes the recorder
+        else:
+            self.recorder = Recorder(self.parts.detector)
+        return True
+
     def end(self, *, close: bool) -> None:
         """End the turn now. With `close`, send the events that close it on the device."""
         if self.over:
@@ -172,6 +214,16 @@ class Turn:
         """Note the answer, unless it only says that the agent could not finish."""
         if answer != agent.COULD_NOT_FINISH:
             self._answer = answer
+            self._answered = True
+
+    def tool_called(self) -> None:
+        """Note that the agent runs a tool. Called from the agent's thread."""
+        self._tool_called = True
+
+    def sent(self) -> None:
+        """All the audio of the answer has been sent."""
+        self._sent_whole = self._answer is not None and self._audio_sent
+        self.remember()
 
     def remember(self) -> None:
         """Add the question and its whole answer to the conversation, at most once.
@@ -185,10 +237,22 @@ class Turn:
         self._answer = None
 
     async def settle(self) -> None:
-        """Wait for what the turn started, note it, and trace what the agent did (TURN-B21)."""
+        """Wait for what the turn started, note it, and trace what the agent did (TURN-B21).
+
+        Of a follow-up turn not meant for the speaker only the journal is written.
+        """
         if self._pipeline is not None:
             await asyncio.wait([self._pipeline])
         answered = None if self.agent is None else await self.agent
+        meant = not self.follow_up or (answered is not None and self._meant(answered.turn))
+        if self.follow_up:
+            if meant and answered is not None:
+                logger.debug("Transcript: %s", self.question)
+                self.held.release()
+                if isinstance(answered.turn, TurnResult):
+                    logger.debug("Answer: %s", answered.turn.answer)
+            else:
+                self.held.drop()
         if answered is not None or self.failure is not None:
             stage, cause = self.failure or (None, None)
             # A turn ended before its model call failed: nothing was said about it.
@@ -202,7 +266,7 @@ class Turn:
                 failed_stage=stage,
                 cause=cause,
             )
-        if answered is None:
+        if answered is None or not meant:
             return
         times = [self.heard, answered.time, *self.speech_times]
         # In a thread: sending waits for Langfuse for some seconds at worst.
@@ -213,6 +277,14 @@ class Turn:
             self.parts.settings,
             stages=[time for time in times if time is not None],
         )
+
+    def _meant(self, turn: TurnResult | FailedTurn) -> bool:
+        """Whether what a follow-up turn heard was meant for the speaker."""
+        if isinstance(turn, FailedTurn):
+            return self._tool_called
+        if is_silence(turn.answer):
+            return False
+        return self._tool_called or turn.answer != agent.COULD_NOT_FINISH
 
     # ------------------------------------------------------ what stages call
 
@@ -243,6 +315,8 @@ class Turn:
         if self.over or self._failed.is_set():
             return
         self._answer_closed = True
+        # Decided now and not again: what the agent does later is never spoken.
+        self._quiet = self.follow_up and not (self._answered or self._tool_called)
         logger.warning("The turn failed at %s: %s", stage, cause)
         self.failure = (stage, cause)
         self._failed.set()
@@ -256,7 +330,11 @@ class Turn:
             self._event(VoiceAssistantEventType.VOICE_ASSISTANT_RUN_START)
             await self._run_stages()
             if self._failed.is_set():
-                await self._apologise()
+                if not self._quiet:
+                    await self._apologise()
+            elif self._sent_whole and not self.over:
+                # Before the end of the turn, which the device waits for (FUP-B1).
+                await self.parts.follow_ups.ask(follow_up=self.follow_up)
             if not self.over:
                 self._close()
         finally:
@@ -382,9 +460,12 @@ class _RecorderStage(_Stage):
     takes = _ListenFrame
 
     async def handle(self, frame: Frame) -> None:
+        self._turn.recording = True
         recording = await self._turn.recorder.record(self._turn.chunks)
         self._turn.recording_ended(recording.trailing_silence if recording.audio else None)
         if recording.audio:
+            if self._turn.follow_up:  # FUP-B15
+                logger.debug("The level of the follow-up recording: %.0f", rms(recording.audio))
             await self.push_frame(_RecordingFrame(audio=recording.audio))
 
 
@@ -396,8 +477,14 @@ class _SpeechToTextStage(_Stage):
         assert isinstance(frame, _RecordingFrame)  # noqa: S101 (see `takes`)
         transcriber = self._turn.parts.transcriber
         transcript, self._turn.heard = await stages.transcribe(transcriber, frame.audio)
-        if transcript:
+        if self._turn.follow_up:
+            # Noise written as punctuation is no word, and words of ending end
+            # the turn here: neither is asked (FUP-B6, FUP-B7).
+            if not any(c.isalnum() for c in transcript) or is_ending(transcript):
+                return
+        elif transcript:
             logger.debug("Transcript: %s", transcript)
+        if transcript:
             await self.push_frame(TranscriptionFrame(text=transcript, user_id="", timestamp=""))
 
 
@@ -411,12 +498,16 @@ class _AgentStage(_Stage):
         if turn.over:
             return
         turn.question = frame.text
-        turn.agent = stages.answer(
-            frame.text,
-            settings=turn.parts.settings,
-            client=turn.parts.client,
-            earlier=turn.earlier,
-        )
+        # The agent's task and its thread take the holding over from here.
+        with turn.held.holding() if turn.follow_up else nullcontext():
+            turn.agent = stages.answer(
+                frame.text,
+                settings=turn.parts.settings,
+                client=turn.parts.client,
+                earlier=turn.earlier,
+                follow_up=turn.follow_up,
+                on_tool_call=turn.tool_called,
+            )
         # Shielded: the agent goes on when the turn ends, and is traced.
         answered = await asyncio.shield(turn.agent)
         if turn.answer_closed:  # too late: nothing of it is spoken (TURN-B15)
@@ -424,7 +515,10 @@ class _AgentStage(_Stage):
         if isinstance(answered.turn, FailedTurn):
             turn.fail(self.stage, _kind(answered.turn))
             return
-        logger.debug("Answer: %s", answered.turn.answer)
+        if not turn.follow_up:  # a follow-up turn logs it once it is settled
+            logger.debug("Answer: %s", answered.turn.answer)
+        if is_silence(answered.turn.answer):  # never spoken or remembered (FUP-B8)
+            return
         turn.answer_is(answered.turn.answer)
         await self.push_frame(TextFrame(text=answered.turn.answer))
 
@@ -456,7 +550,7 @@ class _DeviceStage(_Stage):
         # The last stage: what follows the work of all the others has arrived.
         if isinstance(frame, _DoneFrame):
             if not self._turn.over:  # all the audio of the answer has been sent
-                self._turn.remember()
+                self._turn.sent()
             self._turn.stages_done.set()
 
     async def handle(self, frame: Frame) -> None:

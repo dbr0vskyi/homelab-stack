@@ -27,21 +27,25 @@ _DELAYS = (1, 2, 4, 8, 16, 20)
 # A rejected key stays rejected until somebody changes it (GATE-B7).
 _REJECTED_DELAY = 30
 
-# The two names the contract with the firmware adds to ESPHome.
+# The names the contract with the firmware adds to ESPHome.
 _BARGE_IN = "barge_in"
 _SPEAK = "speak"
+_LISTEN = "listen"
 
 logger = logging.getLogger(__name__)
 
 
-async def find_controls(device: DeviceClient) -> tuple[int | None, UserService | None]:
-    """The key of the `barge_in` event entity and the `speak` action, where there are any."""
+async def find_controls(
+    device: DeviceClient,
+) -> tuple[int | None, UserService | None, UserService | None]:
+    """The `barge_in` event entity's key and the `speak` and `listen` actions, if there."""
     entities, services = await device.list_entities_services()
     barge_in = next(
         (e.key for e in entities if isinstance(e, EventInfo) and e.object_id == _BARGE_IN), None
     )
     speak = next((service for service in services if service.name == _SPEAK), None)
-    return barge_in, speak
+    listen = next((service for service in services if service.name == _LISTEN), None)
+    return barge_in, speak, listen
 
 
 def watch_barge_in(device: DeviceClient, key: int, on_event: Callable[[str], None]) -> None:
@@ -63,14 +67,15 @@ async def _connect(device: DeviceClient, service: GatewayService, lost: asyncio.
     # The library would log each failed try and each loss itself; the gateway
     # writes the one line about them (GATE-B5, GATE-B6).
     await device.connect(on_stop=stopped, log_errors=False)
-    barge_in, speak = await find_controls(device)
+    barge_in, speak, listen = await find_controls(device)
     if barge_in is None:
         logger.warning("The speaker has no `%s` event: an answer cannot be interrupted", _BARGE_IN)
     else:
         watch_barge_in(device, barge_in, service.barge_in)
     if speak is None:
         logger.warning("The speaker has no `%s` action: `say` cannot be used", _SPEAK)
-    service.connected(speak)
+    # No warning without `listen`: older firmware is served as before (GATE-B24).
+    service.connected(speak, listen)
     device.subscribe_voice_assistant(
         handle_start=service.handle_start,
         handle_stop=service.handle_stop,

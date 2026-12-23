@@ -196,7 +196,7 @@ async def _say_on(device: DeviceClient, synthesizer: Synthesizer, text: str) -> 
     async with asyncio.timeout(_CONNECT_SECONDS):
         # The command reports the failure itself, in one line.
         await device.connect(log_errors=False)
-        barge_in, speak = await find_controls(device)
+        barge_in, speak, _ = await find_controls(device)
     if speak is None:
         return "The speaker has no `speak` action."
 
