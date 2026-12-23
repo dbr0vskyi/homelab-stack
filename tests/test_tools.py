@@ -191,7 +191,7 @@ def test_two_tools_of_one_name_are_refused() -> None:
         ToolRegistry([say_hello, say_hello])
 
 
-# AGT-AC44, AC 2
+# AGT-AC52, AC 2
 def test_a_registry_with_one_tool_more_leaves_the_first_one_as_it_is() -> None:
     first = ToolRegistry([say_hello])
     longer = first.with_tool(set_timer)

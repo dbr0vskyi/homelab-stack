@@ -101,19 +101,19 @@ WHEN the agent makes a model call THE agent SHALL instruct the model to answer a
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends ask, for the weather of several days, for the overall picture and the one day that differs most, and not for each day in turn
 
-### AGT-B48 The model is told to give units in words
+### AGT-B56 The model is told to give units in words
 
 WHEN the agent makes a model call THE agent SHALL instruct the model to give the units of a weather answer in words.
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends ask for the units of a weather answer in words
 
-### AGT-B49 The model is told when to say minus
+### AGT-B57 The model is told when to say minus
 
 WHEN the agent makes a model call THE agent SHALL instruct the model to say `minus` only for a temperature below zero.
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to use `minus` only below zero
 
-### AGT-B50 The model is told what to call a temperature of 0
+### AGT-B58 The model is told what to call a temperature of 0
 
 WHEN the agent makes a model call THE agent SHALL instruct the model to call a temperature of 0 `zero degrees`.
 
@@ -132,7 +132,7 @@ WHEN the agent makes a model call THE agent SHALL offer the model every register
 
 - GIVEN two registered tools WHEN a turn calls the model THEN the model is offered both
 
-### AGT-B45 A program adds tools of its own to a turn
+### AGT-B53 A program adds tools of its own to a turn
 
 WHEN the calling program gives a turn a tool of its own THE agent SHALL offer it to the model in that turn only, beside the agent's own tools.
 
@@ -162,7 +162,7 @@ WHEN a turn that is given earlier exchanges (CONV-B1) makes a model call THE age
 
 ### AGT-B12 A failed tool call does not end the turn
 
-WHEN a tool call of a model reply that is neither refused nor cut off, in one of a turn's first 5 rounds of tool calls, has arguments that do not fit the tool's argument types, or its tool raises an error, and that reply does not end the turn at a hand-over (AGT-B46), THE agent SHALL continue the turn with one line of error text as the result of that call.
+WHEN a tool call of a model reply that is neither refused nor cut off, in one of a turn's first 5 rounds of tool calls, has arguments that do not fit the tool's argument types, or its tool raises an error, and that reply does not end the turn at a hand-over (AGT-B54), THE agent SHALL continue the turn with one line of error text as the result of that call.
 
 - GIVEN a tool with an `int` argument WHEN a call gives it `"soon"` THEN the model receives one line saying what was wrong and can ask again
 - GIVEN a tool that raises an error, also a hand-over tool, WHEN the model calls it THEN the model receives one line saying what went wrong and the turn ends with an answer
@@ -183,7 +183,7 @@ WHEN a model reply is refused or cut off, or finishes the model's answer with no
 - GIVEN a turn in which a tool has run WHEN the model then finishes with no words THEN the answer says the agent could not finish
 - GIVEN a cut-off reply that asks for a tool WHEN the agent handles it THEN that tool does not run
 
-### AGT-B46 A hand-over tool ends the turn
+### AGT-B54 A hand-over tool ends the turn
 
 WHEN a model reply that is neither refused nor cut off asks, in one of a turn's first 5 rounds of tool calls, for a hand-over tool with arguments that fit its argument types, and that tool raises no error, THE agent SHALL end the turn without another model call.
 
@@ -193,16 +193,16 @@ WHEN a model reply that is neither refused nor cut off asks, in one of a turn's 
 
 ### AGT-B14 A turn returns what happened
 
-WHEN a turn ends with an answer or at a hand-over (AGT-B46) THE agent SHALL give the calling program the answer text, none for a hand-over, each tool call with its name, arguments and result, the keys in them masked (CFG-B5), the tokens used and the time taken.
+WHEN a turn ends with an answer or at a hand-over (AGT-B54) THE agent SHALL give the calling program the answer text, none for a hand-over, each tool call with its name, arguments and result, the keys in them masked (CFG-B5), the tokens used and the time taken.
 
 - GIVEN a turn that ran one tool WHEN it ends THEN the program receives the answer, that call's name, arguments and result, a token count and a duration
 - GIVEN a tool that raised an error WHEN the turn ends THEN the result of that call is the line of error text that the model was given
 - GIVEN a turn that ran no tool WHEN it ends THEN the list of tool calls the program receives is empty
 - GIVEN a turn that ran one tool and then ended at a hand-over WHEN it ends THEN the program receives no answer, both calls, a token count and a duration
 
-### AGT-B47 A turn says whether it ended at a hand-over
+### AGT-B55 A turn says whether it ended at a hand-over
 
-WHEN a turn ends at a hand-over (AGT-B46) THE agent SHALL mark what it gives the calling program as handed over.
+WHEN a turn ends at a hand-over (AGT-B54) THE agent SHALL mark what it gives the calling program as handed over.
 
 - GIVEN a turn that ended at a hand-over tool WHEN the program reads what it got THEN it is marked as handed over
 - GIVEN a turn that ended with an answer WHEN the program reads what it got THEN it is not marked
@@ -354,9 +354,9 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC41 (AGT-B42): The instructions say to call the tram departures tool for every question about trams and never to repeat a time from an earlier answer
 - AGT-AC42 (AGT-B43): The instructions say to call the weather tool for every question about the weather and never to repeat an earlier answer
 - AGT-AC43 (AGT-B44): The instructions say to answer a question about the weather of several days with the overall picture and the one day that differs most, and not with a list of days
-- AGT-AC44 (AGT-B45): A tool that a calling program gives a turn is offered with the agent's own tools in that turn and in no other
-- AGT-AC45 (AGT-B46): After a reply whose call of a hand-over tool does not fail, the turn makes no model call, also when it has run another tool before
-- AGT-AC46 (AGT-B47): What a turn that ended at a hand-over gives its caller is marked as handed over, and what a turn that ended with an answer gives is not
-- AGT-AC47 (AGT-B48): The instructions say to give the units of a weather answer in words
-- AGT-AC48 (AGT-B49): The instructions say to use `minus` only for a temperature below zero
-- AGT-AC49 (AGT-B50): The instructions say to call a temperature of 0 `zero degrees`
+- AGT-AC52 (AGT-B53): A tool that a calling program gives a turn is offered with the agent's own tools in that turn and in no other
+- AGT-AC53 (AGT-B54): After a reply whose call of a hand-over tool does not fail, the turn makes no model call, also when it has run another tool before
+- AGT-AC54 (AGT-B55): What a turn that ended at a hand-over gives its caller is marked as handed over, and what a turn that ended with an answer gives is not
+- AGT-AC55 (AGT-B56): The instructions say to give the units of a weather answer in words
+- AGT-AC56 (AGT-B57): The instructions say to use `minus` only for a temperature below zero
+- AGT-AC57 (AGT-B58): The instructions say to call a temperature of 0 `zero degrees`
