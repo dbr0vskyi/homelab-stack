@@ -8,6 +8,7 @@ The journal is the record of the questions asked of the voice gateway, of the Te
 
 - `telegram-bot.spec.md`: the questions that the bot asks the agent
 - `voice-turn.spec.md`: the spoken turns and their failures
+- `voice-hand-over.spec.md`: handed-over turns and the brain's replies to them
 - `settings.spec.md`: the data folder and the time zone
 - `brain-records.spec.md`: which runs the brain adds, and as asked where
 - Outside: the system clock
@@ -28,11 +29,32 @@ WHEN a question is added to the journal THE journal SHALL keep of it only the ti
 
 ### JRN-B2 A spoken turn adds one entry
 
-WHEN a spoken turn that asked the agent, or that failed (TURN-B12), has ended THE gateway SHALL add one entry to the journal as a question asked of the speaker.
+WHEN a spoken turn that asked the agent, or that failed (TURN-B12), has ended, unless JRN-B11 leaves it to the brain, THE gateway SHALL add one entry to the journal as a question asked of the speaker.
 
 - GIVEN a turn that is answered WHEN it has ended THEN the journal holds one more entry, with its model call
 - GIVEN a speech-to-text that fails WHEN the turn has ended THEN one entry names that stage and holds no model call
 - GIVEN a wake word followed by silence WHEN the turn has ended THEN no entry is added
+
+### JRN-B11 A pending or cancelled question is left to the brain
+
+WHEN a handed-over turn (`voice-hand-over.spec.md`) ends whose reply was pending or had not arrived THE gateway SHALL add no entry to the journal for it.
+
+- GIVEN a pending reply WHEN the turn has ended THEN the gateway adds no entry, and the brain's own entry of that run is the only one (BREC-B4)
+- GIVEN a wake word while the brain works on the question WHEN the turn has ended THEN the gateway adds no entry
+
+### JRN-B12 The entry of a handed-over turn holds both agents' calls
+
+WHEN the gateway adds the entry of a handed-over turn THE gateway SHALL give it the model calls of the text agent and those that the brain's reply holds.
+
+- GIVEN a brain whose reply holds two model calls WHEN the turn's entry is read THEN it holds the text agent's call and those two
+- GIVEN no brain running WHEN the turn's entry is read THEN it holds the text agent's calls of both times it was asked
+
+### JRN-B13 A brain's failure is named in the entry
+
+WHEN the brain replies to a handed-over question with a failure other than that it cannot be reached, and the turn does not fail (TURN-B12), THE gateway SHALL name the reply's stage and kind as the failure in the turn's entry.
+
+- GIVEN a brain still busy with an earlier question by voice WHEN the turn's entry is read THEN it names the stage and kind of the reply
+- GIVEN no brain running and a text agent that answers WHEN the turn's entry is read THEN it names no failure
 
 ### JRN-B3 A question asked of the bot adds one entry
 
@@ -105,7 +127,10 @@ WHEN the prices that the repository holds are read THE repository SHALL hold a p
 
 - TGB-AC12 (TGB-B13): With a journal that cannot be written, questions are answered and one warning is logged
 - TGB-AC13 (TGB-B14): After the first entry of a new month the journal holds no entry older than the two months before it, also when months without entries lie between
-- TGB-AC15 (JRN-B2): A spoken turn, answered or failed, adds one entry to the journal
+- TGB-AC15 (JRN-B2): A spoken turn, answered or failed, adds one entry to the journal, unless its handed-over question is left to the brain (JRN-B11)
+- JRN-AC12 (JRN-B11): A handed-over turn with a pending reply, and one that ends while the brain works, add no entry of the gateway
+- JRN-AC13 (JRN-B12): The entry of a handed-over turn holds the text agent's model calls and those of the brain's reply, a failed reply's included
+- JRN-AC14 (JRN-B13): A failed reply of the brain is named in the turn's entry by its stage and kind, and a brain that cannot be reached is not
 - JRN-AC1 (JRN-B1): After an answered and a failed question the journal holds no word of a question or an answer, no account number and no message of an error
 - JRN-AC2 (JRN-B2): A turn that hears no speech adds no entry
 - JRN-AC3 (JRN-B3): Each question the bot asks the agent adds one entry as asked on Telegram, and a command, a photo and a stranger's message add none
