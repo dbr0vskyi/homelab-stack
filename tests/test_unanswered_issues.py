@@ -1,0 +1,430 @@
+"""Tests for the GitHub issues of cases, as ability-issues.spec.md states them.
+
+`FakeGitHub` takes the place of `urllib.request.urlopen`, so the requests are the
+real ones and nothing reaches the network.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import logging
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from email.message import Message
+from itertools import count
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qsl, urlsplit
+
+import pytest
+from pydantic import SecretStr
+
+from homespeaker.journal import Journal
+from homespeaker.settings import Settings
+from homespeaker.telegram.watch import Watch
+from homespeaker.unanswered import WayIn, issues
+from homespeaker.unanswered.cases import Ability, Case, Cause
+from homespeaker.unanswered.store import CaseStore
+
+TOKEN = "github-fake-token-for-tests"  # gitleaks:allow (fake value for tests)
+BOT = "home-bot"
+NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+WEATHER = "Missing ability: weather"
+MUSIC = "Missing ability: music"
+AGENT = "Technical failure: agent, TimeoutError"
+
+
+class FakeGitHub:
+    """The issues of one repository, and the requests made for them."""
+
+    def __init__(self) -> None:
+        self.issues: list[dict[str, Any]] = []
+        self.requests: list[urllib.request.Request] = []
+        # For a method and path: an error status, 0 for no connection, or `None`.
+        self.fail: Callable[[str, str], int | None] = lambda method, path: None
+        # Change the issues and then lose the reply.
+        self.loses_replies = False
+
+    def add(
+        self,
+        title: str,
+        *,
+        state: str = "open",
+        author: str = BOT,
+        closed_at: datetime | None = None,
+        pull_request: bool = False,
+    ) -> dict[str, Any]:
+        number = len(self.issues) + 1
+        issue: dict[str, Any] = {
+            "number": number,
+            "title": title,
+            "state": state,
+            "user": {"login": author},
+            "closed_at": None if closed_at is None else closed_at.isoformat(),
+            "html_url": f"https://github.invalid/issues/{number}",
+        }
+        if pull_request:
+            issue["pull_request"] = {}
+        self.issues.append(issue)
+        return issue
+
+    def states(self) -> list[tuple[str, str]]:
+        return [(issue["title"], issue["state"]) for issue in self.issues]
+
+    def sent(self, method: str) -> list[dict[str, Any]]:
+        """The bodies of the requests of one method."""
+        return [
+            json.loads(request.data)  # type: ignore[arg-type]
+            for request in self.requests
+            if request.get_method() == method
+        ]
+
+    def __call__(self, request: urllib.request.Request, *, timeout: float) -> io.BytesIO:
+        assert timeout > 0
+        self.requests.append(request)
+        address = urlsplit(request.full_url)
+        method = request.get_method()
+        status = self.fail(method, address.path)
+        if status == 0:
+            raise urllib.error.URLError("unreachable")
+        if status is not None:
+            body = io.BytesIO(b'{"message": "Quagga"}')
+            raise urllib.error.HTTPError(request.full_url, status, "no", Message(), body)
+        reply: object
+        if address.path == "/user":
+            reply = {"login": BOT}
+        elif method == "GET":
+            query = dict(parse_qsl(address.query))
+            found = [
+                issue
+                for issue in self.issues
+                if issue["user"]["login"] == query.get("creator", issue["user"]["login"])
+                and (query.get("state") == "all" or issue["state"] == "open")
+            ]
+            size, page = int(query.get("per_page", 30)), int(query.get("page", 1))
+            reply = found[(page - 1) * size : page * size]
+        else:
+            assert isinstance(request.data, bytes)
+            sent = json.loads(request.data)
+            if method == "POST":
+                reply = self.add(sent["title"])
+            else:
+                assert method == "PATCH"
+                reply = self.issues[int(address.path.rsplit("/", 1)[1]) - 1]
+                reply.update(state=sent["state"])
+            if self.loses_replies:
+                raise urllib.error.URLError("the reply was lost")
+        return io.BytesIO(json.dumps(reply).encode())
+
+
+@pytest.fixture
+def github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
+    fake = FakeGitHub()
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    return fake
+
+
+_ids = count()
+
+
+def case(
+    ability: Ability | None = None,
+    *,
+    days_ago: float = 0,
+    stage: str | None = None,
+    kind: str | None = None,
+    **texts: str,
+) -> Case:
+    if ability is None:
+        stage, kind = stage or "agent", kind or "TimeoutError"
+    return Case(
+        id=f"case-{next(_ids)}",
+        at=NOW - timedelta(days=days_ago),
+        way_in=WayIn.SPEAKER,
+        cause=Cause.FAILED if ability is None else Cause.LACKED,
+        ability=ability,
+        stage=stage,
+        kind=kind,
+        **texts,
+    )
+
+
+def run(*cases: Case) -> list[str]:
+    return issues.run(list(cases), issues.GitHub(SecretStr(TOKEN)))
+
+
+# ISS-AC1, AC 8
+def test_each_missing_ability_gets_one_issue(github: FakeGitHub) -> None:
+    links = run(case(Ability.WEATHER), case(Ability.WEATHER), case(Ability.MUSIC))
+
+    assert sorted(github.states()) == [(MUSIC, "open"), (WEATHER, "open")]
+    assert sorted(links) == sorted(issue["html_url"] for issue in github.issues)
+
+
+# ISS-AC2, AC 8
+@pytest.mark.parametrize(
+    ("title", "cases"),
+    [
+        (WEATHER, [case(Ability.WEATHER)]),
+        (AGENT, [case(), case(), case()]),
+    ],
+    ids=["ability", "failure"],
+)
+def test_an_open_issue_gets_no_second_one(
+    github: FakeGitHub, title: str, cases: list[Case]
+) -> None:
+    # On the second page of the listing, after a closed one of the same title.
+    github.add(title, state="closed", closed_at=NOW - timedelta(days=30))
+    for number in range(120):
+        github.add(f"Something else {number}")
+    github.add(title)
+
+    assert run(*cases) == []
+    assert github.sent("POST") == github.sent("PATCH") == []
+
+
+# ISS-AC2, AC 8
+def test_a_pull_request_is_no_issue(github: FakeGitHub) -> None:
+    github.add(WEATHER, pull_request=True)
+
+    run(case(Ability.WEATHER))
+
+    assert [sent["title"] for sent in github.sent("POST")] == [WEATHER]
+
+
+# ISS-AC3, AC 8
+@pytest.mark.parametrize(
+    ("closed_days_ago", "state"), [(1, "open"), (-1, "closed")], ids=["later case", "earlier case"]
+)
+def test_a_closed_issue_is_reopened_for_a_later_case(
+    github: FakeGitHub, closed_days_ago: int, state: str
+) -> None:
+    issue = github.add(WEATHER, state="closed", closed_at=NOW - timedelta(days=closed_days_ago))
+
+    links = run(case(Ability.WEATHER))
+
+    assert github.states() == [(WEATHER, state)]
+    assert links == ([issue["html_url"]] if state == "open" else [])
+
+
+# ISS-AC4, AC 8
+def test_other_gets_no_issue(github: FakeGitHub) -> None:
+    github.add("Missing ability: other", state="closed", closed_at=NOW - timedelta(days=1))
+
+    assert run(case(Ability.OTHER), case(Ability.OTHER), case(Ability.OTHER)) == []
+    assert github.states() == [("Missing ability: other", "closed")]
+
+
+# ISS-AC5, AC 8
+@pytest.mark.parametrize(
+    ("days_ago", "opened"),
+    [((0, 1), 0), ((0, 1, 7), 1), ((0, 4, 8), 0), ((0, 10, 11, 12), 1)],
+    ids=["two", "three in 7 days", "spread over 8 days", "three earlier ones"],
+)
+def test_a_technical_failure_gets_an_issue_after_three_cases(
+    github: FakeGitHub, days_ago: tuple[int, ...], opened: int
+) -> None:
+    run(*(case(days_ago=days) for days in days_ago))
+
+    assert github.states() == [(AGENT, "open")] * opened
+
+
+# ISS-AC6, AC 8
+@pytest.mark.parametrize(
+    ("days_ago", "state"),
+    [((0, 1), "closed"), ((0, 1, 6), "closed"), ((0, 1, 2), "open")],
+    ids=["two since", "one before the closing", "three since"],
+)
+def test_a_closed_failure_is_reopened_after_three_more_cases(
+    github: FakeGitHub, days_ago: tuple[int, ...], state: str
+) -> None:
+    github.add(AGENT, state="closed", closed_at=NOW - timedelta(days=5))
+
+    run(*(case(days_ago=days) for days in days_ago))
+
+    assert github.states() == [(AGENT, state)]
+
+
+# ISS-AC8, AC 8
+def test_the_bot_finds_its_own_issue_and_no_other_accounts(github: FakeGitHub) -> None:
+    github.add(WEATHER, author="a-stranger", state="closed", closed_at=NOW - timedelta(days=1))
+
+    run(case(Ability.WEATHER))
+    run(case(Ability.WEATHER))  # nothing is kept from the first run
+
+    assert github.states() == [(WEATHER, "closed"), (WEATHER, "open")]
+    assert github.issues[0]["user"]["login"] == "a-stranger"
+
+
+# ISS-AC7, AC 9
+def test_an_issue_holds_fixed_words_and_closed_lists_only(github: FakeGitHub) -> None:
+    words: dict[str, Any] = {
+        "question": "Quagga?",
+        "answer": "No Quagga.",
+        "explanation": "Quagga is missing.",
+    }
+    github.add(MUSIC, state="closed", closed_at=NOW - timedelta(days=1))
+    failures = [case(stage="Quagga stage", kind="Quagga kind", **words) for _ in range(3)]
+
+    run(case(Ability.WEATHER, **words), case(Ability.MUSIC, **words), *failures)
+
+    for request in github.requests:
+        whole = f"{request.full_url} {request.header_items()} {request.data!r}"
+        assert "Quagga" not in whole
+    opened = {sent["title"]: sent["body"] for sent in github.sent("POST")}
+    assert sorted(opened) == [WEATHER, "Technical failure: other, other"]
+    assert "lacked a tool or data" in opened[WEATHER]
+    for title, body in opened.items():
+        assert not any(character.isdigit() for character in title + body)
+    assert github.sent("PATCH") == [{"state": "open", "state_reason": "reopened"}]
+
+
+def warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
+
+
+# ISS-AC9, AC 10
+@pytest.mark.parametrize("path", ["/user", f"/repos/{issues.REPOSITORY}/issues"])
+@pytest.mark.parametrize("status", [0, 401], ids=["unreachable", "refused"])
+def test_a_run_that_cannot_look_ends_and_the_next_one_opens(
+    github: FakeGitHub, caplog: pytest.LogCaptureFixture, path: str, status: int
+) -> None:
+    github.fail = lambda method, asked: status if (method, asked) == ("GET", path) else None
+
+    assert run(case(Ability.WEATHER)) == []
+    assert github.issues == []
+    assert len(warnings(caplog)) == 1
+
+    github.fail = lambda method, asked: None
+    assert len(run(case(Ability.WEATHER))) == 1
+
+
+# ISS-AC9, AC 10
+@pytest.mark.parametrize("method", ["POST", "PATCH"], ids=["open", "reopen"])
+@pytest.mark.parametrize("status", [0, 500], ids=["unreachable", "error"])
+def test_a_failed_change_waits_for_the_next_run_and_the_others_go_on(
+    github: FakeGitHub, caplog: pytest.LogCaptureFixture, method: str, status: int
+) -> None:
+    if method == "PATCH":
+        github.add(WEATHER, state="closed", closed_at=NOW - timedelta(days=1))
+    failed: list[str] = []
+
+    def fail_the_first(asked: str, path: str) -> int | None:
+        if asked != method or failed:
+            return None
+        failed.append(path)
+        return status
+
+    github.fail = fail_the_first
+    cases = [case(Ability.WEATHER), case(Ability.MUSIC)]
+    if method == "PATCH":
+        github.add(MUSIC, state="closed", closed_at=NOW - timedelta(days=1))
+
+    assert len(run(*cases)) == 1
+    assert len(github.sent(method)) == 2  # one for each subject, none sent twice
+    [warning] = warnings(caplog)
+    assert "Quagga" not in warning
+    assert TOKEN not in warning
+
+    assert len(run(*cases)) == 1
+    assert sorted(github.states()) == [(MUSIC, "open"), (WEATHER, "open")]
+
+
+# ISS-AC9, AC 10
+def test_a_lost_reply_gives_no_second_issue(github: FakeGitHub) -> None:
+    github.loses_replies = True
+    assert run(case(Ability.WEATHER)) == []
+
+    github.loses_replies = False
+    assert run(case(Ability.WEATHER)) == []
+    assert github.states() == [(WEATHER, "open")]
+
+
+class Bot:
+    """The bot's watch at a time the test sets, and what it told the owner."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 12, 22, 7, 59, tzinfo=UTC)  # 8:59 in Warsaw
+        self.sent: list[str] = []
+        self.start()
+
+    def start(self) -> None:
+        async def send(text: str) -> None:
+            self.sent.append(text)
+
+        settings = Settings()
+        self.watch = Watch(settings, Journal(settings), send, now=lambda: self.now)
+
+    def keep(self, ability: Ability) -> None:
+        CaseStore(Settings(), now=lambda: self.now).add(
+            way_in=WayIn.SPEAKER, cause=Cause.LACKED, ability=ability
+        )
+
+    def check(self, **later: float) -> None:
+        self.now += timedelta(**later)
+        asyncio.run(self.watch.check())
+
+
+@pytest.fixture
+def token(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GITHUB_ISSUES_TOKEN", TOKEN)
+
+
+# ISS-AC1, AC 8; ISS-AC9, AC 10
+@pytest.mark.usefixtures("token")
+@pytest.mark.parametrize("reachable", [True, False], ids=["reachable", "unreachable"])
+def test_the_bot_makes_one_run_a_day_from_nine(github: FakeGitHub, reachable: bool) -> None:
+    if not reachable:
+        github.fail = lambda method, path: 0
+    bot = Bot()
+    bot.keep(Ability.WEATHER)
+    bot.check()
+    assert github.requests == []
+
+    bot.check(minutes=1)
+    assert github.states() == ([(WEATHER, "open")] if reachable else [])
+    asked = len(github.requests)
+    assert asked
+
+    github.fail = lambda method, path: None
+    bot.keep(Ability.MUSIC)
+    bot.check(hours=1)
+    bot.start()
+    bot.check(hours=1)
+    assert len(github.requests) == asked
+
+    bot.check(days=1)
+    assert sorted(github.states()) == [(MUSIC, "open"), (WEATHER, "open")]
+
+
+# ISS-AC10, AC 10
+def test_without_the_token_nothing_goes_to_github(clean_env: Path, github: FakeGitHub) -> None:
+    bot = Bot()
+    bot.keep(Ability.WEATHER)
+
+    bot.check(hours=1)
+
+    assert github.requests == []
+    assert len(CaseStore(Settings(), now=lambda: bot.now).kept()) == 1
+    [message] = bot.sent
+    assert "weather" in message
+
+
+# ISS-AC12, AC 5
+@pytest.mark.usefixtures("token")
+def test_with_no_kept_days_nothing_goes_to_github(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bot = Bot()
+    bot.keep(Ability.WEATHER)
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    bot.start()
+
+    bot.check(hours=1)
+
+    assert github.requests == []
+    assert bot.sent == []

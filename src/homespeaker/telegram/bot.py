@@ -253,7 +253,9 @@ def build(settings: Settings) -> App:
     async def start(app: App) -> None:
         async def send(text: str) -> None:
             # Alerts are for the owner, the first account of the list (TGB-B7).
-            await app.bot.send_message(settings.telegram_accounts[0], text)
+            # The message about cases can be longer than Telegram takes as one.
+            for part in _parts(text):
+                await app.bot.send_message(settings.telegram_accounts[0], part)
 
         background.append(asyncio.create_task(Watch(settings, journal, send, now=utc_now).run()))
         background.append(asyncio.create_task(_deliver_always(settings, app.bot)))
