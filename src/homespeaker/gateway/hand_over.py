@@ -148,6 +148,7 @@ def given(
 
     The tool that hands over returns nothing, so its call is given the brain's
     whole reply as its result: a check then sees what the spoken words rest on.
+    The brain's own tool calls follow it.
     """
     if done is None:
         return None, ()
@@ -161,4 +162,15 @@ def given(
         replace(call, output=reply.text) if call.name == ask_smart_agent.__name__ else call
         for call in done.tool_calls
     )
-    return reply.spoken or reply.text, calls
+    return reply.spoken or reply.text, (*calls, *reply.tool_calls)
+
+
+def every_call_known(done: TurnResult | FailedTurn | None, reply: Reply | None) -> bool:
+    """Whether the calls that `given` returns are all that were made for the answer.
+
+    Only a handed-over question rests on calls of the brain, which its reply may
+    not name, or not all of them.
+    """
+    if not isinstance(done, TurnResult) or not done.handed_over:
+        return True
+    return reply is not None and reply.every_tool_call

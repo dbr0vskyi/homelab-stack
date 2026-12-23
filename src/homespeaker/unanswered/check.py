@@ -51,20 +51,30 @@ def call(
     answer: str,
     tool_results: Sequence[tuple[str, str]],
     earlier: Exchange | None,
+    *,
+    spoken: bool,
     at_limit: bool = False,
+    every_tool_call: bool = True,
 ) -> Message:
     """Ask the model to judge one answer. `tool_results` are (tool name, result) pairs.
 
+    Without `every_tool_call`, the answer may rest on more calls than those.
+
     It blocks until the reply, and raises what the SDK raises.
     """
+    tools = [{"name": name, "result": result} for name, result in tool_results]
     asked: dict[str, object] = {
         "earlier": None
         if earlier is None
         else {"question": earlier.question, "answer": earlier.answer},
         "question": question,
-        "tools": [{"name": name, "result": result} for name, result in tool_results],
+        "spoken": spoken,
+        # `null`, not `[]`: an empty list says that no tool was used.
+        "tools": tools if tools or every_tool_call else None,
         "answer": answer,
     }
+    if not every_tool_call:  # only then, as for `limit_reached` below
+        asked["tools_incomplete"] = True
     if at_limit:  # only then, so that every other check sends the same JSON as before
         asked["limit_reached"] = True
     # No retry: a second try would not fit the time limit, and a lost check costs nothing.
