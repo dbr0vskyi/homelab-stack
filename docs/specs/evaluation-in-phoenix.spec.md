@@ -139,6 +139,14 @@ WHEN a report to be sent does not name the given suite (EREP-B1) or does not hol
 - GIVEN a report of `misheard` WHEN `homespeaker eval-send voice-agent` names it after `--report` THEN nothing is sent
 - GIVEN a report that holds no fingerprint of its cases WHEN it is sent THEN nothing is sent
 
+### PHX-B22 A case file that git does not track is not sent
+
+WHEN a report is to be sent of a suite whose case file git does not track, or while git cannot tell, THE command SHALL send nothing to Phoenix and say why in one line.
+
+- GIVEN a case file put into `evals/` and never added to git WHEN a report of its suite is sent THEN one line says that git does not track the file and nothing is sent
+- GIVEN a tracked case file with changes that are not committed and a report made with them WHEN it is sent THEN Phoenix holds that report
+- GIVEN a folder that is no git repository WHEN a report is sent THEN one line says that git could not be asked and nothing is sent
+
 ### PHX-B18 Without a Phoenix key nothing is sent
 
 WHEN a report is to be sent while `PHOENIX_API_KEY` is not set THE command SHALL send nothing to Phoenix and print one line that names `PHOENIX_API_KEY`.
@@ -189,3 +197,4 @@ WHEN `evals/README.md` is read THE repository SHALL explain in it what a dataset
 - PHX-AC20 (PHX-B20): After a sending that succeeded and after one that failed, the report file, the case files and the score files are unchanged
 - PHX-AC21 (PHX-B21): `evals/README.md` explains what a dataset and an experiment are, where Phoenix shows them and how two prompt versions are compared there
 - PHX-AC22 (PHX-B10, PHX-B12): A run's answer and error and a score's explanation that hold the value of a secret setting are kept in Phoenix with `**********` in its place (CFG-B5)
+- PHX-AC23 (PHX-B22): A report of a suite whose case file git does not track, or while git cannot be asked, is not sent and one line says why; a tracked file with uncommitted changes is sent
