@@ -103,6 +103,13 @@ WHEN the brain cannot be reached THE client SHALL return a reply with a `text` t
 
 - GIVEN no running service WHEN a program sends a message THEN it gets a reply with a sentence to show and a `failure` with a stage and a kind
 
+### BASK-B17 A caller cut off by a stop is told the brain cannot be reached
+
+WHEN a stop asked of the service cuts short a run whose caller still waits for its reply THE client SHALL return to that caller the reply that it returns for a brain that cannot be reached (BASK-B8).
+
+- GIVEN a program that waits for the answer to a `telegram` message WHEN the service is stopped and the run has not ended 10 seconds later THEN the program gets the sentence that the brain cannot be reached and a `failure`, and nothing of that run is left in the outbox
+- GIVEN such a run that ends within those 10 seconds (BASK-B15) WHEN it ends THEN its caller gets the run's own reply
+
 ### BASK-B9 A failed run is a reply with no error text
 
 WHEN the run of a message fails THE brain SHALL reply with a `text` saying that it could not answer and a `failure` that holds a stage and a kind and no text of an error.
@@ -144,3 +151,4 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 - BASK-AC11 (BASK-B14): A service killed with a running and a waiting background task and started again leaves one notice for each in the outbox, and one stopped in order leaves none at its next start
 - BASK-AC12 (BASK-B15): A stop cuts short no run that ends within 10 seconds of it, and cuts short a run that has not ended by then
 - BASK-AC13 (BASK-B16): With an outbox that cannot be written, a pending run's result and a background task's are logged as not sent, without their words, and are in no later outbox
+- BASK-AC14 (BASK-B17): A caller that waits for a run which a stop cuts short gets the sentence that the brain cannot be reached and a failure, and the outbox gets nothing of that run
