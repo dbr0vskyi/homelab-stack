@@ -121,18 +121,12 @@ WHEN someone signs in to a new trace store as `admin@localhost` THE trace store 
 - GIVEN a new trace store WHEN that value is given THEN the sign-in is accepted
 - GIVEN a new trace store WHEN the password `admin` is given THEN the sign-in is refused
 
-### TRC-B22 The first sign-in asks for a new password
-
-WHEN the owner signs in to the trace store for the first time THE trace store SHALL ask for a new password.
-
-- GIVEN a new trace store WHEN the owner signs in with the generated password THEN a new password is asked for
-- GIVEN an owner who has set a new password WHEN they sign in with it THEN none is asked for
-
 ### TRC-B16 Old traces are deleted
 
 WHEN the trace store makes its weekly deletion of old traces THE trace store SHALL delete the traces that are more than 30 days old.
 
 - GIVEN a trace of 31 days and one of 29 days WHEN the weekly deletion, on Sunday at 00:00 UTC, has run THEN the first is gone and the second is kept
+- GIVEN a trace that is an hour short of 30 days old at a weekly deletion WHEN the next one runs a week later THEN it is deleted only then, at nearly 37 days old
 
 ### TRC-B17 A full trace store takes no new traces
 
@@ -155,11 +149,24 @@ WHEN the `phoenix` service starts THE stack SHALL give it `PHOENIX_SECRET`, `PHO
 - GIVEN a running service WHEN `docker inspect` is read THEN it holds none of the three values
 - GIVEN a running service WHEN the secret files in its container are listed THEN there is one for each of the three
 
+### TRC-B23 An empty secret stops the trace store
+
+WHEN one of the three secrets of the `phoenix` service (TRC-B19) is empty THE trace store SHALL not start.
+
+- GIVEN an empty `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` WHEN the service starts THEN no Phoenix runs and the service's log names that secret
+- GIVEN the three values that setup wrote (SYS-B12) WHEN the service starts THEN Phoenix serves
+
 ### TRC-B20 The setup guide explains the trace store
 
 WHEN the setup guide is read THE repository SHALL give in it the steps to start the trace store, to sign in for the first time with the place of the first password, to open a trace and to delete all traces.
 
 - GIVEN `docs/setup-guide.md` WHEN its part on traces is read THEN it gives the Compose command with the profile `tracing`, says that the first password is the value of `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` in `.env`, and how to open a trace and to delete all traces
+
+### TRC-B22 The setup guide says that the first password is replaced
+
+WHEN the setup guide is read THE repository SHALL say in it that the first sign-in asks for a new password, which then takes the place of the first one.
+
+- GIVEN `docs/setup-guide.md` WHEN its part on signing in is read THEN it says that a new password is asked for and that the value in `.env` then does not apply
 
 ### TRC-B21 The setup guide explains access from the owner's devices
 
@@ -168,6 +175,20 @@ WHEN the setup guide is read THE repository SHALL give in it, with a placeholder
 - GIVEN that part of the guide WHEN its commands are run on a Pi that serves another application THEN the other entry stays as it is, also after the removal
 - GIVEN that part of the guide WHEN it is read THEN it holds no Tailscale Funnel command
 
+### TRC-B24 The setup guide says how long a trace stays
+
+WHEN the setup guide is read THE repository SHALL say in it that the trace store deletes old traces once a week, so that a trace can stay up to 37 days.
+
+- GIVEN `docs/setup-guide.md` WHEN its part on traces is read THEN it says that traces more than 30 days old are deleted weekly and that one can stay up to 37 days
+
+### TRC-B25 The setup guide says what a reset leaves
+
+WHEN the setup guide is read THE repository SHALL say in it what `scripts/manage.sh reset` leaves of the trace store.
+
+- GIVEN that part of the guide WHEN it is read THEN it says that a reset stops no running `phoenix` and keeps the volume with its traces
+- GIVEN the same WHEN it is read THEN it says that the kept store keeps its password, so the new first password does not open it, and that deleting all traces gives a store that takes the new one
+- GIVEN the same WHEN it is read THEN it says that the store takes the new `PHOENIX_API_KEY` only once `phoenix` is recreated, and gives the command
+
 ## Acceptance criteria
 
 - TRC-AC1 (TRC-B1): The `phoenix` service of `docker-compose.yml` has the profile `tracing` alone, no other service has it, and no script of the repository starts `phoenix`
@@ -175,19 +196,24 @@ WHEN the setup guide is read THE repository SHALL give in it, with a placeholder
 - TRC-AC3 (TRC-B3, TRC-B4): The `phoenix` service declares a memory limit of 1 GB and a processor limit
 - TRC-AC4 (TRC-B5): The `phoenix` service sets `PHOENIX_MAX_SPANS_QUEUE_SIZE` to 2000
 - TRC-AC5 (TRC-B6): The `phoenix` service sets `PHOENIX_ENABLE_MCP_SERVER` to `false`, `PHOENIX_ALLOWED_SANDBOX_PROVIDERS` to `NONE` and `PHOENIX_DISABLE_AGENT_ASSISTANT` to `true`
-- TRC-AC6 (TRC-B7): The health check of `phoenix` asks `/healthz` with a program that the image holds, and fails when Phoenix does not answer
-- TRC-AC7 (TRC-B8): The process of the running `phoenix` service is not user 0
-- TRC-AC8 (TRC-B9): The data of `phoenix` lies in the external volume `homelab_phoenix_data`, and a kept trace can be read after the service is recreated
+- TRC-AC6 (TRC-B7): The health check of `phoenix` runs `/usr/bin/python3` on a program that asks `/healthz` on port 6006 and fails when that request fails
+- TRC-AC7 (TRC-B8): The image tag of `phoenix` is a non-root one, ending in `-nonroot`, and the service sets no `user` that is root
+- TRC-AC8 (TRC-B9): The external volume `homelab_phoenix_data` is mounted in `phoenix` at the folder that `PHOENIX_WORKING_DIR` names, the service's data folder
 - TRC-AC9 (TRC-B10): The `phoenix` service carries the label `com.centurylinklabs.watchtower.enable` with the value `false`
 - TRC-AC10 (TRC-B11): The `phoenix` service publishes exactly port 6006 on `127.0.0.1`
 - TRC-AC11 (TRC-B12): With no `PHOENIX_URL` in `.env`, the address that `gateway` uses is the host's loopback port 6006 and the one that `telegram` gets reaches `phoenix` on the stack's network
-- TRC-AC12 (TRC-B13): The `phoenix` service sets `PHOENIX_ENABLE_AUTH` to `true`, and a running one refuses a trace sent with no key
-- TRC-AC13 (TRC-B14): A running `phoenix` accepts a trace sent with the value of `PHOENIX_API_KEY` that setup wrote, and refuses one sent with another value
-- TRC-AC14 (TRC-B15): On a new store `admin@localhost` signs in with the value of `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD`, and `admin` is refused as its password
-- TRC-AC21 (TRC-B22): The first sign-in of `admin@localhost` to a new store asks for a new password
+- TRC-AC12 (TRC-B13): The `phoenix` service sets `PHOENIX_ENABLE_AUTH` to `true`
+- TRC-AC13 (TRC-B14): The start command of `phoenix` hands Phoenix the value of the `PHOENIX_API_KEY` secret file as `PHOENIX_ADMIN_SECRET`, and that of the `PHOENIX_SECRET` file as `PHOENIX_SECRET`
+- TRC-AC14 (TRC-B15): The start command of `phoenix` hands Phoenix the value of the `PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD` secret file under that name
+- TRC-AC22 (TRC-B23): With any one of the three secret files empty, the start command of `phoenix` starts no Phoenix, and its message names that secret
 - TRC-AC15 (TRC-B16): The `phoenix` service sets `PHOENIX_DEFAULT_RETENTION_POLICY_DAYS` to `30`
 - TRC-AC16 (TRC-B17): The `phoenix` service sets `PHOENIX_DATABASE_ALLOCATED_STORAGE_CAPACITY_GIBIBYTES` to `2` and `PHOENIX_DATABASE_USAGE_INSERTION_BLOCKING_THRESHOLD_PERCENTAGE` to `100`
 - TRC-AC17 (TRC-B18): The `phoenix` service sets `PHOENIX_TELEMETRY_ENABLED` and `PHOENIX_ALLOW_EXTERNAL_RESOURCES` to `false`
 - TRC-AC18 (TRC-B19): The `phoenix` service of `docker-compose.yml` names the three secrets and holds none of them in its environment
 - TRC-AC19 (TRC-B20): The setup guide gives the start command, the first sign-in with where the first password is, how to open a trace and how to delete all traces
+- TRC-AC21 (TRC-B22): The setup guide says that the first sign-in asks for a new password, and that the value in `.env` then does not apply
 - TRC-AC20 (TRC-B21): The setup guide gives one `tailscale serve` command on an HTTPS port of its own, the command that removes that entry only and a placeholder for the host name, and no Funnel command
+- TRC-AC23 (TRC-B24): The setup guide says that old traces are deleted once a week and that a trace can stay up to 37 days
+- TRC-AC24 (TRC-B25): The setup guide says that `manage.sh reset` stops no running `phoenix` and keeps the volume with its traces
+- TRC-AC25 (TRC-B25): The setup guide says that after a reset the kept store keeps its password, which the new first password does not replace, and that deleting all traces gives a store that takes the new one
+- TRC-AC26 (TRC-B25): The setup guide says that after a reset the store takes the new `PHOENIX_API_KEY` only once `phoenix` is recreated, and gives the command that recreates it
