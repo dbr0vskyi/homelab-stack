@@ -162,7 +162,7 @@ def test_a_turn_returns_before_anything_is_sent(exported: InMemorySpanExporter) 
 def test_each_model_call_is_an_entry_with_model_provider_and_tokens(
     exported: InMemorySpanExporter,
 ) -> None:
-    # AGT-AC16, AGT-AC42, AGT-AC43, AGT-AC46, AC 1
+    # AGT-AC16, AGT-B16, AGT-AC43, AGT-AC46, AC 1
     claude = FakeClaude(
         asks(use("set_timer", {"minutes": 3}), tokens=(10, 5)), words(tokens=(20, 7))
     )
