@@ -58,6 +58,7 @@ The text agent (the task's "quick agent") answers "I can't look that up" to anyt
 - AEV-B19: the task's line 27 and triage A2
 - GATE-B24, GATE-B25: the task's line 72; read: `docker-compose.yml` lines 274-278 and 373-374, both mount the folder and the gateway has no `depends_on`
 - AEV-B18, as changed: a handed-over run has a result with tokens (EVAL-B32) and no answer (AEV-B21), so its tokens count
+- AGT-B12, AGT-B46, where a hand-over meets a failed call: the turn ends at a hand-over also when another call of the reply failed, and a hand-over tool that raises an error does not end it (read: `src/homespeaker/agent.py` lines 149-182)
 
 ## Open questions
 
@@ -65,7 +66,8 @@ The text agent (the task's "quick agent") answers "I can't look that up" to anyt
 
 ## Left to the plan
 
-- U4: one reply that asks for `ask_smart_agent` with other tools (whether they run), or with arguments (AGT-B12 continues the turn)
+- U4: one reply that asks for `ask_smart_agent` with other tools (they run, AGT-B10, and a failed one does not keep the turn going, AGT-B12), or with arguments (AGT-B12 continues the turn)
+- No test holds a hand-over beside a failed call, or a hand-over tool that raises an error (AGT-B12, AGT-B46); `src/homespeaker/agent.py` (lines 149-182) does both
 - U5: the time kept for speaking when the wait is cut, and what happens when nothing is left of the 20 seconds
 - U6: "pass or fail as before" (criterion 11) cannot be tested without a model; a golden case with `no_tool_call` now fails if the model hands over (EVAL-B8)
 - U7: the documents of HAND-B22: `README.md`, `docs/setup-guide.md` (line 152 says the gateway does not ask the brain; lines 60-62 describe its answers), `docs/speaker-guide.md` (section 5)
@@ -97,13 +99,13 @@ The text agent (the task's "quick agent") answers "I can't look that up" to anyt
 
 - `docs/tasks/ask-the-smart-agent.task.md` (lines 15-23, 59-73): the exact tool description, both instruction lines and the limits
 - `docs/specs/voice-hand-over.spec.md` (HAND-B1 to HAND-B24): the hand-over itself
-- `docs/specs/text-agent.spec.md` (AGT-B5, B11, B14, B45 to B50): the agent's side
+- `docs/specs/text-agent.spec.md` (AGT-B5, B11, B12, B14, B45 to B50): the agent's side
 - `docs/specs/voice-turn.spec.md` (Purpose, TURN-B12, B20, B21, B31, B32): 20 seconds, log, trace and memory
 - `docs/specs/question-journal.spec.md` (JRN-B2, B11 to B13): the entry
 - `docs/specs/agent-evaluation.spec.md` (AEV-B3, B4, B18 to B21): the stand-in
 - `docs/specs/evaluation.spec.md` (EVAL-B2, B13, B28, B34, B35): the new expectation
 - `docs/specs/voice-gateway.spec.md` (GATE-B24, B25): the socket and no dependency
-- `src/homespeaker/agent.py` (lines 67-174): the tools, the instructions read and the loop that always calls the model again
+- `src/homespeaker/agent.py` (lines 67-192): the tools, the instructions read and the loop, which ends at a hand-over
 - `src/homespeaker/records.py` (lines 38-93): the record of a turn
 - `src/homespeaker/tools.py` (lines 26-102): how a function becomes a tool; no mark for ending a turn
 - `src/homespeaker/instructions.md` (line 10): the line that is replaced
@@ -122,7 +124,7 @@ The text agent (the task's "quick agent") answers "I can't look that up" to anyt
 - `evals/sample.yaml` (lines 4-27): must use every kind
 - `evals/README.md` (lines 54-63): the table of kinds
 - `docker-compose.yml` (lines 241-295): the gateway service
-- `tests/test_agent.py` (lines 155-172, 210-223): the instructions, the old units line included
+- `tests/test_agent.py` (lines 161-258, 296-309, 431-450): the instructions, the hand-over tool and failed tool calls
 - `tests/test_agent_evaluation.py` (lines 235-242): asserts that `eval` has exactly the tools of `ask`
 - `tests/test_eval_cases.py` (lines 53-94): one case with every kind
 - `tests/test_eval_sample.py` (lines 31-43): the sample's kinds
