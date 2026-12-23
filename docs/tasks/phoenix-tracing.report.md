@@ -14,7 +14,7 @@
 | AC 8 | done | `tests/test_trace_store.py::test_the_trace_store_is_optional_pinned_bounded_and_not_root` |
 | AC 9 | done | `tests/test_trace_store.py::test_the_trace_store_keeps_its_data_and_is_published_on_loopback_only` |
 | AC 10 | done | `tests/test_trace_store.py::test_the_trace_store_asks_for_a_login_and_is_bounded_and_quiet` |
-| AC 11 | done | `tests/test_setup.py::test_setup_writes_a_value_where_there_is_none` |
+| AC 11 | done | `tests/test_setup.py::test_setup_keeps_every_value_it_finds` |
 | AC 12 | done | `tests/test_trace_store.py::test_the_guide_says_how_to_start_read_and_empty_the_trace_store` |
 | AC 13 | done | The criterion is the exit code of `make check` itself, which a test inside the suite that `make check` runs cannot observe. |
 
