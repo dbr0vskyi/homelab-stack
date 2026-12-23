@@ -81,40 +81,130 @@ Tests that pin what changes and need a row: `tests/test_agent_evaluation.py` (ea
 Goal: a case file loads with `suite`, `prompts`, `must_pass`, `covers`, `judge` and the suite's default of 3 runs, the suites of a folder are found by name, and the two case files name theirs (R1, R2, R3, R4; D3, D4).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R1, R2 | `tests/test_eval_cases.py` | EVAL-AC38, EVAL-AC39, AC 1, AC 2 | Add tests of `load_case_file` and `load_cases`: a file with `suite` and `prompts` gives both, one with `cases` alone gives no suite and no prompt name, `suite: 3` is refused; a case with `must_pass`, `covers` and `judge` holds them as written, one without them is not must-pass, covers nothing and has no note, and a `judge` that is one text or a `covers` that is a list refuses the file naming the case. Each test's comment carries the spec id and `AC <n>` | |
+| 1.2 | test | R3, R4 | `tests/test_eval_suites.py` | EVAL-AC15, AEV-AC33, AC 4, AC 15 | New file. A case without `runs` loads with 3 runs in a file that names a suite and 1 in a file that names none, a written `runs` stands. Suite finding on made-up folders: suites by name in name order, a file without `suite` is left out, and a file that is not YAML or cannot be read, a suite that fails to load, two files of one name, and a name that is empty, starts with `.` or holds a path part are each refused naming the file. The repository's `evals/` holds `voice-agent` with `prompts` `voice-agent` and `misheard` with `voice-agent` and `spoken-lines`. Each test's comment carries the spec id and `AC <n>` | |
+| 1.3 | code | R1, R2, R3 | `src/homespeaker/evaluation/cases.py` | | `Case` gains `must_pass: bool = False`, `covers: str \| None = None`, `judge: list[str]` (default empty); `CaseFile` gains `suite: str \| None = None` and `prompts: list[str]` (default empty). Add `load_case_file(path) -> CaseFile` with today's checks, giving 3 runs by `model_copy` to each case without `runs` in its `model_fields_set` when the file names a suite; `load_cases` returns its cases. Add public `kind_of(expectation) -> str`. New fields have defaults, so no test or caller that builds a `Case` changes | |
+| 1.4 | code | R4 | `src/homespeaker/evaluation/suites.py` | | New module as D3 says: read the `*.yaml` files directly in a folder in name order, take as a suite a mapping with the key `suite`, load it with `load_case_file`, and raise an error that names the file (both files for a repeated name) for each refusal of D3 | |
+| 1.5 | code | R4 | `evals/golden.yaml` | | Add `suite: voice-agent` and `prompts: [voice-agent]` below the comment header and above `cases`; no case changes and no case is must-pass | |
+| 1.6 | code | R4 | `evals/misheard.yaml` | | Add `suite: misheard` and `prompts: [voice-agent, spoken-lines]` below the comment header and above `cases`; no case changes and no case is must-pass | |
+
 ### Phase 2: Report shape and code scores
 
 Goal: a report made by the harness has the new shape, with fingerprints and a `CODE` score per expectation, and older reports are still read (R5, R6, R7; D5, D6).
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R5 | `tests/test_eval_report.py` | EREP-AC1, EREP-AC2, EREP-AC3, EREP-AC4, EREP-AC5, EREP-AC6, EREP-AC7, EREP-AC8, EREP-AC9, EVAL-AC40, AC 6 | Add tests through `run_cases` and the written JSON: `suite` (null without one), `prompts`, `models`; the cases fingerprint is alike for files that differ in a comment or in case order and differs for a changed question, expectation, `runs` or `must_pass`; the tools fingerprint differs for a changed name, description, argument or whether it may be left out, and not for tool order; `made_on`; each case's `must_pass`, `covers`, `judge`; each run's `question`, `earlier`, `asked_at`, `answer` and `tool_calls` with `result`, null where the function gave none. Comments carry the ids and `AC 6` | |
+| 2.2 | test | R6 | `tests/test_eval_report.py` | EREP-AC10, EREP-AC11, EREP-AC12, AC 7 | Add tests: one `CODE` score per expectation, named by its kind, two for two `contains`, 1 and `pass` without an explanation, 0 and `fail` with `expected: …; seen: …`, empty `metadata`; a saved report with added `LLM` and `HUMAN` scores (one null) is read with the pass marks unchanged, and a score outside 0 to 1 or `metadata` that is not text to text is refused; a raised run has its question and error, null `answer` and `asked_at`, no tool call and no score. Comments carry the ids and `AC 7` | |
+| 2.3 | test | R7 | `tests/test_eval_report.py` | EREP-AC14, AC 8 | Add a test that writes by hand a report of the shape before this change (results, times, model, instructions fingerprint, tokens; none of the new keys), reads it, finds each new part as not known (null, false or empty) and compares it with a later report: newly failing and the change in median time are given. Its comment carries `EREP-AC14, AC 8` | |
+| 2.4 | code | R5 | `src/homespeaker/evaluation/interface.py` | | `ToolCall` gains `result: str \| None = None` and `AgentResult` `asked_at: datetime \| None = None`, each as the last field. Tests that build them by position (`tests/test_eval_report.py`, `tests/test_eval_cases.py`, `tests/test_golden_cases.py`) keep working, so none needs a change for this | |
+| 2.5 | code | R5 | `src/homespeaker/evaluation/fingerprints.py` | | New module as D6 says: SHA-256 of canonical JSON (sorted keys, no spaces, `ensure_ascii=False`); for cases each case's `model_dump(mode="json")` sorted by id, for tools the definitions as the model gets them sorted by name | |
+| 2.6 | code | R5, R6, R7 | `src/homespeaker/evaluation/report.py` | | As D5 says: models for a tool call (`name`, `arguments`, `result`), an earlier exchange and a score (`name`, `annotator_kind` of `CODE`, `LLM`, `HUMAN`, `score` 0 to 1 or null, `label`, `explanation`, `metadata` text to text, default empty); a run gains `question`, `earlier`, `asked_at`, `answer`, `tool_calls`, `scores`; a case result `must_pass`, `covers`, `judge`; the report `suite`, `prompts`, `models`, `cases_fingerprint`, `tools_fingerprint`, `made_on` and `stopped_at_limit`. Every new field has a default; `model` and `instructions_fingerprint` stay. `build_report` takes the new values as optional keyword arguments, so its present callers and tests stay | |
+| 2.7 | code | R5, R6 | `src/homespeaker/evaluation/runner.py` | | `run_cases` gains keyword arguments `suite`, `prompts` (name to fingerprint), `models` (setting to model) and `tools` (definitions, for their fingerprint), all optional, and fingerprints the cases. Each run records the case's question and earlier exchanges, `asked_at`, answer, tool calls with results and one `CODE` score per expectation, named with `kind_of`; a run that raised records question and earlier alone. The date is that of the day the report is made. Present callers stay | |
 
 ### Phase 3: Further runs and the cost limit
 
 Goal: the harness makes 3 further runs of a case that did worse than accepted and starts no run once the limit is reached (R8, R9; D7).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R8, R9 | `tests/test_eval_run.py` | EVAL-AC41, EVAL-AC42, EVAL-AC43, AC 9, AC 18 | Add tests: below the accepted share 3 more runs that all count, made before the next case; at it, above it or without one, none; runs of $0.60 with limits $1.20 and $1.21 give two and three runs; raised runs add nothing; a limit of 0 makes no run; a case short of its due runs is not passed, with share 0 when it has none; a stop is marked only when a due run did not start. Comments carry the ids and `AC 9` or `AC 18` | |
+| 3.2 | test | R8 | `tests/test_eval_report.py` | EREP-AC13, AC 9 | Add a test that the text and the JSON of an evaluation stopped at its limit say so, and that those of one whose last run reached the limit with no run still due do not. Its comment carries `EREP-AC13, AC 9` | |
+| 3.3 | code | R8 | `src/homespeaker/evaluation/report.py` | | Add `run_cost(run, price)`, which the report's sums use too and which gives 0 for a run without tokens or without a price. `build_report` takes, as optional keyword arguments, the ids of the cases that did not get their due runs (they are not passed; a case with no run has share 0, with no division by zero) and whether the evaluation stopped. `to_text` says that the evaluation stopped at its cost limit | |
+| 3.4 | code | R8, R9 | `src/homespeaker/evaluation/runner.py` | | `run_cases` gains `accepted` (case id to share) and `limit_dollars`, both optional, as D7 says: a case starts with `case.runs` due; before each run, with a limit and a cost so far of at least the limit minus `1e-9`, no run starts then or later; once `case.runs` runs are made with a share below the accepted one, 3 more are due, made before the next case. Unfinished cases and the stop go to `build_report` | |
+
 ### Phase 4: The eval command
 
 Goal: `homespeaker eval [suite]` with `--limit` and `--no-limit` measures a suite of the agent, says what was measured, uses the accepted shares and keeps the suite's latest report (R4, R5, R8, R9, R10, R13; D1, D6, D8).
 Weight: heavy (large-context)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R4, R5 | `tests/test_agent_evaluation.py` | AEV-AC29, AEV-AC30, AEV-AC32, AEV-AC35, AEV-AC36, AEV-AC37, AEV-AC38, AC 3, AC 4, AC 5, AC 6, AC 24 | Adapt to suites: every case file written here, `CASES` first, gets `suite: voice-agent` and `runs: 1` on each case without `runs`; the fixture sets a price for `MODEL` on `PRICES` with `monkeypatch.setitem`; a missing golden file is now an unknown suite; the `--cases` and `--spoken` tests become tests of `eval <suite>`, of an unknown suite (exit 2, all names, no call) and of `eval misheard` with the spoken instructions. Add tests of `prompts` (whole fingerprints of `prompts.load`; `spoken-lines` the SHA-256 of the two lines each ended by a newline, in `misheard` only, changed alone by an edit to the speech line), `models`, the tools fingerprint, each call's `result` (masked, null after a hand-over) and `asked_at`. `SPEECH_LINE` and `HAND_OVER_DESCRIPTION` keep their names. Comments carry the ids and `AC <n>` | |
+| 4.2 | test | R8, R9, R10, R13 | `tests/test_agent_evaluation.py` | AEV-AC34, AEV-AC39, AEV-AC40, AEV-AC41, AEV-AC42, AEV-AC43, AEV-AC44, AEV-AC21, AC 9, AC 10, AC 18 | Add tests: a score file written by hand gives 3 more runs to a case that did worse, none without the file or the case, and a file that is not a score exits 2 before any call; the default 2 dollars and `--limit` stop the runs and exit 1; `--limit` with `--no-limit`, or one that is not a finite number, exits 2; a model without a price exits 2 naming `--no-limit`; `--no-limit` makes every due run; each suite keeps `evals/reports/suites/<suite>.json` beside `latest.json`, the old one is removed before the runs, and a failed write names its path and keeps the verdict. The unknown-price test and the token-and-cost test remove the price of `MODEL` again and pass `--no-limit`. Comments carry the ids and `AC <n>` | |
+| 4.3 | test | R4 | `tests/test_unanswered_notes.py` | AC 3 | `GOLDEN` gains `suite: voice-agent` and `runs: 1`, and the `eval` command runs with `--no-limit`, its model having no price. The test's comment carries `AC 3` | |
+| 4.4 | code | R5 | `src/homespeaker/records.py` | | `ToolCall` gains `sent: bool = True` as its last field. Tests that build it by position (`tests/test_tracing.py`, `tests/test_unanswered_notes.py`, `tests/test_unanswered_hand_over.py`, `tests/test_unanswered_telegram.py`) keep working, so none needs a change for this | |
+| 4.5 | code | R5 | `src/homespeaker/agent.py` | | `run_turn` replaces `sent` with `False` (`dataclasses.replace`) on the calls of the reply at which a turn ends handed over, as no model call holds their results | |
+| 4.6 | code | R10 | `src/homespeaker/evaluation/scores.py` | | New module, first part (D9): the pydantic model of a score file with exactly `suite`, `prompts`, `cases_fingerprint`, `tools_fingerprint`, `models`, `made_on`, `cost_dollars`, `reason` and `cases` (`id`, `must_pass`, `runs` at least 1, `passed` from 0 to `runs`, ids unique), unknown fields refused; the path `evals/scores/<suite>.json`; reading it, with an error that names a file that is not a score; the accepted share of each case | |
+| 4.7 | code | R4, R5, R13 | `src/homespeaker/agent_evaluation.py` | | As D8 says: add `measured(suite, settings)`, giving the lines (`SPOKEN_LINES` when `prompts` names `spoken-lines`), the prompt fingerprints (`prompts.load("voice-agent").fingerprint`; `spoken-lines` the SHA-256 of `"".join(f"{line}\n" for line in SPOKEN_LINES)`), the models `{"SPEAKER_LLM_MODEL": settings.llm_model}` and the tool definitions (`default_tools` with `ask_smart_agent` added); `answer_function` gives `call.output if call.sent else None` as a result and `FIXED_NOW.astimezone(ZoneInfo(settings.timezone))` as `asked_at`; add the path of a suite's latest report, `evals/reports/suites/<suite>.json`, and remove `CASES_PATH` | |
+| 4.8 | code | R4, R5, R8, R9, R10 | `src/homespeaker/cli.py` | | `eval` takes an optional suite (default `voice-agent`), `--limit DOLLARS` (finite, default 2) or `--no-limit` (not both) and `--compare`; `--cases` and `--spoken` go. `_eval` follows the order of D8: settings, key, `--compare`, suites, suite known (else exit 2 with every name), price, score file for the accepted shares, reports folder and removal of the suite's old report, run with `measured` and `instructions_fingerprint` from `read_instructions(lines)`, print, compare, write `latest.json` and the suite's report each in its own `try` | |
+| 4.9 | code | R4 | `src/homespeaker/spoken_lines.py` | | The docstring names `homespeaker eval misheard`, not `eval --spoken`; no line's text changes | |
 
 ### Phase 5: Accepting a score
 
 Goal: `homespeaker eval-accept <suite>` writes a score file without words of a run and refuses what may not be accepted, with the drop rules as a module of their own and the simulation of their false alarms (R10, R11, R14, R15, R16; D1, D9, D10).
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 5.1 | test | R15 | `tests/test_eval_drops.py` | SCORE-AC14, SCORE-AC15, AC 15 | New file. The case rule on its boundaries (SCORE-B13); the suite rule: 54 of 60 against 60 of 60 counts with chance 1 in 64, four worse cases never do, a 5 point drop does not, no common case is no drop, and the same input gives the same verdict. The simulation of SCORE-B22 on the real `run_cases` and rule: 20 cases, each run passing with 0.95 from a seeded `random.Random` (`# noqa: S311`), further runs against the first score, a clear drop in at most 5 percent of many comparisons. Comments carry the ids and `AC 15` | |
+| 5.2 | test | R10, R11, R14, R16 | `tests/test_eval_scores.py` | SCORE-AC1, SCORE-AC2, SCORE-AC3, SCORE-AC4, SCORE-AC5, SCORE-AC6, SCORE-AC7, SCORE-AC8, SCORE-AC19, AEV-AC34, AC 10, AC 11, AC 19, AC 20 | New file, with made-up suites and git repositories in `tmp_path` (`git init -b main`, a fake author and `commit.gpgsign=false` by `-c`). Accept writes the file with all that SCORE-B2 and B3 name and no question, answer, tool call, error or explanation; refusals write nothing: unknown suite, missing or unreadable report, report of another suite or lacking a part (exit 2), stopped report and failed must-pass with or without reason (exit 1), clear drop with no or a blank reason (exit 1, names it, says a reason is needed), unreadable base branch or base score (exit 2); with a reason the file holds it; reports of `voice-agent` and `misheard` made one after the other can both be accepted; no `.env` is read. Comments carry the ids and `AC <n>` | |
+| 5.3 | code | R15 | `src/homespeaker/evaluation/drops.py` | | New pure module as D10 says: a case has clearly dropped when `3*bp >= 2*br` and `3*np <= nr`; a suite, over common ids with totals, when `10*(Bp*Nr - Np*Br) >= Br*Nr` and `20*count < 2**n`, `count` found exactly by dynamic programming over swapped or kept cases with `Fraction` drops; also the smaller drops and the cases of one side only | |
+| 5.4 | code | R10, R11, R14, R15, R16 | `src/homespeaker/evaluation/scores.py` | | Add accepting in the order of D9: read the suite's latest report; require its suite, `prompts`, both fingerprints, `models`, `made_on`; refuse a stopped report and a failed must-pass case; read the base score with git (`shutil.which`, arguments as a list, `rev-parse`, `ls-tree`, `show <base>:./…`, `# noqa: S603` with its reason); compare; refuse a clear drop without a non-blank reason; write indented JSON with a final newline, holding only the fields of the model, with the reason or null | |
+| 5.5 | code | R10, R14, R16 | `src/homespeaker/cli.py` | | Add `eval-accept <suite> [--reason TEXT] [--base BRANCH]` (base `origin/main`; the help of `--reason` says to put no question, answer, name or place in it), with settings from `Settings.model_construct()` where needed and no `.env` or environment variable read, and the exit codes of D9 | |
+
 ### Phase 6: The merge check and CI
 
 Goal: `homespeaker eval-check` gives the verdict on every suite with no key and no request, and CI runs it on every pull request (R12, R13, R14, R15, R16; D2, D11).
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 6.1 | test | R12, R13, R14, R15, R16 | `tests/test_eval_check.py` | SCORE-AC8, SCORE-AC9, SCORE-AC10, SCORE-AC11, SCORE-AC12, SCORE-AC13, SCORE-AC14, SCORE-AC16, SCORE-AC17, SCORE-AC18, SCORE-AC19, SCORE-AC20, AC 12, AC 13, AC 14, AC 15, AC 16, AC 17, AC 19, AC 21 | New file, with made-up suites in git repositories in `tmp_path` as in `tests/test_eval_scores.py`, and scores matching `measured`. With no key and no request the check passes an agreeing repository, against the default or a named base; a changed prompt, model default, tool definition or case fails naming suite, what changed and the command; the speech line makes `misheard` stale only; other edits pass; a failed must-pass, a clear case drop and a clear suite drop fail; a drop with a reason and an unclear drop are printed and pass; one-side cases are listed; no score file passes without one on the base and fails with one; unreadable base, score, case file or prompt exits 2 and names it; nothing is written. Comments carry the ids and `AC <n>` | |
+| 6.2 | test | R12 | `tests/test_dev_checks.py` | DEV-AC12, AC 12 | Add a test of the workflow: the job `check` checks out with `fetch-depth: 0` and after `make check` has a step for pull requests only that runs `uv run --locked homespeaker eval-check --base "origin/$BASE_REF"` with `BASE_REF` from `github.base_ref`, and neither the step nor the job is given a secret. Its comment carries `DEV-AC12, AC 12` | |
+| 6.3 | code | R12, R13, R14, R15, R16 | `src/homespeaker/evaluation/merge_check.py` | | New module as D11 says, for each suite in name order: no score file is listed and fails exactly when the base has one; stale parts against `measured` with default settings, with the command `uv run homespeaker eval <s> && uv run homespeaker eval-accept <s>`; failed must-pass; drops by `drops.py` against the base score, a clear one without a reason fails, one with a reason is printed with it, others are printed, one-side cases listed; a stale score is still compared. It takes what was measured from its caller, so the harness imports nothing of the agent; base and score reading are those of `scores.py`; it writes nothing | |
+| 6.4 | code | R12 | `src/homespeaker/cli.py` | | Add `eval-check [--base BRANCH]` (default `origin/main`): settings from `Settings.model_construct()`, no `.env`, key or environment variable of the settings, `measured` for each suite; exit 0, 1 when any suite failed, 2 naming what cannot be read | |
+| 6.5 | chore | R12 | `.github/workflows/ci.yml` | | In the job `check`, give the checkout `fetch-depth: 0` and after `make check` add a step with `if: github.event_name == 'pull_request'`, `env: BASE_REF: ${{ github.base_ref }}` and `run: uv run --locked homespeaker eval-check --base "origin/$BASE_REF"`, with no secret | |
 
 ### Phase 7: The pages
 
 Goal: `evals/README.md`, `README.md`, the prompts guide and the changelog say what the commands and the check now do (R4, R17, R18; D13).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 7.1 | test | R4, R17, R18 | `tests/test_eval_sample.py` | AEV-AC31, EVAL-AC44, SCORE-AC21, SCORE-AC22, AC 22, AC 23, AC 24 | The misheard test asks for `uv run homespeaker eval misheard` and that the page says it asks with the lines of a spoken question. Add tests that the page explains a suite, result not path and several runs, each with a link; must-pass cases and what the check can and cannot see (a suite drop under 10 points, a case that passes only sometimes), with links; the steps from an edited prompt through `eval`, `eval-accept` and `eval-check` to a merged pull request; and that the table of case fields names `must_pass`, `covers` and `judge`. Comments carry the ids and `AC <n>` | |
+| 7.2 | docs | R4, R17, R18 | `evals/README.md` | | As D13 says: keep the headings `Add a case`, `Why code checks tool calls, not a model` and `Run the cases` with `fake_answer(question, earlier)` as its first Python block; add `must_pass`, `covers`, `judge`, the default of 3 runs in a suite and 1 otherwise, and the file keys `suite` and `prompts`; explain suites, result not path, several runs, must-pass, the check and what it misses and the permutation test, with the three sources of `docs/research/eval-practices-and-score-fields.rsrch.md`; give the steps from an edited prompt to a merged pull request and the notes of D13 on a first score, a reason and another model; give `uv run homespeaker eval misheard` in place of `--cases` and `--spoken`, and where the reports are kept | |
+| 7.3 | docs | R4, R17 | `README.md` | | Say how `eval [suite]` is run, that it stops at 2 dollars (`--limit`, `--no-limit`), what it writes, and that CI also runs the merge check on every pull request; keep in the section on tram questions a plain `homespeaker eval` line and an `eval --compare` line | |
+| 7.4 | docs | R18 | `docs/prompts-guide.md` | | In the steps to change a prompt, add after `make check`, for a prompt that a suite measures, `eval`, `eval-accept`, `eval-check` and committing the score file with the change, with a link to `evals/README.md` | |
+| 7.5 | docs | R4, R17 | `CHANGELOG.md` | | Replace the unreleased line that names `--cases` and `--spoken` with `eval [suite]`, and add entries for suites and case fields, the report's new shape and cost limit, `eval-accept`, `eval-check` and the CI step | |
+| 7.6 | docs | R12 | `docs/adr/merge-check-runs-no-model.adr.md` | | In `Current state`, cite `src/homespeaker/cli.py` without line numbers for the key check of `eval`; change nothing else | |
+
 ## 3. Verification
 
 - `uv run pytest`
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_eval_cases.py` | `uv run pytest` |
+| AC 2 | `tests/test_eval_cases.py` | `uv run pytest` |
+| AC 3 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 4 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 5 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 6 | `tests/test_eval_report.py` | `uv run pytest` |
+| AC 7 | `tests/test_eval_report.py` | `uv run pytest` |
+| AC 8 | `tests/test_eval_report.py` | `uv run pytest` |
+| AC 9 | `tests/test_eval_run.py` | `uv run pytest` |
+| AC 10 | `tests/test_eval_scores.py` | `uv run pytest` |
+| AC 11 | `tests/test_eval_scores.py` | `uv run pytest` |
+| AC 12 | `tests/test_eval_check.py` | `uv run pytest` |
+| AC 13 | `tests/test_eval_check.py` | `uv run pytest` |
+| AC 14 | `tests/test_eval_check.py` | `uv run pytest` |
+| AC 15 | `tests/test_eval_drops.py` | `uv run pytest` |
+| AC 16 | `tests/test_eval_check.py` | `uv run pytest` |
+| AC 17 | `tests/test_eval_check.py` | `uv run pytest` |
+| AC 18 | `tests/test_agent_evaluation.py` | `uv run pytest` |
+| AC 19 | `tests/test_eval_scores.py` | `uv run pytest` |
+| AC 20 | `tests/test_eval_scores.py` | `uv run pytest` |
+| AC 21 | `tests/test_eval_check.py` | `uv run pytest` |
+| AC 22 | `tests/test_eval_sample.py` | `uv run pytest` |
+| AC 23 | `tests/test_eval_sample.py` | `uv run pytest` |
+| AC 24 | `tests/test_agent_evaluation.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
