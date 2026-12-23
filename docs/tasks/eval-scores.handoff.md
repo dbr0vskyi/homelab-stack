@@ -26,11 +26,11 @@
 - U2: Owner: a suite with no score file is listed and passes while the base branch has none, and fails when the base branch has one (SCORE-B19)
 - U3: Owner: `eval` refuses a model without a held price before the first run, with a message, unless an option says to go on without a limit (AEV-B35, AEV-B36)
 - U4: Owner: `covers` is one text (EVAL-B38)
-- U7: Assumed: today one file takes every report (`src/homespeaker/agent_evaluation.py:27`, `src/homespeaker/cli.py:159`). Each suite keeps its latest report apart from the others (AEV-B38), `latest.json` stays for AEV-B7 and `--compare`, and the plan names the paths. If wrong: only what the accept command reads moves
+- U7: Assumed: today one file takes every report (`src/homespeaker/agent_evaluation.py:27`, `src/homespeaker/cli.py:192`). Each suite keeps its latest report apart from the others (AEV-B38), `latest.json` stays for AEV-B7 and `--compare`, and the plan names the paths. If wrong: only what the accept command reads moves
 - U8: Assumed: a run that raised counts as failed (EVAL-B17; `src/homespeaker/evaluation/runner.py:18-20`), so it lowers a score and fails a must-pass case, and it adds nothing to the cost limit, as it states no tokens (`src/homespeaker/evaluation/report.py:109-117`). A report with such runs can be accepted unless a must-pass case failed. If wrong: an outage lowers an accepted score until the suite is evaluated again, and runs that fail after billed calls spend past the limit
 - U9: Assumed: a score is taken for what was measured. Accept copies the fingerprints and models from the report (SCORE-B2) and refuses no report for being older than an edit; the check compares them with what an evaluation made now with default settings would record (SCORE-B11), so a stale report, or one of another model, gives a score that fails. If wrong: accept has to refuse such a report at once, a rule added to SCORE-B1
 - U11: Assumed: `eval` takes the accepted shares from the score file in the repository it runs in (AEV-B33). A clear drop is judged against the base branch's score by the check and by accept alike (SCORE-B7, SCORE-B15; criteria 15 and 19), so a second acceptance on a branch hides nothing. Every run that a score holds counts, first and further ones. A case is matched by its id even when its question or expectations changed, as reports are (`src/homespeaker/evaluation/report.py:218-229`). If wrong: the baseline of the further runs or of accept changes, and a rewritten case would be listed as one side's only
-- U13: Assumed: what cannot be read is no pass: the check and accept exit 2 and name it (SCORE-B20), as `eval` does for an unreadable earlier report or case file (`src/homespeaker/cli.py:117-135`). If wrong: a check that should pass without the base branch's scores blocks until the branch can be read
+- U13: Assumed: what cannot be read is no pass: the check and accept exit 2 and name it (SCORE-B20), as `eval` does for an unreadable earlier report or case file (`src/homespeaker/cli.py:148-168`). If wrong: a check that should pass without the base branch's scores blocks until the branch can be read
 - U16: Owner: a clear drop without a reason is refused, nothing is written and the message says that a reason is needed (SCORE-B7)
 - U17: Owner: `judge` is a list of texts (EVAL-B38)
 
@@ -45,6 +45,7 @@
 - `docs/adr/merge-check-runs-no-model.adr.md`: new
 - `docs/adr/only-clear-drops-block-a-merge.adr.md`: new
 - `docs/research/eval-practices-and-score-fields.rsrch.md`: new
+- `docs/specs/brain-records.spec.md`: shortened to fit the size budget, which it passed with the merge of `main`: five example scenarios that repeat a behaviour are gone and two are now one; no behaviour and no criterion changed
 
 ## Decisions
 
@@ -59,13 +60,13 @@
 
 ## Inferred behaviours
 
-- AEV-B37: tested, `src/homespeaker/cli.py:115-129`, `tests/test_agent_evaluation.py:525-539`
+- AEV-B37: tested, `src/homespeaker/cli.py:148-162`, `tests/test_agent_evaluation.py:525-539`
 - EREP-B16: read, `.gitignore:86-87`; advice in `evals/README.md:188-196`
 - EREP-B13: read, `src/homespeaker/evaluation/runner.py:14-20`
 - EVAL-B41: EVAL-B16 and EVAL-B21; no criterion says what a case cut short by the limit counts as
 - SCORE-B3: the number of runs of a case. Criterion 10 names only how many passed, and SCORE-B13 and SCORE-B14 need the share
-- SCORE-B20: `src/homespeaker/cli.py:117-135`
-- SCORE-B21: the exit codes of the command line (`src/homespeaker/cli.py:18-26`)
+- SCORE-B20: `src/homespeaker/cli.py:148-168`
+- SCORE-B21: the exit codes of the command line (`src/homespeaker/cli.py:18-27`)
 - AEV-B26: suites are looked for in `evals/`, where criteria 4 and 24 have both
 - EREP-B3: `models` is keyed by the setting that chose each model, so that SCORE-B11 can compare with its default (`docs/tasks/prompt-versions.task.md:9` names a `model_setting`)
 - EREP-B10: a score's `name` is the expectation's kind and its `label` `pass` or `fail`; field names from research note F6
@@ -81,7 +82,7 @@
 - A suite whose `prompts` names something other than `voice-agent` or `spoken-lines`: refuse it before any run, or a typing error scores the wrong instructions without a word
 - Two case files naming one suite; a case file in `evals/` that cannot be parsed, so that its suite is not known; a suite name that is no safe file name
 - Accept with no latest report of the suite, or one that cannot be read: refuse and write nothing
-- A report that cannot be written leaves the older one as the latest (`src/homespeaker/cli.py:158-161`), which accept would then take
+- A report that cannot be written leaves the older one as the latest (`src/homespeaker/cli.py:191-194`), which accept would then take
 - `eval` with a score file that cannot be read: refuse before any run, as `--compare` does
 - A suite removed or renamed: its score file stays, or only the base branch holds one for a suite the repository lacks; no criterion says what the check does
 - The permutation test has to give the same verdict for the same files (an exact count or a fixed seed)
@@ -104,7 +105,8 @@
 - `--compare` with the report of another suite
 - A report read back with an added score outside 0 to 1, or `metadata` that is not text to text
 - Two evaluations of one suite, or two acceptances, at once: the last write wins unless the plan says otherwise
-- The tools to fingerprint are those the turn sends; the hand-over tool is added only inside the turn (`src/homespeaker/agent.py:139-140`)
+- The tools to fingerprint are those the turn sends; the hand-over tool is added only inside the turn (`src/homespeaker/agent.py:163-164`)
+- `docs/prompts-guide.md` (lines 62-66) ends the steps to change a prompt at `make check`; for a prompt of a suite a new score is needed too (PRM-B18, SCORE-B11)
 
 ## Reach
 
@@ -113,17 +115,18 @@
 - `src/homespeaker/evaluation/report.py` (lines 18-158, 199-239): the models forbid unknown fields, so a new field needs a default
 - `src/homespeaker/evaluation/interface.py` (lines 9-39): a tool call has no result and a result no told time
 - `src/homespeaker/agent_evaluation.py` (lines 25-96): paths, prices and the function under test, which drops tool results
-- `src/homespeaker/agent.py` (lines 80-105, 182-215, 235-251): tools, instructions with lines and what is recorded of a result
+- `src/homespeaker/agent.py` (lines 93-128, 199-229, 248-286): tools, instructions with lines, what is recorded of a result and what a model call sends
+- `src/homespeaker/prompts.py` (lines 94-103, 199-204): reads a prompt by name and computes its fingerprint
 - `src/homespeaker/tools.py` (lines 51-57, 101-103): the tool definitions to fingerprint
 - `src/homespeaker/spoken_lines.py` (lines 9-21): the two lines of `spoken-lines`
 - `src/homespeaker/hand_over_tool.py` (lines 9-26): the hand-over tool, whose text one of those lines and the tool definitions carry
 - `src/homespeaker/costs.py` (lines 11-12): imports the prices or the price type this may change
-- `src/homespeaker/brain/limits.py` (lines 38-41): imports the same; `brain/` itself is out of scope
-- `src/homespeaker/brain/service.py` (line 35): imports the same
+- `src/homespeaker/brain/limits.py` (lines 40, 44): imports the same; `brain/` itself is out of scope
+- `src/homespeaker/brain/service.py` (line 36): imports the same
 - `src/homespeaker/telegram/bot.py` (line 30): imports the same
 - `.github/workflows/ci.yml` (lines 18-30): the check job checks out one commit
 - `tests/test_dev_checks.py` (lines 111-134): asserts the workflow
-- `tests/test_agent_evaluation.py` (lines 159-200, 315-389, 507-539): uses `--cases`, `--spoken` and `latest.json`
+- `tests/test_agent_evaluation.py` (lines 160-202, 315-388, 486-539): uses `--cases`, `--spoken` and `latest.json`
 - `README.md` (lines 42-48): how `eval` is run and what it exits with
 
 ## Reading list
@@ -141,8 +144,10 @@
 - `src/homespeaker/evaluation/report.py` (lines 18-158, 199-239): the report models, comparison and verdict
 - `src/homespeaker/evaluation/interface.py` (lines 9-39): what the function under test returns
 - `src/homespeaker/agent_evaluation.py` (lines 25-96): the function under test of `eval`
-- `src/homespeaker/cli.py` (lines 18-26, 93-164, 395-420): the command and where new ones go
-- `src/homespeaker/agent.py` (lines 80-105, 139-140, 182-215): tools, instructions, the hand-over tool and results
+- `src/homespeaker/cli.py` (lines 18-27, 126-197, 428-459): the command and where new ones go
+- `src/homespeaker/agent.py` (lines 93-128, 163-164, 199-229): tools, instructions, the hand-over tool and results
+- `docs/specs/prompts.spec.md` (PRM-B3, PRM-B7): a prompt asked for by name and its fingerprint
+- `src/homespeaker/prompts.py` (lines 22-32, 94-103, 199-204): the prompt names, the loader and the fingerprint
 - `src/homespeaker/tools.py` (lines 51-57, 101-103): the tool definitions to fingerprint
 - `src/homespeaker/spoken_lines.py` (lines 11-21): the text of `spoken-lines`
 - `src/homespeaker/settings.py` (line 178): the model default a score is judged against
@@ -155,6 +160,6 @@
 - `Makefile` (lines 1-6): `check`, and whether the merge check joins it
 - `.github/workflows/ci.yml` (lines 17-30): the job that runs the checks
 - `tests/test_eval_sample.py` (lines 48-80): what the page is pinned to
-- `tests/test_agent_evaluation.py` (lines 317-389, 508-539): the tests of `--cases`, `--spoken` and `--compare`
+- `tests/test_agent_evaluation.py` (lines 317-388, 486-539): the tests of `--cases`, `--spoken` and `--compare`
 - `tests/test_eval_report.py` (lines 171-216, 300-349): reading reports back, older shapes too
 - `tests/test_dev_checks.py` (lines 111-134): what is asserted of the workflow
