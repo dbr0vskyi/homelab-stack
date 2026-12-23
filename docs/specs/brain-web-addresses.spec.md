@@ -53,9 +53,9 @@ WHEN an address in the person's messages has a user part or a port, or its host 
 
 ### BADDR-B5 Addresses of other hosts are taken out of a task
 
-WHEN a task to which BADDR-B2 applies holds an address whose host is no host of the person's THE brain SHALL give the researcher the task's words without that address and otherwise as the model wrote them.
+WHEN a task to which BADDR-B2 applies holds an address that begins with `http://`, `https://` or `www.` and whose host is no host of the person's THE brain SHALL give the researcher the task's words without that address and otherwise as the model wrote them.
 
-- GIVEN a task written after a report, with `www.example.net`, `example.net/page`, `and/or`, `24/7` and `km/h` in its words, WHEN the researcher's first request is read THEN its words hold the last three and neither address
+- GIVEN a task written after a report, with `https://example.net/a`, `www.example.net`, `Node.js/Deno`, `and/or` and `24/7` in its words, WHEN the researcher's first request is read THEN its words hold the last three and neither address
 - GIVEN a person who wrote `https://example.org/a` and a task, written after a report, with `https://example.org/b` and `https://docs.example.org/c` in its words WHEN it is researched THEN the first address stays and the second is taken out
 
 ### BADDR-B6 A task with no host of the person's is told to search first
@@ -84,6 +84,6 @@ WHEN the brain works on a voice question THE brain SHALL send its page reading r
 - BADDR-AC1 (BADDR-B1): In a conversation that holds no text of the web, also one with answers, results of the brain's own tools and sent reminders, a research task's page reading is sent open to the addresses of its words and the researcher gets those words unchanged, also both of two tasks written in one reply
 - BADDR-AC2 (BADDR-B2): Once a conversation holds a research report, a background task's result, an answer that rests on one, or a summary, a research task's page reading refuses the addresses of user messages, also for a second task of the same message, after a restart and in a memory that was kept before an upgrade of the service
 - BADDR-AC3 (BADDR-B3, BADDR-B4): After that, a task that names a host of an address in one of the person's messages, a summarized one included, opens pages of that host and its subdomains only, and the addresses of user messages stay refused for a task that names instead a host found only in an answer, a report or a tool's result, a longer or shorter name than the person's, a name without a dot, or the host of an address with a user part, a port or an IP address
-- BADDR-AC4 (BADDR-B5, BADDR-B6): Where the addresses of user messages are refused, the task's words hold no address, hold the sentence that says to search first and are otherwise unchanged; where a host of the person's is named, only the addresses of other hosts are taken out and no sentence is added
+- BADDR-AC4 (BADDR-B5, BADDR-B6): Where the addresses of user messages are refused, the task's words hold no address that begins with `http://`, `https://` or `www.`, hold the sentence that says to search first and are otherwise unchanged; where a host of the person's is named, only such addresses of other hosts are taken out and no sentence is added
 - BADDR-AC5 (BADDR-B7): A continuation of a paused reply and a closing request of a research task send page reading open to the same addresses as the task's first request
 - BADDR-AC6 (BADDR-B8): A voice question's page reading is sent with the addresses of user messages refused

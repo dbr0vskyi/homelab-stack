@@ -94,3 +94,10 @@ For the change to when the service says `pending`, BASK-B3 to BASK-B6 of `docs/s
 - AC 7 is not checked by the run; the operator makes that check.
 - The replaced harness record carries no mark of it, and its "Not limited" line is no longer true; an accepted record is not edited.
 - `origin/main` has since merged the change that turns link previews off in the bot (pull request #50). This branch does not hold it, so the new record does not rest on it.
+
+## At the merge with main
+
+- The behaviours and criteria that main had taken got new ids: BASK-B23, BASK-B24, BASK-AC20 to BASK-AC22, BREC-B39 and BREC-AC32.
+- A name with a path but no `https://` or `www.` stays in a refused task's words (BADDR-B5), as the last review saw `Node.js/Deno` and `4.x/5.x` cut out. The API refuses to open it all the same.
+- The bot sends messages without link previews now (TGB-B47), and the harness record says so again.
+- The journal's record names the lock on its file.

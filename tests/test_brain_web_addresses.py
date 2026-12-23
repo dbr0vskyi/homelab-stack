@@ -331,9 +331,11 @@ def test_a_longer_or_shorter_name_is_not_the_persons_host(words: str) -> None:
         ("Read HTTP://EXAMPLE.NET.", "Read ."),
         ("Read (www.example.net), then stop", "Read (), then stop"),
         ("Read <WWW.Example.net/a>!", "Read <>!"),
-        ('Read "example.net/page".', 'Read "".'),
         ("Read https://en.example.net/A_(b) today", "Read  today"),
-        ("Read `example.net/`: it helps", "Read ``: it helps"),
+        ("Read `https://example.net/`: it helps", "Read ``: it helps"),
+        # Without `https://` or `www.` it may be no address at all.
+        ("Compare Node.js/Deno and 4.x/5.x", "Compare Node.js/Deno and 4.x/5.x"),
+        ('Read "example.net/page".', 'Read "example.net/page".'),
         ("Compare and/or, 24/7 and km/h", "Compare and/or, 24/7 and km/h"),
         ("Read https://example.net/releases—it lists them", "Read —it lists them"),
         ("Read (https://example.net/a).Then stop", "Read ().Then stop"),
@@ -360,7 +362,7 @@ def test_addresses_are_cut_out_and_the_task_is_told_to_search(words: str, left: 
 def test_a_named_hosts_addresses_stay_and_no_sentence_is_added() -> None:
     words = (
         "Read https://example.org/b, https://docs.example.org/c and "
-        "http://name@example.org:8443/d, not example.net/page."
+        "http://name@example.org:8443/d, not www.example.net/page."
     )
 
     text, _ = research_task(words, web_text=True, hosts=HOSTS)
@@ -375,9 +377,9 @@ def test_a_named_hosts_addresses_stay_and_no_sentence_is_added() -> None:
             "Read [https://example.org/a](https://evil.test/b)",
             "Read [https://example.org/a]()",
         ),
-        ("Read [example.org/a](evil.test/b)", "Read [example.org/a]()"),
+        ("Read [example.org/a](www.evil.test/b)", "Read [example.org/a]()"),
         ("Read https://example.org/a,https://evil.test/b", "Read https://example.org/a,"),
-        ("Read example.org/a;evil.test/b", "Read example.org/a;"),
+        ("Read example.org/a;www.evil.test/b", "Read example.org/a;"),
         ("Read https://example.org/a|www.evil.test", "Read https://example.org/a|"),
         ("Read https://example.org/a(https://evil.test/b)", "Read https://example.org/a()"),
         ("Read **https://example.org**", "Read **https://example.org**"),

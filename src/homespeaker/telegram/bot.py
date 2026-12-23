@@ -14,10 +14,17 @@ import sys
 from collections.abc import AsyncIterator
 from typing import Any
 
-from telegram import Bot, Message, Update
+from telegram import Bot, LinkPreviewOptions, Message, Update
 from telegram.constants import ChatAction, MessageLimit, PollingLimit
 from telegram.error import BadRequest, ChatMigrated, Forbidden, InvalidToken, TelegramError
-from telegram.ext import Application, ApplicationBuilder, ContextTypes, MessageHandler, filters
+from telegram.ext import (
+    Application,
+    ApplicationBuilder,
+    ContextTypes,
+    Defaults,
+    MessageHandler,
+    filters,
+)
 
 from homespeaker import agent, outbox
 from homespeaker.agent_evaluation import PRICES
@@ -140,6 +147,9 @@ class Chat:
                         question=message.text,
                         # The text of a failed or pending reply is not an answer.
                         answer=None if failure or reply.pending else reply.text,
+                        tool_calls=reply.tool_calls,
+                        every_tool_call=reply.every_tool_call,
+                        earlier=reply.earlier,
                         failure=(failure.stage, failure.kind) if failure else None,
                         undelivered=undelivered,
                         sent=sent,
@@ -279,8 +289,19 @@ def build(settings: Settings) -> App:
         # The questions are all answered by now; their checks are dropped.
         await notes.close()
 
+    # No link previews on any message: Telegram would open the link by itself, and a
+    # link could carry words of a chat to whoever runs its page (TGB-B47). A default
+    # covers every send. It is set here, not in `_builder`, which the tests replace.
+    defaults = Defaults(link_preview_options=LinkPreviewOptions(is_disabled=True))
     # `concurrent_updates`: a long answer in one chat does not hold up the others.
-    app = _builder(settings).concurrent_updates(True).post_init(start).post_stop(stop).build()
+    app = (
+        _builder(settings)
+        .defaults(defaults)
+        .concurrent_updates(True)
+        .post_init(start)
+        .post_stop(stop)
+        .build()
+    )
     Chat(settings, journal, notes).add_handlers(app)
     return app
 

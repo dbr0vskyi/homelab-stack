@@ -92,7 +92,11 @@ cases:
 | `question`, `answer` | What was asked and what the assistant said. |
 | `earlier` | Optional: the `question` and `answer` just before. |
 | `tools` | Optional list of the tools used, each with a `name` and its `result`. |
+| `tools_unknown` | Optional, `false` by default. With `true` the check is told that not all tool calls are known. |
+| `spoken` | Optional, `false` by default. With `true` the check is told that the question was spoken, so words may be misheard, and otherwise that it was written. |
 | `expect` | `answered: true`, or `answered: false` with the missing `ability`, one of those the check can name (`src/homespeaker/unanswered/instructions.md`). |
+
+The cases whose `id` begins `smart-` are answers of the smart agent: from the web, from the chat's memory, with links, about reminders, and lists that were handed over at the speaker.
 
 To add one, add an item under `cases`. Make it up: never copy what somebody at home said, this repository is public.
 
@@ -170,6 +174,16 @@ def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
 ```
 
 An error raised by the function fails that run only; the other runs still happen.
+
+## Run the misheard cases
+
+[`misheard.yaml`](misheard.yaml) holds questions as speech recognition writes them, some of them wrongly heard. With `ANTHROPIC_API_KEY` set, run from the repository root:
+
+```bash
+uv run homespeaker eval --cases evals/misheard.yaml --spoken
+```
+
+`--cases` names another case file than the golden cases. `--spoken` adds the instruction lines that a spoken question gets. The command asks the real model, which costs tokens. It overwrites `evals/reports/latest.json`, also when that file holds a report of the golden cases.
 
 ## Keep your reports
 
