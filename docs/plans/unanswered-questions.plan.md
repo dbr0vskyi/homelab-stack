@@ -245,8 +245,10 @@ Weight: light
 ## 3. Verification
 
 - `make check`
+- `uv run pytest tests/test_agent.py tests/test_agent_evaluation.py tests/test_cli.py tests/test_eval_sample.py tests/test_gateway_compose.py tests/test_golden_cases.py tests/test_journal.py tests/test_logs.py tests/test_readme.py tests/test_settings.py tests/test_stack.py tests/test_telegram_bot.py tests/test_telegram_watch.py tests/test_text_to_speech.py tests/test_thermal_exporter.py tests/test_tools.py tests/test_tracing.py`
+- `uv run pytest tests/test_unanswered_store.py tests/test_unanswered_notes.py tests/test_unanswered_gateway.py tests/test_unanswered_telegram.py tests/test_unanswered_issues.py tests/test_unanswered_eval.py`
 
-`make check` runs ruff, the format check, mypy, the shell syntax check and every test, so no test file that carries an id of an edited spec or names an edited file is left out. New tests go into `tests/test_unanswered_store.py`, `tests/test_unanswered_notes.py`, `tests/test_unanswered_gateway.py`, `tests/test_unanswered_telegram.py`, `tests/test_unanswered_issues.py` and `tests/test_unanswered_eval.py`; each names its spec in the first line of its docstring.
+`make check` runs ruff, the format check, mypy, the shell syntax check and every test. The second command runs the existing test files that carry an id of an edited spec or name an edited file, and the third runs the new ones. New tests go into `tests/test_unanswered_store.py`, `tests/test_unanswered_notes.py`, `tests/test_unanswered_gateway.py`, `tests/test_unanswered_telegram.py`, `tests/test_unanswered_issues.py` and `tests/test_unanswered_eval.py`; each names its spec in the first line of its docstring.
 
 | Criterion | Test | Command |
 |---|---|---|
