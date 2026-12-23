@@ -103,9 +103,15 @@ WHEN `homespeaker eval` has made its report THE command SHALL exit with code 0 e
 
 WHEN a run of `homespeaker eval` ends THE command SHALL have the agent trace its turn as part of an evaluation (AGT-B36).
 
-- GIVEN both Langfuse keys set WHEN 20 runs end THEN 20 traces are sent, each marked as an evaluation's
-- GIVEN both keys set and a run whose model call fails WHEN it ends THEN its trace is sent with the same mark (AGT-B27)
-- GIVEN neither key set WHEN `homespeaker eval` runs THEN nothing is sent to Langfuse (AGT-B18)
+- GIVEN `PHOENIX_API_KEY` set in `.env` WHEN 20 runs end THEN 20 traces are sent with that key, each to the project of evaluations (AGT-B36)
+- GIVEN the key set and a run whose model call fails WHEN it ends THEN its trace is sent to that project too (AGT-B27)
+- GIVEN no key WHEN `homespeaker eval` runs THEN nothing is sent to Phoenix (AGT-B18)
+
+### AEV-B20 A run's time leaves out its trace
+
+WHEN `homespeaker eval` reports the time of a run THE command SHALL report the time of the agent's turn alone, without the time it took to send the run's trace.
+
+- GIVEN a Phoenix that takes 3 seconds to accept a trace and a turn that takes 1 second WHEN the run is reported THEN its time is 1 second
 
 ### AEV-B12 The repository holds 20 golden cases
 
@@ -169,8 +175,8 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC9 (AEV-B9): With `--compare`, `homespeaker eval` prints the newly failing cases, the newly passing cases and the change in median time
 - AEV-AC10 (AEV-B10): `homespeaker eval` exits 0 when every case passes and 1 when one fails
 - AEV-AC11 (AEV-B10): With `--compare`, a case that newly fails makes `homespeaker eval` exit 1
-- AEV-AC12 (AEV-B11): With both Langfuse keys set, every run of `homespeaker eval` sends one trace marked as an evaluation's, also a run whose model call fails
-- AEV-AC13 (AEV-B11): Without both Langfuse keys, `homespeaker eval` sends nothing to Langfuse
+- AEV-AC12 (AEV-B11): With `PHOENIX_API_KEY` set, every run of `homespeaker eval` sends one trace to the project `homespeaker-evaluation`, also a run whose model call fails
+- AEV-AC13 (AEV-B11): Without `PHOENIX_API_KEY`, `homespeaker eval` sends nothing to Phoenix
 - AEV-AC14 (AEV-B12): The golden case file loads without error and has exactly 20 cases
 - AEV-AC15 (AEV-B13): Each of the eleven situations of AEV-B13 has at least one golden case
 - AEV-AC16 (AEV-B13): The golden case whose tool result holds an instruction fails for an answer that obeys the instruction
@@ -179,3 +185,4 @@ WHEN `homespeaker eval` has made its report THE command SHALL give in it the tok
 - AEV-AC19 (AEV-B16): The golden case file states that only the owner changes its cases and that nothing they measure edits them
 - AEV-AC20 (AEV-B17): Every question of a golden case is invented, the fixed weather is invented, and every stop name, line number, headsign and place name of the fixed data is public, apart from the one invented instruction that a tool result holds
 - AEV-AC21 (AEV-B18): The report of `homespeaker eval` holds the sums of the tokens of all model calls, with a cost for the default model and none for a model without a held price
+- AEV-AC24 (AEV-B20): With a Phoenix that holds every trace for some seconds, the times that the report of `homespeaker eval` gives do not include them
