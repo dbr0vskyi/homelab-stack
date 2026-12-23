@@ -10,7 +10,7 @@
 | AC 4 | done | `tests/test_gateway_follow_up.py::test_follow_up_turns_in_a_row_are_limited_and_the_wake_word_starts_anew` |
 | AC 5 | done | `tests/test_gateway_follow_up.py::test_words_of_ending_end_the_conversation_without_a_sound` |
 | AC 6 | done | `tests/test_gateway_follow_up.py::test_a_follow_up_turn_not_meant_for_the_speaker_leaves_no_line_that_quotes_it` |
-| AC 7 | done | `tests/test_gateway_follow_up.py::test_a_follow_up_turn_that_fails_early_ends_without_a_sound` |
+| AC 7 | done | `tests/test_gateway_follow_up.py::test_an_early_failure_is_silent_in_a_follow_up_turn_only` |
 | AC 8 | done | `tests/test_speaker_voice.py::test_the_wake_word_takes_over_a_follow_up_turn` |
 | AC 9 | done | `tests/test_speaker_voice.py::test_mute_silences_a_follow_up_turn_to_the_end_of_its_recording` |
 | AC 10 | done | `tests/test_speaker_voice.py::test_the_ring_follows_a_follow_up_turn` |
@@ -28,6 +28,7 @@ The phases ran only their own test files, never the whole suite. What their runs
 - Phase 3: `tests/test_gateway_follow_up.py`, `tests/test_gateway_connection.py`, `tests/test_gateway_memory.py`: passed, the follow-up file also twice in one session; mypy, ruff check and ruff format check passed
 - Phase 4: `tests/test_speaker_voice.py`: 116 passed; ruff check, ruff format check and mypy on it clean
 - Phase 5: `tests/test_speaker_setup.py`: 21 passed
+- After the review, which found tags that their tests did not assert: `tests/test_gateway_follow_up.py`: 63 passed. The early-failure test now runs each failure in a follow-up turn and in a turn of the wake word, and reads the journal entry's stage and cause; the two trace tests read the transcript and the stages; the `say` test reads the follow-up turn's answer. No source file changed.
 
 The plan's two commands, `make check` and `uv run pytest`, are run once after this report is written; the gate holds their result.
 
@@ -58,3 +59,5 @@ The change makes none of them false.
 ## Left for a person
 
 As the plan's hand-off says, the replaced record `docs/adr/voice-connection-between-gateway-and-speaker.adr.md` still reads "before the wake word no audio leaves the device". A replaced record is not edited, so no row touches it; the record `voice-connection-with-follow-up-turns.adr.md` says it replaces it. A person decides whether to add a pointer.
+
+CFG-B8 says that exactly the lines at `SPEAKER_LOG_LEVEL` or higher are written. A follow-up turn that was not meant for the speaker drops every DEBUG line held from its agent, those that quote nothing too, as the plan's gateway design and row 3.22 say. FUP-B13 asks only that quoting lines are not written. A person decides whether CFG-B8 gets an exception for FUP-B13; this run does not change the spec.

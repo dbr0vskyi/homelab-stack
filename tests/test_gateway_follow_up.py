@@ -32,7 +32,7 @@ from tests.fake_device import (
 )
 from tests.fake_speech import FakeTranscriber, louder, peak, silence
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
-from tests.test_gateway_tracing import Langfuse, langfuse
+from tests.test_gateway_tracing import STAGES, Langfuse, langfuse
 from tests.test_tracing import refused
 
 __all__ = ["langfuse"]  # a fixture
@@ -349,6 +349,7 @@ def test_say_that_meets_a_follow_up_turn_is_answered_busy(
                     assert await rig.service.say("Dinner is ready.") == BUSY
             await rig.device.send_speech(SPOKEN)
             await rig.device.turns_ended(2)
+            assert bytes(rig.device.received) == tone("It is noon.") + tone("Still noon.")
             assert tone("Dinner is ready.") not in rig.device.sent_audio
 
     asyncio.run(run())
@@ -544,7 +545,10 @@ def test_a_follow_up_turn_not_meant_for_the_speaker_is_not_traced_but_counted(
 
     asyncio.run(run())
 
-    assert len(langfuse.named("turn")) == 1
+    # The only trace is that of the answered turn of the wake word.
+    [traced] = langfuse.named("turn")
+    assert QUESTION in traced.to_json()
+    assert [span.name for span in langfuse.spans if span.name in STAGES] == STAGES
     entries = journal()
     assert len(entries) == 2
     if reply == "silent":  # each entry is written on its own, so in either order
@@ -563,13 +567,17 @@ def test_a_follow_up_turn_that_ran_out_of_time_and_is_then_answered_is_traced(
         async with talking(claude, answer_seconds=2.0) as rig:
             await turn(rig)
             release = hold_call(claude, 2)
-            await follow_up(rig)
+            await follow_up(rig, ASKED_ON)
             await wait_until(lambda: len(langfuse.named("turn")) == 1)
             release.set()
 
     asyncio.run(run())
 
-    assert len(langfuse.named("turn")) == 2
+    [_, late] = langfuse.named("turn")
+    assert ASKED_ON in late.to_json()
+    # The turn that ran out of time sent nothing to text-to-speech.
+    names = [span.name for span in langfuse.spans if span.name in STAGES]
+    assert names == STAGES + STAGES[:2]
 
 
 class Breaks(FakeTranscriber):
@@ -589,8 +597,16 @@ class Breaks(FakeTranscriber):
         ("deadline", "the deadline", "no answer audio in time"),
     ],
 )
-def test_a_follow_up_turn_that_fails_early_ends_without_a_sound(
-    caplog: pytest.LogCaptureFixture, failing: str, stage: str, cause: str
+@pytest.mark.parametrize(
+    ("phrase", "spoken"), [(FOLLOW_UP, b""), ("Hey Jarvis", SORRY)], ids=["follow-up", "wake word"]
+)
+def test_an_early_failure_is_silent_in_a_follow_up_turn_only(
+    caplog: pytest.LogCaptureFixture,
+    phrase: str,
+    spoken: bytes,
+    failing: str,
+    stage: str,
+    cause: str,
 ) -> None:
     # FUP-AC11, FUP-AC12, TURN-AC12, JRN-AC9, AC 7
     second = refused("quokka") if failing == "model call" else words("Too late.")
@@ -603,10 +619,9 @@ def test_a_follow_up_turn_that_fails_early_ends_without_a_sound(
             await turn(rig)
             release = hold_call(claude, 2 if failing == "deadline" else 0)
             transcriber.broken = failing == "speech-to-text"
-            await follow_up(rig, ASKED_ON)
+            await turn(rig, ASKED_ON, phrase=phrase)
             release.set()
-            assert bytes(rig.device.received) == tone("It is noon.")
-            assert rig.device.events.count("TTS_STREAM_START") == 1
+            assert bytes(rig.device.received) == tone("It is noon.") + spoken
             assert len(rig.device.pauses) == 1
 
     asyncio.run(run())
@@ -616,7 +631,11 @@ def test_a_follow_up_turn_that_fails_early_ends_without_a_sound(
     assert cause in line
     assert "quokka" not in line
     assert len(journal()) == 2
-    assert len([entry for entry in journal() if entry.failed_stage]) == 1
+    [failed] = [entry for entry in journal() if entry.failed_stage]
+    assert failed.failed_stage == stage
+    assert failed.cause is not None
+    assert cause in failed.cause
+    assert "quokka" not in failed.cause
 
 
 @pytest.mark.parametrize("after", ["a tool call", "an answer"])
