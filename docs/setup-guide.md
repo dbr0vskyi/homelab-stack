@@ -31,6 +31,7 @@ cd homelab-stack
 ./scripts/setup.sh env        # create .env with generated passwords
 ./scripts/setup.sh volumes    # create the Docker volumes, write Phoenix's three values to .env
 ./scripts/setup.sh services   # start the services
+./scripts/setup.sh position   # optional: store the home's position in .env, for the weather
 ./scripts/setup.sh ssl        # optional: TLS certificates (Tailscale or self-signed)
 ```
 
@@ -82,7 +83,9 @@ Add to `.env`:
 | `SPEAKER_FOLLOW_UP_SECONDS` | how long the speaker waits for speech when it listens again after an answer, without the wake word: 0 to 15, `5` by default; `0` turns listening again off |
 | `SPEAKER_FOLLOW_UP_PAUSE_MS` | the pause after the answer before it listens again, in milliseconds, so that it does not hear its own echo: 0 to 5000, `300` by default; `0` is no pause |
 | `SPEAKER_FOLLOW_UP_TURNS` | how many follow-up answers in a row before "Hey Jarvis" is needed again: 0 to 20, `8` by default; `0` turns listening again off |
-| `SPEAKER_HOME_POSITION` | the position whose weather is given when no place is named: latitude and longitude with a comma between them |
+| `SPEAKER_HOME_POSITION` | the position whose weather is given when no place is named: latitude and longitude with a comma between them; set it with `./scripts/setup.sh position` |
+
+`./scripts/setup.sh position` is the way to set the home's position: it asks for it without showing what you type and stores it in `.env`. Open-Meteo gets the exact position, unrounded, with each request for the weather at home, and may keep coordinates in its server logs, which are deleted after 90 days (up to 90 days). Then recreate the services that you run with `./scripts/setup.sh services`, which recreates those that are enabled in `.env`. To remove the position, empty its line in `.env` by hand and recreate the services again.
 
 The gateway does not start without `SPEAKER_HOST`, `SPEAKER_API_KEY` and `ANTHROPIC_API_KEY`. `SPEAKER_HOME_POSITION` may stay empty: then only weather questions that name a place are answered.
 
