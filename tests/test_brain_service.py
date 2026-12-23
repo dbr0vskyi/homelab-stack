@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -919,7 +921,11 @@ def test_a_second_brain_exits_1_and_takes_over_nothing(claude: FakeClaude) -> No
         listening = asyncio.run_coroutine_threadsafe(server.serve(other, socket_path()), loop)
         first = listening.result(timeout=5)
 
-        assert cli.main(["brain"]) == 1
+        # The lock the first one holds while it writes: the second must not take
+        # the file it cannot read for a damaged one.
+        with contextlib.closing(sqlite3.connect(folder / "tasks.sqlite")) as writing:
+            writing.execute("BEGIN EXCLUSIVE")
+            assert cli.main(["brain"]) == 1
         assert store.all() == kept_before
         assert left() == []
 

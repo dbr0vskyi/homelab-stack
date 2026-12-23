@@ -29,7 +29,8 @@ The phases built the rows and ran their own test files; these are their results:
 - Phase 6: `tests/test_brain_service.py`, `tests/test_brain_tasks.py`, `tests/test_brain_limits.py` and `tests/test_brain_records.py`, 130 passed.
 - Phase 7: `tests/test_brain_memory.py`, passed.
 - After the review's two test findings were fixed: `tests/test_brain_limits.py`, `tests/test_brain_tasks.py` and `tests/test_brain_records.py`, 90 passed; `ruff check` and `ruff format --check` on `tests`, and `mypy`, clean.
-- A preview of `make check` then had 1 failed, 1327 passed: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which times the tram command on the wall clock. It passed when its file was run alone. The command it times does not load the brain, and the change does not touch the tram code, so the cause is taken to be load on the computer. Nothing was changed for it.
+- A preview of `make check` then had 1 failed, 1327 passed, and the gate reused that result: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which wants the tram command to finish within half a second of wall-clock time. On the next visit it passed when its file was run alone. The command it times does not load the brain, and this task does not touch the tram code, so the cause is taken to be load on the computer. This is not proven. The test was not changed.
+- After a second brain was kept from opening the file of tasks (see Deviations): the new case failed before the fix, then `tests/test_brain_service.py`, 42 passed, and the damaged-file test of `tests/test_brain_tasks.py` passed; `ruff check`, `ruff format --check` and `mypy`, clean.
 
 The plan's commands, run once for the whole change after this report was written (their results are the gate's evidence, not this report's):
 
@@ -56,7 +57,6 @@ Searched for the messages, files, tools and Compose settings the changed source 
 - A task's journal entry counts as a question in the bot's daily summary, and a failed task as a failed one. `telegram/` is out of this task's scope.
 - Left to the tracing work: a trace name or tag for a task. Today a task's trace is told apart by its input, which begins `Background task: `. A crash sends no trace.
 - Starts that one model reply asks for in parallel run in no fixed order, so which of them is refused or waits first is not tied to the order they are written in.
-- A second brain opens the file of tasks before it finds that one is already running. It takes over no task, but if it could not read the file at that moment (damaged, or locked for longer than SQLite waits, 5 seconds) it would set the running brain's file aside.
 - Any SQLite error on reading the file of tasks at a start counts as damage, as the plan says, so a disk error or a lock also sets the tasks aside. The file is renamed, not deleted.
 
 ## Deviations
@@ -70,3 +70,4 @@ Searched for the messages, files, tools and Compose settings the changed source 
 - Phase 6: `test_a_task_ends_at_900_seconds_of_work_not_counting_its_wait` (row 4.13) failed once before any source change of that phase and passed otherwise. It leaves 1 real second of slack and can fail on a loaded computer. It was not changed.
 - Phase 7: the memory test was not seen to fail first, because the old 576M limit already covered seven runs.
 - After the review: `tests/test_brain_limits.py` got a test that a background task's request due in its last 60 seconds is a closing one (BLIM-AC16, in no row's Proves), and BLIM-AC24 was added to the mark of the test that asserts the order of waiting tasks. In `tests/test_brain_tasks.py` (row 6.8) and `tests/test_brain_records.py` (row 6.11), the states written by hand are now ones a crash can leave: journalled before sent, and a message that begins with its request. No source file changed, and these tests passed on their first run.
+- After the second review: `run()` in `brain/service.py` makes the service, which opens the file of tasks, only after it has found that no other brain runs (rows 6.14 and 6.6). Before, a second brain that could not read the file at that moment, because the running one held its lock for longer than SQLite waits (5 seconds), set the running one's tasks aside. `test_a_second_brain_exits_1_and_takes_over_nothing` now holds that lock.
