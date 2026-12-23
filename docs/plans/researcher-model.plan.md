@@ -1,7 +1,7 @@
 ---
 task: researcher-model
 complexity: complex
-status: completed
+status: planned
 specs: [docs/specs/brain.spec.md, docs/specs/settings.spec.md, docs/specs/brain-service.spec.md, docs/specs/brain-limits.spec.md, docs/specs/brain-records.spec.md, docs/specs/question-journal.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/evaluation.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 
@@ -11,7 +11,7 @@ specs: [docs/specs/brain.spec.md, docs/specs/settings.spec.md, docs/specs/brain-
 
 - Triage note: `docs/tasks/researcher-model.triage.md`; hand-off: `docs/tasks/researcher-model.handoff.md`
 - Specs read: the nine in the front matter, at the behaviours and criteria the hand-off names
-- Opened beyond the hand-off's reading list: `docs/tasks/researcher-model.task.md` (the criteria as written), `tempergraph.commands.json` and `Makefile` (the verification command), `tests/test_eval_report.py` around line 170 (a written report is read back and compared), `tests/test_brain_records.py` line 97 (calls the recorder directly), `tests/test_stack.py` (reads `.env.example`)
+- Opened beyond the hand-off's reading list: `docs/tasks/researcher-model.task.md` (the criteria as written), `tempergraph.commands.json` and `Makefile` (the verification command), `tests/test_eval_report.py` around line 170 (a written report is read back and compared), `tests/test_brain_records.py` line 97 (calls the recorder directly), `tests/test_stack.py` (reads `.env.example`), `docs/tasks/researcher-model.report.md` (the bounds the built rows do not keep), `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md` (what a request's passes read again)
 - Why this design: the answering model's object is copied with another name for the researcher, so equal settings give equal requests. The tier of a price is chosen inside `Price`, which the limits, `costs.py` and the report already share; `report.py` cannot import `costs.py` without a cycle.
 
 ### Readings of the task that hold
@@ -31,28 +31,29 @@ specs: [docs/specs/brain.spec.md, docs/specs/settings.spec.md, docs/specs/brain-
 - `brain/assistant.py`: the researcher's dictionary gets `"model": self.model.model_copy(update={"model": self.settings.researcher_model})`; `_limits` passes `researcher_model=self.settings.researcher_model`. The copy differs in the model's name alone, so thinking, effort and the client stay. Answering, voice and the chat's summary keep `self.model`.
 - `brain/recorder.py`: `_asking` holds `(started_ns, model)`; `on_chat_model_start` takes the model from `ls_model_name` in the `metadata` keyword argument that LangChain passes; answered, failed and unanswered calls use it, never the reply's model. Nothing else in the file changes. `tests/test_brain_records.py` line 97 calls it without metadata and has to pass it.
 - `brain/service.py`, the check before a run: `NoPrice` when `brain_model` or `researcher_model` is not in `PRICES`. Messages, voice questions and background tasks all pass it.
-- `brain/limits.py`: `RunLimits` takes `researcher_model` and keeps `research_price` beside `price`, with the same zero fallback. The research role's three estimates (this request, the closing after it, its own closing) use `research_price`; `answering_closing_cost` and `summary_fits` keep `price`. `most_cost` calls `price.for_prompt(tokens)` on its largest estimate (counted input + 10,000 per search + the page limit per page). Every estimate goes through it, so each takes the tier of its own size (U5). No number of the limits changes.
+- `brain/limits.py`: `RunLimits` takes `researcher_model` and keeps `research_price` beside `price`, with the same zero fallback. The research role's three estimates (this request, the closing after it, its own closing) use `research_price`; `answering_closing_cost` and `summary_fits` keep `price`. `most_cost` calls `price.for_prompt(tokens)` on its largest estimate (counted input + 10,000 per search + the page limit per page). Every estimate goes through it, so each takes the tier of its own size (U5). The send check alone goes further for a request that can use the web (see "Why the bounds hold"). No number of the limits changes.
 - `brain/researcher_instructions.md`: the line "Read a page in full only when the search result is not enough." becomes:
   - `- Read a page in full only when the search results do not show what the task asks for. When a figure, a date or a quotation matters and the search excerpt does not show it, read the page.`
   - `- Read a page only at an address that a search result or the task has given. Never make an address up and never change its path; when neither has given one, search first.`
   - `- Write that address in full, beginning with https:// or http://, also when the task gives it without one.`
 - `docker-compose.yml`, `brain` service: `- SPEAKER_RESEARCHER_MODEL=${SPEAKER_RESEARCHER_MODEL:-}` beside the brain model's line.
 
-### Why the 1.06 dollars still hold (criterion 6)
+### Why the bounds hold (criterion 6)
 
-A web request's reported input adds up its passes, so one estimated at 100,000 tokens or fewer can be reported above it and be summed at the long prices. The read-again allowance does not cover that alone: with 800,000 tokens read again, a `claude-haiku-5-5` research request can sum up to 0.026 dollars above its estimate (a request estimated above 100,000 stays within it). What covers it:
+A web request's reported input adds up its passes, so one estimated at 100,000 tokens or fewer can be reported above it and be summed at the long prices (JRN-B16). On `claude-haiku-5-5` the sum can then pass the request's most cost by up to 0.026 dollars for a research request and 0.043 for a voice question's. A check against the most cost alone lets such a request through at the edge of a run: 0.344 dollars for a voice question, and past 1.06 for a text message or a task with both settings on Haiku.
 
-1. Every later request, a closing one included, is sent only after a check against what the run has spent as reported, so an excess is seen at once and does not add up over requests.
-2. A research request is sent only with the cost of the answering model's closing request reserved. On `claude-sonnet-5-6` that is at least 0.065 dollars (4,000 output tokens and at least 10,000 input tokens), more than 0.026.
+So the send check (BLIM-B12, BLIM-B13) keeps that difference free. On a model with long prices, a request that can use the web is checked as if it, and the closing request after it, were counted at those prices; the closing is included because it may have to run a web use that a paused reply left open. A closing request with a use open is checked the same way. That amount is never below what the sum can count: all input at the long write price, and the read-again allowances (0.08 and 0.03 dollars) are above what 800,000 and 300,000 tokens cost at the long cache-read price (0.04 and 0.015).
 
-So with the answering model at its default and the researcher on any priced model, no text message or background task passes 1.06 (BLIM-AC9, BLIM-AC21). With both settings on `claude-haiku-5-5` the reserve is smaller: in the worst case (research estimate near 92,000 tokens, the full 800,000 read again, the run at its edge) the sum can pass 1.06 by less than half a cent. That sum is never below the bill; whether the provider bills such a request at the long prices is open (`docs/research/claude-haiku-5-5-prices.rsrch.md`, F6). BLIM-B37 and the ruling on U5 fix the tier by the estimate, so no margin is added.
+- The most a request can cost, and its tier, stay as BLIM-B37 and the ruling on U5 state them: `most_cost` does not change. BLIM-B12 and BLIM-B13 send a request "only when" the sum fits, so a check that keeps more free meets them.
+- Requests without web tools (the answering model of a text message, summaries) make one pass and keep nothing more. `claude-sonnet-5-6` has one price, so nothing changes for it.
+- What a person sees: with a model on Haiku, a run near its bound closes somewhat earlier, by at most about 0.12 dollars.
 
 ### Left to the plan, and reach
 
-- U5 and the price per role: R8, R9. More input reported than estimated: R10 and the section above. The recorder's model: R4. The price check: R11.
+- U5 and the price per role: R8, R9. More input reported than estimated: R15 and the section above. The recorder's model: R4. The price check: R11.
 - The researcher's built-in summarizer is on the researcher's model (R2) and passes no limit middleware, as today; research requests are closed above 50,000 counted tokens, far from where it starts.
 - Equal models: R3. `PRICES` keeps its shape: R5, R7. Calls per run in a report: R6. The files that carry the setting: R1. Follow-up for the alert: see the readings above.
-- Last look: an empty setting is already "not set"; kept calls of a task keep their stored model; an existing install gets Haiku for research by the default (R1, said in the changelog); a brain model set to Haiku is priced by the same `most_cost` (R9); were the API to refuse the request settings for a researcher's model (A1), the run fails as for any API error, so no requirement.
+- Last look: an empty setting is already "not set"; kept calls of a task keep their stored model; an existing install gets Haiku for research by the default (R1, said in the changelog); a brain model set to Haiku is priced by the same `most_cost` (R9) and its voice questions keep the same amount free (R15); were the API to refuse the request settings for a researcher's model (A1), the run fails as for any API error, so no requirement.
 - Reach: `brain/service.py` `_reply` and `brain/tasks.py` carry the recorded model and need no change; `telegram/watch.py` and `telegram/bot.py` stay.
 
 ### For the rows and tests
@@ -82,6 +83,7 @@ So with the answering model at its default and the researcher on any priced mode
 | R12 | AC 8 | The researcher's instructions say to read a page only at an address that a search result or the task has given, path unchanged, written with `https://` or `http://`, and to search first where there is none | BRAIN-B29, BRAIN-B30, BRAIN-AC21, BRAIN-AC22 |
 | R13 | AC 8 | A refused page read counts among the 3 of a research task; the brain keeps `max_uses` at 3, counts nothing of its own, and the task goes on to its report | BLIM-B6, BLIM-B35, BLIM-AC5, BLIM-AC25 |
 | R14 | AC 9 | The researcher's instructions say to read a page only when the search results do not show what the task asks for, and to read it for a figure, date or quotation that the excerpt does not show | BRAIN-B31, BRAIN-B32, BRAIN-AC23, BRAIN-AC24 |
+| R15 | AC 6 | With either setting on any priced model, what a run has spent as the sum counts it stays within 1.06 and 0.34 dollars: a request that can use the web is sent only when the run also has room for it, and for the closing request after it, being counted at its model's long prices | BLIM-B12, BLIM-B13, BLIM-B30, BLIM-B32, BLIM-AC9, BLIM-AC21 |
 
 ## 2. Phases
 
@@ -131,20 +133,22 @@ Weight: light
 
 ### Phase 3: Limits with two models
 
-Goal: each estimate uses the price of its own model and size, the spending bounds hold with the researcher on any priced model, and a refused page read counts without ending the run (R8, R9, R10, R13).
+Goal: each estimate uses the price of its own model and size, the spending bounds hold with either setting on any priced model, and a refused page read counts without ending the run (R8, R9, R10, R13, R15).
 Weight: heavy (large-context)
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
 | 3.1 | chore | R13 | `tests/fake_claude_brain.py` | | Add a helper that gives a `web_fetch` use with its `web_fetch_tool_result` error block, `error_code` `url_not_in_prior_context` | ✓ 2026-12-23 | |
 | 3.2 | test | R13 | `tests/test_brain_limits.py` | BLIM-AC25 | After a researcher's paused reply with a page read refused for its address, its later requests still allow `max_uses` 3 for page reads, and the task gives its report and the message its answer | ✓ 2026-12-23 | A refused page read ends nothing and the brain keeps 3 page reads a turn |
-| 3.3 | test | R8 | `tests/test_brain_limits.py` | BLIM-AC26 | With the spending billed as input tokens of the first answering reply: brain `claude-sonnet-5-6`, researcher `claude-haiku-5-5`, 0.70 dollars spent: the research request is sent, not closing; brain haiku, researcher sonnet, 0.70 spent: the researcher's first request is a closing one; brain sonnet, researcher haiku, 0.90 spent: it is a closing one, because the answering model's closing request is priced at sonnet | ✓ 2026-12-23 | |
+| 3.3 | test | R8 | `tests/test_brain_limits.py` | BLIM-AC26 | With the spending billed as input tokens of the first answering reply: brain `claude-sonnet-5-6`, researcher `claude-haiku-5-5`, 0.70 dollars spent: the research request is sent, not closing; brain haiku, researcher sonnet, 0.70 spent: the researcher's first request is a closing one; brain sonnet, researcher haiku, 0.79 dollars spent (395,000 input tokens billed): it is a closing one, because the answering model's closing request is priced at sonnet; priced at haiku it would be sent | | |
 | 3.4 | test | R9 | `tests/test_brain_limits.py` | BLIM-AC27 | `most_cost` with the held `claude-haiku-5-5` prices: a research request of 105,000 tokens (50,000 counted, 4 searches, 3 pages) is priced wholly, input and output, at the long prices and one of 95,000 at the others; 100,000 takes the shorter and 100,001 the long | ✓ 2026-12-23 | |
 | 3.5 | test | R10 | `tests/test_brain_limits.py` | BLIM-AC9 | Run the billed-at-the-most test with `SPEAKER_RESEARCHER_MODEL` on each model of `PRICES`: a text message stays at 1.06 dollars or less, a voice question at 0.34, each answered by a closing request | ✓ 2026-12-23 | With the researcher on any priced model no message passes 1.06 dollars and no voice question 0.34 |
 | 3.6 | test | R10 | `tests/test_brain_limits.py` | BLIM-AC21 | Run the message with its two tasks with `SPEAKER_RESEARCHER_MODEL` on each model of `PRICES`: each task stays at 1.06 dollars or less and the three at 3.18 | ✓ 2026-12-23 | With the researcher on any priced model no task passes 1.06 dollars and a message with its tasks not 3.18 |
 | 3.7 | code | R9, R10 | `src/homespeaker/brain/limits.py` | | `most_cost` takes `price.for_prompt(tokens)` for its input and output, `tokens` being its largest estimate (counted input, 10,000 per search, the page limit per page); no signature and no number of the limits changes | ✓ 2026-12-23 | |
 | 3.8 | code | R8, R10 | `src/homespeaker/brain/limits.py` | | `RunLimits.__init__` takes `researcher_model: str` and keeps `research_price` beside `price`, with the same zero fallback; in the research role the estimates of this request, of the closing after it and of its own closing use `research_price`; `answering_closing_cost` and `summary_fits` keep `price`. No test builds a `RunLimits` | ✓ 2026-12-23 | |
 | 3.9 | code | R8 | `src/homespeaker/brain/assistant.py` | | `_limits` passes `researcher_model=self.settings.researcher_model` to `RunLimits` | ✓ 2026-12-23 | |
+| 3.10 | test | R15 | `tests/test_brain_limits.py` | BLIM-AC9 | A new test, parametrized over the two cases, with `SPEAKER_BRAIN_MODEL=claude-haiku-5-5` and the researcher at its default; each asserts that the named request is a closing one and that `calls_cost` of the run is at most its bound. Voice, 0.34: one earlier exchange of 9,000 words; the first reply asks for `current_date_and_time` and reports 550,000 input tokens; every later reply is `billed_most`; the second request closes. Text, 1.06: the first answering reply hands out a task and reports 1,740,000 input tokens; every other reply is `billed_most`; the researcher's first request closes. A background task is held by the same code as a text message | | |
+| 3.11 | code | R15 | `src/homespeaker/brain/limits.py` | | In `_send`, choose the prices of the send check with a small function: `price.long_prompt` when the request can use the web and the model has long prices, else `price`. Use it for `this` and `after` (web when `all_searches` or `all_pages` is above 0) and for `own` (web when a search or a page read is open). A comment says why: the API's count of a web request adds up its passes, so the sum can take the long prices although the estimate is not that long. `most_cost`, `closing_after_cost`, `answering_closing_cost`, `summary_fits` and every number of the limits stay as they are | | |
 
 ### Phase 4: The researcher's page reading
 
