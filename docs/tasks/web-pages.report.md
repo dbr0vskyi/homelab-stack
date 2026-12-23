@@ -26,6 +26,8 @@ The phases' own runs showed:
 - Phase 2: `tests/test_brain_service.py`, `tests/test_brain_records.py` and `tests/test_gateway_hand_over.py`, 128 passed; the new tests had failed before the change. `ruff` and `mypy` were not run.
 - Phase 3: `tests/test_journal.py`, 21 passed; the 3 new tests had failed first. `mypy` and `ruff` ran on the two changed files.
 - Phase 4: `tests/test_brain_tasks.py`, `tests/test_brain_records.py` and `tests/test_brain_service.py`, 125 passed, also repeated file by file under concurrent runs. `ruff check`, `ruff format --check` and `mypy` were clean.
+- After the fixes for the review: `tests/test_brain_tasks.py`, `tests/test_brain_records.py`, `tests/test_brain_service.py`, `tests/test_gateway_hand_over.py`, `tests/test_journal.py` and `tests/test_brain_limits.py`, 264 passed. The two store cases of the BTASK-AC17 test failed before the fix in `service.py`.
+- In a preview of the gate's check after the fixes, `uv run pytest` reported no failure and `make check` failed on one test, `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which allows the tram query 0.5 s. The test passed when run alone, and the command it times imports none of the files this change touches, so the failure is put down to load on the machine.
 
 ## Deviations
 
@@ -33,6 +35,9 @@ The phases' own runs showed:
 - Row 4.14: a model call that the kept tasks do not take is warned about at each such call. Only the steps that settle an ended task warn once for each task.
 - Phase 4: the completion marks went into the plan in three edits, not one.
 - Phase 4 tests: the helpers `Disk`, `blocked`, `sending`, `Memory` and `tried_again` are in `tests/test_brain_tasks.py`, and the other test files import two of them.
+- Row 4.16 and step 5 of the phase 4 design say to drop an ended task after `store.delete`, also where it failed. The code drops it only once the delete has succeeded, and tries again until then. Dropping it broke BTASK-B27 and left a row that the next start would report as not finished and journal again.
+- Rows 3.2 and 3.3: their tests carry `BREC-B31` and not `BREC-AC24, AC 7`, as they assert only a part of what the journal does. The test of row 3.1 keeps both ids for the journal's part, and the whole criterion is proved in `tests/test_brain_records.py`.
+- Row 1.6: the test of the closing costs carries `BLIM-B12` and not `BLIM-AC9, AC 3`, as it asserts a sum and not what a run spends. Other tests of the file carry `BLIM-AC9`.
 
 ## Specs read outside the plan
 
@@ -47,7 +52,7 @@ Searched for what the changed files give to someone outside; none of these behav
 
 ## Accepted limits
 
-No second store keeps what is to be tried again, so where the task store takes no write until after a restart:
+No second store keeps what is to be tried again, so where the task store takes no write from a task's end until the service has ended:
 
 - a chat can get a second message about a task, or `not finished` after its answer;
 - a journal entry that was written, but not marked so in the store, is added once more at that start;

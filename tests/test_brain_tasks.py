@@ -944,8 +944,8 @@ def test_a_task_gets_its_one_message_whatever_fails_as_it_ends(
                 folder.unlink()
             if failing == "tasks":
                 disk.takes = "everything"
-            else:
-                await tried_again(running, lambda: not tasks_kept())
+            # Nothing is left for a stop or a start: the running service finishes it.
+            await tried_again(running, lambda: not tasks_kept())
             running.settle_ended_tasks()
         assert left() == [message]
         assert len(journal()) == 1

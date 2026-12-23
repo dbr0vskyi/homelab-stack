@@ -141,24 +141,28 @@ def test_a_month_over_its_size_takes_no_entry(caplog: pytest.LogCaptureFixture) 
     assert warnings == ["The journal cannot be written: OSError"]
 
 
-# BREC-AC24, AC 7
+# BREC-AC24, AC 7: the journal's part. A writer tries an entry again until `record`
+# returns True, so what it returns decides how many entries the journal holds.
 @pytest.mark.usefixtures("clean_env")
 def test_record_says_whether_anything_is_left_to_try() -> None:
     folder = Settings().data_dir / FOLDER
-    assert journal().record("speaker", [CALL]) is True
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    folder.touch()  # a file where the folder belongs
+    assert journal().record("Telegram", [CALL]) is False
+
+    folder.unlink()
+    assert journal().record("Telegram", [CALL]) is True
+    assert [entry.source for entry in journal().read(TODAY, TODAY)] == ["Telegram"]
 
     file = folder / "2026-12.jsonl"
     file.write_bytes(b" " * MAX_FILE_BYTES + b"\n")
-    assert journal().record("speaker", [CALL]) is True  # full: trying again adds nothing
+    assert journal().record("Telegram", [CALL]) is True  # full: not to be tried again
+    assert journal().record("Telegram", [CALL]) is True  # nor later
+    assert journal().read(TODAY, TODAY) == []
     assert file.stat().st_size == MAX_FILE_BYTES + 1
 
-    file.unlink()
-    folder.rmdir()
-    folder.touch()  # a file where the folder belongs
-    assert journal().record("speaker", [CALL]) is False
 
-
-# BREC-AC24, AC 7
+# BREC-B31
 @pytest.mark.usefixtures("clean_env")
 def test_an_entry_written_only_in_part_can_be_tried_again(
     monkeypatch: pytest.MonkeyPatch,
@@ -173,7 +177,7 @@ def test_an_entry_written_only_in_part_can_be_tried_again(
     assert (entry.source, entry.usage[0].input_tokens) == ("speaker", 100)
 
 
-# BREC-AC24, AC 7
+# BREC-B31
 @pytest.mark.usefixtures("clean_env")
 def test_an_entry_after_a_torn_line_is_read_whole() -> None:
     journal().record("speaker", [CALL])

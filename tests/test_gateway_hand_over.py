@@ -378,7 +378,7 @@ def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journall
     brain_model.script = lambda body: brain_reply(brain_use("current_date_and_time"))
     gate = Gate(brain_model, monkeypatch)
     gate.hold = lambda body: bool(tool_results(body))  # the run has had one reply
-    claude = FakeClaude(HAND_OVER, words(OWN_ANSWER))
+    claude = FakeClaude(HAND_OVER, words(OWN_ANSWER), words("Noon."))
 
     async def run() -> None:
         async with brain_home(tmp_path) as home_, gateway(claude) as rig:
@@ -393,12 +393,20 @@ def test_a_question_that_a_stop_of_the_brain_cuts_short_is_answered_and_journall
                 listening.close()
                 await listening.wait_closed()
             assert rig.device.sent_audio == tone(WORDS) + tone(OWN_ANSWER)
+            await turn(rig, 2)
 
     asyncio.run(run())
 
-    [entry] = journal()
-    assert len(entry.usage) == 3  # two of the text agent and one of the brain
-    assert (entry.failed_stage, entry.cause) == (None, None)
+    _, second, following = claude.requests
+    assert "ask_smart_agent" not in offered(second)
+    assert second["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert "ask_smart_agent" in offered(following)
+    assert following["system"].endswith(f"\n{LINE}\n")
+    # One entry for each question, in either order. The first holds two calls of
+    # the text agent and one of the brain.
+    entries = journal()
+    assert sorted(len(entry.usage) for entry in entries) == [1, 3]
+    assert [(entry.failed_stage, entry.cause) for entry in entries] == [(None, None)] * 2
 
 
 @pytest.mark.parametrize(
