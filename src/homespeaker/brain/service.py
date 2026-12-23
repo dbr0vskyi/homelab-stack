@@ -579,11 +579,11 @@ async def run(settings: Settings, model: BaseChatModel | None = None) -> int:
             ReminderStore(folder / "reminders.sqlite"),
             memory,
         )
-        service = BrainService(assistant)
         path = socket_path()
         try:
             # First, so that a second brain takes over nothing of the one that runs.
             await server.ensure_free(path)
+            service = BrainService(assistant)  # only now: it opens the file of tasks
             # Before the socket opens, so that no message finds in its memory a
             # reminder or the result of a task missing.
             await service.recover_tasks()
