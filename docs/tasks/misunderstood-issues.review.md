@@ -1,0 +1,17 @@
+# Review: misunderstood-issues
+
+## Findings
+
+1. `tests/test_unanswered_issues.py:652` not blocking: the end-to-end leak test now plants no marker word in the stage (`stage="agent"`, where it was `"Quagga stage"` and the issue was `Technical failure: other, other`). No test read or found by search now shows that a stage on no list is named `other` and does not reach GitHub (the ISS-B8 rule). `named_failure` itself is unchanged, so this is lost coverage and not a changed behaviour.
+2. `src/homespeaker/unanswered/issues.py:42` not blocking: the title `Answers are contradicted by a tool` and the marker line `Cause: <cause>` are seen on GitHub, and the bot finds its issues again by the marker, but no spec line states either. ISS-B17 gives only the title for `misunderstood`, and ISS-B14 says only "a line of fixed words that names it", while it gives the exact `Ability:`, `Stage:` and `Kind of failure:` lines.
+3. `docs/setup-guide.md:194` not blocking: "build and start the bot too, not only the program that changed" gives no reason and no command, and "the program that changed" does not say which one. The reason is that a bot built from older code cannot read a case of the new cause `contradicted by a tool`, so it leaves that case out of its message and issues. The sentence also sits in the middle of the paragraph about what the bot tells and opens.
+
+## Examined
+
+
+1. `src/homespeaker/unanswered/issues.py:144` a case of cause `misunderstood` is grouped by cause before its ability is looked at, so it opens or reopens no ability issue. Its issue is titled `Questions are misunderstood`, its text holds fixed words, the cause and the ways in, and it goes through the same open, reopen and find-by-line path as ability issues. Shown by `tests/test_unanswered_issues.py:279`, `:256`, `:327` and `:242`.
+2. `src/homespeaker/unanswered/instructions.md:72` the instructions tell `contradicted by a tool` apart from `misunderstood`. The cause is in the enum and the verdict schema, and it has its own issue through the same path as item 1. `evals/case-checks.yaml:506` holds 3 made-up contradicted cases, each with a tool result and the cause in its expected verdict. Shown by `tests/test_unanswered_eval.py:49`, `tests/test_unanswered_notes.py:390` and `tests/test_unanswered_issues.py:279`.
+3. `src/homespeaker/telegram/watch.py:235` both causes are left out of the ability groups and the `other` explanations, and are counted as `Misunderstood questions` and `Answers contradicted by a tool`. Shown by `tests/test_telegram_watch.py:392` and `:493`.
+4. `src/homespeaker/unanswered/cases.py:155` `group` is unchanged and still returns the ability for a case of either cause, so `homespeaker unanswered` lists it under that ability. Shown by `tests/test_unanswered_store.py:242`.
+5. `src/homespeaker/unanswered/issues.py:164` the text of a cause issue is built from fixed words and the `Cause` and `WayIn` enums only. `tests/test_unanswered_issues.py:640` plants marker words in question, answer and explanation, with a case of each new cause, and checks every request (see finding 1 for the stage).
+6. `src/homespeaker/unanswered/evaluation.py:187` the report lists wrong causes beside misses and wrongly found cases, so the operator's measurement can read all of them. `tests/test_unanswered_eval.py:237` uses a fake model, as its comment says. The 3 runs with the real model are the operator's step: this review ran nothing and saw no record of them, so whether the real model meets the criterion is not shown.
