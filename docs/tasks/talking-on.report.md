@@ -41,6 +41,8 @@ The visit that tightened the guide's and two other tests:
 - `test_defaults` also asserts that `SPEAKER_PLACE_NAMES` is not set (CFG-AC2).
 - `tests/test_gateway_follow_up.py`, `tests/test_settings.py` and `tests/test_speaker_setup.py`: 127 passed.
 
+The visit that changed the follow-up instruction on the person's feedback saw `tests/test_agent.py::test_only_a_follow_up_is_told_that_it_was_heard_without_the_wake_word` fail on the new assertion before the change, and then `tests/test_agent.py`, `tests/test_stages.py` and `tests/test_gateway_follow_up.py`: 102 passed. No test calls the real model. The operator reported these measurements of the new wording with it: on sentences not used to choose it, silent 150 of 150 times (the wording before: 101 of 150); on the first set, silent 280 of 300 (before: 264); all 180 messages meant for the speaker answered. This run did not repeat them.
+
 The plan's two commands, `make check` and `uv run pytest`, are run once after this report is written; the gate holds their result.
 
 The first preview of that visit failed `make check`: 1 failed, 1148 passed, the failure being `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`. Run alone right afterwards, the file passed. This is the load-dependent limit described below; neither the test nor its limit was changed.
@@ -79,6 +81,7 @@ After the operator's passing run, the attempts at the gate and through the previ
 - Finding 4 of the review (criterion 5), fixed on the person's feedback: `OK` is now treated exactly like `okay` among the words of ending, in `src/homespeaker/gateway/follow_up.py` and in FUP-B7. The plan's gateway design and rows 3.8 and 3.16 name only `okay`.
 
 - Row 1.1: `test_defaults` also asserts the default of `SPEAKER_PLACE_NAMES`, which the row does not name, as the test carries CFG-AC2.
+- Rows 1.5 and 1.12: the follow-up instruction no longer has the wording that the task text gave. On the person's feedback, its sentence on what to answer is replaced: the model answers what goes on from its last answer or asks for something it can give, and takes a question or request about this home or the people in it as said to somebody else. AGT-B44's second scenario, the test and the Change cells of both rows follow. The task file and the plan's gateway design (section 0, which points to the task file's wording) are not changed.
 
 ## Specs outside the plan's front matter
 
