@@ -1,8 +1,8 @@
 ---
 task: telegram-smart-agent-2
 complexity: complex
-status: completed
-specs: [docs/specs/telegram-bot.spec.md, docs/specs/brain-client.spec.md, docs/specs/question-journal.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/question-cases.spec.md, docs/specs/voice-hand-over.spec.md, docs/specs/trace-store.spec.md, docs/specs/agent-traces.spec.md, docs/specs/overview.spec.md, docs/specs/brain-records.spec.md, docs/specs/brain-service.spec.md]
+status: planned
+specs: [docs/specs/telegram-bot.spec.md, docs/specs/brain-client.spec.md, docs/specs/question-journal.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/question-cases.spec.md, docs/specs/voice-hand-over.spec.md, docs/specs/trace-store.spec.md, docs/specs/agent-traces.spec.md, docs/specs/overview.spec.md, docs/specs/brain-records.spec.md, docs/specs/brain-service.spec.md, docs/specs/ability-issues.spec.md]
 ---
 
 # Plan: the Telegram bot asks the smart agent
@@ -11,7 +11,15 @@ specs: [docs/specs/telegram-bot.spec.md, docs/specs/brain-client.spec.md, docs/s
 
 - Triage note: `docs/tasks/telegram-smart-agent-2.triage.md`; discovery hand-off: `docs/tasks/telegram-smart-agent-2.handoff.md`
 - Why this design: the bot calls `homespeaker.brain.client.ask` itself, so it needs no interface of its own, and tests replace the brain where the task says, at its socket. The brain's reply already holds the sentence to show, its model calls and `pending`, so the bot only sends, journals and notes it.
-- Files opened beyond the reading list: `tests/test_unanswered_telegram.py` and `tests/conftest.py` (who uses the bot tests' `run`, and where `HOME` points), `tests/test_brain_client.py`, `tests/test_brain_service.py` and `tests/test_brain_records.py` (the socket helper, where BASK-AC14 is proved, what proves TRACE-AC1), `config/gateway/Dockerfile` and `src/homespeaker/brain/server.py` (who may open the socket), `docs/specs/agent-traces.spec.md`, `docs/specs/ability-issues.spec.md` (ISS-B8) and `docs/adr/journal-as-files-in-the-shared-data-folder.adr.md`.
+- Files opened beyond the reading list: `tests/test_unanswered_telegram.py` and `tests/conftest.py` (who uses the bot tests' `run`, and where `HOME` points), `tests/test_brain_client.py`, `tests/test_brain_service.py` and `tests/test_brain_records.py` (the socket helper, where BASK-AC14 is proved, what proves TRACE-AC1), `config/gateway/Dockerfile` and `src/homespeaker/brain/server.py` (who may open the socket), `docs/specs/agent-traces.spec.md`, `docs/specs/ability-issues.spec.md` (ISS-B6, ISS-B8) and `docs/adr/journal-as-files-in-the-shared-data-folder.adr.md`.
+- For the issues of failures: `docs/tasks/telegram-smart-agent-2.review.md` (finding 1), `src/homespeaker/unanswered/cases.py` and `issues.py`, `src/homespeaker/brain/service.py`, `client.py`, `messages.py` and `assistant.py` (the stages and kinds a reply can name), `tests/test_unanswered_issues.py`, and the exception names of the installed `anthropic` and `langgraph` packages.
+
+### Design of the closed lists (`src/homespeaker/unanswered/cases.py`)
+
+- A reply of the brain names the stage `brain`, or `connection` when the brain is not reached, and a kind that is mostly an exception's type name. With these names on neither list, `named_failure` merges unrelated failures into `Technical failure: other, other`. Both lists gain them, so that each repeated failure keeps an issue of its own (ISS-B6).
+- Every added word is a fixed name from the program or a library, so an issue still holds nothing anyone said (ISS-B8). Nothing is removed: `agent` stays the speaker's stage, and a value on neither list is still `other`. No spec states the lists' words, so none changes.
+- The speaker's handed-over questions use the same lists, so a failure of the brain gets the same title from either way in.
+- Findings 2 and 3 of the review are not blocking and get no row: a limit of the bot's own on a brain that never replies, and more than three texts queued in one chat at a stop, are behaviour that no spec or criterion asks for.
 
 ### Design of the bot (`src/homespeaker/telegram/bot.py`)
 
@@ -66,7 +74,7 @@ TGB-AC45, AC46, AC47, AC48; JRN-AC20, AC21; CASE-AC24; ALR-AC12, AC13; BASK-AC14
 ### Left to the plan, settled
 
 - U3, U4: R2 and R6, above. U5: R5; TGB-AC45 counts the fake Claude's requests, which are one check with cases kept and none with `SPEAKER_CASE_DAYS=0`.
-- U6: the closed lists are not changed. ISS-B8 already names such a stage or kind `other`, the case and the owner's message about cases hold the real words, and no criterion asks for more.
+- U6: the stages `brain` and `connection` and the kinds they come with are added to the closed lists: R9, above.
 - The bot's `pending`, failure pair and tool calls: R8. Loading no agent library: R1, held by BSVC-AC6's test. No Compose dependency: R5.
 - A reply the bot cannot read leaves that run's calls in no entry: no requirement, as no spec states one and a reply is far under the 4 MB of a line.
 - A late result lost by a crash or a full disk: BASK-B13 and BASK-B16 state it; none needed.
@@ -84,6 +92,7 @@ TGB-AC45, AC46, AC47, AC48; JRN-AC20, AC21; CASE-AC24; ALR-AC12, AC13; BASK-AC14
 | R6 | AC 6 | A pending reply's text is sent and its result arrives through the outbox, also after a restart; a stop finishes the wait under way within the grace period | TGB-B2, TGB-B19, TGB-B30, TGB-B39, TGB-B40, TGB-AC18, TGB-AC29, TGB-AC41, TGB-AC43, TGB-AC48 |
 | R7 | AC 7 | The setup guide, the README and the comments of the settings' files say what the bot and the alerts now do | TGB-B35, TGB-B45, TGB-AC36, TGB-AC47, ALR-B10, ALR-AC13, TRC-B20, TRC-AC19 |
 | R8 | AC 8 | Each question of the bot is noted at most once: a failure as a case with its stage and kind, a pending one as pending, a check with no tool calls | CASE-B1, CASE-B3, CASE-B19, CASE-B23, CASE-AC7, CASE-AC17, CASE-AC19, CASE-AC20, CASE-AC24 |
+| R9 | AC 8 | A repeated failure that a reply of the smart agent names, or that of not reaching it, gets an issue that names its stage and kind, one for each such failure | ISS-B6, ISS-B8, ISS-AC5, CASE-B1, CASE-AC24 |
 
 ## 2. Phases
 
@@ -137,6 +146,16 @@ Weight: light
 | 3.8 | chore | R7 | `.env.example` | | The comment on `PHOENIX_URL` names the host, the gateway and the smart agent, not the bot | ✓ 2026-12-23 | |
 | 3.9 | docs | R7 | `docs/setup-guide.md` | | Part "The Telegram bot": the bot answers with the smart agent, which remembers the chat, sets reminders and researches; it has to run, with a link to "The smart agent" and `ENABLE_BRAIN=true` beside `ENABLE_TELEGRAM=true`; an answer longer than 60 seconds is announced and sent later; drop the sentence on `SPEAKER_HOME_POSITION` for the bot; `ANTHROPIC_API_KEY` is for the check of unanswered questions; keep the commands and words the tests assert. Both cost paragraphs (the bot's and the smart agent's): the alerts count every model call in the journal (speaker, bot, smart agent, checks), web searches, cached tokens at the prompt cache's prices and long prompts at their higher prices; `ask`, `eval` and `case-eval` stay uncounted; the voice gateway's paragraph on the sum stays. Part "The smart agent": the Telegram bot asks it. Part "Traces": remove the bot's recreate command and name only the gateway and the smart agent where the three are named | ✓ 2026-12-23 | |
 | 3.10 | docs | R7 | `README.md` | | The description of `homespeaker telegram`, the "Smart agent" section and the `telegram` row of the table say that the bot answers with the smart agent and needs the `brain` profile | ✓ 2026-12-23 | |
+
+### Phase 4: Issues name the smart agent's failures
+
+Goal: three cases of one failure of the smart agent, or of not reaching it, open an issue that names that stage and kind (R9).
+Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 4.1 | test | R9 | `tests/test_unanswered_issues.py` | ISS-AC5, AC 8 | New parametrized test: three cases of one stage and kind open one issue `Technical failure: <stage>, <kind>` whose text names both. Pairs: stage `brain` with `limit`, `NoAnswerError`, `NoPrice`, `anthropic.RateLimitError.__name__`, `anthropic.InternalServerError.__name__` and `anthropic.AuthenticationError.__name__`; stage `connection` with `FileNotFoundError`, `ConnectionRefusedError` and `ValidationError` (a brain that closes the connection with no reply). A second new test: three cases of `brain, limit` and three of `connection, ConnectionRefusedError` in one run open two issues, none of them `other`. Tests carry `AC 8` | | |
+| 4.2 | code | R9 | `src/homespeaker/unanswered/cases.py` | | Add `brain` and `connection` to `STAGES`. Add to `KINDS`, in commented groups: of the smart agent `limit`, `busy`, `NoPrice`, `NoAnswerError`, `CancelledError`, `GraphRecursionError`, `OperationalError`; of its socket `ConnectionRefusedError`, `ConnectionResetError`, `PermissionError`, `ValidationError`; of the Claude SDK `AuthenticationError`, `PaymentRequiredError`, `PermissionDeniedError`, `NotFoundError`, `BadRequestError`, `ContentTooLargeError`, `RateLimitError`, `APITimeoutError`, `APIStatusError`, `InternalServerError`, `ServiceUnavailableError`, `GatewayTimeoutError`, `OverloadedError`. Keep every name already there (`BadRequest` is Telegram's, beside the SDK's `BadRequestError`). No test pins the lists' members: the made-up names of `tests/test_unanswered_issues.py` stay on neither | | |
 
 ## 3. Verification
 
