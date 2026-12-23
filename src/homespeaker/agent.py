@@ -2,7 +2,7 @@
 
 A turn is a short loop: call the model, and while it asks for tools, run them
 and call it again with their results. `run_turn` is what a program calls. It
-sends nothing to Langfuse: the program calls `tracing.send_trace` with what the
+sends nothing to Phoenix: the program calls `tracing.send_trace` with what the
 turn returned, once the user has the answer (AGT-B23).
 """
 
@@ -25,6 +25,8 @@ from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
 from homespeaker.trams.board import DepartureBoard, next_departures
 from homespeaker.trams.tool import tram_departures_tool
+from homespeaker.weather.forecast import WeatherSource, open_meteo_weather
+from homespeaker.weather.tool import weather_tool
 
 INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
 # The model's thinking counts too: for a long departure board alone it took up to 865.
@@ -79,10 +81,17 @@ def default_tools(
     *,
     now: Callable[[], datetime] = utc_now,
     departures: Callable[[str, str | None], DepartureBoard] = next_departures,
+    weather: WeatherSource | None = None,
 ) -> ToolRegistry:
-    """The tools the agent is given. An evaluation passes its own clock and departures."""
+    """The tools the agent is given. An evaluation passes its own clock, departures and weather."""
+    if weather is None:
+        weather = open_meteo_weather(settings)
     return ToolRegistry(
-        [current_date_and_time_tool(settings.timezone, now), tram_departures_tool(departures)]
+        [
+            current_date_and_time_tool(settings.timezone, now),
+            tram_departures_tool(departures),
+            weather_tool(weather, settings.timezone, now),
+        ]
     )
 
 
@@ -93,6 +102,8 @@ def run_turn(
     client: anthropic.Anthropic,
     tools: ToolRegistry,
     earlier: Sequence[Exchange] = (),
+    hand_over: Callable[..., object] | None = None,
+    lines: Sequence[str] = (),
     follow_up: bool = False,
     on_tool_call: Callable[[], None] | None = None,
 ) -> TurnResult:
@@ -104,13 +115,22 @@ def run_turn(
     is called just before each tool runs, so that the caller knows of it even
     while the turn still goes on.
 
+    `hand_over` is one more tool, for this turn only (AGT-B53). Once it has run
+    without failing, the turn ends with no answer and is marked as handed over
+    (AGT-B54). `lines` are added to the instructions of this turn, each on a
+    line of its own (AGT-B5).
+
     Raises `ModelCallError` when a model call fails.
     """
     started = time.monotonic()
     # Read on every turn, so an edit takes effect without a restart (AGT-B5).
     instructions = INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    instructions += "".join(f"{line}\n" for line in lines)
     if follow_up:
         instructions += FOLLOW_UP_INSTRUCTIONS
+    if hand_over:
+        tools = tools.with_tool(hand_over)
+    handed_over = False
     messages: list[MessageParam] = []
     for exchange in earlier:
         messages.append({"role": "user", "content": exchange.question})
@@ -175,6 +195,12 @@ def run_turn(
                     ended_ns=call_ended,
                 )
             )
+            if hand_over and block.name == hand_over.__name__ and not failed:
+                handed_over = True
+        # Only now, so that every other call of this reply has run too.
+        if handed_over:
+            answer = ""
+            break
         messages.append({"role": "assistant", "content": reply.content})
         messages.append({"role": "user", "content": results})
 
@@ -183,6 +209,7 @@ def run_turn(
         tool_calls=tuple(tool_calls),
         model_calls=tuple(model_calls),
         seconds=time.monotonic() - started,
+        handed_over=handed_over,
     )
 
 

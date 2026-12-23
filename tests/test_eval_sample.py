@@ -6,6 +6,7 @@ from pathlib import Path
 
 from homespeaker.evaluation.cases import (
     Contains,
+    HandedOver,
     Matches,
     MaxWords,
     NotContains,
@@ -40,6 +41,7 @@ def test_sample_file_loads_and_uses_every_kind() -> None:
         NotContains,
         Matches,
         MaxWords,
+        HandedOver,
     }
 
 

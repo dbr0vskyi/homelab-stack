@@ -7,12 +7,21 @@ their value when printed or logged (CFG-B5).
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl, PositiveFloat, SecretStr
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    HttpUrl,
+    NonNegativeInt,
+    PositiveFloat,
+    SecretStr,
+)
 from pydantic_settings import (
     BaseSettings,
     NoDecode,
@@ -90,6 +99,32 @@ AccountNumbers = Annotated[tuple[int, ...], NoDecode, BeforeValidator(_split_nam
 Amounts = Annotated[tuple[PositiveFloat, ...], NoDecode, BeforeValidator(_split_names)]
 
 
+# A plain decimal number: `float` alone would also accept `nan`, `inf` and `1e3`.
+_NUMBER = r"\s*([+-]?[0-9]+(?:\.[0-9]+)?)\s*"
+_POSITION = re.compile(f"{_NUMBER},{_NUMBER}")
+# One message for every refusal, so that it can never quote the value (CFG-B12).
+_NOT_A_POSITION = "not a position: a latitude and a longitude with a comma between them"
+
+
+def parse_position(text: str) -> tuple[float, float]:
+    """Read `latitude,longitude`, such as the home's position (CFG-B11)."""
+    match = _POSITION.fullmatch(text)
+    if match is not None:
+        latitude, longitude = float(match[1]), float(match[2])
+        if -90 <= latitude <= 90 and -180 <= longitude <= 180:
+            return latitude, longitude
+    raise ValueError(_NOT_A_POSITION)
+
+
+def _known_position(secret: SecretStr) -> SecretStr:
+    """Accept only a position, and keep it wrapped as a secret."""
+    parse_position(secret.get_secret_value())
+    return secret
+
+
+Position = Annotated[SecretStr, AfterValidator(_known_position)]
+
+
 class _SecretFiles(SecretsSettingsSource):
     """Secret files, of which an empty one counts as not set.
 
@@ -115,6 +150,8 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         # Settings do not change while the program runs.
         frozen=True,
+        # An error's text would else quote the refused value (CFG-B12).
+        hide_input_in_errors=True,
     )
 
     @classmethod
@@ -133,14 +170,14 @@ class Settings(BaseSettings):
         return (*sources, _SecretFiles(settings_cls, secrets_dir=SECRETS_DIR))
 
     anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
-    langfuse_public_key: SecretStr | None = Field(default=None, alias="LANGFUSE_PUBLIC_KEY")
-    langfuse_secret_key: SecretStr | None = Field(default=None, alias="LANGFUSE_SECRET_KEY")
-    langfuse_host: HttpUrl = Field(
-        default=HttpUrl("https://cloud.langfuse.com"), alias="LANGFUSE_HOST"
-    )
+    # The trace store: Phoenix's address, and the key without which nothing is traced.
+    phoenix_url: HttpUrl = Field(default=HttpUrl("http://127.0.0.1:6006"), alias="PHOENIX_URL")
+    phoenix_api_key: SecretStr | None = Field(default=None, alias="PHOENIX_API_KEY")
     log_level: LogLevelName = Field(default=LogLevel.INFO, alias="SPEAKER_LOG_LEVEL")
     timezone: TimeZoneName = Field(default="Europe/Warsaw", alias="SPEAKER_TIMEZONE")
     llm_model: str = Field(default="claude-haiku-5-5", alias="SPEAKER_LLM_MODEL")
+    # The smart agent's model (`homespeaker brain`).
+    brain_model: str = Field(default="claude-sonnet-5-6", alias="SPEAKER_BRAIN_MODEL")
     # Where downloaded data is kept. pydantic skips validators for defaults
     # unless asked, and the default's `~` needs expanding too.
     data_dir: UserPath = Field(
@@ -155,6 +192,8 @@ class Settings(BaseSettings):
     # list in this public repository holds only well-known places.
     place_names: PlaceNames = Field(default=(), alias="SPEAKER_PLACE_NAMES")
     language: Language = Field(default=Language.EN, alias="SPEAKER_LANGUAGE")
+    # Where the home is, as `latitude,longitude`: a secret, as this is personal.
+    home_position: Position | None = Field(default=None, alias="SPEAKER_HOME_POSITION")
     # Listening again after an answer, without the wake word (CFG-B15, CFG-B16):
     # how long to wait for speech, the pause before it, and how many follow-up
     # answers in a row. 0 seconds or 0 turns turns it off.
@@ -167,6 +206,10 @@ class Settings(BaseSettings):
     telegram_accounts: AccountNumbers = Field(default=(), alias="TELEGRAM_ACCOUNTS")
     # The amounts a month's cost is compared with, in US dollars.
     spend_alerts: Amounts = Field(default=(5.0, 10.0, 20.0), alias="SPEAKER_SPEND_ALERTS")
+    # How many days unanswered questions are kept. 0 turns the keeping off.
+    case_days: NonNegativeInt = Field(default=30, alias="SPEAKER_CASE_DAYS")
+    # The GitHub token that opens the issues about unanswered questions.
+    github_issues_token: SecretStr | None = Field(default=None, alias="GITHUB_ISSUES_TOKEN")
 
 
 MASK = "**********"

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from homespeaker import agent, tracing
-from homespeaker.records import FailedTurn, ModelCall
+from homespeaker.records import FailedTurn, ModelCall, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.voice import stages
 
@@ -43,6 +43,7 @@ class Reply:
     text: str
     failure: Failure | None = None
     model_calls: tuple[ModelCall, ...] = ()
+    tool_calls: tuple[ToolCall, ...] = ()
 
 
 # Never raises for a question that fails. It may take minutes.
@@ -56,7 +57,7 @@ def voice_agent(settings: Settings) -> Brain:
 
     async def answer(message: Incoming) -> Reply:
         turn = (await stages.answer(message.text, settings=settings, client=client)).turn
-        # Beside the answer: nobody should wait for Langfuse.
+        # Beside the answer: nobody should wait for Phoenix.
         trace = asyncio.create_task(
             asyncio.to_thread(tracing.send_trace, message.text, turn, settings)
         )
@@ -65,7 +66,7 @@ def voice_agent(settings: Settings) -> Brain:
         if isinstance(turn, FailedTurn):
             # Before the colon: after it may be a provider's message.
             kind = turn.failed_call.cause.split(":", 1)[0]
-            return Reply(APOLOGY, Failure(stages.AGENT, kind), turn.model_calls)
-        return Reply(turn.answer, None, turn.model_calls)
+            return Reply(APOLOGY, Failure(stages.AGENT, kind), turn.model_calls, turn.tool_calls)
+        return Reply(turn.answer, None, turn.model_calls, turn.tool_calls)
 
     return answer

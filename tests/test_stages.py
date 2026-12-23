@@ -7,12 +7,14 @@ does with the stages is checked through a gateway serving a fake device.
 from __future__ import annotations
 
 import asyncio
+import tempfile
 from pathlib import Path
 
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import agent, tracing
+from homespeaker import agent, cli, tracing
+from homespeaker.brain.client import Reply
 from homespeaker.gateway.turn import APOLOGY
 from homespeaker.records import FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
@@ -20,7 +22,11 @@ from homespeaker.voice import stages
 from tests.fake_device import QUESTION, gateway, tone, wait_until
 from tests.fake_speech import FakeSynthesizer, FakeTranscriber, speech
 from tests.test_agent import API_KEY, FakeClaude, asks, message, use, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, attributes, refused
+from tests.test_brain_client import Recording, serving
+from tests.test_telegram_bot import OWNER, TOKEN, FakeTelegram, update
+from tests.test_telegram_bot import run as run_bot
+from tests.test_tracing import PHOENIX_KEY, attributes, refused
+from tests.test_voice_check import Voice, wav
 
 STAGES = ["speech-to-text", "agent", "text-to-speech"]
 COULD_NOT_FINISH = "Sorry, I could not finish that."
@@ -29,8 +35,7 @@ COULD_NOT_FINISH = "Sorry, I could not finish that."
 @pytest.fixture
 def settings(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     return Settings()
 
 
@@ -83,6 +88,34 @@ def test_the_agent_is_told_of_a_follow_up_and_tells_of_a_tool_call(settings: Set
     assert isinstance(result.turn, TurnResult)
     assert all("SILENT" in request["system"] for request in claude.requests)
     assert told == ["tool"]
+
+
+# HAND-AC3, AC 1
+def test_ask_voice_check_and_the_bot_offer_no_hand_over_and_ask_no_brain(
+    settings: Settings, clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", str(OWNER))
+    voice = Voice(monkeypatch)  # fake speech models, model and Phoenix
+    voice.claude = FakeClaude(words("One."), words("Two."), words("Three."))
+    recording = str(wav(clean_env / "question.wav"))
+    telegram = FakeTelegram(update(1, text=QUESTION))
+    brain = Recording(Reply(text="Found.", spoken="Found."))
+
+    # A home whose path is short enough for a Unix socket.
+    with tempfile.TemporaryDirectory(prefix="hs-", dir="/tmp") as home:
+        monkeypatch.setenv("HOME", home)
+        with serving(brain):
+            assert run_bot(monkeypatch, telegram, voice.claude) == cli.EXIT_OK
+            assert cli.main(["voice-check", recording]) == cli.EXIT_OK
+            assert cli.main(["ask", QUESTION]) == cli.EXIT_OK
+
+    assert telegram.sent == [(OWNER, "One.")]
+    assert len(voice.claude.requests) == 3
+    for request in voice.claude.requests:
+        assert request["tools"] == agent.default_tools(settings).definitions()
+        assert request["system"] == agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert brain.requests == []
 
 
 @pytest.mark.usefixtures("settings", "exported")
@@ -148,7 +181,7 @@ def test_a_turn_that_failed_is_traced_once_with_its_stages(
     failing: str,
     ran: list[str],
 ) -> None:
-    # TURN-AC21
+    # TURN-AC21, AC 1
     if failing == "the agent's instructions":
         monkeypatch.setattr(agent, "INSTRUCTIONS_PATH", clean_env / "missing.md")
 
@@ -165,5 +198,5 @@ def test_a_turn_that_failed_is_traced_once_with_its_stages(
 
     spans = exported.get_finished_spans()
     [turn] = [span for span in spans if span.name == "turn"]
-    assert attributes(turn)["langfuse.trace.input"] == QUESTION
+    assert attributes(turn)["input.value"] == QUESTION
     assert [span.name for span in spans if span.name in STAGES] == ran

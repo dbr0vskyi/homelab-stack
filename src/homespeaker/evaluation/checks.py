@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from homespeaker.evaluation.cases import (
     Contains,
     Expectation,
+    HandedOver,
     Matches,
     MaxWords,
     NotContains,
@@ -97,4 +98,9 @@ def check(expectation: Expectation, result: AgentResult) -> Failure | None:
             holds = words <= limit
             expected = f"max_words: {limit}"
             seen = f"{seen} ({words} words)"
+        case HandedOver(handed_over=wanted):
+            holds = result.handed_over == wanted
+            # `true` or `false`, as written in the case file.
+            expected = f"handed_over: {str(wanted).lower()}"
+            seen = "handed over" if result.handed_over else "not handed over"
     return None if holds else Failure(expected=expected, seen=seen)

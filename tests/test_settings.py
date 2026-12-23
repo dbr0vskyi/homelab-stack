@@ -20,9 +20,9 @@ from homespeaker.trams.timetable import TIMETABLE_URL
 from tests.fake_feeds import FakeWeb, live_feed, timetable_zip
 
 FAKE_KEY = "sk-ant-test-0000000000000000"  # gitleaks:allow (fake value for tests)
-FAKE_PUBLIC_KEY = "pk-lf-test-1111111111111111"  # gitleaks:allow (fake value for tests)
-FAKE_SECRET_KEY = "sk-lf-test-2222222222222222"  # gitleaks:allow (fake value for tests)
+FAKE_PHOENIX_KEY = "phoenix-test-1111111111111111"  # gitleaks:allow (fake value for tests)
 FAKE_DEVICE_KEY = "ZmFrZS1kZXZpY2Uta2V5LWZvci10ZXN0cy0wMDAwMDA="  # gitleaks:allow (fake value)
+FAKE_GITHUB_TOKEN = "github-token-made-up-for-tests"  # gitleaks:allow (fake value)
 
 
 def write_env(directory: Path, text: str) -> None:
@@ -48,28 +48,62 @@ def test_log_level_ignores_case(clean_env: Path, monkeypatch: pytest.MonkeyPatch
     assert Settings().log_level is LogLevel.DEBUG
 
 
+@pytest.mark.parametrize(
+    ("days", "exit_code"), [("-1", EXIT_BAD_SETTINGS), ("1.5", EXIT_BAD_SETTINGS), ("0", 0)]
+)
+# CFG-AC14, AC 5
+def test_case_days_is_a_whole_number_that_is_not_negative(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    days: str,
+    exit_code: int,
+) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", days)
+
+    assert main(["config"]) == exit_code
+
+    assert ("SPEAKER_CASE_DAYS" in capsys.readouterr().err) is (exit_code != 0)
+
+
+# CFG-AC6, AC 10
+def test_config_hides_the_github_token(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GITHUB_ISSUES_TOKEN", FAKE_GITHUB_TOKEN)
+
+    assert main(["config"]) == 0
+
+    captured = capsys.readouterr()
+    assert f"GITHUB_ISSUES_TOKEN={MASK}" in captured.out.splitlines()
+    assert FAKE_GITHUB_TOKEN not in captured.out + captured.err
+
+
 @pytest.mark.usefixtures("clean_env")
 # CFG-AC2, AC 12
 def test_defaults() -> None:
     settings = Settings()
     assert settings.anthropic_api_key is None
-    assert settings.langfuse_public_key is None
-    assert settings.langfuse_secret_key is None
-    assert str(settings.langfuse_host) == "https://cloud.langfuse.com/"
+    assert settings.phoenix_api_key is None
+    assert str(settings.phoenix_url) == "http://127.0.0.1:6006/"
     assert settings.log_level is LogLevel.INFO
     assert settings.timezone == "Europe/Warsaw"
     assert settings.llm_model == "claude-haiku-5-5"
+    assert settings.brain_model == "claude-sonnet-5-6"
     assert settings.data_dir == Path.home() / ".local" / "share" / "homespeaker"
     assert settings.speaker_host is None
     assert settings.speaker_api_key is None
     assert settings.place_names == ()
     assert settings.language == "en"
+    assert settings.home_position is None
     assert settings.telegram_bot_token is None
     assert settings.telegram_accounts == ()
     assert settings.spend_alerts == (5.0, 10.0, 20.0)
     assert settings.follow_up_seconds == 5
     assert settings.follow_up_pause_ms == 300
     assert settings.follow_up_turns == 8
+    assert settings.case_days == 30
+    assert settings.github_issues_token is None
 
 
 @pytest.mark.parametrize(
@@ -133,6 +167,9 @@ def test_described_model_is_the_default_or_the_one_set(
     assert "SPEAKER_LLM_MODEL=claude-haiku-5-5" in describe(Settings())
     monkeypatch.setenv("SPEAKER_LLM_MODEL", "claude-test-model")
     assert "SPEAKER_LLM_MODEL=claude-test-model" in describe(Settings())
+    assert "SPEAKER_BRAIN_MODEL=claude-sonnet-5-6" in describe(Settings())
+    monkeypatch.setenv("SPEAKER_BRAIN_MODEL", "claude-other-test-model")
+    assert "SPEAKER_BRAIN_MODEL=claude-other-test-model" in describe(Settings())
 
 
 # CFG-B2: an empty value, as .env.example has it, counts as not set
@@ -149,18 +186,22 @@ def test_a_secret_file_gives_a_value_that_env_and_environment_do_not(
     secrets.mkdir()
     monkeypatch.setattr("homespeaker.settings.SECRETS_DIR", secrets)
     (secrets / "ANTHROPIC_API_KEY").write_text(f"{FAKE_KEY}\n", encoding="utf-8")
-    (secrets / "LANGFUSE_PUBLIC_KEY").write_text(FAKE_PUBLIC_KEY, encoding="utf-8")
-    (secrets / "LANGFUSE_SECRET_KEY").write_text("", encoding="utf-8")
-    write_env(clean_env, "ANTHROPIC_API_KEY=\nLANGFUSE_PUBLIC_KEY=from-env\n")
+    (secrets / "PHOENIX_API_KEY").write_text(FAKE_PHOENIX_KEY, encoding="utf-8")
+    (secrets / "SPEAKER_API_KEY").write_text(FAKE_DEVICE_KEY, encoding="utf-8")
+    write_env(clean_env, "ANTHROPIC_API_KEY=\nSPEAKER_API_KEY=from-env\n")
 
     settings = Settings()
 
     assert settings.anthropic_api_key is not None
     assert settings.anthropic_api_key.get_secret_value() == FAKE_KEY
-    assert settings.langfuse_public_key is not None
-    assert settings.langfuse_public_key.get_secret_value() == "from-env"
-    assert settings.langfuse_secret_key is None  # an empty file
+    assert settings.phoenix_api_key is not None
+    assert settings.phoenix_api_key.get_secret_value() == FAKE_PHOENIX_KEY
+    assert settings.speaker_api_key is not None
+    assert settings.speaker_api_key.get_secret_value() == "from-env"
     assert FAKE_KEY not in "\n".join(describe(settings))
+
+    (secrets / "PHOENIX_API_KEY").write_text("", encoding="utf-8")
+    assert Settings().phoenix_api_key is None  # an empty file
 
 
 # CFG-AC10
@@ -245,6 +286,20 @@ def test_compose_variables_are_ignored(clean_env: Path) -> None:
     assert "not-a-setting" not in repr(settings)
 
 
+# CFG-AC3: an old `.env` still holds the settings of the earlier trace store.
+def test_the_old_trace_settings_are_ignored(clean_env: Path) -> None:
+    write_env(
+        clean_env,
+        "LANGFUSE_PUBLIC_KEY=old-public\nLANGFUSE_SECRET_KEY=old-secret\n"
+        "LANGFUSE_HOST=https://old.example.test\n",
+    )
+    settings = Settings()
+    shown = repr(settings) + str(settings.model_dump()) + "\n".join(describe(settings))
+    for value in ("old-public", "old-secret", "old.example.test"):
+        assert value not in shown
+    assert settings.phoenix_api_key is None
+
+
 @pytest.mark.parametrize(
     ("variable", "value"),
     [("SPEAKER_LOG_LEVEL", "LOUD"), ("SPEAKER_TIMEZONE", "Mars/Olympus")],
@@ -291,13 +346,13 @@ def test_printed_settings_hide_secrets(clean_env: Path, monkeypatch: pytest.Monk
 
 def set_all_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", FAKE_PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", FAKE_SECRET_KEY)
+    monkeypatch.setenv("PHOENIX_API_KEY", FAKE_PHOENIX_KEY)
+    monkeypatch.setenv("SPEAKER_API_KEY", FAKE_DEVICE_KEY)
 
 
 # CFG-AC5
 def test_redact_masks_every_key_in_a_text(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    text = f"{FAKE_KEY} {FAKE_PUBLIC_KEY}, {FAKE_SECRET_KEY} and again {FAKE_KEY}"
+    text = f"{FAKE_KEY} {FAKE_PHOENIX_KEY}, {FAKE_DEVICE_KEY} and again {FAKE_KEY}"
     assert redact(text, Settings()) == text
     set_all_keys(monkeypatch)
     assert redact(text, Settings()) == f"{MASK} {MASK}, {MASK} and again {MASK}"
@@ -316,7 +371,7 @@ def test_redacted_logs_mask_keys_and_then_restore_logging(
     try:
         with redacted_logs(Settings()):
             try:
-                raise RuntimeError(f"rejected {FAKE_SECRET_KEY}")
+                raise RuntimeError(f"rejected {FAKE_DEVICE_KEY}")
             except RuntimeError:
                 logger.exception("call with %s failed", FAKE_KEY)
             # makeRecord lets the test choose the stack text.
@@ -328,7 +383,7 @@ def test_redacted_logs_mask_keys_and_then_restore_logging(
                 "with a stack",
                 (),
                 None,
-                sinfo=f"Stack: {FAKE_PUBLIC_KEY}",
+                sinfo=f"Stack: {FAKE_PHOENIX_KEY}",
             )
             logger.handle(record)
         assert logging.getLogRecordFactory() is factory
@@ -343,7 +398,7 @@ def test_redacted_logs_mask_keys_and_then_restore_logging(
     assert f"call with {MASK} failed" in output
     assert f"RuntimeError: rejected {MASK}" in output
     assert f"Stack: {MASK}" in output
-    for key in (FAKE_KEY, FAKE_PUBLIC_KEY, FAKE_SECRET_KEY):
+    for key in (FAKE_KEY, FAKE_PHOENIX_KEY, FAKE_DEVICE_KEY):
         assert key not in output
 
 
@@ -354,8 +409,8 @@ def test_describe_masks_set_and_marks_missing_secrets(
     monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
     lines = describe(Settings())
     assert f"ANTHROPIC_API_KEY={MASK}" in lines
-    assert f"LANGFUSE_SECRET_KEY={NOT_SET}" in lines
-    assert "LANGFUSE_HOST=https://cloud.langfuse.com" in lines
+    assert f"PHOENIX_API_KEY={NOT_SET}" in lines
+    assert "PHOENIX_URL=http://127.0.0.1:6006" in lines
     assert len(lines) == len(Settings.model_fields)
 
 
@@ -373,8 +428,90 @@ def test_config_shows_the_speaker_settings_and_hides_the_device_key(
     assert "SPEAKER_HOST=speaker.local" in lines
     assert f"SPEAKER_API_KEY={MASK}" in lines
     assert "SPEAKER_LANGUAGE=en" in lines
-    assert f"LANGFUSE_SECRET_KEY={NOT_SET}" in lines
+    assert f"PHOENIX_API_KEY={NOT_SET}" in lines
+    assert "PHOENIX_URL=http://127.0.0.1:6006" in lines
     assert FAKE_DEVICE_KEY not in captured.out + captured.err
+
+
+# CFG-AC12
+@pytest.mark.parametrize(
+    "position",
+    ["52.52,13.41", " 52.52 , 13.41 ", "+52.52,-13.41", "-90,-180", "90,180"],
+    ids=["plain", "spaces", "signs", "lowest", "highest"],
+)
+def test_config_accepts_a_position(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, position: str
+) -> None:
+    monkeypatch.setenv("SPEAKER_HOME_POSITION", position)
+
+    assert main(["config"]) == 0
+
+
+# CFG-AC12, CFG-AC13. The values hold digits that no error message holds by chance.
+@pytest.mark.parametrize(
+    "value",
+    [
+        "91.4321,13.3777",
+        "52.5163,181.7349",
+        "52.5163",
+        "52.5163,13.3777,7.7495",
+        "nan,13.3777",
+        "inf,13.3777",
+        "5263e-2,13.3777",  # 52.63, in range: refused for how it is written
+        "52.5163;13.3777",
+    ],
+    ids=[
+        "latitude",
+        "longitude",
+        "one number",
+        "three numbers",
+        "nan",
+        "inf",
+        "exponent",
+        "no comma",
+    ],
+)
+def test_a_value_that_is_no_position_is_refused_and_not_shown(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    value: str,
+) -> None:
+    monkeypatch.setenv("SPEAKER_HOME_POSITION", value)
+
+    assert main(["config"]) == EXIT_BAD_SETTINGS
+    with pytest.raises(ValidationError) as caught:
+        Settings()
+
+    captured = capsys.readouterr()
+    assert "SPEAKER_HOME_POSITION" in captured.err
+    # The whole value and each of its numbers. `inf` alone is also in "information",
+    # a word of pydantic's own error text.
+    numbers = [part for part in value.replace(";", ",").split(",") if any(map(str.isdigit, part))]
+    parts = [value, *numbers]
+    for text in (captured.out + captured.err, str(caught.value)):
+        for part in parts:
+            assert part not in text
+
+
+# CFG-AC6, CFG-AC5
+def test_the_home_position_is_masked_wherever_settings_are_printed(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["config"]) == 0
+    assert f"SPEAKER_HOME_POSITION={NOT_SET}" in capsys.readouterr().out.splitlines()
+    monkeypatch.setenv("SPEAKER_HOME_POSITION", "52.52,13.41")
+
+    assert main(["config"]) == 0
+
+    captured = capsys.readouterr()
+    assert f"SPEAKER_HOME_POSITION={MASK}" in captured.out.splitlines()
+    settings = Settings()
+    for text in (captured.out + captured.err, repr(settings), str(settings.model_dump())):
+        assert MASK in text
+        assert "52.52" not in text
+        assert "13.41" not in text
+    assert redact("at 52.52,13.41 now", settings) == f"at {MASK} now"
 
 
 # CFG-AC7

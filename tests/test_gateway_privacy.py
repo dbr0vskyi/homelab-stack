@@ -14,7 +14,7 @@ from homespeaker.logs import configure_logging, forward_loguru
 from tests.fake_device import QUESTION, SPOKEN, gateway, wait_until
 from tests.fake_speech import FakeTranscriber, speech
 from tests.test_agent import API_KEY, FakeClaude, words
-from tests.test_tracing import PUBLIC_KEY, SECRET_KEY, refused
+from tests.test_tracing import PHOENIX_KEY, attributes, refused
 
 # 64 bytes of the question's audio, to look for wherever it must not be.
 PIECE = speech(0.002)
@@ -28,9 +28,8 @@ def settings(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_no_audio_of_the_question_leaves_the_memory(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # TURN-AC18, TURN-AC19, AC 12
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", PUBLIC_KEY)
-    monkeypatch.setenv("LANGFUSE_SECRET_KEY", SECRET_KEY)
+    # TURN-AC18, TURN-AC19, AC 6, AC 12
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     exporter = InMemorySpanExporter()
     monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
     configure_logging("DEBUG")
@@ -57,6 +56,8 @@ def test_no_audio_of_the_question_leaves_the_memory(
     assert repr(PIECE)[2:-1] not in logged
     assert "\\x00" not in logged
     spans = exporter.get_finished_spans()
+    [turn] = [span for span in spans if span.name == "turn"]
+    assert attributes(turn)["input.value"] == QUESTION
     assert not [s for s in spans if PIECE.hex() in s.to_json() or "\\u00" in s.to_json()]
 
 
