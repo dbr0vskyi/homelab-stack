@@ -38,6 +38,7 @@ The phases' own runs showed:
 - Row 4.16 and step 5 of the phase 4 design say to drop an ended task after `store.delete`, also where it failed. The code drops it only once the delete has succeeded, and tries again until then. Dropping it broke BTASK-B27 and left a row that the next start would report as not finished and journal again.
 - Rows 3.2 and 3.3: their tests carry `BREC-B31` and not `BREC-AC24, AC 7`, as they assert only a part of what the journal does. The test of row 3.1 keeps both ids for the journal's part, and the whole criterion is proved in `tests/test_brain_records.py`.
 - Row 1.6: the test of the closing costs carries `BLIM-B12` and not `BLIM-AC9, AC 3`, as it asserts a sum and not what a run spends. Other tests of the file carry `BLIM-AC9`.
+- Test-first order, in the fix after the review: the gate reported that a source file of phase 2 was changed before its test file was first written. The file is `service.py`, which phases 2 and 4 share. The fix is of phase 4, and its test in `tests/test_brain_tasks.py` failed before it; no phase 2 test had been written first.
 
 ## Specs read outside the plan
 
@@ -52,7 +53,12 @@ Searched for what the changed files give to someone outside; none of these behav
 
 ## Accepted limits
 
-No second store keeps what is to be tried again, so where the task store takes no write from a task's end until the service has ended:
+No second store keeps what is to be tried again, so what the task store has not taken when the process ends is lost. That happens in two cases:
+
+- the store takes no write from a task's end until the service has ended;
+- the store takes writes again while the service runs, and the service is killed (a crash or a power cut) before a try has written what is missing. The next try comes within 5 seconds, but where a try of the task is waiting for a busy chat, only when that chat is free.
+
+After the next start, in either case:
 
 - a chat can get a second message about a task, or `not finished` after its answer;
 - a journal entry that was written, but not marked so in the store, is added once more at that start;
