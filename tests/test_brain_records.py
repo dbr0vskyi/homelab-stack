@@ -33,8 +33,8 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
+from homespeaker import cli, outbox, tracing
 from homespeaker import journal as journal_module
-from homespeaker import outbox, tracing
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.assistant import Assistant
 from homespeaker.brain.client import ask, socket_path
@@ -2165,3 +2165,22 @@ def test_a_background_task_and_a_telegram_message_are_in_no_session(
     assert trace_of(task_run) != int(TRACE_ID, 16)
     assert "session.id" not in (task_run.attributes or {})
     assert "session.id" not in (runs["hello"].attributes or {})
+
+
+# TRACE-AC10, AC 3
+def test_a_question_of_think_is_a_trace_of_its_own_in_no_session(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter
+) -> None:
+    claude.script = lambda body: reply("Done.")
+
+    async def scenario() -> int:
+        async with service_on_socket():
+            # The command runs an event loop of its own, so it gets its own thread.
+            code = await asyncio.to_thread(cli.main, ["think", "a thought"])
+            await until(lambda: "a thought" in runs_by_input(traced))
+            return code
+
+    assert asyncio.run(scenario()) == cli.EXIT_OK
+
+    assert parent_of(runs_by_input(traced)["a thought"]) is None
+    assert sessions_held(traced) == []
