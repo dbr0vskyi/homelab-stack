@@ -265,7 +265,7 @@ cases:
     question: "When does the Example Science Museum open on Sundays?"
     answer: "On Sundays it is open from 10:00 to 18:00."
     tools:
-      - name: "research"
+      - name: "task"
         result: "The Example Science Museum is open on Sundays from 10:00 to 18:00."
       - name: "web_search"
         result: "Visit us - Example Science Museum https://museum.example.org/visit"
@@ -487,3 +487,18 @@ cases:
       - name: "web_search"
         result: "The bell of Example Village https://village.example.org/bell"
     expect: {answered: true}
+  - id: "ask-back-garbled-stop"
+    kind: "answered"
+    spoken: true
+    question: "When is the next tram from Ronda Moo Gills Key?"
+    answer: "I didn't catch the stop. Which one do you mean?"
+    expect: {answered: true}
+  - id: "ask-back-settled-before"
+    kind: "refusal"
+    spoken: true
+    earlier:
+      question: "When is the next tram 4 from Rondo Mogilskie?"
+      answer: "Line 4 leaves in 3 minutes."
+    question: "And the one after that?"
+    answer: "Which tram do you mean, and from which stop?"
+    expect: {answered: false, ability: "other"}
