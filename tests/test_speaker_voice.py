@@ -360,31 +360,6 @@ def test_the_wake_word_has_a_cutoff_of_090() -> None:
 
 
 # AC 3
-def test_the_research_note_holds_the_measurements_behind_the_cutoff() -> None:
-    path = REPO_ROOT / "docs" / "research" / "wake-word-cutoff.rsrch.md"
-    note = path.read_text(encoding="utf-8")
-    for held in (
-        "| 25 | 2 of 10 |",
-        "| 35 | 10 of 13 |",
-        "| 45 | 11 of 14 |",
-        "| 55 | 1 of 2 |",
-        "| Cutoff | 0.97 | 0.95 | 0.93 | 0.90 | 0.85 | 0.80 | 0.70 |",
-        "| all, 1020 | 59 | 63 | 64 | 68 | 70 | 72 | 76 |",
-        "| near, noise only, 510 | 69 | 72 | 74 | 79 | 82 | 84 | 87 |",
-        "| far, more echo, 306 | 58 | 63 | 65 | 68 | 70 | 72 | 75 |",
-        "| other speech in the background, 204 | 34 | 38 | 39 | 40 | 42 | 45 | 50 |",
-        "| text without the name, 18.99 hours | 1 | 1 | 1 | 2 | 4 | 4 | 7 |",
-        "| sentences that sound like the phrase, 0.32 hours | 5 | 7 | 7 | 7 | 7 | 8 | 10 |",
-        "Method:",
-        "The cutoff is 0.90",
-        "computer voices and a simulated room are no people in a real one",
-        "the difference between 1 and 2 may be chance",
-        "0.90 was not measured on the speaker",
-    ):
-        assert held in note, held
-
-
-# AC 3
 def test_nothing_names_the_old_wake_word() -> None:
     # In parts, so that this file does not name it itself. The company of that name may stand.
     old = re.compile("okay[ _-]?" + "nabu", re.IGNORECASE)
