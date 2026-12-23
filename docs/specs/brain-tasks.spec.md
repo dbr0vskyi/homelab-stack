@@ -62,7 +62,7 @@ WHEN the brain asks a model to answer a chat message THE brain SHALL instruct it
 
 - GIVEN two tasks about one subject WHEN the chat asks to cancel the task about it THEN the instructions of the model say to ask which of the two
 
-### BTASK-B7 A task gets nothing of the chat but its task text
+### BTASK-B7 A task's model is sent nothing of the chat but its task text
 
 WHEN a background task begins THE brain SHALL send its model, besides instructions and tools, only the task text and what the run of that task has produced.
 
