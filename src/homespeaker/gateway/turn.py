@@ -29,6 +29,7 @@ from homespeaker import agent, tracing
 from homespeaker.conversation import Conversation, Exchange
 from homespeaker.gateway.device import DeviceClient
 from homespeaker.gateway.pacing import Pacer
+from homespeaker.journal import Journal
 from homespeaker.logs import forward_loguru
 from homespeaker.records import FailedTurn, StageTime
 from homespeaker.settings import Settings
@@ -61,6 +62,8 @@ ANSWER_SECONDS = 20.0
 # empty. Nothing fetches the address.
 _TTS_TEXT = "answer"
 _TTS_URL = "http://homespeaker.invalid/answer"
+# What the journal calls a spoken question.
+_SOURCE = "speaker"
 # How many chunks of microphone audio wait for the recorder at most: about 30 s.
 _INPUT_CHUNKS = 1024
 
@@ -77,6 +80,7 @@ class TurnParts:
     transcriber: Transcriber
     synthesizer: Synthesizer
     detector: SpeechDetector
+    journal: Journal
     apology: bytes  # its audio, made at start, so that a broken voice can say it
     conversation: Conversation  # what the earlier turns said (TURN-B30)
     answer_seconds: float = ANSWER_SECONDS
@@ -96,6 +100,12 @@ class _RecordingFrame(DataFrame):
 @dataclass(repr=False)
 class _DoneFrame(DataFrame):
     """Follows the order to listen: a stage gets it when it has done its work."""
+
+
+def _kind(failed: FailedTurn) -> str:
+    """The kind of the failure of a model call, fit for the log and the journal."""
+    # Only what comes before the colon: after it may be a provider's message.
+    return failed.failed_call.cause.split(":", 1)[0]
 
 
 class Turn:
@@ -118,6 +128,9 @@ class Turn:
         # What `remember` needs: the finished answer, and that some of it was sent.
         self._answer: str | None = None
         self._audio_sent = False
+
+        # The stage that failed and why, for the journal.
+        self.failure: tuple[str, str] | None = None
 
         self.over = False  # nothing more is sent to the device
         self._listening = True
@@ -172,12 +185,25 @@ class Turn:
         self._answer = None
 
     async def settle(self) -> None:
-        """Wait for what the turn started, then trace it if it asked the agent (TURN-B21)."""
+        """Wait for what the turn started, note it, and trace what the agent did (TURN-B21)."""
         if self._pipeline is not None:
             await asyncio.wait([self._pipeline])
-        if self.agent is None:
+        answered = None if self.agent is None else await self.agent
+        if answered is not None or self.failure is not None:
+            stage, cause = self.failure or (None, None)
+            # A turn ended before its model call failed: nothing was said about it.
+            if self.failure is None and answered and isinstance(answered.turn, FailedTurn):
+                stage, cause = stages.AGENT, _kind(answered.turn)
+            # In a thread: a slow disk must not hold up the next turn's audio.
+            await asyncio.to_thread(
+                self.parts.journal.record,
+                _SOURCE,
+                () if answered is None else answered.turn.model_calls,
+                failed_stage=stage,
+                cause=cause,
+            )
+        if answered is None:
             return
-        answered = await self.agent
         times = [self.heard, answered.time, *self.speech_times]
         # In a thread: sending waits for Langfuse for some seconds at worst.
         await asyncio.to_thread(
@@ -218,6 +244,7 @@ class Turn:
             return
         self._answer_closed = True
         logger.warning("The turn failed at %s: %s", stage, cause)
+        self.failure = (stage, cause)
         self._failed.set()
 
     # ---------------------------------------------------------------- inside
@@ -395,8 +422,7 @@ class _AgentStage(_Stage):
         if turn.answer_closed:  # too late: nothing of it is spoken (TURN-B15)
             return
         if isinstance(answered.turn, FailedTurn):
-            # Only what comes before the colon: after it may be a provider's message.
-            turn.fail(self.stage, answered.turn.failed_call.cause.split(":", 1)[0])
+            turn.fail(self.stage, _kind(answered.turn))
             return
         logger.debug("Answer: %s", answered.turn.answer)
         turn.answer_is(answered.turn.answer)

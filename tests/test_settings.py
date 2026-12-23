@@ -64,6 +64,9 @@ def test_defaults() -> None:
     assert settings.speaker_api_key is None
     assert settings.language == "en"
     assert settings.home_position is None
+    assert settings.telegram_bot_token is None
+    assert settings.telegram_accounts == ()
+    assert settings.spend_alerts == (5.0, 10.0, 20.0)
 
 
 # CFG-AC2
@@ -101,6 +104,30 @@ def test_a_secret_file_gives_a_value_that_env_and_environment_do_not(
     assert settings.langfuse_public_key.get_secret_value() == "from-env"
     assert settings.langfuse_secret_key is None  # an empty file
     assert FAKE_KEY not in "\n".join(describe(settings))
+
+
+# CFG-AC10
+@pytest.mark.parametrize(
+    ("accounts", "amounts", "numbers", "dollars"),
+    [
+        (" 1001 , ,1002, ", " 5 ,, 10 ", (1001, 1002), (5.0, 10.0)),
+        (",,,", " , ", (), ()),
+    ],
+    ids=["spaces and empty parts", "commas only"],
+)
+def test_lists_are_separated_by_commas(
+    clean_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    accounts: str,
+    amounts: str,
+    numbers: tuple[int, ...],
+    dollars: tuple[float, ...],
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", accounts)
+    monkeypatch.setenv("SPEAKER_SPEND_ALERTS", amounts)
+    settings = Settings()
+    assert settings.telegram_accounts == numbers
+    assert settings.spend_alerts == dollars
 
 
 @pytest.mark.parametrize("env_file", ["", "SPEAKER_DATA_DIR=\n"], ids=["not set", "empty"])
@@ -293,7 +320,7 @@ def test_config_shows_the_speaker_settings_and_hides_the_device_key(
     assert FAKE_DEVICE_KEY not in captured.out + captured.err
 
 
-# CFG-AC10
+# CFG-AC12
 @pytest.mark.parametrize(
     "position",
     ["52.52,13.41", " 52.52 , 13.41 ", "+52.52,-13.41", "-90,-180", "90,180"],
@@ -307,7 +334,7 @@ def test_config_accepts_a_position(
     assert main(["config"]) == 0
 
 
-# CFG-AC10, CFG-AC11. The values hold digits that no error message holds by chance.
+# CFG-AC12, CFG-AC13. The values hold digits that no error message holds by chance.
 @pytest.mark.parametrize(
     "value",
     [

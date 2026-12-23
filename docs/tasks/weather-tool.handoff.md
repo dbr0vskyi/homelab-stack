@@ -8,9 +8,9 @@ The agent has no tool for the weather, so a question about it gets no useful ans
 
 - G1: `docs/specs/weather-forecast-tool.spec.md` (WTOOL-B1 to WTOOL-B16, new)
 - G2: `docs/specs/weather-forecast.spec.md` (FCST-B1 to FCST-B13, new), resting on `docs/research/open-meteo-and-geonames-facts.rsrch.md`
-- G3: `docs/specs/settings.spec.md` (CFG-B2, CFG-B5, CFG-B6 changed; CFG-B9, CFG-B10 new; "secret setting" defined in its Purpose)
+- G3: `docs/specs/settings.spec.md` (CFG-B2, CFG-B5, CFG-B6 changed; CFG-B11, CFG-B12 new; "secret setting" defined in its Purpose)
 - G4: `docs/specs/voice-gateway.spec.md` (GATE-B20, GATE-AC20 changed)
-- G5: `docs/specs/voice-gateway.spec.md` (GATE-B22, GATE-AC22, new)
+- G5: `docs/specs/voice-gateway.spec.md` (GATE-B23, GATE-AC23, new)
 - G6: `docs/specs/text-agent.spec.md` (AGT-B43, AGT-B44, new)
 - G7: `docs/specs/agent-evaluation.spec.md` (AEV-B4, AEV-B5, AEV-B17 changed; AEV-AC22 new)
 
@@ -43,7 +43,7 @@ The agent has no tool for the weather, so a question about it gets no useful ans
 
 ## Inferred behaviours
 
-- GATE-B22: tested in `tests/test_gateway_compose.py` (lines 154-184) for `volumes` and `services`; read in `scripts/lib/services.sh` (lines 41-66, 113-116) and `scripts/setup.sh` (lines 34-35) for the full setup. "Each secret of the gateway service" states the script's four hard-coded names as the rule they follow today
+- GATE-B23: tested in `tests/test_gateway_compose.py` (lines 154-184) for `volumes` and `services`; read in `scripts/lib/services.sh` (lines 41-66, 113-116) and `scripts/setup.sh` (lines 34-35) for the full setup. "Each secret of the gateway service" states the script's four hard-coded names as the rule they follow today
 - GATE-B20: the position as a secret is asked by the task's text (`docs/tasks/weather-tool.task.md`, line 24), not by a numbered criterion
 - FCST-B2 (the part on coordinates and elevation a service returns): the triage note's goal that nothing reveals where the home is
 - FCST-B4 (conditions of rain and snow, as well as chance and amount): research note F1
@@ -56,7 +56,7 @@ The agent has no tool for the weather, so a question about it gets no useful ans
 - WTOOL-B4 (answers without a home position): triage A5
 - WTOOL-B11 (each date named by its weekday) and WTOOL-B12: triage A7, and the model has to find "Saturday" in the week (U1's default)
 - WTOOL-B14 (highest wind speed, conditions of the highest code): research note F6, the source's own daily convention
-- CFG-B9 (the ranges): what a latitude and a longitude are; spaces and decimals are left to the plan
+- CFG-B11 (the ranges): what a latitude and a longitude are; spaces and decimals are left to the plan
 - AEV-B4 (same fixed weather without a home position): triage A6
 - AEV-B17 (fixed weather invented, place names public): the existing rule for the fixed data, extended to the weather
 
@@ -114,8 +114,8 @@ The agent has no tool for the weather, so a question about it gets no useful ans
 - `docs/specs/weather-forecast.spec.md` (FCST-B1 to FCST-B13): requests, privacy, time, limits and what is kept
 - `docs/research/open-meteo-and-geonames-facts.rsrch.md` (F1 to F9): what the two services return and their terms
 - `docs/tasks/weather-tool.task.md` (lines 11-51): the service facts, the try's results and example instruction wording
-- `docs/specs/settings.spec.md` (CFG-B5, CFG-B9, CFG-B10): the new setting
-- `docs/specs/voice-gateway.spec.md` (GATE-B20, GATE-B22): the secret and the script
+- `docs/specs/settings.spec.md` (CFG-B5, CFG-B11, CFG-B12): the new setting
+- `docs/specs/voice-gateway.spec.md` (GATE-B20, GATE-B23): the secret and the script
 - `docs/specs/text-agent.spec.md` (AGT-B6, AGT-B43, AGT-B44): the instructions
 - `docs/specs/agent-evaluation.spec.md` (AEV-B4, AEV-B5, AEV-B17): the fixed weather
 - `src/homespeaker/agent.py` (lines 65-74): `default_tools`, which offers the tool and takes a replaceable source

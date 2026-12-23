@@ -22,6 +22,7 @@ INFRA_SERVICES = {
     "thermal-exporter",
     "watchtower",
     "gateway",
+    "telegram",
 }
 
 

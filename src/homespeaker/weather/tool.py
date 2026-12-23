@@ -157,7 +157,7 @@ def _summary(
     blocks = [
         {
             "from": _clock(block[0].start, zone),
-            "to": _clock(block[-1].start + timedelta(hours=1), zone),
+            "to": _end(block[-1].start + timedelta(hours=1), zone),
             **_sum_up(block),
         }
         for block in batched(hours, HOURS_IN_BLOCK, strict=False)  # the last may be shorter
@@ -212,12 +212,18 @@ def _likely(hours: Sequence[Hour], zone: ZoneInfo) -> dict[str, object]:
             stretches.append((hour.start, end))
     if not stretches:
         return {}
-    said = [f"{_clock(begin, zone)} to {_clock(end, zone)}" for begin, end in stretches]
+    said = [f"{_clock(begin, zone)} to {_end(end, zone)}" for begin, end in stretches]
     return {"rain_likely": said}
 
 
 def _clock(moment: datetime, zone: ZoneInfo) -> str:
     return f"{moment.astimezone(zone):%H:%M}"
+
+
+def _end(moment: datetime, zone: ZoneInfo) -> str:
+    """The end of a stretch: midnight as 24:00, or a whole day would read as an empty one."""
+    clock = _clock(moment, zone)
+    return "24:00" if clock == "00:00" else clock
 
 
 def _words(code: int) -> str:

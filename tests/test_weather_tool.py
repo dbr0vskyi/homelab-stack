@@ -110,7 +110,7 @@ def test_today_runs_from_the_running_hour_to_midnight() -> None:  # WTOOL-AC8, A
         ("14:00", "17:00"),
         ("17:00", "20:00"),
         ("20:00", "23:00"),
-        ("23:00", "00:00"),
+        ("23:00", "24:00"),
     ]
 
 
@@ -138,7 +138,7 @@ def test_tomorrow_is_the_next_date_only() -> None:  # WTOOL-AC10
     result = ask("tomorrow", at(10, 23, 30), weather_of(hours(marked | outside)))
 
     assert spans(result)[0] == ("00:00", "03:00")
-    assert spans(result)[-1] == ("21:00", "00:00")
+    assert spans(result)[-1] == ("21:00", "24:00")
     assert len(result["blocks"]) == 8
     assert min(block["lowest"] for block in result["blocks"]) == -3
     assert max(block["highest"] for block in result["blocks"]) == 19
@@ -196,7 +196,7 @@ def test_the_windows_hold_across_a_clock_change(now: datetime, count: int) -> No
     result = ask("tomorrow", now, given)
 
     assert spans(result)[0][0] == "00:00"
-    assert spans(result)[-1][1] == "00:00"
+    assert spans(result)[-1][1] == "24:00"
     # Blocks of 3 hours, the last one shorter or not.
     assert len(result["blocks"]) == -(-count // 3)
 
@@ -235,6 +235,14 @@ def test_an_hour_belongs_to_the_time_in_which_it_starts() -> None:  # WTOOL-AC16
     assert asked("tomorrow", moment(10, 12)) == ("00:30", "00:30", 5, 35)
     # While it runs, it is also the start of the rest of the next date.
     assert asked("today", moment(11, 0, 10)) == ("23:30", "00:30", 5, 35)
+
+
+def test_a_day_of_rain_is_not_said_as_an_empty_stretch() -> None:  # WTOOL-B15
+    rain = {at(11, hour): {"rain_chance": 90.0} for hour in range(24)}
+
+    result = ask("tomorrow", at(10, 12), weather_of(hours(rain)))
+
+    assert result["rain_likely"] == ["00:00 to 24:00"]
 
 
 def test_a_stretch_of_hours_is_summed_up() -> None:  # WTOOL-AC13, AC 1

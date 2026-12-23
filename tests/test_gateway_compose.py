@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 import yaml
 
+from homespeaker import agent
 from homespeaker.gateway import control
 from homespeaker.settings import Settings
 from tests.conftest import REPO_ROOT
@@ -133,29 +134,141 @@ def test_the_gateway_gets_its_settings_one_by_one() -> None:
     assert {"SPEAKER_HOST", "SPEAKER_LANGUAGE"} <= set(environment())
 
 
-# GATE-AC20
-def test_the_gateways_keys_are_secrets_and_not_in_its_environment() -> None:
+# GATE-AC20, TGB-AC4, AC 11
+def test_each_service_gets_its_own_keys_as_secrets_and_none_in_its_environment() -> None:
     keys = {
         field.alias
         for field in Settings.model_fields.values()
         if "SecretStr" in str(field.annotation)
     }
-    assert {"ANTHROPIC_API_KEY", "SPEAKER_HOME_POSITION"} <= keys
-    assert not keys & set(environment())
-    assert set(gateway()["secrets"]) == keys
+    shared = {"ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"}
+    shared |= {"SPEAKER_HOME_POSITION"}  # both ask the agent, which tells the weather
+    expected = {
+        "gateway": shared | {"SPEAKER_API_KEY"},
+        "telegram": shared | {"TELEGRAM_BOT_TOKEN"},
+    }
+    services: dict[str, dict[str, Any]] = compose()["services"]
+    given = {name: set(spec["secrets"]) for name, spec in services.items() if "secrets" in spec}
+    assert given == expected
+    assert expected["gateway"] | expected["telegram"] == keys
+    for name in expected:
+        assert not keys & {str(item).split("=")[0] for item in services[name]["environment"]}
     # Each comes from the variable of its name, and `.env.example` has a line for it.
     assert compose()["secrets"] == {key: {"environment": key} for key in keys}
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
     assert keys <= {line.split("=")[0] for line in example}
-    others = [service for name, service in compose()["services"].items() if name != "gateway"]
-    assert not any("secrets" in service for service in others)
     # AC 10: the file names the sources of the weather and their licence.
     text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     for name in ("Open-Meteo", "GeoNames", "CC BY 4.0"):
         assert name in text
 
 
-# GATE-AC22
+# TGB-AC4, AC 3, AC 11
+def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
+    services: dict[str, dict[str, Any]] = compose()["services"]
+    telegram = services["telegram"]
+    others = [service for name, service in services.items() if name != "telegram"]
+    own = set(telegram["profiles"])
+    assert own
+    assert not any(own & set(other.get("profiles", [])) for other in others)
+    assert telegram["deploy"]["resources"]["limits"]["memory"]
+    assert "ports" not in telegram
+    assert "env_file" not in telegram
+    # The journal and the control socket are where the gateway has them.
+    mounts = {item.split(":")[1]: item.split(":")[0] for item in telegram["volumes"]}
+    assert mounts == {item.split(":")[1]: item.split(":")[0] for item in gateway()["volumes"]}
+    assert set(telegram["secrets"]) == {
+        "TELEGRAM_BOT_TOKEN",
+        "ANTHROPIC_API_KEY",
+        "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY",
+        "SPEAKER_HOME_POSITION",
+    }
+    assert not any("TELEGRAM_BOT_TOKEN" in str(other) for other in others)
+
+
+# TGB-AC43, AC 4
+def test_a_stop_of_the_telegram_service_leaves_time_for_an_answer() -> None:
+    period = str(compose()["services"]["telegram"]["stop_grace_period"])
+    assert period.endswith("s")
+    tries = agent.MAX_RETRIES + 1
+    model_calls = agent.MAX_TOOL_ROUNDS + 1  # one more than the rounds: the answer itself
+    assert float(period.removesuffix("s")) >= agent.TRY_TIMEOUT_SECONDS * tries * model_calls
+
+
+# TGB-AC36, AC 12
+def test_the_setup_guide_gives_the_steps_to_run_the_bot() -> None:
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+    part = guide.split("\n## The Telegram bot\n")[1].split("\n## ")[0]
+    for step in (
+        "@BotFather",
+        "TELEGRAM_BOT_TOKEN",
+        "--list-accounts",
+        "not running",
+        "TELEGRAM_ACCOUNTS",
+        "docker compose --profile telegram up -d telegram",
+    ):
+        assert step in part
+
+
+def run_setup(folder: Path, env_file: str, *commands: str) -> list[str]:
+    """Run `scripts/setup.sh` beside `env_file` and return what Docker was asked to do."""
+    (folder / ".env").write_text(env_file, encoding="utf-8")
+    docker = folder / "bin" / "docker"  # records what it is asked to do
+    docker.parent.mkdir()
+    docker.write_text('#!/bin/sh\necho "$@" >> "$HOME/docker.log"\n', encoding="utf-8")
+    docker.chmod(0o755)
+
+    for command in commands:
+        subprocess.run(
+            ["bash", str(REPO_ROOT / "scripts" / "setup.sh"), command],
+            cwd=folder,
+            env={"HOME": str(folder), "PATH": f"{docker.parent}{os.pathsep}{os.defpath}"},
+            check=True,
+            timeout=30,
+        )
+
+    return (folder / "docker.log").read_text(encoding="utf-8").splitlines()
+
+
+def env_with_telegram(enabled: str) -> str:
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+    return example.replace("ENABLE_TELEGRAM=false", f"ENABLE_TELEGRAM={enabled}")
+
+
+# SYS-AC8
+def test_setup_creates_the_storage_of_an_enabled_bot(tmp_path: Path) -> None:
+    env_file = env_with_telegram("true")
+    assert "ENABLE_GATEWAY=false" in env_file
+
+    calls = run_setup(tmp_path, env_file, "volumes")
+
+    assert "volume create homelab_gateway_data" in calls
+    assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir()
+
+
+# SYS-AC9
+@pytest.mark.parametrize("enabled", ["true", "false", "yes"])
+def test_setup_starts_the_bot_only_when_it_is_enabled(tmp_path: Path, enabled: str) -> None:
+    calls = run_setup(tmp_path, env_with_telegram(enabled), "services")
+
+    assert ("compose up -d --force-recreate telegram" in calls) is (enabled == "true")
+
+
+# SYS-AC10
+def test_setup_completes_the_secret_lines_of_an_enabled_bot(tmp_path: Path) -> None:
+    env_file = env_with_telegram("true")
+    for line in ("LANGFUSE_SECRET_KEY=\n", "TELEGRAM_BOT_TOKEN=\n"):
+        env_file = env_file.replace(line, "")
+    env_file = env_file.rstrip("\n")
+
+    run_setup(tmp_path, env_file, "volumes")
+
+    after = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert after == f"{env_file}\nLANGFUSE_SECRET_KEY=\nTELEGRAM_BOT_TOKEN=\n"
+
+
+# GATE-AC23
 # The setup guide sets `ENABLE_GATEWAY` in `.env`, then runs these commands.
 @pytest.mark.parametrize("position", [None, "52.52,13.41"], ids=["older", "position set"])
 @pytest.mark.parametrize("enabled", ["true", "false"])
@@ -172,28 +285,16 @@ def test_the_setup_script_reads_from_env_file_whether_to_run_the_gateway(
         added += "SPEAKER_HOME_POSITION=\n"
     else:
         env_file += f"\nSPEAKER_HOME_POSITION={position}"
-    (tmp_path / ".env").write_text(env_file, encoding="utf-8")
-    docker = tmp_path / "bin" / "docker"  # records what it is asked to do
-    docker.parent.mkdir()
-    docker.write_text('#!/bin/sh\necho "$@" >> "$HOME/docker.log"\n', encoding="utf-8")
-    docker.chmod(0o755)
 
-    for command in ("volumes", "services"):
-        subprocess.run(
-            ["bash", str(REPO_ROOT / "scripts" / "setup.sh"), command],
-            cwd=tmp_path,
-            env={"HOME": str(tmp_path), "PATH": f"{docker.parent}{os.pathsep}{os.defpath}"},
-            check=True,
-            timeout=30,
-        )
+    calls = run_setup(tmp_path, env_file, "volumes", "services")
 
-    calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
     wanted = enabled == "true"
     assert ("volume create homelab_gateway_data" in calls) is wanted
     assert ("compose up -d --force-recreate gateway" in calls) is wanted
     assert (tmp_path / ".local" / "share" / "homespeaker" / "run").is_dir() is wanted
     after = (tmp_path / ".env").read_text(encoding="utf-8")
     assert after == (f"{env_file}\n{added}" if wanted else env_file)
+    assert "compose up -d --force-recreate telegram" not in calls
 
 
 # The image is built from the repository root, where `.env` lies.
