@@ -14,7 +14,7 @@ import pytest
 
 from homespeaker.cli import main
 from homespeaker.conversation import Exchange
-from homespeaker.evaluation.interface import AgentResult, ToolCall
+from homespeaker.evaluation.interface import AgentResult, RunFailedError, ToolCall
 from homespeaker.evaluation.report import Price, write_report
 from homespeaker.evaluation.runner import run_cases
 from homespeaker.evaluation.suites import find_suites
@@ -60,12 +60,18 @@ def evaluate(
     failing: dict[str, int] | None = None,
     limit: float | None = None,
     price: Price | None = None,
+    unasked: str | None = None,
 ) -> None:
-    """Keep the report of a made-up evaluation: `failing` is how many runs of a case fail."""
+    """Keep the report of a made-up evaluation: `failing` is how many runs of a case fail.
+
+    Every run of the case `unasked` ends because the model could not be asked.
+    """
     left = dict(failing or {})
 
     def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
         case_id = question.rsplit(" ", 1)[1]
+        if case_id == unasked:
+            raise RunFailedError([], model_unasked=True) from ConnectionError("no route")
         said = "secret answer at noon"
         if left.get(case_id, 0) > 0:
             left[case_id] -= 1
@@ -221,6 +227,26 @@ def test_a_stopped_report_cannot_be_accepted(
 
     assert "limit" in capsys.readouterr().err
     assert not SCORE.exists()
+
+
+@pytest.mark.parametrize("reason", [[], ["--reason", "it is fine"]])
+@pytest.mark.parametrize("first_score", [True, False])
+@pytest.mark.parametrize("case_id", ["safe", "other"])  # `safe` is a must-pass case
+# SCORE-AC25, AC 13
+def test_a_report_of_a_run_that_could_not_ask_the_model_is_refused(
+    reason: list[str], first_score: bool, case_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = None
+    if not first_score:
+        evaluate()
+        assert accept() == 0
+        before = SCORE.read_bytes()
+    evaluate(unasked=case_id)
+
+    assert accept(*reason) == 1
+
+    assert "Evaluate again" in capsys.readouterr().err
+    assert (SCORE.read_bytes() if SCORE.exists() else None) == before
 
 
 # SCORE-B5, SCORE-AC5, AC 20

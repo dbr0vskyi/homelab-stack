@@ -3,7 +3,7 @@
 import hashlib
 import json
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import Case, Contains, EarlierExchange, MaxWords, load_cases
-from homespeaker.evaluation.interface import AgentResult, CallTokens, ToolCall
+from homespeaker.evaluation.interface import AgentResult, CallTokens, RunFailedError, ToolCall
 from homespeaker.evaluation.report import (
     Failure,
     Price,
@@ -283,6 +283,143 @@ def test_each_expectation_of_a_run_is_a_code_score(tmp_path: Path) -> None:
     assert (missed["name"], missed["score"], missed["label"]) == ("contains", 0, "fail")
     assert missed["explanation"] == "expected: contains: rain; seen: answer 'Sunny.'"
     assert (short["name"], short["score"]) == ("max_words", 1)
+
+
+# EREP-AC9, EREP-AC10, AC 8, AC 9
+def test_a_run_of_a_suite_holds_its_spoken_part_and_a_score_for_each_check(
+    tmp_path: Path,
+) -> None:
+    result = AgentResult("Noon.\n\n**Sharp**.", [], 1.0, spoken="Noon.")
+
+    data = saved(run_cases([NOON], lambda q, e: result, suite="travel"), tmp_path / "report.json")
+
+    [run] = data["cases"][0]["runs"]
+    assert (run["answer"], run["spoken"]) == ("Noon.\n\n**Sharp**.", "Noon.")
+    scores = run["scores"]
+    assert [(score["name"], score["score"]) for score in scores] == [
+        ("contains", 1),
+        ("no_markdown", 0),
+        ("finished", 1),
+    ]
+    assert {score["annotator_kind"] for score in scores} == {"CODE"}
+    assert "Sharp" in scores[1]["explanation"]
+    assert scores[2]["explanation"] is None
+
+
+# Invented prices: input, output, cache read, 5-minute write, 1-hour write.
+MODEL_PRICES = {
+    "small": Price(1.0, 2.0, 0.1, 1.25, 2.0),
+    "large": Price(10.0, 20.0, 1.0, 12.5, 20.0),
+}
+
+
+# EREP-AC16, AC 10
+def test_each_call_is_counted_at_its_own_model_with_cache_and_searches() -> None:
+    calls = [
+        CallTokens(
+            1000,
+            100,
+            "small",
+            cache_read_tokens=400,
+            cache_write_5m_tokens=100,
+            cache_write_1h_tokens=50,
+            web_searches=1,
+        ),
+        CallTokens(2000, 200, "large"),
+        CallTokens(500, 50),  # names no model
+    ]
+    result = AgentResult("noon", [], 1.0, input_tokens=3500, output_tokens=350, calls=calls)
+
+    report = run_cases(
+        [NOON], lambda q, e: result, price=Price(input=3.0, output=4.0), prices=MODEL_PRICES
+    )
+
+    small = 450 * 1.0 + 100 * 2.0 + 400 * 0.1 + 100 * 1.25 + 50 * 2.0
+    large = 2000 * 10.0 + 200 * 20.0
+    unnamed = 500 * 3.0 + 50 * 4.0
+    assert report.cost_dollars == pytest.approx((small + large + unnamed) / 1_000_000 + 0.01)
+
+
+# EREP-AC16, AC 10
+def test_an_unpriced_model_gives_no_cost_and_its_searches_still_count_to_the_limit() -> None:
+    calls = [CallTokens(1000, 100, "unknown", web_searches=1)]
+    result = AgentResult("noon", [], 1.0, input_tokens=1000, output_tokens=100, calls=calls)
+
+    report = run_cases(
+        [NOON.model_copy(update={"runs": 3})],
+        lambda q, e: result,
+        price=Price(input=3.0, output=4.0),
+        prices=MODEL_PRICES,
+        limit_dollars=0.015,
+    )
+
+    assert (len(report.cases[0].runs), report.stopped_at_limit) == (2, True)
+    assert (report.input_tokens, report.output_tokens, report.cost_dollars) == (2000, 200, None)
+
+
+def failing_with(
+    calls: Sequence[CallTokens], *, model_unasked: bool = False
+) -> Callable[[str, Sequence[Exchange]], AgentResult]:
+    """A function whose every run fails after these answered calls."""
+
+    def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+        msg = "cut off"
+        raise RunFailedError(calls, model_unasked) from ConnectionError(msg)
+
+    return answer
+
+
+# EREP-AC17, AC 10
+def test_the_answered_calls_of_a_failed_run_are_counted() -> None:
+    answer = failing_with([CallTokens(600_000, 0), CallTokens(400_000, 0)])
+
+    report = run_cases(
+        [NOON.model_copy(update={"runs": 6})],
+        answer,
+        price=Price(input=0.6, output=0.0),
+        limit_dollars=1.20,
+    )
+
+    [first, second] = report.cases[0].runs
+    assert (report.input_tokens, report.output_tokens) == (2_000_000, 0)
+    assert report.cost_dollars == pytest.approx(1.20)
+    assert report.stopped_at_limit
+    assert first.error == second.error == "ConnectionError: cut off"
+    assert (first.passed, first.input_tokens, first.answer) == (False, 1_000_000, None)
+
+
+# EREP-AC17, AC 10
+def test_a_failed_run_with_no_answered_call_states_no_tokens() -> None:
+    report = run_cases([NOON], failing_with([]), price=Price(input=0.6, output=0.0))
+
+    [run] = report.cases[0].runs
+    assert (run.input_tokens, run.output_tokens, run.calls) == (None, None, None)
+    assert (report.input_tokens, report.cost_dollars) == (None, None)
+
+
+@pytest.mark.parametrize("unasked", [True, False])
+# EREP-AC18, AC 13
+def test_a_run_whose_model_could_not_be_asked_is_marked(tmp_path: Path, unasked: bool) -> None:
+    report = run_cases([NOON], failing_with([], model_unasked=unasked))
+
+    data = saved(report, tmp_path / "report.json")
+
+    assert data["cases"][0]["runs"][0]["model_unasked"] is unasked
+    assert ("could not be asked" in to_text(report)) is unasked
+
+
+# EREP-AC18, AC 13
+def test_a_run_that_returned_or_of_an_older_report_is_unmarked(tmp_path: Path) -> None:
+    path = tmp_path / "report.json"
+    report = run_cases([NOON], answered)
+    data = saved(report, path)
+    assert data["cases"][0]["runs"][0]["model_unasked"] is False
+    assert "could not be asked" not in to_text(report)
+
+    del data["cases"][0]["runs"][0]["model_unasked"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert not read_report(path).cases[0].runs[0].model_unasked
 
 
 # EREP-AC11, AC 7

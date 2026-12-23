@@ -40,8 +40,8 @@ from homespeaker import prompts
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.recorder import CARRIED, RunRecorder
 from homespeaker.brain.web_addresses import REFUSED, Reading, WebText, with_reading
-from homespeaker.costs import DOLLARS_PER_SEARCH, calls_cost
-from homespeaker.evaluation.report import Price
+from homespeaker.costs import calls_cost
+from homespeaker.evaluation.report import DOLLARS_PER_SEARCH, Price
 from homespeaker.records import Carried
 
 TEXT_REQUESTS = 12  # outside research tasks (BLIM-B1)

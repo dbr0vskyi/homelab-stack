@@ -1,7 +1,8 @@
 """Checking a run against an expectation, in plain code (EVAL-B4 to EVAL-B12)."""
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from homespeaker.evaluation.cases import (
@@ -33,6 +34,50 @@ from homespeaker.evaluation.folding import (
 )
 from homespeaker.evaluation.interface import AgentResult, StoredReminder, StoredTask, ToolCall
 from homespeaker.evaluation.report import Failure
+
+
+@dataclass(frozen=True)
+class AnswerCheck:
+    """A check made on every answer of a suite, whatever its case expects."""
+
+    name: str  # also the name of its score
+    check: Callable[[AgentResult], Failure | None]
+
+
+# An asterisk, a backtick, the middle of a link, or a line that begins, after
+# spaces, as a heading, a quotation or a table does.
+_MARKDOWN = re.compile(r"[*`]|\]\(|^[ \t]*(?:#+ |> |\|)", re.MULTILINE)
+
+_UNFINISHED = ("could not finish", "was not finished")
+
+
+def _texts(result: AgentResult) -> list[tuple[str, str]]:
+    """The answer and the spoken part, where there is one, each with its name."""
+    texts = [("answer", result.answer)]
+    if result.spoken is not None:
+        texts.append(("spoken", result.spoken))
+    return texts
+
+
+def _no_markdown(result: AgentResult) -> Failure | None:
+    for part, text in _texts(result):
+        if _MARKDOWN.search(text):
+            return Failure(expected="no_markdown: no Markdown sign", seen=f"{part} {text!r}")
+    return None
+
+
+def _finished(result: AgentResult) -> Failure | None:
+    for part, text in _texts(result):
+        if any(fold(sentence) in fold(text) for sentence in _UNFINISHED):
+            return Failure(expected="finished: a finished run", seen=f"{part} {text!r}")
+    return None
+
+
+# The checks of every answer of every suite (EVAL-B45, EVAL-B46).
+ANSWER_CHECKS = (
+    AnswerCheck("no_markdown", _no_markdown),
+    AnswerCheck("finished", _finished),
+)
 
 
 def values_equal(expected: object, seen: object) -> bool:
