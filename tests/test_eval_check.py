@@ -363,10 +363,11 @@ def rename_suite() -> None:
 
 
 @pytest.mark.parametrize("remove", [remove_case_file, remove_suite_key, rename_suite])
-# SCORE-B18, SCORE-B19, SCORE-AC17, SCORE-AC18, AC 13, AC 15, AC 17
+# SCORE-B25, SCORE-AC23, SCORE-B18, SCORE-B19, SCORE-AC17, SCORE-AC18, AC 13, AC 15, AC 17
 def test_a_scored_suite_that_is_gone_fails_until_the_removal_is_merged(
     remove: Callable[[], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
+    write_suite("kept", ["stays"])  # a suite is left, so the check has one to judge
     scored_main("travel")
     remove()
 
@@ -384,8 +385,9 @@ def test_a_scored_suite_that_is_gone_fails_until_the_removal_is_merged(
     assert check(capsys)[0] == 0
 
 
-# SCORE-B19
+# SCORE-B25, SCORE-AC23
 def test_a_score_file_that_no_suite_names_fails(capsys: pytest.CaptureFixture[str]) -> None:
+    write_suite("kept", ["stays"])
     score("travel", base="no-scores")
     remove_case_file()
 
@@ -393,6 +395,46 @@ def test_a_score_file_that_no_suite_names_fails(capsys: pytest.CaptureFixture[st
 
     assert code == 1
     assert "suite travel" in printed
+
+
+def stale_score_seen_from_a_subfolder(monkeypatch: pytest.MonkeyPatch) -> None:
+    edit_prompt(monkeypatch)
+    Path("src").mkdir()
+    monkeypatch.chdir("src")
+
+
+def no_case_file_names_a_suite(monkeypatch: pytest.MonkeyPatch) -> None:
+    remove_suite_key()
+
+
+@pytest.mark.parametrize("lose", [stale_score_seen_from_a_subfolder, no_case_file_names_a_suite])
+# SCORE-B26, SCORE-AC24
+def test_a_check_that_finds_no_suite_is_no_pass(
+    lose: Callable[[pytest.MonkeyPatch], None],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    scored_main("travel")
+    lose(monkeypatch)
+
+    code, printed = check(capsys)
+
+    assert code == 2
+    assert "no suite" in printed
+    assert "root of the repository" in printed
+
+
+# AEV-B39, AEV-AC45
+def test_a_suite_with_a_prompt_that_is_not_measured_is_refused(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_suite("typo", ["heard"], measures="voice-agent, spoken_lines")
+
+    code, printed = check(capsys)
+
+    assert code == 2
+    assert "typo" in printed
+    assert "spoken_lines" in printed
 
 
 def lose_base() -> str:

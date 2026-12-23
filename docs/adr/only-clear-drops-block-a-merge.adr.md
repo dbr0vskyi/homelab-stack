@@ -6,7 +6,7 @@ The same prompt gives different answers from run to run. A check that blocks at 
 
 ## Current state
 
-A case runs once unless its file says otherwise (`src/homespeaker/evaluation/cases.py:134`). A case passes only when every one of its runs passed (`src/homespeaker/evaluation/report.py:86-93`). The verdict on a comparison fails on any case that newly fails (`src/homespeaker/evaluation/report.py:232-239`). No case of `evals/golden.yaml` or `evals/misheard.yaml` sets `runs`.
+A case of a suite runs three times unless its file says otherwise, and a case of a file that names no suite once (`src/homespeaker/evaluation/cases.py`). A case passes only when every one of its runs passed (`src/homespeaker/evaluation/report.py`). The verdict on a comparison fails on any case that newly fails (`src/homespeaker/evaluation/report.py`). No case of `evals/golden.yaml` or `evals/misheard.yaml` sets `runs`.
 
 ## Forces
 

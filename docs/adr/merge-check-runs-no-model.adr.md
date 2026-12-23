@@ -6,7 +6,7 @@ A pull request that makes a measured prompt clearly worse, or breaks a safety or
 
 ## Current state
 
-`homespeaker eval` asks the real model with the key of the environment or `.env` (AEV-B2, `src/homespeaker/cli.py`). It writes its report under `evals/reports/`, which git ignores (`src/homespeaker/agent_evaluation.py`, `.gitignore:86-87`). CI runs `make check`, `make firmware-check` and gitleaks with a read-only token and is given no Claude key (`.github/workflows/ci.yml`). Two reports are compared only where `homespeaker eval --compare` runs (AEV-B9). No job of CI reads a report (`.github/workflows/ci.yml`).
+`homespeaker eval` asks the real model with the key of the environment or `.env` (AEV-B2, `src/homespeaker/cli.py`). It writes its report under `evals/reports/`, which git ignores (`src/homespeaker/agent_evaluation.py`, `.gitignore:86-87`). CI runs `make check`, `make firmware-check`, on pull requests the merge check (`homespeaker eval-check`), and gitleaks with a read-only token and is given no Claude key (`.github/workflows/ci.yml`). Two reports are compared only where `homespeaker eval --compare` runs (AEV-B9). No job of CI reads a report (`.github/workflows/ci.yml`).
 
 ## Forces
 
@@ -44,7 +44,7 @@ C1 is met, because the check reads files and git only. C2 is met, because a scor
 
 ## Consequences
 
-A change to a prompt, a tool definition, a model's default or a case cannot be merged until an evaluation was made and accepted on a computer that has the key. Score files change with such pull requests. CI needs the base branch beside the pull request.
+A change to a prompt, a tool definition, a model's default or a case of a suite that has a score cannot be merged until an evaluation was made and accepted on a computer that has the key. A suite with no score file here and on the base branch passes, so the check guards a suite only from its first accepted score on. Score files change with such pull requests. CI needs the base branch beside the pull request.
 
 ## Risks
 
