@@ -929,9 +929,12 @@ def test_a_trace_says_where_its_question_came_from(
     monkeypatch: pytest.MonkeyPatch, exported: InMemorySpanExporter
 ) -> None:
     # TRACE-AC1, AC 3, AC 7
-    answer_ask_with(monkeypatch, words("It is noon."))
+    # TRACE-AC4, AC 4: the cost of what the model reported for `ask`.
+    answer_ask_with(monkeypatch, words("It is noon.", tokens=(10, 5)))
     assert cli.main(["ask", QUESTION]) == cli.EXIT_OK
     assert own_metadata(exported)["source"] == "terminal"
+    reported = ModelCall("claude-haiku-5-5", 10, 5, 0, 0)
+    assert own_metadata(exported)["cost_usd"] == calls_cost([reported]) > 0
 
     exported.clear()
     settings = Settings()
