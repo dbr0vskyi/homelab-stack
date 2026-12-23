@@ -234,11 +234,13 @@ def test_the_telegram_service_is_optional_bounded_and_closed() -> None:
         assert not any(token in str(other) for other in others)
 
 
-# CFG-AC2, AC 5
-def test_both_programs_get_the_number_of_days_cases_are_kept() -> None:
+# CFG-AC2, BSVC-AC9, AC 5
+def test_gateway_telegram_and_brain_get_the_number_of_days_cases_are_kept() -> None:
     services: dict[str, dict[str, Any]] = compose()["services"]
-    for name in ("gateway", "telegram"):
+    for name in ("gateway", "telegram", "brain"):
         assert "SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}" in services[name]["environment"]
+    # The brain checks its late answers with the model the stack names.
+    assert "SPEAKER_LLM_MODEL=${SPEAKER_LLM_MODEL:-}" in services["brain"]["environment"]
     example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
     assert any(line.startswith("SPEAKER_CASE_DAYS=") for line in example)
 
