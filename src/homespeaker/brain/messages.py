@@ -1,0 +1,93 @@
+"""What goes to the smart agent and what comes back.
+
+One request and one reply travel as a line of JSON each. Pydantic turns the
+dataclasses below into JSON and checks what arrives.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+import pydantic
+from pydantic.dataclasses import dataclass
+
+from homespeaker.conversation import Exchange
+from homespeaker.records import ModelCall
+
+NOT_REACHED = "Sorry, I can't be reached at the moment. Please try again in a minute."
+
+
+class Source(StrEnum):
+    """Where a message comes from. It decides what the agent may do (BRAIN-B8)."""
+
+    VOICE = "voice"
+    TELEGRAM = "telegram"
+
+
+@dataclass(frozen=True)
+class Incoming:
+    """A message for the agent."""
+
+    text: str
+    # A stable name of the chat. What was said is remembered under it, for text only.
+    conversation: str
+    source: Source
+    # For voice, which the agent does not remember: what was said just before.
+    earlier: tuple[Exchange, ...] = ()
+
+
+@dataclass(frozen=True)
+class Failure:
+    """Where a run failed and what kind of failure it was, never an error's own text."""
+
+    stage: str
+    kind: str
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What the agent has to say. `text` can always be shown to the person."""
+
+    text: str
+    # For voice: at most a few words that can be read aloud. Empty for text.
+    spoken: str = ""
+    # The work goes on, and its result is sent through Telegram.
+    pending: bool = False
+    failure: Failure | None = None
+    model_calls: tuple[ModelCall, ...] = ()
+
+
+@dataclass(frozen=True)
+class Request:
+    """One line sent to the agent's socket."""
+
+    # `None` asks only whether the agent is ready.
+    incoming: Incoming | None = None
+    wait_seconds: float | None = None
+    # From `homespeaker think`, whose conversation has no reminders.
+    terminal: bool = False
+
+
+_REQUEST = pydantic.TypeAdapter(Request)
+_REPLY = pydantic.TypeAdapter(Reply)
+
+
+def request_to_line(request: Request) -> bytes:
+    return _REQUEST.dump_json(request) + b"\n"
+
+
+def request_from_line(line: bytes) -> Request:
+    return _REQUEST.validate_json(line)
+
+
+def reply_to_line(reply: Reply) -> bytes:
+    return _REPLY.dump_json(reply) + b"\n"
+
+
+def reply_from_line(line: bytes) -> Reply:
+    return _REPLY.validate_json(line)
+
+
+def failed(text: str, stage: str, kind: str) -> Reply:
+    """A reply that only says that something went wrong. Voice says the same words."""
+    return Reply(text=text, spoken=text, failure=Failure(stage, kind))

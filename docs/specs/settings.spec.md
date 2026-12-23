@@ -18,9 +18,9 @@ WHEN `homespeaker` reads its settings THE settings SHALL take each value from th
 
 ### CFG-B2 The settings and their defaults
 
-WHEN a setting is not given THE settings SHALL use its default: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `SPEAKER_HOST`, `SPEAKER_API_KEY`, `SPEAKER_PLACE_NAMES`, `SPEAKER_HOME_POSITION`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ACCOUNTS` not set, `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
+WHEN a setting is not given THE settings SHALL use its default from this list, and none for any other setting: `LANGFUSE_HOST` `https://cloud.langfuse.com`, `SPEAKER_LLM_MODEL` `claude-haiku-5-5`, `SPEAKER_BRAIN_MODEL` `claude-sonnet-5-6`, `SPEAKER_LOG_LEVEL` `INFO`, `SPEAKER_LANGUAGE` `en`, `SPEAKER_SPEND_ALERTS` `5,10,20`, `SPEAKER_TIMEZONE` `Europe/Warsaw`, `SPEAKER_DATA_DIR` `~/.local/share/homespeaker`.
 
-- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com` and `ANTHROPIC_API_KEY` is not set
+- GIVEN an empty environment and no `.env` WHEN the settings are read THEN `LANGFUSE_HOST` is `https://cloud.langfuse.com`, `SPEAKER_BRAIN_MODEL` is `claude-sonnet-5-6` and `ANTHROPIC_API_KEY` is not set
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_DATA_DIR` is the folder `.local/share/homespeaker` in the user's home folder
 - GIVEN an empty environment and no `.env` WHEN the settings are read THEN `SPEAKER_LANGUAGE` is `en`, and `SPEAKER_HOST` and `SPEAKER_API_KEY` are not set
 

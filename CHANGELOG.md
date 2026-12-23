@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `homespeaker brain`: a larger agent on Claude Sonnet, built with Deep Agents, that remembers a conversation, sets reminders and researches on the web, within limits on requests, time and cost. Compose service `brain` in a profile of its own; `ENABLE_BRAIN=true` makes the scripts start it
+- `homespeaker think` asks the running service from a terminal
+- Settings `ENABLE_BRAIN` (read by the scripts) and `SPEAKER_BRAIN_MODEL`
+- The journal records the tokens read from and written to the prompt cache and the number of web searches
 - The agent answers questions about the weather, at home or in a named place, with a weather tool (data: Open-Meteo, place names: GeoNames, both CC BY 4.0)
 - `SPEAKER_HOME_POSITION` setting: the secret position whose weather is given when no place is named
 - `homespeaker telegram`: a Telegram bot that answers approved accounts with the same agent, and tells when the speaker is down, what failed yesterday and when the month's Claude cost passes a set amount. Compose service `telegram` in a profile of its own; `ENABLE_TELEGRAM=true` makes the scripts start it

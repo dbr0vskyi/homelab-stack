@@ -21,7 +21,7 @@ init_volumes() {
         create_volume "homelab_grafana_data" "grafana"
     fi
 
-    if gateway_enabled || telegram_enabled; then
+    if gateway_enabled || telegram_enabled || brain_enabled; then
         init_gateway_storage
     fi
 
@@ -47,7 +47,11 @@ telegram_enabled() {
     [[ "${ENABLE_TELEGRAM:-$(get_env_value ENABLE_TELEGRAM)}" == "true" ]]
 }
 
-# The Telegram bot shares the gateway's volume and socket folder.
+brain_enabled() {
+    [[ "${ENABLE_BRAIN:-$(get_env_value ENABLE_BRAIN)}" == "true" ]]
+}
+
+# The Telegram bot and the brain share the gateway's volume and socket folder.
 init_gateway_storage() {
     create_volume "homelab_gateway_data" "gateway"
     # The folder of the gateway's control socket. Created here, so that it
@@ -124,6 +128,11 @@ start_optional_services() {
     if telegram_enabled; then
         init_gateway_storage
         start_service "telegram" "Telegram bot" "$force_recreate"
+    fi
+
+    if brain_enabled; then
+        init_gateway_storage
+        start_service "brain" "Smart agent" "$force_recreate"
     fi
 
     # Start monitoring services if enabled
