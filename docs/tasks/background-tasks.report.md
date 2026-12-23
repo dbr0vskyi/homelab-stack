@@ -28,6 +28,8 @@ The phases built the rows and ran their own test files; these are their results:
 - Phase 5: `tests/test_brain_tasks.py`, `tests/test_brain_agent.py` and `tests/test_brain_records.py`, 50 passed; not repeated under load.
 - Phase 6: `tests/test_brain_service.py`, `tests/test_brain_tasks.py`, `tests/test_brain_limits.py` and `tests/test_brain_records.py`, 130 passed.
 - Phase 7: `tests/test_brain_memory.py`, passed.
+- After the review's two test findings were fixed: `tests/test_brain_limits.py`, `tests/test_brain_tasks.py` and `tests/test_brain_records.py`, 90 passed; `ruff check` and `ruff format --check` on `tests`, and `mypy`, clean.
+- A preview of `make check` then had 1 failed, 1327 passed: `tests/test_trams_speed.py::test_a_query_on_a_cached_timetable_is_fast`, which times the tram command on the wall clock. It passed when its file was run alone. The command it times does not load the brain, and the change does not touch the tram code, so the cause is taken to be load on the computer. Nothing was changed for it.
 
 The plan's commands, run once for the whole change after this report was written (their results are the gate's evidence, not this report's):
 
@@ -54,6 +56,8 @@ Searched for the messages, files, tools and Compose settings the changed source 
 - A task's journal entry counts as a question in the bot's daily summary, and a failed task as a failed one. `telegram/` is out of this task's scope.
 - Left to the tracing work: a trace name or tag for a task. Today a task's trace is told apart by its input, which begins `Background task: `. A crash sends no trace.
 - Starts that one model reply asks for in parallel run in no fixed order, so which of them is refused or waits first is not tied to the order they are written in.
+- A second brain opens the file of tasks before it finds that one is already running. It takes over no task, but if it could not read the file at that moment (damaged, or locked for longer than SQLite waits, 5 seconds) it would set the running brain's file aside.
+- Any SQLite error on reading the file of tasks at a start counts as damage, as the plan says, so a disk error or a lock also sets the tasks aside. The file is renamed, not deleted.
 
 ## Deviations
 
@@ -65,3 +69,4 @@ Searched for the messages, files, tools and Compose settings the changed source 
 - Phase 6: `test_a_second_brain_exits_1` was renamed to `test_a_second_brain_exits_1_and_takes_over_nothing` and extended (row 6.6). The tests of rows 6.6, 6.7 and 6.9 assert behaviour that already held, so they passed before the code. The BLIM-AC24 test also asserts the waiting task's kept state, since "no request" alone passed without the stop check; it was seen to fail with the check removed. `_task_message` takes a ready body so that `recover_tasks` can share it, and the end of a task is in a new `_end_task`. A command to mark the plan was denied, and the marks were written with the edit tool.
 - Phase 6: `test_a_task_ends_at_900_seconds_of_work_not_counting_its_wait` (row 4.13) failed once before any source change of that phase and passed otherwise. It leaves 1 real second of slack and can fail on a loaded computer. It was not changed.
 - Phase 7: the memory test was not seen to fail first, because the old 576M limit already covered seven runs.
+- After the review: `tests/test_brain_limits.py` got a test that a background task's request due in its last 60 seconds is a closing one (BLIM-AC16, in no row's Proves), and BLIM-AC24 was added to the mark of the test that asserts the order of waiting tasks. In `tests/test_brain_tasks.py` (row 6.8) and `tests/test_brain_records.py` (row 6.11), the states written by hand are now ones a crash can leave: journalled before sent, and a message that begins with its request. No source file changed, and these tests passed on their first run.

@@ -50,7 +50,16 @@ from tests.fake_claude_brain import (
     use,
 )
 from tests.test_brain_service import killed_with_tasks
-from tests.test_brain_tasks import Gate, cancel, chat_and_tasks, has_result, settled, start, turn
+from tests.test_brain_tasks import (
+    Gate,
+    about,
+    cancel,
+    chat_and_tasks,
+    has_result,
+    settled,
+    start,
+    turn,
+)
 
 
 @pytest.mark.parametrize(
@@ -633,7 +642,7 @@ def test_a_task_lost_in_a_crash_is_journalled_once_at_the_next_start(
     assert ended is not None
     assert store.begin(ended, datetime.now(UTC))
     store.add_call(ended, ModelCall("claude-sonnet-5", 555, 20, 1, 2))
-    assert store.end(ended, "All about trains.", None)
+    assert store.end(ended, about("trains"), None)
 
     async def start_and_stop() -> None:
         async with service_on_socket():
