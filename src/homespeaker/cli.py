@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import math
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -19,6 +19,7 @@ from homespeaker.trams import TimetableUnavailableError, UnknownStopError, next_
 EXIT_OK = 0
 EXIT_MODEL_FAILED = 1
 EXIT_EVALUATION_FAILED = 1
+EXIT_NOT_ACCEPTED = 1  # a report that may not become a score
 EXIT_NO_TIMETABLE = 1
 EXIT_SAY_FAILED = 1
 EXIT_THINK_FAILED = 1
@@ -175,8 +176,7 @@ def _eval(args: argparse.Namespace) -> int:
         return EXIT_BAD_SETTINGS
     name: str = args.suite
     if name not in suites:
-        known = ", ".join(suites) or "none"
-        print(f"Unknown suite: {name}. The suites are: {known}", file=sys.stderr)
+        _unknown_suite(name, suites)
         return EXIT_BAD_SETTINGS
     suite = suites[name]
     price = PRICES.get(settings.llm_model)
@@ -234,6 +234,41 @@ def _eval(args: argparse.Namespace) -> int:
     # AEV-B10: every case has to pass.
     passed = passes(report, threshold=1, comparison=comparison)
     return EXIT_OK if passed else EXIT_EVALUATION_FAILED
+
+
+def _eval_accept(args: argparse.Namespace) -> int:
+    """`homespeaker eval-accept`: take the latest report of a suite as its score."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31). No setting is read,
+    # from `.env` or the environment: all that a score holds is in the report.
+    from homespeaker.agent_evaluation import SUITES_PATH, suite_report_path
+    from homespeaker.evaluation.scores import CannotReadError, NotAcceptedError, accept
+    from homespeaker.evaluation.suites import SuiteError, find_suites
+
+    try:
+        suites = find_suites(SUITES_PATH)
+    except SuiteError as error:
+        print(f"Cannot load the suites: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    name: str = args.suite
+    if name not in suites:
+        _unknown_suite(name, suites)
+        return EXIT_BAD_SETTINGS
+    try:
+        path = accept(name, suite_report_path(name), base=args.base, reason=args.reason)
+    except NotAcceptedError as error:
+        print(f"{error}", file=sys.stderr)
+        return EXIT_NOT_ACCEPTED
+    except CannotReadError as error:
+        print(f"{error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    print(f"Score written: {path}")
+    return EXIT_OK
+
+
+def _unknown_suite(name: str, suites: Collection[str]) -> None:
+    """Say that there is no such suite, with the names of those there are."""
+    known = ", ".join(suites) or "none"
+    print(f"Unknown suite: {name}. The suites are: {known}", file=sys.stderr)
 
 
 def _case_eval(_: argparse.Namespace) -> int:
@@ -508,6 +543,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )
     evaluate.set_defaults(handler=_eval)
+    accepting = commands.add_parser(
+        "eval-accept", help="keep the latest report of a suite as its accepted score"
+    )
+    accepting.add_argument("suite", help="name of the suite")
+    accepting.add_argument(
+        "--reason",
+        metavar="TEXT",
+        help="why a clear drop is accepted; it is committed, so put no question, answer,"
+        " name or place in it",
+    )
+    accepting.add_argument(
+        "--base",
+        default="origin/main",
+        metavar="BRANCH",
+        help="the branch whose score a drop is measured from (default: origin/main)",
+    )
+    accepting.set_defaults(handler=_eval_accept)
     case_eval = commands.add_parser(
         "case-eval", help="measure the check of unanswered questions on the check cases"
     )
