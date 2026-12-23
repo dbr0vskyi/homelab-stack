@@ -31,16 +31,18 @@
 
 ## Verification
 
-The plan's commands are `uv run pytest` and `make check`. Neither was run in the last visit, so the full suite has not run on the finished change. Their one run was to go through the preview, `tempergraph self-check`, which exited 127 with `tempergraph: the engine is not installed` and ran nothing. The engine was not installed from this session, as installing is not among its listed commands. The gate's run is the first of the two commands on this visit's change.
+The plan's commands are `uv run pytest` and `make check`. Neither was run in the last visit: the preview, `tempergraph self-check`, exited 127 with `tempergraph: the engine is not installed` and ran nothing. Installing it is not among the listed commands of the session. The gate's run is the evidence.
 
-The last visit answered the review's two partial findings and its notes:
+The last visit changed two test comments and no assertion, as the review asked. `test_page_names_every_field_of_a_case` no longer claims EVAL-AC44 or AC 22, and `test_a_limit_that_cannot_be_used_exits_2_with_no_run` no longer claims AEV-AC40 or AC 9: neither asserts what those ids state, and other tests carry all four. `uv run pytest tests/test_eval_sample.py tests/test_agent_evaluation.py`: 66 passed. `uv run ruff check src tests` and `uv run ruff format --check src tests`: no findings.
+
+The visit before it answered two partial findings of an earlier review and its notes:
 
 - `eval` with a missing or unclosed voice prompt ended in a traceback after it had removed the suite's earlier report. It now exits 2 with the message of `eval-check`, and keeps that report. The test (`tests/test_agent_evaluation.py::test_an_unreadable_voice_prompt_exits_2_with_no_run`) was run first and failed, both cases.
 - The test of AEV-AC1 now has a case without `runs` and sees three turns of it, and the test of AEV-AC29 also runs `eval` with no suite. The test of a gone suite whose score exists only here now asserts that its cases are listed. These three passed as written, as the code already did what they assert.
 - `uv run pytest tests/test_agent_evaluation.py tests/test_eval_check.py tests/test_unanswered_notes.py`: 132 passed. `uv run pytest tests/test_agent_evaluation.py` after a change of formatting: 59 passed
 - `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy`: no findings
 
-The visit before it did the six points it was sent back with, among them SCORE-B25, SCORE-B26 and AEV-B39, which the operator added to the specs. The new tests of SCORE-B26 (`tests/test_eval_check.py::test_a_check_that_finds_no_suite_is_no_pass`) and AEV-B39 (`tests/test_eval_check.py::test_a_suite_with_a_prompt_that_is_not_measured_is_refused`, `tests/test_agent_evaluation.py::test_a_suite_with_a_prompt_that_is_not_measured_makes_no_model_call`) were run first and failed, 4 cases in all. After the fix:
+A visit before that did the six points it was sent back with, among them SCORE-B25, SCORE-B26 and AEV-B39, which the operator added to the specs. The new tests of SCORE-B26 (`tests/test_eval_check.py::test_a_check_that_finds_no_suite_is_no_pass`) and AEV-B39 (`tests/test_eval_check.py::test_a_suite_with_a_prompt_that_is_not_measured_is_refused`, `tests/test_agent_evaluation.py::test_a_suite_with_a_prompt_that_is_not_measured_makes_no_model_call`) were run first and failed, 4 cases in all. After the fix:
 
 - `uv run pytest tests/test_eval_check.py tests/test_agent_evaluation.py`: 84 passed
 - `uv run pytest tests/test_eval_sample.py tests/test_prompts_guide.py tests/test_eval_scores.py`: 32 passed

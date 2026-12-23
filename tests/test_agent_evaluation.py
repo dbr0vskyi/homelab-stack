@@ -970,7 +970,7 @@ def test_no_run_starts_once_the_cost_limit_is_reached(
     [["--limit", "1", "--no-limit"], ["--limit", "inf"], ["--limit", "nan"], ["--limit", "much"]],
     ids=["both", "infinite", "not a number", "a word"],
 )
-# AEV-AC40, AC 9
+# A limit that is no finite number, or that comes with --no-limit, is refused.
 def test_a_limit_that_cannot_be_used_exits_2_with_no_run(
     folder: Path, monkeypatch: pytest.MonkeyPatch, options: list[str]
 ) -> None:
