@@ -379,6 +379,7 @@ def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
         tool_calls=[tool],
         answer=answer,
         source=AskedFrom.TELEGRAM,
+        failure="brain: CancelledError",
     )
 
     spans = {span.name: span for span in exported.get_finished_spans()}
@@ -392,9 +393,30 @@ def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
     assert bad.status.status_code is StatusCode.ERROR
     status = spans["turn"].status
     if answer is None:
-        assert (status.status_code, status.description) == (StatusCode.ERROR, "CancelledError")
+        assert (status.status_code, status.description) == (
+            StatusCode.ERROR,
+            "brain: CancelledError",
+        )
     else:
         assert status.status_code is StatusCode.UNSET
+    # BREC-AC14: only an answer at a limit is marked, and it is no error.
+    assert "answered_at_limit" not in json.loads(attributes(spans["turn"])["metadata"])
+    if answer is not None:
+        exported.clear()
+        send(
+            "What is new?",
+            settings,
+            started_ns=1_000,
+            ended_ns=2_000,
+            model_calls=[],
+            tool_calls=[],
+            answer=answer,
+            source=AskedFrom.TELEGRAM,
+            answered_at_limit=True,
+        )
+        assert own_metadata(exported)["answered_at_limit"] is True
+        [limited] = exported.get_finished_spans()
+        assert limited.status.status_code is StatusCode.UNSET
 
     # A run that sent no request is a trace too.
     exported.clear()
@@ -410,6 +432,7 @@ def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
     )
     [only] = exported.get_finished_spans()
     assert (only.name, only.status.status_code) == ("turn", StatusCode.ERROR)
+    assert only.status.description is None  # no failure was named
 
 
 # BREC-AC4

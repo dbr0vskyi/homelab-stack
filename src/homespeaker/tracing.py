@@ -161,11 +161,14 @@ def send_run_trace(
     tool_calls: Sequence[ToolCall],
     answer: str | None,
     source: AskedFrom,
+    failure: str = "",
+    answered_at_limit: bool = False,
 ) -> None:
     """Send the trace of one run of the brain, if the Phoenix key is set.
 
     A run may have failed, been cancelled or sent no request at all, so its times
-    are given, and `answer` is `None` when it has none. Never raises.
+    are given, and `answer` is `None` when it has none; `failure` then says at
+    which stage and in which way it ended (BREC-B9). Never raises.
     """
     _send(
         settings,
@@ -179,6 +182,8 @@ def send_run_trace(
             answer=answer,
             source=source,
             of_run=True,
+            failure=failure,
+            answered_at_limit=answered_at_limit,
         ),
     )
 
@@ -253,6 +258,8 @@ def _build_spans(
     answer: str | None,
     source: AskedFrom,
     of_run: bool = False,
+    failure: str = "",
+    answered_at_limit: bool = False,
     evaluation: bool = False,
     stages: Sequence[StageTime] = (),
 ) -> tuple[ReadableSpan, ...]:
@@ -283,6 +290,8 @@ def _build_spans(
     metadata: dict[str, object] = {"source": source, "cost_usd": calls_cost(replied)}
     if of_run:
         metadata["web_searches"] = sum(call.web_searches for call in replied)
+    if answered_at_limit:
+        metadata["answered_at_limit"] = True
     root_attributes["metadata"] = json.dumps(metadata)
     # An empty context has no parent span, so each turn is a trace of its own.
     root = tracer.start_span(
@@ -371,8 +380,12 @@ def _build_spans(
 
     if answer is None:
         # Only then has the whole failed (AGT-B45, BREC-B9): a run of the brain
-        # can answer although one of its calls failed.
-        causes = [call.cause for call in model_calls if isinstance(call, FailedModelCall)]
-        root.set_status(Status(StatusCode.ERROR, redact(causes[-1], settings) if causes else None))
+        # can answer although one of its calls failed. A run says how it ended,
+        # a turn's entry shows the cause of its failed call.
+        if not of_run:
+            causes = [call.cause for call in model_calls if isinstance(call, FailedModelCall)]
+            failure = causes[-1] if causes else ""
+        text = redact(failure, settings) if failure else None
+        root.set_status(Status(StatusCode.ERROR, text))
     root.end(end_time=ended_ns)
     return finished.get_finished_spans()

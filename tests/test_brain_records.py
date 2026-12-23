@@ -9,9 +9,12 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import AsyncIterator, Iterator
+import urllib.error
+from collections.abc import AsyncIterator, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
+from email.message import Message
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -23,6 +26,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langsmith import utils as langsmith_utils
 from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
@@ -486,6 +490,12 @@ def test_the_trace_of_a_run_says_where_its_question_came_from(
     assert CHAT not in json.dumps([dict(span.attributes or {}) for span in spans])
 
 
+def seen(answered: Reply) -> object:
+    """All of a reply but the times of its calls."""
+    calls = [(c.model, c.input_tokens, c.output_tokens) for c in answered.model_calls]
+    return answered.text, answered.spoken, answered.failure, calls
+
+
 # TRACE-AC5, AC 9
 def test_a_trace_that_cannot_be_built_changes_no_reply_and_no_journal_entry(
     home: Path,
@@ -498,20 +508,11 @@ def test_a_trace_that_cannot_be_built_changes_no_reply_and_no_journal_entry(
     def fail(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("cannot be built")
 
-    async def think() -> Reply:
-        async with service(tmp_path) as running:
-            return await running.handle(asked("a thought", terminal=True))
-
-    def seen(answered: Reply) -> object:
-        """All of a reply but the times of its calls."""
-        calls = [(c.model, c.input_tokens, c.output_tokens) for c in answered.model_calls]
-        return answered.text, answered.spoken, answered.failure, calls
-
     monkeypatch.delenv("PHOENIX_API_KEY", raising=False)
-    without = asyncio.run(think())
+    (without,) = handled(tmp_path, asked("a thought", terminal=True))
     monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     monkeypatch.setattr(tracing, "redact", fail)
-    broken = asyncio.run(think())
+    (broken,) = handled(tmp_path, asked("a thought", terminal=True))
 
     assert seen(broken) == seen(without)
     first, second = [entry.model_dump(exclude={"at"}) for entry in journal()]
@@ -1009,6 +1010,212 @@ def test_a_search_or_page_read_lasts_from_its_request_to_its_result(
     assert searched == first
     assert fetched == (first[0], second[1])
     assert unanswered == (second[0], third[1])
+
+
+def refused_request(message: str = "refused") -> httpx2.Response:
+    error = {"type": "invalid_request_error", "message": message}
+    return httpx2.Response(400, json={"type": "error", "error": error})
+
+
+def runs_by_question(exporter: InMemorySpanExporter) -> dict[str, list[ReadableSpan]]:
+    """The spans of each run, under the first word of its question."""
+    return {value(the_run(spans), "input.value").split()[0]: spans for spans in traces(exporter)}
+
+
+# BREC-AC8, AC 5
+def test_only_a_run_without_an_answer_is_an_error_with_stage_and_kind(
+    home: Path,
+    claude: FakeClaude,
+    traced: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slow = Slow(monkeypatch)
+
+    refused: list[Body] = []
+
+    def too_long_once(body: Body) -> Body | httpx2.Response:
+        """The API calls a request too long, so the chat is summarized and it is asked again."""
+        if role(body) == "text" and not refused:
+            refused.append(body)
+            return refused_request("prompt is too long: SECRETWORD")
+        return reply("Done.")
+
+    def wordless_at_the_limit(body: Body) -> Body:
+        if closing(body):
+            return reply(stop="end_turn")
+        return reply(use("current_date_and_time", call=str(len(body["messages"]))))
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            claude.script = lambda body: reply("Done.")
+            for _ in range(6):  # enough of a chat for some of it to be summarized
+                await running.handle(asked("note QUESTIONWORD " + "word " * 2_000))
+            claude.script = too_long_once
+            await running.handle(asked("answered QUESTIONWORD"))
+            claude.script = lambda body: refused_request("SECRETWORD")
+            await running.handle(asked("failed QUESTIONWORD"))
+            claude.script = wordless_at_the_limit
+            await running.handle(asked("limited QUESTIONWORD", voice=True, wait=30))
+            claude.script = lambda body: reply("Done.")
+            slow.close()
+            asking = asyncio.create_task(running.handle(asked("cancelled QUESTIONWORD")))
+            await until(lambda: slow.arrived == 1)
+            asking.cancel()
+            await asyncio.gather(asking, return_exceptions=True)
+            slow.close()
+            assert (await running.handle(asked("stopped QUESTIONWORD", wait=0))).pending
+            await until(lambda: slow.arrived == 1)
+        # Without an owner to write to, a voice question is given up as too late.
+        monkeypatch.delenv("TELEGRAM_ACCOUNTS")
+        async with service(tmp_path) as running:
+            slow.close()
+            await running.handle(asked("late QUESTIONWORD", voice=True, wait=0.05))
+
+    asyncio.run(scenario())
+
+    runs = runs_by_question(traced)
+    statuses = {
+        question: (the_run(spans).status.status_code, the_run(spans).status.description)
+        for question, spans in runs.items()
+    }
+    assert statuses == {
+        "note": (StatusCode.UNSET, None),
+        "answered": (StatusCode.UNSET, None),
+        "failed": (StatusCode.ERROR, "brain: AnthropicInvalidRequestError"),
+        "limited": (StatusCode.ERROR, "brain: limit"),
+        "cancelled": (StatusCode.ERROR, "brain: CancelledError"),
+        "stopped": (StatusCode.ERROR, "brain: CancelledError"),
+        "late": (StatusCode.ERROR, "brain: TimeoutError"),
+    }
+    # The request that failed is the one entry marked in the run that answered.
+    assert [span.name for span in failed_spans(runs["answered"])] == ["model-call"]
+
+
+# BREC-AC14, AC 5
+def test_only_an_answer_by_a_closing_request_is_marked_as_at_a_limit(
+    home: Path, claude: FakeClaude, traced: InMemorySpanExporter, tmp_path: Path
+) -> None:
+    def keeps_asking(words_at_the_limit: str) -> Any:  # noqa: ANN401
+        def script(body: Body) -> Body:
+            if closing(body):
+                text = (words_at_the_limit,) if words_at_the_limit else ()
+                return reply(*text, stop="end_turn")
+            return reply(use("current_date_and_time", call=str(len(body["messages"]))))
+
+        return script
+
+    def researcher_at_its_limit(body: Body) -> Body:
+        if role(body) == "research":
+            if closing(body):
+                return reply("A report.")
+            return reply(search(), found(), stop="pause_turn")
+        return reply("Done.") if tool_results(body) else reply(task())
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            claude.script = keeps_asking("Closing words.")
+            await running.handle(asked("limited", voice=True, wait=30))
+            claude.script = lambda body: reply("Done.")
+            await running.handle(asked("early"))
+            claude.script = researcher_at_its_limit
+            await running.handle(asked("researched"))
+            claude.script = keeps_asking("")
+            await running.handle(asked("wordless", voice=True, wait=30))
+
+    asyncio.run(scenario())
+
+    runs = {question: the_run(spans) for question, spans in runs_by_question(traced).items()}
+    marks = {
+        question: json.loads(value(span, "metadata")).get("answered_at_limit")
+        for question, span in runs.items()
+    }
+    assert marks == {"limited": True, "early": None, "researched": None, "wordless": None}
+    assert runs["limited"].status.status_code is StatusCode.UNSET
+    # The researcher did reach its closing request.
+    assert any(closing(body) for body in claude.of("research"))
+
+
+class Failing(SpanExporter):
+    """A Phoenix that cannot be reached or refuses the key."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        raise self.error
+
+
+class Held(SpanExporter):
+    """A Phoenix that answers only once the test releases it."""
+
+    def __init__(self) -> None:
+        self.release = threading.Event()
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        self.release.wait(30)
+        return SpanExportResult.SUCCESS
+
+
+@pytest.mark.parametrize(
+    "phoenix",
+    [
+        Failing(urllib.error.URLError("unreachable")),
+        Failing(urllib.error.HTTPError("", 401, "refused", Message(), None)),
+        Held(),
+    ],
+    ids=["unreachable", "refuses the key", "never answers"],
+)
+# BREC-AC16, AC 9
+def test_an_undelivered_trace_changes_no_reply_and_no_journal_entry(
+    home: Path,
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    phoenix: SpanExporter,
+) -> None:
+    claude.script = lambda body: reply("Done.")
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: phoenix)
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 0.05)
+
+    monkeypatch.delenv("PHOENIX_API_KEY", raising=False)
+    (without,) = handled(tmp_path, asked("a thought", terminal=True))
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    try:
+        (undelivered,) = handled(tmp_path, asked("a thought", terminal=True))
+    finally:
+        if isinstance(phoenix, Held):
+            phoenix.release.set()
+
+    assert seen(undelivered) == seen(without)
+    first, second = [entry.model_dump(exclude={"at"}) for entry in journal()]
+    assert second == first
+
+
+# BREC-AC16, AC 9
+def test_no_reply_waits_for_a_trace(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = lambda body: reply("Done.")
+    phoenix = Held()
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: phoenix)
+    monkeypatch.setattr(tracing, "SEND_TIMEOUT_SECONDS", 30.0)
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+
+    async def scenario() -> list[str]:
+        # One thread for the journal: a trace that waited in it would hold up the reply.
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=1))
+        async with service(tmp_path) as running:
+            try:
+                async with asyncio.timeout(10):
+                    first = await running.handle(asked("first", terminal=True))
+                    second = await running.handle(asked("second", terminal=True))
+                assert not phoenix.release.is_set()
+            finally:
+                phoenix.release.set()
+        return [first.text, second.text]
+
+    assert asyncio.run(scenario()) == ["Done.", "Done."]
 
 
 # BREC-AC6, AC 11
