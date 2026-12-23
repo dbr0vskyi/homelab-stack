@@ -1,7 +1,7 @@
 ---
 task: exact-home-position
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/weather-forecast.spec.md, docs/specs/home-position-entry.spec.md, docs/specs/overview.spec.md, docs/specs/settings.spec.md, docs/specs/brain.spec.md]
 ---
 

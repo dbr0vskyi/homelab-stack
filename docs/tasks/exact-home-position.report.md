@@ -1,0 +1,38 @@
+# Code report: exact-home-position
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_weather_forecast.py::test_a_position_is_sent_unrounded` |
+| AC 2 | done | `tests/test_weather_tool.py::test_nothing_written_holds_the_position` |
+| AC 3 | done | `tests/test_readme.py::test_the_setup_guide_says_that_open_meteo_gets_the_exact_position` |
+| AC 4 | done | `tests/test_setup_position.py::test_a_position_is_stored_without_spaces_and_counts_as_set` |
+| AC 5 | done | `tests/test_setup_position.py::test_anything_else_is_refused_and_changes_nothing` |
+| AC 6 | done | `tests/test_setup_position.py::test_only_the_entries_change_and_one_is_left` |
+| AC 7 | done | `tests/test_setup_position.py::test_no_program_gets_a_position_and_docker_is_not_needed` |
+
+The test of AC 3 reads the setup guide and the README. For specs, comments, docstrings and example files, a search for `rounded` and `one decimal` outside task notes, plans and reviews found no text that says the position is rounded.
+
+## Verification
+
+These are the plan's commands and what the test runs of the phases showed. The gate runs the commands itself.
+
+- `uv run pytest tests/test_weather_forecast.py tests/test_weather_tool.py tests/test_brain_agent.py`: phase 1 ran it, 138 passed; mypy, `ruff check` and `ruff format --check` were also run.
+- `uv run pytest tests/test_setup_position.py tests/test_setup.py tests/test_readme.py`: run in parts. Phase 2 ran `tests/test_setup_position.py`, 56 passed. It also ran 10 copies of that file with `--keep-duplicates`, 560 passed, with no added load and before a later line wrap. Phase 3 ran `tests/test_readme.py`, 8 passed, and it passed again (8) after the last edit of the setup guide. No phase ran `tests/test_setup.py`.
+- `uv run pytest tests/test_stack.py tests/test_thermal_exporter.py tests/test_gateway_compose.py tests/test_brain_compose.py tests/test_settings.py tests/test_trace_store.py tests/test_unanswered_issues.py tests/test_unanswered_store.py tests/test_eval_sample.py`: not run by any phase.
+- `make check`: not run by any phase.
+
+## Deviations
+
+- Review note on `docs/setup-guide.md` (row 3.3): the plan's wording stated the 90-day limit twice ("deleted after 90 days (up to 90 days)"). The guide now says that Open-Meteo "may keep coordinates in its server logs for up to 90 days", as FCST-B15 does.
+- Row 2.7 (SYS-AC16): the `tailscale` stand-in answers as connected. With it disconnected, the full setup exited 1. By reading the code, `prerequisites.sh` sources `tailscale.sh` again, whose `show_tailscale_info` then replaces the one of `display.sh` and returns 1 when it has no Tailscale information. This is existing behaviour, not changed here, and worth an issue.
+- Rows 2.1, 2.4 and 2.5: the terminal cases start a new session led by a small `sh` that prints `stty -a` before the session ends, because macOS takes the terminal away then. A temporarily broken restore failed all nine echo checks.
+- Row 2.4: the case of an unreadable `.env` also asserts that no file is left over.
+- Row 2.7: the `jq`, `tailscale` and `sudo` stand-ins log their calls.
+- Row 2.8: the line end after the prompt is printed for a pipe too, not only at a terminal.
+- Rows 2.3 and 2.9: a `.env` with mode `0400` is rewritten and keeps its mode, as these rows say, although the plan's hand-off line on U7 says that an unwritable file stays unchanged.
+
+## Specs read outside the plan
+
+Searched `docs/specs/` for the commands, files and settings that the changed source files give to someone outside, and read the matching behaviours: GATE-B20 and GATE-B23 (`voice-gateway.spec.md`), BSVC-B6 and BSVC-B8 (`brain-service.spec.md`), TGB-B16 (`telegram-bot.spec.md`), WTOOL-B2, WTOOL-B3 and WTOOL-B4 (`weather-forecast-tool.spec.md`), the behaviours on `homespeaker eval`'s fixed weather and requests (`agent-evaluation.spec.md`) and the matching lines of `trace-store.spec.md`. The change makes none of them false.
