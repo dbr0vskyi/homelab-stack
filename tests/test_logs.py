@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextvars
 import io
 import logging
 from pathlib import Path
@@ -12,7 +14,7 @@ import pytest
 from aioesphomeapi.api_pb2 import VoiceAssistantAudio  # type: ignore[attr-defined]
 from loguru import logger as loguru_logger
 
-from homespeaker.logs import configure_logging, forward_loguru
+from homespeaker.logs import HeldLines, configure_logging, forward_loguru
 from homespeaker.redaction import redacted_logs
 from homespeaker.settings import MASK, LogLevel, Settings
 
@@ -95,6 +97,57 @@ def test_bytes_written_out_as_text_are_not_logged(capsys: pytest.CaptureFixture[
     assert "SPEECH" not in err
     assert "Sending frame: [<200 bytes>]" in err
     assert "error: invalid message: data=" in err
+
+
+# FUP-AC13
+@pytest.mark.parametrize("released", [True, False], ids=["released", "dropped"])
+def test_the_debug_lines_of_one_question_are_held_until_released_or_dropped(
+    capsys: pytest.CaptureFixture[str], released: bool
+) -> None:
+    configure_logging(LogLevel.DEBUG)
+    program = logging.getLogger("homespeaker.test")
+    library = logging.getLogger("a.library")
+    held = HeldLines()
+    said = ["the question"]
+
+    async def from_a_task() -> None:
+        library.debug("held in a task")
+        await asyncio.to_thread(library.debug, "held in a thread")
+
+    async def another_question() -> None:
+        program.debug("another context")
+
+    async def run() -> None:
+        with held.holding():
+            program.debug("held by the program: %s", said)
+            await asyncio.create_task(from_a_task())
+            program.info("info at once")
+            library.warning("warning at once")
+            await asyncio.create_task(another_question(), context=contextvars.Context())
+        program.debug("after the question")
+
+    asyncio.run(run())
+    said[0] = "changed since"
+
+    before = capsys.readouterr().err
+    for line in ("info at once", "warning at once", "another context", "after the question"):
+        assert line in before
+    assert "held" not in before
+
+    if released:
+        held.release()
+        held.release()
+    else:
+        held.drop()
+        held.release()
+    after = capsys.readouterr().err
+
+    for line in (
+        "held by the program: ['the question']",
+        "held in a task",
+        "held in a thread",
+    ):
+        assert after.count(line) == int(released), line
 
 
 # CFG-AC5 (CFG-B5)
