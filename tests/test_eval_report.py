@@ -339,6 +339,30 @@ def test_run_that_raised_has_no_answer_and_no_score(tmp_path: Path) -> None:
     )
 
 
+# EREP-AC13, AC 9
+def test_report_says_when_the_evaluation_stopped_at_its_limit(tmp_path: Path) -> None:
+    def costing(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+        return AgentResult("noon", [], 1.0, input_tokens=1_000_000, output_tokens=0)
+
+    def evaluate(runs: int) -> tuple[str, bool]:
+        report = run_cases(
+            [NOON.model_copy(update={"runs": runs})],
+            costing,
+            price=Price(input=0.6, output=0.0),
+            limit_dollars=1.20,
+        )
+        data = saved(report, tmp_path / "report.json")
+        return to_text(report), data["stopped_at_limit"]
+
+    stopped_text, stopped = evaluate(3)
+    # The second run reaches the limit, and no run is left due.
+    whole_text, whole = evaluate(2)
+
+    assert (stopped, whole) == (True, False)
+    assert "limit" in stopped_text
+    assert "limit" not in whole_text
+
+
 # EREP-AC14, AC 8
 def test_report_of_the_earlier_shape_is_read_and_compared(tmp_path: Path) -> None:
     old_run = {
