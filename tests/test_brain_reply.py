@@ -103,7 +103,7 @@ def the_call(answered: Reply, name: str) -> ToolCall:
     return call
 
 
-# BREC-AC1, BREC-AC26, AC 1
+# BREC-AC1, BREC-AC31, AC 1
 def test_the_reply_of_a_researched_message_holds_every_call_of_its_run(
     claude: FakeClaude, gate: Gate, tmp_path: Path
 ) -> None:
@@ -170,7 +170,7 @@ def test_a_reply_holds_of_a_search_and_a_page_read_no_words_of_a_page(
     assert "PAGEWORDS" not in str(answered.tool_calls)
 
 
-# BREC-AC26, BREC-AC27, BREC-AC30, AC 1
+# BREC-AC31, BREC-AC27, BREC-AC30, AC 1
 def test_a_failed_runs_reply_holds_its_calls_and_says_which_have_no_result(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -409,7 +409,7 @@ def test_no_reply_holds_a_key_or_a_part_of_one(claude: FakeClaude, tmp_path: Pat
     assert answered.earlier == Exchange("first", f"The key is {MASKED}.")
 
 
-# BASK-AC16, BREC-AC30, AC 1
+# BASK-AC18, BREC-AC30, AC 1
 @pytest.mark.parametrize(("count", "all_fit"), [(3000, False), (3, True)])
 def test_a_reply_with_more_calls_than_a_line_holds_still_reaches_the_program(
     claude: FakeClaude, count: int, all_fit: bool

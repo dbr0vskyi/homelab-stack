@@ -37,7 +37,7 @@ WHEN a program checks a question THE program SHALL give the model the question, 
 
 ### CHK-B1 A question of the bot is checked with what its reply holds
 
-WHEN the bot checks a question THE bot SHALL give the model the tool calls (BREC-B33) and the previous exchange (BRAIN-B35) that the brain's reply holds.
+WHEN the bot checks a question THE bot SHALL give the model the tool calls (BREC-B38) and the previous exchange (BRAIN-B35) that the brain's reply holds.
 
 - GIVEN a chat whose last question was answered WHEN the next one, answered after a web search, is checked THEN the call holds that earlier question and answer and the search's name and result
 - GIVEN a bot that was just started and a chat with an answered question WHEN the next question is checked THEN the call holds that exchange, which the reply brought
