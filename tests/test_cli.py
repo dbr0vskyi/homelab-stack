@@ -12,7 +12,6 @@ import logging
 import sys
 import time
 import urllib.error
-import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -279,7 +278,7 @@ def test_ask_ends_as_ever_when_phoenix_does_not_take_the_trace(
         requested.append(request)
         raise error
 
-    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    monkeypatch.setattr(tracing, "post_once", fail)
     answer_with(monkeypatch, FakeClaude(reply))
     assert main(["ask", "What day is it?"]) == code
     assert capsys.readouterr() == output
