@@ -31,7 +31,7 @@ from aioesphomeapi.core import APIConnectionError
 
 from homespeaker import agent
 from homespeaker.conversation import Conversation
-from homespeaker.gateway import control
+from homespeaker.gateway import control, hand_over
 from homespeaker.gateway import say as say_turns
 from homespeaker.gateway.connection import keep_connected
 from homespeaker.gateway.device import DeviceClient, make_device
@@ -87,6 +87,7 @@ class GatewayService:
             synthesizer=synthesizer,
             detector=detector,
             apology=b"",
+            let_me_check=b"",
             journal=Journal(settings),
             conversation=Conversation(CONVERSATION_QUIET_SECONDS, clock=clock),
             answer_seconds=answer_seconds,
@@ -98,9 +99,10 @@ class GatewayService:
         self._background: set[asyncio.Task[None]] = set()
 
     async def start(self) -> None:
-        """Make the apology's audio. Call it before the first turn."""
-        pieces = [audio async for audio in self._parts.synthesizer.speak(APOLOGY)]
-        self._parts = replace(self._parts, apology=b"".join(pieces))
+        """Make the audio that is kept for every turn. Call it before the first turn."""
+        apology = [audio async for audio in self._parts.synthesizer.speak(APOLOGY)]
+        words = [audio async for audio in self._parts.synthesizer.speak(hand_over.WORDS)]
+        self._parts = replace(self._parts, apology=b"".join(apology), let_me_check=b"".join(words))
 
     def connected(self, speak: UserService | None) -> None:
         """The device is connected, with its `speak` action if it has one."""

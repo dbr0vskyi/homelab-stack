@@ -12,6 +12,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
 from homespeaker import agent, tracing
+from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.settings import Settings
 from tests.fake_device import QUESTION, SPOKEN, LabelledVoice, gateway, tone, wait_until
 from tests.fake_speech import FakeTranscriber, silence, speech
@@ -96,7 +97,9 @@ def test_a_turn_that_asked_the_agent_is_traced_once(
     assert any(outcome in span.to_json() for span in langfuse.spans)
     # The agent had all its tools, and no span holds audio.
     [request] = claude.requests
-    assert request["tools"] == agent.default_tools(Settings()).definitions()
+    # HAND-AC1: the gateway's agent is also offered the hand-over.
+    tools = agent.default_tools(Settings()).with_tool(ask_smart_agent)
+    assert request["tools"] == tools.definitions()
     audio = speech(0.002).hex()
     assert not [s for s in langfuse.spans if audio in s.to_json() or "\\u00" in s.to_json()]
 

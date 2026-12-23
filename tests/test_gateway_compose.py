@@ -14,13 +14,14 @@ import subprocess
 import sys
 import threading
 from fnmatch import fnmatch
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
 import yaml
 
 from homespeaker import agent
+from homespeaker.brain import client
 from homespeaker.gateway import control
 from homespeaker.settings import Settings
 from tests.conftest import REPO_ROOT
@@ -73,6 +74,21 @@ def test_the_gateway_service_is_bounded_closed_and_keeps_its_models() -> None:
     volume = compose()["volumes"][mounts[data_dir]]
     assert volume["external"] is True
     assert volume["name"] == "homelab_gateway_data"
+
+
+# GATE-AC24, GATE-AC25, AC 5
+def test_the_gateway_reaches_the_brains_socket_and_needs_no_brain() -> None:
+    # The image's user is `gateway`, whose `HOME` this is.
+    socket = PurePosixPath("/home/gateway") / client.SOCKET_PATH.removeprefix("~/")
+
+    def host_folder(service: str) -> str:
+        volumes = compose()["services"][service]["volumes"]
+        mounts = {item.split(":")[1]: item.split(":")[0] for item in volumes}
+        return str(mounts[str(socket.parent)])
+
+    assert host_folder("gateway") == host_folder("brain")
+    assert host_folder("gateway").startswith("${HOME}/")
+    assert "brain" not in gateway().get("depends_on", [])
 
 
 # GATE-AC21
