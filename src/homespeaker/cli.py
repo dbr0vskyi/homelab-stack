@@ -72,7 +72,7 @@ def _prompts(_: argparse.Namespace) -> int:
         print(name)
         try:
             prompt = prompts.load(name)
-        except (OSError, UnicodeDecodeError):
+        except OSError, UnicodeDecodeError:
             print("  cannot be read")
             exit_code = EXIT_UNREADABLE_PROMPT
             continue
@@ -431,7 +431,7 @@ def build_parser() -> argparse.ArgumentParser:
     config.set_defaults(handler=_config)
     listing = commands.add_parser("prompts", help="list the prompts and their versions")
     listing.set_defaults(handler=_prompts)
-    ask = commands.add_parser("ask",help="answer a question with the text agent")
+    ask = commands.add_parser("ask", help="answer a question with the text agent")
     ask.add_argument("question", help="the question, in quotes")
     ask.set_defaults(handler=_ask)
     brain = commands.add_parser("brain", help="serve the smart agent until stopped")
