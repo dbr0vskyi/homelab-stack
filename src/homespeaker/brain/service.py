@@ -47,6 +47,7 @@ from homespeaker.brain.messages import (
 )
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
+from homespeaker.brain.reply_parts import previous_exchange, with_basis
 from homespeaker.brain.tasks import (
     REMEMBERED_CHARS,
     REQUEST_CHARS,
@@ -55,6 +56,7 @@ from homespeaker.brain.tasks import (
     TaskStore,
 )
 from homespeaker.clock import utc_now
+from homespeaker.conversation import Exchange
 from homespeaker.journal import Journal
 from homespeaker.records import AskedFrom, ModelCall, ToolCall
 from homespeaker.settings import Settings
@@ -102,6 +104,7 @@ class _Run:
     terminal: bool
     recorder: RunRecorder
     number: int | None = None  # of a background task; a message has none
+    earlier: Exchange | None = None  # of a text message: what its chat's memory ended with
     begun: datetime | None = None  # of a background task: when its turn came
     started_ns: int = field(default_factory=time.time_ns)
     task: asyncio.Task[Any] | None = None  # the asyncio task that carries the run
@@ -271,12 +274,14 @@ class BrainService:
         # A run that never began has no calls, so there is nothing to wait for.
         if working:
             await asyncio.wait([task])
-        return Reply(
+        reply = Reply(
             text=TOO_LATE,
             spoken=TOO_LATE,
             failure=Failure(STAGE, "TimeoutError"),
             model_calls=tuple(run.recorder.model_calls),
         )
+        calls = run.recorder.all_tool_calls(time.time_ns())
+        return with_basis(reply, calls, None, self._settings)
 
     def _voice_runs(self) -> int:
         """How many voice questions have a run that still counts."""
@@ -304,6 +309,9 @@ class BrainService:
                 logger.warning("The memory cannot be read: %s", type(error).__name__)
                 answer, kind = None, type(error).__name__
             else:
+                # Before the run adds its own message to the memory.
+                messages = before.values.get("messages", [])
+                run.earlier = previous_exchange(messages, self._settings)
                 answer, kind = await self._work(run)
             # Under the conversation's lock: the next message must find the note.
             if answer is None and before is not None:
@@ -634,7 +642,8 @@ class BrainService:
 
     async def _finish(self, run: _Run, answer: str | None, kind: str) -> Reply:
         """The one place where every run ends: its reply, trace, journal entry and late message."""
-        reply = self._reply(run, answer, kind)
+        calls = run.recorder.all_tool_calls(time.time_ns())
+        reply = with_basis(self._reply(run, answer, kind), calls, run.earlier, self._settings)
         # From here to the first `await` nothing else runs, so the caller cannot
         # be told `pending` after this has been decided.
         run.settled = True
