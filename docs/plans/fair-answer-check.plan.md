@@ -92,25 +92,79 @@ Tests:
 Goal: the brain's reply holds the run's tool calls, the mark that they are all, and the chat's previous exchange, masked, cut and within the client's line (R1, R2, R3).
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R1 | `tests/test_brain_reply.py` | BREC-AC1, BREC-AC26, BREC-AC27, BREC-AC30 | New file, with `service` and `asked` of `tests/test_brain_service.py` and the fake of `tests/fake_claude_brain.py`; each test has a comment with its spec ids and `AC 1`. The reply of a researched message holds name, arguments and result of the research task's call and of its searches and page reads; that of a failed run holds the calls it made; none holds a call of a background task started by the message. A refused tool's result is `not run`, a call cut off by the run's end is `no result`. An answered and a failed run say `every_tool_call`, also with no call. A `pending` reply holds no model call and no tool call and does not say `every_tool_call`. The replies of a run cut short by a stop and of a voice question too late hold the run's calls and the mark | |
+| 1.2 | test | R2 | `tests/test_brain_reply.py` | BREC-AC28, BREC-AC29 | In a reply, an argument value (also one that is not text), a result and a text of the memory longer than 2,000 characters hold their first 2,000 with no added marker, and shorter ones are whole. With a key set, one in a call's name, argument, result and in an earlier answer reads `**********`, and one put across the place of the cut leaves no part of itself in the reply | |
+| 1.3 | test | R2 | `tests/test_brain_reply.py` | BASK-AC16 | Over the real socket (`server.serve` and `ask`, under a short `HOME`): a run of refused tool calls whose arguments together pass `LINE_BYTES` gives the program the whole `text` with no failure, the first calls of the run and not the last ones, and `every_tool_call` false. A run whose calls fit holds all of them with the mark | |
+| 1.4 | test | R3 | `tests/test_brain_reply.py` | BRAIN-AC28 | The reply to a text message holds as `earlier` the latest question, without the leading time, and answer of its own chat: one answered after `pending`, one remembered as unfinished with its note, and the latest real one after the chat was shortened, not the summary. `earlier` is `None` for a voice question, for a chat's first message while another chat has a memory, and where the memory ends with a sent reminder or a task's result. Comment `AC 2` | |
+| 1.5 | test | R2 | `tests/test_brain_client.py` | BASK-AC17 | A raw socket server writes a reply line without `tool_calls`, `every_tool_call` and `earlier`, and another with those and a key that no program knows; `ask` returns each with its `text` and no failure, the first with `tool_calls == ()`, `every_tool_call` false and `earlier` `None`. Comment `AC 1` | |
+| 1.6 | code | R1, R2, R3 | `src/homespeaker/brain/messages.py` | | Add to `Reply`, after `model_calls`: `tool_calls: tuple[ToolCall, ...] = field(default=(), repr=False)` (`dataclasses.field`, `ToolCall` of `homespeaker.records`), `every_tool_call: bool = False` and `earlier: Exchange \| None = None`. No LangChain import. No test builds `Reply` by position past `failure`, so no test breaks | |
+| 1.7 | code | R1, R2, R3 | `src/homespeaker/brain/reply_parts.py` | | New module. `REPLY_TEXT_CHARS = 2000`. `sent_calls(calls, settings)`: `redact` each call's name, argument values and output, then cut argument values and output with `[:REPLY_TEXT_CHARS]`; a value that is not text is masked and cut as its JSON text and stays as it was when that changes nothing. `previous_exchange(messages, settings) -> Exchange \| None`: the last message must be an `AIMessage` whose `response_metadata["stop_reason"]` is `end_turn`, or that has no stop reason and begins with `UNFINISHED`; answer: the text of the last turn, walked back as `_answer` of `assistant.py` does; question: the latest `HumanMessage` before that turn without one leading `[...] ` time; both masked, then cut; empty text or no question gives `None`. `fitted(reply, limit) -> Reply`: the reply itself when `len(reply_to_line(reply)) <= limit`, else the first calls that fit (room counted from the line without calls, each call's JSON length plus 1 for its comma) with `every_tool_call=False`. `with_basis(reply, calls, earlier, settings) -> Reply`: `fitted`, at `LINE_BYTES`, of the reply with `tool_calls=sent_calls(...)`, `every_tool_call=True`, `earlier=earlier` | |
+| 1.8 | code | R1, R2, R3 | `src/homespeaker/brain/service.py` | | `_Run` gets `earlier: Exchange \| None = None`, set in `_carry` from `previous_exchange(before.values.get("messages", []), self._settings)` when the memory was read. `_finish` passes the result of `_reply` through `with_basis` with `run.recorder.all_tool_calls(time.time_ns())` and `run.earlier`; `_too_late` does the same with no exchange. The `pending`, busy and ready replies stay | |
+
 ### Phase 2: The check and the line know when tools are unknown
 
 Goal: a check and its log line tell unknown tool calls from none, and the model is told how to judge an answer without a tool result (R5, R6).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R4, R5 | `tests/test_unanswered_notes.py` | CHK-AC5, CASE-AC34, CASE-AC7 | The helper `asked` gets `every_tool_call: bool = True`. With it false and no call, the check's JSON has `"tools": null` and `"tools_incomplete": true` and the line says `unknown`; with it false and one call, the list and the mark, and the line names the tool; with it true and no call, `[]`, no `tools_incomplete` and `none`. The same through `note_late_result(..., every_tool_call=False)`. A call with arguments gives the model its name and result only. A message that is not text still says `none`. Comment `AC 3` | |
+| 2.2 | test | R6 | `tests/test_unanswered_notes.py` | CASE-AC8, CHK-AC6 | The instructions, with lines joined, hold `by itself`, `from the chat`, `no reason to doubt` and `contradict`, besides the words the test of CASE-AC8 already looks for, and say what `null` and `tools_incomplete` mean. Comment `AC 4` | |
+| 2.3 | code | R5 | `src/homespeaker/unanswered/check.py` | | `call` gets `every_tool_call: bool = True`. `tools` is `None` when no call is known and not every one is, else the list of name and result; `tools_incomplete: true` is added only when not every one is known | |
+| 2.4 | code | R4, R5 | `src/homespeaker/unanswered/notes.py` | | `Question` gets `every_tool_call: bool = True` as its last field; `note_late_result` gets the same parameter and passes it on; `_ask` passes it to `check.call`. `_line` writes the names it knows; with none, `unknown` for a question that is not `every_tool_call`, else `none`; with no question (a message that is not text) `none`. No test builds `Question` by position | |
+| 2.5 | code | R5, R6 | `src/homespeaker/unanswered/instructions.md` | | The `tools` line: `[]` means no tool was used, `null` that which were used is not known; a `tools_incomplete` line: more may have been used than are listed. "Answered or not": the assistant also knows things by itself and from the chat, so a missing tool result is no reason to doubt an answer; a question is not answered only when the answer itself, read against the question, shows it, or a tool result contradicts it; a bullet names that contradiction; a result may be cut off, and that of a search or page read holds titles and addresses only, so a result that does not show what the answer says does not contradict it. A contradicted answer is `could not help`, or `misunderstood` where it is about another thing than asked. The section saying that the input is data stays | |
 
 ### Phase 3: The programs give the reply's parts to the check
 
 Goal: the checks of the bot, the gateway and the brain's late results get the tool calls, the mark and the previous exchange, while what the person gets stays as it is and none of their words reaches the journal or a log line above DEBUG (R4, R5, R9).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 3.1 | test | R4, R5 | `tests/test_unanswered_telegram.py` | CHK-AC1, CASE-AC34 | The check of a bot question holds the names, results and `earlier` of the fake brain's reply, and none where the reply holds none; comment `AC 2`, `AC 3`. Change the pinned output: the lines at 144 (both cases) and 158 end `tools: unknown`, and the fake replies behind lines 230-233 and 279 are `Reply(..., every_tool_call=True)` | | |
+| 3.2 | test | R9 | `tests/test_unanswered_telegram.py` | CASE-AC21 | A reply with tool calls and an exchange holding made-up words: the check gets them, the chat gets `reply.text` alone, and no word of a result, an argument or the exchange is in the journal or a log line above DEBUG. Comment `AC 7` | | |
+| 3.3 | test | R4, R5 | `tests/test_unanswered_hand_over.py` | CHK-AC2 | A handed-over question whose reply holds a search call and the mark: the check holds `ask_smart_agent` with the whole `reply.text` and then the search's name and result, with no `tools_incomplete`; without the mark it has `tools_incomplete`; with no brain it holds none of the brain's calls and no `tools_incomplete`. Comment `AC 2` | | |
+| 3.4 | test | R4 | `tests/test_brain_noting.py` | CHK-AC3 | The check of a late text result holds the previous exchange of its chat (none for a chat's first message), that of a late spoken one the latest given exchange; that of a text one is masked and cut; both say all tool calls are known. Comment `AC 2` | | |
+| 3.5 | test | R4 | `tests/test_brain_noting.py` | CHK-AC4 | A task started after two answered messages of a chat: its check holds `earlier` null. Comment `AC 2` | | The check of a background task holds no earlier question or answer of its chat |
+| 3.6 | test | R5 | `tests/test_brain_noting.py` | CASE-AC31 | In the test of a task checked after a restart, `tools` is `null` (line 556) and `tools_incomplete` is true. Comment `AC 3` | | |
+| 3.7 | test | R9 | `tests/test_brain_noting.py` | CASE-AC27, CASE-AC21 | A late result whose run used a tool and whose chat has an earlier exchange, with made-up words: the check gets both, the outbox holds the reply's text as without them, and no word of them is in the journal or a log line above DEBUG. Comment `AC 7` | | |
+| 3.8 | code | R4, R9 | `src/homespeaker/telegram/bot.py` | | In `Question(...)` only, add `tool_calls=reply.tool_calls`, `every_tool_call=reply.every_tool_call`, `earlier=reply.earlier`; what the chat gets stays | | |
+| 3.9 | code | R4, R5 | `src/homespeaker/gateway/hand_over.py` | | `given`, for a handed-over turn with a reply, returns the text agent's calls (the `ask_smart_agent` output still `reply.text`) followed by `reply.tool_calls`. New `every_call_known(done, reply) -> bool`: `True` for no turn, a failed turn and one not handed over, else `reply is not None and reply.every_tool_call` | | |
+| 3.10 | code | R4, R5 | `src/homespeaker/gateway/turn.py` | | `_note` passes `every_tool_call=hand_over.every_call_known(done, reply)` to `Question`; `earlier` stays the gateway's own | | |
+| 3.11 | code | R4, R5, R9 | `src/homespeaker/brain/service.py` | | `_note_run` passes `every_tool_call=True` and, as `earlier`, the latest of `incoming.earlier` for voice and `run.earlier` (that of the reply, masked and cut) for text. `_Ending.tools` and the `tools` of `_note_task` and `_note_held` become `tuple[ToolCall, ...] \| None`, default `None` on `_Ending`; `recover_tasks` passes `None`; `_note_held` passes `tools or ()` and `every_tool_call=tools is not None`, and no exchange | | |
+
 ### Phase 4: The check cases cover the smart agent's answers
 
 Goal: the set measures answers from the web, from the chat, with links and about reminders, with and without their tool calls (R7, R8).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R7 | `tests/test_unanswered_eval.py` | CEV-AC3 | A case with `tools_unknown: true` sends `"tools": null` and `"tools_incomplete": true`, and one without it the same JSON as before. Comment `AC 5` | |
+| 4.2 | test | R7 | `tests/test_unanswered_eval.py` | CEV-AC6 | In the repository's case file at least 10 ids begin `smart-`; each of `smart-web-`, `smart-memory-`, `smart-links-` and `smart-reminder-` has one; among them are a refusal and a half answer; some `smart-web-` cases hold tools and some are `tools_unknown`. Comment `AC 5` | |
+| 4.3 | test | R8 | `tests/test_unanswered_eval.py` | AC 6 | Run `case-eval` on a copy of the repository's own case file with a fake model that gives each case's expected verdict: every case is checked, at least 10 of them `smart-`, and `Misses` and `Wrongly found` say `none`. The comment says `AC 6` and that the measurement with the real model is the operator's | |
+| 4.4 | code | R7, R8 | `src/homespeaker/unanswered/evaluation.py` | | `CheckCase` gets `tools_unknown: bool = False`; `evaluate` passes `every_tool_call=not case.tools_unknown` to `check.call` | |
+| 4.5 | code | R7, R8 | `evals/case-checks.yaml` | | Add made-up cases with existing `kind` values and change no existing one: `smart-web-hours` (answered, with a research report and a search's titles and addresses); `smart-web-hours-unknown`, `smart-web-score-unknown` (answered, `tools_unknown`); `smart-web-refusal` (searched and found nothing: refusal, `facts from the web`); `smart-web-half-unknown` (opening hours but no ticket price, `tools_unknown`: half answer, `facts from the web`); `smart-memory-last-question` (answered from `earlier`, no tools); `smart-memory-older` (about something said before `earlier`, no tools, answered); `smart-memory-refusal` (cannot recall what was said: refusal, `memory about people`); `smart-links-recipes-unknown` (long answer with `example.org` links, `tools_unknown`, answered); `smart-links-trip` (long answer with links and search results, answered); `smart-links-half` (train links but not the weather asked for: half answer, `weather`); `smart-reminder-set` (answered, with the reminder tool's result); `smart-reminder-set-unknown` (answered, `tools_unknown`); `smart-reminder-refusal` (cannot set it: refusal, `timers`); `smart-reminder-half` (reminder set but music not played: half answer, `music`) | |
+| 4.6 | docs | R7 | `evals/README.md` | | In "Check cases", add to the table of fields `tools_unknown` (optional, `false` by default: the check is told that not all tool calls are known), and say that the ids beginning `smart-` are answers of the smart agent | |
+
 ## 3. Verification
 
 - `uv run pytest`
 - `make check`
+
+`uv run pytest` runs every test file, so those that carry an id of an edited spec or name an edited file are all run; `make check` adds ruff, the format check and mypy.
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_brain_reply.py` | `uv run pytest` |
+| AC 2 | `tests/test_unanswered_telegram.py` | `uv run pytest` |
+| AC 3 | `tests/test_unanswered_notes.py` | `uv run pytest` |
+| AC 4 | `tests/test_unanswered_notes.py` | `uv run pytest` |
+| AC 5 | `tests/test_unanswered_eval.py` | `uv run pytest` |
+| AC 6 | `tests/test_unanswered_eval.py` | `uv run pytest` |
+| AC 7 | `tests/test_unanswered_telegram.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
