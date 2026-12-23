@@ -12,6 +12,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from homespeaker.evaluation.interface import CallTokens
+
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -24,6 +26,10 @@ class Failure(_Model):
     seen: str
 
 
+# A model call with more input tokens than this, cached ones included, has a long prompt.
+LONG_PROMPT_TOKENS = 100_000
+
+
 @dataclass(frozen=True)
 class Price:
     """What a model costs, in US dollars per million tokens."""
@@ -34,6 +40,14 @@ class Price:
     cache_read: float = 0.0
     cache_write_5m: float = 0.0
     cache_write_1h: float = 0.0
+    # The prices of a call with a long prompt, for a model that asks more for one.
+    long_prompt: Price | None = None
+
+    def for_prompt(self, input_tokens: int) -> Price:
+        """The prices of one call with this many input tokens."""
+        if self.long_prompt is not None and input_tokens > LONG_PROMPT_TOKENS:
+            return self.long_prompt
+        return self
 
 
 class RunResult(_Model):
@@ -44,6 +58,8 @@ class RunResult(_Model):
     # None when the function raised or did not say.
     input_tokens: int | None = None
     output_tokens: int | None = None
+    # What each model call of the run took; None when the function did not say.
+    calls: list[CallTokens] | None = None
 
 
 class CaseResult(_Model):
@@ -87,17 +103,27 @@ def _usage(
     runs: Sequence[RunResult], price: Price | None
 ) -> tuple[int | None, int | None, float | None]:
     """The input tokens, output tokens and cost of the runs that gave their tokens."""
-    known = [
-        (run.input_tokens, run.output_tokens)
-        for run in runs
-        if run.input_tokens is not None and run.output_tokens is not None
-    ]
+    tokens_in = tokens_out = 0
+    calls: list[CallTokens] = []
+    known = False
+    for run in runs:
+        if run.input_tokens is None or run.output_tokens is None:
+            continue
+        known = True
+        tokens_in += run.input_tokens
+        tokens_out += run.output_tokens
+        # A run that states its totals alone counts as one call of them.
+        calls += run.calls or [CallTokens(run.input_tokens, run.output_tokens)]
     if not known:
         return None, None, None
-    tokens_in, tokens_out = (sum(column) for column in zip(*known, strict=True))
     cost = None
     if price is not None:
-        cost = (tokens_in * price.input + tokens_out * price.output) / 1_000_000
+        # Call by call: whether a prompt is long is a matter of one call, not of the sum.
+        millionths = 0.0
+        for call in calls:
+            used = price.for_prompt(call.input_tokens)
+            millionths += call.input_tokens * used.input + call.output_tokens * used.output
+        cost = millionths / 1_000_000
     return tokens_in, tokens_out, cost
 
 
