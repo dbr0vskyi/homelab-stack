@@ -38,7 +38,13 @@ The gate's last `make check` failed 1 of 1146 tests: the 500 ms limit of `tests/
 - With the machine busy: 3 of 10 failed, the fastest command of a failed test taking 0.57 to 1.24 s, and each test taking 3.6 to 12.8 s in all.
 - Later, with the machine quieter: 10 of 10 passed, each test taking 2.5 to 3.3 s in all.
 
-The failure follows the machine's load. What `homespeaker trams next` loads changes only by a few standard-library imports in `logs.py` and three settings fields. Neither the test, its limit nor the tram code was changed. The same test can fail again if the gate runs on a busy machine; it was not run at the base commit under the same load.
+The failure follows the machine's load. What `homespeaker trams next` loads changes only by a few standard-library imports in `logs.py` and three settings fields.
+
+The operator then compared the start of `homespeaker trams` 15 times side by side on this branch and on two others: median 0.28 s against 0.27 s. The operator also reported that `make check` then passed on this tree, 1146 tests.
+
+On the operator's request to run the check again, `make check` was run once more, directly, because the preview reused the old failed result. It passed the lint, the format, the types and the shell syntax, and failed the same test: 1 failed, 1145 passed. The three timed commands took 0.61, 1.21 and 1.55 s.
+
+Neither the test, its limit nor the tram code was changed. The same test can fail again if the gate runs on a busy machine.
 
 `make firmware-check` was not run: it is not a command the run declares. ESPHome has therefore not validated `firmware/speaker.yaml`; CI runs that check on the pull request.
 
