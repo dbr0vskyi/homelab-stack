@@ -49,6 +49,7 @@ class Dataset:
         return self.versions[-1]
 
 
+# PHX-AC3: the dataset that the criterion's test reads is the one kept here.
 class FakePhoenix:
     """Stands in for `send_once`: keeps what it is sent and answers as Phoenix."""
 
