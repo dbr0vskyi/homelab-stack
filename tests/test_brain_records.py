@@ -32,6 +32,7 @@ from opentelemetry.trace import StatusCode
 
 from homespeaker import outbox, tracing
 from homespeaker.agent_evaluation import PRICES
+from homespeaker.brain.assistant import Assistant
 from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.recorder import RunRecorder
@@ -374,7 +375,75 @@ def test_every_record_names_the_model_that_the_request_asked_for(
     assert len(failed_spans(requests_)) == 1
 
 
-# BREC-AC1, BREC-AC3
+# BREC-AC3, AC 8
+def test_a_stop_adds_an_entry_only_for_a_waiting_question_of_think(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = lambda body: reply(use("current_date_and_time"))
+    slow = Slow(monkeypatch)
+    slow.hold = True
+    slow.let_through = 3  # one reply for each question
+
+    async def scenario() -> list[Reply]:
+        async with service(tmp_path) as running:
+            questions = [
+                asked("spoken", voice=True, wait=30),
+                asked("message"),
+                asked("thought", terminal=True),
+            ]
+            asking = [asyncio.create_task(running.handle(request)) for request in questions]
+            await until(lambda: slow.arrived == 6)  # the second request of each is held
+            await running.close(grace=0)
+            return await asyncio.gather(*asking)
+
+    replies = asyncio.run(scenario())
+
+    assert [len(answered.model_calls) for answered in replies] == [1, 1, 1]
+    [entry] = journal()
+    assert (entry.source, len(entry.usage)) == ("terminal", 1)
+
+
+# BREC-AC3, AC 9
+def test_a_run_that_failed_before_the_stop_is_replied_to_with_its_own_failure(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = lambda body: reply("half", stop="max_tokens")
+    slow = Slow(monkeypatch)
+    slow.hold = True
+    slow.let_through = 1  # the message's request is answered, the next one is held
+
+    async def scenario() -> Reply:
+        async with brain(tmp_path) as home_:
+            noting, release = asyncio.Event(), asyncio.Event()
+            remember = Assistant.remember_unfinished
+
+            async def held(*arguments: Any) -> None:  # noqa: ANN401
+                noting.set()
+                await release.wait()
+                await remember(*arguments)
+
+            # On the class: the assistant itself takes no new attribute.
+            monkeypatch.setattr(Assistant, "remember_unfinished", held)
+            running = BrainService(home_.assistant)
+            asking = asyncio.create_task(running.handle(asked("message")))
+            async with asyncio.timeout(10):
+                await noting.wait()  # the run has failed and writes its note
+            other = asyncio.create_task(running.handle(asked("spoken", voice=True, wait=30)))
+            await until(lambda: slow.arrived == 2)
+            closing_ = asyncio.create_task(running.close(grace=0))
+            await other  # a stop cuts every run at once, so it has reached the message too
+            release.set()
+            await closing_
+            return await asking
+
+    answered = asyncio.run(scenario())
+
+    assert answered.failure is not None
+    assert (answered.failure.stage, answered.failure.kind) == ("brain", "NoAnswerError")
+    assert journal() == []
+
+
+# BREC-AC1, BREC-AC3, AC 9
 def test_work_that_no_caller_records_is_journalled_once(
     home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

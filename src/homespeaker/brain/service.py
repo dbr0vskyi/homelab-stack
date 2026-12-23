@@ -35,7 +35,15 @@ from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain import limits, server
 from homespeaker.brain.assistant import Assistant, keep_langsmith_off, make_model, thread_id
 from homespeaker.brain.client import socket_path
-from homespeaker.brain.messages import Failure, Incoming, Reply, Request, Source, failed
+from homespeaker.brain.messages import (
+    NOT_REACHED,
+    Failure,
+    Incoming,
+    Reply,
+    Request,
+    Source,
+    failed,
+)
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
 from homespeaker.brain.tasks import REMEMBERED_CHARS, REQUEST_CHARS, ChatTasks, TaskStore
@@ -186,15 +194,11 @@ class BrainService:
                     return await self._too_late(run, task)
                 run.pending = True
                 return Reply(text=WORKING_ON_IT, spoken=WORKING_ON_IT, pending=True)
-            reply = await asyncio.shield(task)
+            return await asyncio.shield(task)
         except asyncio.CancelledError:  # the caller cancelled, or its connection was lost
             run.lost = True
             run.give_up()
             raise
-        if run.stopped:
-            # The brain records it, so the caller gets no reply that it would record too.
-            raise asyncio.CancelledError
-        return reply
 
     async def _too_late(self, run: _Run, task: asyncio.Task[Reply]) -> Reply:
         working = run.working
@@ -414,7 +418,8 @@ class BrainService:
         # be told `pending` after this has been decided.
         run.settled = True
         pending = run.pending
-        journalled = pending or run.lost or run.stopped or run.terminal
+        # A waiting caller records its own question; `think` leaves that to the brain.
+        journalled = pending or run.lost or run.terminal
         if kind:
             logger.warning("A run failed: %s", kind)
         self._keep(self._trace(run, answer, kind or "CancelledError"))
@@ -437,6 +442,11 @@ class BrainService:
     def _reply(self, run: _Run, answer: str | None, kind: str) -> Reply:
         calls = tuple(run.recorder.model_calls)
         if answer is None:
+            # A stop cut a spoken question short: to its caller the brain went away,
+            # so the gateway asks the quick agent. A run that failed has a `kind`.
+            if run.stopped and not kind and run.incoming.source is Source.VOICE:
+                failure = Failure("connection", "CancelledError")
+                return Reply(NOT_REACHED, NOT_REACHED, failure=failure, model_calls=calls)
             could_not_finish = kind in ("limit", "TimeoutError", "")
             text = _with_changes(COULD_NOT_FINISH if could_not_finish else COULD_NOT_ANSWER, run)
             failure = Failure(STAGE, kind or "CancelledError")
