@@ -20,6 +20,8 @@ class AgentResult:
     # What the run's model calls took, when the function knows it.
     input_tokens: int | None = None
     output_tokens: int | None = None
+    # Whether the run handed its question over to another agent.
+    handed_over: bool = False
 
 
 # Takes the question of a case and its earlier exchanges, the oldest first, and

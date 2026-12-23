@@ -30,6 +30,7 @@ WHEN a turn or a run is traced THE trace SHALL say which of voice, Telegram, ter
 - GIVEN a question spoken to the device, one asked of the bot and one that `homespeaker eval` asks WHEN their traces are read THEN they say voice, Telegram and evaluation
 - GIVEN a question typed for `homespeaker ask` or `homespeaker think`, or a recording run through `homespeaker voice-check`, WHEN its trace is read THEN it says terminal
 - GIVEN a message of Telegram and a voice question that the brain works on WHEN the traces of their runs are read THEN they say Telegram and voice
+- GIVEN a background task that a message of Telegram started WHEN its trace is read THEN it says Telegram
 
 ### TRACE-B2 A model call's entry shows its cached tokens
 
@@ -51,7 +52,7 @@ WHEN a model call that a trace shows ran web searches THE trace SHALL give their
 WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or the run's own entry (BREC-B28) its cost in US dollars, added up from its model calls as JRN-B9 does at the prices that the repository holds, so that the tokens of a model with no held price add nothing.
 
 - GIVEN a run whose calls ran 2 web searches and wrote to the cache for 1 hour WHEN its trace is read THEN its cost counts 0.02 dollars for the searches and those tokens at the price of 1 hour, while Phoenix, which has no price for a search and one price for a write, shows other costs for the calls
-- GIVEN a model for which Phoenix's own list holds another price than the repository, or none, WHEN its trace is read THEN the entry holds the cost at the repository's price, not the one that Phoenix shows
+- GIVEN a model for which Phoenix's own list holds another price than the repository, for the tokens read from the cache alone or for all, or none, WHEN its trace is read THEN the entry holds the cost at the repository's price, not the one that Phoenix shows
 - GIVEN `SPEAKER_LLM_MODEL` naming a model with no held price WHEN a turn of it is traced THEN the turn's entry holds a cost of 0
 
 ### TRACE-B5 A trace that cannot be built harms no question

@@ -14,7 +14,7 @@ The traces of the brain's runs and of the light agent's turns are flat and leave
 - G6: `docs/specs/brain-records.spec.md` (BREC-B20)
 - G7: `docs/specs/brain-records.spec.md` (BREC-B21)
 - G8: `docs/specs/agent-traces.spec.md` (TRACE-B5, building), `docs/specs/brain-records.spec.md` (BREC-B22, BREC-B23); for a turn, sending is AGT-B19 and AGT-B25 as they are, and no answer waits for a trace by AGT-B24, TGB-B29, TURN-B38 and TURN-B39
-- G9: `docs/specs/brain-records.spec.md` (BREC-B28 to BREC-B16, BREC-B24 to BREC-B27)
+- G9: `docs/specs/brain-records.spec.md` (BREC-B12 to BREC-B29)
 
 ## Uncertainties closed
 
@@ -24,7 +24,7 @@ The traces of the brain's runs and of the light agent's turns are flat and leave
 ## Changed documents
 
 - `docs/specs/agent-traces.spec.md`: new, TRACE-B1 to TRACE-B5 and TRACE-AC1 to TRACE-AC5
-- `docs/specs/brain-records.spec.md`: BREC-B9 and BREC-AC8 changed; BREC-B28 to BREC-B27 and BREC-AC21 to BREC-AC20 new; `Depends on` and `Does not own` rows
+- `docs/specs/brain-records.spec.md`: BREC-B9 and BREC-AC8 changed; BREC-B12 to BREC-B29 and BREC-AC11 to BREC-AC22 new; `Depends on` and `Does not own` rows
 - `docs/specs/overview.spec.md`: the Purpose names the new spec
 - `docs/research/phoenix-limits-keys-and-cost.rsrch.md`: F20 to F22 and conclusion 8, on the difference between the two costs
 
@@ -96,7 +96,7 @@ Each states what a run's trace already holds (G9); no criterion asks for it.
 ## Reading list
 
 - `docs/specs/agent-traces.spec.md` (TRACE-B1 to TRACE-B5, TRACE-AC1 to TRACE-AC5): the behaviours both traces share
-- `docs/specs/brain-records.spec.md` (BREC-B9 to BREC-B27, BREC-AC8 to BREC-AC20): the behaviours of a run's trace
+- `docs/specs/brain-records.spec.md` (BREC-B9, BREC-B12 to BREC-B29, BREC-AC8, BREC-AC11 to BREC-AC22): the behaviours of a run's trace
 - `docs/specs/text-agent.spec.md` (lines 168-325, AGT-B15 to AGT-B19, AGT-B46, AGT-B51, AGT-B52): what a turn's trace holds already, which BREC-B13 and BREC-B24 to BREC-B27 link
 - `docs/specs/brain-limits.spec.md` (lines 3-5, BLIM-B9, BLIM-B20, BLIM-B25): what a closing request is, one request at a time and the limit sentence
 - `docs/specs/question-journal.spec.md` (JRN-B8, JRN-B9): the numbers of a call and how cost is added up

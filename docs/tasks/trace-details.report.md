@@ -37,3 +37,19 @@ The spec folder was searched for what the changed source files give to someone o
 - Phase 3: the kind of a failure from an API 400 is `AnthropicInvalidRequestError`.
 - Phase 3: the test of row 1.11 now shares the `seen` and `handled` helpers with the new test of BREC-AC16.
 - At the end: the trace's cached tokens, searches and cost (AC 1, AC 4, AC 7) were tested only by handing the trace records built by the test. Two existing tests that start at a public entry point now assert them too: `test_a_waited_reply_holds_every_call_and_is_not_journalled` for a run of the brain, and `test_a_trace_says_where_its_question_came_from` for the cost of `homespeaker ask`.
+
+## The pause at phase 3
+
+Decided by the operator agent, not by the owner. The judge's fact holds: src/homespeaker/brain/limits.py lets a researcher's failed request end the run, so an answered run with a failed researcher request does not occur. The rule itself (BREC-B9, BREC-AC8) can be met and is tested with the case that does occur: a request of the answering model that the API refuses as too long, after which the chat is summarized and the run answers; only that request's entry is an error. No acceptance criterion of the task names the researcher case, and no test is weakened. The wrong example, the third scenario of BREC-B9 in docs/specs/brain-records.spec.md, came from an earlier hand edit and is corrected by the operator after this run; do not count it as a defect of a later phase.
+
+## After the run
+
+`main` with the background tasks was merged in, by the operator agent.
+
+- The ids that both sides had taken were renumbered on this side: BREC-B28, BREC-B29, BREC-AC21 and BREC-AC22.
+- A background task's trace says Telegram, holds its own cost and shows its failure. One that its chat cancelled shows `CancelledError`, not the time-out of a voice question given up as too late.
+- The threads that send traces are as many as the runs that can be at work at once: text messages, voice questions and background tasks.
+- Finding 1 of the review: a request or tool call without an end now ends exactly with the run.
+- Finding 3: a test shows that a call refused to a researcher lies below its task.
+- Finding 4: the line end is back.
+- Finding 2 is open: a `task` call from an agent that has no such tool leaves no entry. Its cause is in `limits.py`, which this task leaves alone.
