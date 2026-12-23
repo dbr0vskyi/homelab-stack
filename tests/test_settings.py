@@ -85,7 +85,7 @@ def test_defaults() -> None:
         ("SPEAKER_FOLLOW_UP_TURNS", "many"),
     ],
 )
-# CFG-AC12, AC 12
+# CFG-AC15, AC 12
 def test_a_follow_up_setting_outside_its_range_is_named(
     clean_env: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -111,7 +111,7 @@ def test_a_follow_up_setting_outside_its_range_is_named(
         ("SPEAKER_FOLLOW_UP_TURNS", "20"),
     ],
 )
-# CFG-AC12, AC 12
+# CFG-AC15, AC 12
 def test_a_follow_up_setting_takes_each_end_of_its_range(
     clean_env: Path,
     monkeypatch: pytest.MonkeyPatch,

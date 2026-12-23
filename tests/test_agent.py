@@ -175,7 +175,7 @@ def test_instructions_are_the_repository_file_read_each_turn(
 def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env: Path) -> None:
     # AGT-AC6, AGT-AC7, AC 8, AC 9
     # AGT-AC33
-    # AGT-AC42
+    # AGT-AC58
     claude = FakeClaude(words())
     run(claude)
     system = claude.requests[0]["system"]
@@ -201,7 +201,7 @@ def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env
 def test_only_a_follow_up_is_told_that_it_was_heard_without_the_wake_word(
     clean_env: Path,
 ) -> None:
-    # AGT-AC43, AGT-AC5, FUP-AC9, AC 13
+    # AGT-AC59, AGT-AC5, FUP-AC9, AC 13
     file_text = agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
     claude = FakeClaude(asks(use("say_hello", {})), words())
     agent.run_turn(

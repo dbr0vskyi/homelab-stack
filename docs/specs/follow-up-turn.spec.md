@@ -27,7 +27,7 @@ A follow-up turn lets a person go on talking to the home speaker without saying 
 
 WHEN a turn of the wake word or a follow-up turn that has not failed has sent the device the whole of a finished answer THE gateway SHALL call the device's action `listen` (SPK-B28) once, with the pause of `SPEAKER_FOLLOW_UP_PAUSE_MS`, before it tells the device that the turn has ended, save as FUP-B3 and FUP-B4 say.
 
-- GIVEN a connected device that has the action WHEN the answer to a question has been sent to its end THEN the device receives one call of `listen` with 300, the default (CFG-B11), before the end of the turn
+- GIVEN a connected device that has the action WHEN the answer to a question has been sent to its end THEN the device receives one call of `listen` with 300, the default (CFG-B15), before the end of the turn
 - GIVEN a follow-up turn WHEN its answer has been sent to its end THEN the device receives one call for it too
 - GIVEN `SPEAKER_FOLLOW_UP_PAUSE_MS=800` WHEN an answer has been sent THEN `listen` is called with 800
 
@@ -86,7 +86,7 @@ WHEN the agent's answer of a turn is `SILENT`, in any letter case and with nothi
 
 ### FUP-B9 The agent is told which questions were heard without the wake word
 
-WHEN the gateway has the text agent answer a transcript THE gateway SHALL give it as one heard without the wake word exactly when the turn is a follow-up turn (AGT-B44).
+WHEN the gateway has the text agent answer a transcript THE gateway SHALL give it as one heard without the wake word exactly when the turn is a follow-up turn (AGT-B60).
 
 - GIVEN a follow-up turn with a question WHEN the agent is asked THEN it is given the question as heard without the wake word
 - GIVEN a turn of the wake word or a `voice-check` run WHEN the agent is asked THEN it is not

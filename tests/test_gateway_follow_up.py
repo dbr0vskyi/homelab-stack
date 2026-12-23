@@ -544,7 +544,7 @@ def test_a_follow_up_turn_meant_for_the_speaker_is_logged_at_debug(
 def test_a_follow_up_turn_not_meant_for_the_speaker_is_not_traced_but_counted(
     langfuse: Langfuse, reply: str
 ) -> None:
-    # FUP-AC14, TURN-AC21, JRN-AC10
+    # FUP-AC14, TURN-AC21, JRN-AC18
     second = words("SILENT", (7, 3)) if reply == "silent" else refused("no")
 
     async def run() -> None:
@@ -617,7 +617,7 @@ def test_an_early_failure_is_silent_in_a_follow_up_turn_only(
     stage: str,
     cause: str,
 ) -> None:
-    # FUP-AC11, FUP-AC12, TURN-AC12, JRN-AC9, AC 7
+    # FUP-AC11, FUP-AC12, TURN-AC12, JRN-AC17, AC 7
     second = refused("quokka") if failing == "model call" else words("Too late.")
     claude = FakeClaude(words("It is noon."), second)
     transcriber = Breaks(QUESTION)

@@ -36,7 +36,7 @@ MAX_RETRIES = 1  # AGT-B22: one retry gets over a short network fault
 MAX_TOOL_ROUNDS = 5  # AGT-B13
 MAX_ERROR_LENGTH = 200
 COULD_NOT_FINISH = "Sorry, I could not finish that."
-# AGT-B44: added after the instructions for a message heard without the wake word.
+# AGT-B60: added after the instructions for a message heard without the wake word.
 # This wording was tried with the real model, so change it only with a new try.
 FOLLOW_UP_INSTRUCTIONS = (
     "The last message was heard without the wake word, right after your last answer. "
@@ -100,7 +100,7 @@ def run_turn(
 
     `earlier` are the latest exchanges before this question, oldest first. The
     model is sent each of them before the question (AGT-B40). `follow_up` says
-    that the question was heard without the wake word (AGT-B44). `on_tool_call`
+    that the question was heard without the wake word (AGT-B60). `on_tool_call`
     is called just before each tool runs, so that the caller knows of it even
     while the turn still goes on.
 

@@ -94,5 +94,5 @@ WHEN an entry is being written to the journal THE program SHALL go on handling o
 - JRN-AC6 (JRN-B6): A month's journal over 5,000,000 bytes takes no entry, and one of exactly that size takes one
 - JRN-AC7 (JRN-B7): A journal write held for 10 seconds does not delay the answer to another chat
 - JRN-AC8 (JRN-B7): A journal write of the voice gateway held for 10 seconds does not delay the next spoken turn, which is answered before the write ends
-- JRN-AC9 (JRN-B2): A follow-up turn that fails without a sound adds one entry that names its stage and kind
-- JRN-AC10 (JRN-B2): A follow-up turn answered with the word of silence adds one entry with the tokens of its model calls
+- JRN-AC17 (JRN-B2): A follow-up turn that fails without a sound adds one entry that names its stage and kind
+- JRN-AC18 (JRN-B2): A follow-up turn answered with the word of silence adds one entry with the tokens of its model calls

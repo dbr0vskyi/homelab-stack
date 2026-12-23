@@ -48,23 +48,23 @@ WHEN the agent makes a model call THE agent SHALL use the model that `SPEAKER_LL
 
 ### AGT-B5 The instructions are a file of the repository
 
-WHEN the agent makes a model call THE agent SHALL send as its instructions the text of the instructions file kept in the repository, with nothing added to it save for a follow-up (AGT-B44).
+WHEN the agent makes a model call THE agent SHALL send as its instructions the text of the instructions file kept in the repository, with nothing added to it save for a follow-up (AGT-B60).
 
 - GIVEN an edit to the instructions file WHEN the next turn runs THEN the instructions the model receives hold the edited text
 
 ### AGT-B6 The model is told to answer for reading aloud
 
-WHEN the agent makes a model call THE agent SHALL instruct the model to answer in English, in at most two short sentences and 25 words save as AGT-B43 says, without lists, headings or symbols that cannot be read aloud.
+WHEN the agent makes a model call THE agent SHALL instruct the model to answer in English, in at most two short sentences and 25 words save as AGT-B59 says, without lists, headings or symbols that cannot be read aloud.
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends ask for English, at most two short sentences and 25 words and no list, heading or symbol that cannot be read aloud
 
-### AGT-B43 The model is told it may say more in a talk
+### AGT-B59 The model is told it may say more in a talk
 
 WHEN the agent makes a model call THE agent SHALL send in its instructions the sentence `Only when the person wants to talk something over, such as an opinion, a feeling, an idea or a story, use up to 50 words and, if it helps the talk, ask one short question back.`
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends hold that sentence
 
-### AGT-B44 The model is told when a message was heard without the wake word
+### AGT-B60 The model is told when a message was heard without the wake word
 
 WHEN the agent makes a model call for a question that the calling program gives as a follow-up THE agent SHALL instruct the model that the message was heard without the wake word right after its last answer, may come from a television, a radio or people talking, and, when it is not meant for the model or the model cannot tell, is to get only the word `SILENT` and no tool call.
 
@@ -306,5 +306,5 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC39 (AGT-B40): The model calls of a turn given earlier exchanges hold, before the question, each exchange's question and then its answer, oldest first, and a turn given none sends nothing before the question
 - AGT-AC40 (AGT-B41): The instructions say that earlier questions and answers serve only to understand a question that refers to them, and that a question with its own stop or line, or about something else, stands on its own
 - AGT-AC41 (AGT-B42): The instructions say to call the tram departures tool for every question about trams and never to repeat a time from an earlier answer
-- AGT-AC42 (AGT-B43): The instructions hold the sentence of AGT-B43 word for word
-- AGT-AC43 (AGT-B44): Every model call of a question given as a follow-up carries the follow-up instruction, and no model call of another question does
+- AGT-AC58 (AGT-B59): The instructions hold the sentence of AGT-B59 word for word
+- AGT-AC59 (AGT-B60): Every model call of a question given as a follow-up carries the follow-up instruction, and no model call of another question does
