@@ -240,7 +240,8 @@ async def not_remembered(rig: Gateway, kind: str) -> None:
         await turn(rig, "Something else?")
         rig.voice.fail_on = None
     elif kind == "say":
-        _, [speak] = await rig.device.list_entities_services()
+        _, services = await rig.device.list_entities_services()
+        [speak] = [service for service in services if service.name == "speak"]
         rig.service.connected(speak)
         assert await rig.service.say("Dinner is ready.") is None
     else:

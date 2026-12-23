@@ -2,10 +2,11 @@
 
 ## Purpose
 
-Speaker setup covers how the speaker's firmware is built and installed and how the speaker is reached: the repository pins ESPHome and takes the secrets from a file that git does not see, the speaker joins Wi-Fi and takes another network over USB, it accepts a client only with its API encryption key and an update only with its update password, and a guide says how to save, flash, update, read and restore it.
+Speaker setup covers how the speaker's firmware is built and installed and how the speaker is reached: the repository pins ESPHome and takes the secrets from a file that git does not see, the speaker joins Wi-Fi and takes another network over USB, it accepts a client only with its API encryption key and an update only with its update password, and a guide says how to save, flash, update, read and restore it and how to talk with it after an answer.
 
 ## Depends on
 
+- `follow-up-turn.spec.md`: what the guide tells about talking on after an answer
 - Outside: ESPHome, which builds the firmware and runs it on the board
 - Outside: the Improv Serial protocol, which takes a Wi-Fi network over USB
 - Outside: git, which the secrets file is kept out of
@@ -131,6 +132,36 @@ WHEN the speaker's guide is read THE repository SHALL give in it the steps to re
 
 - GIVEN the guide WHEN it is read THEN it shows how to read the logs
 
+### SPS-B19 The guide explains talking on
+
+WHEN the speaker's guide is read THE repository SHALL explain in it that the speaker listens again after an answer (FUP-B1), so that a further question needs no "Hey Jarvis".
+
+- GIVEN the guide WHEN it is read THEN it says when the speaker listens again and what its ring shows while it does
+
+### SPS-B20 The guide says how a conversation ends
+
+WHEN the speaker's guide is read THE repository SHALL give in it the ways to end a conversation: saying nothing, saying a word of ending (FUP-B7) and muting the speaker.
+
+- GIVEN the guide WHEN it is read THEN it names all three, with words of ending as examples
+
+### SPS-B21 The guide turns talking on off
+
+WHEN the speaker's guide is read THE repository SHALL give in it how listening again after an answer is turned off (FUP-B4).
+
+- GIVEN the guide WHEN it is read THEN it shows that `SPEAKER_FOLLOW_UP_SECONDS` or `SPEAKER_FOLLOW_UP_TURNS` set to `0` turns it off
+
+### SPS-B22 The guide says what goes to Claude
+
+WHEN the speaker's guide is read THE repository SHALL say in it that what a follow-up turn hears goes to Claude as text and never as sound, also when it was not meant for the speaker.
+
+- GIVEN the guide WHEN it is read THEN it says that words of a television or of people talking, heard in a follow-up turn, reach Claude as text
+
+### SPS-B23 The guide says what is not kept
+
+WHEN the speaker's guide is read THE repository SHALL say in it that words not meant for the speaker are not kept in the conversation, in a log or in a trace (FUP-B13, FUP-B14).
+
+- GIVEN the guide WHEN it is read THEN it names the three places that do not keep such words
+
 ## Acceptance criteria
 
 - SPS-AC1 (SPS-B1): The repository names one exact ESPHome version and its commands run that one
@@ -151,3 +182,8 @@ WHEN the speaker's guide is read THE repository SHALL give in it the steps to re
 - SPS-AC16 (SPS-B16): The guide gives the steps to build and flash over USB
 - SPS-AC17 (SPS-B17): The guide gives the steps to update over the air
 - SPS-AC18 (SPS-B18): The guide gives the steps to read the logs
+- SPS-AC19 (SPS-B19): The guide says that the speaker listens again after an answer without "Hey Jarvis", and what the ring shows then
+- SPS-AC20 (SPS-B20): The guide names silence, a word of ending and mute as the ways to end a conversation
+- SPS-AC21 (SPS-B21): The guide gives the setting that turns listening again off
+- SPS-AC22 (SPS-B22): The guide says that the words of a follow-up turn go to Claude as text, also when not meant for the speaker, and that the sound does not
+- SPS-AC23 (SPS-B23): The guide says that words not meant for the speaker are not kept in the conversation, in a log or in a trace
