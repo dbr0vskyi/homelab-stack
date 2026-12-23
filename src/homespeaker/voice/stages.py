@@ -45,6 +45,8 @@ def answer(
     settings: Settings,
     client: anthropic.Anthropic,
     earlier: Sequence[Exchange] = (),
+    hand_over: Callable[..., object] | None = None,
+    lines: Sequence[str] = (),
     follow_up: bool = False,
     on_tool_call: Callable[[], None] | None = None,
 ) -> asyncio.Task[Answered]:
@@ -52,11 +54,11 @@ def answer(
 
     A caller that may be cancelled awaits `asyncio.shield(task)` and keeps the
     task: the agent then goes on, and its outcome can still be traced.
-    `follow_up` and `on_tool_call` are `run_turn`'s; the latter is called from
-    the agent's thread.
+    `hand_over`, `lines`, `follow_up` and `on_tool_call` are those of `run_turn`;
+    the last is called from the agent's thread.
     """
     return asyncio.create_task(
-        _answer(question, settings, client, earlier, follow_up, on_tool_call)
+        _answer(question, settings, client, earlier, hand_over, lines, follow_up, on_tool_call)
     )
 
 
@@ -65,6 +67,8 @@ async def _answer(
     settings: Settings,
     client: anthropic.Anthropic,
     earlier: Sequence[Exchange],
+    hand_over: Callable[..., object] | None,
+    lines: Sequence[str],
     follow_up: bool,
     on_tool_call: Callable[[], None] | None,
 ) -> Answered:
@@ -79,6 +83,8 @@ async def _answer(
             client=client,
             tools=default_tools(settings),
             earlier=earlier,
+            hand_over=hand_over,
+            lines=lines,
             follow_up=follow_up,
             on_tool_call=on_tool_call,
         )

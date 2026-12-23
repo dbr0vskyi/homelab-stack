@@ -14,10 +14,15 @@ class ModelCall:
     """One request to the model and what it cost."""
 
     model: str
-    input_tokens: int
+    input_tokens: int  # all of them, the cached ones below included
     output_tokens: int
     started_ns: int
     ended_ns: int
+    # The other numbers that are billed, each at a price of its own.
+    cache_read_tokens: int = 0
+    cache_write_5m_tokens: int = 0  # written to the cache, to be kept for 5 minutes
+    cache_write_1h_tokens: int = 0  # written to the cache, to be kept for 1 hour
+    web_searches: int = 0
 
 
 @dataclass(frozen=True)
@@ -59,6 +64,8 @@ class TurnResult:
     tool_calls: tuple[ToolCall, ...]
     model_calls: tuple[ModelCall, ...]
     seconds: float
+    # AGT-B55: the turn ended at a hand-over tool, so there is no answer.
+    handed_over: bool = False
 
     @property
     def input_tokens(self) -> int:

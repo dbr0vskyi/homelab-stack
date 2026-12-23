@@ -96,9 +96,15 @@ def run(
     question: str = "What time is it?",
     tools: ToolRegistry | None = None,
     earlier: Sequence[Exchange] = (),
+    hand_over: Callable[..., object] | None = None,
+    lines: Sequence[str] = (),
 ) -> TurnResult:
     # Passed only when there is one, so the other tests keep their call.
     extra: dict[str, Any] = {"earlier": earlier} if earlier else {}
+    if hand_over:
+        extra["hand_over"] = hand_over
+    if lines:
+        extra["lines"] = lines
     return agent.run_turn(
         question,
         settings=Settings(),
@@ -172,6 +178,112 @@ def test_instructions_are_the_repository_file_read_each_turn(
     assert [r["system"] for r in claude.requests] == ["First version.", "Second version."]
 
 
+def test_lines_added_to_a_turn_follow_the_instructions_file(clean_env: Path) -> None:
+    # AGT-AC5, AC 1
+    file_text = agent.INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    claude = FakeClaude(asks(use("say_hello", {})), words())
+    run(claude, say_hello, lines=("First added line.", "Second added line."))
+    expected = file_text + "First added line.\nSecond added line.\n"
+    assert [request["system"] for request in claude.requests] == [expected] * 2
+
+    claude = FakeClaude(words())
+    run(claude)
+    assert claude.requests[0]["system"] == file_text
+
+
+def pass_on() -> str:
+    """Pass the question on."""
+    return ""
+
+
+def test_a_hand_over_tool_ends_the_turn(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # AGT-AC52, AGT-AC53, AGT-AC54, AGT-AC14, AC 2
+    clock = SteppingClock()
+    monkeypatch.setattr(agent, "time", clock)
+    tools = ToolRegistry([say_hello])
+    claude = FakeClaude(asks(use("pass_on", {}), tokens=(20, 7)))
+    claude.on_call = lambda: clock.advance(0.5)
+    result = run(claude, tools=tools, hand_over=pass_on)
+    assert [tool["name"] for tool in claude.requests[0]["tools"]] == ["say_hello", "pass_on"]
+    assert len(claude.requests) == 1
+    assert (result.answer, result.handed_over) == ("", True)
+    assert [(c.name, c.arguments, c.failed) for c in result.tool_calls] == [("pass_on", {}, False)]
+    assert (result.input_tokens, result.output_tokens) == (20, 7)
+    assert result.seconds == 0.5
+
+    # The next turn has no hand-over tool, and it ends in words.
+    claude = FakeClaude(words())
+    result = run(claude, tools=tools)
+    assert [tool["name"] for tool in claude.requests[0]["tools"]] == ["say_hello"]
+    assert result.handed_over is False
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [
+        # After an earlier round of another tool.
+        [asks(use("say_hello", {}, "a")), asks(use("pass_on", {}, "b"))],
+        # In one reply with another tool: both run first.
+        [asks(use("pass_on", {}, "a"), use("say_hello", {}, "b"))],
+    ],
+)
+def test_a_hand_over_beside_another_tool_ends_the_turn_after_every_call(
+    clean_env: Path, replies: list[dict[str, Any]]
+) -> None:
+    # AGT-AC53, AGT-AC54, AGT-AC14, AC 2
+    claude = FakeClaude(*replies)
+    result = run(claude, say_hello, hand_over=pass_on)
+    assert len(claude.requests) == len(replies)
+    assert (result.answer, result.handed_over) == ("", True)
+    assert sorted((c.name, c.output) for c in result.tool_calls) == [
+        ("pass_on", ""),
+        ("say_hello", "hello"),
+    ]
+    assert result.total_tokens == 15 * len(replies)
+
+
+def test_a_hand_over_that_fails_or_is_cut_off_does_not_end_as_handed_over(
+    clean_env: Path,
+) -> None:
+    # AGT-AC54, AC 2
+    claude = FakeClaude(asks(use("pass_on", {"why": "news"})), words("I do not know."))
+    result = run(claude, hand_over=pass_on)
+    assert len(claude.requests) == 2
+    assert claude.results(1)[0]["is_error"] is True
+    assert (result.answer, result.handed_over) == ("I do not know.", False)
+
+    claude = FakeClaude(message([use("pass_on", {})], "max_tokens"))
+    result = run(claude, hand_over=pass_on)
+    assert (result.answer, result.handed_over) == ("Sorry, I could not finish that.", False)
+    assert result.tool_calls == ()
+
+
+def test_a_failed_call_beside_or_of_the_hand_over(clean_env: Path) -> None:
+    # AGT-AC53, AGT-AC12, AC 2
+    # Another tool that fails does not keep the hand-over from ending the turn.
+    claude = FakeClaude(asks(use("pass_on", {}, "a"), use("broken", {}, "b")))
+    result = run(claude, broken, hand_over=pass_on)
+    assert len(claude.requests) == 1
+    assert (result.answer, result.handed_over) == ("", True)
+    assert [(call.name, call.failed) for call in result.tool_calls] == [
+        ("pass_on", False),
+        ("broken", True),
+    ]
+
+    # A hand-over that raises did not hand over, so the model answers itself.
+    def unreachable() -> str:
+        """Pass the question on."""
+        raise RuntimeError("no one is there\nat all")
+
+    claude = FakeClaude(asks(use("unreachable", {})), words("I do not know."))
+    result = run(claude, hand_over=unreachable)
+    (sent,) = claude.results(1)
+    assert sent["is_error"] is True
+    assert sent["content"].startswith("Error: ")
+    assert "\n" not in sent["content"]
+    assert (result.answer, result.handed_over) == ("I do not know.", False)
+
+
 def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env: Path) -> None:
     # AGT-AC6, AGT-AC7, AC 8, AC 9
     # AGT-AC33
@@ -180,6 +292,7 @@ def test_instructions_ask_for_speakable_answers_and_distrust_tool_text(clean_env
     run(claude)
     system = claude.requests[0]["system"]
     assert "Use a tool when the question needs information you do not have" in system
+    assert "never for a greeting or a thank-you" in system
     for wanted in (
         "English",
         "at most two short sentences and 25 words",
@@ -276,10 +389,29 @@ def test_instructions_say_what_earlier_exchanges_are_for(clean_env: Path) -> Non
         "Use the earlier questions and answers only to understand a question that refers to them",
         "A question that names its own stop or line, or is about something else,"
         " stands on its own.",
-        "Trams have left since an earlier answer, so call the tool again for every question"
-        " about trams, and never repeat a time from an earlier answer.",
+        "Trams have left since an earlier answer, so call the tram departures tool again for"
+        " every question about trams, and never repeat a time from an earlier answer.",
     ):
         assert wanted in system
+
+
+def test_instructions_say_how_to_answer_about_the_weather(clean_env: Path) -> None:
+    # AGT-AC42, AGT-AC43, AC 8
+    # AGT-AC55, AGT-AC56, AGT-AC57, AC 13
+    claude = FakeClaude(words())
+    run(claude)
+    system = claude.requests[0]["system"]
+    for wanted in (
+        "The weather changes too: call the weather tool for every question about the weather,"
+        " also for a coat or an umbrella, and never repeat an earlier answer about the weather.",
+        "For the weather, say only what was asked, with units in words, such as"
+        ' "three degrees". Say "minus" only for a temperature below zero, and "zero degrees"'
+        " for 0.",
+        "For the weather of several days, give the overall picture and the one day that"
+        " differs most, not a list of days.",
+    ):
+        assert wanted in system
+    assert "minus three degrees" not in system
 
 
 def test_earlier_exchanges_come_before_the_question(clean_env: Path) -> None:
@@ -345,7 +477,7 @@ def test_default_tools_tell_the_time_of_the_set_zone(
     after = now_there()
     for request in claude.requests:
         names = [tool["name"] for tool in request["tools"]]
-        assert names == ["current_date_and_time", "tram_departures"]
+        assert names == ["current_date_and_time", "tram_departures", "weather"]
     # The minute may change while the turn runs.
     assert claude.results(1)[0]["content"] in {before, after}
 

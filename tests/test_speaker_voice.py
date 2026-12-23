@@ -28,6 +28,7 @@ FLAGS = (
     "listen_asked",
     "stream_open",
     "speech_playing",
+    "answer_silent",
 )
 RING = ("ring_state", "shown_state")  # what the ring should show, and what it shows
 RING_SCRIPTS = ("update_ring", "show_state")
@@ -71,6 +72,7 @@ class Device:
         self.flags = {name: name in flags for name in FLAGS}
         self.mic_muted = False
         self.limit = False  # the script `turn_limit` is counting
+        self.quiet = False  # the script `answer_silence` is counting
         self.due = False  # the script `follow_up` is waiting out its pause
         self.pause = 0  # the global `listen_pause`
         self.pause_ms = 0  # the argument of the last call of `listen`
@@ -111,6 +113,13 @@ class Device:
             self.limit = False
             self.script("turn_limit")
 
+    def a_second_passes(self) -> None:
+        """So long that `answer_silence`, if it is counting, runs out."""
+        if self.quiet:
+            self.quiet = False
+            self.script("answer_silence")
+        self.tick()
+
     def boot(self) -> None:
         self.run(self.config["esphome"]["on_boot"]["then"])
 
@@ -147,6 +156,8 @@ class Device:
                 self.log.append((value["id"], self.flags[value["id"]]))
             case "script.execute" | "script.stop" if value == "turn_limit":
                 self.limit = kind == "script.execute"
+            case "script.execute" if value == "answer_silence":
+                self.quiet = True
             case "script.execute" | "script.stop" if value == "follow_up":
                 self.due = kind == "script.execute"
                 self.log.append((kind, value))
@@ -487,6 +498,38 @@ def test_speech_plays_only_once_its_audio_is_there(
     assert look(device.looks[-1]) == LOOKS[state]
     device.wake_word()
     assert (("script.execute", "interrupt") in device.log) is interrupts
+
+
+# SPK-AC36
+@pytest.mark.parametrize("muted", [False, True])
+def test_a_silence_within_an_answer_shows_thinking_and_can_be_interrupted(muted: bool) -> None:
+    device = Device(turn=True, playing=True, audio=True, muted=muted)
+    device.run(device.config["voice_assistant"]["on_tts_stream_start"])
+    device.tick()
+    assert look(device.looks[-1]) == LOOKS["speaking"]
+
+    device.audio = False  # the end of `Let me check.`
+    device.tick()
+    assert look(device.looks[-1]) == LOOKS["speaking"]  # no flicker between two sentences
+    device.a_second_passes()
+    assert look(device.looks[-1]) == LOOKS["muted" if muted else "thinking"]
+    assert device.flags["speech_playing"]
+
+    device.audio = True  # the answer goes on
+    device.tick()
+    assert look(device.looks[-1]) == LOOKS["speaking"]
+
+    device.audio = False
+    device.a_second_passes()
+    device.wake_word()
+    assert (("script.execute", "interrupt") in device.log) is not muted
+
+
+# SPK-AC36
+def test_the_ring_waits_a_second_before_it_shows_a_silence() -> None:
+    (script,) = [s for s in speaker()["script"] if s["id"] == "answer_silence"]
+    assert script["mode"] == "restart"
+    assert script["then"][0] == {"delay": "1s"}
 
 
 # SPK-AC7
