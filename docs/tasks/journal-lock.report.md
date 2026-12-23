@@ -14,6 +14,7 @@ The results of `make check` and of the gate's own runs are not part of this repo
 - `uv run pytest tests/test_journal.py tests/test_outbox.py`: passed, 36 tests, after the code change
 - `uv run pytest tests/test_journal.py` before the code change: the two new tests failed (the writer did not wait; `LOCK_WAIT_SECONDS` did not exist), the other 24 passed
 - `uv run pytest -q tests/test_journal.py -k "waits_for_the_line or held_locked or two_processes"`: passed in ten runs issued together, 3 tests each
+- `uv run pytest tests/test_journal.py` after `test_a_journal_held_locked_holds_no_message_back` was changed to assert the message's text and chat, as BTASK-AC17 asks: passed, 26 tests
 - `make check`: not run by itself; left to the preview
 
 ## Deviations
