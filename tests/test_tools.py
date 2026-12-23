@@ -191,6 +191,19 @@ def test_two_tools_of_one_name_are_refused() -> None:
         ToolRegistry([say_hello, say_hello])
 
 
+# AGT-AC44, AC 2
+def test_a_registry_with_one_tool_more_leaves_the_first_one_as_it_is() -> None:
+    first = ToolRegistry([say_hello])
+    longer = first.with_tool(set_timer)
+
+    assert [definition["name"] for definition in longer.definitions()] == ["say_hello", "set_timer"]
+    assert longer.run("say_hello", {}) == ("hello", False)
+    assert longer.run("set_timer", {"minutes": 3}) == ("timer: 3", False)
+    assert [definition["name"] for definition in first.definitions()] == ["say_hello"]
+    with pytest.raises(ValueError, match="say_hello"):
+        first.with_tool(say_hello)
+
+
 # AGT-B10
 def test_a_tool_runs_with_the_given_arguments() -> None:
     received: list[tuple[int, str]] = []
