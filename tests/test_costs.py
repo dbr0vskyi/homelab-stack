@@ -1,4 +1,4 @@
-"""The cost of model calls, as telegram-bot.spec.md states it (TGB-B20, B22, B23)."""
+"""The cost of model calls, as question-journal.spec.md states it (JRN-B9, B22, B23)."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def entry(*calls: ModelCall) -> Entry:
     ],
     ids=["cache read", "5-minute write", "1-hour write", "output", "searches", "all at once"],
 )
-# TGB-AC19, AC 15
+# JRN-AC10, AC 15
 def test_each_billed_number_is_counted_once_at_its_own_price(
     made: ModelCall, dollars: float
 ) -> None:
@@ -85,15 +85,15 @@ def test_the_calls_and_the_entries_are_added_up() -> None:
     assert entries_cost([entry(made, made), entry(made)], TEST_PRICES) == pytest.approx(6.00)
 
 
-# TGB-AC22
+# ALR-AC2
 def test_a_model_without_a_price_counts_only_its_searches() -> None:
     made = call("claude-test-model", MILLION, MILLION, read=1000, write_5m=1000, searches=3)
     assert calls_cost([made], TEST_PRICES) == pytest.approx(0.03)
     assert entries_cost([entry(made)], TEST_PRICES) == pytest.approx(0.03)
 
 
-# TGB-AC21, AC 10
 @pytest.mark.usefixtures("clean_env")
+# JRN-AC11, AC 10
 def test_both_default_models_have_every_price(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEAKER_SPEND_ALERTS", "1")
     settings = Settings()

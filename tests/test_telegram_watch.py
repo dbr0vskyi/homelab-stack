@@ -1,9 +1,11 @@
-"""The alerts of telegram-bot.spec.md, with a clock that the test moves."""
+"""The alerts of owner-alerts.spec.md, with a clock that the test moves."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -12,7 +14,8 @@ from homespeaker.gateway import control
 from homespeaker.journal import Journal
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
-from homespeaker.telegram.watch import Watch, speaker_connected
+from homespeaker.telegram import watch
+from homespeaker.telegram.watch import Watch, cost, speaker_connected
 from tests.test_gateway_command import gateway_env
 
 __all__ = ["gateway_env"]  # fixture
@@ -34,7 +37,7 @@ class Home:
         self.watch = Watch(
             Settings(),
             self.journal,
-            self._send,
+            self.send,
             now=lambda: self.now,
             connected=self._is_connected,
         )
@@ -42,7 +45,7 @@ class Home:
     async def _is_connected(self) -> bool:
         return self.connected
 
-    async def _send(self, text: str) -> None:
+    async def send(self, text: str) -> None:
         if not self.telegram_works:
             raise ConnectionError
         self.sent.append(text)
@@ -65,7 +68,7 @@ def home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Home:
     return Home()
 
 
-# TGB-AC7
+# TGB-AC7, AC 6
 def test_an_outage_is_told_once_and_so_is_its_end(home: Home) -> None:
     home.connected = False
     home.pass_time(3)
@@ -98,7 +101,7 @@ def test_without_a_speaker_nothing_is_watched(home: Home, monkeypatch: pytest.Mo
     assert home.sent == []
 
 
-# TGB-AC8
+# TGB-AC8, AC 7
 def test_yesterdays_errors_are_told_once_after_nine(home: Home) -> None:
     home.now -= timedelta(days=1)
     for _ in range(3):
@@ -122,8 +125,19 @@ def test_yesterdays_errors_are_told_once_after_nine(home: Home) -> None:
     home.pass_time(1)
     assert len(home.sent) == 1
 
+    # A bot that starts after 9:00 and has not told yesterday's failures does so at once.
+    home.journal.record("speaker", failed_stage="agent", cause="TimeoutError")
+    home.now += timedelta(days=1)
+    home.start()
+    home.pass_time(1)
+    assert home.sent[1:] == [
+        "Yesterday 1 of 1 questions failed:\n• speaker, agent: TimeoutError (1x)"
+    ]
+    home.pass_time(5)
+    assert len(home.sent) == 2
 
-# TGB-AC9
+
+# TGB-AC9, AC 8
 def test_each_amount_is_told_once_a_month_and_only_the_highest_passed(home: Home) -> None:
     home.spend(4)
     home.pass_time(1)
@@ -139,16 +153,153 @@ def test_each_amount_is_told_once_a_month_and_only_the_highest_passed(home: Home
     home.spend(11)
     home.pass_time(2)
     assert home.sent[1:] == ["Claude has cost about $11.00 this month. That is past your $10 mark."]
+    home.start()
+    home.pass_time(2)
+    assert len(home.sent) == 2  # the $5 passed at the same time stays untold
+
+    home.now += timedelta(days=31)  # February
+    home.spend(5)
+    home.pass_time(1)
+    assert home.sent[2:] == ["Claude has cost about $5.00 this month. That is past your $5 mark."]
 
 
 # TGB-AC10
 def test_an_alert_that_was_not_sent_is_sent_later_and_once(home: Home) -> None:
     home.spend(6)
     home.telegram_works = False
+    home.connected = False
     home.pass_time(10)
+    home.connected = True  # the outage ends before anything could be told
+    home.pass_time(2)
     home.telegram_works = True
+    home.pass_time(1)  # the very next check
+    assert home.sent == ["Claude has cost about $6.00 this month. That is past your $5 mark."]
     home.pass_time(5)
     assert len(home.sent) == 1
+
+
+# TGB-AC10, TGB-B11
+def test_a_slow_failing_send_is_tried_again_in_time(
+    home: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(watch, "CHECK_SECONDS", 0.4)
+    monkeypatch.delenv("SPEAKER_HOST")  # only the spending alert is sent
+    home.spend(6)
+    attempts: list[float] = []
+
+    async def send(_: str) -> None:
+        attempts.append(asyncio.get_running_loop().time())
+        await asyncio.sleep(0.3)
+        raise ConnectionError
+
+    async def run() -> None:
+        alerts = Watch(Settings(), home.journal, send, now=lambda: home.now)
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(alerts.run(), 1.5)
+
+    asyncio.run(run())
+
+    assert len(attempts) >= 3
+    assert all(later - earlier < 0.55 for earlier, later in pairwise(attempts))
+
+
+# TGB-AC7
+@pytest.mark.usefixtures("gateway_env")
+def test_without_a_running_gateway_the_speaker_counts_as_down(home: Home) -> None:
+    home.watch = Watch(Settings(), home.journal, home.send, now=lambda: home.now)
+    home.pass_time(3)
+    assert home.sent == []
+    home.pass_time(1)
+    assert home.sent == ["The speaker is down: it has not been connected for 3 minutes."]
+
+
+# ALR-AC6
+def test_a_restart_starts_the_three_minutes_over(home: Home) -> None:
+    home.connected = False
+    home.pass_time(2)
+    home.start()
+    home.pass_time(3)
+    assert home.sent == []
+    home.pass_time(1)
+    assert home.sent == ["The speaker is down: it has not been connected for 3 minutes."]
+
+
+def record_yesterdays_failure(home: Home) -> None:
+    home.now -= timedelta(days=1)
+    home.journal.record("speaker", failed_stage="agent", cause="TimeoutError")
+    home.now += timedelta(days=1)
+
+
+# ALR-AC5
+def test_a_summary_that_is_not_sent_holds_up_no_other_alert(home: Home) -> None:
+    record_yesterdays_failure(home)
+    home.now += timedelta(hours=2)  # 9:00
+    home.spend(6)
+    summary_works = False
+
+    async def send(text: str) -> None:
+        if text.startswith("Yesterday") and not summary_works:
+            raise ConnectionError
+        await home.send(text)
+
+    alerts = Watch(Settings(), home.journal, send, now=lambda: home.now)
+    asyncio.run(alerts.check())
+    assert home.sent == ["Claude has cost about $6.00 this month. That is past your $5 mark."]
+    summary_works = True
+    asyncio.run(alerts.check())
+    assert [text.split()[0] for text in home.sent] == ["Claude", "Yesterday"]
+
+
+# ALR-AC5
+def test_a_journal_that_cannot_be_read_holds_up_no_outage_alert(
+    home: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreadable(*_: object) -> None:
+        raise OSError
+
+    monkeypatch.setattr(home.journal, "read", unreadable)
+    home.now += timedelta(hours=2)  # 9:00: the summary and the cost need the journal
+    home.connected = False
+    home.pass_time(4)
+    assert home.sent == ["The speaker is down: it has not been connected for 3 minutes."]
+
+
+# ALR-AC4
+def test_a_restart_tells_nothing_twice(home: Home) -> None:
+    record_yesterdays_failure(home)
+    home.now += timedelta(hours=2)  # 9:00
+    home.spend(6)
+    home.connected = False
+    home.pass_time(5)
+    assert len(home.sent) == 3
+    home.start()
+    home.pass_time(10)
+    assert len(home.sent) == 3
+
+
+# ALR-AC1
+def test_the_month_of_the_cost_is_the_homes(home: Home) -> None:
+    home.now = datetime(2027, 1, 15, 12, 0, tzinfo=UTC)
+    home.spend(6)
+    home.pass_time(1)
+    home.now = datetime(2027, 1, 31, 23, 30, tzinfo=UTC)  # 0:30 on 1 February in Warsaw
+    home.spend(7)
+    home.pass_time(1)
+    assert home.sent == [
+        "Claude has cost about $6.00 this month. That is past your $5 mark.",
+        "Claude has cost about $7.00 this month. That is past your $5 mark.",
+    ]
+
+
+# ALR-AC2
+def test_a_model_without_a_price_costs_nothing(home: Home) -> None:
+    priced = ModelCall("claude-haiku-5-5", 1_000_000, 0, 0, 1)
+    unpriced = ModelCall("claude-test-model", 1_000_000, 1_000_000, 0, 1)
+    home.journal.record("speaker", [priced, unpriced])
+    home.journal.record("speaker", [unpriced])
+    today = home.now.date()
+
+    assert cost(home.journal.read(today, today)) == pytest.approx(0.10)
 
 
 @pytest.mark.usefixtures("gateway_env")

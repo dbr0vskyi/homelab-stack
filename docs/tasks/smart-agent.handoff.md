@@ -16,17 +16,17 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 - G8: `docs/specs/brain-client.spec.md` (BASK-B10 to BASK-B12), criterion 14
 - G9: `docs/specs/settings.spec.md` (CFG-B2)
 - G10: `docs/specs/overview.spec.md` (SYS-B1, SYS-AC1 and the Purpose)
-- G11: `docs/specs/telegram-bot.spec.md` (TGB-B10, TGB-B12, TGB-B20, TGB-B21) and `docs/specs/brain-records.spec.md` (BREC-B1 to BREC-B4), criterion 15
-- G12: `docs/specs/telegram-bot.spec.md` (TGB-B23, TGB-B24)
+- G11: `docs/specs/telegram-bot.spec.md` (TGB-B10, TGB-B12, JRN-B9, JRN-B8) and `docs/specs/brain-records.spec.md` (BREC-B1 to BREC-B4), criterion 15
+- G12: `docs/specs/telegram-bot.spec.md` (ALR-B1, ALR-B2)
 - G13: no document; TGB-B18 and TGB-AC16 cover it
-- G14: `docs/research/claude-sonnet-5-6-prices.rsrch.md`; the held price is TGB-B22, criterion 10
+- G14: `docs/research/claude-sonnet-5-6-prices.rsrch.md`; the held price is JRN-B10, criterion 10
 - G15: `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md`
 - G16: `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md`, with the largest cost of criterion 15
 - G17: `docs/specs/brain-service.spec.md` (BSVC-B9), criterion 13
 
 ## Uncertainties closed
 
-- U1: Answered: the task's "Out of scope" excludes any change in `telegram/` (`docs/tasks/smart-agent.task.md`, line 20), so option b holds. The agent that operates this run settled it from that section; the owner did not answer it. The new counts are recorded and one shared, tested sum outside `telegram/` prices journal entries completely (TGB-B20). The clause of criterion 15 about the spending alerts stays (TGB-B10, TGB-AC24) and is not done until `telegram/watch.py` calls that sum.
+- U1: Answered: the task's "Out of scope" excludes any change in `telegram/` (`docs/tasks/smart-agent.task.md`, line 20), so option b holds. The agent that operates this run settled it from that section; the owner did not answer it. The new counts are recorded and one shared, tested sum outside `telegram/` prices journal entries completely (JRN-B9). The clause of criterion 15 about the spending alerts stays (TGB-B10, TGB-B10's full cost) and is not done until `telegram/watch.py` calls that sum.
 - U2: Assumed: default a, the limits of BLIM-B1 to BLIM-B8 and BLIM-B11, with searches and page reads counted per research task and per voice question, as a direction of the agents that operate this run settled. If wrong: questions end as "could not finish" or wait too often, or the home spends more at once than wanted.
 - U3: Settled after discovery by a direction of the agents that operate this run, not by the owner: neither option as written. The last request the limits allow closes the run and answers from what it has (BLIM-B9); "could not finish" is left for a run that cannot make even that request (BLIM-B10). If wrong: an answer in part is taken for a whole one.
 - U4: Assumed: default a, a terminal conversation with memory and no reminders (BASK-B12, REM-B10). If wrong: a reminder cannot be set or tried from the terminal.
@@ -47,7 +47,7 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 - `docs/specs/brain-service.spec.md`: new
 - `docs/specs/settings.spec.md`: CFG-B2
 - `docs/specs/overview.spec.md`: Purpose, SYS-B1, SYS-AC1
-- `docs/specs/telegram-bot.spec.md`: Purpose, TGB-B10, TGB-B12, TGB-AC11, new TGB-B20 to TGB-B24 and TGB-AC19 to TGB-AC24
+- `docs/specs/telegram-bot.spec.md`: Purpose, TGB-B10, TGB-B12, TGB-AC11, new JRN-B9 to ALR-B2 and JRN-AC10 to TGB-B10's full cost
 
 ## Decisions
 
@@ -62,7 +62,7 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 - U7: default taken b.
 - A model call of criterion 8 is any request to the model, continuations and summaries included.
 - Both agents are built with `create_deep_agent`, narrowed (decision record): file tools hidden, no general-purpose sub-agent, no moving of large content into files, own middleware for every limit, `drop_block`, 5-minute cache.
-- A recorded call's input tokens include cache reads and writes, as LangChain reports them (TGB-B21). A `pending` reply holds no calls; the agent journals what no caller records (BREC-B2, BREC-B4).
+- A recorded call's input tokens include cache reads and writes, as LangChain reports them (JRN-B8). A `pending` reply holds no calls; the agent journals what no caller records (BREC-B2, BREC-B4).
 - A simple question must be cheap (agreed with the coordinator): no agent is offered the file tools, and instructions and tool descriptions stay short (decision record).
 
 ## Inferred behaviours
@@ -88,8 +88,8 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 - BREC-B2: read in the draft, `src/homespeaker/brain/service.py` (line 92)
 - BREC-B4 (the place, `terminal`): `src/homespeaker/journal.py` (lines 44-51) holds where a question was asked
 - BSVC-B8 (the name `ENABLE_BRAIN`): the pattern of `scripts/lib/services.sh` (lines 41-48)
-- TGB-B23: read in `src/homespeaker/telegram/watch.py` (lines 167-174)
-- TGB-B24: read in `src/homespeaker/telegram/bot.py` (lines 195-196)
+- ALR-B1: read in `src/homespeaker/telegram/watch.py` (lines 167-174)
+- ALR-B2: read in `src/homespeaker/telegram/bot.py` (lines 195-196)
 
 ## Open questions
 
@@ -99,7 +99,7 @@ The task adds `homespeaker brain`, a smart agent built with Deep Agents on a lar
 
 Not done within the task's scope:
 
-- Criterion 15's alert clause (TGB-AC24): `telegram/watch.py`, `cost` (lines 167-174), adds input and output tokens only, and the bot's own work changes it later, after both branches are merged. The code report names the shared cost function of TGB-B20 with its module and signature, so that the change there is one call, and lists the clause as not done. `telegram/bot.py` (lines 195-196) also warns for `SPEAKER_LLM_MODEL` only.
+- Criterion 15's alert clause (TGB-B10's full cost): `telegram/watch.py`, `cost` (lines 167-174), adds input and output tokens only, and the bot's own work changes it later, after both branches are merged. The code report names the shared cost function of JRN-B9 with its module and signature, so that the change there is one call, and lists the clause as not done. `telegram/bot.py` (lines 195-196) also warns for `SPEAKER_LLM_MODEL` only.
 
 Before the cost figures are relied on:
 
@@ -125,7 +125,7 @@ Where the draft departs from the documents:
 - A research task's call limit ends only the task, and a fourth task is only refused; a passed search limit is not noticed; continuations and summaries are not counted (BLIM-B3, BLIM-B9)
 - It has no spending limit, no bound on what a request sends, lets research tasks' requests run at once, asks for 16,000 output tokens and 8,000 tokens a page for text and voice alike, and asks a model without a price (BLIM-B12 to BLIM-B22)
 - It leaves the file middleware's moving of large content on: both of its limits have to be `None`, for every agent and sub-agent (research note F17)
-- No cache counts, searches or tool calls of Anthropic's web tools are recorded; `ModelCall` and the journal's `Usage` need the fields, and lines without them must still be read, since invalid lines are skipped (TGB-B21, BREC-B6)
+- No cache counts, searches or tool calls of Anthropic's web tools are recorded; `ModelCall` and the journal's `Usage` need the fields, and lines without them must still be read, since invalid lines are skipped (JRN-B8, BREC-B6)
 - `LANGSMITH_TRACING_V2` is not set, so an inherited `true` wins (BREC-B7)
 - The thread id is the conversation's name, which the SQLite driver logs at DEBUG (BREC-B8, research note F11)
 - A cancelled run has no trace and no journal entry, a run without a model call no trace, a voice question without owner replies with no `model_calls`, late work is journalled as `agent` (BREC-B1, BREC-B4, BREC-B5)
@@ -154,8 +154,8 @@ Cases no criterion asks for:
 - The length at which a memory is shortened has to sit well below the bound of BLIM-B14, research reports included
 - A message longer than that bound (only a local client can send one), and long `earlier` exchanges that put a voice question over BLIM-B15
 - A voice answer cut at 4,000 output tokens fails the run (BRAIN-B13), so the thinking effort for voice matters; a research report can be cut at 8,000
-- A warning at start when `SPEAKER_BRAIN_MODEL` has no held price (BLIM-B22), as TGB-B24 has it for the light agent
-- What a run has spent needs the shared sum of TGB-B20 while the run works, before the next request
+- A warning at start when `SPEAKER_BRAIN_MODEL` has no held price (BLIM-B22), as ALR-B2 has it for the light agent
+- What a run has spent needs the shared sum of JRN-B9 while the run works, before the next request
 - The container needs `TELEGRAM_ACCOUNTS`, `SPEAKER_BRAIN_MODEL`, `SPEAKER_TIMEZONE`, `SPEAKER_LOG_LEVEL`, `SPEAKER_DATA_DIR` and `LANGFUSE_HOST`; `README.md`, `docs/setup-guide.md`, `CHANGELOG.md` and `.env.example` need the service and setting
 
 ## Reach
@@ -187,7 +187,7 @@ Cases no criterion asks for:
 - `docs/specs/reminders.spec.md` (REM-B1 to REM-B10): reminders
 - `docs/specs/brain-client.spec.md` (BASK-B1 to BASK-B13): client, pending, stop and `think`
 - `docs/specs/brain-service.spec.md` (BSVC-B1 to BSVC-B9): the service and its scripts
-- `docs/specs/telegram-bot.spec.md` (TGB-B10, TGB-B12, TGB-B20 to TGB-B24): journal and cost
+- `docs/specs/telegram-bot.spec.md` (TGB-B10, TGB-B12, JRN-B9 to ALR-B2): journal and cost
 - `docs/adr/smart-agent-on-a-narrowed-deep-agents-harness.adr.md` (Decision, Assumptions): how the harness is narrowed and what the figures rest on
 - `docs/research/deep-agents-and-claude-api-behaviour.rsrch.md` (F1 to F18): what the libraries and the API do
 - `docs/research/claude-sonnet-5-6-prices.rsrch.md` (F1 to F10): prices and how LangChain reports counts

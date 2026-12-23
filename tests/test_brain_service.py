@@ -542,9 +542,24 @@ def test_a_stop_while_a_voice_question_is_given_up_does_not_record_it_twice(
 
 # BASK-AC5, BRAIN-AC12, AC 6
 def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
-    claude: FakeClaude, gate: Gate
+    claude: FakeClaude, gate: Gate, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     claude.script = lambda body: reply(use("current_date_and_time"))
+    queued, given_up = asyncio.Event(), asyncio.Event()
+    handle = BrainService.handle
+
+    async def watched(self: BrainService, request: Request) -> Reply:
+        # `handle` starts the run before it first waits, so the loop's next turn has it queued.
+        second = request.incoming is not None and request.incoming.text == "bravo"
+        if second:
+            asyncio.get_running_loop().call_soon(queued.set)
+        try:
+            return await handle(self, request)
+        finally:
+            if second:
+                given_up.set()
+
+    monkeypatch.setattr(BrainService, "handle", watched)
 
     async def scenario() -> None:
         running = asyncio.create_task(run(Settings()))
@@ -553,11 +568,11 @@ def test_a_lost_client_stops_the_work_of_a_running_and_of_a_queued_message(
         first = asyncio.create_task(ask(Incoming("alpha", "chat-1", Source.TELEGRAM)))
         await gate.requests(1)
         second = asyncio.create_task(ask(Incoming("bravo", "chat-1", Source.TELEGRAM)))
-        await asyncio.sleep(0.2)
-        second.cancel()  # closes its connection
-        await asyncio.sleep(0.2)
-        first.cancel()
         async with asyncio.timeout(10):
+            await queued.wait()
+            second.cancel()  # closes its connection
+            await given_up.wait()
+            first.cancel()
             await gate.cancelled.wait()  # the service has stopped the request under way
         gate.open()
         claude.script = lambda body: reply("Fine.")

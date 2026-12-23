@@ -426,10 +426,10 @@ def test_a_trace_holds_the_times_of_the_stages_it_is_given(
 
 @pytest.mark.parametrize("answer", ["It is noon.", None], ids=["answered", "not answered"])
 @pytest.mark.usefixtures("langfuse_keys")
+# BREC-AC4
 def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
     exported: InMemorySpanExporter, answer: str | None
 ) -> None:
-    # BREC-AC4
     settings = Settings()
     calls: list[ModelCall | FailedModelCall] = [
         ModelCall("claude-sonnet-5-6", 10, 5, 2_000, 3_000),
@@ -467,10 +467,10 @@ def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
     assert [span.name for span in exported.get_finished_spans()] == ["turn"]
 
 
+# BREC-AC4
 def test_a_run_trace_needs_both_keys_and_never_raises(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # BREC-AC4
     def send() -> None:
         tracing.send_run_trace(
             "Hello",

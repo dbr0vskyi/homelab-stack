@@ -2,20 +2,20 @@
 
 ## Purpose
 
-How much one message to the brain may use and spend, and how many messages of all conversations it works on at once. A model request is one request sent to the model: the continuation of a paused reply and a request for a summary are requests of their own. A research task is one task that a text message's model hands to the researcher. A closing request is a model request in which no tool may be called and which asks for an answer from what the run already has, saying what could not be checked; a researcher's closing request asks for its report in the same way. What a run has spent is the cost of its model requests that got a reply, research tasks and web searches included, added up as TGB-B20 does from the counts that the API reported.
+How much one message to the brain may use and spend, and how many messages of all conversations it works on at once. A model request is one request sent to the model: the continuation of a paused reply and a request for a summary are requests of their own. A research task is one task that a text message's model hands to the researcher. A closing request is a model request in which no tool may be called and which asks for an answer from what the run already has, saying what could not be checked; a researcher's closing request asks for its report in the same way. What a run has spent is the cost of its model requests that got a reply, research tasks and web searches included, added up as JRN-B9 does from the counts that the API reported.
 
 ## Depends on
 
 - `brain.spec.md`: the researcher that a text message's model hands tasks to, and the shortening of a memory
 - `brain-client.spec.md`: the reply to a failed run
-- `telegram-bot.spec.md`: how the cost of model calls is added up, and which models have a held price
+- `question-journal.spec.md`: how the cost of model calls is added up, and which models have a held price
 - Outside: the Claude API, which applies the use limit of web search and page reading to a whole turn
 
 ## Does not own
 
 - What is recorded and traced of a run that reached a limit: `brain-records.spec.md`
 - What a later message is told of such a run: `brain.spec.md`
-- How the cost of model calls is added up, and the held prices: `telegram-bot.spec.md`
+- How the cost of model calls is added up, and the held prices: `question-journal.spec.md`
 
 ## Behaviours
 
@@ -163,7 +163,7 @@ WHEN a conversation's memory would put a model request over the bound of BLIM-B1
 
 ### BLIM-B22 A model without a price is not asked
 
-WHEN a message arrives while `SPEAKER_BRAIN_MODEL` names a model with no held price (TGB-B23) THE brain SHALL answer it with a failed reply (BASK-B9) without any model request.
+WHEN a message arrives while `SPEAKER_BRAIN_MODEL` names a model with no held price (JRN-B10) THE brain SHALL answer it with a failed reply (BASK-B9) without any model request.
 
 - GIVEN a model that the repository holds no price for WHEN a message is sent THEN no request goes to the Claude API and the reply holds a failure
 - GIVEN such a model WHEN a reminder is due THEN it is sent all the same

@@ -67,6 +67,20 @@ WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exact
 - GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line THEN the line is not written
 - GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs a warning THEN the line is written
 
+### CFG-B9 Lists are separated by commas
+
+WHEN the settings read `TELEGRAM_ACCOUNTS`, `SPEAKER_SPEND_ALERTS` or `SPEAKER_PLACE_NAMES` THE settings SHALL take as the items of the value the parts between its commas, without the spaces around a part and without empty parts.
+
+- GIVEN `TELEGRAM_ACCOUNTS=100, 200,` WHEN the settings are read THEN the accounts are 100 and 200
+- GIVEN `SPEAKER_SPEND_ALERTS=,` WHEN the settings are read THEN it holds no amount
+
+### CFG-B10 A list item of the wrong kind is not valid
+
+WHEN an item of `TELEGRAM_ACCOUNTS` is not a whole number, or an item of `SPEAKER_SPEND_ALERTS` is not a number above 0, THE settings SHALL count the value as not valid (CFG-B4).
+
+- GIVEN `TELEGRAM_ACCOUNTS=100,abc` WHEN `homespeaker config` runs THEN it exits 2 and the output names `TELEGRAM_ACCOUNTS`
+- GIVEN `SPEAKER_SPEND_ALERTS=5,0` WHEN `homespeaker config` runs THEN it exits 2 and the output names `SPEAKER_SPEND_ALERTS`
+
 ## Acceptance criteria
 
 - CFG-AC1 (CFG-B1): A value in the environment wins over the same variable in `.env`, and a value in `.env` wins over the default
@@ -78,3 +92,5 @@ WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exact
 - CFG-AC7 (CFG-B7): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_LANGUAGE` when it holds anything but `en`
 - CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not
 - CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set
+- CFG-AC10 (CFG-B9): A list setting with spaces around its items and an empty part holds the items without them, and one of commas only holds none
+- CFG-AC11 (CFG-B10): A `homespeaker` command that reads the settings exits 2 and names the variable for an account that is not a whole number and for an amount of 0

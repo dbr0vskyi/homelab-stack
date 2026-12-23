@@ -6,13 +6,13 @@ A conversation with the brain sets reminders in words, sees and cancels them the
 
 ## Depends on
 
-- `telegram-bot.spec.md`: the outbox that carries a message the home writes first
+- `outbox.spec.md`: the outbox that carries a message the home writes first
 - `settings.spec.md`: the time zone
 - Outside: the system clock
 
 ## Does not own
 
-- How an outbox message reaches a chat: `telegram-bot.spec.md`
+- How an outbox message reaches a chat: `outbox.spec.md`
 - Which conversations there are and what they remember: `brain.spec.md`
 - Which tools a voice question gets: `brain.spec.md`
 

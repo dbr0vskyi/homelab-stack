@@ -1,0 +1,132 @@
+# Outbox
+
+## Purpose
+
+The outbox is a folder in the data folder where programs of the home leave messages for the Telegram bot to send to an approved chat, or to the owner. A program leaves one with the Python function `homespeaker.outbox.send`. An approved account, the owner and the conversation of a chat are those of `telegram-bot.spec.md`.
+
+## Depends on
+
+- `telegram-bot.spec.md`: the bot that sends, trying again what could not be sent, sending a long message in several parts and keeping words and account numbers out of the log
+- `settings.spec.md`: the data folder that `SPEAKER_DATA_DIR` names
+- Outside: Telegram's Bot API
+
+## Does not own
+
+- Trying again what could not be sent, and sending a long message in parts: `telegram-bot.spec.md`
+- Keeping the words of messages and account numbers out of the log: `telegram-bot.spec.md`
+
+## Behaviours
+
+### TGB-B18 A program of the home can write first
+
+WHEN a program that shares the data folder leaves a message in the outbox THE bot SHALL send it to the approved chat whose conversation the message names, or to the owner when it names none.
+
+- GIVEN a running bot WHEN a program leaves a message that names no conversation THEN it arrives at the owner without anybody having asked
+- GIVEN the conversation of the second approved account WHEN a program leaves a message that names it THEN it arrives in that account's chat
+- GIVEN a bot that is stopped WHEN it starts later THEN a message left meanwhile arrives
+
+### OUT-B8 A message for a chat that is not approved is dropped
+
+WHEN a message of the outbox names a conversation that is not that of an approved account THE bot SHALL delete it with a warning, without sending it.
+
+- GIVEN a message for an account that is not approved WHEN the bot finds it THEN nothing is sent and the message is gone from the outbox
+
+### OUT-B9 Messages of one chat are sent in the order they were left
+
+WHEN several messages for one chat wait in the outbox THE bot SHALL send them in the order in which they were left.
+
+- GIVEN two messages for one chat left while the bot is stopped WHEN it starts THEN the one left first arrives first
+
+### OUT-B1 Leaving a message needs no running bot
+
+WHEN a program calls the outbox's Python function with the settings, a text and, passed by name, an optional conversation THE function SHALL keep that message in the outbox of the data folder (CFG-B2), whether or not a bot runs.
+
+- GIVEN no running bot WHEN a program leaves a message THEN the call returns and the message waits in the outbox
+- GIVEN a conversation passed by position and not by name WHEN the function is called THEN it raises an error and keeps nothing
+
+### OUT-B2 A message without words is refused
+
+WHEN a program gives the function a text that is empty or holds only white space THE function SHALL refuse it with an error.
+
+- GIVEN a text of three spaces WHEN it is given to the function THEN the call raises and nothing waits in the outbox
+
+### OUT-B3 A message that cannot be kept raises an error
+
+WHEN the function cannot write a message into the data folder THE function SHALL raise an operating system error, which a caller can tell apart from the refusal of an empty text.
+
+- GIVEN a data folder that takes no file WHEN a program leaves a message THEN the call raises an operating system error
+
+### OUT-B4 Only its writer's user can read a waiting message
+
+WHEN a program leaves a message in the outbox THE function SHALL make the file that holds it readable and writable by the user it runs as and by no other.
+
+- GIVEN a message left in the outbox WHEN the permissions of its file are read THEN only its owner may read or write it
+
+### OUT-B5 A damaged message is dropped
+
+WHEN the bot reads a file of the outbox whose content is not a message THE bot SHALL delete that file with a warning.
+
+- GIVEN a damaged file left before a waiting message WHEN the bot looks into the outbox THEN the file is gone, one warning is logged and the message arrives
+
+### OUT-B10 A message that Telegram refuses for good is dropped
+
+WHEN Telegram refuses a message of the outbox, or a part of it, for good, which it does with the error code 400 (bad request) or 403 (forbidden), THE bot SHALL delete the whole message from the outbox with one warning.
+
+- GIVEN a message for a chat that has blocked the bot and, left after it, one for another chat WHEN the bot tries THEN the first is gone, one warning is logged and the second arrives
+- GIVEN a text that Telegram does not accept, left before a second message for the same chat WHEN the bot tries THEN the first is gone and the second arrives
+- GIVEN a message of two parts whose second part Telegram refuses for good WHEN the bot sends it THEN the first part stays in the chat, no more of it is sent and it is gone from the outbox
+
+### OUT-B11 The warning for a refused message names the kind of refusal
+
+WHEN the bot deletes a message that Telegram refused for good (OUT-B10) THE bot SHALL name in that warning the kind of the refusal, as the name of the type of Telegram's error.
+
+- GIVEN a chat that has blocked the bot WHEN its message is dropped THEN the warning names `Forbidden` and holds no word of the message and no account number (TGB-B12)
+- GIVEN a text that Telegram does not accept WHEN the message is dropped THEN the warning names `BadRequest`
+
+### OUT-B12 A message that cannot be sent for the moment stays
+
+WHEN a message of the outbox cannot be sent for the moment, which is any failure to send it except a refusal for good (OUT-B10), THE bot SHALL keep it in the outbox.
+
+- GIVEN no connection to Telegram WHEN the bot tries a message THEN it stays and arrives once Telegram can be reached (TGB-B11)
+- GIVEN a Telegram that answers with a rate limit or a server error WHEN the bot tries THEN the message stays
+- GIVEN a token that Telegram has revoked since the bot started WHEN the bot tries THEN the message stays
+
+### OUT-B6 A message that waits holds back the later ones of its chat
+
+WHEN a message of the outbox cannot be sent for the moment (OUT-B12) THE bot SHALL send no message that was left after it for the same chat while that one waits.
+
+- GIVEN two waiting messages for one chat of which the first cannot be sent for the moment WHEN Telegram takes it at a later try THEN both arrive, the first before the second
+- GIVEN a message that names no conversation and cannot be sent for the moment, and a later one that names the owner's conversation WHEN the bot tries THEN neither arrives
+
+### OUT-B13 A message that waits holds up no other chat
+
+WHEN a message of the outbox cannot be sent for the moment (OUT-B12) THE bot SHALL send the messages for other chats without waiting for it.
+
+- GIVEN a message for one chat that Telegram does not take for the moment and a later one for a second chat WHEN the bot tries THEN the second arrives and the first stays in the outbox
+- GIVEN a message that waits for its next try WHEN a program leaves one for another chat THEN it arrives before that next try
+
+### OUT-B7 A partly sent message is sent whole again
+
+WHEN only the first parts of a long message of the outbox (TGB-B23) have been sent and Telegram has not refused it for good (OUT-B10) THE bot SHALL start over at its first part at the next try.
+
+- GIVEN a message of two parts whose second part Telegram does not take for the moment WHEN the bot next tries THEN both parts are sent, the first a second time
+- GIVEN a message of two parts of which one has been sent WHEN the bot is restarted THEN both parts are sent, the first a second time
+
+## Acceptance criteria
+
+- TGB-AC16 (TGB-B18, OUT-B8, OUT-B9): A message left in the outbox arrives once, at the owner or in the approved chat it names, in the order left for that chat, and one for another account is not sent
+- OUT-AC8 (OUT-B8): A message for the conversation of no approved account is deleted with a warning and sent to nobody
+- OUT-AC9 (OUT-B9): Of two waiting messages for one chat the one left first arrives first
+- OUT-AC1 (OUT-B1): A message left while no bot runs waits in the outbox, and a conversation passed by position is refused
+- OUT-AC2 (OUT-B2): An empty text and one of white space only are refused and keep nothing
+- OUT-AC3 (OUT-B3): With a data folder that takes no file, leaving a message raises an operating system error
+- OUT-AC4 (OUT-B4): The file of a waiting message is readable and writable by its owner only
+- OUT-AC5 (OUT-B5): A damaged file in the outbox is deleted with a warning and the messages behind it arrive
+- OUT-AC6 (OUT-B6): While a message cannot be sent for the moment, none left after it for the same chat is sent
+- OUT-AC7 (OUT-B7): After a failure for the moment at the second part of a long message, the next try sends the first part and the second
+- OUT-AC10 (OUT-B10): A message that Telegram refuses with the code 400, and one that it refuses with the code 403, is deleted from the outbox with one warning
+- OUT-AC11 (OUT-B10): After a refused message, a later one that Telegram takes arrives, for the same chat and for another
+- OUT-AC12 (OUT-B10): A refusal of the second part of a long message deletes the message and no later part of it is sent
+- OUT-AC13 (OUT-B11, TGB-B12): The warning for a message refused with the code 403 names `Forbidden`, the one for the code 400 names `BadRequest`, and neither holds a word of the message or an account number
+- OUT-AC14 (OUT-B12): A message whose sending fails with no connection, a rate limit, a server error or a revoked token stays in the outbox
+- OUT-AC15 (OUT-B13): While a message for one chat cannot be sent for the moment, a message for another chat arrives

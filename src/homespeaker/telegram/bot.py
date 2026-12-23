@@ -15,8 +15,8 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from telegram import Bot, Message, Update
-from telegram.constants import ChatAction, MessageLimit
-from telegram.error import InvalidToken, TelegramError
+from telegram.constants import ChatAction, MessageLimit, PollingLimit
+from telegram.error import BadRequest, ChatMigrated, Forbidden, InvalidToken, TelegramError
 from telegram.ext import Application, ApplicationBuilder, ContextTypes, MessageHandler, filters
 
 from homespeaker import outbox
@@ -106,9 +106,13 @@ def _conversation(account: int) -> str:
 
 
 def _parts(text: str) -> list[str]:
-    """The text in pieces that Telegram takes as one message each."""
+    """The text in pieces that Telegram takes as one message each.
+
+    A piece of white space only is left out: Telegram refuses it as empty.
+    """
     size = int(MessageLimit.MAX_TEXT_LENGTH)
-    return [text[start : start + size] for start in range(0, len(text), size)]
+    pieces = (text[start : start + size] for start in range(0, len(text), size))
+    return [piece for piece in pieces if piece.strip()]
 
 
 @contextlib.asynccontextmanager
@@ -128,28 +132,54 @@ async def _typing(message: Message) -> AsyncIterator[None]:
         showing.cancel()
 
 
-async def deliver(settings: Settings, bot: Bot) -> None:
-    """Send what waits in the outbox. What cannot be sent now stays there (TGB-B18)."""
+async def deliver(settings: Settings, bot: Bot, held: dict[int, float]) -> None:
+    """Send what waits in the outbox (TGB-B18).
+
+    A message that Telegram refuses for good is dropped (OUT-B10). One that cannot
+    be sent for the moment stays, and `held` notes for its chat's account number the
+    event loop's time of the next try (OUT-B12).
+    """
+    loop = asyncio.get_running_loop()
+    began = loop.time()
     chats = {_conversation(account): account for account in settings.telegram_accounts}
     for file, message in outbox.waiting(settings):
         if message.conversation is None:
             account: int | None = settings.telegram_accounts[0]
         else:
             account = chats.get(message.conversation)
-        if account is not None:
+        if account is None:
+            logger.warning("A message in the outbox is for a chat that is not approved")
+            file.unlink(missing_ok=True)
+            continue
+        # The chat waits, and so do its later messages, to keep their order (OUT-B6).
+        if held.get(account, began) > began:
+            continue
+        try:
             for part in _parts(message.text):
                 await bot.send_message(account, part)
+        # Before `TelegramError`: these are kinds of it. The library raises
+        # `ChatMigrated` for a 400 that names the chat's new number.
+        except (Forbidden, BadRequest, ChatMigrated) as error:
+            file.unlink(missing_ok=True)
+            logger.warning(
+                "Telegram refused a message of the outbox, which is dropped: %s",
+                type(error).__name__,
+            )
+        except TelegramError as error:
+            held[account] = loop.time() + _RETRY_SECONDS
+            logger.warning("A message is not delivered yet: %s", type(error).__name__)
         else:
-            logger.warning("A message in the outbox is for a chat that is not approved")
-        file.unlink(missing_ok=True)
+            file.unlink(missing_ok=True)
 
 
 async def _deliver_always(settings: Settings, bot: Bot) -> None:
+    """Look into the outbox again and again, keeping which chats wait for a next try."""
+    held: dict[int, float] = {}
     while True:
         wait = _OUTBOX_SECONDS
         try:
-            await deliver(settings, bot)
-        except (TelegramError, OSError) as error:
+            await deliver(settings, bot, held)
+        except OSError as error:  # a file of the outbox cannot be read or removed
             logger.warning("A message is not delivered yet: %s", type(error).__name__)
             wait = _RETRY_SECONDS
         await asyncio.sleep(wait)
@@ -193,7 +223,9 @@ def build(settings: Settings) -> App:
 def run(settings: Settings) -> int:
     """Run the bot until SIGTERM or SIGINT, and return the exit code."""
     if settings.llm_model not in PRICES:
-        logger.warning("The price of %s is not known: no spending alerts", settings.llm_model)
+        logger.warning(
+            "The price of %s is not known: its calls count as costing nothing", settings.llm_model
+        )
     # The library takes the current event loop and closes it at the end.
     asyncio.set_event_loop(asyncio.new_event_loop())
     try:
@@ -229,6 +261,12 @@ def list_accounts(settings: Settings) -> int:
     users = {update.effective_user for update in updates if update.effective_user}
     for user in sorted(users, key=lambda user: user.id):
         print(f"{user.id}  {user.first_name}")
+    if len(updates) == PollingLimit.MAX_LIMIT:  # as many as one request gives
+        print(
+            "The list may miss accounts that wrote later: Telegram gives at most 100 waiting "
+            "messages. They leave it once the bot has fetched them, or after a day; then have "
+            "the missing account write again and, with the bot stopped, list again."
+        )
     if not users:
         print("Nobody wrote to the bot in the last day. Send it a message and try again.")
     return 0

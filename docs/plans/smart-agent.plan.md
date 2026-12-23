@@ -22,7 +22,7 @@ Files opened for the fixes, and why: the review and the code report (the finding
 
 Not done by this run:
 
-- The clause of criterion 15 about the spending alerts, and with it TGB-AC24. Nothing in `telegram/` changes (the task's "Out of scope"; ruling). What is left: in `src/homespeaker/telegram/watch.py`, `_check_spending`, call `homespeaker.costs.entries_cost(entries: Iterable[Entry]) -> float` where it calls `cost` (line 128). The code report names this function with its module and signature and lists the clause as not done. TGB-AC24 gets no test. `telegram/bot.py` warns of a missing price for `SPEAKER_LLM_MODEL` only. Finding 1 of the review is this open clause: by the ruling it does not block and sends no step back.
+- The clause of criterion 15 about the spending alerts, and with it TGB-B10's full cost. Nothing in `telegram/` changes (the task's "Out of scope"; ruling). What is left: in `src/homespeaker/telegram/watch.py`, `_check_spending`, call `homespeaker.costs.entries_cost(entries: Iterable[Entry]) -> float` where it calls `cost` (line 128). The code report names this function with its module and signature and lists the clause as not done. TGB-B10's full cost gets no test. `telegram/bot.py` warns of a missing price for `SPEAKER_LLM_MODEL` only. Finding 1 of the review is this open clause: by the ruling it does not block and sends no step back.
 
 For a person, after the merge (each needs a key or the Pi):
 
@@ -44,7 +44,7 @@ Phase 1 (`test_costs.py`, `test_journal.py`, `test_settings.py`, `test_telegram_
 - `evaluation.report.Price` gains `cache_read`, `cache_write_5m` and `cache_write_1h`, default 0.0, so `Price(input=…, output=…)` still works. `agent_evaluation.PRICES`: `claude-sonnet-5-6` is `Price(2.00, 10.00, 0.10, 2.50, 4.00)`; `claude-haiku-5-5` keeps 0.10 and 0.50 and adds 0.01, 0.125 and 0.20. Those three Haiku figures were compared with the public pricing page on 2026-12-22 and are right for prompts of up to 100,000 tokens (ruling). A test requires all five numbers above 0 for every held price.
 - New `costs.py`: `DOLLARS_PER_SEARCH = 0.01`; `calls_cost(calls: Iterable[ModelCall | Usage], prices: Mapping[str, Price] = PRICES) -> float`; `entries_cost(entries: Iterable[Entry], prices: Mapping[str, Price] = PRICES) -> float`. Input priced as input is `input_tokens` less cache reads and both writes. An unpriced model's tokens count 0; its searches still count.
 - `settings.Settings.brain_model`, alias `SPEAKER_BRAIN_MODEL`. `test_settings.py` CFG-AC2 pins the defaults and gets a row.
-- TGB-B24 is what `bot.py` does already: its TGB-AC23 test is a guard row.
+- ALR-B2 is what `bot.py` does already: its ALR-AC3 test is a guard row.
 
 Phase 2 (`test_brain_client.py`):
 
@@ -163,9 +163,9 @@ Phase 7 (`tests/test_brain_service.py`, `tests/test_reminders.py`):
 
 | Req | Criteria | Statement | Spec ids |
 |---|---|---|---|
-| R1 | AC 10, AC 15 | `SPEAKER_BRAIN_MODEL` names the model, by default `claude-sonnet-5-6`. Both default models have a held price, with cache prices. A model without one adds no token cost, and the bot's warning for the light agent's model stays | CFG-B2, CFG-AC2, TGB-B22, TGB-B23, TGB-B24, TGB-AC21, TGB-AC22, TGB-AC23 |
-| R2 | AC 15 | A recorded call holds input (cached included), output, cache reads, cache writes by lifetime and web searches, in the reply and in the journal; older journal lines still read | BREC-B3, TGB-B21, BREC-AC2, TGB-AC20 |
-| R3 | AC 15 | One function outside `telegram/` prices journal entries, and one the calls of a run, counting each billed number once at its own price | TGB-B20, TGB-AC19 |
+| R1 | AC 10, AC 15 | `SPEAKER_BRAIN_MODEL` names the model, by default `claude-sonnet-5-6`. Both default models have a held price, with cache prices. A model without one adds no token cost, and the bot's warning for the light agent's model stays | CFG-B2, CFG-AC2, JRN-B10, ALR-B1, ALR-B2, JRN-AC11, ALR-AC2, ALR-AC3 |
+| R2 | AC 15 | A recorded call holds input (cached included), output, cache reads, cache writes by lifetime and web searches, in the reply and in the journal; older journal lines still read | BREC-B3, JRN-B8, BREC-AC2, JRN-AC9 |
+| R3 | AC 15 | One function outside `telegram/` prices journal entries, and one the calls of a run, counting each billed number once at its own price | JRN-B9, JRN-AC10 |
 | R4 | AC 1 | A text message gets plain English text for a phone; its conversation is remembered across restarts, kept apart from others and worked on one message at a time, in a folder only the service's user can read | BRAIN-B1 to BRAIN-B4, BRAIN-B7, BRAIN-AC1, BRAIN-AC2, BRAIN-AC3, BRAIN-AC6, BSVC-B7 |
 | R5 | AC 1, AC 8, AC 9 | A text run that fails, could not finish, is cancelled or is stopped leaves only the message and a note in memory, and the next message is accepted | BRAIN-B15, BRAIN-AC12 |
 | R6 | AC 1, AC 8 | A long memory is shortened and fits the bound of a request, and changed instructions, tools or memory stop no conversation | BRAIN-B5, BRAIN-B6, BLIM-B21, BRAIN-AC4, BRAIN-AC5, BLIM-AC14 |
@@ -197,9 +197,9 @@ Weight: light
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
 | 1.1 | test | R1 | `tests/test_settings.py` | CFG-AC2 | `test_defaults` also requires `brain_model` to be `claude-sonnet-5-6`, and `describe` to show `SPEAKER_BRAIN_MODEL` with that default or the value set | ✓ 2026-12-22 | |
-| 1.2 | test | R2 | `tests/test_journal.py` | TGB-AC20 | A recorded call with cache reads, 5-minute writes, 1-hour writes and searches is read back with each number; a line written without the four fields reads with 0 | ✓ 2026-12-22 | |
-| 1.3 | test | R1, R3 | `tests/test_costs.py` | TGB-AC19, TGB-AC21, TGB-AC22 | New file. `calls_cost` and `entries_cost` count cached input, both writes and searches once each at their own price (1,000,000 input with 600,000 cache reads at 2.00 and 0.10 costs 0.86; 2 searches add 0.02); both default models of the settings have a held price with all five numbers above 0; an unpriced model's tokens add 0 and its searches still count | ✓ 2026-12-23 | |
-| 1.4 | test | R1 | `tests/test_telegram_bot.py` | TGB-AC23 | The bot started with a `SPEAKER_LLM_MODEL` without a held price logs a warning naming it, and with the default model logs no such warning | ✓ 2026-12-22 | The bot already warns of a model without a price; the change must not alter it |
+| 1.2 | test | R2 | `tests/test_journal.py` | JRN-AC9 | A recorded call with cache reads, 5-minute writes, 1-hour writes and searches is read back with each number; a line written without the four fields reads with 0 | ✓ 2026-12-22 | |
+| 1.3 | test | R1, R3 | `tests/test_costs.py` | JRN-AC10, JRN-AC11, ALR-AC2 | New file. `calls_cost` and `entries_cost` count cached input, both writes and searches once each at their own price (1,000,000 input with 600,000 cache reads at 2.00 and 0.10 costs 0.86; 2 searches add 0.02); both default models of the settings have a held price with all five numbers above 0; an unpriced model's tokens add 0 and its searches still count | ✓ 2026-12-23 | |
+| 1.4 | test | R1 | `tests/test_telegram_bot.py` | ALR-AC3 | The bot started with a `SPEAKER_LLM_MODEL` without a held price logs a warning naming it, and with the default model logs no such warning | ✓ 2026-12-22 | The bot already warns of a model without a price; the change must not alter it |
 | 1.5 | code | R2 | `src/homespeaker/records.py` | | Add `cache_read_tokens`, `cache_write_5m_tokens`, `cache_write_1h_tokens` and `web_searches` to `ModelCall`, integers defaulting to 0, after `ended_ns`; the positional constructions in `tests/test_journal.py` and `tests/test_telegram_watch.py` keep working | ✓ 2026-12-22 | |
 | 1.6 | code | R2 | `src/homespeaker/journal.py` | | Add the same four fields with default 0 to `Usage`, and `Journal.record` copies them from each call | ✓ 2026-12-22 | |
 | 1.7 | code | R1 | `src/homespeaker/evaluation/report.py` | | Add `cache_read`, `cache_write_5m` and `cache_write_1h` to `Price`, default 0.0; `Price(input=…, output=…)` in `tests/test_eval_report.py` keeps working | ✓ 2026-12-22 | |

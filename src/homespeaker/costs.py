@@ -1,4 +1,4 @@
-"""What model calls cost, in US dollars (telegram-bot.spec.md, TGB-B20).
+"""What model calls cost, in US dollars (question-journal.spec.md, JRN-B9).
 
 The one place where billed counts meet prices: for the calls of a run that is
 still going, and for the entries of the journal.

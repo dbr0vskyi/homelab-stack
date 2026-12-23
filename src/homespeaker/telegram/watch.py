@@ -1,8 +1,9 @@
 """What the bot tells on its own: the speaker is down, yesterday's errors, spending.
 
-`Watch.check` runs once a minute. What was already told is kept in a small file,
-so that a restart repeats nothing. It is written after the message was sent: a
-message that could not be sent is tried again at the next check.
+`Watch.check` starts every 30 seconds, or at once after one that took longer. What
+was already told is kept in a small file, so that a restart repeats nothing. It is
+written after the message was sent: a message that could not be sent is tried again
+at the next check.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from homespeaker.gateway import control
 from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
 
-CHECK_SECONDS = 60.0
+CHECK_SECONDS = 30.0
 # A restart of the gateway or of the speaker takes less.
 DOWN_FOR = timedelta(minutes=3)
 SUMMARY_TIME = time(9)
@@ -75,10 +76,13 @@ class Watch:
         self._state = self._load()
 
     async def run(self) -> None:
-        """Check once a minute until cancelled."""
+        """Start a check every 30 seconds, or at once after a longer one, until cancelled."""
+        clock = asyncio.get_running_loop()
         while True:
+            started = clock.time()
             await self.check()
-            await asyncio.sleep(CHECK_SECONDS)
+            # Counted from the start, so that a slow failing send does not add to the wait.
+            await asyncio.sleep(max(0.0, started + CHECK_SECONDS - clock.time()))
 
     async def check(self) -> None:
         """Send what is due. One part that fails does not hold up the others."""
@@ -142,7 +146,7 @@ class Watch:
             return _State()
 
     def _save(self, **changes: object) -> None:
-        # In memory first: without a writable disk, nothing is told every minute.
+        # In memory first: without a writable disk, nothing is told at every check.
         self._state = self._state.model_copy(update=changes)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         aside = self._path.with_suffix(".tmp")

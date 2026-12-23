@@ -102,6 +102,12 @@ class _DoneFrame(DataFrame):
     """Follows the order to listen: a stage gets it when it has done its work."""
 
 
+def _kind(failed: FailedTurn) -> str:
+    """The kind of the failure of a model call, fit for the log and the journal."""
+    # Only what comes before the colon: after it may be a provider's message.
+    return failed.failed_call.cause.split(":", 1)[0]
+
+
 class Turn:
     """One turn under way. `end` may be called at any moment."""
 
@@ -185,6 +191,9 @@ class Turn:
         answered = None if self.agent is None else await self.agent
         if answered is not None or self.failure is not None:
             stage, cause = self.failure or (None, None)
+            # A turn ended before its model call failed: nothing was said about it.
+            if self.failure is None and answered and isinstance(answered.turn, FailedTurn):
+                stage, cause = stages.AGENT, _kind(answered.turn)
             # In a thread: a slow disk must not hold up the next turn's audio.
             await asyncio.to_thread(
                 self.parts.journal.record,
@@ -413,8 +422,7 @@ class _AgentStage(_Stage):
         if turn.answer_closed:  # too late: nothing of it is spoken (TURN-B15)
             return
         if isinstance(answered.turn, FailedTurn):
-            # Only what comes before the colon: after it may be a provider's message.
-            turn.fail(self.stage, answered.turn.failed_call.cause.split(":", 1)[0])
+            turn.fail(self.stage, _kind(answered.turn))
             return
         logger.debug("Answer: %s", answered.turn.answer)
         turn.answer_is(answered.turn.answer)

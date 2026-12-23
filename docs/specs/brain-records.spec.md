@@ -6,14 +6,17 @@ What the brain records of its runs: the model calls with what they are billed fo
 
 ## Depends on
 
-- `telegram-bot.spec.md`: the journal, and the counts that it holds of a model call
+- `question-journal.spec.md`: the journal, and the counts that it holds of a model call
+- `telegram-bot.spec.md`: what a log line may hold
 - `brain-client.spec.md`: replies, `pending` and the cancelling of a message
 - Outside: Langfuse
 
 ## Does not own
 
-- How the cost of recorded calls is added up and told to the owner: `telegram-bot.spec.md`
-- That neither the journal nor a log line above DEBUG holds the words of a message or an answer: `telegram-bot.spec.md`
+- How the cost of recorded calls is added up: `question-journal.spec.md`
+- What of it is told to the owner: `owner-alerts.spec.md`
+- That the journal holds no words of a message or an answer: `question-journal.spec.md`
+- That no log line above DEBUG holds them: `telegram-bot.spec.md`
 - The limits of a run: `brain-limits.spec.md`
 - How the text agent's turns are traced: `text-agent.spec.md`
 
@@ -34,7 +37,7 @@ WHEN the brain replies `pending` (BASK-B3) THE brain SHALL put no model call in 
 
 ### BREC-B3 Each billed count is recorded
 
-WHEN the brain records a model call THE brain SHALL give for it every number of TGB-B21 from what the API reported for the call, its web searches included.
+WHEN the brain records a model call THE brain SHALL give for it every number of JRN-B8 from what the API reported for the call, its web searches included.
 
 - GIVEN an API reply with 500 input tokens outside the cache, 1,000 read from it and 2 searches WHEN its call is recorded THEN the record holds 1,500 input tokens, 1,000 cache reads and 2 searches
 - GIVEN cache writes reported per lifetime WHEN the call is recorded THEN the record holds each lifetime's number
