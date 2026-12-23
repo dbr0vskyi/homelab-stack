@@ -12,7 +12,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -43,6 +43,16 @@ CREATE TABLE IF NOT EXISTS tasks (
     sent INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS calls (task INTEGER NOT NULL, call TEXT NOT NULL);
+-- What the check of an ended task needs. It outlives the task's row, so it is a table
+-- of its own. A file made before it gains it here, so the version stays.
+CREATE TABLE IF NOT EXISTS notes (
+    task INTEGER PRIMARY KEY,
+    case_id TEXT NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT,
+    failed TEXT,
+    at_limit INTEGER NOT NULL DEFAULT 0
+);
 PRAGMA user_version = {_VERSION};
 COMMIT;
 """
@@ -71,6 +81,18 @@ class Task:
     failed: str | None  # the kind of failure, where it ended with one
     journalled: bool
     sent: bool
+
+
+@dataclass(frozen=True)
+class TaskNote:
+    """What is noted about an ended task, held until it has been."""
+
+    case_id: str  # chosen in advance, so that noting it again keeps no second case
+    # `repr=False`: what people said must not end up in a log (CASE-B24).
+    question: str = field(repr=False)
+    answer: str | None = field(repr=False)
+    failed: str | None  # the kind of failure, where it ended with one
+    at_limit: bool
 
 
 def _task(row: sqlite3.Row) -> Task:
@@ -200,13 +222,63 @@ class TaskStore:
             ).fetchall()
         return [ModelCall(**json.loads(row["call"])) for row in rows]
 
-    def end(self, number: int, message: str, failed: str | None) -> bool:
-        """End an open task with the message to send. Say whether it was open."""
-        return self._change(
-            "UPDATE tasks SET state = 'ended', message = ?, failed = ?"  # noqa: S608 (no outside text)
-            f" WHERE number = ? AND {_OPEN}",
-            (message, failed, number),
+    def end(
+        self, number: int, message: str, failed: str | None, note: TaskNote | None = None
+    ) -> bool:
+        """End an open task with the message to send. Say whether it was open.
+
+        A `note` is kept in the same transaction, and only for a task that was open:
+        a cancelled one gets none.
+        """
+        with closing(self._connect()) as db, db:
+            ended = (
+                db.execute(
+                    "UPDATE tasks SET state = 'ended', message = ?, failed = ?"  # noqa: S608
+                    f" WHERE number = ? AND {_OPEN}",
+                    (message, failed, number),
+                ).rowcount
+                > 0
+            )
+            if ended and note is not None:
+                db.execute(
+                    "INSERT INTO notes (task, case_id, question, answer, failed, at_limit)"
+                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        number,
+                        note.case_id,
+                        note.question,
+                        note.answer,
+                        note.failed,
+                        note.at_limit,
+                    ),
+                )
+        return ended
+
+    def note_of(self, number: int) -> TaskNote | None:
+        """The note held for a task, or `None`."""
+        with closing(self._connect()) as db:
+            row = db.execute(
+                "SELECT case_id, question, answer, failed, at_limit FROM notes WHERE task = ?",
+                (number,),
+            ).fetchone()
+        if row is None:
+            return None
+        return TaskNote(
+            case_id=row["case_id"],
+            question=row["question"],
+            answer=row["answer"],
+            failed=row["failed"],
+            at_limit=bool(row["at_limit"]),
         )
+
+    def noted(self) -> list[int]:
+        """The numbers of the tasks whose note is held, the oldest first."""
+        with closing(self._connect()) as db:
+            rows = db.execute("SELECT task FROM notes ORDER BY task").fetchall()
+        return [row["task"] for row in rows]
+
+    def delete_note(self, number: int) -> None:
+        self._change("DELETE FROM notes WHERE task = ?", (number,))
 
     def cancel(self, conversation: str, number: int) -> Task | None:
         """Cancel an open task of this chat. Return it, or `None` if there is none such.

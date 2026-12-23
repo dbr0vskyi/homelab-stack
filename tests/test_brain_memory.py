@@ -27,7 +27,7 @@ MESSAGES = 3  # text messages worked on at once
 TASKS = 2  # background tasks at work at once
 QUESTIONS = 2  # voice questions worked on at once
 RUNS = MESSAGES + TASKS + QUESTIONS
-PAGE = "a sentence of a page that was read. " * 1000  # about 9,000 tokens
+PAGE = "a sentence of a page that was read. " * 3000  # about 27,000 tokens, more than a page holds
 
 
 def peak_mib() -> int:
@@ -117,6 +117,8 @@ def test_seven_runs_at_once_fit_the_memory_limit(tmp_path: Path) -> None:
         "ANTHROPIC_API_KEY": "sk-ant-fake",
         "PHOENIX_API_KEY": "phoenix-fake-key",
         "PHOENIX_URL": "http://127.0.0.1:9",
+        # No check of a late result: pytest-socket does not guard this process.
+        "SPEAKER_CASE_DAYS": "0",
     }
     measured = subprocess.run(
         [sys.executable, "-m", "tests.test_brain_memory"],

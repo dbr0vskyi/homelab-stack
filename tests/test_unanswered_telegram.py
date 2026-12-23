@@ -145,6 +145,31 @@ def test_a_message_that_is_not_text_is_a_case_of_its_kind(
         assert "Quagga" not in case.model_dump_json()
 
 
+# CASE-AC5, AC 6
+def test_a_service_message_gets_the_hint_and_is_no_case(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    pinned = {
+        "message_id": 1,
+        "date": 1_797_000_000,
+        "chat": {"id": OWNER, "type": "private"},
+        "text": "Quagga",
+    }
+    telegram = Until(
+        update(1, pinned_message=pinned),
+        update(2, message_auto_delete_timer_changed={"message_auto_delete_time": 86400}),
+        update(3, voice={"file_id": "a", "file_unique_id": "b", "duration": 1}),
+        update(4, photo=[{"file_id": "c", "file_unique_id": "d", "width": 1, "height": 1}]),
+        done=seen(caplog, 2),
+    )
+
+    assert run(monkeypatch, telegram, SortingClaude()) == 0
+
+    assert telegram.sent == [(OWNER, bot.TEXT_ONLY)] * 4
+    assert sorted(case.message_kind or "" for case in cases()) == ["photo", "voice message"]
+    assert len(lines(caplog)) == 2
+
+
 # CASE-AC6, AC 2; CASE-AC7, AC 2
 def test_an_answered_text_is_checked_once_after_it_arrived(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture

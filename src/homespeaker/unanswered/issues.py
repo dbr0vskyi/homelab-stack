@@ -4,8 +4,10 @@ The repository is public and a question can hold anything, so a title and a text
 are made of fixed words and the names on the closed lists, never of what a case
 says in free text.
 
-An issue is found again by its title among those the token's account opened.
-Nothing about it is kept here, so lost data or a lost reply gives no second one.
+An issue is found again, whatever its title, by its marker: the whole lines of its
+text that name the ability, or the stage and kind of failure. Only issues that the
+token's account opened count. Nothing about them is kept here, so lost data or a
+lost reply gives no second one.
 """
 
 from __future__ import annotations
@@ -48,6 +50,8 @@ class _Issue(BaseModel):
     title: str
     state: Literal["open", "closed"]
     html_url: str
+    # GitHub sends `null` for an issue with no text.
+    body: str | None = None
     closed_at: AwareDatetime | None = None
     # Only a pull request has this key: GitHub lists them among the issues.
     pull_request: dict[str, object] | None = None
@@ -132,8 +136,9 @@ def run(cases: Sequence[Case], github: GitHub) -> list[str]:
     for ability, noted in abilities.items():
         title = f"Missing ability: {ability}"
         causes = ", ".join(sorted({case.cause.value for case in noted}))
-        body = f"{_OPENING}\n\nAbility: {ability}\nCauses: {causes}"
-        issue = _find(issues, title)
+        marker = [f"Ability: {ability}"]
+        body = "\n".join([_OPENING, "", *marker, f"Causes: {causes}"])
+        issue = _find(issues, marker)
         try:
             if issue is None:
                 links.append(github.open(title, body))
@@ -144,8 +149,9 @@ def run(cases: Sequence[Case], github: GitHub) -> list[str]:
 
     for (stage, kind), noted in failures.items():
         title = f"Technical failure: {stage}, {kind}"
-        body = f"{_OPENING}\n\nStage: {stage}\nKind of failure: {kind}"
-        issue = _find(issues, title)
+        marker = [f"Stage: {stage}", f"Kind of failure: {kind}"]
+        body = "\n".join([_OPENING, "", *marker])
+        issue = _find(issues, marker)
         try:
             if issue is None:
                 if _repeated(noted):
@@ -157,11 +163,12 @@ def run(cases: Sequence[Case], github: GitHub) -> list[str]:
     return links
 
 
-def _find(issues: list[_Issue], title: str) -> _Issue | None:
-    """The issue with exactly this title: an open one, else the one closed last."""
-    named = [issue for issue in issues if issue.title == title]
+def _find(issues: list[_Issue], marker: list[str]) -> _Issue | None:
+    """The issue whose text holds every line of `marker`: an open one, else the one closed last."""
+    # `splitlines` also takes the CRLF line ends of a text edited on GitHub's web page.
+    marked = [issue for issue in issues if set(marker) <= set((issue.body or "").splitlines())]
     return max(
-        named,
+        marked,
         key=lambda issue: (
             issue.state == "open",
             issue.closed_at.timestamp() if issue.closed_at else 0.0,

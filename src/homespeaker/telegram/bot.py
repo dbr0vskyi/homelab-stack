@@ -78,12 +78,18 @@ class Chat:
         approved = filters.ChatType.PRIVATE & filters.User(self._accounts)
         app.add_handler(MessageHandler(approved & filters.COMMAND, self.greet))
         app.add_handler(MessageHandler(approved & filters.TEXT, self.answer))
+        # What Telegram itself writes about a chat, such as that a message was pinned.
+        app.add_handler(MessageHandler(approved & filters.StatusUpdate.ALL, self.hint))
         app.add_handler(MessageHandler(approved, self.refuse))
         app.add_handler(MessageHandler(filters.ALL, self.ignore))
         app.add_error_handler(self.log_error)
 
     async def greet(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         await _message(update).reply_text(GREETING)
+
+    async def hint(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
+        """Answer a service message: nobody asked anything, so it is no case."""
+        await _message(update).reply_text(TEXT_ONLY)
 
     async def refuse(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         message = _message(update)
