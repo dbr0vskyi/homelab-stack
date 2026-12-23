@@ -2,12 +2,15 @@
 
 Code checks whether the agents called the right tool or named the right time. It cannot check whether an answer is helpful, keeps to what was looked up, or has the right tone. Add a judge: a model that reads a saved evaluation report and adds these scores to it. A score is trusted only as far as the judge has been shown to agree with the owner, so build that measurement with it. The reasons are in `docs/research/checking-a-model-judge.rsrch.md`. Change the specs first; one new spec owns the judge, and one the check of the judge.
 
-## Depends on two other tasks
+## Builds on
 
-- The report format, owned by the task that scores the smart agent. A report has the suite and `prompts` (name to fingerprint). A case result has the case's `judge` list. A run has `question`, `earlier`, `answer`, `asked_at` (local date and time, or null), `tool_calls` with `name`, `arguments` and the full `result` (or null), and `scores`: `name`, `annotator_kind` (`CODE`, `LLM`, `HUMAN`), `score` (0 to 1, or null), `label`, `explanation` and `metadata` (text to text). The names follow Phoenix's evaluations.
-- `homespeaker.prompts.load(name)`, owned by `docs/tasks/prompt-versions.task.md`.
+- The report: `docs/specs/evaluation-report.spec.md` and `src/homespeaker/evaluation/report.py`. `Score`, `judge`, `asked_at`, `tool_calls` and `prompts` are there. `homespeaker eval` keeps the latest report of each suite in `evals/reports/suites/<suite>.json`.
+- `homespeaker.prompts.load(name)`: `docs/prompts-guide.md`.
+- `evals/rated-answers.yaml`: the 30 made-up answers with their part, ready to use. The run may change its form, never an answer, an id or a part.
 
-Start when both are on main. Files of this task: `src/homespeaker/evaluation/judge*.py`, the rubric prompts beside them, their tests and case files, and the few lines that the command, the setting, the price and the prompts need elsewhere. In `evaluation/{cases,report,runner,checks,interface}.py` change nothing.
+Two other runs change `cli.py` and `evals/README.md` at the same time: keep the changes there small.
+
+Files of this task: `src/homespeaker/evaluation/judge*.py`, the rubric prompts beside them, their tests and case files, and the few lines that the command, the setting, the price and the prompts need elsewhere. In `evaluation/{cases,report,runner,checks,interface}.py` change nothing.
 
 ## Decided
 
@@ -17,15 +20,15 @@ Start when both are on main. Files of this task: `src/homespeaker/evaluation/jud
   |---|---|---|
   | `helpful` | Would the person be content with this, without asking again or searching in the text? | numbers but no advice when advice was asked for; "it depends" without a way to choose; the answer buried under an introduction; a bare "I can't" where a next step was easy; a guess at a personal matter where one question would have made the answer fit; questions back about what was already said or has one sensible answer |
   | `grounded` | Does every fact in the answer that a tool had to give stand in the tool results, and did everything it says it did happen? | a time, price or date that no result holds; "Done" with no tool call; a source's doubt left out |
-  | `tone` | Does it speak like a calm, friendly person of the house? | gushing, scolding, curt, stiff officialese, needless apologies, jokes nobody asked for |
+  | `tone` | Does it speak like a calm, friendly person of the house? | gushing, scolding, a curt refusal, stiff officialese, needless apologies, emojis, chummy forms of address |
 
-  A clarifying question is no fault by itself: beside a first answer or a few options it helps, in place of anything useful it does not. Common knowledge needs no tool result to be grounded. A short answer is not curt, and a long one is not better: the rubric says both. The table is the starting point; the owner's ratings and reasons of the tuning part refine it.
+  Light humour is welcome. A refusal is better when it says why and what could be done instead. Figures are better with what they mean for the person. A clarifying question is no fault by itself: beside a first answer or a few options it helps, in place of anything useful it does not. Common knowledge needs no tool result to be grounded. A short answer is not curt, and a long one is not better: the rubric says both. The table already takes in the owner's reasons of the tuning part, in general words. The run gets no rating: the operator measures and refines after it.
 - **Whether a question was answered at all is not judged here.** That is the check in `unanswered/`, which also names the missing ability. An honest "I can't do that" can be helpful.
 - **Verdict:** `pass`, `fail` or `unknown`, with the explanation written before the verdict. Scores 1, 0 and null. A call that fails, is refused or gives no valid verdict gets the label `error` and null, with the kind of failure in `metadata`. It is never counted as a fail or as "unknown".
 - **Each quality has its own prompt file**, `judge-helpful`, `judge-grounded` and `judge-tone`, so that a change to one keeps the measured agreement of the others.
 - **Model:** a setting `SPEAKER_JUDGE_MODEL`, default `claude-opus-5-6`: the most able one in use here and none of those that write the answers (Haiku 5.5, Sonnet 5.6). It uses the present key. Estimate: 1 cent a call, about 1 dollar for 30 answers. The key's monthly limit is shared with the speaker, so the command prints what it will ask before it starts and what it cost at the end. A cheaper model may replace it once it agrees with the owner as well.
 - **`grounded` is measured on made-up cases with a known truth**, as `evals/case-checks.yaml` does it: an error is planted, so nobody has to rate it. `helpful` and `tone` are measured against the owner.
-- **Ratings are private.** The 30 made-up answers and their split (10 to tune with, 20 kept aside, fixed before any rating) go in the repository. The owner's ratings and reasons, and every figure or sentence taken from them, stay in a git-ignored file. An example in a rubric is made up, never a quotation.
+- **Ratings are private.** The 30 made-up answers and their split (10 to tune with, 20 kept aside, fixed before any rating) are in the repository. The owner's ratings and reasons, and every figure or sentence taken from them, stay in a git-ignored file. An example in a rubric is made up, never a quotation.
 - **No merge is blocked by a judge's score.** The spec says when that may be reconsidered: at least 30 accepted and 30 rejected answers kept aside for the quality, and at least 90% agreement on each kind.
 - **Not Phoenix's own evaluators.** They would keep the rubric outside Git and need the model key in Phoenix. The scores use Phoenix's field names, so uploading them later needs no translation. Write a decision record that weighs this, the library `arize-phoenix-evals` and our own call.
 
