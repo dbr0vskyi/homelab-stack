@@ -7,9 +7,11 @@ import json
 import logging
 import re
 import sqlite3
+import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, closing
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx2
@@ -437,6 +439,227 @@ def test_a_long_result_is_sent_whole_and_remembered_cut(claude: FakeClaude, tmp_
     assert left() == [(whole, "chat-1")]
     assert whole[:8_000] + TOO_LONG in said(claude.bodies[-1])
     assert "TAILWORD" not in sent(claude.bodies[-1])
+
+
+def turn(body: Body) -> tuple[str, int]:
+    """The message being answered, and how many tool results it has had so far."""
+    messages = body["messages"]
+    now = max(n for n, m in enumerate(messages) if m["role"] == "user" and not has_result(m))
+    return json.dumps(messages[now]), sum(has_result(message) for message in messages[now:])
+
+
+def cancel(number: int) -> Block:
+    return use("cancel_background_task", {"task_id": number}, call=f"cancel-{number}")
+
+
+def calling(calls: dict[str, Block]) -> Callable[[Body], Body]:
+    """`chat_and_tasks`, where a message that holds a word first makes that word's call."""
+
+    def script(body: Body) -> Body:
+        if role(body) == "text":
+            message, done = turn(body)
+            for word, block in calls.items():
+                if word in message and not done:
+                    return reply(block)
+        return chat_and_tasks(body)
+
+    return script
+
+
+def told(body: Body) -> tuple[str, bool]:
+    """What the model was told by its latest tool call, and whether that is an error."""
+    result = tool_results(body)[-1]
+    content = result["content"]
+    if not isinstance(content, str):
+        content = "".join(block["text"] for block in content)
+    return content, result.get("is_error", False)
+
+
+# BTASK-AC6, AC 4
+def test_a_chat_is_given_its_own_running_and_waiting_tasks(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    long = "a" * 70
+    listing = use("list_background_tasks", call="list")
+    claude.script = calling({"working": listing})
+    clock = [NOW]
+
+    async def scenario() -> None:
+        released = asyncio.Event()
+        async with brain(tmp_path) as home:
+            running = BrainService(replace(home.assistant, now=lambda: clock[0]))
+            await running.handle(asked("start:done"))
+            await settled()
+            released = gate.hold(of_task())
+            await running.handle(asked(f"start:{long} start:beta"))
+            await until(lambda: len(gate.of(of_task())) == 3)  # one of them was `done`
+            await running.handle(asked("start:other", "chat-2"))
+            await running.handle(asked("start:gamma"))
+            clock[0] = NOW + timedelta(seconds=90)
+            await running.handle(asked("What are you working on?"))
+            released.set()
+            await settled()
+            await running.close(grace=1)
+
+    asyncio.run(scenario())
+
+    answered = [body for body in claude.of("text") if "working" in turn(body)[0]]
+    listed, is_error = told(answered[-1])
+    assert not is_error
+    assert json.loads(listed) == [
+        {"id": 2, "name": long[:60], "state": "running", "running_for_seconds": 90},
+        {"id": 3, "name": "beta", "state": "running", "running_for_seconds": 90},
+        {"id": 5, "name": "gamma", "state": "waiting"},
+    ]
+
+
+# BTASK-AC7, AC 5
+def test_a_cancelled_task_sends_nothing_and_the_others_go_on(
+    claude: FakeClaude, gate: Gate, tmp_path: Path
+) -> None:
+    def named_report(subject: str) -> Block:
+        arguments: dict[str, object] = {
+            "name": "report",
+            "request": f"tell me about {subject}",
+            "task": f"find out about {subject}",
+        }
+        return use("start_background_task", arguments, call=subject)
+
+    chat = calling({"drop-running": cancel(1), "drop-waiting": cancel(3)})
+
+    def script(body: Body) -> Body:
+        if role(body) == "background" and not tool_results(body):
+            return reply(use("current_date_and_time"))
+        if role(body) == "text":
+            message, done = turn(body)
+            subjects = re.findall(r"report:(\w+)", message)
+            if subjects:
+                return (
+                    reply(named_report(subjects[done])) if done < len(subjects) else reply("Fine.")
+                )
+        return chat(body)
+
+    claude.script = script
+
+    async def scenario() -> None:
+        released = gate.hold(of_task())
+        async with service(tmp_path) as running:
+            await running.handle(asked("report:one report:two"))
+            await until(lambda: len(gate.of(of_task())) == 2)
+            await running.handle(asked("report:three"))
+            # The waiting one first: a place that is freed would let it begin.
+            await running.handle(asked("drop-waiting"))
+            assert not told(claude.bodies[-1])[1]
+            await running.handle(asked("drop-running"))
+            assert not told(claude.bodies[-1])[1]
+            released.set()
+            await settled()
+        async with service(tmp_path):  # after a restart
+            await settled()
+
+    asyncio.run(scenario())
+
+    assert left() == [(about("two"), "chat-1")]
+    assert len(gate.of(of_task("about one"))) == 1  # the one that was under way
+    assert len(gate.of(of_task("about two"))) == 2
+    assert gate.of(of_task("about three")) == []
+
+
+# BTASK-AC8, AC 6
+def test_a_task_that_is_not_an_open_one_of_the_chat_cannot_be_cancelled(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude.script = calling({"drop-it": cancel(1)})
+    written = threading.Event()
+    send = outbox.send
+
+    def held_send(settings: Settings, text: str, *, conversation: str | None = None) -> None:
+        written.wait(10)
+        send(settings, text, conversation=conversation)
+
+    monkeypatch.setattr(outbox, "send", held_send)
+
+    async def refused(running: BrainService, conversation: str) -> None:
+        await running.handle(asked("drop-it", conversation))
+        words, is_error = told(claude.of("text")[-1])
+        assert "there is no such task" in words
+        assert is_error
+
+    async def scenario() -> None:
+        work = gate.hold(of_task())
+        async with service(tmp_path) as running:
+            await running.handle(asked("start:boats"))
+            await until(lambda: gate.of(of_task()))
+            await refused(running, "chat-2")  # another chat's task
+            assert [kept.state for kept in tasks_kept()] == ["running"]
+            work.set()
+            await until(lambda: [kept.state for kept in tasks_kept()] == ["ended"])
+            await refused(running, "chat-1")  # ended, its answer not yet in the outbox
+            assert left() == []
+            written.set()
+            await settled()
+            await refused(running, "chat-1")  # ended and sent
+
+    asyncio.run(scenario())
+
+    assert left() == [(about("boats"), "chat-1")]
+
+
+@pytest.mark.parametrize("ending", ["failed", "limit", "cancelled by its program"])
+# BTASK-AC12, AC 5
+def test_an_unfinished_message_names_the_tasks_it_started_and_cancelled(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, ending: str
+) -> None:
+    too_dear = {"input_tokens": 100, "output_tokens": 200_000}  # no closing request fits
+    last = (
+        reply("half", stop="max_tokens")
+        if ending == "failed"
+        else reply("half", use("current_date_and_time"), usage=too_dear)
+    )
+
+    def script(body: Body) -> Body:
+        if role(body) == "text":
+            message, done = turn(body)
+            if "mixed" in message:
+                return [reply(start("boats")), reply(cancel(1)), last][done]
+        return chat_and_tasks(body)
+
+    claude.script = script
+    changes = "Task 2 is started: boats\nTask 1 is cancelled: alpha"
+    replies: list[Reply] = []
+
+    async def scenario() -> None:
+        work = gate.hold(of_task())
+        async with service(tmp_path) as running:
+            await running.handle(asked("start:alpha"))
+            if ending == "cancelled by its program":
+
+                def third(body: Body) -> bool:
+                    return role(body) == "text" and "mixed" in turn(body)[0] and turn(body)[1] == 2
+
+                gate.hold(third)
+                asking = asyncio.create_task(running.handle(asked("mixed")))
+                await until(lambda: gate.of(third))
+                asking.cancel()
+                await asyncio.gather(asking, return_exceptions=True)
+            else:
+                replies.append(await running.handle(asked("mixed")))
+            await running.handle(asked("what now"))
+            work.set()
+            await settled()
+
+    asyncio.run(scenario())
+
+    sentences = {
+        "failed": "Sorry, I could not answer that. Please try again.",
+        "limit": "Sorry, I could not finish that. Please try again.",
+    }
+    assert [answer.text for answer in replies] == (
+        [f"{sentences[ending]}\n{changes}"] if ending in sentences else []
+    )
+    [later] = gate.of(current("what now"))
+    assert f"(This message was not finished.)\n{changes}" in said(later)
+    assert left() == [(about("boats"), "chat-1")]
 
 
 def add(store: TaskStore, conversation: str = "chat-a", name: str = "boats") -> int:

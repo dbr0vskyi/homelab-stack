@@ -47,7 +47,7 @@ from tests.fake_claude_brain import (
     tool_results,
     use,
 )
-from tests.test_brain_tasks import Gate, chat_and_tasks, has_result, settled, start
+from tests.test_brain_tasks import Gate, cancel, chat_and_tasks, has_result, settled, start, turn
 
 
 @pytest.mark.parametrize(
@@ -572,6 +572,47 @@ def test_the_calls_of_a_task_are_in_its_own_entry_and_nowhere_else(
         (2, ""),
     ]
     assert {usage.input_tokens for entry in entries for usage in entry.usage} == {777}
+
+
+# BREC-AC3, AC 12
+def test_a_cancelled_task_is_journalled_once_if_it_ran(
+    home: Path, claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def script(body: Body) -> Body:
+        if role(body) == "background":
+            usage: Body = {"input_tokens": 777, "output_tokens": 20}
+            if tool_results(body):
+                return reply("Done.", usage=usage)
+            return reply(use("current_date_and_time"), usage=usage)
+        message, done = turn(body)
+        if "drop" in message and not done:
+            return reply(cancel(1), cancel(3))
+        return chat_and_tasks(body)
+
+    claude.script = script
+    gate = Gate(monkeypatch)
+
+    def second(body: Body) -> bool:
+        return role(body) == "background" and bool(tool_results(body))
+
+    async def scenario() -> None:
+        released = gate.hold(second)
+        async with service(tmp_path) as running:
+            await running.handle(asked("start:alpha start:beta"))
+            await until(lambda: len(gate.of(second)) == 2)  # each has one reply
+            await running.handle(asked("start:gamma"))  # it waits
+            await running.handle(asked("drop"))
+            await until(lambda: len(journal()) == 1)
+            [entry] = journal()
+            assert (entry.source, entry.failed_stage, entry.cause) == ("Telegram", None, None)
+            assert [usage.input_tokens for usage in entry.usage] == [777]
+            released.set()
+            await settled()
+
+    asyncio.run(scenario())
+
+    # The one that was left to go on added its own entry, and nothing else did.
+    assert sorted(len(entry.usage) for entry in journal()) == [1, 2]
 
 
 # BREC-AC8, AC 12
