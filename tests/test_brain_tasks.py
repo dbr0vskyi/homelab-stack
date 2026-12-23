@@ -837,11 +837,13 @@ class Memory:
         self.tried: list[str] = []
         remember = Assistant.remember_sent
 
-        async def remembering(assistant: Assistant, conversation: str, text: str) -> None:
+        async def remembering(
+            assistant: Assistant, conversation: str, text: str, **more: str | None
+        ) -> None:
             if not self.takes:
                 self.tried.append(text)
                 raise sqlite3.OperationalError
-            await remember(assistant, conversation, text)
+            await remember(assistant, conversation, text, **more)
             self.tried.append(text)
 
         # On the class: the assistant itself takes no new attribute.
@@ -1016,6 +1018,40 @@ def test_a_result_that_the_memory_did_not_take_is_remembered_later(
 
     assert said(claude.bodies[-1]).count(about("boats")) == 1
     assert left() == [(about("boats"), "chat-1")]
+
+
+@pytest.mark.parametrize("end", ["kept", "not kept"])
+# BTASK-AC10, AC 6
+def test_a_restart_does_not_remember_a_result_a_second_time(
+    claude: FakeClaude, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str
+) -> None:
+    disk, memory = Disk(monkeypatch), Memory(monkeypatch)
+    blocked("journal")  # the entry stays due, so the task stays kept once its answer is sent
+
+    async def scenario() -> None:
+        work = gate.hold(of_task())
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            await running.handle(asked("start:boats"))
+            await until(lambda: gate.of(of_task()))
+            if end == "not kept":
+                disk.takes = "reads"
+            work.set()
+            await until(lambda: memory.tried)
+            for _ in range(2):  # each start finds what is left of the task
+                await running.close(grace=1)
+                disk.takes = "everything"
+                running = BrainService(home.assistant)
+                await running.recover_tasks()
+            await running.handle(asked("what about it"))
+            await running.close(grace=1)
+
+    asyncio.run(scenario())
+
+    remembered = said(claude.bodies[-1])
+    assert remembered.count(about("boats")) == 1
+    # A start that cannot know of the answer says more; it does not take the answer's place.
+    assert remembered.count(about("boats", NOT_FINISHED)) == (end == "not kept")
 
 
 @pytest.mark.parametrize("disk_takes", ["everything again", "nothing"])

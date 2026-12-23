@@ -36,8 +36,16 @@ The phases' own runs showed:
 - For the gate's finding that the test of the month's end also named `ALR-AC1`, which it does not prove: the id came off its comment. `tests/test_telegram_watch.py` carries that criterion. After it, `tests/test_brain_records.py`, run alone, gave 48 passed.
 
 - For the review's second set of findings: `tests/test_journal.py::test_a_byte_that_is_not_utf_8_harms_only_its_own_line` failed with `UnicodeDecodeError` out of `record` before the change in `journal.py`. After it, `tests/test_journal.py` gave 24 passed.
+- For the review's third set of findings, each test failed before its fix:
+  - both cases of `tests/test_brain_tasks.py::test_a_restart_does_not_remember_a_result_a_second_time`: after two restarts the model was sent the answer three times;
+  - both cases of `tests/test_outbox.py::test_a_message_that_could_not_be_kept_leaves_no_file`: the `.tmp` file stayed;
+  - `tests/test_brain_records.py::test_a_stop_adds_an_entry_only_for_a_waiting_question_of_think`, with the order that breaks it forced (the spoken question at its second request before the others start) and requests still held by count: it timed out.
+- After those fixes `tests/test_brain_records.py` gave 48 passed, and `tests/test_brain_tasks.py`, `tests/test_brain_service.py`, `tests/test_gateway_hand_over.py`, `tests/test_outbox.py` and `tests/test_reminders.py` gave 147 passed. The five new or changed test cases passed in each of 10 further runs, started together. `uv run ruff check`, `uv run ruff format --check` and `uv run mypy` were clean.
 
 ## Deviations
+
+- After the third review, a result is remembered under a fixed id made from the task's number and the time its turn came (without one, its number and request), so the memory holds it once; the store has no new column. The notice that the work was not finished has an id of its own, ending in `-unfinished`. With the result's id, a start after a store that never took the end would replace the answer in the chat's memory with that notice.
+- After the third review, `outbox.send` removes its `.tmp` file when writing or renaming it fails, and raises the same error. `outbox.spec.md` says so in OUT-B14 and OUT-AC16. No plan row names `outbox.py`, its spec or its test, and the phase 4 design had accepted the leftover file. `assistant.py` is changed for the id, and no plan row names it either.
 
 - After the review, `journal.py` reads a journal file with `errors="replace"`, so a damaged byte harms only its own line. No plan row names this change or its test.
 - Rows 1.13 and 1.17 ask for a line above the decision record's table that says what its figures count. As the run's review ruled, that line is gone and the figures are rewritten for 25,000 tokens a page: the research column and its sums, three research requests (1.92), the cost with PDFs (2.10) and, under A1, the cost if a request's own tool uses are billed as input (3.80, being 1.06 and seven more bills of 165,000 tokens at 2.50 per million, less the 0.11 already counted). The record also says that with a dearer researcher model a first research request after a long chat can be a closing one.
@@ -62,7 +70,7 @@ Searched for what the changed files give to someone outside. None of these behav
 - `question-cases.spec.md` (CASE-B1)
 - `voice-turn.spec.md` (TURN-B31)
 - `follow-up-turn.spec.md` (the follow-up turn that the text agent is asked about again)
-- `outbox.spec.md` (OUT-B3)
+- `outbox.spec.md` (OUT-B3; edited after the third review, see Deviations)
 - `brain-service.spec.md`, `agent-traces.spec.md` and `reminders.spec.md`
 
 ## Accepted limits
@@ -80,5 +88,4 @@ After the next start, in either case:
 ## Follow-up work
 
 - The comment in `src/homespeaker/gateway/hand_over.py` (above `_unreachable`) says that the brain's service never names the stage `connection`. It now does, for a spoken question that a stop cuts short.
-- A failed `outbox.send` can leave its `.tmp` file, as a retried reminder already does.
 - From the review, not blocking and not changed: no test shows the one journal entry of a text message whose caller waits, as no program in `src/` journals one.

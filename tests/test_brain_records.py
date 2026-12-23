@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 import urllib.error
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -229,12 +229,14 @@ class Slow:
         self.hold = False
         self.arrived = 0
         self.let_through = 0  # requests answered before the next ones are held
+        self.holds: Callable[[Body], object] = lambda body: True  # which requests may be held
         self._open = asyncio.Event()
         answer = httpx2.AsyncHTTPTransport.handle_async_request
 
         async def held(transport: object, request: httpx2.Request) -> httpx2.Response:
             self.arrived += 1
-            if self.hold and self.arrived > self.let_through:
+            may = self.holds(json.loads(request.content))
+            if self.hold and may and self.arrived > self.let_through:
                 await self._open.wait()
             return await answer(transport, request)  # type: ignore[arg-type]
 
@@ -393,16 +395,16 @@ def test_a_stop_adds_an_entry_only_for_a_waiting_question_of_think(
     claude.script = lambda body: reply(use("current_date_and_time"))
     slow = Slow(monkeypatch)
     slow.hold = True
-    slow.let_through = 3  # one reply for each question
+    slow.holds = tool_results  # the second request of a question: each gets one reply
 
     async def scenario() -> list[Reply]:
         async with service(tmp_path) as running:
-            questions = [
-                asked("spoken", voice=True, wait=30),
-                asked("message"),
-                asked("thought", terminal=True),
-            ]
-            asking = [asyncio.create_task(running.handle(request)) for request in questions]
+            asking = [asyncio.create_task(running.handle(asked("spoken", voice=True, wait=30)))]
+            # The order that must not matter: one question is at its second request
+            # before the others have sent their first.
+            await until(lambda: slow.arrived == 2)
+            questions = [asked("message"), asked("thought", terminal=True)]
+            asking += [asyncio.create_task(running.handle(request)) for request in questions]
             await until(lambda: slow.arrived == 6)  # the second request of each is held
             await running.close(grace=0)
             return await asyncio.gather(*asking)
