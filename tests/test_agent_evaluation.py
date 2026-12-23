@@ -23,7 +23,7 @@ from homespeaker.brain.client import Reply as BrainReply
 from homespeaker.cli import EXIT_BAD_SETTINGS, EXIT_OK, main
 from homespeaker.settings import MASK
 from tests.fake_feeds import FakeWeb
-from tests.test_agent import API_KEY, FakeClaude, Reply, asks, use, words
+from tests.test_agent import API_KEY, FakeClaude, Reply, asks, message, text, use, words
 from tests.test_brain_client import Recording, serving
 from tests.test_tracing import PUBLIC_KEY, SECRET_KEY
 
@@ -271,8 +271,7 @@ cases:
     question: What is in the news today?
     expect:
       - handed_over: true
-      - max_words: 1
-      - not_contains: news
+      - matches: '\\A\\Z'  # holds for an empty answer only
   - id: greet
     question: Say hello.
     expect:
@@ -280,11 +279,11 @@ cases:
 """,
         encoding="utf-8",
     )
-    claude = answer_with(
-        monkeypatch,
-        asks(use("ask_smart_agent", {}), tokens=(1000, 100)),
-        words("hello", tokens=(2000, 300)),
+    # Words beside the call, which must not become the answer.
+    hands_over = message(
+        [text("Let me ask."), use("ask_smart_agent", {})], "tool_use", tokens=(1000, 100)
     )
+    claude = answer_with(monkeypatch, hands_over, words("hello", tokens=(2000, 300)))
 
     assert main(["eval"]) == EXIT_OK
 
