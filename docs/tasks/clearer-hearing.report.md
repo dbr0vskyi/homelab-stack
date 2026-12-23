@@ -9,7 +9,7 @@
 | AC 3 | done | `tests/test_trams_tool.py::test_similar_names_are_those_of_trams_next_and_said_to_be_no_stops` |
 | AC 4 | done | `tests/test_trams_tool.py::test_a_name_like_no_stop_is_said_in_words` |
 | AC 5 | done | `tests/test_gateway_scrap.py::test_a_scrap_after_an_interruption_is_no_question` |
-| AC 6 | done | `tests/test_gateway_scrap.py::test_short_speech_in_a_turn_that_follows_no_interruption_is_transcribed` |
+| AC 6 | done | `tests/test_gateway_scrap.py::test_a_wake_word_that_takes_over_a_follow_up_turn_is_no_interruption` |
 | AC 7 | done | `tests/test_gateway_scrap.py::test_a_dropped_scrap_is_logged_at_debug` |
 
 ## Verification
