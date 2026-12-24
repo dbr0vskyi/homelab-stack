@@ -47,7 +47,8 @@ NAMES_LIKE = (
     "is meant, and do not choose one yourself. If the name asked for is clearly another "
     "place, say only that no tram stop has it."
 )
-# The messages for line 50, which no trip of `World` has: with other trams and with none.
+# The messages for line 50, which in `World` runs only at other stops: with other trams
+# and with none.
 NEVER_STOPS_AT_MOGILSKIE = (
     "Line 50 never stops at Rondo Mogilskie, and the line may have been misheard. These are "
     "the next trams of the other lines there. Say in one short sentence that line 50 does not "
@@ -78,7 +79,8 @@ class World:
     Two trams leave `Rondo Mogilskie`; the line 6 one is live. None leaves
     `Wawel` for 2 hours. Lines 22, 24 and 26 stop at `Rondo Mogilskie` with no
     departure in the next 60 minutes: 22 runs only at weekends, 24 leaves at
-    14:00 and 26 ends there.
+    14:00 and 26 ends there. Line 50 runs only at other stops: it never stops at
+    `Rondo Mogilskie` or `Wawel`. No trip has line 9.
     """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -87,7 +89,14 @@ class World:
         monkeypatch.setattr("homespeaker.trams.board.utc_now", lambda: self.now)
         self.web.answers[TIMETABLE_URL] = timetable_zip(
             stops=[(str(number), name) for number, name in enumerate(STOP_NAMES)],
-            routes=[("6", "6"), ("14", "14"), ("22", "22"), ("24", "24"), ("26", "26")],
+            routes=[
+                ("6", "6"),
+                ("14", "14"),
+                ("22", "22"),
+                ("24", "24"),
+                ("26", "26"),
+                ("50", "50"),
+            ],
             trips=[
                 ("late", "6", "daily", "Wawel"),
                 ("soon", "14", "daily", "Bronowice"),
@@ -95,6 +104,7 @@ class World:
                 ("saturday", "22", "weekend", "Wawel"),
                 ("afternoon", "24", "daily", "Wawel"),
                 ("ending", "26", "daily", "Rondo Mogilskie"),
+                ("elsewhere", "50", "daily", "Zajezdnia"),
             ],
             stop_times=[
                 ("late", "10:09:00", "10:09:00", "0", 1),
@@ -109,6 +119,8 @@ class World:
                 ("afternoon", "14:30:00", "14:30:00", "1", 2),
                 ("ending", "10:05:00", "10:05:00", "6", 1),
                 ("ending", "10:20:00", "10:20:00", "0", 2),
+                ("elsewhere", "10:15:00", "10:15:00", "2", 1),
+                ("elsewhere", "10:40:00", "10:40:00", "3", 2),
             ],
             calendar=[
                 ("daily", "1111111", "20260101", "20271231"),
@@ -627,10 +639,10 @@ def ask_with_one_fetch(world: World, **arguments: str) -> dict[str, Any]:
     return result
 
 
+# TTOOL-AC7, TTOOL-AC10, AGT-AC38, AC 1, AC 6, AC 9
 def test_a_line_that_never_stops_there_gets_the_other_lines_departures(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # TTOOL-AC7, TTOOL-AC10, AGT-AC38, AC 1, AC 6, AC 9
     caplog.set_level(logging.INFO)
     without_a_line = ask_with_one_fetch(world, stop="Rondo Mogilskie")
     ask_with_one_fetch(world, stop="Rondo Mogilskie", line="6")
@@ -647,8 +659,8 @@ def test_a_line_that_never_stops_there_gets_the_other_lines_departures(
     )
 
 
+# TTOOL-AC8, TTOOL-AC10, AC 4, AC 6
 def test_with_no_tram_to_name_none_is_announced(world: World) -> None:
-    # TTOOL-AC8, TTOOL-AC10, AC 4, AC 6
     result = ask_with_one_fetch(world, stop="Wawel", line="50")
 
     assert result["departures"] == []
@@ -664,16 +676,83 @@ def test_with_no_tram_to_name_none_is_announced(world: World) -> None:
     ],
     ids=["other trams", "no tram"],
 )
+# TTOOL-AC9, TTOOL-AC10, AC 5, AC 6
 def test_a_closest_stop_that_the_line_never_stops_at_is_named(
     world: World, asked: str, used: str, message: str
 ) -> None:
-    # TTOOL-AC9, TTOOL-AC10, AC 5, AC 6
     result = ask_with_one_fetch(world, stop=asked, line="50")
 
     assert result["message"] == message
     assert result["name_asked_for"] == asked
     assert result["stop_used"] == used
     assert result["instruction"] == INSTRUCTION
+
+
+@pytest.mark.parametrize(
+    ("asked", "message"),
+    [
+        (
+            "Rondo Mogilskie",
+            "The current timetable, for 1 January 2026 to 31 December 2027, has no line 9 at "
+            "any stop. This tool does not know why, and the number may also have been "
+            "misheard. These are the next trams of the other lines at Rondo Mogilskie. Say in "
+            "one short sentence, with no stop in it, that line 9 is not in the current "
+            "timetable at all, and in another which tram leaves Rondo Mogilskie next, with its "
+            "line, headsign and minutes.",
+        ),
+        (
+            "Wawel",
+            "The current timetable, for 1 January 2026 to 31 December 2027, has no line 9 at "
+            "any stop. This tool does not know why, and the number may also have been "
+            "misheard. No tram leaves Wawel in the next 60 minutes. Say in one short sentence, "
+            "with no stop in it, that line 9 is not in the current timetable at all, and in "
+            "another that no tram leaves Wawel in that time. "
+            "Say so for the directions given, which are where such trams run at other times.",
+        ),
+    ],
+    ids=["other trams", "no tram"],
+)
+# ABSENT-AC3, AC 1
+def test_an_absent_line_is_said_not_to_be_in_the_timetable(
+    world: World, asked: str, message: str
+) -> None:
+    result = ask_with_one_fetch(world, stop=asked, line="9")
+
+    assert result["message"] == message
+
+
+@pytest.mark.parametrize(
+    "asked",
+    ["Rondo Mogilskie", "Wawel", "Rondo Mogilska", "Vavel"],
+    ids=["other trams", "no tram", "closest stop", "closest stop, no tram"],
+)
+# ABSENT-AC5, AC 3
+def test_only_the_message_tells_an_absent_line_apart(world: World, asked: str) -> None:
+    elsewhere = ask_with_one_fetch(world, stop=asked, line="50")
+
+    absent = ask_with_one_fetch(world, stop=asked, line="9")
+
+    assert absent == {**elsewhere, "message": absent["message"]}
+
+
+@pytest.mark.parametrize(
+    ("asked", "line"),
+    [
+        ("Rondo Mogilskie", "50"),
+        ("Wawel", "50"),
+        ("Rondo Mogilskie", "22"),
+        ("Rondo Mogilskie", "24"),
+    ],
+    ids=["other stops, other trams", "other stops, no tram", "other dates", "later"],
+)
+# ABSENT-AC4, AC 2
+def test_a_line_that_is_in_the_timetable_is_not_said_to_be_absent(
+    world: World, asked: str, line: str
+) -> None:
+    result = ask_with_one_fetch(world, stop=asked, line=line)
+
+    # What the messages of ABSENT-B3 and ABSENT-B4 both begin with.
+    assert not result["message"].startswith("The current timetable, for ")
 
 
 @pytest.mark.parametrize(

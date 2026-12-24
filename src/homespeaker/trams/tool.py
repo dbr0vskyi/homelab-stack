@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
+from datetime import date
 
 from homespeaker.trams.board import Departure, DepartureBoard, next_departures
 from homespeaker.trams.stops import UnknownStopError
@@ -59,6 +60,21 @@ NEVER_STOPS = (
 NEVER_STOPS_NO_TRAM = (
     "Line {line} never stops at {stop}, and the line may have been misheard. "
     "No tram leaves that stop in the next 60 minutes."
+)
+# For a line that no trip runs on any date the timetable covers (ABSENT-B3, ABSENT-B4).
+ABSENT = (
+    "The current timetable, for {first} to {last}, has no line {line} at any stop. This tool "
+    "does not know why, and the number may also have been misheard. These are the next trams "
+    "of the other lines at {stop}. Say in one short sentence, with no stop in it, that line "
+    "{line} is not in the current timetable at all, and in another which tram leaves {stop} "
+    "next, with its line, headsign and minutes."
+)
+ABSENT_NO_TRAM = (
+    "The current timetable, for {first} to {last}, has no line {line} at any stop. This tool "
+    "does not know why, and the number may also have been misheard. No tram leaves {stop} in "
+    "the next 60 minutes. Say in one short sentence, with no stop in it, that line {line} is "
+    "not in the current timetable at all, and in another that no tram leaves {stop} in that "
+    "time."
 )
 # With no departure, up to this many directions are given to be named (TTOOL-B15);
 # more would make the spoken answer too long, so they are summed up (TTOOL-B17).
@@ -127,7 +143,17 @@ def tram_departures_tool(
             "live_data_unavailable": board.live_data_unavailable,
             "timetable_may_be_out_of_date": board.timetable_may_be_out_of_date,
         }
-        if never_stops is not None:
+        absent = board.line_absent
+        if never_stops is not None and absent is not None:
+            # An absent line never stops there either; this says more about it.
+            said = ABSENT if given else ABSENT_NO_TRAM
+            result["message"] = said.format(
+                line=line,
+                stop=never_stops.stop_name,
+                first=_date_in_words(absent.first_date),
+                last=_date_in_words(absent.last_date),
+            )
+        elif never_stops is not None:
             said = NEVER_STOPS if given else NEVER_STOPS_NO_TRAM
             result["message"] = said.format(line=line, stop=never_stops.stop_name)
         elif not given:
@@ -146,6 +172,12 @@ def tram_departures_tool(
         return result
 
     return tram_departures
+
+
+def _date_in_words(day: date) -> str:
+    """A date as it is said, such as `5 April 2027`."""
+    # The day is formatted apart: `%d` would give it a leading zero.
+    return f"{day.day} {day:%B} {day.year}"
 
 
 def _clearly_closest(error: UnknownStopError) -> str | None:
