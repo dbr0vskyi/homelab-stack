@@ -127,8 +127,9 @@ Weight: light
 ## 3. Verification
 
 - `make check`
+- `uv run pytest`
 
-`make check` runs ruff, the format check, mypy, the shell syntax check and the whole of `uv run pytest`, so no test file is left out.
+`make check` runs ruff, the format check, mypy, the shell syntax check and the tests. `uv run pytest`, with no path, runs the test files under `tests/`, so the files that carry an id of an edited spec or name an edited file are run. Only the tests marked `real_models` are deselected, as `pyproject.toml` sets: they need the fetched speech models, and the plan changes no speech code.
 
 | Criterion | Test | Command |
 |---|---|---|
