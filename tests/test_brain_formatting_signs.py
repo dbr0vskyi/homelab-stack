@@ -58,15 +58,16 @@ def given_reports(claude: FakeClaude, who: str) -> list[str]:
     return reports
 
 
-# BSIGN-AC1, AC 1
+# BSIGN-AC1, AC 1, BSIGN-AC3, AC 3
 def test_a_report_reaches_its_reader_without_formatting_signs(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
     address = "https://example.org/a_b/_c_"
+    kept = "- 5 * 6 rooms, #home and a lone *"
     # The turn is paused within a pair, so the signs pair only once it is joined.
     first = "## Prices\nEntry is *free* and **op"
-    rest = f"en** today: {address}"
-    clean = f"Prices\nEntry is free and open today: {address}"
+    rest = f"en** today: {address}\n{kept}"
+    clean = f"Prices\nEntry is free and open today: {address}\n{kept}"
 
     def script(body: Body) -> Body:
         if role(body) == "research":
