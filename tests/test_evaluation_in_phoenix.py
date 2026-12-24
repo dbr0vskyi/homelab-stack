@@ -745,6 +745,13 @@ def test_an_example_holds_the_expectations_as_the_file_has_them(
         {"reminder_count": {"at_least": 1}},
         {"contains": "yes", "part": "spoken"},
         {"max_words": 5},
+        {"every_call": "weather", "args": {"place": "Berlin"}},
+        {
+            "any_of": [
+                [{"contains": "yes", "part": "spoken"}, {"reminder": due}],
+                [{"max_words": 5}],
+            ]
+        },
     ]
     cases = [{**CASES[0], "expect": expect}]
 
