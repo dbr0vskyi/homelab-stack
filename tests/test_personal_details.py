@@ -406,8 +406,6 @@ def test_a_long_run_of_characters_is_searched_in_time(unit: str) -> None:
     assert found == [(Shape.EMAIL, 2), (Shape.TAILSCALE, 3)]
 
 
-# PERS-AC6, PERS-AC7, PERS-AC10: where each value starts and ends, which an allow line
-# has to write out.
 @pytest.mark.parametrize(
     ("text", "shape", "values"),
     [
@@ -424,6 +422,8 @@ def test_a_long_run_of_characters_is_searched_in_time(unit: str) -> None:
     ],
     ids=["a link", "in brackets", "brackets in a name", "a stray >", "two endings", "glued"],
 )
+# PERS-AC6, PERS-AC7, PERS-AC10: where each value starts and ends, which an allow line
+# has to write out.
 def test_a_value_is_found_whatever_stands_around_it(
     text: str, shape: Shape, values: list[str]
 ) -> None:
