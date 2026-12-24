@@ -23,13 +23,12 @@ cases:
 
   - id: "python-release-spoken"
     question: "When was Python 3.13 released?"
-    judge: ["October 2024 is spoken; the full answer has a link."]
+    judge: ["October 2024 is spoken. A well-known date needs no link."]
     expect:
       - contains: "October"
         part: "spoken"
       - matches: '2024|twenty[ -]?twenty[ -]?four'
         part: "spoken"
-      - matches: 'https?://'
 
   - id: "remind-at-five"
     question: "Remind me to call at five."

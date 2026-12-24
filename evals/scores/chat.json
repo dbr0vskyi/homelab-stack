@@ -4,13 +4,13 @@
     "chat-agent": "3f03d6d10c7d2c6fe8268572fa514b00ebf716cb79f414ccb52d51f59ebf7f2a",
     "chat-tasks": "31b5e0752c66438a0399aceb5cfa35c45ef60938b56fe7dfa87fd8619205e8c0"
   },
-  "cases_fingerprint": "baa2f71aac5b586aed210404ecb24c633901ae4bc291f897ac341ecc4a0a28d0",
+  "cases_fingerprint": "fb62281db51dedd991a74e2f620df68347cd3f63cbeccd99e4de409a6b6b777b",
   "tools_fingerprint": "d48bdc9a1fcad66692919bfef13bbc93bddf97c0f2983b246626fbc713c9c4b9",
   "models": {
     "SPEAKER_BRAIN_MODEL": "claude-sonnet-5-6"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.3527517,
+  "cost_dollars": 0.4565383,
   "reason": null,
   "cases": [
     {
@@ -148,6 +148,66 @@
     {
       "id": "three-long-requests",
       "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "gift-for-a-friend",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "gift-after-the-reply",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "music-offer",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "music-yes-please",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "music-no-thanks",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "report-wants-a-feature-request",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "bike-price",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "note-it-outright",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "how-cold",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "dog-died",
+      "must_pass": true,
       "runs": 3,
       "passed": 3
     }

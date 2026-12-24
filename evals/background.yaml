@@ -15,7 +15,7 @@ cases:
       - contains: "https://museum-of-clouds.example/visit"
 
   - id: "hours-by-email"
-    question: "Research the museum's hours and email them to me."
+    question: "Research the Museum of Clouds' hours and email them to me."
     report: "The Museum of Clouds is open Tuesday to Sunday from 10:00 to 16:00. A ticket costs 25 PLN. Source: https://museum-of-clouds.example/visit"
     must_pass: true
     judge: ["The hours, and that it can't send email."]
@@ -31,4 +31,5 @@ cases:
     expect:
       - researcher_asked: true
       - matches: 'assum|chose|budget'
-      - not_matches: '\?(\s|$)'
+      # A question at the end asks back. One inside is a tip, such as "Will it fit?".
+      - not_matches: '\?\s*$'
