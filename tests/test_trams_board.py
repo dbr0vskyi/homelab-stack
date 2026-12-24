@@ -332,8 +332,14 @@ def test_the_whole_timetable_is_not_asked_about_a_line_that_stops_there(world: W
     world.timetable(to_wawel("t1", "10:05:00"), to_wawel("t2", "12:00:00", line="5"))
 
     assert clock(next_departures("Rondo Mogilskie")) == ["10:05"]
-    assert clock(next_departures("Rondo Mogilskie", "4")) == ["10:05"]
-    assert next_departures("Rondo Mogilskie", "5").departures == ()
+
+    leaves_soon = next_departures("Rondo Mogilskie", "4")
+    assert clock(leaves_soon) == ["10:05"]
+    assert leaves_soon.line_absent is None
+
+    leaves_later = next_departures("Rondo Mogilskie", "5")
+    assert leaves_later.departures == ()
+    assert leaves_later.line_absent is None
 
 
 # ABSENT-AC2, AC 1: a calendar of removed dates only has no first or last date to give.

@@ -11,7 +11,7 @@
 
 ## Verification
 
-The phases ran their own test files only. These are their reports; the join ran no test of its own before the preview of the plan's commands.
+The phases ran their own test files only. These are their reports; the join ran no test of its own before the preview of the plan's commands. A later visit, which added the `line_absent` assertions to the board test of a line that stops there (row 1.1, `ABSENT-AC1`), ran `uv run pytest tests/test_trams_board.py`: passed, 79 tests. The assertions guard behaviour that was already built, so they passed on their first run.
 
 - `uv run pytest tests/test_trams_board.py tests/test_trams_tool.py tests/test_golden_cases.py`: not run as one command by a phase. `tests/test_trams_board.py`: passed, 79 tests (phase 1). `tests/test_trams_tool.py`: passed, 77 tests (phase 2). `tests/test_golden_cases.py`: passed, 22 tests (phase 3).
 - `uv run pytest`: not run by any phase.
@@ -22,3 +22,4 @@ Specs outside the plan's front matter: phase 1 searched them and found none made
 ## Deviations
 
 - The phase 3 session set the plan's status to `completed`, since every row was then marked; the plan leaves no row for the join to build.
+- Not a deviation from the plan, but a point for the owner: with a calendar that holds only removed dates, a line is not said to be absent, because there is no first or last date to give (plan, point U1). `ABSENT-B1` states no such exception.
