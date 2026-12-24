@@ -536,6 +536,147 @@ def test_time_spent_downloading_the_timetable_has_passed(world: World) -> None:
     assert board.live_data_unavailable
 
 
+def towards(
+    trip_id: str, headsign: str, time: str = "12:00:00", line: str = "4", service: str = "daily"
+) -> Run:
+    """A trip to `headsign` that leaves platform `a1` at `time`."""
+    return Run(trip_id, [("a1", time), ("c", "30:00:00")], line, headsign, service)
+
+
+# TRAM-AC59, AC 1, AC 2, AC 3, AC 5: directions come with no departure, and only then.
+def test_directions_are_given_only_when_no_departure_is(world: World) -> None:
+    # Line 4 leaves in 5 minutes, line 10 much later, line 9 never stops here.
+    world.timetable(
+        towards("t1", "Wawel", "10:05:00"),
+        towards("t2", "Bronowice", line="10"),
+        Run("t3", [("b", "10:05:00"), ("d", "10:20:00")], line="9"),
+    )
+
+    assert next_departures("Rondo Mogilskie", "10").directions
+    for line in (None, "4", "9"):
+        assert next_departures("Rondo Mogilskie", line).directions == ()
+
+    # An hour later no tram leaves at all.
+    world.now = at(10, 30)
+    world.live()
+
+    for line in (None, "9"):
+        assert next_departures("Rondo Mogilskie", line).directions
+
+
+# TRAM-AC60, AC 1, AC 2, AC 3: the line asked for limits them, if it stops there.
+def test_directions_are_of_the_trips_that_leave_the_stop(world: World) -> None:
+    runs = [
+        towards("t1", "Alfa", line="4"),
+        towards("t2", "Beta", line="10"),
+        Run("t3", [("b", "11:50:00"), ("a1", "12:00:00")], line="4", headsign="Koniec"),
+        Run("t4", [("b", "12:00:00"), ("d", "12:20:00")], line="9", headsign="Gamma"),
+    ]
+    world.timetable(*runs)
+
+    assert next_departures("Rondo Mogilskie").directions == ("Alfa", "Beta")
+    assert next_departures("Rondo Mogilskie", "9").directions == ("Alfa", "Beta")
+    assert next_departures("Rondo Mogilskie", " 4 ").directions == ("Alfa",)
+
+    world.timetable(*runs, towards("t5", "Beta", "10:05:00", line="10"))
+    world.now = NOW + timedelta(days=1)  # the new timetable is downloaded
+    world.live()
+
+    assert next_departures("Rondo Mogilskie", "4").directions == ("Alfa",)
+
+
+# TRAM-AC61, AC 1: directions are the timetable's, whatever the live feed holds.
+def test_the_live_feed_changes_no_direction(world: World) -> None:
+    world.timetable(towards("t1", "Alfa"), towards("t2", "Beta"))
+    world.live(
+        LiveTrip("t1", relationship="CANCELED"),
+        LiveTrip("t2", [LiveStop("a1", relationship="SKIPPED")]),
+    )
+
+    assert next_departures("Rondo Mogilskie").directions == ("Alfa", "Beta")
+
+
+# The services of TRAM-AC62, each running on one date.
+ONE_DATE = [
+    ("yesterday", "20261221", 1),
+    ("today", "20261222", 1),
+    ("tomorrow", "20261223", 1),
+    ("later", "20270105", 1),
+]
+OTHER_DATES = [
+    towards("t1", "Wczoraj", service="yesterday"),
+    towards("t2", "Potem", service="later"),
+]
+
+
+@pytest.mark.parametrize(
+    ("runs", "line", "expected"),
+    [
+        (
+            [*OTHER_DATES, towards("t3", "Jutro", service="tomorrow")],
+            None,
+            ("Jutro",),
+        ),
+        (OTHER_DATES, None, ("Potem", "Wczoraj")),
+        (
+            [towards("t3", "Dzisiaj"), towards("t4", "Weekend", line="8", service="weekend")],
+            "8",
+            ("Weekend",),
+        ),
+        ([*OTHER_DATES, towards("t3", "", service="today")], None, ()),
+    ],
+    ids=["tomorrow", "only other dates", "weekend line", "today with no headsign"],
+)
+# TRAM-AC62, AC 1, AC 4: today's and tomorrow's trips come before those of other dates.
+def test_directions_are_of_today_and_tomorrow_first(
+    world: World, runs: list[Run], line: str | None, expected: tuple[str, ...]
+) -> None:
+    world.timetable(*runs, calendar_dates=ONE_DATE)
+
+    assert next_departures("Rondo Mogilskie", line).directions == expected
+
+
+# TRAM-AC63, AC 4
+def test_no_trip_to_tell_of_gives_no_direction(world: World) -> None:
+    world.timetable(
+        Run("t1", [("b", "11:50:00"), ("a1", "12:00:00")], line="8"),
+        towards("t2", "Alfa"),
+        Run("t3", [("b", "12:00:00"), ("d", "12:20:00")], service="daily", line="9"),
+    )
+    assert next_departures("Rondo Mogilskie", "8").directions == ()
+
+    world.timetable(towards("t1", "Alfa", service="never"))
+    world.now = NOW + timedelta(days=1)  # the new timetable is downloaded
+    world.live()
+
+    assert next_departures("Rondo Mogilskie").directions == ()
+
+
+# TRAM-AC64, AC 1
+def test_each_direction_comes_once_the_one_of_the_most_trips_first(world: World) -> None:
+    world.timetable(
+        towards("t1", "Mistrzejowice"),
+        towards("t2", "Łagiewniki"),
+        towards("t3", "Nowa Huta"),
+        towards("t4", "NOWA HUTA"),
+        towards("t5", "Bronowice"),
+        towards("t6", "Kurdwanów", service="tomorrow"),
+        towards("t7", "Kurdwanów", "13:00:00", service="tomorrow"),
+        towards("t8", ""),
+        towards("t9", "   "),
+        calendar_dates=[("tomorrow", "20261223", 1)],
+    )
+
+    assert next_departures("Rondo Mogilskie").directions == (
+        "Kurdwanów",
+        "Bronowice",
+        "Łagiewniki",
+        "Mistrzejowice",
+        "NOWA HUTA",
+        "Nowa Huta",
+    )
+
+
 # TRAM-AC31
 def test_an_unknown_stop_raises_with_names(world: World) -> None:
     world.timetable(to_wawel("t1", "10:05:00"))

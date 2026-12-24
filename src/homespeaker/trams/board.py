@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -15,7 +16,7 @@ from homespeaker.trams.live import (
     fetch_live,
     run_date,
 )
-from homespeaker.trams.stops import find_stop
+from homespeaker.trams.stops import find_stop, fold
 from homespeaker.trams.timetable import WARSAW, Call, Timetable, instant, load
 
 WINDOW = timedelta(minutes=60)
@@ -52,6 +53,8 @@ class DepartureBoard:
     live_feed_report: str = field(default="", compare=False)
     # Set only when a line was asked for that never stops at the stop.
     line_never_stops: LineNeverStops | None = None
+    # Headsigns, set only when the result holds no departure.
+    directions: tuple[str, ...] = ()
 
 
 def utc_now() -> datetime:
@@ -83,6 +86,10 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
         `line_never_stops` is set when no trip of `line` calls at the stop on any
         date the timetable covers: it holds the stop's name and the departures of
         every line, as a call with no line gives them.
+        `directions` is set only when the result holds no departure, those in
+        `line_never_stops` counted: the headsigns of the trips that leave the
+        stop (of `line`, if it stops there) today or tomorrow, or on other dates
+        when none does, the headsign of the most trips first.
 
     Raises:
         UnknownStopError: `stop` selects no single stop. Its `stop_names` holds
@@ -149,13 +156,54 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
                 stop_name = min(names[platform] for platform in platforms)
                 never_stops = LineNeverStops(stop_name, departures)
         departures = of_the_line
+
+    directions: tuple[str, ...] = ()
+    if not departures and (never_stops is None or not never_stops.other_departures):
+        # A line that never stops here does not limit the directions.
+        wanted = None if line is None or never_stops is not None else line_key(line)
+        trips = _one_call_per_trip(calls, active[today] | active[days[-1]], wanted)
+        if not trips:
+            trips = _trips_on_any_date(timetable, platforms, wanted)
+        directions = _directions(trips)
     return DepartureBoard(
         departures=departures,
         live_data_unavailable=feed is None,
         timetable_may_be_out_of_date=timetable.may_be_out_of_date,
         live_feed_report=report,
         line_never_stops=never_stops,
+        directions=directions,
     )
+
+
+def _one_call_per_trip(
+    calls: dict[str, list[Call]], services: set[str], line: str | None
+) -> list[Call]:
+    """One call of each trip of the services, of the line (a `line_key`) unless it is None."""
+    return [
+        at_stop[0]
+        for at_stop in calls.values()
+        if at_stop[0].service_id in services and (line is None or line_key(at_stop[0].line) == line)
+    ]
+
+
+def _trips_on_any_date(timetable: Timetable, platforms: set[str], line: str | None) -> list[Call]:
+    """As `_one_call_per_trip`, of the services that run on any date the timetable covers."""
+    services = {
+        service
+        for number, service in timetable.lines_at(platforms)
+        if line is None or line_key(number) == line
+    }
+    # One at a time: the timetable only says whether any of those given runs.
+    running = {service for service in services if timetable.runs_on_some_date([service])}
+    # A service may be shared with other lines, so the line is picked again.
+    return _one_call_per_trip(_calls_to_list(timetable, platforms, running), running, line)
+
+
+def _directions(trips: Iterable[Call]) -> tuple[str, ...]:
+    """Each headsign of the trips once, the one of the most trips first."""
+    counts = Counter(trip.headsign for trip in trips if trip.headsign.strip())
+    # Equal numbers go by alphabet; the headsign as written settles `A` and `a`.
+    return tuple(sorted(counts, key=lambda name: (-counts[name], fold(name), name)))
 
 
 def _calls_to_list(
