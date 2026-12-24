@@ -2,7 +2,8 @@
 
 Every evaluation gives the agent the same clock and departures, so that two
 reports differ only by what changed in the agent. Stop names, lines and
-headsigns are public ones, but for one invented instruction (AEV-B17).
+headsigns are public ones, but for one invented instruction
+(agent-cases.spec.md, AEV-B17).
 """
 
 from __future__ import annotations

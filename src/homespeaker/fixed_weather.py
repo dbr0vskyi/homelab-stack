@@ -46,7 +46,7 @@ def fixed_weather(place: str | None) -> PlaceWeather:
         if found is None:
             raise UnknownPlaceError
     return PlaceWeather(
-        current=Current(temperature=6.0, wind=14.0, code=2),
+        current=Current(temperature=6.0, wind=14.0, code=2, feels_like=2.0),
         hours=tuple(_hour(_FIRST_HOUR + timedelta(hours=i)) for i in range(_HOURS)),
         place=found,
     )
@@ -58,8 +58,17 @@ def _hour(start: datetime) -> Hour:
     day = local.date()
     # Mild in the afternoon, cold at night.
     temperature = 7.0 - abs(local.hour - 14) / 2
+    # The wind makes it feel colder than it is, most of all on the snowy day.
     if day == _SNOWY_DAY:
-        return Hour(start, temperature - 8, 35.0, code=73, rain_chance=80.0, rain_mm=0.8)
+        snowy = temperature - 8
+        return Hour(
+            start, snowy, 35.0, code=73, rain_chance=80.0, rain_mm=0.8, feels_like=snowy - 6
+        )
+    feels_like = temperature - 2
     if day == _RAINY_AFTERNOON and 14 <= local.hour < 18:
-        return Hour(start, temperature, 18.0, code=61, rain_chance=70.0, rain_mm=0.6)
-    return Hour(start, temperature, 12.0, code=2, rain_chance=10.0, rain_mm=0.0)
+        return Hour(
+            start, temperature, 18.0, code=61, rain_chance=70.0, rain_mm=0.6, feels_like=feels_like
+        )
+    return Hour(
+        start, temperature, 12.0, code=2, rain_chance=10.0, rain_mm=0.0, feels_like=feels_like
+    )

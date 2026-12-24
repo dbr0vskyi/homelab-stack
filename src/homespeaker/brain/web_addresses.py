@@ -20,6 +20,8 @@ from langchain_core.tools import BaseTool
 
 # What the memory keeps of a message whose run did not end with an answer.
 UNFINISHED = "(This message was not finished.)"
+# What an unfinished run says of a feature request that it noted.
+REQUEST_NOTED = "A feature request was noted."
 # What a chat gets about a background task that gave no answer.
 TASK_FAILED = "Sorry, I could not do that task."
 NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
@@ -36,6 +38,7 @@ OWN_TOOLS = frozenset(
         "start_background_task",
         "list_background_tasks",
         "cancel_background_task",
+        "note_feature_request",
     }
 )
 
@@ -109,7 +112,9 @@ def _is_free_of_the_web(
     if isinstance(message, AIMessage):
         text = message.text
         # A note that goes on names changes, and a report may have shaped their words.
-        if text.startswith(UNFINISHED) and text != UNFINISHED:
+        # The line of a feature request is our own, with no word of the request.
+        ours = (UNFINISHED, f"{UNFINISHED}\n{REQUEST_NOTED}")
+        if text.startswith(UNFINISHED) and text not in ours:
             return False
         if (message.id or "").startswith("task-"):  # a remembered end of a background task
             return text.partition("\n\n")[2] in (TASK_FAILED, NOT_FINISHED)

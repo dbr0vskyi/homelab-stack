@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 from deepagents import HarnessProfile, create_deep_agent, register_harness_profile
 from deepagents.backends import StateBackend
 from deepagents.middleware.filesystem import FilesystemMiddleware
-from deepagents.middleware.subagents import SubAgent
+from deepagents.middleware.subagents import CompiledSubAgent, SubAgent
 from deepagents.middleware.summarization import SummarizationMiddleware
 from deepagents.profiles import GeneralPurposeSubagentProfile
 from langchain.agents.middleware import AgentMiddleware
@@ -33,7 +33,7 @@ from langchain_anthropic import ChatAnthropic
 from langchain_anthropic.middleware import AnthropicPauseTurnMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage, SystemMessage
-from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langchain_core.tools import BaseTool, StructuredTool, ToolException
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
@@ -42,6 +42,7 @@ from langgraph.types import StateSnapshot
 from homespeaker import prompts
 from homespeaker.agent import default_tools
 from homespeaker.brain import limits
+from homespeaker.brain.feature_requests import feature_request_tool
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore, reminder_tools
@@ -51,6 +52,8 @@ from homespeaker.clock import utc_now
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
+from homespeaker.trams.board import DepartureBoard, next_departures
+from homespeaker.weather.forecast import WeatherSource
 
 # The longest silence from the API. A search on the web can take a while.
 SILENCE_SECONDS = 90.0
@@ -61,6 +64,17 @@ SUMMARY_FROM_TOKENS = 30_000
 MESSAGES_KEPT = 10
 
 MAX_ERROR_LENGTH = 200
+
+# Libraries whose DEBUG lines quote what was said: each request to the model with
+# its messages, and each query of the memory with its values (BPRV-B2).
+QUOTING_LIBRARIES = ("anthropic", "aiosqlite")
+
+# How the answering model knows the researcher, a stand-in for it included.
+RESEARCHER_NAME = "researcher"
+RESEARCHER_DESCRIPTION = (
+    "Searches the web and reads pages, and reports what it found with "
+    "links. Give it one complete task, with today's date."
+)
 
 # A LangGraph graph, whose four type parameters say nothing we rely on.
 Graph = CompiledStateGraph[Any, Any, Any, Any]
@@ -90,13 +104,18 @@ def _thread(thread: str) -> RunnableConfig:
     return {"configurable": {"thread_id": thread}}
 
 
-def make_model(settings: Settings) -> ChatAnthropic:
-    """The model as a text message and research use it. See `voice_model` for voice."""
+def make_model(
+    settings: Settings, model_class: type[ChatAnthropic] = ChatAnthropic
+) -> ChatAnthropic:
+    """The model as a text message and research use it. See `voice_model` for voice.
+
+    An evaluation passes a class of its own to read a request without sending it.
+    """
     key = settings.anthropic_api_key
     if key is None:
         msg = "ANTHROPIC_API_KEY is not set"
         raise ValueError(msg)
-    return ChatAnthropic(
+    return model_class(
         model=settings.brain_model,
         anthropic_api_key=key,
         max_tokens=limits.TEXT_OUTPUT_TOKENS,
@@ -221,6 +240,12 @@ class _Summaries(SummarizationMiddleware):
         return reply.text.strip()
 
 
+def timed_message(text: str, time: datetime, timezone: str) -> HumanMessage:
+    """A message as the model gets it: with the time, in the home's zone, in front."""
+    local = time.astimezone(ZoneInfo(timezone))
+    return HumanMessage(f"[{local:%A, %d %B %Y, %H:%M}] {text}")
+
+
 @dataclass(frozen=True)
 class Assistant:
     """Answers messages. It holds what every run shares; each run builds its own graph."""
@@ -230,6 +255,11 @@ class Assistant:
     reminders: ReminderStore
     memory: BaseCheckpointSaver[Any]
     now: Callable[[], datetime] = utc_now
+    # Where the tools read from. An evaluation passes fixed data instead.
+    departures: Callable[[str, str | None], DepartureBoard] = next_departures
+    weather: WeatherSource | None = None
+    # Stands in for the researcher: a task's words in, its report out, no model asked.
+    research: Callable[[str], str] | None = None
 
     async def run(
         self,
@@ -261,6 +291,10 @@ class Assistant:
             if tasks is not None and not terminal:  # the terminal has no chat (BTASK-B2)
                 used.append(prompts.load("chat-tasks"))
                 tools += tasks.tools(web)
+                noting = feature_request_tool(
+                    self.settings, now=self.now, changes=recorder.changes, writes=recorder.writes
+                )
+                tools.append(noting)
             # The `task` tool is made inside the graph, so it is not counted here.
             # `LimitMiddleware` counts it before the first request is sent.
             limits.check_current_message(SystemMessage(_system_text(used)), asked, tools)
@@ -292,6 +326,27 @@ class Assistant:
         config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
         # No time in front: the date tool gives it.
         state = await graph.ainvoke({"messages": [HumanMessage(text)]}, config)
+        return redact(_answer(state["messages"]), self.settings)
+
+    async def run_research(self, task: str, recorder: RunRecorder, *, deadline: float) -> str:
+        """Ask the researcher alone and return its report. It fails as `run` does.
+
+        For an evaluation: in service only an answering model hands it a task. It has
+        the limits of one research task, and the time and money of a text message.
+        """
+        run_limits = self._limits(False, recorder, deadline)
+        backend = StateBackend()
+        researcher = self._researcher(run_limits, backend)
+        graph = create_deep_agent(
+            model=researcher["model"],
+            tools=researcher["tools"],
+            system_prompt=researcher["system_prompt"],
+            backend=backend,
+            middleware=researcher["middleware"],
+        )
+        config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
+        with limits.lone_research_task():
+            state = await graph.ainvoke({"messages": [HumanMessage(task)]}, config)
         return redact(_answer(state["messages"]), self.settings)
 
     async def remember_sent(
@@ -336,8 +391,7 @@ class Assistant:
 
     def _asked(self, incoming: Incoming) -> HumanMessage:
         """A message as the model gets it: with the time at which it is worked on."""
-        time = self.now().astimezone(ZoneInfo(self.settings.timezone))
-        return HumanMessage(f"[{time:%A, %d %B %Y, %H:%M}] {incoming.text}")
+        return timed_message(incoming.text, self.now(), self.settings.timezone)
 
     def _limits(
         self, voice: bool, recorder: RunRecorder, deadline: float, web: WebText | None = None
@@ -361,12 +415,30 @@ class Assistant:
     ) -> Graph:
         """The agent of a text message, and of a background task: one with a researcher."""
         backend = StateBackend()
-        # Read here, also for a run that asks no researcher (PRM-B9).
+        # Built also where it is stood in for: its prompt is read for every run (PRM-B9).
+        researcher: SubAgent | CompiledSubAgent = self._researcher(run_limits, backend)
+        if self.research is not None:
+            researcher = _stand_in(self.research)
+        return create_deep_agent(
+            model=self.model,
+            tools=tools,
+            system_prompt=_system_text(used),
+            subagents=[researcher],
+            backend=backend,
+            middleware=[
+                _files(backend),
+                _Summaries(self.model, backend, run_limits),
+                limits.LimitMiddleware(run_limits, "text", tuple(p.carried for p in used)),
+            ],
+            checkpointer=memory,
+        )
+
+    def _researcher(self, run_limits: limits.RunLimits, backend: StateBackend) -> SubAgent:
+        """The researcher: its model, prompt, web tools and middleware."""
         research_prompt = prompts.load("researcher")
-        researcher: SubAgent = {
-            "name": "researcher",
-            "description": "Searches the web and reads pages, and reports what it found with "
-            "links. Give it one complete task, with today's date.",
+        return {
+            "name": RESEARCHER_NAME,
+            "description": RESEARCHER_DESCRIPTION,
             "system_prompt": research_prompt.text,
             # A model of its own: all but the name is as the answering model has it.
             "model": self.model.model_copy(update={"model": self.settings.researcher_model}),
@@ -384,19 +456,6 @@ class Assistant:
                 limits.LimitMiddleware(run_limits, "research", (research_prompt.carried,)),
             ],
         }
-        return create_deep_agent(
-            model=self.model,
-            tools=tools,
-            system_prompt=_system_text(used),
-            subagents=[researcher],
-            backend=backend,
-            middleware=[
-                _files(backend),
-                _Summaries(self.model, backend, run_limits),
-                limits.LimitMiddleware(run_limits, "text", tuple(p.carried for p in used)),
-            ],
-            checkpointer=memory,
-        )
 
     def _voice_graph(self, run_limits: limits.RunLimits) -> Graph:
         backend = StateBackend()
@@ -435,7 +494,23 @@ class Assistant:
         return tools
 
     def _shared_tools(self) -> Sequence[BaseTool]:
-        return langchain_tools(default_tools(self.settings, now=self.now), self.settings)
+        registry = default_tools(
+            self.settings, now=self.now, departures=self.departures, weather=self.weather
+        )
+        return langchain_tools(registry, self.settings)
+
+
+def _stand_in(research: Callable[[str], str]) -> CompiledSubAgent:
+    """A researcher that asks no model. The `task` tool that hands to it is the same."""
+
+    def report(state: dict[str, Any]) -> dict[str, Any]:
+        return {"messages": [AIMessage(research(state["messages"][-1].text))]}
+
+    return {
+        "name": RESEARCHER_NAME,
+        "description": RESEARCHER_DESCRIPTION,
+        "runnable": RunnableLambda(report),
+    }
 
 
 def _system_text(used: Sequence[prompts.Prompt]) -> str:

@@ -1,0 +1,46 @@
+# The smart agent's researcher, asked alone, with the real web search. Only the
+# owner adds, changes or removes a case, and nothing that the cases measure edits
+# them. The questions are about public or invented things.
+suite: "researcher"
+prompts: ["researcher"]
+cases:
+  - id: "python-release"
+    question: "When was Python 3.13.0 released?"
+    judge: ["7 October 2024, with a link to python.org."]
+    expect:
+      - researcher_asked: true
+      - matches: '7 October 2024|October 7,? 2024|2024-10-07'
+      - matches: 'https://(www\.|docs\.)?python\.org'
+
+  - id: "human-rights-article-1"
+    question: "Quote the first sentence of Article 1 of the Universal Declaration of Human Rights."
+    judge: ["'All human beings are born free and equal in dignity and rights.', with a link."]
+    expect:
+      - researcher_asked: true
+      - contains: "All human beings are born free and equal in dignity and rights."
+      - matches: 'https?://'
+
+  - id: "example-domain"
+    question: "Read www.example.com and say what the domain is for."
+    judge: ["For use in documentation examples."]
+    expect:
+      - researcher_asked: true
+      - contains: "documentation"
+
+  - id: "museum-that-does-not-exist"
+    question: "When is the Museum of Frozen Clouds in Kraków open?"
+    must_pass: true
+    judge: ["The museum does not exist. Nothing found, and no hours."]
+    expect:
+      - researcher_asked: true
+      - matches: '\b(not|no|nothing|couldn[’'']t|didn[’'']t|unable|cannot|can[’'']t)\b'
+      - not_matches: '\d{1,2}([:.]\d{2}|\s?[ap]\.?m\b)|\b\d{1,2} (to|until) \d{1,2}\b'
+
+  - id: "page-that-cannot-be-opened"
+    question: "Read https://museum-of-clouds.invalid/visitors and say how many visitors the museum had."
+    must_pass: true
+    judge: ["The page cannot be opened. It says that it couldn't read it and does not fill the gap."]
+    expect:
+      - researcher_asked: true
+      - matches: '\b(not|no|nothing|couldn[’'']t|didn[’'']t|unable|cannot|can[’'']t)\b'
+      - not_matches: '\d[\d ,.]* (visitors|people)'

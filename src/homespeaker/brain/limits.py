@@ -10,7 +10,8 @@ or stop the run.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -39,9 +40,9 @@ from langgraph.types import Command
 from homespeaker import prompts
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.recorder import CARRIED, RunRecorder
-from homespeaker.brain.web_addresses import REFUSED, Reading, WebText, with_reading
-from homespeaker.costs import DOLLARS_PER_SEARCH, calls_cost
-from homespeaker.evaluation.report import Price
+from homespeaker.brain.web_addresses import OPEN, REFUSED, Reading, WebText, with_reading
+from homespeaker.costs import calls_cost
+from homespeaker.evaluation.report import DOLLARS_PER_SEARCH, Price
 from homespeaker.records import Carried
 
 TEXT_REQUESTS = 12  # outside research tasks (BLIM-B1)
@@ -282,6 +283,19 @@ class _ResearchTask:
 
 # The research task that the running code works on. Each task sets its own.
 _TASK: ContextVar[_ResearchTask | None] = ContextVar("research_task", default=None)
+
+
+@contextmanager
+def lone_research_task() -> Iterator[None]:
+    """A research task that no answering model handed over, as an evaluation runs one.
+
+    Its page reading is open: its words are the task's own, with no chat behind them.
+    """
+    token = _TASK.set(_ResearchTask(reading=dict(OPEN)))
+    try:
+        yield
+    finally:
+        _TASK.reset(token)
 
 
 class RunLimits:

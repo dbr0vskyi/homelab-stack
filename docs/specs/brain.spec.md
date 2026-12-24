@@ -22,8 +22,11 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 ## Does not own
 
 - How much one message may use, and how many messages of all conversations are worked on at once: `brain-limits.spec.md`
-- What is recorded, traced and logged of a run: `brain-records.spec.md`
-- Cutting and masking the texts that a reply holds: `brain-records.spec.md`
+- What is recorded and traced of a run: `brain-records.spec.md`
+- Cutting the texts that a reply holds: `brain-records.spec.md`
+- Masking the keys in a reply, and what the records and the log leave out: `brain-privacy.spec.md`
+- How an answer asks back, chooses for the person, treats what cannot be done, gives a number and sounds: `brain-answers.spec.md`
+- Offering to note a wish as a feature request and noting it: `brain-feature-requests.spec.md`
 - Setting, listing, cancelling and sending reminders, and whose reminders a conversation gets: `reminders.spec.md`
 - Starting, listing and cancelling background tasks, and what a conversation is sent and remembers of them: `brain-tasks.spec.md`
 - What the research of a background task leaves in a conversation's memory (BTASK-B18): `brain-tasks.spec.md`
@@ -145,6 +148,13 @@ WHEN the brain asks a model to research THE brain SHALL instruct it to read a pa
 WHEN the brain asks a model to research THE brain SHALL instruct it to read the page when a figure, a date or a quotation that its report needs is not shown in the search excerpt.
 
 - GIVEN any research task WHEN the researcher is asked THEN its instructions name a missing figure, date or quotation as a reason to read the page
+
+### BRAIN-B36 A quotation and a fact are taken from this research
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to report a quotation or a fact only from a search result or a page of that task, with its link, also where it believes that it knows the answer.
+
+- GIVEN a task that asks for the exact words of a well-known line WHEN the researcher is asked THEN its instructions say to take them from a search result or a page and to give its link
+- GIVEN a fact that the researcher holds itself certain of WHEN it is asked THEN its instructions say not to report it without a source that it found
 
 ### BRAIN-B11 Of a message's research only the report is kept
 
@@ -274,6 +284,7 @@ WHEN the brain replies to a text message whose run has ended THE brain SHALL giv
 - BRAIN-AC22 (BRAIN-B30): The researcher's instructions say to write the address of a page it reads with `https://` or `http://`
 - BRAIN-AC23 (BRAIN-B31): The researcher's instructions say to read a page only when the search results do not show what the task asks for
 - BRAIN-AC24 (BRAIN-B32): The researcher's instructions say to read the page for a figure, a date or a quotation that the search excerpt does not show
+- BRAIN-AC29 (BRAIN-B36): The researcher's instructions say to report a quotation or a fact only from a search result or a page of the task, with its link, also where the model believes that it knows the answer
 - BRAIN-AC4 (BRAIN-B5): A conversation past the length at which it is shortened sends the model a summary and its latest messages unchanged, and a shorter one sends every message
 - BRAIN-AC5 (BRAIN-B6): With a model that refuses a changed prefix unless told to drop the earlier thinking, the next message after edited instructions, and after a shortened memory, is answered
 - BRAIN-AC6 (BRAIN-B7): Of three messages of one conversation sent one after another while the first is worked on, each one's first model request comes after the one before it is answered and holds that answer

@@ -11,9 +11,9 @@ Code checks cannot tell whether an answer is helpful, keeps to what was looked u
 - G3: `docs/specs/settings.spec.md` (CFG-B2)
 - G4: `docs/specs/prompts.spec.md` (PRM-B2)
 - G5: `docs/specs/question-journal.spec.md` (JRN-B10, JRN-AC11): the rule already asked a price for every default model; its scenario and criterion now cover each of them
-- G6: `docs/specs/evaluation-report.spec.md` (EREP-B18, EREP-AC17)
+- G6: `docs/specs/evaluation-report.spec.md` (EREP-B22, EREP-AC21)
 - G7: no document. The three bad answers are made-up cases (JCHK-B25) that `judge-check` judges (JCHK-B26), so no test calls a real model and DEV-B7 and DEV-B9 stand
-- G8: `docs/specs/evaluation-report.spec.md` (EREP-B17, the write over an existing file); the safe write of the judge is JUDGE-B32 in `docs/specs/model-judge.spec.md`
+- G8: `docs/specs/evaluation-report.spec.md` (EREP-B21, the write over an existing file); the safe write of the judge is JUDGE-B32 in `docs/specs/model-judge.spec.md`
 - G9: `docs/research/claude-opus-5-6-judge-calls.rsrch.md`
 - G10: `docs/adr/judge-asks-the-model-with-our-own-calls.adr.md`
 
@@ -36,7 +36,7 @@ Code checks cannot tell whether an answer is helpful, keeps to what was looked u
 - `docs/specs/settings.spec.md`: CFG-B2 and its first scenario
 - `docs/specs/prompts.spec.md`: Purpose, Does not own, PRM-B2, a scenario of PRM-B3, PRM-AC1, AC2, AC3, AC5, AC7 and AC19
 - `docs/specs/question-journal.spec.md`: a scenario of JRN-B10, JRN-AC11
-- `docs/specs/evaluation-report.spec.md`: Does not own, EREP-B17, EREP-B18, EREP-AC16, EREP-AC17
+- `docs/specs/evaluation-report.spec.md`: Does not own, EREP-B21, EREP-B22, EREP-AC20, EREP-AC21
 - `docs/specs/overview.spec.md`: the Purpose names the two new specs
 
 ## Decisions
@@ -51,7 +51,7 @@ Code checks cannot tell whether an answer is helpful, keeps to what was looked u
 ## Inferred behaviours
 
 - JUDGE-B2, B3, B7, B8, B12, B13, B14, B15, B16, B17, B19, B20, B21, B22, B23, B24, JCHK-B1, B14, B32, the three names of PRM-B2 and the judge's default in CFG-B2: stated by the task outside its acceptance criteria
-- EREP-B17: tested in `tests/test_eval_report.py` (lines 489-516); read in `src/homespeaker/evaluation/report.py` (lines 279-286)
+- EREP-B21: tested in `tests/test_eval_report.py` (lines 489-516); read in `src/homespeaker/evaluation/report.py` (lines 279-286)
 - JUDGE-B9: read in `src/homespeaker/unanswered/check.py` (lines 48-97), one try
 - JUDGE-B25: JRN-B4 and CEV-B5, commands that measure leave no journal entry (U5)
 - JUDGE-B31: AEV-B29 and AGT-B6 (U1)

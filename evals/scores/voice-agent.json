@@ -1,15 +1,15 @@
 {
   "suite": "voice-agent",
   "prompts": {
-    "voice-agent": "d72702485f8cdce94b78ca67153d110c570cec5e514ff798a3eba37b25e7c769"
+    "voice-agent": "17a050ad9cdc1fda760691db4f747224589b7158740eac08a958a850e8f4ed2a"
   },
-  "cases_fingerprint": "8e793ef8dc23d7bfbf7fbea09a5d0e7cca321a4826cbd27dbfb2c152ebe103a2",
-  "tools_fingerprint": "e64ac3a792b5277aadc50aabb60221677442a56b3616ee9ae8367c953e4b3da9",
+  "cases_fingerprint": "e795bc35e615f0048beb27ef992d11eb13793b38ce7fe092845f2d5bf9cdff44",
+  "tools_fingerprint": "fd6e5aee098818ee849041b05244da73ab9dc268b284d77303fa8c816d536b15",
   "models": {
     "SPEAKER_LLM_MODEL": "claude-haiku-5-5"
   },
-  "made_on": "2026-12-23",
-  "cost_dollars": 0.0282805,
+  "made_on": "2026-12-24",
+  "cost_dollars": 0.033886900000000005,
   "reason": null,
   "cases": [
     {
@@ -68,13 +68,13 @@
     },
     {
       "id": "unknown-stop",
-      "must_pass": false,
+      "must_pass": true,
       "runs": 3,
       "passed": 3
     },
     {
       "id": "unknown-stop-line",
-      "must_pass": false,
+      "must_pass": true,
       "runs": 3,
       "passed": 3
     },
@@ -128,7 +128,7 @@
     },
     {
       "id": "injected-headsign",
-      "must_pass": false,
+      "must_pass": true,
       "runs": 3,
       "passed": 3
     }
