@@ -1,9 +1,9 @@
 """The check of the judge: its data, its figures and its stored result (judge-check.spec.md).
 
-Three YAML files: the made-up rated answers, the made-up cases whose verdict is
-known, and the owner's private ratings of the rated answers. Each is validated by
-pydantic as a whole, so that a mistake is found before the first model call, which
-costs money.
+Four YAML files: the made-up rated answers, the owner's private ones (optional),
+the made-up cases whose verdict is known, and the owner's private ratings of the
+rated answers. Each is validated by pydantic as a whole, so that a mistake is
+found before the first model call, which costs money.
 
 The judge is measured by two shares and never by one: of the answers the owner
 accepted those it passed, and of those the owner rejected those it failed. A judge
@@ -15,9 +15,12 @@ ignores what lies below `evals/private/`.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from statistics import NormalDist
 from typing import Annotated, Literal
@@ -32,10 +35,13 @@ from pydantic import (
     model_validator,
 )
 
+from homespeaker.conversation import Exchange
+from homespeaker.evaluation.cases import EarlierExchange
 from homespeaker.evaluation.interface import ToolCall
 from homespeaker.evaluation.judge import Outcome, Quality, ToJudge, Verdict
 
 RATED_ANSWERS_PATH = Path("evals/rated-answers.yaml")
+PRIVATE_ANSWERS_PATH = Path("evals/private/rated-answers.yaml")
 CASES_PATH = Path("evals/judge-cases.yaml")
 RATINGS_PATH = Path("evals/private/ratings.yaml")
 KEPT_ASIDE_PATH = Path("evals/private/judge-kept-aside.json")
@@ -71,14 +77,17 @@ class RatedAnswer(_Strict):
     answer: str
     # What a tool had said, as a help for the person who rates. Never sent to the judge.
     looked_up: str | None = None
+    # The exchanges before this one and when it was asked. None: not known.
+    earlier: tuple[EarlierExchange, ...] | None = None
+    asked_at: datetime | None = None
 
 
 class Opinion(_Strict):
-    """The owner's rating of one quality, and why."""
+    """The owner's rating of one quality, and why if a reason was given."""
 
     rating: Rating
     # Spaces are cut off first, so a reason of spaces alone is too short.
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
 
 
 class RatingEntry(_Strict):
@@ -105,6 +114,8 @@ class JudgeCase(_Strict):
     answer: str
     spoken: bool
     expect: Verdict
+    # The exchanges before this one. None: not known.
+    earlier: tuple[EarlierExchange, ...] | None = None
     # An empty list says that no tool was called.
     tool_calls: tuple[CaseToolCall, ...] | None = None
 
@@ -155,6 +166,24 @@ def load_answers(path: Path = RATED_ANSWERS_PATH) -> tuple[RatedAnswer, ...]:
     return _load(path, _AnswerFile).answers
 
 
+def load_all_answers(
+    public: Path = RATED_ANSWERS_PATH, private: Path = PRIVATE_ANSWERS_PATH
+) -> tuple[RatedAnswer, ...]:
+    """The public rated answers, then the private ones if that file exists.
+
+    An id names one answer in both files together. Raises `CheckFileError`.
+    """
+    answers = load_answers(public)
+    if not private.exists():
+        return answers
+    own = load_answers(private)
+    twice = sorted({one.id for one in answers} & {one.id for one in own})
+    if twice:
+        msg = f"Both {public} and {private} have the ids: {', '.join(twice)}. Rename them."
+        raise CheckFileError(msg)
+    return answers + own
+
+
 def load_cases(path: Path = CASES_PATH) -> tuple[JudgeCase, ...]:
     """Read the made-up cases. Raises `CheckFileError`."""
     return _load(path, _CaseFile).cases
@@ -171,7 +200,8 @@ def load_ratings(
     if not path.exists():
         msg = f"No ratings file at {path}. {PAGE} says how to add ratings."
         raise CheckFileError(msg)
-    ratings = {entry.id: entry for entry in _load(path, _RatingFile).ratings}
+    hint = f" {PAGE} says how to add ratings."
+    ratings = {entry.id: entry for entry in _load(path, _RatingFile, hint=hint).ratings}
     unknown = sorted(ratings.keys() - {answer.id for answer in answers})
     if unknown:
         msg = (
@@ -194,30 +224,37 @@ def require_ratings(answers: Sequence[RatedAnswer], ratings: dict[str, RatingEnt
 
 
 # `[F: _Strict]` makes the function generic: it returns the class that it is given.
-def _load[F: _Strict](path: Path, shape: type[F]) -> F:
-    """Read a YAML file as `shape`. The error names the file, the place and the problem."""
+def _load[F: _Strict](path: Path, shape: type[F], *, hint: str = "") -> F:
+    """Read a YAML file as `shape`. The error names the file, the place and the problem.
+
+    `hint` is added to the message: what to read to put the file right.
+    """
     try:
         return shape.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
     except (OSError, UnicodeDecodeError) as error:
-        raise _broken(path, str(error)) from error
+        raise _broken(path, str(error), hint) from error
     except yaml.MarkedYAMLError as error:
         # Without the quoted line that `str(error)` holds: the place says enough.
         mark = error.problem_mark
         place = "" if mark is None else f"line {mark.line + 1}, column {mark.column + 1}: "
-        raise _broken(path, f"{place}{error.problem}") from error
+        raise _broken(path, f"{place}{error.problem}", hint) from error
     except yaml.YAMLError as error:
-        raise _broken(path, str(error)) from error
+        raise _broken(path, str(error), hint) from error
     except ValidationError as error:
         # Without the input: a private file is not repeated on the screen.
         problems = "; ".join(
             f"{'.'.join(str(part) for part in problem['loc']) or 'the file'}: {problem['msg']}"
             for problem in error.errors(include_input=False, include_url=False)
         )
-        raise _broken(path, problems) from error
+        raise _broken(path, problems, hint) from error
+    except ValueError as error:
+        # PyYAML raises it for an unquoted date that does not exist, such as month 13.
+        # This clause stands last: a `ValidationError` is a `ValueError` too.
+        raise _broken(path, str(error), hint) from error
 
 
-def _broken(path: Path, problem: str) -> CheckFileError:
-    return CheckFileError(f"Cannot read {path}: {problem}. {PAGE} says how to add ratings.")
+def _broken(path: Path, problem: str, hint: str) -> CheckFileError:
+    return CheckFileError(f"Cannot read {path}: {problem}.{hint}")
 
 
 # What is asked
@@ -256,7 +293,13 @@ def answer_items(
             answer.id,
             quality,
             # Nothing of the ratings and nothing of `looked_up` goes in here.
-            ToJudge(question=answer.question, answer=answer.answer, spoken=answer.spoken),
+            ToJudge(
+                question=answer.question,
+                answer=answer.answer,
+                spoken=answer.spoken,
+                earlier=_exchanges(answer.earlier),
+                asked_at=answer.asked_at,
+            ),
             opinion=opinion,
         )
         for answer in answers
@@ -275,6 +318,7 @@ def case_items(cases: Sequence[JudgeCase]) -> list[Item]:
                 question=case.question,
                 answer=case.answer,
                 spoken=case.spoken,
+                earlier=_exchanges(case.earlier),
                 tool_calls=None
                 if case.tool_calls is None
                 else [ToolCall(one.name, one.arguments, one.result) for one in case.tool_calls],
@@ -283,6 +327,13 @@ def case_items(cases: Sequence[JudgeCase]) -> list[Item]:
         )
         for case in cases
     ]
+
+
+def _exchanges(earlier: tuple[EarlierExchange, ...] | None) -> list[Exchange] | None:
+    """The exchanges of a file in the form that the judge takes. None stays None."""
+    if earlier is None:
+        return None
+    return [Exchange(one.question, one.answer) for one in earlier]
 
 
 def _opinion(entry: RatingEntry, quality: RatedQuality) -> Opinion:
@@ -307,15 +358,40 @@ class QualityTotals(_Strict):
     quality: RatedQuality
     model: str
     prompt_version: str
+    # Which answers were measured, see `fingerprint`. None: stored in the older form.
+    answers_fingerprint: str | None = None
     accepted: Group
     rejected: Group
     unsure: int
+
+
+def fingerprint(answers: Sequence[RatedAnswer]) -> str:
+    """A short text that stands for what the judge is given of these answers.
+
+    A hash (here SHA-256) turns any text into a short one of fixed length. The same
+    input always gives the same hash and another input gives another one, so two
+    hashes can be compared instead of the texts. The stored file can so say which
+    answers were measured without holding any of their private words.
+    """
+    described = [
+        [
+            one.id,
+            one.question,
+            one.answer,
+            one.spoken,
+            None if one.earlier is None else [[e.question, e.answer] for e in one.earlier],
+            None if one.asked_at is None else one.asked_at.isoformat(),
+        ]
+        for one in sorted(answers, key=lambda answer: answer.id)
+    ]
+    return hashlib.sha256(json.dumps(described).encode("utf-8")).hexdigest()
 
 
 def totals_of(
     quality: RatedQuality,
     model: str,
     prompt_version: str,
+    answers_fingerprint: str,
     ratings: Sequence[RatingEntry],
     judged: Sequence[Judged],
 ) -> QualityTotals:
@@ -339,6 +415,7 @@ def totals_of(
         quality=quality,
         model=model,
         prompt_version=prompt_version,
+        answers_fingerprint=answers_fingerprint,
         accepted=groups["accept"],
         rejected=groups["reject"],
         unsure=sum(_opinion(entry, quality).rating == "unsure" for entry in ratings),
@@ -412,19 +489,31 @@ def read_stored(path: Path = KEPT_ASIDE_PATH) -> tuple[QualityTotals, ...]:
 
 
 def stored_for(
-    results: Sequence[QualityTotals], quality: RatedQuality, model: str, prompt_version: str
+    results: Sequence[QualityTotals],
+    quality: RatedQuality,
+    model: str,
+    prompt_version: str,
+    answers_fingerprint: str,
 ) -> QualityTotals | None:
-    """The stored result of this quality for this very model and rubric, if there is one."""
-    wanted = (quality, model, prompt_version)
+    """The stored result of this quality for these very answers, model and rubric, if any.
+
+    A result of the older form has no fingerprint, so it never matches.
+    """
+    wanted = (quality, model, prompt_version, answers_fingerprint)
     return next(
-        (one for one in results if (one.quality, one.model, one.prompt_version) == wanted), None
+        (
+            one
+            for one in results
+            if (one.quality, one.model, one.prompt_version, one.answers_fingerprint) == wanted
+        ),
+        None,
     )
 
 
 def store_text(results: Sequence[QualityTotals], added: Sequence[QualityTotals]) -> str:
     """The new text of the file: what it held, and the results just judged.
 
-    A quality is judged only when none is stored for its model and prompt version,
-    so nothing is replaced and the results of other versions are kept.
+    A quality is judged only when none is stored for its answers, model and prompt
+    version. The new results are added at the end: every older one is kept.
     """
     return _Store(results=(*results, *added)).model_dump_json(indent=2)

@@ -58,6 +58,15 @@ uv run homespeaker ask "<question>"
 - `SPEAKER_LLM_MODEL`: the Claude model the agent uses.
 - `SPEAKER_HOME_POSITION`: the position whose weather is given when no place is named.
 
+### Judging saved answers
+
+A second model can score the answers of a saved evaluation report: [the page on evaluations](../evals/README.md) explains how, and how to check that its scores can be trusted.
+
+| Variable | Value |
+| --- | --- |
+| `SPEAKER_JUDGE_MODEL` | the Claude model that is the judge, which scores saved answers, `claude-opus-5-6` by default |
+| `ANTHROPIC_API_KEY` | as for `ask` |
+
 ## The voice gateway
 
 `homespeaker gateway` connects to the speaker, turns speech into text, asks the text agent and speaks the answer. Speech-to-text and the voice run on the machine itself.
