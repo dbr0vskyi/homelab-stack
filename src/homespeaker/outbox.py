@@ -14,8 +14,15 @@ import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    field_validator,
+)
 
+from homespeaker.marked.answers import Details
 from homespeaker.settings import Settings
 
 FOLDER = "outbox"
@@ -31,10 +38,31 @@ class OutgoingMessage(BaseModel):
     text: str
     # The `conversation` of the messages that came from that chat.
     conversation: str | None = None
+    # Of an answer that can be marked: what is kept beside its text.
+    details: Details | None = None
+
+    @field_validator("details", mode="wrap")
+    @classmethod
+    def _readable(cls, value: object, read: ValidatorFunctionWrapHandler) -> Details | None:
+        """Details that cannot be read are left out: the text still arrives (OUT-B16)."""
+        try:
+            details: Details | None = read(value)
+        except ValidationError:
+            return None
+        return details
 
 
-def send(settings: Settings, text: str, *, conversation: str | None = None) -> None:
-    """Leave a message for the bot to deliver. Raises `OSError` when it cannot be kept."""
+def send(
+    settings: Settings,
+    text: str,
+    *,
+    conversation: str | None = None,
+    details: Details | None = None,
+) -> None:
+    """Leave a message for the bot to deliver. Raises `OSError` when it cannot be kept.
+
+    A message that does not fit with its details is kept without them (OUT-B17).
+    """
     if not text.strip():
         msg = "a message needs a text"
         raise ValueError(msg)
@@ -42,12 +70,21 @@ def send(settings: Settings, text: str, *, conversation: str | None = None) -> N
     folder.mkdir(parents=True, exist_ok=True)
     # The time first, so that sorting by name gives the order of sending.
     file = folder / f"{time.time_ns():020}-{uuid.uuid4().hex}.json"
+    message = OutgoingMessage(text=text, conversation=conversation, details=details)
+    try:
+        _write(file, message)
+    except OSError:
+        if details is None:
+            raise
+        _write(file, message.model_copy(update={"details": None}))
+
+
+def _write(file: Path, message: OutgoingMessage) -> None:
+    """Write a message so that its file appears whole, or not at all."""
     aside = file.with_suffix(".tmp")
     try:
         aside.touch(mode=0o600)
-        aside.write_text(
-            OutgoingMessage(text=text, conversation=conversation).model_dump_json(), "utf-8"
-        )
+        aside.write_text(message.model_dump_json(), "utf-8")
         aside.replace(file)
     except OSError:
         # A full disk may take the empty file and not the words. A message is tried

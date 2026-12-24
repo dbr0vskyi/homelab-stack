@@ -3,16 +3,31 @@
 from __future__ import annotations
 
 import errno
+import json
 import logging
 import stat
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from homespeaker import outbox
+from homespeaker.marked.answers import Details, details_of
 from homespeaker.settings import Settings
+from homespeaker.unanswered import WayIn
 
 pytestmark = pytest.mark.usefixtures("clean_env")
+
+
+def details(question: str = "What time is it?") -> Details:
+    return details_of(
+        asked_at=datetime(2027, 1, 31, 8, 30, tzinfo=UTC),
+        way_in=WayIn.TELEGRAM,
+        question=question,
+        earlier=(),
+        tool_calls=(),
+        model_calls=(),
+    )
 
 
 # AC 5
@@ -37,13 +52,62 @@ def test_messages_wait_in_the_order_they_were_left() -> None:
     assert [(m.text, m.conversation) for m in waiting] == [("One.", None), ("Two.", "telegram-7")]
 
 
-# OUT-AC1
+# OUT-AC1, AC 1
 def test_a_message_waits_without_a_bot_and_names_its_chat_by_name_only() -> None:
     settings = Settings()
     outbox.send(settings, "One.")
     with pytest.raises(TypeError):
         outbox.send(settings, "Two.", "telegram-7")  # type: ignore[call-arg]
-    assert [message.text for _, message in outbox.waiting(settings)] == ["One."]
+    outbox.send(settings, "Three.", details=details())
+    waiting = [(message.text, message.details) for _, message in outbox.waiting(settings)]
+    assert waiting == [("One.", None), ("Three.", details())]
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    ["words", {"question": "Half of it."}, {**details().model_dump(mode="json"), "new": 1}],
+    ids=["no object", "fields missing", "an unknown field"],
+)
+# OUT-AC18
+def test_details_that_cannot_be_read_do_not_hold_a_message_back(
+    unreadable: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings = Settings()
+    outbox.send(settings, "One.", conversation="telegram-7", details=details())
+    ((file, _),) = outbox.waiting(settings)
+    written = {**json.loads(file.read_text("utf-8")), "details": unreadable}
+    file.write_text(json.dumps(written), "utf-8")
+
+    [(kept, message)] = outbox.waiting(settings)
+
+    assert (message.text, message.conversation, message.details) == ("One.", "telegram-7", None)
+    assert kept.exists()
+    assert caplog.records == []
+
+
+@pytest.mark.parametrize("room", [1_000, 0], ids=["for the text alone", "for nothing"])
+# OUT-AC19
+def test_a_message_is_kept_without_details_that_do_not_fit(
+    monkeypatch: pytest.MonkeyPatch, room: int
+) -> None:
+    write = Path.write_text
+
+    def short_of_room(path: Path, data: str, encoding: str | None = None) -> int:
+        if len(data) > room:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return write(path, data, encoding)
+
+    monkeypatch.setattr(Path, "write_text", short_of_room)
+    long = details("long " * 1_000)
+
+    if room:
+        outbox.send(Settings(), "One.", details=long)
+        waiting = [(m.text, m.details) for _, m in outbox.waiting(Settings())]
+        assert waiting == [("One.", None)]
+    else:
+        with pytest.raises(OSError, match="No space left"):
+            outbox.send(Settings(), "One.", details=long)
+        assert list((Settings().data_dir / outbox.FOLDER).iterdir()) == []
 
 
 # OUT-AC5

@@ -45,6 +45,7 @@ from homespeaker.conversation import Exchange
 from homespeaker.journal import Entry, Journal
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot
+from homespeaker.unanswered import WayIn
 from tests.conftest import REPO_ROOT
 from tests.fake_claude_brain import (
     Body,
@@ -1031,6 +1032,91 @@ def test_a_stop_says_where_the_result_was_due_that_the_work_was_not_finished(
     assert where == conversation
     if not voice:
         assert NOTE in sent(claude.bodies[-1])
+
+
+@pytest.mark.parametrize("voice", [False, True], ids=["typed", "spoken"])
+# BASK-AC23, AC 1
+def test_a_late_answer_waits_with_its_details(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    voice: bool,
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+
+    def script(body: Body) -> Body:
+        if "slow" not in sent(body):
+            return reply("First answer.")
+        if not tool_results(body):
+            return reply(use("current_date_and_time"))
+        return reply("It is late.")
+
+    claude.script = script
+    spoken = (Exchange("One?", "One."), Exchange("Two?", "Two."))
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            if not voice:
+                await running.handle(asked("First question"))
+            gate.hold = holding("slow")
+            request = asked("slow", voice=voice, wait=0.05, earlier=spoken if voice else ())
+            assert (await running.handle(request)).pending
+            gate.open()
+            await outbox_holds(1)
+            await running.close(grace=1)
+
+    before = datetime.now(UTC) - timedelta(seconds=1)
+    asyncio.run(scenario())
+
+    [(_, message)] = outbox.waiting(Settings())
+    details = message.details
+    assert details is not None
+    way_in = WayIn.SPEAKER if voice else WayIn.TELEGRAM
+    assert (details.question, details.way_in, details.spoken) == ("slow", way_in, None)
+    earlier = [(exchange.question, exchange.answer) for exchange in details.earlier]
+    assert earlier == (
+        [("One?", "One."), ("Two?", "Two.")] if voice else [("First question", "First answer.")]
+    )
+    assert details.tool_calls is not None
+    assert [call.name for call in details.tool_calls] == ["current_date_and_time"]
+    assert details.models
+    assert before <= details.asked_at <= datetime.now(UTC)
+
+
+@pytest.mark.parametrize("ending", ["failed", "cut by a stop", "no days"])
+# BASK-AC23, AC 1
+def test_what_is_no_late_answer_to_mark_waits_without_details(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ending: str,
+) -> None:
+    if ending == "no days":
+        monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    claude.script = lambda body: (
+        reply("half", stop="max_tokens") if ending == "failed" else reply("Full.")
+    )
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            home.assistant.reminders.add("chat-1", "Water the plants.", home.assistant.now())
+            running = BrainService(home.assistant)
+            gate.hold = holding("slow")
+            assert (await running.handle(asked("slow", wait=0.05))).pending
+            if ending == "cut by a stop":
+                await running.close(grace=0)
+            else:
+                gate.open()
+                await outbox_holds(1)
+            await running.send_due_reminders(home.assistant.now())
+            await running.close(grace=1)
+
+    asyncio.run(scenario())
+
+    assert [message.details for _, message in outbox.waiting(Settings())] == [None, None]
 
 
 # The service is killed while a caller was told `pending`.
