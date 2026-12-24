@@ -316,7 +316,8 @@ def test_relative_data_dir_stays_relative(clean_env: Path, monkeypatch: pytest.M
     assert Settings().data_dir == Path("cache/trams")
 
 
-# CFG-AC8, AC 6: the rule keeps its wording; only the lines of BTN-B24 are added to it.
+# AC 6: the rule keeps its wording; only the lines of BTN-B24 are added to it. This asserts the
+# words of the rule and nothing about which lines are written, which test_logs.py proves.
 def test_the_log_level_rule_keeps_its_wording() -> None:
     expected = (
         "WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly "
