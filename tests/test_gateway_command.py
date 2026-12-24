@@ -57,6 +57,19 @@ class CountingDevice(FakeDevice):
         self.connections += 1
 
 
+async def _no_download(*args: object, **kwargs: object) -> None:
+    """In place of the background download, which returns at once."""
+
+
+def without_background_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a whole gateway from downloading a timetable.
+
+    `raising=False`: the tests that guard how the gateway stops also run where
+    `service` has no such name.
+    """
+    monkeypatch.setattr(service, "keep_timetable_ahead", _no_download, raising=False)
+
+
 class Fakes:
     """What the gateway gets in place of the device, the models and Claude."""
 
@@ -72,6 +85,7 @@ class Fakes:
         monkeypatch.setattr(service, "make_device", lambda settings: self.device)
         monkeypatch.setattr(service, "load_models", self.load)
         monkeypatch.setattr(agent, "make_client", lambda settings: self.claude.client)
+        without_background_download(monkeypatch)
 
     def load(self, settings: Settings) -> service.Models:
         self.loads += 1
@@ -212,6 +226,7 @@ def test_after_several_turns_each_speech_model_has_been_loaded_once(
     claude = FakeClaude(*[words("It is noon.")] * 3)
     monkeypatch.setattr(service, "make_device", lambda settings: device)
     monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+    without_background_download(monkeypatch)
 
     async def run() -> None:
         task = asyncio.create_task(service.run(Settings()))

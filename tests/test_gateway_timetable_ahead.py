@@ -4,27 +4,40 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import signal
 import threading
 import urllib.error
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock_time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from homespeaker import cli
+from homespeaker.gateway import control, service
+from homespeaker.gateway.follow_up import FOLLOW_UP_PHRASE
 from homespeaker.gateway.timetable_ahead import keep_timetable_ahead
-from homespeaker.trams import next_departures
+from homespeaker.trams import next_departures, timetable
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import (
     TIMETABLE_URL,
     WARSAW,
     TimetableUnavailableError,
+    cached,
     is_cached,
     load,
 )
+from tests.fake_device import SPOKEN, Gateway, LabelledVoice, gateway, wait_until
 from tests.fake_feeds import FakeWeb, Reply, live_feed, timetable_zip
+from tests.test_agent import API_KEY, FakeClaude, words
+from tests.test_gateway_command import CountingDevice, Fakes, fakes, gateway_env, running_gateway
+from tests.test_gateway_follow_up import offer_listen, turn
+
+__all__ = ["fakes", "gateway_env"]  # fixtures
 
 YESTERDAY = date(2026, 12, 21)
 TODAY = date(2026, 12, 22)
@@ -452,3 +465,324 @@ def test_departures_after_a_background_download_request_no_timetable(
 
     assert [departure.line for departure in board.departures] == ["4"]
     assert requests(web) == 1
+
+
+# ------------------------------------------------ with the gateway that serves turns
+
+HELD_TEXT = "Hold on"
+
+
+class HeldVoice(LabelledVoice):
+    """A voice that keeps a `say` turn under way until it is released."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = asyncio.Event()
+
+    async def speak(self, text: str) -> AsyncIterator[bytes]:
+        if text == HELD_TEXT:
+            await self.release.wait()
+        async for audio in super().speak(text):
+            yield audio
+
+
+@pytest.fixture
+def turns_env(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+
+
+@asynccontextmanager
+async def beside(folder: Path, rig: Gateway) -> AsyncIterator[FakeTime]:
+    """The loop beside a gateway, held back while that gateway serves somebody."""
+    fake = FakeTime(warsaw(TODAY, 12))
+    async with running(folder, fake, busy=lambda: rig.service.is_serving):
+        yield fake
+
+
+@pytest.mark.parametrize("phrase", ["Hey Jarvis", "say"])
+# AHEAD-AC8, AC 5
+def test_no_download_starts_during_a_turn(
+    web: FakeWeb, folder: Path, turns_env: None, phrase: str
+) -> None:
+    async def scenario() -> None:
+        voice = HeldVoice()
+        async with gateway(FakeClaude(words("It is noon.")), voice=voice) as rig:
+            if phrase == "say":
+                await offer_listen(rig)
+                said = asyncio.create_task(rig.service.say(HELD_TEXT))
+                await wait_until(lambda: ("start", "say") in rig.device.log)
+            else:
+                await rig.device.wake()
+            async with beside(folder, rig) as fake:
+                await fake.tick()
+                assert requests(web) == 0
+                if phrase == "say":
+                    voice.release.set()
+                    assert await said is None
+                else:
+                    await rig.device.send_speech(SPOKEN)
+                    await rig.device.turns_ended()
+                await wait_until(lambda: requests(web) == 1)
+
+    asyncio.run(scenario())
+
+
+# AHEAD-AC8, AC 5
+def test_the_download_waits_ten_seconds_after_a_request_to_listen(
+    web: FakeWeb, folder: Path, turns_env: None
+) -> None:
+    seconds = 100.0
+
+    async def scenario() -> None:
+        nonlocal seconds
+        async with gateway(FakeClaude(words("It is noon.")), clock=lambda: seconds) as rig:
+            await offer_listen(rig)
+            await turn(rig)  # the speaker is asked to listen, and starts no turn
+            assert len(rig.device.pauses) == 1
+            async with beside(folder, rig) as fake:
+                seconds = 109.9
+                await fake.tick()
+                assert requests(web) == 0
+                seconds = 110.0
+                await fake.tick()
+                assert requests(web) == 1
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("then", ["a follow-up turn", "a lost connection"])
+# AHEAD-AC8, AC 5
+def test_the_download_starts_once_no_follow_up_is_listened_for(
+    web: FakeWeb, folder: Path, turns_env: None, monkeypatch: pytest.MonkeyPatch, then: str
+) -> None:
+    # One follow-up turn: after it the speaker is not asked to listen again.
+    monkeypatch.setenv("SPEAKER_FOLLOW_UP_TURNS", "1")
+    seconds = 100.0
+
+    async def scenario() -> None:
+        nonlocal seconds
+        claude = FakeClaude(*[words("It is noon.")] * 2)
+        async with gateway(claude, clock=lambda: seconds) as rig:
+            await offer_listen(rig)
+            await turn(rig)
+            async with beside(folder, rig) as fake:
+                assert requests(web) == 0
+                if then == "a follow-up turn":
+                    await rig.device.wake(FOLLOW_UP_PHRASE)
+                    seconds += 60  # the turn alone holds the download back now
+                    await fake.tick()
+                    assert requests(web) == 0
+                    await rig.device.send_speech(SPOKEN)
+                    await rig.device.turns_ended(2)
+                else:
+                    rig.device.drop()
+                await wait_until(lambda: requests(web) == 1)
+                assert len(rig.device.pauses) == 1
+
+    asyncio.run(scenario())
+
+
+# ------------------------------------------------------- with `homespeaker gateway`
+
+
+@pytest.fixture
+def real_download(fakes: Fakes, folder: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The gateway of `Fakes`, with its background download and `folder` as data folder."""
+    monkeypatch.setattr(service, "keep_timetable_ahead", keep_timetable_ahead)
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(folder))
+    yield
+    join_downloads()
+
+
+class Held:
+    """Keeps a part of the download under way until the test releases it."""
+
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        part: str,
+        once_held: Callable[[], None] = lambda: None,
+    ) -> None:
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.ended = threading.Event()  # the part is no longer held
+        real = getattr(timetable, part)
+
+        def held(*args: object) -> object:
+            self.entered.set()
+            once_held()
+            self.release.wait(10)
+            self.ended.set()
+            return real(*args)
+
+        monkeypatch.setattr(timetable, part, held)
+
+    def let_go(self) -> None:
+        self.release.set()
+        join_downloads()
+
+
+class Watched(CountingDevice):
+    """Stops a gateway that no test has stopped, so that a failing test ends."""
+
+    async def connect(
+        self,
+        on_stop: Callable[[bool], Coroutine[Any, Any, None]] | None = None,
+        login: bool = False,
+        log_errors: bool = True,
+    ) -> None:
+        await super().connect(on_stop, login, log_errors)
+        asyncio.get_running_loop().call_later(5, os.kill, os.getpid(), signal.SIGTERM)
+
+
+def stopped_during_the_download(
+    fakes: Fakes, monkeypatch: pytest.MonkeyPatch, part: str, number: signal.Signals
+) -> Held:
+    """Run `homespeaker gateway`, stopped by `number` while `part` of a download is held."""
+    fakes.device = Watched()
+    held = Held(monkeypatch, part, lambda: os.kill(os.getpid(), number))
+    assert cli.main(["gateway"]) == cli.EXIT_OK
+    assert held.entered.is_set()
+    return held
+
+
+async def ask_the_time(fakes: Fakes) -> None:
+    """A whole turn that asks nothing about trams, which is answered aloud."""
+    fakes.transcriber.text = "What time is it?"
+    await fakes.device.wake()
+    await fakes.device.send_speech(SPOKEN)
+    await fakes.device.turns_ended()
+    assert len(fakes.claude.requests) == 1
+    assert fakes.device.sent_audio
+
+
+# AHEAD-AC1, AC 1
+def test_the_gateway_downloads_with_the_speaker_off(
+    web: FakeWeb, folder: Path, fakes: Fakes, real_download: None
+) -> None:
+    fakes.device.switch_off()
+
+    async def scenario() -> None:
+        async with running_gateway(fakes, connected=False):
+            await wait_until(lambda: cached(folder) is not None)
+
+    asyncio.run(scenario())
+
+    assert requests(web) == 1
+    assert fakes.device.connections == 0
+
+
+# AHEAD-AC9, AC 6
+def test_the_gateway_connects_and_answers_while_a_download_is_under_way(
+    web: FakeWeb,
+    fakes: Fakes,
+    real_download: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    held = Held(monkeypatch, "fetch")
+
+    async def scenario() -> None:
+        async with running_gateway(fakes):
+            await wait_until(held.entered.is_set)
+            assert await control.request({"command": "health"}) == "ready"
+            await ask_the_time(fakes)
+            assert not held.ended.is_set()
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        held.let_go()
+
+
+@pytest.mark.parametrize("failure", ["no zip", "unforeseen"])
+# AHEAD-AC10, AC 7
+def test_the_gateway_runs_on_after_a_failed_download(
+    web: FakeWeb,
+    fakes: Fakes,
+    real_download: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    web.answers[TIMETABLE_URL] = NOT_A_ZIP
+    if failure == "unforeseen":
+
+        def fetch(*args: object) -> bytes:
+            raise ZeroDivisionError
+
+        monkeypatch.setattr(timetable, "fetch", fetch)
+
+    async def scenario() -> None:
+        async with running_gateway(fakes) as task:
+            await wait_until(lambda: lines(caplog, logging.WARNING))
+            assert await control.request({"command": "health"}) == "ready"
+            assert await control.request({"command": "status"}) == "connected"
+            await ask_the_time(fakes)
+            assert not task.done()
+
+    asyncio.run(scenario())
+
+
+# AHEAD-AC11, AC 7
+def test_a_failed_download_is_not_spoken(
+    web: FakeWeb, fakes: Fakes, real_download: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    web.answers[TIMETABLE_URL] = NOT_A_ZIP
+
+    async def scenario() -> None:
+        async with running_gateway(fakes):
+            await wait_until(lambda: lines(caplog, logging.WARNING))
+            # A round trip through the gateway, after which it has had time to speak.
+            assert await control.request({"command": "status"}) == "connected"
+            assert fakes.device.log == []  # no turn, no action and no audio
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("number", "part"),
+    [(signal.SIGTERM, "fetch"), (signal.SIGINT, "_build")],
+    ids=["SIGTERM while it arrives", "SIGINT while it is made"],
+)
+# AHEAD-AC14, AC 8
+def test_a_stop_does_not_wait_for_a_download(
+    web: FakeWeb,
+    fakes: Fakes,
+    real_download: None,
+    monkeypatch: pytest.MonkeyPatch,
+    number: signal.Signals,
+    part: str,
+) -> None:
+    held = stopped_during_the_download(fakes, monkeypatch, part, number)
+    try:
+        assert not held.ended.is_set()
+    finally:
+        held.let_go()
+
+
+@pytest.mark.parametrize("had_copy", [True, False], ids=["yesterday's copy", "no copy"])
+# AHEAD-AC15, AC 8
+def test_a_stopped_download_leaves_a_whole_timetable_or_none(
+    web: FakeWeb,
+    folder: Path,
+    fakes: Fakes,
+    real_download: None,
+    monkeypatch: pytest.MonkeyPatch,
+    had_copy: bool,
+) -> None:
+    whole = [("s1", "Rondo Mogilskie"), ("s2", "Bronowice")]
+    yesterday = datetime.now(WARSAW).date() - timedelta(days=1)
+    if had_copy:
+        cache(web, folder, yesterday)
+
+    def stops() -> list[tuple[str, str]] | None:
+        copy = cached(folder)
+        return None if copy is None else sorted(copy.stops(), key=lambda stop: stop[0])
+
+    held = stopped_during_the_download(fakes, monkeypatch, "fetch", signal.SIGTERM)
+    try:
+        assert stops() == (whole if had_copy else None)
+        assert is_cached(folder, yesterday) == had_copy
+    finally:
+        held.let_go()
+    assert stops() == whole
