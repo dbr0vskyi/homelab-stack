@@ -10,7 +10,6 @@ The evaluation harness measures how a function that answers questions behaves on
 - `evaluation-report.spec.md`: what the report gives of a case and what a run costs
 - `evaluation-state.spec.md`: the expectations on what is stored after a run
 - `brain-web-addresses.spec.md`: what an address is
-- `brain-formatting-signs.spec.md`: which asterisks are those of a sum or of a path
 - Outside: YAML, the format of a case file
 - Outside: Python's regular expression syntax, in which a pattern is written
 
@@ -198,10 +197,12 @@ WHEN a run of a case file that names a suite (EVAL-B37) returns a result THE har
 
 ### EVAL-B51 No answer holds words between signs
 
-WHEN a line that `no_markdown` (EVAL-B45) reads holds words between two like signs, each one to three `*`, one to three `_` or one backtick, the first followed by no space and preceded by no letter or digit, the second preceded by no space and followed by no letter or digit, THE harness SHALL fail the check, save as EVAL-B52 says and for the `*` of a sum or of a path (BSIGN-B7).
+WHEN a line that `no_markdown` (EVAL-B45) reads holds words between an opening sign and a later closing sign like it, each one to three `*`, one to three `_` or one backtick, THE harness SHALL fail the check, save as EVAL-B52 says.
 
-- GIVEN `**rain**`, `_rain_` or `rain` between backticks WHEN it is checked THEN the check fails
-- GIVEN `5 * 6`, `(2+3)*(4+5)*(1+1)`, `logs/*/*.txt`, `#rain` or a lone `*` WHEN it is checked THEN the check holds
+An opening sign stands at the start of the line or after white space, an opening bracket, an opening or straight quotation mark, a dash or hyphen, or another opening sign, and is followed directly by a letter, a digit, an opening bracket, a quotation mark, a currency sign or another opening sign. A closing sign follows directly a letter, a digit, a closing bracket, a quotation mark, a percent, degree or currency sign, one of `. , ; : ! ? …` or another closing sign, or ends an address; it stands at the end of the line or before white space, a closing bracket, a quotation mark, a dash or hyphen, one of `. , ; : ! ? …` or another closing sign.
+
+- GIVEN `**rain**`, `(*rain*)`, `_rain_` or `rain` between backticks WHEN it is checked THEN the check fails
+- GIVEN `5 * 6`, `(2+3)*(4+5)*(1+1)`, `[3+4]*[5+6]*[7]`, `"*.py" or "*.txt"`, `home/*/logs/*.txt`, `#rain` or a lone `*` WHEN it is checked THEN the check holds
 
 ### EVAL-B52 An address and a name of code are no formatting
 

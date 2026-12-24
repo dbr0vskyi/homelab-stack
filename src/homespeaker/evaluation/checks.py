@@ -1,6 +1,7 @@
 """Checking a run against an expectation, in plain code (EVAL-B4 to EVAL-B12)."""
 
 import re
+import unicodedata
 from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
@@ -56,8 +57,17 @@ class AnswerCheck:
 # The middle of a link, or a line that begins, after spaces or tabs, as a heading,
 # a quotation, a list item with an asterisk, a table or a code fence does.
 _MARKDOWN_LINE = re.compile(r"\]\(|^[ \t]*(?:#+ |> |\* |\||```)", re.MULTILINE)
-# A whole run of one sign. Only up to three `*` or `_`, or one backtick, counts.
-_SIGN_RUN = re.compile(r"([*_`])\1*")
+# One sign: a whole run of one to three `*` or `_`, or one backtick. A cluster is
+# signs side by side, as in `**_`, which are judged together.
+_SIGN = re.compile(r"(?<!\*)\*{1,3}(?!\*)|(?<!_)_{1,3}(?!_)|(?<!`)`(?!`)")
+_CLUSTER = re.compile(rf"(?:{_SIGN.pattern})+")
+# What may stand beside a cluster (EVAL-B51), besides letters, digits, white space
+# and currency signs. `\u2013` is the shorter dash.
+_QUOTATION_MARKS = "\"'\u2018\u2019\u201a“”„«»\u2039\u203a"
+_LEADS_IN = "([{<-\u2013—\"'\u2018\u201a“„«\u2039"  # before an opening sign
+_BEGINS_WORDS = "([{<" + _QUOTATION_MARKS  # after an opening sign
+_ENDS_WORDS = ")]}>%°.,;:!?…" + _QUOTATION_MARKS  # before a closing sign
+_LEADS_OUT = ")]}>-\u2013—.,;:!?…" + _QUOTATION_MARKS  # after a closing sign
 # What stands between white space and the marks that a sentence puts around an
 # address: brackets of angle, quotation marks, bars, dashes and the ellipsis.
 _UNBROKEN = re.compile(r"""[^\s<>"'|\u2018\u2019“”„«»\u2039\u203a\u2013—…]+""")
@@ -90,44 +100,46 @@ def _addresses(line: str) -> list[range]:
     return addresses
 
 
+def _is_money(character: str) -> bool:
+    return unicodedata.category(character) == "Sc"
+
+
 def _holds_a_pair(line: str) -> bool:
     """Whether the line holds words between two like signs (EVAL-B51, EVAL-B52)."""
     letters = [position for position, sign in enumerate(line) if sign.isalnum()]
     addresses = _addresses(line)
     # For each sign as written, where the ones that can still be closed stand.
     openers: defaultdict[str, list[int]] = defaultdict(list)
-    for run in _SIGN_RUN.finditer(line):
-        sign = run[0]
-        start, end = run.span()
-        if len(sign) > (1 if sign.startswith("`") else 3):
-            continue
-        address = next((found for found in addresses if start in found), None)
-        before = line[start - 1 : start]  # empty at the start of the line
-        after = line[end : end + 1]  # empty at the end of the line
+    for cluster in _CLUSTER.finditer(line):
+        # An end of the line counts as white space.
+        before = line[cluster.start() - 1 : cluster.start()] or " "
+        after = line[cluster.end() : cluster.end() + 1] or " "
+        may_open = (before.isspace() or before in _LEADS_IN) and (
+            after.isalnum() or after in _BEGINS_WORDS or _is_money(after)
+        )
+        follows_words = before.isalnum() or before in _ENDS_WORDS or _is_money(before)
+        leads_out = after.isspace() or after in _LEADS_OUT
 
-        # The nearest opening sign with a letter or digit between it and this one.
-        earlier = bisect_left(letters, start)
-        usable = bisect_left(openers[sign], letters[earlier - 1]) if earlier else 0
-        # Within an address a sign closes only after its last letter or digit.
-        later = bisect_left(letters, end)
-        inside_word = address is not None and later < len(letters) and letters[later] in address
+        for found in _SIGN.finditer(line, cluster.start(), cluster.end()):
+            sign = found[0]
+            start, end = found.span()
+            address = next((each for each in addresses if start in each), None)
+            may_close = follows_words
+            if address is not None:
+                # A sign within an address closes only where it ends the address.
+                later = bisect_left(letters, end)
+                may_close = later == len(letters) or letters[later] not in address
 
-        # An asterisk of a sum or of a path is no sign of formatting.
-        opens_no_pair = closes_no_pair = False
-        if sign.startswith("*"):
-            in_path = before == "/" and address is None
-            opens_no_pair = in_path or before == ")"
-            closes_no_pair = in_path or after == "("
-
-        closes = before.strip() and not after.isalnum() and not inside_word
-        opens = address is None and after.strip() and not before.isalnum()
-        if usable and closes and not closes_no_pair:
-            opening = openers[sign].pop(usable - 1)
-            # Two underscores around one word are a name of code, as `__init__` is.
-            if sign != "__" or not re.fullmatch(r"\w+", line[opening + len(sign) : start]):
-                return True
-        elif opens and not opens_no_pair:
-            openers[sign].append(start)
+            # The nearest opening sign with a letter or digit between it and this one.
+            earlier = bisect_left(letters, start)
+            usable = bisect_left(openers[sign], letters[earlier - 1]) if earlier else 0
+            if usable and may_close and leads_out:
+                opening = openers[sign].pop(usable - 1)
+                # Two underscores around one word are a name of code, as `__init__` is.
+                if sign != "__" or not re.fullmatch(r"\w+", line[opening + len(sign) : start]):
+                    return True
+            elif may_open and address is None:
+                openers[sign].append(start)
     return False
 
 

@@ -28,6 +28,14 @@ What the test runs of the phases showed:
 - Phase 4: `tests/test_eval_run.py` passed, 59 tests, after 13 new cases failed before the code change; ruff check, ruff format check and mypy clean
 - Join: `tests/test_brain_formatting_signs.py` passed, 39 tests
 - After the review: `tests/test_brain_formatting_signs.py` and `tests/test_eval_run.py` passed, 112 tests, after 10 new cases failed before the code change
+- After the ruling on the review: the two new key cases and the new pair cases failed before the code change; then `tests/test_brain_formatting_signs.py`, `tests/test_eval_run.py`, `tests/test_brain_evaluation.py` and `tests/test_brain_agent.py` passed, 201 tests; ruff check, ruff format check and mypy clean
+
+## The ruling on the review
+
+- Finding 1: keys are masked before and after the signs are taken out, inside `without_formatting_signs`, which now takes the settings, so a caller cannot leave it out. The text answer, the background answer, the report in `ReportWords` and the stand-in's report all go through it. Test: `tests/test_brain_formatting_signs.py::test_a_key_is_in_no_answer_report_or_record`, which also reads the report in the run's record
+- Findings 2 and 3: the exceptions for single characters are replaced, in the removal and in `no_markdown` each with its own code, by the rule of opening and closing signs, written into BSIGN-B3 and EVAL-B51. BSIGN-B7 is removed
+- Finding 4 and finding 5: no change, as ruled
+- Finding 6: BRAIN-B44 and BRAIN-AC32 say that the other thing comes with at most the link of its source. The instruction already asked for that
 
 ## Specs read outside the plan's
 
@@ -41,7 +49,21 @@ Searched `docs/specs/` for what the changed files give to someone outside (repor
 - Row 3.5: the "not found" rule also says that it does not apply when only one detail is missing, as the second scenario of BRAIN-B45 asks
 - Row 4.2: one case beyond the row's examples: `_example.org/page_`, a pair around a whole name-with-path address, fails the check
 - Phase 4 set the plan's status to `completed`, as every row of the plan was then marked
-- Review findings 1 and 2: in the cleaner and in `no_markdown`, each with its own code, an asterisk right after `)` opens no pair, one right before `(` closes none, and one right after `/` outside an address does neither. The plan's section 0 and rows 1.3 and 4.3 do not name these exceptions
-- Review finding 3: an address now also ends at a dash, a curly or single quotation mark, an apostrophe, a bar and the ellipsis, in the cleaner and in the check
-- `docs/specs/brain-formatting-signs.spec.md` (new BSIGN-B7, named by BSIGN-B3 and BSIGN-AC3) and `docs/specs/evaluation.spec.md` (EVAL-B51, EVAL-AC53, one Depends on row) were changed although no task row names them: without the exception for sums and paths, BSIGN-B3 and EVAL-B51 ask for what criteria 3 and 6 forbid
-- Known limit of BSIGN-B7: bold or emphasis written directly after `/`, as in `and/**or**`, keeps its asterisks, and `no_markdown` does not fail for it
+- The ruling: section 0 and rows 1.3 and 4.3 of the plan describe a sign by the character before and after it (no letter or digit). The code follows the ruling's rule of opening and closing signs instead
+- The ruling: `without_formatting_signs` takes `(text, settings)`, not `(text)` as row 1.3 says, and imports `redaction` and `settings` (still nothing of the brain). `ReportWords` and the stand-in take the settings for it
+- An address also ends at a dash, a curly or single quotation mark, an apostrophe, a bar and the ellipsis, in the removal and in the check
+- A hyphen counts as a dash in the rule of opening and closing signs, and BSIGN-B3 and EVAL-B51 say so. Within an address a hyphen stays part of the address
+- `docs/specs/brain-formatting-signs.spec.md` (BSIGN-B3, BSIGN-AC3), `docs/specs/evaluation.spec.md` (EVAL-B51, EVAL-AC53) and `docs/specs/brain.spec.md` (BRAIN-B44, BRAIN-AC32) were changed by the code step although no task row names them, for the ruling and the earlier findings
+
+## What the ruled rule leaves in
+
+These follow from the rule as ruled. The signs stay, and `no_markdown` does not fail for them:
+
+- Bold or code that begins with another mark, such as `**-5°C**`, `**~10**`, `**#1**`, `` `.env` ``, `` `-v` `` or `` `/etc/hosts` ``
+- Bold or code that ends with another mark, such as `**C#**` or `` `C++` ``
+- A sign written directly after `/`, as in `and/**or**`
+- A key written in bold: the mask and the signs make one long run of asterisks, which holds no part of the key
+
+In the other direction, `"*" or "*"` on one line is a pair by the rule and reads `"" or ""`.
+
+A key that holds a pair of signs and is also split by further signs, such as `abc-_xy_-**def**` for the key `abc-_xy_-def`, is not masked by either pass.
