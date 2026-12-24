@@ -1435,6 +1435,55 @@ def test_a_reminder_leaves_a_text_awaiting_its_late_answer(
     assert [question for question, *_ in read] == ["One?", "Two?", "Three?"]
 
 
+@pytest.mark.parametrize(
+    ("asked_at", "read"),
+    [
+        (59 * 60 - 1, ["One?", "Two?", "Four?"]),
+        (59 * 60, ["One?", "Two?"]),
+    ],
+    ids=["one second before the end", "at the end"],
+)
+# READ-AC17, AC 1
+def test_a_late_answer_without_details_joins_no_conversation(
+    monkeypatch: pytest.MonkeyPatch, asked_at: int, read: list[str]
+) -> None:
+    monkeypatch.setattr(held, "TICK_SECONDS", 0.01)
+    quick_tries(monkeypatch)
+    clock = [0.0]  # the time that the readings see, moved by the test
+    monkeypatch.setattr(bot, "Readings", functools.partial(held.Readings, clock=lambda: clock[0]))
+    claude = ClaudeOfTheBot()
+    telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"))
+
+    def leave_the_answer(_: int) -> None:
+        if telegram.sent[-1] == (OWNER, "Wait."):
+            outbox.send(Settings(), "Late.", conversation=f"telegram-{OWNER}")
+
+    def done() -> bool:
+        if clock[0] == 0 and len(journalled()) == 2:
+            clock[0] = 29 * 60  # when the text with the late answer arrives
+            telegram.updates.append(update(3, text="Three?"))
+        elif (
+            clock[0] == 29 * 60
+            and (OWNER, "Late.") in telegram.sent
+            and not list(outbox.waiting(Settings()))  # the delivery is done
+        ):
+            clock[0] = asked_at
+            # Its arrival ends what is due, so the reading shows whether this was.
+            telegram.updates.append(update(4, text="Four?"))
+        elif clock[0] == asked_at and len(journalled()) == 3:  # a pending one has no entry
+            clock[0] = asked_at + 30 * 60
+        return len(claude.readings) == 1
+
+    telegram.on_send = leave_the_answer
+    telegram.done = done
+    brain = FakeBrain("Noon.", "Soon.", Reply("Wait.", pending=True), "Then.")
+
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
+
+    [exchanges] = claude.readings
+    assert [question for question, *_ in exchanges] == read
+
+
 # READ-AC2, READ-AC3, AC 2
 def test_only_answered_texts_join_the_conversation(monkeypatch: pytest.MonkeyPatch) -> None:
     short_quiet_time(monkeypatch)

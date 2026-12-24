@@ -12,6 +12,7 @@ The conversation reading reads each finished conversation of the home once, for 
 - `voice-hand-over.spec.md`: a pending reply at the speaker
 - `telegram-bot.spec.md`: an approved account, the reply to its text and the apology for a failed question
 - `brain-client.spec.md`: the late result of a question
+- `outbox.spec.md`: the details that the message of a late answer holds
 - `marked-answers.spec.md`: the reasons of a bad answer
 - `prompts.spec.md`: a prompt that cannot be read
 - `settings.spec.md`: `SPEAKER_LLM_MODEL` and `SPEAKER_CASE_DAYS`
@@ -40,10 +41,22 @@ WHEN the gateway remembers a turn for the speaker (TURN-B31, TURN-B32) whose ans
 
 ### READ-B2 An answered text joins its chat's conversation
 
-WHEN Telegram has taken the whole of the brain's answer to a text of an approved account (TGB-B2), a late one included (BASK-B4), THE bot SHALL add the text and that answer, as one exchange, to the conversation it holds for that chat.
+WHEN Telegram has taken the whole of the brain's answer to a text of an approved account (TGB-B2), a late one with its details (READ-B30) included (BASK-B4), THE bot SHALL add the text and that answer, as one exchange, to the conversation it holds for that chat.
 
 - GIVEN a question whose answer arrived after the sentence that it would follow WHEN the chat's conversation is read THEN it holds the question and that answer
 - GIVEN a question that the bot apologised for (TGB-B5) WHEN the chat's conversation is read THEN it holds nothing of it
+
+### READ-B30 A late answer without its details joins no conversation
+
+WHEN the bot sends a chat a late answer whose message holds no details that can be read (OUT-B16, OUT-B17) THE bot SHALL add nothing of it to a conversation.
+
+- GIVEN a chat's conversation with two exchanges and a third text whose late answer arrives without details WHEN the conversation is read THEN it holds the two exchanges only
+
+### READ-B31 A late answer without its details leaves its text awaited
+
+WHEN the bot sends a chat a late answer whose message holds no details that can be read (OUT-B16, OUT-B17) THE bot SHALL count the text that it answers as one whose answer is still awaited (READ-B6).
+
+- GIVEN a last exchange that joined at 9:00, a text sent at 9:29 and its late answer sent without details at 9:31 WHEN it is 9:59 THEN the conversation has ended, which at 9:58 it had not
 
 ### READ-B3 What the bot sends on its own is part of no conversation
 
@@ -189,7 +202,7 @@ WHEN the model call of a reading fails, brings no reply within its time limit or
 
 ### READ-B24 A failed reading is logged once
 
-WHEN a reading fails, in a way that READ-B23 names or because its prompt cannot be read (PRM-B9), THE program SHALL write one warning to the log, with no word of the conversation and no account number.
+WHEN a reading fails in a way that READ-B23 names, or its prompt cannot be read (PRM-B9), THE program SHALL write one warning to the log, with no word of the conversation and no account number.
 
 - GIVEN a reading that fails WHEN the log is read THEN it holds one warning for it, with no word of a question or an answer
 - GIVEN the reading's prompt cannot be read WHEN a conversation of two questions ends THEN the log holds one warning for its reading
@@ -228,7 +241,7 @@ WHEN the setup guide is read THE repository SHALL say there that a finished conv
 ## Acceptance criteria
 
 - READ-AC1 (READ-B5, READ-B6, READ-B7): A conversation at the speaker ends after 5 minutes without a further turn and one in a chat after 30 minutes without a further message or answer, and an exchange that comes later begins a new conversation
-- READ-AC2 (READ-B1, READ-B2): An answered question joins the conversation of the speaker or of its chat, a late answer in a chat included, and a pending reply, a failure and an apology do not
+- READ-AC2 (READ-B1, READ-B2): An answered question joins the conversation of the speaker or of its chat, a late answer with its details in a chat included, and a pending reply, a failure and an apology do not
 - READ-AC3 (READ-B3): A background task's answer, a reminder, an alert and the late answer to a spoken question join no conversation
 - READ-AC4 (READ-B8): A conversation of a single question is not read
 - READ-AC5 (READ-B9, READ-B10, READ-B11): A finished conversation is read with one model call that gets its latest 20 exchanges at most, in the order of their questions, each with whether it was spoken and whether its answer was interrupted
@@ -243,3 +256,4 @@ WHEN the setup guide is read THE repository SHALL say there that a finished conv
 - READ-AC14 (READ-B26, READ-B27): No word of a conversation or a finding is in a log line above DEBUG, an issue or a message, and Phoenix gets nothing of a reading
 - READ-AC15 (READ-B28): With `SPEAKER_CASE_DAYS=0` no conversation is held and nothing is read
 - READ-AC16 (READ-B29): The setup guide says that a finished conversation is sent to Claude once more as a whole, guests' words included, what is kept of it and for how long, and how to turn it off
+- READ-AC17 (READ-B30, READ-B31): A late answer that arrives without its details joins no conversation, and its chat's conversation ends 30 minutes after the text that it answers

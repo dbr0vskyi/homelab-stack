@@ -52,7 +52,7 @@ from homespeaker.voice import stages
 from homespeaker.voice.audio import RATE, rms
 from homespeaker.voice.detector import NO_SPEECH_SECONDS, Recorder, SpeechDetector
 from homespeaker.voice.speech_to_text import Transcriber
-from homespeaker.voice.text_to_speech import Synthesizer
+from homespeaker.voice.text_to_speech import Synthesizer, split_sentences
 from homespeaker.voice.words import is_ending
 
 # Pipecat logs with loguru, already while it is imported.
@@ -194,6 +194,7 @@ class Turn:
         # What `remember` needs: the finished answer, and that some of it was sent.
         self._answer: str | None = None
         self._audio_sent = False
+        self._sentences_sent = 0  # how many of the answer's sentences were sent whole
         # For the reading: this turn holds the conversation off from ending, and
         # joins it with what was remembered and whether a wake word cut that.
         self._token = parts.readings.begin(_CONVERSATION_KEY, None)
@@ -346,6 +347,7 @@ class Turn:
             self.parts.readings.release(_CONVERSATION_KEY, self._token)
             return
         exchange, interrupted = self._remembered
+        read_aloud = self._sent_sentences(exchange.answer) if interrupted else exchange.answer
         _, tool_calls = hand_over.given(done, reply)
         model_calls = done.model_calls + (() if reply is None else reply.model_calls)
         details = details_of(
@@ -355,7 +357,7 @@ class Turn:
             earlier=self.earlier,
             tool_calls=tool_calls if hand_over.every_call_known(done, reply) else None,
             model_calls=model_calls,
-            spoken=exchange.answer,
+            spoken=read_aloud,
         )
         self.parts.readings.join(
             _CONVERSATION_KEY,
@@ -370,6 +372,15 @@ class Turn:
             ),
             self._token,
         )
+
+    def _sent_sentences(self, answer: str) -> str:
+        """The sentences of an answer cut short that were sent whole (MARK-B44).
+
+        Whole sentences, because the gateway cannot know at which word the speaker
+        stopped. The audio comes in one piece for each sentence, so the pieces sent
+        whole are counted.
+        """
+        return " ".join(split_sentences(answer)[: self._sentences_sent])
 
     async def _note(
         self, done: TurnResult | FailedTurn | None, reply: Reply | None, *, meant: bool
@@ -454,7 +465,7 @@ class Turn:
         self._words = asyncio.create_task(self.pacer.send(audio, allowed=lambda: not self.over))
 
     async def play(self, audio: bytes) -> None:
-        """Send a piece of the answer, at the pace the device plays it."""
+        """Send a piece of the answer, one sentence, at the pace the device plays it."""
         await self._words_sent()
         if self.answer_closed or (self._deadline is not None and self._deadline.expired()):
             return
@@ -463,6 +474,8 @@ class Turn:
             self._deadline.reschedule(None)
         self._open_stream()
         await self.pacer.send(audio, allowed=lambda: not self.answer_closed)
+        if not self.answer_closed:  # else the sending may have stopped within it
+            self._sentences_sent += 1
 
     def fail(self, stage: str, cause: str) -> None:
         """Give up on the answer: the apology follows."""

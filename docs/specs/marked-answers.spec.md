@@ -11,7 +11,7 @@ A marked answer is an answer of the brain that a person marked as good or bad. T
 - `case-store.spec.md`: how keys are masked in a case, and the listing of cases
 - `conversation-memory.spec.md`: what an exchange holds
 - `brain.spec.md`: the previous exchange of a chat and the earlier exchanges of a spoken question
-- `voice-turn.spec.md`: the earlier exchanges that a spoken question came with
+- `voice-turn.spec.md`: the earlier exchanges that a spoken question came with, and an answer that a wake word cuts short
 - `answer-findings.spec.md`: the finding that a kept answer can hold, and how long such an answer stays
 - `outbox.spec.md`: the later tries of a message
 - `brain-records.spec.md`: where a reply cuts a result and whether it holds every tool call
@@ -94,6 +94,14 @@ WHEN the store keeps an answer THE store SHALL hold as `spoken` the words of the
 
 - GIVEN an answer sent to a chat WHEN it is kept THEN `spoken` is null
 - GIVEN the late answer to a spoken question, of which nothing was read aloud, WHEN it is kept THEN `spoken` is null
+
+### MARK-B44 An answer cut short holds the sentences sent whole
+
+WHEN the store keeps an answer that a wake word cut short (TURN-B32) THE store SHALL hold as `spoken` only the sentences of it whose audio had been sent to the speaker whole.
+
+- GIVEN an answer of two sentences that a wake word cut short in the second WHEN it is kept THEN `spoken` holds the first sentence and `answer` both
+- GIVEN an answer that a wake word cut short in its first sentence WHEN it is kept THEN `spoken` is an empty text and not null
+- GIVEN an answer that was sent to its end before the wake word WHEN it is kept THEN `spoken` holds all of it
 
 ### MARK-B9 A kept answer holds the run's tool calls
 
@@ -352,3 +360,4 @@ WHEN the bot tries a message of the outbox once more (OUT-B12) THE store SHALL k
 - MARK-AC25 (MARK-B39, MARK-B40): The running bot deletes what an unfinished write left once it is 48 hours old, or whatever its age with `SPEAKER_CASE_DAYS=0`, and `delete --all` deletes it however new
 - MARK-AC26 (MARK-B41): A later try of an outbox message keeps its answer under the same id, its 48 hours counted from that try, and leaves a marked answer unchanged
 - MARK-AC27 (MARK-B42, MARK-B43): No form of `homespeaker marked` prints a finding, and its `delete` removes only the mark of an answer that holds one
+- MARK-AC28 (MARK-B8, MARK-B44): The kept answer of a spoken question holds as `spoken` the whole answer where it was sent to its end, and where a wake word cut it short only the sentences that had been sent whole, an empty text where there was none
