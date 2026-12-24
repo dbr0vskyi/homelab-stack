@@ -576,7 +576,10 @@ def test_more_than_three_directions_are_summed_up(
 def test_with_no_direction_the_result_is_as_before(world: World) -> None:
     ending, _ = ask_tool(stop="Rondo Mogilskie", line="26")
     never = tool_with_directions((), never_stops=True)("Wawel", "50")
+    no_line = tool_with_directions(())("Wawel")
 
+    assert "directions" not in no_line
+    assert no_line["message"] == NO_TRAM
     assert "directions" not in ending
     assert ending["message"] == "No tram of line 26 leaves this stop in the next 60 minutes."
     assert "directions" not in never
