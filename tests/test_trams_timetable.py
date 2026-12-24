@@ -26,7 +26,9 @@ from homespeaker.trams.timetable import (
     WARSAW,
     Timetable,
     TimetableUnavailableError,
+    held_back,
     instant,
+    is_cached,
     load,
 )
 from tests.fake_feeds import FakeWeb, Reply, live_feed, timetable_zip
@@ -464,6 +466,65 @@ def test_a_held_back_download_with_no_copy_is_unavailable(
         load(folder, TODAY, clock=after(5))
     assert trams_next(capsys) == (EXIT_NO_TIMETABLE, [], NOT_AVAILABLE)
     assert len(web.requests) == 1
+
+
+@pytest.mark.parametrize("copy_of", [YESTERDAY, None], ids=["earlier copy", "no copy"])
+# AHEAD-AC12, AC 7
+def test_load_reports_the_error_of_each_failed_download(
+    web: FakeWeb, folder: Path, copy_of: date | None
+) -> None:
+    errors: list[Exception] = []
+    if copy_of:
+        load(folder, copy_of, on_failure=errors.append)
+    assert errors == []  # a success reports nothing
+    web.answers[TIMETABLE_URL] = BAD_DOWNLOADS["not-a-zip"]
+
+    # The second call is held back: the answer is the same, with nothing reported.
+    for minutes in (0, 5):
+        if copy_of:
+            timetable = load(folder, TODAY, clock=after(minutes), on_failure=errors.append)
+            assert timetable.may_be_out_of_date
+        else:
+            with pytest.raises(TimetableUnavailableError):
+                load(folder, TODAY, clock=after(minutes), on_failure=errors.append)
+
+    assert [type(error) for error in errors] == [zipfile.BadZipFile]
+
+
+# AHEAD-AC12, AC 7
+def test_load_does_not_report_an_error_it_does_not_list(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken_fetch(*_args: object) -> bytes:
+        raise ZeroDivisionError
+
+    monkeypatch.setattr("homespeaker.trams.timetable.fetch", broken_fetch)
+    errors: list[Exception] = []
+
+    with pytest.raises(ZeroDivisionError):
+        load(folder, TODAY, on_failure=errors.append)
+
+    assert errors == []
+
+
+# AHEAD-AC7, AC 4
+def test_a_caller_can_ask_about_the_pause_and_the_cached_date(web: FakeWeb, folder: Path) -> None:
+    assert not held_back(folder, after(0)())  # no failure is recorded
+    assert not is_cached(folder, TODAY)  # an empty folder
+
+    web.answers[TIMETABLE_URL] = BAD_DOWNLOADS["failing"]
+    with pytest.raises(TimetableUnavailableError):
+        load(folder, TODAY, clock=after(0))
+
+    assert held_back(folder, after(9)())
+    assert not held_back(folder, after(10)())
+    assert not held_back(folder, after(-1)())  # the clock was set back
+
+    web.answers[TIMETABLE_URL] = archive()
+    load(folder, TODAY, clock=after(10))
+
+    assert is_cached(folder, TODAY)
+    assert not is_cached(folder, TODAY + timedelta(days=1))
 
 
 def test_folder_that_cannot_be_made_is_unavailable(web: FakeWeb, tmp_path: Path) -> None:

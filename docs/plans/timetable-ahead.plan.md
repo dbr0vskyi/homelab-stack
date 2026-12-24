@@ -1,7 +1,7 @@
 ---
 task: timetable-ahead
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/background-timetable-download.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/tram-timetable.spec.md]
 ---
 
@@ -93,11 +93,11 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R9 | `tests/test_trams_timetable.py` | AHEAD-AC12 | A test, commented `# AHEAD-AC12, AC 7`: `load` calls `on_failure` once with the error of a failed download, with an earlier copy (which still answers) and with none (`TimetableUnavailableError` still raised); it does not call it after a success or a held-back call, and an error that `load` does not list passes through with no call | |
-| 1.2 | test | R5 | `tests/test_trams_timetable.py` | AHEAD-AC7 | A test, commented `# AHEAD-AC7, AC 4`: `held_back` is true 9 minutes after a failed download and false 10 minutes after it, with no failure recorded and with the clock set back; `is_cached` is true only for the date the copy was downloaded on, and false for the next date and an empty folder | |
-| 1.3 | code | R9 | `src/homespeaker/trams/timetable.py` | | `load` takes a keyword-only `on_failure: Callable[[Exception], None] \| None = None` and calls it with the error in its existing `except` branch; the list of errors, the answers and the pause file stay. Existing calls of `load` in the tests keep working, since the argument is optional | |
-| 1.4 | code | R5 | `src/homespeaker/trams/timetable.py` | | Replace the private `_held_back(failed, now)` by `held_back(data_dir: Path, now: datetime) -> bool`, which reads the file `FAILED_NAME` of `data_dir` with the same rules, and use it in `load`. No test names `_held_back` | |
-| 1.5 | code | R5 | `src/homespeaker/trams/timetable.py` | | Add `is_cached(data_dir: Path, day: date) -> bool`: whether `_downloaded_on` of the file `FILE_NAME` in `data_dir` is `day` | |
+| 1.1 | test | R9 | `tests/test_trams_timetable.py` | AHEAD-AC12 | A test, commented `# AHEAD-AC12, AC 7`: `load` calls `on_failure` once with the error of a failed download, with an earlier copy (which still answers) and with none (`TimetableUnavailableError` still raised); it does not call it after a success or a held-back call, and an error that `load` does not list passes through with no call | ✓ 2026-12-24 |
+| 1.2 | test | R5 | `tests/test_trams_timetable.py` | AHEAD-AC7 | A test, commented `# AHEAD-AC7, AC 4`: `held_back` is true 9 minutes after a failed download and false 10 minutes after it, with no failure recorded and with the clock set back; `is_cached` is true only for the date the copy was downloaded on, and false for the next date and an empty folder | ✓ 2026-12-24 |
+| 1.3 | code | R9 | `src/homespeaker/trams/timetable.py` | | `load` takes a keyword-only `on_failure: Callable[[Exception], None] \| None = None` and calls it with the error in its existing `except` branch; the list of errors, the answers and the pause file stay. Existing calls of `load` in the tests keep working, since the argument is optional | ✓ 2026-12-24 |
+| 1.4 | code | R5 | `src/homespeaker/trams/timetable.py` | | Replace the private `_held_back(failed, now)` by `held_back(data_dir: Path, now: datetime) -> bool`, which reads the file `FAILED_NAME` of `data_dir` with the same rules, and use it in `load`. No test names `_held_back` | ✓ 2026-12-24 |
+| 1.5 | code | R5 | `src/homespeaker/trams/timetable.py` | | Add `is_cached(data_dir: Path, day: date) -> bool`: whether `_downloaded_on` of the file `FILE_NAME` in `data_dir` is `day` | ✓ 2026-12-24 |
 
 ### Phase 2: The background loop
 
