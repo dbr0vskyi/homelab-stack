@@ -53,6 +53,11 @@ _STOPS: dict[str, tuple[tuple[str, str, int, bool], ...]] = {
     ),
 }
 
+# Stop name to where its trams go at other times, for a stop with no fixed departure.
+_DIRECTIONS: dict[str, tuple[str, ...]] = {
+    "Kopiec Wandy": ("Dworzec Towarowy", "Pleszów"),
+}
+
 
 def fixed_departures(stop: str, line: str | None = None) -> DepartureBoard:
     """Answer as `trams.board.next_departures` would, from the fixed data.
@@ -87,4 +92,5 @@ def fixed_departures(stop: str, line: str | None = None) -> DepartureBoard:
         live_data_unavailable=name == NO_LIVE_DATA,
         timetable_may_be_out_of_date=False,
         line_never_stops=never_stops,
+        directions=_DIRECTIONS.get(name, ()),
     )

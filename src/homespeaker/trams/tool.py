@@ -60,6 +60,11 @@ NEVER_STOPS_NO_TRAM = (
     "Line {line} never stops at {stop}, and the line may have been misheard. "
     "No tram leaves that stop in the next 60 minutes."
 )
+# With no departure, up to this many directions are given to be named (TTOOL-B15);
+# more would make the spoken answer too long, so they are summed up (TTOOL-B17).
+MOST_DIRECTIONS = 3
+SAY_DIRECTIONS = "Say so for the directions given, which are where such trams run at other times."
+ANY_DIRECTION = "That holds for every direction, so say 'in any direction'."
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +136,12 @@ def tram_departures_tool(
                 # Other lines may leave the stop, so the line is named.
                 else f"No tram of line {line} leaves this stop in the next 60 minutes."
             )
+        # The board gives directions only with no departure, so a message is set.
+        if board.directions:
+            few = len(board.directions) <= MOST_DIRECTIONS
+            result["message"] = f"{result['message']} {SAY_DIRECTIONS if few else ANY_DIRECTION}"
+            if few:
+                result["directions"] = list(board.directions)
         return result
 
     return tram_departures
