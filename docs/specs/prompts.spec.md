@@ -32,7 +32,7 @@ WHEN the file of a prompt of the repository is read THE repository SHALL hold at
 
 ### PRM-B2 The home's prompts have fixed names
 
-WHEN a prompt of the home is listed or traced THE program SHALL name it by its use: `voice-agent` for the text agent's, `chat-agent` the brain's for a text message, `chat-tasks` what a chat with background tasks adds to that, `background-task` a background task's, `researcher` the researcher's, `voice-research` the brain's for a voice question and `answer-check` that of the check of unanswered questions.
+WHEN a prompt of the home is listed or traced THE program SHALL name it by its use: `voice-agent` for the text agent's, `chat-agent` the brain's for a text message, `chat-tasks` what a chat adds to that, on background tasks and feature requests, `background-task` a background task's, `researcher` the researcher's, `voice-research` the brain's for a voice question and `answer-check` that of the check of unanswered questions.
 
 - GIVEN a spoken question that the text agent answers WHEN its prompt is named THEN the name is `voice-agent`
 - GIVEN a voice question that the brain works on WHEN its prompt is named THEN the name is `voice-research`

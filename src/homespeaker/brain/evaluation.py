@@ -31,6 +31,7 @@ from homespeaker import prompts
 from homespeaker.agent_evaluation import BrainPart
 from homespeaker.brain import limits
 from homespeaker.brain.assistant import (
+    QUOTING_LIBRARIES,
     Assistant,
     keep_langsmith_off,
     make_model,
@@ -57,6 +58,7 @@ from homespeaker.evaluation.interface import (
 from homespeaker.evaluation.report import Failure
 from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
 from homespeaker.fixed_weather import fixed_weather
+from homespeaker.logs import contents_hidden
 from homespeaker.settings import Settings
 
 # The chat that the reminders and tasks of a run belong to. No real chat has this name.
@@ -267,7 +269,7 @@ def answer_function(part: BrainPart, settings: Settings) -> Iterator[WithBefore]
     it was first used on. The loop is closed when the `with` block ends.
     """
     keep_langsmith_off()
-    with asyncio.Runner() as runner:
+    with contents_hidden(*QUOTING_LIBRARIES), asyncio.Runner() as runner:
 
         def answer(question: str, earlier: Sequence[Exchange], before: Before) -> AgentResult:
             recorder = RunRecorder(settings)

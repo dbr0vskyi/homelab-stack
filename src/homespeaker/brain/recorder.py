@@ -23,6 +23,7 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.runnables.config import ensure_config
 
+from homespeaker.brain.feature_requests import TOOL_NAME as FEATURE_REQUEST_TOOL
 from homespeaker.records import CallKind, Carried, FailedModelCall, ModelCall, ToolCall
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
@@ -85,6 +86,9 @@ class RunRecorder(BaseCallbackHandler):
         # The reminders and background tasks changed, which an unfinished run names
         # (BRAIN-B24, BTASK-B20).
         self.changes: list[str] = []
+        # Writes that go on when the run is cancelled. Each may add to `changes`,
+        # so an unfinished run waits for them before it names its changes.
+        self.writes: list[asyncio.Task[Any]] = []
         # Told of each call that got a reply, so that a task's calls survive a crash.
         self.on_call: Callable[[ModelCall], None] | None = None
 
@@ -114,7 +118,11 @@ class RunRecorder(BaseCallbackHandler):
         now = time.time_ns()
         # The config of the code that is running names the run it is part of.
         parent = getattr(ensure_config().get("callbacks"), "parent_run_id", None)
-        refused = _Running(now, name, {"input": str(arguments)}, "", self._task_of(parent))
+        recorded: dict[str, object] = {"input": str(arguments)}
+        # The words of a feature request are not recorded (BPRV-B1).
+        if name == FEATURE_REQUEST_TOOL:
+            recorded, arguments = {}, {}
+        refused = _Running(now, name, recorded, "", self._task_of(parent))
         self._keep_named("", now, arguments)
         self.tool_calls.append(self._tool_call(refused, "not run", now, failed=True))
 
@@ -251,12 +259,16 @@ class RunRecorder(BaseCallbackHandler):
         if name == "task":
             self._tasks.add(run_id)
         # A task's own entry lies below what its parent does, not below itself.
-        running = _Running(
-            time.time_ns(), name, {"input": input_str}, str(run_id), self._task_of(parent_run_id)
-        )
-        self._running[run_id] = running
+        recorded: dict[str, object] = {"input": input_str}
         # `runtime` is what the library hands the tool, not the model's argument.
         named = {key: value for key, value in (inputs or {}).items() if key != "runtime"}
+        # The words of a feature request are not recorded (BPRV-B1).
+        if name == FEATURE_REQUEST_TOOL:
+            recorded, named = {}, {}
+        running = _Running(
+            time.time_ns(), name, recorded, str(run_id), self._task_of(parent_run_id)
+        )
+        self._running[run_id] = running
         self._keep_named(running.call_id, running.started_ns, named)
 
     def on_tool_end(self, output: object, *, run_id: UUID, **kwargs: object) -> None:

@@ -498,12 +498,12 @@ def test_changed_instructions_and_a_shortened_memory_stop_no_conversation(
 @pytest.mark.parametrize(
     ("voice", "terminal", "offered"),
     [
-        (False, False, TEXT_TOOLS | TASK_TOOLS),
+        (False, False, TEXT_TOOLS | TASK_TOOLS | {"note_feature_request"}),
         (False, True, TEXT_TOOLS - {"set_reminder", "list_reminders", "cancel_reminder"}),
         (True, False, VOICE_TOOLS),
     ],
 )
-# BRAIN-AC7, REM-AC7, BTASK-AC2
+# BRAIN-AC7, REM-AC7, BTASK-AC2, BFRQ-AC1
 def test_each_agent_is_offered_exactly_its_tools(
     claude: FakeClaude,
     tmp_path: Path,

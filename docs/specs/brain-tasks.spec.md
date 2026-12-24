@@ -20,6 +20,7 @@ A chat with the brain hands long work to the background and goes on talking: the
 - What is recorded and traced of a task: `brain-records.spec.md`
 - Which tools a voice question gets: `brain.spec.md`
 - How a message of the outbox reaches a chat: `outbox.spec.md`
+- What a number in a task's answer comes with, and in which tone the task writes: `brain-answers.spec.md`
 
 ## Behaviours
 
@@ -228,6 +229,18 @@ WHEN a research task of a background task names a host THE brain SHALL take it a
 - GIVEN a person who writes that address only after the task was started WHEN its research task names `example.org` after text of the web THEN its page reading refuses the addresses of user messages
 - GIVEN a task text that names `example.org`, of which no message of the person holds an address, WHEN its research task names it after text of the web THEN the same
 
+### BTASK-B30 A task asks no question
+
+WHEN the brain asks a model to work on a background task THE brain SHALL instruct it to ask no question, saying that nobody can answer one while it works.
+
+- GIVEN a task whose text leaves a matter of the person's open WHEN its model is asked THEN its instructions forbid a question
+
+### BTASK-B31 A task chooses an unclear detail
+
+WHEN the brain asks a model to work on a background task THE brain SHALL instruct it, where a detail is unclear, to choose an option itself, go on with it and say what it chose.
+
+- GIVEN a task about a purchase that names no budget WHEN its model is asked THEN its instructions say to choose one and to say which
+
 ## Acceptance criteria
 
 - BTASK-AC1 (BTASK-B3, BTASK-B15): A chat message whose model starts a task is replied to while the task is still at work, and the task's answer is then left in the outbox for that chat
@@ -250,3 +263,4 @@ WHEN a research task of a background task names a host THE brain SHALL take it a
 - BTASK-AC18 (BTASK-B27): A stop while something of an ended task is still to be written tries once more, writes what the disk takes then, and ends the service also where it takes nothing
 - BTASK-AC19 (BTASK-B28): A task started from a chat that holds text of the web refuses the addresses of user messages in every research task that names no host of the person's, from the first, and one started from a chat without it does so only in those handed over after its first report
 - BTASK-AC20 (BTASK-B29): A research task of a background task keeps a host's pages open only where the person's messages in the task's chat held an address of it when the task was started
+- BTASK-AC21 (BTASK-B30, BTASK-B31): The instructions of a background task's model say to ask no question, as nobody can answer it, and to choose an unclear detail and say what was chosen
