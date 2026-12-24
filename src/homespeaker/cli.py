@@ -727,7 +727,7 @@ def build_parser() -> argparse.ArgumentParser:
     think = commands.add_parser("think", help="ask the running smart agent")
     think.add_argument("question", help="the question, in quotes")
     think.set_defaults(handler=_think)
-    evaluate = commands.add_parser("eval", help="measure the text agent on a suite of cases")
+    evaluate = commands.add_parser("eval", help="measure one of the agents on a suite of cases")
     evaluate.add_argument(
         "suite", nargs="?", default="voice-agent", help="name of the suite (default: voice-agent)"
     )
