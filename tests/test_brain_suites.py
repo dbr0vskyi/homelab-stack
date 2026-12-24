@@ -125,7 +125,6 @@ def test_the_repository_holds_the_cases_of_each_suite() -> None:
         assert capitals <= KNOWN_WORDS, (case.id, capitals - KNOWN_WORDS)
 
 
-# AC 11
 def test_the_committed_chat_score_holds_every_case_and_no_failed_must_pass_run() -> None:
     written = (REPO_ROOT / "evals" / "scores" / "chat.json").read_text(encoding="utf-8")
     scored = {case["id"]: case for case in json.loads(written)["cases"]}
