@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Literal, get_args
 
 import anthropic
-from anthropic.types import Message
+from anthropic.types import Message, Usage
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from homespeaker import prompts
@@ -80,7 +80,7 @@ class Outcome:
     verdict: Verdict | None
     explanation: str | None = field(repr=False)
     error: ErrorKind | None
-    tokens: CallTokens | None  # None when no reply came
+    tokens: CallTokens | None  # None when no message came
 
 
 def load_prompts() -> dict[Quality, prompts.Prompt]:
@@ -121,7 +121,12 @@ def ask(
         )
     except anthropic.AnthropicError:
         return failed("failed")
-    tokens = CallTokens(message.usage.input_tokens, message.usage.output_tokens)
+    except json.JSONDecodeError, UnicodeDecodeError:  # either of the two
+        # A reply came that calls itself JSON and cannot be read as it.
+        return failed("invalid")
+    tokens = _tokens(message)
+    if tokens is None:
+        return failed("invalid")
     # The stop reason comes first: a reply that did not finish is not read at all.
     if message.stop_reason == "refusal":
         return failed("refused", tokens)
@@ -182,6 +187,20 @@ def _data(quality: Quality, what: ToJudge) -> str:
     if quality == "helpful":
         data["notes"] = list(what.notes)
     return json.dumps(data, ensure_ascii=False)
+
+
+def _tokens(reply: object) -> CallTokens | None:
+    """The token counts of what the SDK returned, or `None` where it is no message.
+
+    The SDK does not check what it received. From a proxy that answers 200 with
+    something of its own it hands over a `str`, or a `Message` with parts
+    missing. So `reply` is typed `object`, whatever the SDK's types promise, and
+    the pattern matches only a message that states both counts.
+    """
+    match reply:
+        case Message(usage=Usage(input_tokens=int(read), output_tokens=int(written))):
+            return CallTokens(read, written)
+    return None
 
 
 def _judgement(message: Message) -> Judgement:

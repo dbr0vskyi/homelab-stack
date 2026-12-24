@@ -30,7 +30,7 @@ from homespeaker.evaluation.report import (
     Score,
 )
 from tests.test_agent import API_KEY, FakeClaude, Reply
-from tests.test_judge import data_of, said
+from tests.test_judge import answered_200, data_of, said
 from tests.test_tracing import PHOENIX_KEY, send_to
 
 QUALITIES = ("helpful", "grounded", "tone")
@@ -360,7 +360,9 @@ def test_failed_calls_are_counted_and_fail_the_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = two_answered()
-    fake(monkeypatch, BROKEN, said(), said(), BROKEN, said(), said())
+    # An error of the API, and a success that holds a proxy's page and no message.
+    page = answered_200("<html>Sign in</html>", "text/html")
+    fake(monkeypatch, BROKEN, said(), said(), page, said(), said())
 
     assert main(["judge", str(path)]) == 1
 
