@@ -121,7 +121,7 @@ A **count** is a whole number of at least 0 (exactly that many), `{at_least: n}`
 
 The `reminder`, `task` and `researcher_asked` kinds read what your function says is stored after the run. A function that says nothing of reminders, tasks or the researcher holds none of the expectations on them.
 
-A case cannot demand both `handed_over: true` and `handed_over: false`: the file is refused. It is also refused when one value stands in the case's own list and the other in an alternative, or both stand in one alternative. Two different alternatives may differ. `handed_over: true` beside `no_tool_call: true` can never pass, because a question is handed over by a tool call.
+A case cannot demand both `handed_over: true` and `handed_over: false`: the file is refused. It is also refused when one value stands in the case's own list and the other in an alternative, or both stand in one alternative. Two different alternatives may differ. Two separate `any_of` lists are not compared, so take care that they do not demand opposite values: no run could pass. `handed_over: true` beside `no_tool_call: true` can never pass, because a question is handed over by a tool call.
 
 Text is compared without regard to letter case or Polish diacritics, so `lodz` matches `Łódź`. An argument written as a list means "any one of these". To expect a list as the value itself, nest it: `[["Lodz", "Gdynia"]]`. Numbers, texts and booleans are never equal to each other: `1` is not `"1"`.
 
