@@ -58,7 +58,7 @@ uv run homespeaker eval chat                             # or background, resear
 
 | Suite | What it measures | Cost of one full run |
 | --- | --- | --- |
-| `chat` | a chat message, with background tasks | 0.43 US dollars |
+| `chat` | a chat message, with background tasks | 0.68 US dollars |
 | `background` | a background task | 0.09 US dollars |
 | `researcher` | the researcher alone | 0.19 US dollars |
 | `voice-research` | a question handed over from the speaker | 0.05 US dollars |
