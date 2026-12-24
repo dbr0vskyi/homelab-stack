@@ -23,7 +23,7 @@ The phases' own runs, as their notes give them:
 - Phase 3: `tests/test_telegram_bot.py` and `tests/test_answer_buttons.py`, 149 passed
 - Phase 4: `tests/test_answer_buttons.py`, `tests/test_telegram_bot.py`, `tests/test_settings.py` and `tests/test_outbox.py`, 226 passed
 
-After the review's finding on two weak tests, `uv run pytest tests/test_answer_buttons.py`: 64 passed.
+After the review's finding on two weak tests, `uv run pytest tests/test_answer_buttons.py`: 64 passed. After its finding that the store test under a given id checked none of the kept details, `uv run pytest tests/test_marked_answers.py` passed.
 
 ## Deviations
 
@@ -34,7 +34,7 @@ After the review's finding on two weak tests, `uv run pytest tests/test_answer_b
 - Row 3.1: `test_strangers_and_groups_get_nothing` also keeps an old unmarked answer and asserts that the start deletes it, so that the row's file carries MARK-AC22.
 - Row 3.9: `post_init` asks for the waiting count before it creates the background tasks, so a stop during the asking leaves no task, and alerts and the delivery of the outbox start only once Telegram answers. The `Telegram: <type>` line is logged as a warning.
 - Row 4.4: its test compares the text of a spec, as the plan asks.
-- Two tests assert more than their rows ask, after the review's finding, and no source changed for it, so the new assertions were not seen failing. The BTN-AC17 test now compares the whole warning line. The test of an answer that arrived and timed out also carries MARK-AC21: it checks the kept answer's details after a restart, before any press.
+- Three tests assert more than their rows ask, after the review's findings, and no source changed for it, so the new assertions were not seen failing. The BTN-AC17 test now compares the whole warning line. The test of an answer that arrived and timed out also carries MARK-AC21: it checks the kept answer's details after a restart, before any press. The test of a keep under a given id (row 1.5) also checks the kept question, answer and empty verdict.
 
 ## Weak checks
 

@@ -310,7 +310,9 @@ def test_a_keep_under_an_id_writes_that_answer_and_leaves_a_mark(
 
     assert kept.holds(answer_id)
     assert files(data_dir) == {f"{answer_id}.json"}
-    assert held(kept, answer_id).kept_at == NOW + HOUR
+    found = held(kept, answer_id)
+    assert (found.question, found.answer, found.verdict) == (details().question, "Yes.", None)
+    assert found.kept_at == NOW + HOUR
 
     kept.mark(answer_id, Verdict.GOOD)
     before = file_of(data_dir, answer_id).read_bytes()
