@@ -37,7 +37,7 @@ from homespeaker.marked.answers import Verdict
 from homespeaker.marked.store import AnswerStore
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
-from homespeaker.telegram import bot
+from homespeaker.telegram import bot, buttons
 from tests.conftest import REPO_ROOT
 from tests.test_agent import API_KEY, FakeClaude
 from tests.test_brain_client import serving
@@ -1424,3 +1424,30 @@ def test_dropped_and_unsent_messages_are_not_logged(
     assert logged
     for private in ("Quagga", "Narwhal", "Okapi", str(OWNER), str(STRANGER)):
         assert private not in logged
+
+
+# BTN-AC19, AC 2
+def test_a_change_of_buttons_waits_for_the_time_that_telegram_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    telegram = FakeTelegram(press(1, "mark:good:20260101-000000-deadbeef"))  # not kept
+    telegram.edit_errors = [429]
+    telegram.retry_after = 7
+
+    def changes() -> int:
+        return sum(name == "editMessageReplyMarkup" for name, _ in telegram.calls)
+
+    # Each wait that began: its seconds, and the changes asked for before it.
+    waits: list[tuple[float, int]] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append((seconds, changes()))
+
+    monkeypatch.setattr(buttons, "_sleep", sleep)
+    telegram.done = lambda: changes() == 2
+
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+
+    assert waits == [(7.0, 1)]
+    assert changes() == 2
+    assert telegram.shown[9] == []
