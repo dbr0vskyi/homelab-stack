@@ -414,8 +414,9 @@ def test_instructions_say_how_to_answer_about_the_weather(clean_env: Path) -> No
     assert "minus three degrees" not in system
 
 
+# AGT-AC60, AGT-AC61, AGT-AC62, AGT-AC63, AGT-AC64, AGT-AC65, AGT-AC66, AGT-AC40, AC 1
+# AGT-AC67, AGT-AC68, AGT-AC69, AGT-AC70, AC 9
 def test_every_model_call_carries_the_whole_prompt(clean_env: Path) -> None:
-    # AGT-AC60, AGT-AC61, AGT-AC62, AGT-AC63, AGT-AC64, AGT-AC65, AGT-AC66, AGT-AC40, AC 1
     expected = [
         "You are the voice assistant of a home, and what you write is read aloud.",
         "Answer in English, in at most two short sentences and 25 words. Give only what was"
@@ -446,6 +447,12 @@ def test_every_model_call_carries_the_whole_prompt(clean_env: Path) -> None:
         " names its own stop or line, or is about something else, stands on its own.",
         "Trams have left since an earlier answer, so call the tram departures tool again for"
         " every question about trams, and never repeat a time from an earlier answer.",
+        'Say with every tram you name where it goes, such as "tram 8 towards Borek Fałęcki'
+        ' in four minutes". When no tram leaves, say in one sentence that none does towards'
+        ' the directions the result holds, such as "no tram leaves in the next hour towards'
+        ' Bronowice or Kombinat". When the person asked for the next tram, name one tram,'
+        " not the one after it. When the person named a direction, the next tram is the next"
+        " one that goes there: say nothing about trams that go elsewhere.",
         "You do not know which stops there are. Call the tram departures tool with the name"
         " as you heard it, even when it sounds invented, and only then say that no stop has"
         " it.",

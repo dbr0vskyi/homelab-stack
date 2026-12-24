@@ -1,7 +1,7 @@
 {
   "suite": "voice-agent",
   "prompts": {
-    "voice-agent": "17a050ad9cdc1fda760691db4f747224589b7158740eac08a958a850e8f4ed2a"
+    "voice-agent": "d7a5201f2ce894606bfc32e8a3bed2023b16463b068edcc989d1f09f3278136e"
   },
   "cases_fingerprint": "e795bc35e615f0048beb27ef992d11eb13793b38ce7fe092845f2d5bf9cdff44",
   "tools_fingerprint": "fd6e5aee098818ee849041b05244da73ab9dc268b284d77303fa8c816d536b15",
@@ -9,7 +9,7 @@
     "SPEAKER_LLM_MODEL": "claude-haiku-5-5"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.033886900000000005,
+  "cost_dollars": 0.035413,
   "reason": null,
   "cases": [
     {
