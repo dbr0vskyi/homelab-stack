@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The speaker is friendlier: it asks one short question back when a wish depends on taste, and says what a temperature is like for a person
+- The weather tool gives the feels-like temperature when it differs from the temperature by 3 degrees or more
 - The weather forecast sends the home's position exactly as `SPEAKER_HOME_POSITION` has it
 - A spoken question that was written down wrongly is taken for what it most likely meant, or the speaker asks back
 - For an unknown stop the speaker offers up to 3 stop names that are alike by spelling or by sound
@@ -24,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `homespeaker eval-send` and `homespeaker eval --send` send a saved evaluation report to Phoenix as a dataset and an experiment
 - Evaluation suites: a case file names its `suite` and `prompts`, and a case may have `must_pass`, `covers` and `judge`
 - Four suites of the smart agent beside `voice-agent` and `misheard`: `chat`, `background`, `researcher` and `voice-research`, run on its own code apart from the service
 - A case may give `reminders`, `tasks` and a stand-in researcher's `report`; new kinds of expectation for stored reminders, background tasks, the researcher and `not_matches`, and `part: spoken`

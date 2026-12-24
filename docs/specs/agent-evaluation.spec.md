@@ -21,6 +21,7 @@ The agent evaluation measures the text agent on a suite of cases with the real m
 - `weather-forecast.spec.md`: what the weather forecast answers and what it requests
 - `settings.spec.md`: `ANTHROPIC_API_KEY`, the model's name and the home's position
 - `brain-evaluation.spec.md`: which suites are the brain's and when one is refused for a model's price
+- `evaluation-in-phoenix.spec.md`: how a report is sent to Phoenix
 - Outside: the Claude API, which answers the model calls
 
 ## Does not own
@@ -107,6 +108,12 @@ WHEN the model calls a tool of `homespeaker ask` during `homespeaker eval` THE c
 - GIVEN two evaluations made on different days WHEN a case asks for the time THEN both tell the agent the same moment
 - GIVEN a departure that the fixed data puts 4 minutes after the fixed moment WHEN its stop is asked for, typed without Polish diacritics (TRAM-B2), THEN the departure is 4 minutes away
 - GIVEN two evaluations, one with `SPEAKER_HOME_POSITION` set and one without, WHEN the model asks for the weather without a place THEN both give the agent the same fixed weather
+
+### AEV-B41 The fixed weather feels colder
+
+WHEN the weather tool answers during `homespeaker eval` THE command SHALL give 2 degrees as what it feels like now, and such values for the snowy day but no other.
+
+- GIVEN Warsaw's time zone WHEN the week is asked for THEN only the snowy day has them
 
 ### AEV-B19 A line with no fixed departure at a stop never stops there
 
@@ -230,6 +237,13 @@ WHEN `homespeaker eval` is given `--compare` with a path from which no JSON repo
 - GIVEN `--compare` and a path at which there is no file WHEN `homespeaker eval` runs THEN it exits 2, names the path and makes no model call
 - GIVEN `--compare` and a file that is no report WHEN `homespeaker eval` runs THEN it exits 2 and no report is written
 
+### AEV-B40 An evaluation can send its report to Phoenix
+
+WHEN `homespeaker eval` is given `--send` THE command SHALL send its report, once it is written, as `homespeaker eval-send` does (PHX-B1).
+
+- GIVEN `--send` and a Phoenix that accepts WHEN the command ends THEN the suite's dataset holds an experiment of the report
+- GIVEN `--send`, a Phoenix that cannot be reached and every case passed WHEN the command ends THEN it exits 0
+
 ### AEV-B10 The exit code gives the verdict
 
 WHEN `homespeaker eval` has made its report THE command SHALL exit with code 0 exactly when the verdict of EVAL-B27, with a threshold of 1 and with the comparison when `--compare` is given, is a pass, and with code 1 otherwise.
@@ -329,6 +343,7 @@ WHEN `homespeaker eval` has made its report of a suite of the text agent THE com
 - AEV-AC5 (AEV-B4): With the fixed data, the tram departures tool answers a stop name typed without Polish diacritics with that stop's departures, their minutes counted from the moment the date and time tool gives
 - AEV-AC6 (AEV-B5): `homespeaker eval` makes no request to ZTP Kraków or to Open-Meteo
 - AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
+- AEV-AC47 (AEV-B41): The fixed weather feels like 2 degrees now and has such values for the snowy day only
 - AEV-AC23 (AEV-B19): During `homespeaker eval` a line with no fixed departure at the stop is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
 - AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
 - AEV-AC8 (AEV-B8): The JSON report of a suite of the text agent names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes with the text of the prompt `voice-agent`, not with its front matter; it is the prompt's own, which begins with the version a trace of that text names, and another one with the lines of a spoken question
@@ -347,3 +362,4 @@ WHEN `homespeaker eval` has made its report of a suite of the text agent THE com
 - AEV-AC21 (AEV-B18): The report of a suite of the text agent holds the sums of the tokens of all model calls, with a cost for the default model and none for a model without a held price
 - AEV-AC24 (AEV-B20): With a Phoenix that holds every trace for some seconds, the times that the report of `homespeaker eval` gives do not include them
 - AEV-AC28 (AEV-B18): A model call of `homespeaker eval` with more than 100,000 input tokens, of a model that has higher prices for a long prompt, is counted at them in the report's cost
+- AEV-AC46 (AEV-B40, AEV-B10): `homespeaker eval --send` sends the report it wrote and exits with the code of its verdict, also when the sending fails, and without `--send` sends none

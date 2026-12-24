@@ -14,7 +14,7 @@ import pytest
 from aioesphomeapi.api_pb2 import VoiceAssistantAudio  # type: ignore[attr-defined]
 from loguru import logger as loguru_logger
 
-from homespeaker.logs import HeldLines, configure_logging, forward_loguru
+from homespeaker.logs import HeldLines, configure_logging, forward_loguru, withheld
 from homespeaker.redaction import redacted_logs
 from homespeaker.settings import MASK, LogLevel, Settings
 
@@ -152,6 +152,36 @@ def test_the_debug_lines_of_one_question_are_held_until_released_or_dropped(
         "Sending HTTP Request",
     ):
         assert after.count(line) == int(released), line
+
+
+# FREQ-AC19 (FREQ-B19), CFG-AC8 (CFG-B8)
+def test_a_withheld_logger_writes_nothing_inside_the_block(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging(LogLevel.DEBUG)
+    library = logging.getLogger("a.library")
+
+    async def another_chat() -> None:
+        library.debug("from another context")
+
+    async def run() -> None:
+        outside = contextvars.copy_context()
+        with withheld("a.library"):
+            for level in LogLevel:
+                library.log(logging.getLevelNamesMapping()[level], "kept back")
+            logging.getLogger("another.library").debug("from another logger")
+            await asyncio.create_task(another_chat(), context=outside)
+        library.debug("after the block")
+        with withheld("a.library"):
+            library.debug("kept back")
+
+    asyncio.run(run())
+
+    err = capsys.readouterr().err
+    assert "kept back" not in err
+    for line in ("from another context", "from another logger", "after the block"):
+        assert line in err
+    assert len(library.filters) == 1
 
 
 # CFG-AC5 (CFG-B5)

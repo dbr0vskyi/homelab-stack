@@ -2,7 +2,7 @@
 
 ## Problem statement
 
-The weather forecast and its place search (gap G2 of `weather-tool`) rest on what two outside services return: the hour a value belongs to, how days are bounded across a clock change, what counts as rain, and the licences the repository has to name. Sources were read on 23 December 2026.
+The weather forecast and its place search (gap G2 of `weather-tool`) rest on what two outside services return: the hour a value belongs to, how days are bounded across a clock change, what counts as rain, and the licences the repository has to name. The feels-like temperature (gap G6 of `voice-manners`) rests on the same service. Sources were read on 23 December 2026, and the forecast documentation again, for F10, on 24 December 2026.
 
 ## Sources consulted
 
@@ -15,6 +15,7 @@ The weather forecast and its place search (gap G2 of `weather-tool`) rest on wha
 | GeoNames about page | docs | https://www.geonames.org/about.html |
 | GeoNames data readme | docs | https://download.geonames.org/export/dump/readme.txt |
 | A try against the service, before anything was built | other | `docs/tasks/weather-tool.task.md` |
+| A request that asked for the feels-like temperature | other | `docs/tasks/voice-manners.task.md` |
 
 ## Key findings
 
@@ -54,6 +55,10 @@ Non-commercial use, "Personal home automation purposes" among it, is under 10,00
 
 "API data are offered under Attribution 4.0 International (CC BY 4.0)", and Open-Meteo asks for "a link next to any location Open-Meteo data are displayed" (licence page). GeoNames data "is licensed under a Creative Commons Attribution 4.0 License" (about page and data readme).
 
+### F10 The feels-like temperature is `apparent_temperature`, a value of the moment `confirmed`
+
+`apparent_temperature` can be asked for both as a current and as an hourly variable. It is in the temperature unit, degrees Celsius unless another is asked, and its valid time is "Instant", as for the temperature, not the preceding hour. The docs call it the "perceived feels-like temperature combining wind chill factor, relative humidity and solar radiation" (forecast docs). One request for Berlin showed it under both `current` and `hourly` (the try).
+
 ## Conclusions
 
 1. An hour's chance of rain, rain amount and precipitation conditions are those stamped at its end (F1).
@@ -62,7 +67,9 @@ Non-commercial use, "Personal home automation purposes" among it, is under 10,00
 4. A week of the 7 days after today needs more days than the source gives by default (F4).
 5. Taking the most severe code for a span of hours follows the source's own daily convention (F6).
 6. The repository names Open-Meteo and GeoNames with CC BY 4.0, and links Open-Meteo (F9).
+7. An hour's feels-like temperature is the one stamped at its start, as its temperature is (F1, F10).
 
 ## Open questions
 
 - Whether every forecast model gives a chance of rain for all days ahead is not stated in the pages read.
+- Whether `apparent_temperature` can be null or left out is not stated in the pages read.

@@ -1,4 +1,4 @@
-"""The cases as `homespeaker unanswered` prints them."""
+"""The cases and feature requests as `homespeaker unanswered` prints them."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from homespeaker.unanswered.cases import Case
+from homespeaker.unanswered.requests import FeatureRequest
 
 
 def listing(cases: Sequence[Case], zone: ZoneInfo) -> list[str]:
@@ -21,14 +22,14 @@ def listing(cases: Sequence[Case], zone: ZoneInfo) -> list[str]:
     return lines
 
 
-def in_full(cases: Sequence[Case], zone: ZoneInfo) -> list[str]:
-    """Every field that each case holds, with an empty line between cases."""
+def in_full(records: Sequence[Case | FeatureRequest], zone: ZoneInfo) -> list[str]:
+    """Every field that each record holds, with an empty line between records."""
     lines: list[str] = []
-    for case in cases:
+    for record in records:
         if lines:
             lines.append("")
-        for name, value in case.model_dump(exclude_none=True).items():
-            shown = _local(case.at, zone) if name == "at" else str(value)
+        for name, value in record.model_dump(exclude_none=True).items():
+            shown = _local(record.at, zone) if name == "at" else str(value)
             lines.append(f"{name.replace('_', ' ')}: {shown}")
     return lines
 
