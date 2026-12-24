@@ -5,6 +5,7 @@ while the test runs, so no tracked file holds one (DEV-B19).
 """
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -175,10 +176,24 @@ def git(folder: Path, *arguments: str) -> None:
     subprocess.run(["git", *identity, *arguments], cwd=folder, check=True, capture_output=True)
 
 
+def put_an_old_git_first(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
+    """A `git` that, as before 2.36, does not know `-z` for `worktree list`."""
+    real = shutil.which("git")
+    script = write(
+        folder / "git",
+        f'#!/bin/sh\ncase "$*" in "worktree list"*" -z"*) exit 129 ;; esac\nexec "{real}" "$@"\n',
+    )
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+
+
 # PERS-AC19, AC 8
+@pytest.mark.parametrize("old_git", [False, True], ids=["this git", "git before 2.36"])
 def test_a_list_in_the_clone_is_read_only_when_git_ignores_it(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, old_git: bool
 ) -> None:
+    if old_git:
+        put_an_old_git_first(monkeypatch, tmp_path / "bin")
     clone = tmp_path / "clone"
     clone.mkdir()
     git(clone, "init", "-b", "main")
@@ -336,6 +351,12 @@ def test_another_run_of_pairs_is_not_a_hardware_address(text: str) -> None:
         home_path("Users", "zed.q-1_x"),
         "file://" + home_path("home", "zed") + "/notes.",
         home_path("Users", "Pi2"),
+        # Glued to a compiler's or Docker's flag, and in a link that opens a file.
+        "-I" + home_path("Users", "zed") + "/include",
+        "-L" + home_path("home", "zed") + "/lib",
+        "-isystem" + home_path("Users", "zed"),
+        "vscode://file" + home_path("Users", "zed") + "/notes.py:3",
+        "sftp://box" + home_path("home", "zed"),
     ],
 )
 def test_a_home_folder_of_an_unknown_user_is_reported(value: str) -> None:
@@ -356,6 +377,12 @@ def test_a_home_folder_of_an_unknown_user_is_reported(value: str) -> None:
         "/home/<user>/notes",
         "docs" + home_path("home", "zed"),
         "~" + home_path("home", "zed"),
+        # A folder of a relative path, and a page of a website.
+        "my-docs" + home_path("home", "zed"),
+        "./docs" + home_path("home", "zed"),
+        "https://example.com" + home_path("home", "zed"),
+        "HTTP://example.com" + home_path("home", "zed"),
+        "-I" + home_path("home", "pi") + "/include",
     ],
 )
 def test_a_listed_user_or_no_user_is_not_reported(text: str) -> None:
@@ -381,6 +408,14 @@ def test_an_allow_line_removes_exactly_that_value(allowed: str, others: list[str
     assert shapes.find(f"{allowed} {allowed}/file", allow_text) == []
     for other in others:
         assert [line for _, line in shapes.find(f"{allowed}\n{other}", allow_text)] == [2]
+
+
+# PERS-AC10, AC 11
+def test_an_allowed_home_folder_is_allowed_after_a_flag_and_in_a_link() -> None:
+    allowed = home_path("Users", "zed")
+    text = f"-I{allowed}/include vscode://file{allowed}/notes"
+
+    assert shapes.find(text, allowed) == []
 
 
 # PERS-AC10, AC 11

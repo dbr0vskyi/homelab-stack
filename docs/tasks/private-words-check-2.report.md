@@ -31,6 +31,8 @@ The final run of the plan's commands comes after this report. These are the earl
 - Phase 4: `tests/test_dev_checks.py`, 27 passed.
 - Join, after the test changes below: `uv run pytest tests/test_personal_hooks.py tests/test_dev_checks.py`, 103 passed, with one warning from `pytest-socket` in the test that checks the network is blocked.
 - After the review's findings: the assertion for the new address advice failed first (6 tests of a refused address). Then `uv run pytest tests/test_personal_details.py tests/test_personal_hooks.py tests/test_dev_checks.py`, 225 passed, with the same `pytest-socket` warning.
+- After the independent review's four blocking findings: 14 of the new or changed tests failed first, 2 of them through a mistake in the test itself, which was then moved into a test of its own. Then `uv run pytest tests/test_personal_details.py tests/test_personal_hooks.py tests/test_dev_checks.py`, 244 passed, with the same `pytest-socket` warning. `uv run mypy` and `uv run ruff check` were clean, and `uv run ruff format --check` was clean after one line was joined in a test.
+- The session ran on macOS, so the branch of `command.py` that reads `/proc` on Linux has not run. CI and the Pi are Linux.
 - The new CI step has not run on GitHub.
 
 ## Specs checked outside the plan's front matter
@@ -51,3 +53,8 @@ The final run of the plan's commands comes after this report. These are the earl
 - Phase 4: the tests of rows 4.2 and 4.3 search the text of the documents, as those rows require, although a test that only searches a document's text is otherwise not written.
 - Phase 4: the test of row 4.4 passed on its first run, because earlier phases had built what it checks.
 - Phase 4: the four values that row 4.1 reported were all made-up addresses in `tests/test_brain_web_addresses.py` and are allowed in `.allowed-shapes`.
+- Independent review, finding 1: the hook runs the package of the work tree only when `__main__.py` is in it, not when the folder is, because git keeps a folder with compiled files on a branch without the package. The hook tests' repository now holds an empty `__main__.py`.
+- Independent review, finding 2: `words.py` lists the work trees without `-z`, which git has only from 2.36.
+- Independent review, finding 3: section 0 of the plan reads the committing command's arguments from `ps` and says a word of a message that looks like an option only widens what is checked. That is wrong: it could refuse lines that `HEAD` holds and miss a line put back. `command.py` now takes the list of arguments from the system (`/proc` on Linux, the `sysctl` call of macOS through `ctypes`), skips the values of options and reads an alias with `shlex`. `ps` still finds the parent processes.
+- Independent review, finding 4: a home folder path glued to a flag or to a link other than `http` and `https` is now reported. Section 0 of the plan drops every path that follows a letter or `-`.
+- Independent review, finding 5 (not blocking), not changed: the comment at the top of `.pre-commit-config.yaml` still names `uv run pre-commit install`, not `make hooks`. No row names that file.

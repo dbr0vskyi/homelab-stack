@@ -13,8 +13,9 @@ case "$(basename "$0")" in
         ;;
 esac
 
-# git runs a hook at the top of the work tree.
-if [[ -d src/homespeaker/personal_details ]]; then
+# git runs a hook at the top of the work tree. The folder alone is no proof that the
+# package is there: git keeps it, with Python's compiled files, on a branch without it.
+if [[ -f src/homespeaker/personal_details/__main__.py ]]; then
     exec uv run python -m homespeaker.personal_details "$mode" "$@"
 fi
 

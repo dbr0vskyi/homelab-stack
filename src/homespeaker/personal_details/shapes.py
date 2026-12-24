@@ -37,7 +37,15 @@ _HARDWARE = re.compile(
     r"[0-9A-Fa-f]{2}(?P<separator>[:-])(?:[0-9A-Fa-f]{2}(?P=separator)){4}[0-9A-Fa-f]{2}"
     r"(?![0-9A-Za-z])(?![:-][0-9A-Fa-f]{2}(?![0-9A-Za-z]))"
 )
-_HOME = re.compile(r"(?<![\w.~-])/(?:Users|home)/(?P<user>[\w.-]*[^\W_])")
+# A path under `/Users/` or `/home/`. It may be glued to what stands before it, but not
+# to the folder of a relative path, such as `docs` or `~`.
+_HOME = re.compile(
+    r"(?<![\w.~-])"  # nothing before it belongs to the same word
+    r"(?:--?[A-Za-z]+"  # a compiler's or Docker's flag, such as `-I`,
+    r"|(?!(?i:https?):)[A-Za-z][\w+.-]*://[^/\s]*"  # or a link that is not a web page
+    r")?"
+    r"(?P<path>/(?:Users|home)/(?P<user>[\w.-]*[^\W_]))"
+)
 
 
 def _is_personal_email(match: re.Match[str]) -> bool:
@@ -51,11 +59,19 @@ def _is_personal_host(match: re.Match[str]) -> bool:
     return any(not name.startswith("<") and name.casefold() not in PLACEHOLDERS for name in names)
 
 
-def _personal(text: str) -> Iterator[tuple[Shape, re.Match[str]]]:
-    yield from ((Shape.EMAIL, m) for m in _EMAIL.finditer(text) if _is_personal_email(m))
-    yield from ((Shape.TAILSCALE, m) for m in _TAILSCALE.finditer(text) if _is_personal_host(m))
-    yield from ((Shape.HARDWARE, m) for m in _HARDWARE.finditer(text))
-    yield from ((Shape.HOME, m) for m in _HOME.finditer(text) if m["user"] not in STAND_IN_USERS)
+def _personal(text: str) -> Iterator[tuple[Shape, str, int]]:
+    """Each personal value in a text with its kind and where it starts."""
+    for m in _EMAIL.finditer(text):
+        if _is_personal_email(m):
+            yield Shape.EMAIL, m[0], m.start()
+    for m in _TAILSCALE.finditer(text):
+        if _is_personal_host(m):
+            yield Shape.TAILSCALE, m[0], m.start()
+    for m in _HARDWARE.finditer(text):
+        yield Shape.HARDWARE, m[0], m.start()
+    for m in _HOME.finditer(text):
+        if m["user"] not in STAND_IN_USERS:
+            yield Shape.HOME, m["path"], m.start()
 
 
 def find(text: str, allow_text: str = "") -> list[tuple[Shape, int]]:
@@ -66,7 +82,7 @@ def find(text: str, allow_text: str = "") -> list[tuple[Shape, int]]:
     """
     allowed = {entry_of(line) for line in allow_text.splitlines()}
     return [
-        (shape, text.count("\n", 0, match.start()) + 1)
-        for shape, match in _personal(text)
-        if match[0] not in allowed
+        (shape, text.count("\n", 0, start) + 1)
+        for shape, value, start in _personal(text)
+        if value not in allowed
     ]

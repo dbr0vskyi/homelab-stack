@@ -108,13 +108,14 @@ def _git(folder: Path, *arguments: str) -> subprocess.CompletedProcess[bytes]:
 
 def _refuse_unignored(path: Path) -> None:
     """Refuse a list in a work tree of this repository that git does not ignore (PERS-B19)."""
-    listing = _git(Path.cwd(), "worktree", "list", "--porcelain", "-z")
+    # Without `-z`, which git has only from 2.36: an older one would fail here.
+    listing = _git(Path.cwd(), "worktree", "list", "--porcelain")
     if listing.returncode != 0:  # not in a repository
         return
     trees = [
-        Path(os.fsdecode(field.removeprefix(b"worktree ")))
-        for field in listing.stdout.split(b"\0")
-        if field.startswith(b"worktree ")
+        Path(os.fsdecode(line.removeprefix(b"worktree ")))
+        for line in listing.stdout.split(b"\n")
+        if line.startswith(b"worktree ")
     ]
     real = path.resolve()
     # `samefile`, not a comparison of names: a file system may ignore letter case.

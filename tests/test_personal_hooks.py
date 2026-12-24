@@ -132,7 +132,8 @@ def empty_clone(tmp_path: Path, python_folder: str) -> Clone:
     }
     clone = Clone(tmp_path / "clone", home, env)
     # A clone of this project holds the package, so the hook runs it from the project.
-    (clone.folder / PACKAGE).mkdir(parents=True)
+    # The hook only looks for this file; `uv run` takes the package from `UV_PROJECT`.
+    clone.write(str(PACKAGE / "__main__.py"), "")
     clone.git("init", "--quiet", "-b", "main")
     clone.git("config", "user.name", "Tester")
     clone.git("config", "user.email", "tester@example.com")
@@ -208,9 +209,24 @@ def test_a_first_commit_is_checked(empty_clone: Clone) -> None:
 
 
 # DEV-AC13
-def test_a_work_tree_without_the_package_is_checked(clone: Clone) -> None:
-    for folder in (PACKAGE, PACKAGE.parent, PACKAGE.parent.parent):
-        (clone.folder / folder).rmdir()
+@pytest.mark.parametrize("left_behind", [False, True], ids=["no folder", "compiled files only"])
+def test_a_work_tree_without_the_package_is_checked(clone: Clone, left_behind: bool) -> None:
+    (clone.folder / PACKAGE / "__main__.py").unlink()
+    if left_behind:
+        # git keeps a folder with ignored files in it when it switches to another branch.
+        clone.write(str(PACKAGE / "__pycache__" / "words.cpython-314.pyc"), "compiled\n")
+    else:
+        for folder in (PACKAGE, PACKAGE.parent, PACKAGE.parent.parent):
+            (clone.folder / folder).rmdir()
+    # Such a branch gives `uv run` no package either: only the copy beside the hooks is left.
+    empty = clone.home / "no-project"
+    empty.mkdir()
+    path = os.pathsep.join(
+        entry
+        for entry in clone.env["PATH"].split(os.pathsep)
+        if not entry.startswith(str(REPO_ROOT))
+    )
+    clone.env |= {"UV_PROJECT": str(empty), "PATH": path}
     clone.stage("notes.txt", "zorvex\n")
 
     assert "a private word" in clone.assert_refused("git", "commit", "-m", "a change")
@@ -277,8 +293,9 @@ def test_comment_lines_that_git_keeps_are_read(clone: Clone) -> None:
         ("commit", "--amend", "-m", "reworded"),
         ("commit", "--amend", "--no-edit", "--reset-author"),
         ("again", "--no-edit"),
+        ("commit", "-qm", "reworded", "--amen"),
     ],
-    ids=["plain", "reset author", "alias"],
+    ids=["plain", "reset author", "alias", "short form after the message"],
 )
 def test_an_amend_checks_what_the_replaced_commit_added(
     clone: Clone, amend: tuple[str, ...]
@@ -316,6 +333,39 @@ def two_branches(clone: Clone, side: str, main_file: str = "other.txt") -> None:
     clone.unchecked_commit("notes.txt", side)
     clone.git("switch", "--quiet", "main")
     clone.unchecked_commit(main_file, "from main\n")
+
+
+# DEV-AC13, AC 1
+@pytest.mark.parametrize(
+    "arguments",
+    [("-m", "fix the --amend path"), ("-m", "--amend"), ("--message", "--amend")],
+    ids=["inside the message", "the whole message", "long option"],
+)
+def test_a_message_that_names_an_option_is_not_read_as_one(
+    clone: Clone, arguments: tuple[str, str]
+) -> None:
+    clone.unchecked_commit("old.txt", "zorvex\n")
+    clone.stage("new.txt", "clean\n")
+
+    clone.assert_made("git", "commit", *arguments)
+
+
+# DEV-AC13, AC 1
+def test_a_line_put_back_is_checked_when_the_message_names_an_option(clone: Clone) -> None:
+    clone.unchecked_commit("notes.txt", "zorvex\n")
+    clone.unchecked_commit("notes.txt", "one\n")
+    clone.write("notes.txt", "zorvex\n")
+
+    refusal = clone.assert_refused("git", "commit", "-am", "fix the --amend path")
+
+    assert "notes.txt, line 1" in refusal
+
+
+# PERS-AC12, AC 1
+def test_a_merge_message_that_names_an_option_changes_nothing(clone: Clone) -> None:
+    two_branches(clone, "zorvex\n")
+
+    clone.assert_made("git", "merge", "-m", "fix the --amend path", "side")
 
 
 # PERS-AC12, AC 1
@@ -707,6 +757,7 @@ def test_a_commit_that_the_remote_has_is_not_checked(clone: Clone, remote: Path)
 
 # DEV-AC16
 def test_a_push_from_a_work_tree_without_the_package_is_checked(clone: Clone, remote: Path) -> None:
+    (clone.folder / PACKAGE / "__main__.py").unlink()
     for folder in (PACKAGE, PACKAGE.parent, PACKAGE.parent.parent):
         (clone.folder / folder).rmdir()
     clone.unchecked_commit("notes.txt", "zorvex\n")
