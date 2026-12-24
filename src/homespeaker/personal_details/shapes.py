@@ -49,10 +49,12 @@ _HARDWARE = re.compile(
 )
 # A path under `/Users/` or `/home/`. It may be glued to what stands before it, but not
 # to the folder of a relative path, such as `docs` or `~`.
+# A link's scheme has at most 40 characters, more than a real one needs. Without a limit,
+# each `+` of a long run would start a search for `://` to the run's end.
 _HOME = re.compile(
     r"(?<![\w.~-])"  # nothing before it belongs to the same word
     r"(?:--?[A-Za-z]+"  # a compiler's or Docker's flag, such as `-I`,
-    r"|(?!(?i:https?):)[A-Za-z][\w+.-]*://[^/\s]*"  # or a link that is not a web page
+    r"|(?!(?i:https?):)[A-Za-z][\w+.-]{0,39}://[^/\s]*"  # or a link that is not a web page
     r")?"
     r"(?P<path>/(?:Users|home)/(?P<user>[\w.-]*[^\W_]))"
 )

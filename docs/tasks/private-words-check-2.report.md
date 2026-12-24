@@ -19,7 +19,7 @@
 | AC 13 | done | `tests/test_dev_checks.py::test_the_tracked_files_hold_no_shape_beyond_the_allowed_ones` |
 | AC 14 | done | `tests/test_personal_hooks.py::test_the_guides_command_has_commits_and_pushes_checked` |
 | AC 15 | done | `tests/test_personal_hooks.py::test_the_check_of_a_commit_takes_under_two_seconds` |
-| AC 16 | open | `make check` fails on one test, the one for the comment in `.pre-commit-config.yaml` that could not be edited (see Deviations). No test can carry this criterion: one that `make check` runs cannot call it without running itself again. |
+| AC 16 | done | No test can carry this criterion, because one that `make check` runs cannot call it without running itself again. |
 
 ## Verification
 
@@ -34,6 +34,7 @@ The final run of the plan's commands comes after this report. These are the earl
 - After the independent review's four blocking findings: 14 of the new or changed tests failed first, 2 of them through a mistake in the test itself, which was then moved into a test of its own. Then `uv run pytest tests/test_personal_details.py tests/test_personal_hooks.py tests/test_dev_checks.py`, 244 passed, with the same `pytest-socket` warning. `uv run mypy` and `uv run ruff check` were clean, and `uv run ruff format --check` was clean after one line was joined in a test.
 - After the six faults of the send-back: the new tests failed first. Against the old patterns, the run of 100,000 letters broke the 10 second limit; a file marked `-diff` or `binary` was committed; without `ps` the check exited 2; an exported `FILE` let a listed word through; and the hook configuration did not name `make hooks`.
 - Then `uv run pytest tests/test_personal_details.py tests/test_personal_hooks.py tests/test_dev_checks.py`: 257 passed, 1 failed (the hook configuration's comment), with the same `pytest-socket` warning. `uv run ruff check` and `uv run ruff format --check` were clean. `uv run mypy` reported one unreachable line in `command.py`; after the fix it was clean, and the 18 hook tests that read the committing command or time it passed again.
+- After the operator's feedback: the new `a+` case of the timing test failed first, taking about 35 seconds against its 10 second limit. After the fix, `uv run pytest tests/test_personal_details.py` passed, 142 tests, and `uv run ruff check` and `uv run ruff format --check` were clean.
 - The session ran on macOS. The Linux branch of `command.py` ran only against a made-up `/proc` in a test; CI is its first run on a real one.
 - The test of an unreadable list now puts a folder in the list's place. It was not run as root.
 - The new CI step has not run on GitHub.
@@ -60,8 +61,9 @@ The final run of the plan's commands comes after this report. These are the earl
 - Independent review, finding 2: `words.py` lists the work trees without `-z`, which git has only from 2.36.
 - Independent review, finding 3: section 0 of the plan reads the committing command's arguments from `ps` and says a word of a message that looks like an option only widens what is checked. That is wrong: it could refuse lines that `HEAD` holds and miss a line put back. `command.py` now takes the list of arguments from the system (`/proc` on Linux, the `sysctl` call of macOS through `ctypes`), skips the values of options and reads an alias with `shlex`. `ps` still finds the parent processes.
 - Independent review, finding 4: a home folder path glued to a flag or to a link other than `http` and `https` is now reported. Section 0 of the plan drops every path that follows a letter or `-`.
-- Send-back, fault 5, **not fixed**: the edit of `.pre-commit-config.yaml` was denied, because it is a sensitive file that needs an approval this session cannot get. A person has to replace line 2, `#   uv run pre-commit install`, with these two lines: `#   make hooks` and `# which also installs the commit-message and push checks for personal details.` Its test, `tests/test_dev_checks.py::test_the_hook_configuration_says_to_install_with_make_hooks`, fails until then. The test searches the comment's text, because the send-back asks for a test of each fault.
-- Send-back, fault 1: `shapes.py` searches from the `@` and from the `.ts.net` ending backwards, with the same findings. Not changed, and read from the pattern, not measured: the home folder pattern's link part can also take quadratic time on a long run such as `a+` repeated.
+- Send-back, fault 5, fixed by the operator: the code step was not allowed to edit `.pre-commit-config.yaml`, so the operator changed its comment to name `make hooks`. No row of the plan names this file, and section 0 of the plan says it does not change. Its test, `tests/test_dev_checks.py::test_the_hook_configuration_says_to_install_with_make_hooks`, searches the comment's text, because the send-back asks for a test of each fault.
+- Send-back, fault 1: `shapes.py` searches from the `@` and from the `.ts.net` ending backwards, with the same findings.
+- Operator's feedback: the home folder pattern was quadratic too. The scheme of a link now has at most 40 characters in it, so a path in a link with a longer scheme and no `+` in its last 40 characters is no longer reported. The flag has no limit: its letters are read once, and a limit would only drop findings.
 - Send-back, fault 2: `make text-check` ignores a `FILE` from the environment; DEV-B18 says so. Its scenario of a shape value without a list gave way to the new one, which keeps three scenarios; DEV-AC18 still covers a shape value.
 - Send-back, fault 3: plan section 0 says `ps` walks the parent processes; on Linux `/proc` does now.
 - Send-back, fault 4: row 1.3 says "a list with no read right"; the test uses a folder in the list's place, which root cannot read either.

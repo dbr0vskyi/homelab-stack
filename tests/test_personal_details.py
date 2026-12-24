@@ -392,10 +392,11 @@ def test_a_listed_user_or_no_user_is_not_reported(text: str) -> None:
 
 
 # DEV-B20: one long token, such as a minified line, must not stall the commit check.
-@pytest.mark.parametrize("unit", ["a", "ab."], ids=["letters", "dotted names"])
+@pytest.mark.parametrize("unit", ["a", "ab.", "a+"], ids=["letters", "dotted names", "plus signs"])
 def test_a_long_run_of_characters_is_searched_in_time(unit: str) -> None:
     run = (unit * 100_000)[:100_000]
-    text = "\n".join((run, f"{run}@{'.'.join(('somewhere', 'dev'))}", host(run)))
+    # The `z` is a name before the ending where the run itself ends with a `+`.
+    text = "\n".join((run, f"{run}@{'.'.join(('somewhere', 'dev'))}", host(f"{run}z")))
 
     start = time.perf_counter()
     found = shapes.find(text)
