@@ -16,7 +16,7 @@ Measured by the operator on a Mac without any download: building the database fr
 - Tests never touch the network and wait for no real clock.
 - Put the criterion's label comment directly above the test's `def` line, below any decorator, with the id written out in full (`# TRAM-AC44`), not as a range.
 - Every criterion of a spec that this change adds or rewords, and every old criterion of a behaviour whose words it changes, needs a test that carries its id: the run's last check looks for that. Before the code is handed over, compare the specs with the base commit and see that each such id stands above a test that is not skipped. Reword an old behaviour only where this change makes it false.
-- The background download is a behaviour of its own: describe it in a new spec, `docs/specs/timetable-ahead.spec.md`, and leave the ones of `tram-timetable.spec.md` and `voice-gateway.spec.md` as they are, save where they become false.
+- The background download is a behaviour of its own: describe it in a new spec, `docs/specs/background-timetable-download.spec.md`, and leave the ones of `tram-timetable.spec.md` and `voice-gateway.spec.md` as they are, save where they become false.
 - This repository is public: no names of hosts, users or people, and no hint at where the home is.
 - `tests/test_trams_speed.py` can fail when the machine is busy.
 - Run the formatter and `make check` before the code is handed over.

@@ -8,7 +8,7 @@ The task also sets limits that later steps keep:
 
 - Use `homespeaker.trams.timetable.load`; the download, its time limits, the pause after a failure and the database stay as they are.
 - Do not change `src/homespeaker/brain/`, `src/homespeaker/telegram/`, `src/homespeaker/voice/`, the tram tool, any prompt file, any file under `evals/`, `tests/test_trams_speed.py` or the firmware. No new setting and no new dependency.
-- The background download is described in a new spec, `docs/specs/timetable-ahead.spec.md`. `tram-timetable.spec.md` and `voice-gateway.spec.md` stay as they are, save where they become false. An old behaviour is reworded only where this change makes it false.
+- The background download is described in a new spec, `docs/specs/background-timetable-download.spec.md`. `tram-timetable.spec.md` and `voice-gateway.spec.md` stay as they are, save where they become false. An old behaviour is reworded only where this change makes it false.
 - Tests never touch the network and wait for no real clock. Each criterion of a spec that the change adds or rewords, and each old criterion of a behaviour whose words change, has a test that is not skipped, with the id written out in full in a comment directly above the `def` line, below any decorator.
 - Public repository: no names of hosts, users or people, and no hint at where the home is.
 - Run the formatter and `make check` before the code is handed over. `tests/test_trams_speed.py` can fail when the machine is busy.
@@ -61,10 +61,10 @@ The task reports a measurement on a Mac, with no download: building the database
 
 ## Gaps
 
-- G1 spec gap: the gateway fetches the day's timetable unasked, at its start without delaying it and five minutes after each Warsaw midnight. Owner: none yet, the task names `docs/specs/timetable-ahead.spec.md`. Searched `docs/specs/` for "timetable", "midnight", "Europe/Warsaw": only query-driven downloads. Findable
-- G2 spec gap: retrying an unasked download after failures, until today's timetable is there or the day ends. Owner: `docs/specs/timetable-ahead.spec.md`. TRAM-B36 states only the pause, for queries; no spec states a retry. Findable
-- G3 spec gap: holding background work back while a turn runs or a follow-up is listened for, and turns not waiting for it. Owner: `docs/specs/timetable-ahead.spec.md`. Searched `docs/specs/` for "background", "follow-up": no rule on other work. Findable
-- G4 spec gap: an unasked download harms nothing: failure leaves the gateway running and healthy and is logged once, a stop does not wait for it and no half-written copy is read afterwards. Owner: `docs/specs/timetable-ahead.spec.md`. TRAM-B42 covers reads during a replacement only, GATE-B18 the health check only. Findable
+- G1 spec gap: the gateway fetches the day's timetable unasked, at its start without delaying it and five minutes after each Warsaw midnight. Owner: none yet, the task names `docs/specs/background-timetable-download.spec.md`. Searched `docs/specs/` for "timetable", "midnight", "Europe/Warsaw": only query-driven downloads. Findable
+- G2 spec gap: retrying an unasked download after failures, until today's timetable is there or the day ends. Owner: `docs/specs/background-timetable-download.spec.md`. TRAM-B36 states only the pause, for queries; no spec states a retry. Findable
+- G3 spec gap: holding background work back while a turn runs or a follow-up is listened for, and turns not waiting for it. Owner: `docs/specs/background-timetable-download.spec.md`. Searched `docs/specs/` for "background", "follow-up": no rule on other work. Findable
+- G4 spec gap: an unasked download harms nothing: failure leaves the gateway running and healthy and is logged once, a stop does not wait for it and no half-written copy is read afterwards. Owner: `docs/specs/background-timetable-download.spec.md`. TRAM-B42 covers reads during a replacement only, GATE-B18 the health check only. Findable
 - G5 existing behaviour: how the gateway stops: on SIGTERM or SIGINT it closes the turn under way, waits for what its turns still do and exits 0 (`run` and `close` in `src/homespeaker/gateway/service.py`). Owner: `docs/specs/voice-gateway.spec.md`. Searched `docs/specs/` for "SIGTERM", "SIGINT", "told to stop": only the bot's stop. Findable
 - G6 spec update: a query after a download of the same date requests nothing. `docs/specs/tram-timetable.spec.md` states it. Covered by TRAM-B28 and TRAM-AC34
 - G7 spec update: a failed download pauses further ones in every run. `docs/specs/tram-timetable.spec.md` states it. Covered by TRAM-B36 and TRAM-AC44

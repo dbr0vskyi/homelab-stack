@@ -6,10 +6,10 @@ The first tram question of a day waits while the timetable is downloaded and bui
 
 ## Gaps closed
 
-- G1: `docs/specs/timetable-ahead.spec.md` (AHEAD-B1, AHEAD-B2, AHEAD-B3, AHEAD-B12)
-- G2: `docs/specs/timetable-ahead.spec.md` (AHEAD-B3, AHEAD-B4, AHEAD-B5, AHEAD-B6)
-- G3: `docs/specs/timetable-ahead.spec.md` (AHEAD-B7, AHEAD-B8)
-- G4: `docs/specs/timetable-ahead.spec.md` (AHEAD-B9, AHEAD-B10, AHEAD-B11, AHEAD-B13, AHEAD-B14)
+- G1: `docs/specs/background-timetable-download.spec.md` (AHEAD-B1, AHEAD-B2, AHEAD-B3, AHEAD-B12)
+- G2: `docs/specs/background-timetable-download.spec.md` (AHEAD-B3, AHEAD-B4, AHEAD-B5, AHEAD-B6)
+- G3: `docs/specs/background-timetable-download.spec.md` (AHEAD-B7, AHEAD-B8)
+- G4: `docs/specs/background-timetable-download.spec.md` (AHEAD-B9, AHEAD-B10, AHEAD-B11, AHEAD-B13, AHEAD-B14)
 - G5: `docs/specs/voice-gateway.spec.md` (GATE-B30, GATE-B31, GATE-B32)
 - G6: `docs/specs/tram-timetable.spec.md` already states it (TRAM-B28, TRAM-AC34); no change. It also answers acceptance criterion 9
 - G7: `docs/specs/tram-timetable.spec.md` already states it (TRAM-B36, TRAM-AC44); no change
@@ -22,14 +22,14 @@ The first tram question of a day waits while the timetable is downloaded and bui
 
 ## Changed documents
 
-- `docs/specs/timetable-ahead.spec.md`: new
+- `docs/specs/background-timetable-download.spec.md`: new
 - `docs/specs/voice-gateway.spec.md`: GATE-B30 to GATE-B32, GATE-AC30 to GATE-AC32 and two `Depends on` rows; no existing behaviour reworded
 - `docs/specs/overview.spec.md`: its Purpose names the new spec
 
 ## Decisions
 
 - U1: default taken a
-- The new spec has the file name that the task gives; its title and the prefix `AHEAD` name the capability (see Open questions)
+- The new spec is named after its title, `background-timetable-download.spec.md`; the operator chose this name, because a spec may not carry the task id
 - `tram-timetable.spec.md` is not edited: every behaviour there stays true with a download that no question asked for
 
 ## Inferred behaviours
@@ -46,7 +46,7 @@ The first tram question of a day waits while the timetable is downloaded and bui
 
 ## Open questions
 
-- The new spec's file name. The task asks for `docs/specs/timetable-ahead.spec.md` (`docs/tasks/timetable-ahead.task.md`, line 19). That name is also the task id, which `.claude/rules/temperspec/spec.rule.md` forbids in a spec's file name, and the check `ts-dis-specname` fails it. This step cannot delete or move a file. Options: a) keep the task's name and have the check waived; b) rename the file to `docs/specs/background-timetable-download.spec.md`, after its title, and change the path in `docs/specs/overview.spec.md` and in this hand-off. Until answered: a
+None.
 
 ## Left to the plan
 
@@ -84,7 +84,7 @@ The first tram question of a day waits while the timetable is downloaded and bui
 
 ## Reading list
 
-- `docs/specs/timetable-ahead.spec.md` (AHEAD-B1 to AHEAD-B14, AHEAD-AC1 to AHEAD-AC15): the behaviours to build and test
+- `docs/specs/background-timetable-download.spec.md` (AHEAD-B1 to AHEAD-B14, AHEAD-AC1 to AHEAD-AC15): the behaviours to build and test
 - `docs/specs/voice-gateway.spec.md` (GATE-B18, GATE-B30 to GATE-B32, GATE-AC30 to GATE-AC32): the health check and the stop rules that need tests
 - `docs/specs/tram-timetable.spec.md` (TRAM-B27, TRAM-B28, TRAM-B36, TRAM-B42): the rules of `load` that the gateway relies on
 - `docs/tasks/timetable-ahead.triage.md` (lines 30-39, 72-77): intent, assumptions A1 to A4 and the owner decision
