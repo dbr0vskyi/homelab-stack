@@ -13,20 +13,24 @@ specs: [docs/specs/personal-details.spec.md, docs/specs/dev-checks.spec.md]
 - Specs read: `docs/specs/personal-details.spec.md`, `docs/specs/dev-checks.spec.md`, `docs/specs/settings.spec.md`; decision `docs/adr/private-word-list-outside-every-clone.adr.md`; research `docs/research/commit-and-push-hooks.rsrch.md`, `docs/research/commit-addresses.rsrch.md`
 - Opened beyond the reading list: `tempergraph.commands.json` (allowed commands); `tests/conftest.py`, `tests/test_stack.py`, `tests/test_trace_store.py` and searches of `tests/` (fixtures, and tests that read tracked files or the documents to change); `src/homespeaker/__init__.py` (cost of an import); `docs/adr/scan-for-secrets-with-gitleaks.adr.md` (stays true); searches of tracked files for values of the four shapes.
 - Complexity: more than 3 phases, more than 12 rows and more than 10 files.
-- Why this design: one small standard-library package does all four checks, so words, shapes and output rules live in one place. The commit check is one pre-commit hook at the `commit-msg` stage, which `git commit` and `git merge` both run, after `--author` is applied and with the message written. The push check is a git hook of its own, because pre-commit's push stage sees one ref only.
+- Why this design: one small standard-library package does all four checks, so words, shapes and output rules live in one place. The commit and push checks are git hooks of the repository's own (`commit-msg`, which `git commit` and `git merge` both run with the message written, and `pre-push`): pre-commit's push stage sees one ref only, and its hooks come from the checked-out branch, so an older branch would go unchecked.
 
 ### Code and commands (R1 to R9, R11)
 
-- Package `src/homespeaker/personal_details/`: `words.py` (the list and matching), `shapes.py` (the shapes and allowed values), `changes.py` (what git says was added), `report.py` (findings and output), `__main__.py` (the modes). It sits in `src/`, so ruff, strict mypy and pytest cover it (`tests/test_dev_checks.py` pins mypy to `src` and `tests`). It imports the standard library only, so that it starts fast.
+- Package `src/homespeaker/personal_details/`: `words.py` (the list and matching), `shapes.py` (the shapes and allowed values), `changes.py` (what git says was added), `command.py` (the git command that runs the commit hook), `report.py` (findings and output), `__main__.py` (the modes). It sits in `src/`, so ruff, strict mypy and pytest cover it (`tests/test_dev_checks.py` pins mypy to `src` and `tests`). It imports the standard library only, and itself by relative imports, so that it starts fast and also runs as a copy.
 - `PRIVATE_WORDS_FILE` is not a field of `Settings`: only this check reads it, from the environment, never from `.env`. `settings.spec.md` does not change, and `CLAUDE.md` says so.
 - `python -m homespeaker.personal_details` takes `commit <message file>`, `push <remote> <url>` (git's lines on standard input), `range <base> <head>` or `text [file]`. Exit 0: nothing found; 1: a finding; 2: the check could not run.
-- git is run without a shell, as `evaluation/scores.py` does, with its output captured and never passed on.
+- git and `ps` are run without a shell, as `evaluation/scores.py` runs git, with their output captured and never passed on.
 
 ### Hooks (R6 to R8, R13)
 
-- Commit: one local hook `personal-details` in `.pre-commit-config.yaml`: `stages: [commit-msg]`, `always_run: true`, `verbose: true`, `language: system`, entry `uv run python -m homespeaker.personal_details commit`. It checks added lines, names, message, author and committer in one run. The file also gets `default_install_hook_types: [pre-commit, commit-msg]` and `default_stages: [pre-commit]`, so the existing hooks, gitleaks among them (DEV-B4), run where they ran before.
-- Push: the tracked `scripts/pre-push-hook.sh` carries a marker comment, goes to the top of the work tree and runs `push "$@"` with git's standard input. In a work tree with no `src/homespeaker/personal_details` folder (an older branch, since worktrees share hooks) it refuses and says to merge `main`, or to push with `--no-verify` after checking by hand.
-- `scripts/install-hooks.sh`, run by `make hooks`, runs `uv run pre-commit install` and copies that script to `pre-push` in `git rev-parse --git-path hooks`. It refuses to replace a `pre-push` hook without the marker. An existing clone runs it once more (U13). `pre-commit run --all-files` does not run this check.
+- One tracked script, `scripts/personal-details-hook.sh`, with a marker comment, is installed as both `commit-msg` and `pre-push`; its own name picks the mode `commit` or `push`, and it passes git's arguments and standard input on. In a work tree that has `src/homespeaker/personal_details` it runs `uv run python -m homespeaker.personal_details`. In one that has not (a branch older than this change; worktrees share hooks) it runs the copy of the package beside the hooks: `PYTHONPATH=<hooks folder> uv run --no-project --python 3.14 python -P -m personal_details`. So each commit and push is checked whatever branch it is made from.
+- `scripts/install-hooks.sh`, run by `make hooks`, runs `uv run pre-commit install` (the hooks of `.pre-commit-config.yaml`, which does not change) and copies the script and the package folder into `git rev-parse --git-path hooks`. It refuses to replace a `commit-msg` or `pre-push` hook without the marker. A second run refreshes the copies; an existing clone runs it once (U13). `pre-commit run --all-files` does not run this check.
+
+### The committing command (R6)
+
+- The commit mode needs two options that git gives a hook no sign of: `--amend` and `--cleanup`. `command.py` walks up from its parent process (`ps -ww -o ppid= -o comm= -p <pid>`) to the nearest one whose program is `git`, and reads its arguments (`ps -ww -o command= -p <pid>`). A subcommand that is a git alias (`git config --get alias.<name>`) is expanded. A unique abbreviation of either option counts; reading stops at `--`. A word of a message that looks like `--amend` counts too, which only widens what is checked.
+- No `git` among the parents (the mode run by hand): a plain commit with no option. A `ps` that fails is a check that could not run.
 
 ### What is checked (R4, R6 to R9, R11)
 
@@ -34,10 +38,11 @@ specs: [docs/specs/personal-details.spec.md, docs/specs/dev-checks.spec.md]
 - Text is decoded as UTF-8, a byte that is none being replaced, so the rest is still searched.
 - Phrase over a line break (U8): a file's added lines with consecutive numbers are searched as one text. An unchanged line is not joined to them, and a comment sign between the parts is no separator (PERS-B4).
 - Merge (PERS-B12): diff against each parent; keep the added lines, by path and new line number, and the added names that every diff has. At commit the parents are `HEAD` and those in `MERGE_HEAD`; where git has not written it yet (a merge without conflicts), they are the ids in the `GITHEAD_<id>` variables that `git merge` sets. A test with a real `git merge` proves this.
-- Amend: at commit, the added lines are the staged change against `HEAD`. What the amended commit held was checked when it was made, and the push reads the whole commit.
-- Commit message: with `GIT_EDITOR` equal to `:` (no editor), the whole file. Else cut from git's scissors line on, and drop comment lines (`core.commentString` or `core.commentChar`, default `#`) unless `commit.cleanup` is `verbatim`, `whitespace` or `scissors`.
+- Amend (`--amend` on the committing command, so also the reword of a rebase): the parents of the commit being made are those of `HEAD`, not `HEAD`. So everything the new commit adds to them counts, what the replaced commit added included, however it was made (cherry-pick, `--no-verify`, before a word was listed). An amended root commit is compared with the empty tree, an amended merge by the merge rule.
+- Commit message: with `GIT_EDITOR` equal to `:` (no editor), the whole file. Else the cleanup mode is the command's `--cleanup`, or `commit.cleanup`, or `default`. From git's scissors line on is cut when the mode is `scissors` or a `diff --git` line follows it (`-v`). Comment lines (`core.commentString` or `core.commentChar`, default `#`) are dropped only in the modes `default` and `strip`.
 - Addresses: from `git var GIT_AUTHOR_IDENT` and `GIT_COMMITTER_IDENT`; at push from each new commit. Only the email shape applies to them (DEV-B14, DEV-B16); listed words are not searched in names or addresses.
-- Push: a deletion is skipped, so a published name can be removed. Every pushed `refs/heads/` name is checked, with new commits or without. Commits pushed by a tag are checked, the tag's name and message are not (A4). New commits are `rev-list` of the pushed commits without the remote's ids from standard input that exist here and without `--remotes=<remote>`. When there is no tracking ref for that remote (a URL, never fetched), the tips of `git ls-remote <url>` that exist here are left out too. An empty remote makes all history new (DEV-B16).
+- Push: git's ref lines are read from standard input before anything else runs. A deletion is skipped, so a published name can be removed. Every pushed `refs/heads/` name is checked, with new commits or without. Commits pushed by a tag are checked, the tag's name and message are not (A4).
+- What the remote has is asked of the remote at each push, never of tracking refs, which may be stale: `git ls-remote <url>` lists its tips, and those the clone lacks are fetched as objects only, changing no ref (`git fetch --stdin --no-tags --no-write-fetch-head --refmap= <url>`). New commits are `rev-list <pushed commits> --not <the tips that name a commit>`. An empty remote makes all history new (DEV-B16). Either command failing is a check that could not run.
 - CI: a step of the `check` job, pull requests only, runs `uv run --locked python -m homespeaker.personal_details range "origin/$BASE_REF" "$HEAD_SHA"`, both passed through `env`, `HEAD_SHA` being `github.event.pull_request.head.sha`, so GitHub's merge commit is not read. It checks lines, names and messages of `base..head`: no address, no branch name.
 - `.allowed-shapes` is read from what is checked: the index at commit, the pushed commits' tips together at push, the head commit in `range`, the work tree for a text. A value matches exactly, case included: the address, the whole host name, the six pairs, or `/Users/` or `/home/` with the user name.
 
@@ -55,12 +60,13 @@ specs: [docs/specs/personal-details.spec.md, docs/specs/dev-checks.spec.md]
 - Places: the file and line; the commit message and line; the name of an added file; the name of a pushed branch (its number among the pushed refs); the author's or committer's address; the line of the given text. At push and in `range` the short commit id comes first where there is a commit.
 - A path is printed only when the check finds nothing in it; else "a file whose name is not shown (changed file N of M)" (U2). A branch name with a finding is never printed.
 - The variable parts of the output are clean paths, commit ids and numbers. The check's own wording is public and says nothing about the list. Never printed: a found value, a line, the expanded list path, the text file's name, git's error output, an exception's message or a traceback. An unexpected error prints a fixed sentence and the exception's type and exits 2. The argument parser's own error message is replaced too.
-- A `~` in `PRIVATE_WORDS_FILE` is expanded and a relative path starts at the current folder (U10). PERS-B19 covers every work tree of the clone (`git worktree list`, then `git check-ignore` in the one that holds the list). Outside a repository there is no such refusal and no allow file.
+- A `~` in `PRIVATE_WORDS_FILE` is expanded and a relative path starts at the current folder (U10). PERS-B19 covers every work tree of the clone (`git worktree list`, then `git check-ignore` in the one that holds the list, without the hook's `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`). Outside a repository there is no such refusal and no allow file.
 - `make text-check` takes one file: `@uv run python -m homespeaker.personal_details text "$$FILE"`, so no name is echoed or read as shell code; an empty `FILE` means standard input.
 
 ### Tests
 
-- Real git in temporary repositories, with every `GIT_*` variable removed, `HOME` moved and `PRIVATE_WORDS_FILE` unset unless the test sets it, so the developer's repository and list are never read. Hooks are installed from the real configuration cut down to the local hook of this check (the other repositories would need the network), with `uv` pointed at this project without a sync, and `PRE_COMMIT_HOME` in a temporary folder.
+- Real git in temporary repositories and local remotes, with every `GIT_*` variable removed, `HOME` moved and `PRIVATE_WORDS_FILE` unset unless the test sets it, so the developer's repository and list are never read. Hooks are installed by `scripts/install-hooks.sh`, with `PRE_COMMIT_ALLOW_NO_CONFIG=1` (the temporary repository has no hook configuration), `uv` pointed at this project without a sync, and `UV_PYTHON_INSTALL_DIR` kept at the developer's with downloads off.
+- Cases that need their own test: an amend of a cherry-picked commit that holds a listed word (plain, with `--reset-author` and through an alias); an amend whose replaced commit's parent holds the word, which is made; `--cleanup=verbatim` with an editor; a push after the branch holding a commit was deleted on the remote; a push to a remote that is ahead of the clone; a commit and a push from a work tree without the package.
 - Every value of a shape that a tracked file needs is built at run time from parts. No commit of this run writes one out, not even for a while, because CI reads each commit (DEV-B19).
 - DEV-B20 (U14): stage 1,000 added lines with a list of 200 entries, time the hook's command three times and take the fastest, as `tests/test_trams_speed.py` does.
 
@@ -70,7 +76,7 @@ specs: [docs/specs/personal-details.spec.md, docs/specs/dev-checks.spec.md]
 - Author and committer names against the list, and addresses in CI: the hand-off's open questions take their default, not checked.
 - The committer address of GitHub's website: not confirmed by any source, so no line allows it.
 - A further unusable entry (U11): PERS-B18 rejects only an entry with no letter or digit.
-- `--no-verify`, `SKIP` and a clone without hooks leave CI's shape check only (A2).
+- `--no-verify` and a clone without hooks leave CI's shape check only (A2).
 - By hand, after the merge: the owner runs `make hooks` and writes the list. No file under `.claude/` changes.
 
 ## 1. Requirements
@@ -82,7 +88,7 @@ specs: [docs/specs/personal-details.spec.md, docs/specs/dev-checks.spec.md]
 | R3 | AC 6 | With or without a list, the commit, push and text checks report the four personal shapes | PERS-B6 to PERS-B9, PERS-AC6 to PERS-AC9 |
 | R4 | AC 11 | A line of `.allowed-shapes` allows one value of a shape everywhere, and never a listed word | PERS-B10, PERS-B11, PERS-AC10, PERS-AC11 |
 | R5 | AC 5 | Every report names the kind and the place, and no output on any path repeats what was found or the text around it | PERS-B13, PERS-B14, PERS-AC13, PERS-AC14 |
-| R6 | AC 1 | `git commit` and `git merge` are refused for a detail in an added line, an added or new name or the message; a merge adds only what no parent holds | DEV-B13, PERS-B12, DEV-AC13, PERS-AC12 |
+| R6 | AC 1 | `git commit` and `git merge` are refused for a detail in an added line, an added or new name or the message of the commit they make, an amended one included; a merge adds only what no parent holds | DEV-B13, PERS-B12, DEV-AC13, PERS-AC12 |
 | R7 | AC 7 | A commit under a refused author or committer address is refused, and the refusal, at commit and at push, says how to set GitHub's private address | DEV-B14, DEV-B15, DEV-AC14, DEV-AC15 |
 | R8 | AC 2, AC 7 | A push is refused for a detail or a refused address in a commit the remote lacks, and for a detail in a pushed branch name | DEV-B16, DEV-B17, DEV-AC16, DEV-AC17 |
 | R9 | AC 3 | `make text-check` checks a file or standard input and exits non-zero on a detail | DEV-B18, DEV-AC18 |
@@ -101,12 +107,12 @@ Weight: heavy (many-tests)
 
 ### Phase 2: The commit check and the text command
 
-Goal: the installed `commit-msg` hook refuses a `git commit` or `git merge` with a detail or a refused address, in under 2 seconds, and `make text-check` refuses a text (R5 to R7, R9, R10); proved with real git in `tests/test_personal_hooks.py`.
+Goal: `make hooks` installs a `commit-msg` hook that refuses a `git commit`, an amend or a `git merge` with a detail or a refused address, in under 2 seconds, and `make text-check` refuses a text (R5 to R7, R9, R10, R13); proved with real git in `tests/test_personal_hooks.py`.
 Weight: heavy (many-tests)
 
 ### Phase 3: Push and CI
 
-Goal: `make hooks` installs both hooks, a push that would publish a detail is refused (proved in `tests/test_personal_hooks.py`), and CI fails such a pull request for shapes, with `.allowed-shapes` holding Dependabot's address, `support` at `github.com` (proved in `tests/test_dev_checks.py`) (R7, R8, R11, R13).
+Goal: `make hooks` installs the `pre-push` hook too, a push that would publish a detail is refused (proved in `tests/test_personal_hooks.py`), and CI fails such a pull request for shapes, with `.allowed-shapes` holding Dependabot's address, `support` at `github.com` (proved in `tests/test_dev_checks.py`) (R7, R8, R11, R13).
 Weight: heavy (many-tests)
 
 ### Phase 4: Tracked files and documents
