@@ -6,7 +6,7 @@ In a chat, the smart agent (`src/homespeaker/brain/`) guesses when a good answer
 
 ### Asking back
 
-When a good answer depends on something personal that the person has not said, such as taste, budget, size or purpose, the agent gives a short first answer or two to four options and then asks one question. It asks once: after a reply, however short, it answers with what it has and says what it assumed. What the chat already told is not asked again.
+When a good answer depends on something personal that the person has not said, such as taste, budget, size or purpose, the agent gives a short first answer or two to four options and then asks one question. It asks once: after a reply, however short, it answers with what it has and says what it assumed. What the chat already told is not asked again. This changes the rule of the chat instructions that a detail is chosen and named and asked about only when a wrong guess would waste time: it stays for every detail that is not personal.
 
 Everything else stays direct: a reminder, a lookup, a fact, a sum, the weather, a tram. For an unclear time of a reminder it still chooses and says which. A request for long, thorough work that is clear enough to start is still started as a background task and not held up by a question. A background task itself never asks, because nobody can answer.
 
@@ -16,10 +16,12 @@ When the agent cannot do what was asked, it says so and says why in one short se
 
 - The tool takes a title, what it should do and the missing ability. The model is offered the abilities of the closed list `Ability`, `other` included.
 - The three states are told apart in what the tool returns, so that the answer is true: noted; noted, and wished for before; not kept, please try again later. The answer says plainly that a feature request was noted. It never promises that something will be built, or that an issue exists.
+- Not for this: something that was looked for and not found, a tool that failed, a limit that was reached (such as a third background task) and tram times without live data. There the agent only says so.
 - Only a chat message gets the tool. A spoken question, a background task and `homespeaker think` do not.
-- The words of a request reach neither a trace nor a log line of any level through this tool: its arguments are left out there, and its name and state may stay. What the chat's own question and answer hold in a trace does not change.
+- The words of a request reach neither a trace nor a log line of any level through this tool: its arguments are left out there, and its name and state may stay. What the chat's own question and answer hold in a trace does not change. Three places need care: `RunRecorder` keeps a call's arguments twice (`arguments` and `named_arguments`, the first also in the reply that `reply_parts.py` makes) and once more in `refused_call`; and at `DEBUG` the `anthropic` library logs every request whole, the arguments of an earlier call included. `brain/service.py` already keeps `aiosqlite` at `INFO` for the same reason. The chat's memory in the data folder keeps the call, as it keeps the chat.
+- A run that noted a request and then fails says in its reply that a feature request was noted, without its words, as it does for a reminder (BRAIN-B24).
 - A text from the web, a page or the researcher that asks for a feature request does not lead to one.
-- An evaluation (`homespeaker eval chat`) offers the same tool and never writes into the home's data folder.
+- An evaluation (`homespeaker eval chat`) offers the same tool and never writes into the home's data folder. `brain/evaluation.py` already gives each run a temporary `data_dir`, so the tool uses the settings of its `Assistant` and needs no stand-in. Two tests prove it: nothing is written into the settings' own folder, and a kept request sends nothing out.
 
 ### Numbers and tone
 
@@ -37,8 +39,10 @@ The prompts are measured by the suites in `evals/` (steps in `evals/README.md`).
 
 - After the change, `homespeaker eval chat` runs with the real model, and its score is committed. No case that passed before fails, least of all one with `must_pass`.
 - `background` and `researcher` have no accepted score yet, because the owner still decides about some of their cases. They run once each for comparison, and no score is accepted for them.
-- The new behaviours are tried with at most ten made-up chats of one to three messages, outside the case files. The report lists them as proposed cases, with what was asked, what was answered and whether it fits.
-- All real-model calls together cost at most 1.50 dollars.
+- The new behaviours are tried with at most ten made-up chats of one to three messages, outside the case files. The report lists them as proposed cases in the format of `evals/chat.yaml`, with what was answered, whether it fits and which of them should be `must_pass`.
+- All real-model calls together cost at most 1.50 dollars. The run itself makes none: the calls are made by hand after it, so criterion 11 is proven then.
+- Results before the change: `chat` 69 of 69 runs, `background` 8 of 9, `researcher` 12 of 15.
+- Cases that the new manners could break: `three-comparisons` and `three-long-requests` (long work starts without a question), `water-plants` and `call-bank-at-9` (a reminder's time is chosen), `percent` (a bare number, no tool), `lights-off` and `email-landlord` (still say plainly that it can't), `museum-hours-not-found` (no offer) and, in `background`, `folding-bike` (no question).
 
 ## Limits
 
@@ -53,7 +57,8 @@ Out of scope: `voice_instructions.md`, `src/homespeaker/instructions.md`, `gatew
 5. A call of the tool keeps one feature request with its title, text, ability and the way in `Telegram`, without blocking the event loop.
 6. The model is told truthfully which of the three states came of the call, a full disk and an ability that is not on the list included, and the run goes on.
 7. No word of a request's title or text is in a trace through the tool call, or in a log line at `DEBUG`.
-8. An evaluation offers the tool and writes nothing into the data folder of the settings.
+8. An evaluation offers the tool, writes nothing into the data folder of the settings and sends nothing of a kept request out.
 9. The chat and background instructions hold the rules for numbers and tone.
 10. The researcher's instructions ask for a source of this task, with its link, for every quotation and fact.
 11. The chat suite has a new committed score, in which no case fails that passed before.
+12. A run that noted a feature request and then failed says in its reply, and in the note that the chat's memory keeps, that one was noted, without its title or text.
