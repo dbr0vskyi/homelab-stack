@@ -143,10 +143,11 @@ WHEN the word list exists and cannot be read as UTF-8 text THE check SHALL fail 
 
 ### PERS-B18 An entry that cannot be used stops the check
 
-WHEN an entry of the word list holds no letter or digit THE check SHALL fail and name the number of that entry's line.
+WHEN an entry of the word list holds no letter or digit, or ends with `*`, which is a mark only at the start of an entry, THE check SHALL fail and name the number of that entry's line.
 
 - GIVEN line 2 of the list holds only `***` WHEN a commit is checked THEN it is refused, and the output names line 2 and not what the line holds
 - GIVEN line 2 holds `*a7` WHEN the list is read THEN the entry is used
+- GIVEN line 2 holds `zorvex*` WHEN the list is read THEN the check fails and names line 2
 
 ### PERS-B19 A list inside the repository must be ignored by git
 
@@ -174,5 +175,5 @@ WHEN the word list lies inside the repository that is being checked and git does
 - PERS-AC15 (PERS-B15): With no list, and with a list of no entry, a commit without a personal detail passes and one line says that only shapes were checked and where the list belongs
 - PERS-AC16 (PERS-B16): With `PRIVATE_WORDS_FILE` naming a missing file the check fails and says that the named file is missing
 - PERS-AC17 (PERS-B17): A list that cannot be read makes the check fail
-- PERS-AC18 (PERS-B18): A list with a line of punctuation only makes the check fail, with the line number and without the line
+- PERS-AC18 (PERS-B18): A list with a line of punctuation only, and one with an entry that ends with `*`, makes the check fail, with the line number and without the line
 - PERS-AC19 (PERS-B19): A list inside the clone that git does not ignore makes the check refuse to run and say why, and an ignored one is read

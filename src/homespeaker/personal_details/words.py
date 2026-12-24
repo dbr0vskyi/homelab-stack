@@ -157,6 +157,10 @@ def load_word_list() -> WordList:
         entry = entry_of(line)
         if entry is None:
             continue
+        # Only a leading `*` is a mark. Taken as a letter, the last one would never be found.
+        if entry.endswith("*") and any(c.isalnum() for c in entry):
+            msg = f"the entry on line {number} of the word list ends with `*`, a mark for its start"
+            raise ListError(msg)
         pattern = _pattern(entry)
         if pattern is None:
             msg = f"the entry on line {number} of the word list has no letter or digit"

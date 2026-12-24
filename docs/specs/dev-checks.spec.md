@@ -188,6 +188,14 @@ WHEN a commit that is checked adds lines to a file that holds no NUL byte THE ch
 - GIVEN `.gitattributes` marks a file of text as `binary` WHEN `git commit` adds a listed word to it THEN the commit is refused
 - GIVEN an added file that holds a NUL byte, with a listed word among its bytes and none in its name, WHEN `git commit` runs THEN the commit is made
 
+### DEV-B25 Another hook of the same kind runs first
+
+WHEN a commit or a push is checked and the clone's hooks folder holds `commit-msg.local` or `pre-push.local`, a hook of the same kind, THE hook SHALL run that file first, with the arguments and the input that git gave, and refuse the commit or push when that file fails or is not executable.
+
+- GIVEN a `pre-push.local` that exits non-zero WHEN a push without a personal detail runs THEN it is refused
+- GIVEN a `pre-push.local` that reads its whole input and exits 0 WHEN a pushed commit holds a listed word THEN the push is refused
+- GIVEN a `pre-push.local` WHEN the hooks are installed again THEN the file is as it was
+
 ## Acceptance criteria
 
 - DEV-AC1 (DEV-B1): `make check` exits 0 on the branch, and exits non-zero after an unused import is added to a file in `src/`
@@ -215,3 +223,4 @@ WHEN a commit that is checked adds lines to a file that holds no NUL byte THE ch
 - DEV-AC23 (DEV-B22): The setup guide gives the commands that install the commit and push hooks, the form of the word list and the rule to check the text of a pull request, an issue or a comment with `make text-check` first
 - DEV-AC24 (DEV-B23): `CLAUDE.md` names `make text-check` and that rule
 - DEV-AC25 (DEV-B24): `git commit` is refused for a listed word added to a file that `.gitattributes` marks `-diff` or `binary`, and is made when the word stands only among the bytes of a file that holds a NUL byte
+- DEV-AC26 (DEV-B25): With a `pre-push.local` that takes git's lines and passes, a push is still refused for a listed word and a clean one is made; with one that fails or is not executable a clean push is refused; and a second installation leaves the file unchanged

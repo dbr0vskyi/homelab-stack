@@ -11,7 +11,8 @@ hooks=$(git rev-parse --git-path hooks)
 for name in "${names[@]}"; do
     hook="$hooks/$name"
     if [[ -e "$hook" || -L "$hook" ]] && ! grep -q "$marker" "$hook"; then
-        echo "A $name hook of another kind is at $hook. Move it away, then run this again." >&2
+        echo "A $name hook of another kind is at $hook." >&2
+        echo "Rename it to $name.local, which runs before the check, then run this again." >&2
         exit 1
     fi
 done

@@ -168,6 +168,18 @@ def test_an_entry_of_punctuation_only_fails_with_the_line_number(home: Path) -> 
     assert "?!" not in str(failure.value)
 
 
+# PERS-AC18, AC 10
+@pytest.mark.parametrize("entry", ["brimtok*", "*brimtok*", "brimtok *  # a comment"])
+def test_an_entry_that_ends_with_the_mark_fails_with_the_line_number(
+    home: Path, entry: str
+) -> None:
+    with pytest.raises(words.ListError) as failure:
+        listed(home, "zorvex", entry)
+
+    assert "line 2" in str(failure.value)
+    assert "brimtok" not in str(failure.value)
+
+
 # PERS-B18
 def test_an_entry_with_the_mark_and_a_digit_is_used(home: Path) -> None:
     assert listed(home, "*a7").find("xa7y") == [1]

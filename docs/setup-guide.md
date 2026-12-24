@@ -56,14 +56,14 @@ The repository is public, so git hooks and CI refuse personal details before the
 | `git push` | the same of each commit the remote does not have, and the names of the pushed branches |
 | CI, for a pull request | the added lines, file names and messages of its commits, for the four kinds of value only: CI has no word list |
 
-`make hooks` installs the hooks. In an existing clone, run `make hooks` once: `pre-commit install` alone does not add the commit-message and push checks. It does not replace a `commit-msg` or `pre-push` hook of your own, and `pre-commit run --all-files` does not run this check. If a commit is refused for its address, turn on GitHub's private email address and set it, at `users.noreply.github.com`, with `git config user.email`.
+`make hooks` installs the hooks. In an existing clone, run `make hooks` once: `pre-commit install` alone does not add the commit-message and push checks. It does not replace a `commit-msg` or `pre-push` hook of your own: rename yours to `commit-msg.local` or `pre-push.local` in the same folder, and it runs before the check. `pre-commit run --all-files` does not run this check. If a commit is refused for its address, turn on GitHub's private email address and set it, at `users.noreply.github.com`, with `git config user.email`.
 
 **The word list** holds what only your household can know, such as names and places. It is `~/.config/homelab/private-words.txt`, outside every clone. To keep it elsewhere, set the environment variable `PRIVATE_WORDS_FILE` to its path; it is not read from `.env`. A list inside the repository is refused unless git ignores it. Without a list, only the four kinds of value are checked.
 
 - Write one entry per line, a word or a phrase. Blank lines are left out.
 - A `#` at the start of a line or after a space begins a comment.
 - Case and diacritics do not matter, and a phrase is found across spaces, hyphens, underscores and line breaks.
-- An entry is found as a whole word. Start it with `*` to find it inside a longer word too.
+- An entry is found as a whole word. Start it with `*` to find it inside a longer word too. A `*` at the end is refused.
 
 **A false alarm** on one of the four kinds of value is allowed by a line in `.allowed-shapes` that holds the exact value, with the reason after a `#`. Add only values that are made up or belong to a tool. A word of the list cannot be allowed.
 

@@ -881,6 +881,68 @@ def test_all_history_is_new_to_an_empty_remote(clone: Clone) -> None:
     assert "old.txt, line 1" in refusal
 
 
+def add_local_hook(clone: Clone, name: str, script: str, mode: int = 0o755) -> Path:
+    """Another hook of the same kind, beside the installed one."""
+    hook = clone.folder / ".git" / "hooks" / f"{name}.local"
+    hook.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
+    hook.chmod(mode)
+    return hook
+
+
+# DEV-AC26
+def test_another_push_hook_runs_first_and_the_check_still_reads_the_push(
+    clone: Clone, remote: Path
+) -> None:
+    hook = add_local_hook(clone, "pre-push", 'echo "$1" > seen.txt; cat >> seen.txt')
+    clone.unchecked_commit("notes.txt", "clean\n")
+    assert_pushed(clone, "origin", "main")
+    seen = (clone.folder / "seen.txt").read_text(encoding="utf-8")
+    assert seen.startswith("origin\nrefs/heads/main ")
+    assert clone.head() in seen
+
+    clone.unchecked_commit("notes.txt", "zorvex\n")
+    assert "a private word" in assert_push_refused(clone, remote, "origin", "main")
+
+    before = hook.read_bytes()
+    assert clone.install().returncode == 0
+    assert hook.read_bytes() == before
+
+
+# DEV-AC26
+@pytest.mark.parametrize(
+    ("script", "mode"), [("exit 1", 0o755), ("exit 0", 0o644)], ids=["fails", "not executable"]
+)
+def test_a_push_is_refused_when_the_other_hook_does_not_pass(
+    clone: Clone, remote: Path, script: str, mode: int
+) -> None:
+    add_local_hook(clone, "pre-push", script, mode)
+    clone.unchecked_commit("notes.txt", "clean\n")
+
+    assert "pre-push.local" in assert_push_refused(clone, remote, "origin", "main")
+
+
+# DEV-B25
+def test_a_push_that_only_deletes_passes_the_other_hook(clone: Clone, remote: Path) -> None:
+    add_local_hook(clone, "pre-push", "cat > /dev/null")
+    clone.git("push", "--quiet", "--no-verify", "origin", "main:old")
+
+    assert_pushed(clone, "origin", "--delete", "old")
+
+    assert "old" not in refs(clone, remote)
+
+
+# DEV-B25
+def test_another_commit_message_hook_runs_first(clone: Clone) -> None:
+    hook = add_local_hook(clone, "commit-msg", 'grep -q ticket "$1"')
+    clone.stage("notes.txt", "clean\n")
+    assert "commit-msg.local" in clone.assert_refused("git", "commit", "-m", "a change")
+    clone.assert_made("git", "commit", "-m", "a ticket")
+
+    hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    clone.stage("notes.txt", "zorvex\n")
+    assert "a private word" in clone.assert_refused("git", "commit", "-m", "a ticket")
+
+
 # DEV-B16
 def test_a_published_name_can_be_deleted(clone: Clone, remote: Path) -> None:
     clone.git("push", "--quiet", "--no-verify", "origin", "main:zorvex")
