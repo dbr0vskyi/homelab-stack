@@ -11,6 +11,7 @@ The evaluation of the brain measures the brain's prompts on suites of cases, so 
 - `evaluation-report.spec.md`: what the report states and how a run's cost is counted
 - `agent-evaluation.spec.md`: the fixed moment and the fixed tram and weather data
 - `brain.spec.md`: what the brain does with a message, a voice question and research
+- `brain-formatting-signs.spec.md`: the signs taken out of a researcher's report
 - `brain-limits.spec.md`: the limits of a run and of a research task
 - `brain-tasks.spec.md`: background tasks
 - `brain-records.spec.md`: what the brain records of a run
@@ -83,10 +84,11 @@ WHEN the researcher is asked alone THE command SHALL hold it to the limits of on
 
 ### BEV-B8 A stand-in researcher answers
 
-WHEN the model of a run of a chat's message or of a background task hands the researcher a task THE command SHALL answer it, without a model request for the researcher, with the case's `report` (EVST-B1) or, for a case that has none, with a report that says that nothing was found.
+WHEN the model of a run of a chat's message or of a background task hands the researcher a task THE command SHALL answer it, without a model request for the researcher, with the case's `report` (EVST-B1), its formatting signs taken out as from a researcher's report (BSIGN-B1), or, for a case that has none, with a report that says that nothing was found.
 
 - GIVEN a case with a `report` WHEN the model hands two tasks THEN each gets that report
 - GIVEN a case without a `report` WHEN the model hands a task THEN it gets a report that says nothing was found
+- GIVEN a case whose `report` holds the line `## Prices` WHEN the model hands a task THEN it gets that line as `Prices`
 
 ### BEV-B9 The web is not asked for a chat or a background task
 
@@ -265,7 +267,7 @@ WHEN a run of a suite of the brain notes a feature request THE command SHALL sen
 - BEV-AC3 (BEV-B3): The requests of a run name the brain's models and hold its prompts and tool declarations, and a run stops at the brain's limits
 - BEV-AC4 (BEV-B4, BEV-B5): A `chat` or voice run holds the case's earlier exchanges before the question, and a background task's requests hold none
 - BEV-AC5 (BEV-B6, BEV-B7): A run of the researcher sends the researcher's requests alone, with the fixed date and the question, within one research task's limits
-- BEV-AC6 (BEV-B8, BEV-B9): In a `chat` or `background` run each research task gets the case's report, or one that found nothing, and no request searches the web or reads a page
+- BEV-AC6 (BEV-B8, BEV-B9): In a `chat` or `background` run each research task gets the case's report without its formatting signs, or one that found nothing, and no request searches the web or reads a page
 - BEV-AC7 (BEV-B10, BEV-B12): A run that sets a reminder gives the harness the stored reminder and the tool call with its arguments by name and its result
 - BEV-AC8 (BEV-B11): A voice answer is split at its first empty line, a limit's sentence stays, a background answer has no request line and the researcher's answer is its report
 - BEV-AC9 (BEV-B13): The report of a run counts its searches and cached input, and a failed run's answered calls

@@ -8,6 +8,8 @@ What of its runs the brain never writes or sends: the name of a conversation, wh
 
 - `brain-records.spec.md`: a reply's tool calls, where a long text is cut, a call that was not run and the run's own entry
 - `brain-feature-requests.spec.md`: the tool that notes a feature request
+- `brain-evaluation.spec.md`: a researcher that is asked alone
+- `brain-formatting-signs.spec.md`: the signs taken out of an answer
 - `settings.spec.md`: how a secret's value is masked
 - Outside: the log lines that libraries write
 
@@ -42,6 +44,13 @@ WHEN the brain gives in a reply a tool call, or a text of a conversation's memor
 - GIVEN an earlier answer in a chat's memory that holds a set key WHEN the reply to the next message is read THEN its previous exchange holds `**********` in that place
 - GIVEN a set key that stands across the place where a text is cut (BREC-B35) WHEN the reply is read THEN it holds no part of the key
 
+### BPRV-B3 An answer masks keys
+
+WHEN the brain gives the answer to a message or of a background task, or the report of a researcher that is asked alone (BEV-B6), THE brain SHALL put `**********` in place of the value of every secret setting in it (CFG-B5).
+
+- GIVEN a set key that the model wrote in the answer to a text message or a voice question WHEN the answer is read THEN `**********` stands where the key was
+- GIVEN a set key that an answer holds whole only once its formatting signs are taken out (BSIGN-B1) WHEN the answer is read THEN it holds no part of the key
+
 ### BPRV-B1 A feature request's words are in no reply and no trace
 
 WHEN the brain gives, in a reply or a trace of a run (`brain-records.spec.md`), a call of the tool that notes a feature request (BFRQ-B1), a refused one included, THE brain SHALL give none of the call's arguments.
@@ -62,5 +71,6 @@ WHEN the model calls the tool that notes a feature request THE brain SHALL put n
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
 - BREC-AC7 (BREC-B8): After a message, a reminder and a failure at the DEBUG level, no log line and no trace holds the conversation's name
 - BREC-AC29 (BREC-B36): With a key set, no reply holds it, or a part of it, in a tool call or a previous exchange, and `**********` stands where it was
+- BPRV-AC3 (BPRV-B3): With a key set, the answer to a text message, a voice question and a background task and the report of a researcher asked alone hold `**********` where the model wrote the key, also where taking out formatting signs completes it
 - BPRV-AC1 (BPRV-B1): The reply's `tool_calls` and the trace of a run that called the tool, a refused call included, hold the call's name and its result and none of its arguments
 - BPRV-AC2 (BPRV-B2): With `SPEAKER_LOG_LEVEL` at `DEBUG`, a run that noted a feature request puts no word of its title or text into a log line, those of the libraries included
