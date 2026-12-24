@@ -168,7 +168,7 @@ def test_an_entry_of_punctuation_only_fails_with_the_line_number(home: Path) -> 
     assert "?!" not in str(failure.value)
 
 
-# PERS-AC18
+# PERS-B18
 def test_an_entry_with_the_mark_and_a_digit_is_used(home: Path) -> None:
     assert listed(home, "*a7").find("xa7y") == [1]
 
@@ -523,7 +523,7 @@ def test_a_report_names_the_kind_and_the_place_and_repeats_nothing(home: Path) -
     assert "users.noreply.github.com" in output
 
 
-# PERS-AC13, AC 5
+# PERS-B13
 def test_each_shape_is_named_and_one_place_is_reported_once(home: Path) -> None:
     checker = report.Checker(words.load_word_list())
     values = [host("box", "tail1234"), pairs(6), home_path("home", "zed")]

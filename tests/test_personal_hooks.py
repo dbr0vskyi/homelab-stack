@@ -283,7 +283,7 @@ def test_a_second_install_refreshes_the_copies(clone: Clone) -> None:
     assert (hooks / "personal_details" / "words.py").read_bytes() == words_source.read_bytes()
 
 
-# DEV-AC13: a slim Linux container has no `ps`.
+# DEV-B13: a slim Linux container has no `ps`.
 def test_on_linux_the_committing_command_is_read_without_ps(
     clone: Clone,
     tmp_path: Path,
@@ -560,7 +560,7 @@ def test_an_unexpected_error_exits_2_without_a_traceback(
 
 
 # PERS-AC14, AC 5
-@pytest.mark.parametrize("arguments", [["zorvex"], ["commit"], ["text", "one", "zorvex"]])
+@pytest.mark.parametrize("arguments", [["zorvex"], ["range", "zorvex"], ["text", "one", "zorvex"]])
 def test_a_wrong_argument_exits_2_and_is_not_repeated(
     arguments: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
