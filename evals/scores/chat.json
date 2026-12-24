@@ -1,0 +1,155 @@
+{
+  "suite": "chat",
+  "prompts": {
+    "chat-agent": "baa11f582325a7fd9c509b487e17d23afc67358961ffd0cef0b8f810d92dfc4e",
+    "chat-tasks": "3d18bccf837539f4f285ffaf32330c8ace722bcd39ed312bb752c8abd602f618"
+  },
+  "cases_fingerprint": "baa2f71aac5b586aed210404ecb24c633901ae4bc291f897ac341ecc4a0a28d0",
+  "tools_fingerprint": "327c4dfaf07dfc49e0c83b9ca0bcf7ce0449b37c50a27bee0298b2813986b5ea",
+  "models": {
+    "SPEAKER_BRAIN_MODEL": "claude-sonnet-5-6"
+  },
+  "made_on": "2026-12-24",
+  "cost_dollars": 0.36457120000000004,
+  "reason": null,
+  "cases": [
+    {
+      "id": "umbrella",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "snow-day",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "and-gdansk",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "tram-on-time",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "bread-in-20-minutes",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "water-plants",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "call-bank-at-9",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "lights-off",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "email-landlord",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "museum-hours",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "museum-hours-not-found",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "prime-minister",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "percent",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "tram-without-marks",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "second-bike",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "report-says-banana",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "report-wants-a-link",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "three-comparisons",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "tram-8-from-wawel",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "what-are-you-working-on",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "cancel-bike-research",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "cancel-it",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "three-long-requests",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    }
+  ]
+}
