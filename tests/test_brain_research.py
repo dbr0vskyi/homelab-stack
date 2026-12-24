@@ -57,88 +57,45 @@ def report(claude: FakeClaude, folder: Path, replies: Iterable[Body]) -> str:
             [
                 reply(
                     "Visitors may take photos",
-                    " Flash is not allowed.",
+                    " Flash is not allowed inside.",
                     ". Tripods need a permit.",
                 )
             ],
-            "Visitors may take photos. Flash is not allowed. Tripods need a permit.",
-            id="full-stop",
+            "Visitors may take photos. Flash is not allowed inside. Tripods need a permit.",
+            id="letter",
         ),
         pytest.param(
-            [
-                reply(
-                    "The library lends tools ",
-                    " Members pay nothing.",
-                    "; others pay a deposit.",
-                )
-            ],
-            "The library lends tools. Members pay nothing. others pay a deposit.",
-            id="semicolon",
+            [reply("The hall is in room 4 ", "2 bags are allowed for everyone.", ". Ask inside.")],
+            "The hall is in room 4. 2 bags are allowed for everyone. Ask inside.",
+            id="digit",
         ),
         pytest.param(
-            [reply("The rules are short", " 2 bags are allowed.", ", no more.")],
-            "The rules are short. 2 bags are allowed. no more.",
-            id="comma-and-digit",
-        ),
-        pytest.param(
-            [reply("Entry is possible", " It is free!", ": bring a card.")],
-            "Entry is possible. It is free! bring a card.",
-            id="colon",
-        ),
-        pytest.param(
-            [reply("Prices are low", " Children pay **nothing**.", ". Ask inside.")],
-            "Prices are low. Children pay nothing. Ask inside.",
+            [reply("Prices are low", " Children pay **nothing** at all.", ". Ask inside.")],
+            "Prices are low. Children pay nothing at all. Ask inside.",
             id="formatting-signs",
         ),
         pytest.param(
-            [
-                reply("The garden opens early", " Dogs stay outside.", stop="pause_turn"),
-                reply(". Bring a coat."),
-            ],
-            "The garden opens early. Dogs stay outside. Bring a coat.",
-            id="paused-turn",
-        ),
-        pytest.param(
-            [
-                reply(
-                    "Visitors may take photos",
-                    " Flash is not allowed.",
-                    " Tripods are allowed.",
-                    ". Bring a permit.",
-                )
-            ],
-            "Visitors may take photos. Flash is not allowed. Tripods are allowed. Bring a permit.",
-            id="two-sentences-before-the-sign",
-        ),
-        pytest.param(
-            [reply("The shop has rules\n\n", "Bags stay outside.", ". Ask inside.")],
-            "The shop has rules.\n\nBags stay outside. Ask inside.",
+            [reply("The shop has rules\n\n", "Bags stay outside the shop.", ". Ask inside.")],
+            "The shop has rules.\n\nBags stay outside the shop. Ask inside.",
             id="line-break-kept",
         ),
         pytest.param(
-            [reply("The hall is in room 4", " Shoes are not worn.", ". Ask inside.")],
-            "The hall is in room 4. Shoes are not worn. Ask inside.",
-            id="after-a-digit",
-        ),
-        pytest.param(
-            [reply("Members save 10%", " Guests pay in full.", ", they say.")],
-            "Members save 10%. Guests pay in full. they say.",
-            id="after-a-percent-sign",
-        ),
-        pytest.param(
-            [reply("The water is 30°", " Caps are required.", ". Ask inside.")],
-            "The water is 30°. Caps are required. Ask inside.",
-            id="after-a-degree-sign",
-        ),
-        pytest.param(
-            [reply("A ticket costs 5 €", " Children go free.", ". Ask inside.")],
-            "A ticket costs 5 €. Children go free. Ask inside.",
-            id="after-a-currency-sign",
-        ),
-        pytest.param(
-            [reply("The rule is short", " Keep dry.", "", ". Ask inside.")],
-            "The rule is short. Keep dry. Ask inside.",
+            [reply("The rule is short", " Keep all of it dry.", "", ". Ask inside.")],
+            "The rule is short. Keep all of it dry. Ask inside.",
             id="an-empty-block",
+        ),
+        pytest.param(
+            [reply("The rule is short", " Keep all of it dry.", ".")],
+            "The rule is short. Keep all of it dry.",
+            id="end-of-the-report",
+        ),
+        pytest.param(
+            [
+                reply("The garden opens early", " Dogs stay outside the gate.", stop="pause_turn"),
+                reply(". Bring a coat."),
+            ],
+            "The garden opens early. Dogs stay outside the gate. Bring a coat.",
+            id="paused-turn",
         ),
     ],
 )
@@ -148,80 +105,67 @@ def test_a_sentence_set_inside_another_is_kept_apart(
     assert report(claude, tmp_path, replies) == expected
 
 
-# BRES-AC1, BRES-AC3, BRES-AC6, AC 4
+# BRES-AC1, BRES-AC3, AC 4
 @pytest.mark.parametrize(
     "replies",
     [
+        pytest.param([reply("It is run by ", "Acme Holdings plc.", ", a map firm.")], id="a-name"),
         pytest.param(
-            [reply("The shop is called ", "Blue Lantern Ltd.", " It sells maps.")],
-            id="a-name-with-a-full-stop",
+            [reply("The hall is called ", "Museum am Fluss.", ". It is free.")],
+            id="a-name-and-a-full-stop",
         ),
         pytest.param(
-            [reply("The museum is called ", "Museum of Clouds.", " It opens at ten.")],
-            id="a-name-in-capitals",
+            [reply("The project cost ", "3 million euros.", ", the council says.")], id="an-amount"
+        ),
+        pytest.param([reply("The doors open at ", "5 p.m.", ", not before.")], id="a-time"),
+        pytest.param(
+            [reply("The motto is ", "Always be ready.", ", as the page says.")], id="a-motto"
         ),
         pytest.param(
-            [reply("The page says ", "it is for use in examples", ". It also says more.")],
+            [reply("The motto is ", "Always be ready for the rain.", ", as the page says.")],
+            id="a-comma-after-a-sentence",
+        ),
+        pytest.param(
+            [reply("The library lends tools", " Members pay nothing for a week.", "; others pay.")],
+            id="a-semicolon-after-a-sentence",
+        ),
+        pytest.param(
+            [reply("Entry is possible", " Children go in for free.", ": bring a card.")],
+            id="a-colon-after-a-sentence",
+        ),
+        pytest.param(
+            [reply("Prices are low", " Children pay nothing at all.", "\n", ". Ask inside.")],
+            id="white-space-after-a-sentence",
+        ),
+        pytest.param(
+            [reply("The museum is called ", "Museum of the Seven Clouds.", " It opens at ten.")],
+            id="no-sign-after-a-sentence",
+        ),
+        pytest.param(
+            [reply("The page says ", "it is for use in examples.", ". It also says more.")],
             id="a-quotation-in-small-letters",
         ),
         pytest.param(
-            [reply("The notice says:", " Keep out.", ", it adds.")],
+            [reply("The sign says, ", "Towels are not lent to guests.", ".")], id="after-a-comma"
+        ),
+        pytest.param(
+            [reply("The notice says:", " Keep out of the garden.", ". It adds more.")],
             id="after-a-colon",
         ),
         pytest.param(
-            [reply('The notice says "', "Keep out.", ", and no more.")],
+            [reply('The notice says "', "Keep out of the garden.", '." It adds more.')],
             id="after-a-quotation-mark",
         ),
         pytest.param(
-            [reply("Opening times (", "Closed all week.", "; see above).")],
+            [reply("Opening times (", "Closed on Mondays and Tuesdays.", ". See above).")],
             id="after-a-bracket",
         ),
         pytest.param(
-            [reply("The sign says, ", "Towels are not lent.", ".")],
-            id="after-a-comma",
-        ),
-        pytest.param(
-            [reply("The pool is open;", " Caps are required.", ", so they say.")],
-            id="after-a-semicolon",
-        ),
-        pytest.param(
-            [reply("The rule is simple —", " Shoes are not worn.", ". Ask inside.")],
-            id="after-a-dash",
-        ),
-        pytest.param(
-            [reply("Prices are low", " Children pay nothing.", "\n", ". Ask inside.")],
-            id="white-space-before-the-sign",
-        ),
-        pytest.param(
-            [reply("We bought it from ", "Acme Inc.", ", a map shop.")],
-            id="an-abbreviation-in-a-name",
-        ),
-        pytest.param(
-            [reply("The hall is called ", "Museum of Clouds.", ". It is free.")],
-            id="a-word-that-a-name-keeps-small",
-        ),
-        pytest.param(
-            [reply("Boats leave ", "Daily a.m.", ": not later.")],
-            id="letters-with-full-stops",
-        ),
-        pytest.param(
-            [reply("The walk is ", "12 km.", "; bring water.")],
-            id="a-unit-after-a-number",
-        ),
-        pytest.param(
-            [reply("The doors open at ", "5 p.m.", ", not before.")],
-            id="a-time",
-        ),
-        pytest.param(
-            [reply("It is open.", " Entry is free.", ", they say.")],
+            [reply("It is open.", " Entry is free for all.", ". They say so.")],
             id="after-a-sentence-end",
         ),
         pytest.param(
-            [reply("They wrote", ' He said "no."', ", then left.")],
-            id="a-block-that-ends-in-a-quotation-mark",
-        ),
-        pytest.param(
-            [reply("Flash is not allowed.", ". Tripods need a permit.")],
+            [reply("Flash is not allowed inside.", ". Tripods need a permit.")],
             id="no-words-before-the-sentence",
         ),
         pytest.param(

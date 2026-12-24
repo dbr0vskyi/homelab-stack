@@ -246,7 +246,7 @@ WHEN a text message's run set or cancelled a reminder and then failed, could not
 
 ### BRAIN-B25 The weather comes from the weather tool
 
-WHEN the brain asks the model for an answer THE brain SHALL instruct it to use the weather tool, and not the web, for every question about the weather.
+WHEN the brain asks the model for an answer THE brain SHALL instruct it to use the weather tool, and not the web, for every question about the weather, save that a text message's model may look on the web for the reason of weather that holds (BANS-B20).
 
 - GIVEN a text message WHEN the model is asked THEN its instructions say so
 - GIVEN a voice question WHEN the model is asked THEN its instructions say so
@@ -307,7 +307,7 @@ WHEN the brain replies to a text message whose run has ended THE brain SHALL giv
 - BRAIN-AC15 (BRAIN-B20, BRAIN-B21, BRAIN-B22): The voice instructions ask for the two parts, and answers with and without an empty line come back split into `spoken` and `text` or in both
 - BRAIN-AC16 (BRAIN-B23): While a voice question answered with `pending` still runs a second is worked on, and while both run a third gets the line about an earlier question before either run ends, with no model request
 - BRAIN-AC17 (BRAIN-B24): After a run that set one reminder, cancelled another and then failed, the reply and the note sent with the next message name both changes
-- BRAIN-AC18 (BRAIN-B25): The instructions of the text model and of the voice model say to use the weather tool, and not the web, for every question about the weather
+- BRAIN-AC18 (BRAIN-B25): The instructions of the text model and of the voice model say to use the weather tool, and not the web, for every question about the weather, and those of the text model name the reason of weather that holds as the one exception
 - BRAIN-AC19 (BRAIN-B26): After a message and a voice question that used the weather tool for the home, no model request, reply, trace or log line holds the home's position, exact or rounded
 - BRAIN-AC27 (BRAIN-B34): The model gets each text message and voice question with the day, date and time of the home's time zone before its words
 - BRAIN-AC28 (BRAIN-B35): The reply to a text message holds the latest question and answer of its own chat, also one answered late or remembered as unfinished and after a shortening, and none for a voice question, a chat's first message or a memory that ends with a message sent unasked

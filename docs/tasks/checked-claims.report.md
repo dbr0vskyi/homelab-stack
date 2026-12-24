@@ -38,3 +38,11 @@ Searched `docs/specs/` for the instructions and the report that the changed file
 - `tests/test_brain_research.py`, the case `paused-mid-sentence`: the reply of the paused turn also holds a thinking block, a search and its result before its words, so that the case shows that none of them reaches the report, as BRES-AC1 says
 - `tests/test_brain_manners.py`: a helper `told_to` picks the chat, the background task or the voice question, so that rows 2.1 and 2.3 share it
 - As the plan says under "After the run": the real-model measurements and the new scores are made by hand, and `homespeaker eval-check` fails for the changed suites until they are committed
+
+## Changed by hand after the run
+
+The second review (`docs/tasks/checked-claims.review.md`, findings 1 to 5) showed that no list of words tells a name, an amount or a motto from a sentence. So these replace what the plan and the hand-off say about BRES-B2 and BRES-B5:
+
+- Criterion 4 of the task and BRES-B2 are narrower: only a sentence of at least five words with a doubled full stop behind it is set apart, the one shape that real reports have shown. BRES-B5 and BRES-AC6 are gone, and so are the word lists of `src/homespeaker/brain/report_sentences.py`
+- What stays run together: two inner sentences in blocks of their own, a sentence of fewer than five words, and one that ends with a closing quotation mark. What would still be split wrongly: a name of five words or more that ends in a full stop with a second full stop behind it
+- BRAIN-B25 forbade the web for every question about the weather, while BANS-B20 lets it be asked for a reason. Both now say the same: the weather comes from its tool, and only the reason for weather that holds may come from the web
