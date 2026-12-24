@@ -721,7 +721,9 @@ def test_the_rules_for_answers_without_a_finding_leave_one_with_it(
     assert files(data_dir) == {f"{found}.json"}
     assert not file_of(data_dir, plain).exists()
 
+    young = keep(kept, asked_at=clock.at)  # kept while answers were still kept
     monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    assert file_of(data_dir, young).exists()
     answers(clock).tidy()
 
     assert files(data_dir) == {f"{found}.json"}

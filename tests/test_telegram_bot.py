@@ -8,6 +8,7 @@ replaced at its socket.
 from __future__ import annotations
 
 import asyncio
+import functools
 import itertools
 import json
 import logging
@@ -1228,9 +1229,34 @@ def test_the_bot_asks_claude_for_checks_and_readings_only(
     assert all("output_config" in request for request in claude.requests)
 
 
-# READ-AC1, AC 1: a chat's conversation ends after 30 quiet minutes.
-def test_a_chats_quiet_time_is_30_minutes() -> None:
-    assert bot.CONVERSATION_QUIET_SECONDS == 30 * 60
+# READ-AC1, AC 1
+def test_a_chats_conversation_ends_after_30_quiet_minutes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(held, "TICK_SECONDS", 0.01)
+    clock = [0.0]  # the time that the readings see, moved by the test
+    monkeypatch.setattr(bot, "Readings", functools.partial(held.Readings, clock=lambda: clock[0]))
+    claude = ClaudeOfTheBot()
+    telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"))
+    short = 30 * 60 - 1  # one second short of the quiet time
+
+    def done() -> bool:
+        # The entry of a question is written once its answer has joined.
+        if clock[0] == 0 and len(journalled()) == 2:
+            clock[0] = short
+            # Its arrival ends what is due, so this shows whether the conversation was.
+            telegram.updates.append(update(3, text="Three?"))
+        elif clock[0] == short and len(journalled()) == 3:
+            clock[0] = short + 30 * 60
+        return len(claude.readings) == 1
+
+    telegram.done = done
+    brain = FakeBrain("Noon.", "Soon.", "Then.")
+
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
+
+    [read] = claude.readings
+    assert [question for question, *_ in read] == ["One?", "Two?", "Three?"]
 
 
 # READ-AC4, AC 2

@@ -21,12 +21,14 @@ import pytest
 from anthropic.types import Message
 
 from homespeaker import prompts, tracing
+from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
 from homespeaker.marked.answers import Finding, Reason, SignKind, Verdict
 from homespeaker.reading import call
 from homespeaker.reading import held as held_module
 from homespeaker.reading.held import ReadExchange, Readings
 from homespeaker.settings import Settings
+from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered.cases import WayIn
 from tests.conftest import REPO_ROOT
 from tests.fake_device import wait_until
@@ -134,8 +136,8 @@ def test_the_instructions_ask_how_the_person_reacted(clean_env: Path) -> None:
     system = " ".join(claude.requests[0]["system"].split()).lower()
     assert "how the person reacted" in system
     assert "not by whether the answer was right" in system
-    assert "silence" in system
-    assert "change of topic" in system
+    assert "silence is no sign" in system
+    assert "a change of topic is no sign" in system
 
 
 def test_the_call_is_tried_once_within_its_time_limit(clean_env: Path) -> None:
@@ -568,15 +570,26 @@ def test_a_failed_reading_keeps_nothing_and_warns_once(
     assert not any(word in warning for word in SECRET_WORDS)
 
 
-# JRN-AC23, AC 9
-def test_a_reading_adds_its_own_journal_entry(clean_env: Path) -> None:
-    rig = Rig(reading_reply(found(1, 2)))
+# JRN-AC23, ALR-AC7, AC 9
+def test_a_reading_adds_its_own_journal_entry(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_LLM_MODEL", "claude-sonnet-5-6")
+    # At 2 dollars for a million tokens that are read, this call costs 6 dollars.
+    usage = {"input_tokens": 3_000_000, "output_tokens": 5}
+    rig = Rig(reading_reply(found(1, 2)) | {"usage": usage})
+    alerts: list[str] = []
+
+    async def send(alert: str) -> None:
+        alerts.append(alert)
 
     async def go() -> None:
         rig.join(1, 2)
         rig.end()
         await wait_until(lambda: rig.kept)
         await rig.readings.close()
+        # What the bot tells of this month's spending.
+        await Watch(rig.settings, Journal(rig.settings), send, now=utc_now).check()
 
     asyncio.run(go())
 
@@ -586,7 +599,8 @@ def test_a_reading_adds_its_own_journal_entry(clean_env: Path) -> None:
     assert entry["source"] == "speaker"
     [usage] = entry["usage"]
     assert usage["model"] == rig.settings.llm_model
-    assert (usage["input_tokens"], usage["output_tokens"]) == (10, 5)
+    assert (usage["input_tokens"], usage["output_tokens"]) == (3_000_000, 5)
+    assert alerts == ["Claude has cost about $6.00 this month. That is past your $5 mark."]
 
 
 # READ-AC14, AC 10
@@ -672,7 +686,7 @@ def test_a_started_reading_ends_conversations_by_itself(
     assert rig.asked() == [[1, 2]]
 
 
-# READ-AC16, ALR-AC7, AC 13: the guide is what the owner reads, so what it says is the behaviour.
+# READ-AC16, AC 13: the guide is what the owner reads, so what it says is the behaviour.
 def test_the_setup_guide_says_what_a_reading_sends_keeps_and_costs() -> None:
     guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
 

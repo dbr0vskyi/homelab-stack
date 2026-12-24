@@ -20,7 +20,7 @@
 
 ## Verification
 
-The plan's commands are `uv run pytest` and `make check`. The first preview was stopped by the session's time limit and gave no result. The second failed both commands on the same two tests (2 failed, 3860 passed): `tests/test_gateway_sessions.py::test_the_turns_of_one_conversation_are_one_session` and `tests/test_gateway_hand_over.py::test_the_brain_is_told_the_conversations_session`. Both are fixed (see Deviations). A further preview runs after this report, and the gate runs both commands itself.
+The plan's commands are `uv run pytest` and `make check`. In the visit that built the rows, the first preview was stopped by the session's time limit and gave no result. The second failed both commands on the same two tests (2 failed, 3860 passed): `tests/test_gateway_sessions.py::test_the_turns_of_one_conversation_are_one_session` and `tests/test_gateway_hand_over.py::test_the_brain_is_told_the_conversations_session`. Both were fixed (see Deviations). The visit after the review changed tests and this report only. A preview runs after this report, and the gate runs both commands itself.
 
 Plain runs:
 
@@ -35,6 +35,7 @@ Plain runs:
 - Phase 9: `tests/test_conversation_reading.py`, `tests/test_marked_answers.py`, `tests/test_prompts_guide.py`, `tests/test_conversation_reading_evaluation.py`: 117 passed
 - Last visit: `tests/test_conversation_reading_evaluation.py`: 14 passed; `tests/test_gateway_reading.py`: 10 passed; `uv run mypy` clean; ruff check and format check clean on those two files
 - After the second preview: `tests/test_gateway_sessions.py`, `tests/test_gateway_hand_over.py`: 59 passed; `uv run mypy` clean; ruff check and format check clean on those two files
+- After the review: `tests/test_telegram_bot.py`, `tests/test_conversation_reading.py`, `tests/test_conversation_reading_evaluation.py`, `tests/test_marked_answers.py`, `tests/test_answer_findings.py`: 238 passed; the new test of a chat's 30 minutes passed 10 times alone and 10 times beside other test files; `uv run mypy` clean; ruff check and format check clean on `tests/`
 
 ## Deviations
 
@@ -48,6 +49,13 @@ Plain runs:
 - A case's `sort` also accepts `corrected`, `asked again`, `interrupted` and `praised or complained`, so that missed `bad` verdicts are measured on more than thanks cases. A case needs at least 2 exchanges (READ-B8) and at most one expected verdict for each answer.
 - Last visit, the test of row 9.4: it now also asks for `question`, `answer` and `verdict`, and reads only the "Conversation cases" section of `evals/README.md` (an open note of the previous review).
 - Last visit, `tests/test_gateway_reading.py` (row 6.1): one test now also proves AC 4, AC 5, AC 9 and AC 10 through the speaker, and another carries AC 8, so that each row above names a test that starts at a public entry point.
+- After the review, tests that asserted less than their criterion:
+  - READ-AC8: the test now asks for the sentences that silence and a change of topic are no sign.
+  - READ-AC1 in a chat (row 7.1): the test of the constant is replaced by one that runs the bot and shows that a conversation is still open one second short of 30 minutes and is read after them. It gives the bot's `Readings` a clock of the test, by replacing `bot.Readings` with the same class and that clock.
+  - ALR-AC7 (row 9.1): the id moved from the test of the setup guide to the test of a reading's journal entry, which now also reads the spending alert.
+  - RDEV-AC4 (row 9.4): the test of `evals/README.md` no longer carries the id; the test of the report's lines in the same file does.
+  - MARK-AC14 (row 1.2): the test now also shows a young answer without a finding deleted with 0 days.
+  - MARK-AC27 (row 2.1): the test now asserts that `marked delete` removed the mark and left the finding.
 
 ## Specs outside the plan that were read
 

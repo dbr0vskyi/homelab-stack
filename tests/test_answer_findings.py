@@ -552,5 +552,8 @@ def test_marked_prints_no_finding_and_deletes_only_the_mark(
 
     assert command(capsys, "marked", "delete", marked)[0] == 0
 
+    # The mark is gone, and the answer and its finding stay.
+    assert held(answers(), marked).verdict is None
+    assert held(answers(), marked).finding is not None
     listed = command(capsys, "findings")[1].splitlines()
     assert [line.split()[0] for line in listed] == [unmarked, marked]
