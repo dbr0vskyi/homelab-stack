@@ -92,7 +92,7 @@ def test_two_files_of_one_suite_name_are_both_named(tmp_path: Path) -> None:
     assert "second.yaml" in str(refusal.value)
 
 
-# AEV-B28, AEV-AC33, BEV-AC17, AC 4, AC 12
+# AEV-B28, AEV-AC33, BEV-AC17, AC 4
 def test_the_case_files_of_the_repository_name_their_suites_and_prompts() -> None:
     suites = find_suites(REPO_ROOT / "evals")
 

@@ -1,7 +1,7 @@
 ---
 task: smart-agent-suites
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/brain-evaluation.spec.md, docs/specs/evaluation-state.spec.md, docs/specs/evaluation.spec.md, docs/specs/evaluation-report.spec.md, docs/specs/evaluation-scores.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/brain-service.spec.md, docs/specs/brain.spec.md, docs/specs/brain-limits.spec.md]
 ---
 
