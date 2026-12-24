@@ -1,7 +1,7 @@
 {
   "suite": "background",
   "prompts": {
-    "background-task": "112359c4278b397324179aecbdda18643a7cfc99fbfe249c2ef74c8de9c2a7cb"
+    "background-task": "95b08e1a2153a295d185276637225dc1a826e52b35b8d93e8807ed722d003252"
   },
   "cases_fingerprint": "435057d738740c219ead960c1ca9fb138e4f52186a7a414599e3b6d19f43c49b",
   "tools_fingerprint": "0f1c7debc7a6fde26d4072e66ec637e8438416e795cdbf7cc6f3849816239381",
@@ -9,7 +9,7 @@
     "SPEAKER_BRAIN_MODEL": "claude-sonnet-5-6"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.0881664,
+  "cost_dollars": 0.0748791,
   "reason": null,
   "cases": [
     {

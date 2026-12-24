@@ -46,3 +46,18 @@ The second review (`docs/tasks/checked-claims.review.md`, findings 1 to 5) showe
 - Criterion 4 of the task and BRES-B2 are narrower: only a sentence of at least five words with a doubled full stop behind it is set apart, the one shape that real reports have shown. BRES-B5 and BRES-AC6 are gone, and so are the word lists of `src/homespeaker/brain/report_sentences.py`
 - What stays run together: two inner sentences in blocks of their own, a sentence of fewer than five words, and one that ends with a closing quotation mark. What would still be split wrongly: a name of five words or more that ends in a full stop with a second full stop behind it
 - BRAIN-B25 forbade the web for every question about the weather, while BANS-B20 lets it be asked for a reason. Both now say the same: the weather comes from its tool, and only the reason for weather that holds may come from the web
+
+## Measured with the real models
+
+| Suite | Before | After |
+|---|---|---|
+| chat | 149 of 150 | 150 of 153 |
+| background | 9 of 9 | 9 of 9 |
+| voice-research | 15 of 15 | 15 of 15 |
+| researcher | 15 of 15 | 15 of 15 |
+
+- Asked twelve more times each: `tram-4-has-not-stopped` 12 of 12, always with the departures alone and no web search, and `prime-minister` 12 of 12, always looked up
+- The three refused chat answers were read and are good ones that a word check does not know: `table-and-reminder` takes "can't" and "cannot" but not "couldn't", and `museum-never-closed` wants the word "open" where the answer said "opening hours". Both cases also fail now and then with the old instructions, 1 of 12 each; with the new ones 2 and 3 of 12, and 3 and 1 of 12 in a second round
+- `tram-4-has-not-stopped` would refuse a good answer that holds "because" or "due to". None did
+- None of the 15 reports of the researcher had two sentences run together. That says little about the joining rule, since only 1 of 60 did before; its tests prove it
+- All calls after the run cost about 1.50 dollars
