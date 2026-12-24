@@ -1,0 +1,18 @@
+# Review: telegram-thumbs-fixes
+
+## Findings
+
+1. `docs/specs/answer-buttons.spec.md:57` not blocking: BTN-B5 says that a refused answer keeps nothing, with no exception, but the code keeps it when an earlier try of the same outbox message left it (`src/homespeaker/telegram/buttons.py:145`, `left_before`), as after a time-out or a server error followed by a 400. `test_a_refusal_after_a_time_out_keeps_the_answer` pins this. Keeping it fits "may have arrived", but neither BTN-B5 nor BTN-B32 states the rule.
+2. `src/homespeaker/telegram/bot.py:338` not blocking: `answer_ids` lives in memory only. When the bot restarts between a try that ended with no word and the next try, the same outbox message is kept under a new id beside the first. That makes two kept answers for one answer, each markable from its own copy, and a refusal of the later try discards only the second. The test comment "a message that is sent again is one kept answer" (`tests/test_marked_answers.py`) holds only within one run of the bot.
+3. `src/homespeaker/telegram/bot.py:404` not blocking: the deletion at a start waits until as many updates have arrived as `pending_update_count` named. If fewer arrive (one expires at Telegram between the question and the first fetch), it waits for newer updates, and only the hourly pass covers it, which a bot restarted more often never reaches. No research finding says that this number matches what is then delivered: F8 and conclusion 7 of `docs/research/telegram-polling-across-restarts.rsrch.md` describe another method (a request that gives fewer than 100 updates), which the code does not use. The fake Telegram always gives a matching number, so no test covers a mismatch.
+
+## Examined
+
+
+1. `src/homespeaker/telegram/bot.py:395` the start's deletion waits for the backlog count and then for the presses' locks before it tidies; the hourly pass stays in `marked/store.py`. Tests read at `tests/test_answer_buttons.py:1217`, `:1251`, `:1299` and `:1338` (old answers gone, a waiting press marks first, more than 100 waiting, no Telegram needed).
+2. `src/homespeaker/telegram/buttons.py:180` a wait that Telegram names runs in a task of its own, one for each message, which reads the store when it makes the change; `chat.close` cancels it at a stop and it makes no change once polling has stopped. Tests read at `tests/test_answer_buttons.py:685`, `:807` and `:849`.
+3. `src/homespeaker/telegram/buttons.py:144` only the refusal classes discard the kept answer; a time-out, a network or server error and a cancel leave it, and tidying deletes it as any unmarked one. Tests read at `tests/test_answer_buttons.py:301` and `:363`; see finding 1 for a refusal after an earlier try.
+4. `tests/test_answer_buttons.py:177` the test runs the bot with a brain on the socket whose reply holds two model calls, and asserts the kept `prompts` with versions and `models`; both would be empty if the bot handed on no model calls.
+5. `src/homespeaker/telegram/bot.py:362` the comment at `_message` no longer says that only messages are asked for; the line at `:495` counts messages and presses together (asserted in `tests/test_telegram_bot.py:674`); the F1 heading in `docs/research/telegram-button-presses.rsrch.md` says that the bot asks for presses.
+6. `docs/specs/settings.spec.md:72` the rule holds the BTN-B24 clause in the wording that `tests/test_settings.py:320` pins. The wording before the first task is in no file I read, so I did not compare the two.
+7. `docs/specs/outbox.spec.md:145` OUT-B18 states one warning with the type of the error and no word of the message; `tests/test_outbox.py:90` asserts the exact single line.
