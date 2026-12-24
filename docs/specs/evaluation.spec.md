@@ -29,7 +29,7 @@ WHEN a case file is loaded THE harness SHALL take as its cases the items of the 
 
 ### EVAL-B2 Each item of the list is one expectation
 
-WHEN a case's `expect` list is read THE harness SHALL take each item as one expectation of one kind, named by its key: `tool_call`, `no_tool_call`, `contains`, `not_contains`, `matches`, `not_matches`, `max_words`, `handed_over`, `reminder`, `reminder_count`, `task_started`, `started_task_count`, `task_cancelled`, `task_left` or `researcher_asked`.
+WHEN a case's `expect` list is read THE harness SHALL take each item as one expectation of one kind, named by its key: `tool_call`, `no_tool_call`, `contains`, `not_contains`, `matches`, `not_matches`, `max_words`, `handed_over`, `any_of`, `reminder`, `reminder_count`, `task_started`, `started_task_count`, `task_cancelled`, `task_left` or `researcher_asked`.
 
 - GIVEN an item with both `contains` and `max_words` WHEN the file is loaded THEN it is refused
 - GIVEN two items with `contains` in one case WHEN a run is checked THEN each of the two is checked on its own
@@ -116,9 +116,25 @@ WHEN a case expects `handed_over` with `true` or `false` THE harness SHALL count
 
 ### EVAL-B35 A case cannot demand both
 
-WHEN a case expects `handed_over` both as `true` and as `false` THE harness SHALL refuse the whole file before any case runs (EVAL-B3).
+WHEN the expectations that a case lists outside every `any_of`, alone or together with those of one alternative (EVAL-B47), hold `handed_over` both as `true` and as `false` THE harness SHALL refuse the whole file before any case runs (EVAL-B3).
 
-- GIVEN such a case WHEN the file is loaded THEN no case runs and the message names that case
+- GIVEN a case whose own list holds both WHEN the file is loaded THEN no case runs and the message names that case
+- GIVEN `handed_over: false` in the case's own list and `handed_over: true` in one alternative WHEN the file is loaded THEN it is refused
+- GIVEN `handed_over: true` in one alternative and `handed_over: false` in another WHEN the file is loaded THEN it is accepted
+
+### EVAL-B47 One alternative is enough
+
+WHEN a case expects `any_of`, a list of at least one alternative, each a list of at least one expectation written as an item of `expect` is (EVAL-B2), of any kind but `any_of`, THE harness SHALL count it as held exactly when every expectation of at least one alternative holds.
+
+- GIVEN the alternatives `contains: rain` and `handed_over: true` WHEN the run was handed over THEN it holds, whatever the answer says
+- GIVEN one alternative, of `contains: "?"` and `no_tool_call: true`, WHEN the answer holds `?` and the run made a tool call THEN it does not hold
+- GIVEN an empty list of alternatives, or an alternative with no expectation, WHEN the file is loaded THEN it is refused (EVAL-B3)
+
+### EVAL-B48 Alternatives hold no alternatives
+
+WHEN an alternative holds an `any_of` item THE harness SHALL refuse the whole file before any case runs (EVAL-B3), with a message that says that an alternative cannot hold `any_of`.
+
+- GIVEN `any_of` within an alternative WHEN the file is loaded THEN no case runs and the message names that case and says so
 
 ### EVAL-B9 The answer holds a text
 
@@ -271,6 +287,12 @@ WHEN the page on adding a case is read THE repository SHALL explain in it, to a 
 - GIVEN the page WHEN a reader looks for what a suite is THEN they find it, with a link to a source
 - GIVEN the page WHEN a reader looks for why a case runs several times THEN they find the reason, with a link to a source
 
+### EVAL-B49 The page on evaluations explains alternatives
+
+WHEN the page on adding a case is read THE repository SHALL explain in it how a list of alternatives (EVAL-B47) is written and when it holds, with the warning that each alternative added makes a case weaker, because the case then passes more runs.
+
+- GIVEN a person who wants a case that accepts either of two reactions WHEN they read the page THEN they find how to write both, one of them with two expectations, and that the case is weaker for it
+
 ## Acceptance criteria
 
 - EVAL-AC1 (EVAL-B1): A case file with two cases, each with its own id, a question and an expectation, loads as two cases
@@ -297,7 +319,7 @@ WHEN the page on adding a case is read THE repository SHALL explain in it, to a 
 - EVAL-AC33 (EVAL-B33): A case that lists `earlier` exchanges loads them in the order written, and a file with an item that lacks a `question` or an `answer` or has another field is refused before any case runs, with a message that names the case
 - EVAL-AC34 (EVAL-B13): The function under test is given a case's earlier exchanges in the order written, and none for a case without them
 - EVAL-AC35 (EVAL-B13, EVAL-B34): `handed_over: true` holds for a run that the function reports as handed over and not for one it does not, and `handed_over: false` the other way round
-- EVAL-AC36 (EVAL-B35): A case file with a case that expects `handed_over` both as `true` and as `false` is refused before any case runs, with a message that names the case
+- EVAL-AC36 (EVAL-B35): A file with a case that demands `handed_over` both as `true` and as `false`, in its own list, in one alternative or across the two, is refused before any case runs with a message that names the case, and a file with the two values in different alternatives loads
 - EVAL-AC38 (EVAL-B37): A file with `suite` and `prompts` loads with that suite name and those prompt names, and a file with `cases` alone loads with neither
 - EVAL-AC39 (EVAL-B38): A case with `must_pass`, `covers` and `judge` loads with them, one without them is not must-pass and has no note, and a `judge` that is not a list refuses the file
 - EVAL-AC40 (EVAL-B13): The harness takes from the function's result each tool call's result and the date and time the agent was told, each absent when the function gives none
@@ -309,3 +331,6 @@ WHEN the page on adding a case is read THE repository SHALL explain in it, to a 
 - EVAL-AC46 (EVAL-B13, EVAL-B44): An item with `part: spoken` reads the spoken part alone and does not hold for a run without one
 - EVAL-AC47 (EVAL-B15, EVAL-B45): In a suite, a run whose answer or spoken part holds a Markdown sign fails although its expectations hold
 - EVAL-AC48 (EVAL-B46): In a suite, a run whose answer says that it could not finish or was not finished fails, and in a file without a suite name no such check is made
+- EVAL-AC49 (EVAL-B47): A list of alternatives holds when one alternative's expectations all hold, though another's do not, and does not hold when every alternative has one that does not
+- EVAL-AC50 (EVAL-B47, EVAL-B48): A file with an empty list of alternatives, an alternative without an expectation or `any_of` within an alternative is refused before any case runs, and the message for the last says that an alternative cannot hold `any_of`
+- EVAL-AC51 (EVAL-B49): The page on adding a case explains how to write alternatives and when they hold, and warns that each one makes a case weaker
