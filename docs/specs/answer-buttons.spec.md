@@ -108,7 +108,7 @@ WHEN an approved account takes back the mark of an answer in its chat while `SPE
 
 WHEN an approved account takes back the mark of an answer in its chat while `SPEAKER_CASE_DAYS` is 0 THE bot SHALL remove the buttons under the answer.
 
-- GIVEN `SPEAKER_CASE_DAYS=0` and a marked answer WHEN the mark is taken back THEN the answer has no button and nothing of it is kept (MARK-B23)
+- GIVEN `SPEAKER_CASE_DAYS=0` and a marked answer without a finding WHEN the mark is taken back THEN the answer has no button and nothing of it is kept (MARK-B23)
 
 ### BTN-B12 Marking sends no new message
 

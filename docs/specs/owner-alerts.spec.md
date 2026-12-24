@@ -8,7 +8,7 @@ The bot tells the owner on its own what needs attention: that the speaker is dow
 
 - `telegram-bot.spec.md`: the bot that sends the alerts, divides a long one and tries again what could not be sent
 - `feature-requests.spec.md`: what a feature request holds
-- `question-journal.spec.md`: the questions of a day, their failures and their model calls, those of checks too, and how the cost of those calls is added up at the held prices
+- `question-journal.spec.md`: the questions of a day, their failures and their model calls, those of checks and readings too, and how the cost of those calls is added up at the held prices
 - `question-cases.spec.md`: the cases, their causes and missing abilities and the explanations of the check
 - `ability-issues.spec.md`: the issues that are opened or reopened
 - `voice-gateway.spec.md`: whether the speaker is connected
@@ -42,17 +42,17 @@ WHEN the speaker is connected after the owner was told that it is down THE bot S
 
 ### TGB-B9 The errors of a day are told the next morning
 
-WHEN it is 9:00 or later in the time zone of `SPEAKER_TIMEZONE` and the journal holds failed questions of the day before THE bot SHALL send the owner, once a day, how many of the questions of the day before failed, counted by where they were asked, stage and kind of failure, no entry of a check (JRN-B11) counting as a question.
+WHEN it is 9:00 or later in the time zone of `SPEAKER_TIMEZONE` and the journal holds failed questions of the day before THE bot SHALL send the owner, once a day, how many of the questions of the day before failed, counted by where they were asked, stage and kind of failure, no entry of a check (JRN-B11) or of a reading (JRN-B20) counting as a question.
 
 - GIVEN 3 failed questions out of 20 yesterday WHEN it is 9:00 THEN one message says 3 of 20 and names where they were asked, the stages and the kinds
-- GIVEN 20 questions of yesterday of which 3 failed, and 17 entries of checks WHEN it is 9:00 THEN the message says 3 of 20
+- GIVEN 20 questions of yesterday of which 3 failed, and 17 entries of checks and 4 of readings WHEN it is 9:00 THEN the message says 3 of 20
 - GIVEN no failed question yesterday WHEN it is 9:00 THEN nothing is sent
 
 ### TGB-B10 The owner is told that the cost passed an amount
 
-WHEN the cost of the current calendar month by the time zone of `SPEAKER_TIMEZONE`, added up from the journal's model calls (JRN-B1, JRN-B11) as JRN-B9 and JRN-B16 do, cached tokens and web searches included, reaches one or more amounts of `SPEAKER_SPEND_ALERTS` (CFG-B2) that are above every amount already told for that month THE bot SHALL tell the owner in one message about the highest of them, leaving the lower ones untold for the rest of that month.
+WHEN the cost of the current calendar month by the time zone of `SPEAKER_TIMEZONE`, added up from the journal's model calls (JRN-B1, JRN-B11, JRN-B20) as JRN-B9 and JRN-B16 do, cached tokens and web searches included, reaches one or more amounts of `SPEAKER_SPEND_ALERTS` (CFG-B2) that are above every amount already told for that month THE bot SHALL tell the owner in one message about the highest of them, leaving the lower ones untold for the rest of that month.
 
-- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 5 dollars, the last cents by web searches and the call of a check, and then to 6 THEN one message is sent, about 5
+- GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 5 dollars, the last cents by web searches, the call of a check and that of a reading, and then to 6 THEN one message is sent, about 5
 - GIVEN the amounts 5 and 10 WHEN the cost goes from 4 to 11 dollars while the bot is stopped THEN one message is sent when it starts, about 10, and none about 5 later
 - GIVEN an amount told for January and `SPEAKER_TIMEZONE=Europe/Warsaw` WHEN a call at 23:30 UTC on 31 January takes the cost of February past that amount THEN it is told for February
 
@@ -140,7 +140,7 @@ WHEN only the first parts of an alert that is sent in several messages (TGB-B23)
 ## Acceptance criteria
 
 - TGB-AC7 (TGB-B7, TGB-B8): An outage of 3 minutes or more gives one message, also across a restart, and one when it ends, and a shorter one gives none
-- TGB-AC8 (TGB-B9): From 9:00 one message says how many of yesterday's questions failed, by where they were asked, stage and kind of failure, the entries of checks not counted, and a day without any gives none
+- TGB-AC8 (TGB-B9): From 9:00 one message says how many of yesterday's questions failed, by where they were asked, stage and kind of failure, the entries of checks and readings not counted, and a day without any gives none
 - TGB-AC9 (TGB-B10): Each amount is told at most once a month, and of several reached at once only the highest is told, the lower ones not later that month either
 - ALR-AC1 (TGB-B10): A call made after midnight in the home's time zone counts in the new month
 - ALR-AC2 (ALR-B1): Tokens of a model with no price add nothing to the month's cost
@@ -148,7 +148,7 @@ WHEN only the first parts of an alert that is sent in several messages (TGB-B23)
 - ALR-AC4 (ALR-B3): After a restart a summary already sent, an amount already told, cases already told and feature requests already listed are not sent again
 - ALR-AC5 (ALR-B4): With one alert's sending failing, another that is due is sent in the same check
 - ALR-AC6 (TGB-B7): A restart less than 3 minutes into an outage starts the count of 3 minutes over
-- ALR-AC7 (TGB-B10): The cost of the checks' model calls counts towards the amounts
+- ALR-AC7 (TGB-B10): The cost of the model calls of checks and readings counts towards the amounts
 - ALR-AC8 (ALR-B5): When the bot is first running at 9:00 or later on a day, one message counts the cases kept since the last message, the misunderstood and contradicted ones as such and the others by missing ability and by stage and kind, and with no such case and no new feature request none is sent
 - ALR-AC14 (ALR-B5): No message about cases and feature requests is sent before 9:00 of `SPEAKER_TIMEZONE`, and a case kept after that day's message, or after the bot has run at 9:00 or later with nothing new, is counted no earlier than the next day
 - ALR-AC9 (ALR-B6): The message about cases and feature requests holds the link of each issue opened or reopened since the last one, on a day with feature requests alone too, and a link alone sends no message

@@ -21,6 +21,9 @@ The evaluation of the brain measures the brain's prompts on suites of cases, so 
 - `brain-web-addresses.spec.md`: when page reading is open
 - `prompts.spec.md`: the names of the prompts
 - `question-journal.spec.md`: which models have a held price
+- `case-check-evaluation.spec.md`: the cases that measure the check's prompt
+- `conversation-reading-evaluation.spec.md`: the cases that measure the reading's prompt
+- `judge-check.spec.md`: the measurement of the judge's prompts
 - Outside: the Claude API, with the web search and page reading that it runs
 
 ## Does not own
@@ -242,10 +245,10 @@ WHEN the root `README.md` is read THE repository SHALL give in it, for each suit
 
 ### BEV-B32 Every prompt is measured
 
-WHEN the repository's checks run while a prompt of the repository (PRM-B1, PRM-B3), `answer-check` and those of the judge (`judge-helpful`, `judge-grounded`, `judge-tone`) apart, is named under `prompts` by no suite of `evals/` THE checks SHALL fail and name that prompt.
+WHEN the repository's checks run while a prompt of the repository (PRM-B1, PRM-B3), `answer-check`, `conversation-reading` and those of the judge (`judge-helpful`, `judge-grounded`, `judge-tone`) apart, is named under `prompts` by no suite of `evals/` THE checks SHALL fail and name that prompt.
 
 - GIVEN a further prompt file in the package that no suite names WHEN the checks run THEN they fail and name it
-- GIVEN `answer-check`, which no suite names, WHEN the checks run THEN they do not fail for it
+- GIVEN `answer-check` and `conversation-reading`, which are measured on cases of their own (`case-check-evaluation.spec.md`, `conversation-reading-evaluation.spec.md`) and no suite names, WHEN the checks run THEN they do not fail for them
 - GIVEN the three prompts of the judge, which `homespeaker judge-check` measures (`judge-check.spec.md`) and no suite names, WHEN the checks run THEN they do not fail for them
 
 ### BEV-B33 A noted feature request is given without its arguments
@@ -282,6 +285,6 @@ WHEN a run of a suite of the brain notes a feature request THE command SHALL sen
 - BEV-AC18 (BEV-B27): A test finds the 20 must-pass cases
 - BEV-AC19 (BEV-B28, BEV-B29, BEV-B30): Every case has an expectation and a judge note, each file says who may change its cases, and no case holds personal data
 - BEV-AC20 (BEV-B31): The root README gives for each suite of the brain a measured cost, or says that it is not measured
-- BEV-AC21 (BEV-B32): The repository's checks fail for a prompt of the package that no suite names, `answer-check` and the three of the judge apart, and name it
+- BEV-AC21 (BEV-B32): The repository's checks fail for a prompt of the package that no suite names, `answer-check`, `conversation-reading` and the three of the judge apart, and name it
 - BEV-AC22 (BEV-B33): A run that noted a feature request gives the harness that call's name and result and none of its arguments
 - BEV-AC23 (BEV-B3, BEV-B16, BEV-B34): A `chat` run offers the tool that notes a feature request, and one that notes a request writes nothing into the data folder of the settings and sends nothing of it anywhere but in its model requests
