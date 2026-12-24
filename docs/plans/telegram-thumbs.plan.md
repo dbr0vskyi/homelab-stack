@@ -108,31 +108,103 @@ U6, `result_cut` with no new field. What a reply holds stays as it is (BREC-B35)
 Goal: `homespeaker.marked` keeps, marks, takes back, deletes and tidies answers as R9, R11 and R12 say, and builds their details from tool calls and model calls, saying which results it shortened (design "Store").
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R9 | `tests/test_marked_answers.py` | MARK-AC4, MARK-AC5, MARK-AC6, MARK-AC7, MARK-AC10, AC 7 | New file, its first line naming `marked-answers.spec.md`. Test `details_of`, `keep`, `get` and `shown()` for written, spoken and task answers: id, times with zone, way in, question, whole answer, null `spoken`, `earlier` in order or empty, `tool_calls` null or empty or filled, `result_cut` for results one under, at and over `REPLY_TEXT_CHARS`, `prompts` (versions joined, added lines left out), `models` once each, and the report's names with no `passed`, `seconds`, `error` or `failures`. Tag tests with the spec ids and `AC 7` | |
+| 1.2 | test | R11 | `tests/test_marked_answers.py` | MARK-AC2, MARK-AC3, AC 8 | Files in `marked/` of the data folder are one for each answer, mode 0600 also after a mark; a disk that fails at writing or renaming leaves no new file and the old one unchanged; a set key in the question, the answer and nested tool arguments (keys and values) is `**********`; the account number stands only in `chat`; a bad id names no file. Tag `AC 8` | |
+| 1.3 | test | R2, R3, R8, R12 | `tests/test_marked_answers.py` | MARK-AC8, MARK-AC9, MARK-AC11, MARK-AC12, MARK-AC13, MARK-AC14, MARK-AC15, MARK-AC21, AC 9 | With a set clock: `mark`, `toggle_reason` and `take_back` (verdict, `marked_at` unmoved by a reason, fixed reason order, none on a good mark, deletion with zero days, `None` where not held); `tidy` at 47 and 49 hours, 23 hours and 2 days after a take-back, a year-old mark, zero days and old `*.tmp`; `tidied` tidies at entry and again after its period (short period, forced with an event); a failed write logs one warning with the error's type and no word; no line at DEBUG holds a word. Tag `AC 9` | |
+| 1.4 | code | R9 | `src/homespeaker/records.py` | | Add `prompts_of(calls: Sequence[ModelCall \| FailedModelCall]) -> dict[str, str]`, moved from `_prompts_of` of `tracing.py` with its behaviour: added lines left out, several versions joined by a comma. No test names `_prompts_of` | |
+| 1.5 | code | R9 | `src/homespeaker/tracing.py` | | Remove `_prompts_of` and use `records.prompts_of` for the trace's `prompts` | |
+| 1.6 | code | R9 | `src/homespeaker/brain/messages.py` | | Define `REPLY_TEXT_CHARS = 2000`, the most of an argument, a result or a text of the memory that a reply holds | |
+| 1.7 | code | R9 | `src/homespeaker/brain/reply_parts.py` | | Import `REPLY_TEXT_CHARS` from `brain/messages.py` in place of defining it | |
+| 1.8 | code | R9 | `src/homespeaker/marked/__init__.py` | | New package with a docstring naming `marked-answers.spec.md`; it imports nothing of Telegram | |
+| 1.9 | code | R9, R11 | `src/homespeaker/marked/answers.py` | | New: `Verdict`, `Signal`, `Reason`, `KeptToolCall`, `Details`, `KeptAnswer` with `shown()` and `repr=False` on words and chat, `KEPT_RESULT_CHARS = REPLY_TEXT_CHARS - 1`, and `details_of` as design "Store" says | |
+| 1.10 | code | R2, R3, R8, R11, R12 | `src/homespeaker/marked/store.py` | | New `AnswerStore` (`keep`, `discard`, `get`, `mark`, `toggle_reason`, `take_back`, `marked`, `delete_marked`, `delete_all_marked`, `tidy`) and `tidied`, with `write_whole`, `new_case_id`, `ID_PATTERN`, `redact` over every text and key, one module lock and the warnings of design "Store" | |
+
 ### Phase 2: The command `homespeaker marked`
 
 Goal: the marked answers are listed, shown and deleted from the command line (R13; design "Command").
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R11, R13 | `tests/test_marked_answers.py` | MARK-AC1, MARK-AC16, MARK-AC17, MARK-AC18, MARK-AC19, AC 12 | Through `cli.main(["marked", …])`: the listing's lines with id, local time, verdict and reasons and no word; `No marked answers.`; `show <id>`, `show <id> --json`, `show --all`, `show --all --json` (also `[]`) without unmarked answers; `delete <id>` and `delete --all` leave unmarked ones; an unknown or unmarked id prints the message on stderr, exits 2 and changes nothing; no form of `unanswered` lists a marked answer. Tag `AC 12` | |
+| 2.2 | code | R13 | `src/homespeaker/marked/text.py` | | New: the listing line and the `name: value` form of `shown()` (lists and objects as JSON, an empty line between answers), times in the given zone | |
+| 2.3 | code | R13 | `src/homespeaker/cli.py` | | Add the `marked` command with `show (<id> \| --all) [--json]` and `delete (<id> \| --all)`, `EXIT_UNKNOWN_ANSWER = 2`, lazy imports and no tidying first | |
 
 ### Phase 3: Details travel with late answers
 
 Goal: the outbox keeps the optional details and the brain leaves them with late answers and with tasks' answers (R10; design "Outbox and brain"). The fixed signature of the two `outbox.send` wrappers in `tests/test_brain_tasks.py` (`held_send`, `counted`) takes `details`.
 Weight: heavy (large-context)
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 3.1 | test | R10 | `tests/test_outbox.py` | OUT-AC1, OUT-AC18, OUT-AC19, AC 1 | Details passed by name wait with the message; a waiting file whose details do not validate is read with its text and `details` null and is not dropped; where the write with details raises `OSError` and the one without does not, `send` returns and the message waits without them; where both fail it raises and leaves no file | | |
+| 3.2 | test | R10 | `tests/test_brain_tasks.py` | BTASK-AC7 | Give the wrappers `held_send` and `counted` a `details` argument, passed by name to the real `send`, so that they take the new signature | | A cancel of an ended task and the tries to leave a task's message go as before |
+| 3.3 | test | R10 | `tests/test_brain_tasks.py` | BTASK-AC22, BTASK-AC23, AC 7 | A task's answer waits with details (whole request as question, whole message as answer, no `earlier`, its tool calls); a failed task's message, a cut one and every message with `SPEAKER_CASE_DAYS=0` hold none; after a restart `tool_calls` is null and `prompts` empty. Tag `AC 7` | | |
+| 3.4 | test | R10 | `tests/test_brain_service.py` | BASK-AC23, AC 1 | A late answer of a typed and of a spoken question waits with details (`asked_at`, `way_in`, `earlier`, tool calls, `spoken` null); the notice of a failed or cut run, every late answer with `SPEAKER_CASE_DAYS=0` and a reminder wait without. Tag `AC 1` | | |
+| 3.5 | code | R10 | `src/homespeaker/outbox.py` | | Add `OutgoingMessage.details: Details \| None = None` with a wrap validator that gives `None` for what does not validate, and `send(..., details=None)` that writes once more without details after an `OSError` | | |
+| 3.6 | code | R10 | `src/homespeaker/brain/service.py` | | Late answers: in `_finish` build the details with `details_of` for a pending run with an answer and `case_days > 0`, and pass them through `_send_late` to `outbox.send`, as design "Outbox and brain" says | | |
+| 3.7 | code | R10 | `src/homespeaker/brain/service.py` | | Tasks: add `_Ending.answered`, set in `_end_task` and `recover_tasks`, and have `_settle` pass details when `answered`, `case_days > 0` and `begun` is set, `tool_calls` `None` when `ending.tools` is `None` | | |
+
 ### Phase 4: Buttons and presses in the bot
 
 Goal: answers are sent with thumbs and presses are handled (R1 to R8, R14, R15; design "Bot"). The two expectations of `["message"]` in `tests/test_telegram_bot.py` name both kinds.
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 4.1 | test | R3 | `tests/test_telegram_bot.py` | TGB-AC2 | Extend `FakeTelegram` with press updates, `answerCallbackQuery` and `editMessageReplyMarkup`, both recorded and each able to be refused, and keep the buttons of each send | | The chat's existing tests pass as they did |
+| 4.2 | test | R6 | `tests/test_telegram_bot.py` | TGB-AC52, AC 14 | The two expectations of `["message"]` for `allowed_updates` become `["message", "callback_query"]`; `--list-accounts` asks for both, and a press made before or after it still waits | | |
+| 4.3 | test | R15 | `tests/test_telegram_bot.py` | TGB-AC32, TGB-AC39, TGB-AC40, TGB-AC51, AC 14 | A waiting press lists no account and alone gives the line that nobody wrote; 99 messages and a press give the line that accounts may be missing; all stay waiting. Tag `AC 14` | | |
+| 4.4 | test | R1, R2 | `tests/test_answer_buttons.py` | BTN-AC1, BTN-AC2, BTN-AC3, BTN-AC4, OUT-AC17, OUT-AC18, MARK-AC21, AC 1, AC 10 | New file, its first line naming `answer-buttons.spec.md`. Thumbs under the last part of a direct, long, late, task, limit and question-back answer only; none under the other messages or an outbox message without readable details; none with a store that cannot write or with zero days (one warning); a refused part, or a cancelled send, leaves nothing kept; every answer sent is kept before a press; the longest button data is within 64 bytes. Tag `AC 1`, `AC 10` | | |
+| 4.5 | test | R3, R7, R8 | `tests/test_answer_buttons.py` | BTN-AC5, BTN-AC6, BTN-AC7, BTN-AC8, BTN-AC13, BTN-AC14, AC 2, AC 3, AC 6, AC 10 | Presses mark, show the labels of design "Bot", toggle reasons and take back (also with zero days), send no message and no model request; an answer not held gets the notice and loses its buttons; a store that cannot be written tells the person, also by a chat message where the reply is refused, and the buttons show what is kept; a redraw refused with `BadRequest` is ignored and another error is tried again (delays patched). Tag `AC 2`, `AC 3`, `AC 6`, `AC 10` | | |
+| 4.6 | test | R4 | `tests/test_answer_buttons.py` | BTN-AC9, BTN-AC10, AC 3, AC 11 | Several presses made before a redraw are applied in order, and a press is shown while the brain holds an answer of the same chat; both orders forced with events, never sleeps. Tag `AC 3`, `AC 11` | | |
+| 4.7 | test | R5, R14 | `tests/test_answer_buttons.py` | BTN-AC11, BTN-AC15, TGB-AC11, TGB-AC31, AC 4, AC 13 | A press of a stranger, from a group, under another chat's answer, without a message or with unknown data gets no request at all and one INFO line without words or numbers; no line above DEBUG holds a word of a press; at DEBUG presses, redraws and unreadable press data leave no line with a word of question or answer. Tag `AC 4`, `AC 13` | | |
+| 4.8 | test | R6, R12 | `tests/test_answer_buttons.py` | BTN-AC12, MARK-AC13, MARK-AC14, AC 5, AC 9 | A press under an answer of an earlier bot run marks it; a waiting press is done at start also when its reply is refused; a start with zero days deletes the unmarked and keeps the marked; a start with 1 day keeps an old mark. Tag `AC 5`, `AC 9` | | |
+| 4.9 | code | R1, R2, R14 | `src/homespeaker/telegram/buttons.py` | | New: button data and labels, keyboards, the reading of a press, `send_answer(send, parts, store, details, chat)` that keeps first and discards on any exception, `QUOTING_LOGGERS` and `conversation(account)` | | |
+| 4.10 | code | R3, R4, R5, R7, R8 | `src/homespeaker/telegram/buttons.py` | | The press handler: refusals before any `await` and for another chat's answer, one lock per account, apply, notices, redraw with retries inside `withheld`, as design "Bot" says | | |
+| 4.11 | code | R1, R2, R9 | `src/homespeaker/telegram/bot.py` | | `Chat.answer` and `deliver` send through `send_answer`, with details only for a reply without failure that is not pending or a message that holds them; import `QUOTING_LOGGERS` and `conversation` from `buttons.py` | | |
+| 4.12 | code | R4, R6, R15 | `src/homespeaker/telegram/bot.py` | | Add the `CallbackQueryHandler` without a pattern, `_UPDATES = ["message", "callback_query"]`, and have `list_accounts` take users from `update.message.from_user` only | | |
+| 4.13 | code | R14 | `src/homespeaker/telegram/bot.py` | | `_QUOTED_FIELD` also matches `callback_query` followed by `:` or `=`, not `callback_query_id` | | |
+| 4.14 | code | R12 | `src/homespeaker/telegram/bot.py` | | `run()` enters `marked.store.tidied(settings)` beside the cases' one | | |
 
 ### Phase 5: The setup guide and the research notes
 
 Goal: the documents under section 4 say what the program does (R16; design "Documents").
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 5.1 | test | R16 | `tests/test_marked_answers.py` | MARK-AC20, AC 15 | The part `### Marking answers` of `docs/setup-guide.md` names the two buttons and reasons, the 2 days, until deleted, `marked/` and the volume, the forms that list, show and delete, and `SPEAKER_CASE_DAYS=0`. Tag `AC 15` | |
+| 5.2 | docs | R16 | `docs/setup-guide.md` | | Add `### Marking answers` under `## The Telegram bot` as design "Documents" says, and have the line on `0` under `### Unanswered questions` say that the buttons are off and marked answers stay | |
+| 5.3 | docs | R6 | `docs/research/telegram-button-presses.rsrch.md` | | Rewrite F1 to say that `run_polling` and `get_updates` are given `message` and `callback_query`, with no line numbers that the change moves | |
+| 5.4 | docs | R14 | `docs/research/telegram-library-log-lines-that-quote-a-message.rsrch.md` | | Rewrite F10 to say that the filter also drops a record that holds `callback_query`, and that the change of buttons is made with the quoting loggers withheld | |
+| 5.5 | docs | R6, R15 | `docs/research/telegram-polling-across-restarts.rsrch.md` | | Rewrite the sentence of F4 to say that the bot and the listing ask for `message` and `callback_query`, neither of which is an edit | |
+
 ## 3. Verification
 
 - `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py`
 - `uv run pytest tests/test_telegram_bot.py tests/test_outbox.py tests/test_brain_tasks.py tests/test_brain_service.py tests/test_brain_reply.py tests/test_cli.py`
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_answer_buttons.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 2 | `tests/test_answer_buttons.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 3 | `tests/test_answer_buttons.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 4 | `tests/test_answer_buttons.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 5 | `tests/test_answer_buttons.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 6 | `tests/test_answer_buttons.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 7 | `tests/test_marked_answers.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 8 | `tests/test_marked_answers.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 9 | `tests/test_marked_answers.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 10 | `tests/test_answer_buttons.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 11 | `tests/test_answer_buttons.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 12 | `tests/test_marked_answers.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 13 | `tests/test_answer_buttons.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
+| AC 14 | `tests/test_telegram_bot.py` | `uv run pytest tests/test_telegram_bot.py tests/test_outbox.py tests/test_brain_tasks.py tests/test_brain_service.py tests/test_brain_reply.py tests/test_cli.py` |
+| AC 15 | `tests/test_marked_answers.py` | `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py` |
 
 ## 4. Docs to update
 
