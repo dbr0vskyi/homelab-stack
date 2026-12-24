@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import sqlite3
 import threading
 import urllib.error
@@ -17,6 +18,7 @@ import pytest
 
 from homespeaker.cli import EXIT_NO_TIMETABLE, EXIT_OK, main
 from homespeaker.trams import next_departures
+from homespeaker.trams.board import busiest_stops
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.timetable import (
     FILE_NAME,
@@ -621,6 +623,42 @@ def test_instant_on_a_clock_change_date(day: date, utc_hour: int) -> None:
 
     assert departs == datetime(day.year, day.month, day.day, utc_hour, tzinfo=UTC)
     assert departs.astimezone(WARSAW).hour == 5
+
+
+@pytest.mark.parametrize("content", [None, b"not a database" * 100], ids=["none", "no timetable"])
+# TRAM-AC68, AC 3
+def test_no_usable_copy_gives_no_busy_stop(
+    web: FakeWeb, folder: Path, content: bytes | None
+) -> None:
+    if content is not None:
+        folder.mkdir(parents=True)
+        (folder / FILE_NAME).write_bytes(content)
+
+    assert busiest_stops(folder) == ()
+    assert web.requests == []
+
+
+# TRAM-AC68, AC 3
+def test_busy_stops_come_from_the_cached_copy_read_once(web: FakeWeb, folder: Path) -> None:
+    path = load(folder, YESTERDAY).path
+    web.requests.clear()
+
+    assert busiest_stops(folder) == ("Bronowice", "Rondo Mogilskie")
+    assert web.requests == []
+
+    # A change that leaves the file's inode, time and size is not seen: the same
+    # copy is not queried a second time.
+    before = path.stat()
+    with closing(sqlite3.connect(path)) as database, database:
+        database.execute("UPDATE stops SET stop_name = 'Brzezinka' WHERE stop_id = 's3'")
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert path.stat().st_size == before.st_size
+    assert busiest_stops(folder) == ("Bronowice", "Rondo Mogilskie")
+
+    web.answers[TIMETABLE_URL] = archive("Nowa Huta")
+    load(folder, TODAY)  # replaces the copy
+
+    assert busiest_stops(folder) == ("Nowa Huta", "Rondo Mogilskie")
 
 
 # TRAM-AC55, TRAM-B42, AC 13
