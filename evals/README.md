@@ -206,6 +206,8 @@ The judge scores three qualities: `helpful`, `grounded` (the answer claims nothi
 - **Pass or fail**, not 1 to 5. Nobody can say steadily what parts a 3 from a 4, [so yes-or-no verdicts are clearer](https://hamel.dev/blog/posts/llm-judge/).
 - **`unknown`** is for when the judge cannot tell, for example because a tool's result is not known. A judge with [no way to say so makes a verdict up](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents).
 
+The judge cannot check what a web page said. A report holds of a web page only its title and address (of a page that was read, the address alone) and none of its words. So an answer that rests on such a page is `unknown`.
+
 To judge a saved report, with `ANTHROPIC_API_KEY` set:
 
 ```bash
@@ -216,7 +218,7 @@ It writes the report back with the judge's scores. `homespeaker eval` removes an
 
 ### How far can the judge be trusted?
 
-Its scores mean little until you know how often it agrees with you. You [rate made-up answers yourself and compare](https://hamel.dev/blog/posts/evals-faq/):
+Its scores mean little until you know how often it agrees with you. You [rate answers yourself and compare](https://hamel.dev/blog/posts/evals-faq/):
 
 ```bash
 uv run homespeaker judge-check
@@ -224,7 +226,7 @@ uv run homespeaker judge-check
 
 There are **two shares**: of the answers you accepted, how many the judge passed; and of those you rejected, how many it failed. One overall share would hide a judge that passes everything, and [judges tend to agree too easily](https://arxiv.org/abs/2510.11822). Each share comes with its counts and a 95% interval, which says how far the true share may lie from the one seen.
 
-Some rated answers are **kept aside**. You may read the judge's mistakes on the others (the tuning part) and reword its rubric until they are gone. A rubric fitted to answers [does well on them for that reason alone](https://hamel.dev/blog/posts/llm-judge/), so only answers it never saw say how good it is. `--kept-aside` judges those, shows totals only and stores them in `evals/private/judge-kept-aside.json`. Asked again with the same model and rubric, it shows the stored result. Remove the file to have the part judged anew.
+Some rated answers are **kept aside**. You may read the judge's mistakes on the others (the tuning part) and reword its rubric until they are gone. A rubric fitted to answers [does well on them for that reason alone](https://hamel.dev/blog/posts/llm-judge/), so only answers it never saw say how good it is. `--kept-aside` judges those, shows totals only and stores them in `evals/private/judge-kept-aside.json`. Asked again with the same answers, model and rubric, it shows the stored result. To know whether the answers are the same, the file keeps their fingerprint, a short text computed from them. With other answers the part is judged anew, and the older result stays in the file. Remove the file to have the part judged anew with nothing changed.
 
 `--twice` asks for every verdict two times and counts how many changed. The default run also judges made-up cases with a known verdict ([`judge-cases.yaml`](judge-cases.yaml)) and lists those the judge got wrong.
 
@@ -234,7 +236,9 @@ Some rated answers are **kept aside**. You may read the judge's mistakes on the 
 
 ### Add a rating
 
-The answers are in [`rated-answers.yaml`](rated-answers.yaml). Your ratings go in `evals/private/ratings.yaml`, which git ignores. For each answer, add an item under `ratings` with its `id` and, for `helpful` and for `tone`, a `rating` (`accept`, `reject` or `unsure`) and a `reason`. Use `unsure` when you cannot say. This example is made up:
+The answers are in [`rated-answers.yaml`](rated-answers.yaml). What your assistant really said can go in a second, optional file, `evals/private/rated-answers.yaml`, which git ignores. It has the same form as the first, its ids differ from the public ones, and its answers are measured with them. In both files every answer may hold `looked_up`, `earlier` (the exchanges before it, a list of `question` and `answer`) and `asked_at` (the time it was asked, such as `2026-01-02T08:30:00`).
+
+Your ratings go in `evals/private/ratings.yaml`, which git ignores. For each answer, add an item under `ratings` with its `id` and, for `helpful` and for `tone`, a `rating` (`accept`, `reject` or `unsure`). A `reason` is optional. Use `unsure` when you cannot say. When you remove an answer, remove its rating too: a rating of an unknown id is refused. This example is made up:
 
 ```yaml
 ratings:
