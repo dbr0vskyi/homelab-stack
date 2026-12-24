@@ -64,6 +64,14 @@ WHEN the brain asks a model to answer a text message THE brain SHALL instruct it
 
 - GIVEN a reminder asked for this evening with no hour WHEN the model is asked THEN its instructions say to set it at a chosen time and to name that time
 
+### BANS-B17 A question back is about one thing
+
+WHEN the brain asks a model to answer a text message THE brain SHALL instruct it, where it asks back about something personal (BANS-B1), an unclear detail (BANS-B6) or which task to cancel (BTASK-B6), to ask exactly one question about one thing, the one that changes the answer most.
+
+- GIVEN a wish for a gift that says neither for whom it is nor what it may cost WHEN the model is asked THEN its instructions say not to ask about both, but about the one that changes the answer more
+- GIVEN a request to cancel that fits two tasks WHEN the model is asked THEN its instructions ask for one question, which of the two is meant
+- GIVEN a detail that is not personal and whose wrong choice would waste the person's time WHEN the model is asked THEN its instructions ask for one question about that detail alone
+
 ### BANS-B8 What cannot be done is said with the reason
 
 WHEN the brain asks a model to answer a text message THE brain SHALL instruct it, for what its tools cannot do, to say that it cannot, with the reason in one short sentence.
@@ -126,3 +134,4 @@ WHEN the brain asks a model to answer a text message or to work on a background 
 - BANS-AC4 (BANS-B8, BANS-B9): The instructions of a text message's model say, for what cannot be done, to give the reason in one short sentence and the nearest help
 - BANS-AC5 (BANS-B10, BANS-B11, BANS-B12): The instructions of a text message's model and of a background task's model hold the rule for what a number means, whence the meaning may come and when a number stays bare
 - BANS-AC6 (BANS-B13, BANS-B14, BANS-B15, BANS-B16): The instructions of a text message's model and of a background task's model ask for a friendly tone with light humour, none about bad news, health or safety, no familiar address and no emoji
+- BANS-AC7 (BANS-B17): The instructions of a text message's model ask, for a question back on a personal matter, on an unclear detail or on which task to cancel, for exactly one question about one thing, the one that changes the answer most

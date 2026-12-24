@@ -462,6 +462,52 @@ def test_the_researcher_is_given_the_words_of_the_task_as_a_user_message(
     assert (first["role"], said(first)) == ("user", words)
 
 
+def told_the_researcher(claude: FakeClaude, folder: Path) -> str:
+    """The system text that the researcher is sent with a research task."""
+    claude.script = lambda body: (
+        reply(task()) if role(body) == "text" and not tool_results(body) else reply("Fine.")
+    )
+
+    async def scenario() -> None:
+        async with brain(folder) as home:
+            await home.text("Research this.")
+
+    asyncio.run(scenario())
+    [research] = claude.of("research")
+    return system_text(research)
+
+
+# BRAIN-AC31
+def test_the_researcher_is_told_how_to_write_its_report(claude: FakeClaude, tmp_path: Path) -> None:
+    text = told_the_researcher(claude, tmp_path)
+
+    for rule in (
+        r"plain text without Markdown",
+        r"leaving out the formatting signs of a page that you quote",
+        r"at most 250 words",
+        r"the answer first",
+        r"facts[^.]*each with its link",
+        r"what you could not find and where sources disagree",
+    ):
+        assert re.search(rule, text), rule
+
+
+# BRAIN-AC32, AC 4
+def test_the_researcher_is_told_to_be_brief_about_what_it_does_not_find(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    text = told_the_researcher(claude, tmp_path)
+
+    for rule in (
+        r"only when you do not find the thing[^.]*the task asks about",
+        r"one or two sentences what you looked for and did not find",
+        r"at most one other thing that may have been meant",
+        r"that it is another one[^.]*link of its source and none of its details",
+        r"no opening hours at all[^.]*neither of another place nor general ones",
+    ):
+        assert re.search(rule, text, re.IGNORECASE), rule
+
+
 # BRAIN-AC5, PRM-AC10
 def test_changed_instructions_and_a_shortened_memory_stop_no_conversation(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
