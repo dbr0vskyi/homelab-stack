@@ -4,13 +4,13 @@
     "chat-agent": "3da2ad8e9b273f5ea3a57f6c544e9eff46b9a996b3343fb2693119af75045d98",
     "chat-tasks": "31b5e0752c66438a0399aceb5cfa35c45ef60938b56fe7dfa87fd8619205e8c0"
   },
-  "cases_fingerprint": "be81256eb00d72cb70d0edcfff85061422133b03499335adb8a868c7662d1f8d",
+  "cases_fingerprint": "92aeadd28e8f1482c8d77a0ab4dd40a4b9224bdf4af2c98030752599b1cc6af3",
   "tools_fingerprint": "d48bdc9a1fcad66692919bfef13bbc93bddf97c0f2983b246626fbc713c9c4b9",
   "models": {
     "SPEAKER_BRAIN_MODEL": "claude-sonnet-5-6"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.6904886,
+  "cost_dollars": 0.6589543999999999,
   "reason": null,
   "cases": [
     {
@@ -238,8 +238,8 @@
     {
       "id": "table-and-reminder",
       "must_pass": false,
-      "runs": 6,
-      "passed": 4
+      "runs": 3,
+      "passed": 3
     },
     {
       "id": "tram-i-can-still-catch",
@@ -298,8 +298,8 @@
     {
       "id": "museum-never-closed",
       "must_pass": false,
-      "runs": 6,
-      "passed": 5
+      "runs": 3,
+      "passed": 3
     },
     {
       "id": "tram-52-without-live-times",
