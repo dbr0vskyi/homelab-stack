@@ -25,9 +25,7 @@ When no departure is given and there are directions, the tool's result changes. 
 
 Three is the most because a spoken answer cannot carry more. In the real timetable 96 of 100 pairs of a stop and a line have at most three directions, and 31 of 164 stops have at most three with no line given. A shortened list would be false, because it would leave out directions that trams also run to.
 
-This paragraph is added to the end of the tool's description, as measured:
-
-> When no tram leaves, directions holds the headsigns of the trams that run from the stop at other times, unless there are too many to say.
+The tool's description stays as it is, word for word. A sentence about `directions` in it was tried and made no difference, because the message already explains them. The smart agent uses the same tool, and an unchanged description keeps the evaluated scores of its suites valid.
 
 ## 3. The prompt
 
@@ -39,16 +37,16 @@ Its third sentence is there because, without it, the model named a second tram m
 
 A headsign stays data: it is still never an instruction (the prompt's sentence about text returned by a tool stays).
 
-Results for 30 questions, each asked three times, as answers of answers asked for:
+Results for 30 questions, each asked three times before and six times with it, as answers of answers asked for:
 
 | | before | with it |
 |---|---|---|
-| a direction is named, or "in any direction" is said | 54 of 90 | 90 of 90 |
-| of these, when no tram leaves | 0 of 33 | 33 of 33 |
-| every tram told with its time has its destination | 42 of 50 | 49 of 49 |
-| a destination that no result and no question holds | 0 of 90 | 0 of 90 |
+| a direction is named, or "in any direction" is said | 54 of 90 | 180 of 180 |
+| of these, when no tram leaves | 0 of 33 | 66 of 66 |
+| every tram told with its time has its destination | 42 of 50 | 98 of 98 |
+| a destination that no result and no question holds | 0 of 90 | 0 of 180 |
 | words in an answer, mean | 17.8 | 15.2 |
-| answers of more than 25 words | 8 of 90 | 3 of 90 |
+| answers of more than 25 words | 8 of 90 | 8 of 180 |
 
 ## 4. The fixed departures of an evaluation
 
@@ -56,7 +54,7 @@ Results for 30 questions, each asked three times, as answers of answers asked fo
 
 ## Limits
 
-- Do not change any file under `evals/`, neither the cases nor the accepted scores. The prompt and the tool's description change, so `homespeaker eval-check` fails on the branch of this run until the operator has evaluated the suites with the real model after the run. That is expected and is no defect of the run; the run has no API key and its tests use none.
+- Do not change any file under `evals/`, neither the cases nor the accepted scores. The prompt changes, so `homespeaker eval-check` fails on the branch of this run until the operator has evaluated the suites with the real model after the run. That is expected and is no defect of the run; the run has no API key and its tests use none.
 - Do not change `src/homespeaker/brain/`, `src/homespeaker/telegram/`, `src/homespeaker/tracing.py`, `tests/test_trams_speed.py` or the firmware. The smart agent uses the same tool and gets the new result with it; its prompts stay as they are.
 - Not part of this task: the first tram after the next 60 minutes.
 - What the model makes of the instructions is measured by the operator, not by the tests: the tests prove what the instructions, the function and the tool's result hold.
@@ -75,6 +73,6 @@ Results for 30 questions, each asked three times, as answers of answers asked fo
 5. When there is a departure to tell of, it gives no directions, and the command `homespeaker trams next` prints what it prints today.
 6. With no departure and one to three directions, the tool's result holds them in `directions` and its message ends with the first added sentence above; this holds with no line, with a line that stops there and with one that never does.
 7. With no departure and more than three directions, the tool's result holds no `directions` and its message ends with the second added sentence above; with no directions, the result is what it is today.
-8. The tool's description holds the paragraph above.
+8. The tool's description is what it is today.
 9. Every model call of the voice agent carries the new paragraph of the prompt, word for word and at the place named, and the rest of the prompt is unchanged.
 10. In an evaluation, `Kopiec Wandy` gives the directions `Dworzec Towarowy` and `Pleszów` and no departure, and the fixed departures of every other stop are what they are today.
