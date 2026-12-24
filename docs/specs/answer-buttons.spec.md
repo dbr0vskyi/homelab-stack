@@ -6,8 +6,8 @@ The Telegram bot shows a thumbs-up and a thumbs-down button under each answer of
 
 ## Depends on
 
-- `telegram-bot.spec.md`: the approved accounts, a long message's parts, the typing sign and the requests that the bot sends to the Claude API
-- `marked-answers.spec.md`: what is kept of an answer and of its mark
+- `telegram-bot.spec.md`: the approved accounts, a long message's parts, the typing sign, the requests that the bot sends to the Claude API and the stop grace period of its service
+- `marked-answers.spec.md`: what is kept of an answer and of its mark, and when one that is not marked is deleted
 - `outbox.spec.md`: a late answer that cannot be sent for the moment
 - `brain-client.spec.md`: a reply that is pending or names a failure
 - `brain-limits.spec.md`: the sentence of an answer at a limit
@@ -52,12 +52,20 @@ WHEN `SPEAKER_CASE_DAYS` is 0 THE bot SHALL send every answer without buttons.
 - GIVEN `SPEAKER_CASE_DAYS=0` WHEN the brain answers a question THEN the answer has no button
 - GIVEN the same setting WHEN a late answer that holds its details arrives from the outbox THEN it has no button
 
-### BTN-B5 An answer that is not taken keeps nothing
+### BTN-B5 An answer that Telegram refuses keeps nothing
 
-WHEN Telegram does not take an answer, or a part of it, THE bot SHALL keep nothing of it for the buttons.
+WHEN Telegram refuses an answer, or a part of it, with the code 400, 401, 403, 404, 409 or 429 THE bot SHALL keep nothing of it for the buttons.
 
-- GIVEN an answer in two messages whose second Telegram refuses WHEN the bot has tried THEN no kept answer holds it
-- GIVEN a late answer that Telegram does not take for the moment (OUT-B12) WHEN a later try succeeds THEN it has both thumbs
+- GIVEN an answer in two messages whose second Telegram refuses as a bad request WHEN the bot has tried THEN no kept answer holds it
+- GIVEN a late answer that Telegram answers with a rate limit WHEN a later try succeeds (OUT-B12) THEN it has both thumbs and one answer is kept
+
+### BTN-B32 An answer that may have arrived stays kept
+
+WHEN the sending of an answer, or of a part of it, ends in any other way than with Telegram taking it or refusing it (BTN-B5) THE bot SHALL keep the answer for the buttons as one that was sent.
+
+- GIVEN an answer whose sending times out although it arrived WHEN its thumbs-up is pressed THEN it is marked good
+- GIVEN a late answer whose sending times out WHEN a later try succeeds (OUT-B12) THEN the thumbs of each of its messages that arrived mark it
+- GIVEN an answer in two messages whose first meets a server error WHEN the bot has tried THEN the answer is kept although no button of it was sent, and is deleted as any answer nobody marked (MARK-B18)
 
 ### BTN-B6 A thumb marks the answer
 
@@ -148,9 +156,9 @@ WHEN a button under an answer sent before the bot last started is pressed THE bo
 
 ### BTN-B19 A press made while the bot was stopped is done
 
-WHEN the bot starts while Telegram still holds a press of an approved account under a kept answer of its chat THE bot SHALL do what the press asks, also where Telegram takes no reply to that press.
+WHEN the bot starts while Telegram still holds a press of an approved account under a kept answer of its chat THE bot SHALL do what the press asks, also where the answer is more than 48 hours old by then and where Telegram takes no reply to that press, unless MARK-B21 or MARK-B36 has deleted the answer first.
 
-- GIVEN a thumbs-down pressed an hour before the start of a stopped bot WHEN the bot starts THEN the answer is marked bad and shows the reasons
+- GIVEN a thumbs-down pressed while the bot was stopped, under an unmarked answer kept 3 days before the start WHEN the bot starts and reaches Telegram THEN the answer is marked bad and shows the reasons
 - GIVEN a press so old that Telegram takes no reply to it WHEN the bot starts THEN the mark is kept all the same
 - GIVEN a press made two days before the start, which Telegram has dropped WHEN the bot starts THEN nothing changes
 
@@ -187,12 +195,63 @@ WHEN the Telegram library logs a line that would quote the message of a press, o
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN an answer is pressed and its buttons change THEN no log line holds a word of the answer or of its question
 - GIVEN a press that the library cannot read WHEN it would log that press above DEBUG THEN that line too is not written
 
+### BTN-B25 A failed change of buttons is retried
+
+WHEN a change of the buttons under an answer fails, other than as a bad request (BTN-B27) or with a time that Telegram asks the bot to wait (BTN-B28), THE bot SHALL try it at most 3 more times, after waits of 1, 2 and 5 seconds.
+
+- GIVEN a Telegram that answers the first two tries with a server error WHEN a thumb is pressed THEN the third try shows the mark
+- GIVEN a Telegram that cannot be reached WHEN a thumb is pressed THEN the bot tries the change 4 times in all
+
+### BTN-B26 A change of buttons that keeps failing is warned about
+
+WHEN the last of the tries of BTN-B25 fails THE bot SHALL give the change up with one warning that names the type of the error and holds nothing else of the error, the message or the chat.
+
+- GIVEN a server error at every try WHEN a thumb is pressed THEN the mark stays kept, the buttons stay as they were and one warning names the type of the error
+
+### BTN-B27 A change of buttons that is a bad request is let be
+
+WHEN Telegram refuses a change of the buttons under an answer as a bad request (code 400) THE bot SHALL try it no further and log no warning.
+
+- GIVEN buttons that are already as asked WHEN Telegram refuses the change of them THEN the bot tries once and logs no warning
+
+### BTN-B28 A change of buttons waits as long as Telegram asks
+
+WHEN Telegram answers a change of the buttons under an answer with a time to wait, as it does at a rate limit, THE bot SHALL make its next try to change those buttons once the time has passed and not sooner, as often as Telegram names such a time.
+
+- GIVEN a Telegram that asks for a wait of 30 seconds WHEN a thumb is pressed THEN the buttons of that answer are not changed for 30 seconds and then show the mark
+- GIVEN a Telegram that asks for a wait and at the next try for another WHEN both times have passed THEN the buttons show the mark
+- GIVEN a press under an answer that is not kept (BTN-B21) WHEN Telegram asks for a wait before its buttons are removed THEN they are removed once that time has passed
+
+### BTN-B29 One change follows a wait and shows what is kept
+
+WHEN a time that Telegram asked the bot to wait before a change of buttons has passed THE bot SHALL change them once, to the buttons for what is then kept of the answer, however many presses on it were made meanwhile.
+
+- GIVEN a wait of 30 seconds during which the thumbs-down, `Wrong tone` and `Too long` are tapped WHEN it has passed THEN one change shows the bad mark with both reasons chosen
+- GIVEN a wait during which the mark is taken back while `SPEAKER_CASE_DAYS` is above 0 WHEN it has passed THEN that change shows the two thumbs
+- GIVEN a wait during which the mark is taken back while `SPEAKER_CASE_DAYS` is 0 WHEN it has passed THEN that change removes the buttons
+
+### BTN-B30 A wait holds up nothing else
+
+WHEN the bot waits, as Telegram asked, before a change of the buttons under an answer THE bot SHALL let no press, no question and no message, of that chat or of another, wait for that time.
+
+- GIVEN a wait of 60 seconds WHEN a reason under the same answer is tapped 5 seconds into it THEN `homespeaker marked` shows the reason at once
+- GIVEN a wait under an answer of one account WHEN another account presses a thumb THEN its mark is kept at once
+- GIVEN a wait of 60 seconds WHEN the account asks a question that the brain answers in 10 seconds THEN the answer arrives before the wait is over
+
+### BTN-B31 A stop gives up a waiting change
+
+WHEN the bot gets SIGTERM while a change of buttons waits for a time that Telegram named THE bot SHALL end without waiting for that time and without making the change.
+
+- GIVEN a wait of 10 minutes WHEN the bot gets SIGTERM THEN it ends within the stop grace period of its service (TGB-B40) and `homespeaker marked` shows the mark as the presses left it
+- GIVEN a bot that ended during a wait WHEN it is started and a button under that answer is pressed THEN the buttons show what is then kept
+
 ## Acceptance criteria
 
 - BTN-AC1 (BTN-B1): An answer that the bot sends, a long one, a late one, a background task's and one at a limit included, has a thumbs-up and a thumbs-down button under its last part only
 - BTN-AC2 (BTN-B2): The greeting, a hint, the sentence of a failed question, the sentence that an answer will follow, a reminder and an alert have no button
 - BTN-AC3 (BTN-B3, BTN-B4): Where the answer cannot be kept, or `SPEAKER_CASE_DAYS` is 0, the whole answer arrives without buttons
-- BTN-AC4 (BTN-B5): After Telegram did not take an answer or a part of it, no kept answer holds it
+- BTN-AC4 (BTN-B5): After Telegram refused an answer or a part of it with one of the codes of BTN-B5, no kept answer holds it
+- BTN-AC16 (BTN-B32): After the sending of an answer timed out, was cancelled, lost its connection or met a server error, the answer is kept, and a press on a thumb under a message of it that arrived marks it
 - BTN-AC5 (BTN-B6, BTN-B7, BTN-B8): A press of a thumb marks the answer good or bad and shows the mark and the button that takes it back, after a thumbs-down with the four reasons too
 - BTN-AC6 (BTN-B9): A tap on a reason adds it to the kept mark and a second tap takes it away, also with `SPEAKER_CASE_DAYS=0`
 - BTN-AC7 (BTN-B10, BTN-B11): Taking a mark back removes it with its reasons and shows both thumbs, and with `SPEAKER_CASE_DAYS=0` removes the buttons
@@ -200,7 +259,12 @@ WHEN the Telegram library logs a line that would quote the message of a press, o
 - BTN-AC9 (BTN-B14): After several presses made before the buttons change, what is kept and what the chat shows agree with the last
 - BTN-AC10 (BTN-B15): A press while an answer is being made in the chat is shown before that answer arrives
 - BTN-AC11 (BTN-B16, BTN-B17): A press of an account that is not approved, from a group, on another chat's answer or with unknown data changes nothing, sends nothing and is logged without words or numbers
-- BTN-AC12 (BTN-B18, BTN-B19): A button under an answer sent ahead of a restart of the bot marks that answer, and a press made while the bot was stopped is done once it runs, also where Telegram takes no reply to it
+- BTN-AC12 (BTN-B18, BTN-B19): A button under an answer sent ahead of a restart of the bot marks that answer, and with `SPEAKER_CASE_DAYS` above 0 a press made while the bot was stopped is done once it runs, also under an unmarked answer more than 48 hours old by then and where Telegram takes no reply to it, as long as the bot reaches Telegram within an hour of its start
 - BTN-AC13 (BTN-B20, BTN-B21): A press under an answer that is not kept gets the notice that it is too old to mark, and its buttons go away
 - BTN-AC14 (BTN-B22, BTN-B23): With a store that cannot be written a press is told that it was not kept, and the buttons show what is kept
 - BTN-AC15 (BTN-B24): With `SPEAKER_LOG_LEVEL=DEBUG`, presses and the changes of buttons leave no log line that holds a word of the question or of the answer
+- BTN-AC17 (BTN-B25, BTN-B26): A change of buttons that keeps failing is tried 4 times, 1, 2 and 5 seconds apart, and then given up with one warning that names the type of the error only, while the mark stays kept
+- BTN-AC18 (BTN-B27): A change of buttons that Telegram refuses as a bad request is tried once and brings no warning
+- BTN-AC19 (BTN-B28, BTN-B29): After Telegram asked the bot to wait, the buttons are not changed before the time it named, and one change then shows what is kept, as the last of the presses made during the wait left it
+- BTN-AC20 (BTN-B30): While the bot waits to change buttons, a further press is kept at once, and a press of another account, a question and a message of the outbox are handled without the wait
+- BTN-AC21 (BTN-B31): With SIGTERM sent during such a wait, the bot ends within the stop grace period of its service and the mark that was asked for is kept

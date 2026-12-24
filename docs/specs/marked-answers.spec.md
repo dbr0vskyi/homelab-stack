@@ -6,6 +6,7 @@ A marked answer is an answer of the brain that a person marked as good or bad. T
 
 ## Depends on
 
+- `answer-buttons.spec.md`: a press that waited while the bot was stopped, the notice for an answer that is not kept, and a send that may have arrived
 - `settings.spec.md`: the data folder, `SPEAKER_CASE_DAYS` and the masking of secrets
 - `case-store.spec.md`: how keys are masked in a case, and the listing of cases
 - `conversation-memory.spec.md`: what an exchange holds
@@ -61,10 +62,11 @@ WHEN the store keeps an answer THE store SHALL hold no account number but the on
 
 ### MARK-B34 An answer is kept when it is sent
 
-WHEN an answer has been sent to a chat while `SPEAKER_CASE_DAYS` is above 0 THE store SHALL hold it, not marked, with its details and what tells its chat, unless it could not be written (MARK-B24).
+WHEN an answer has been sent to a chat, or its sending has ended with no word whether it arrived (BTN-B32), while `SPEAKER_CASE_DAYS` is above 0 THE store SHALL hold it, not marked, with its details and what tells its chat, unless it could not be written (MARK-B24).
 
 - GIVEN an answer sent while `SPEAKER_CASE_DAYS` is 1 WHEN no button has been pressed THEN the store holds it
 - GIVEN an answer sent to a chat WHEN the bot is restarted and a button is then pressed a day later THEN the store still holds the answer
+- GIVEN an answer whose sending timed out WHEN nobody marks it THEN the store holds it and deletes it as any other that nobody marked (MARK-B18)
 
 ### MARK-B6 A kept answer holds what was asked and answered
 
@@ -178,6 +180,7 @@ WHEN a kept answer is marked THE store SHALL not delete it for its age.
 WHEN the bot starts while `SPEAKER_CASE_DAYS` is 0 THE bot SHALL delete every kept answer that is not marked.
 
 - GIVEN a marked answer, an unmarked one and `SPEAKER_CASE_DAYS` set to 0 WHEN the bot starts THEN only the marked one is left
+- GIVEN the same setting and a thumbs-up pressed under an unmarked answer while the bot was stopped WHEN the bot starts THEN the answer is deleted and the press is told that it is too old to mark (BTN-B20)
 
 ### MARK-B22 With zero days nothing new is kept
 
@@ -256,6 +259,21 @@ WHEN the setup guide is read THE repository SHALL say in it what the two buttons
 
 - GIVEN `docs/setup-guide.md` WHEN its part on the buttons is read THEN it names the data folder, the 2 days, the forms of `homespeaker marked` that list, show and delete, and `SPEAKER_CASE_DAYS=0`
 
+### MARK-B35 Old unmarked answers go after the waiting presses
+
+WHEN the bot has fetched the presses that Telegram held for it at its start, none included, and done what they ask (BTN-B19) THE bot SHALL delete every unmarked answer kept more than 48 hours ago, save one whose mark was taken back in the last 24 hours.
+
+- GIVEN an unmarked answer kept 3 days ago and no waiting press WHEN the bot starts and reaches Telegram THEN the answer is gone before the bot has run for an hour
+- GIVEN a thumbs-up pressed while the bot was stopped, under an unmarked answer kept 3 days ago WHEN the bot starts THEN the answer is marked and stays (MARK-B20)
+- GIVEN an unmarked answer kept 47 hours ago WHEN the bot starts THEN it stays
+
+### MARK-B36 An hour after a start the deletion waits for no press
+
+WHEN an hour has passed since a start of the bot THE bot SHALL delete every answer that MARK-B35 would delete at that time, also where it has not reached Telegram and a press on one of them still waits there.
+
+- GIVEN Telegram out of reach for two hours after a start and a thumbs-up that waits there under an unmarked answer kept 3 days ago WHEN Telegram is reached THEN the answer is gone and the press is told that it is too old to mark (BTN-B20)
+- GIVEN Telegram out of reach for 30 minutes after a start and the same press WHEN Telegram is reached THEN the answer is marked good
+
 ## Acceptance criteria
 
 - MARK-AC1 (MARK-B1): An answer kept by the bot and marked is listed by `homespeaker marked` on the same data folder and by no form of `homespeaker unanswered`
@@ -271,11 +289,13 @@ WHEN the setup guide is read THE repository SHALL say in it what the two buttons
 - MARK-AC11 (MARK-B18): While the bot runs, an answer never marked is gone within a day after its 48 hours, also with no question, and one 47 hours old stays, also with `SPEAKER_CASE_DAYS=1`
 - MARK-AC12 (MARK-B19): After a take-back the answer can be marked for at least 24 hours and until 48 hours after it was kept, and is gone within a day after both
 - MARK-AC13 (MARK-B20): A marked answer is still kept after a year and after a start of the bot with `SPEAKER_CASE_DAYS=1`
-- MARK-AC14 (MARK-B21, MARK-B22, MARK-B23): With `SPEAKER_CASE_DAYS=0` a start of the bot deletes the unmarked answers and keeps the marked, no new answer is kept and a take-back deletes the answer
+- MARK-AC14 (MARK-B21, MARK-B22, MARK-B23): With `SPEAKER_CASE_DAYS=0` a start of the bot deletes the unmarked answers, so that a press that waited on one is told that it is too old, and keeps the marked, no new answer is kept and a take-back deletes the answer
+- MARK-AC22 (MARK-B35): After a start that reaches Telegram, an unmarked answer older than 48 hours with no take-back in the last 24 is gone before the bot has run for an hour, one that a waiting press marked is kept with its mark, and a younger one stays
+- MARK-AC23 (MARK-B36): With Telegram out of reach for more than an hour after a start, unmarked answers older than 48 hours are deleted all the same, and a press that waited on one is told that it is too old to mark
 - MARK-AC15 (MARK-B24, MARK-B25): A write that fails logs one warning with the type of the error and no word of the answer, and no line, journal entry, trace, issue or message comes of keeping or marking
 - MARK-AC16 (MARK-B26, MARK-B27): `homespeaker marked` prints each marked answer's id, time, verdict and reasons without its words, and `show` with an id prints that answer in full and no other
 - MARK-AC17 (MARK-B28, MARK-B32): `homespeaker marked show --all --json` prints a JSON list with every marked answer in full and none that is not marked
 - MARK-AC18 (MARK-B29, MARK-B30): `delete` with an id removes that answer only and `delete --all` every marked one
 - MARK-AC19 (MARK-B31): `show` and `delete` with an unknown id, or with that of an answer not marked, print a message, exit with a code other than 0 and change nothing
 - MARK-AC20 (MARK-B33): The setup guide says what the buttons do, that sent answers with their questions are kept for 2 days and marked ones until deleted, where, how to list and delete them and how to turn the buttons off
-- MARK-AC21 (MARK-B34): With `SPEAKER_CASE_DAYS` above 0 every answer sent to a chat is held with its details before any button is pressed, also after a restart of the bot
+- MARK-AC21 (MARK-B34): With `SPEAKER_CASE_DAYS` above 0 every answer sent to a chat, and every one whose sending ended with no word whether it arrived, is held with its details before any button is pressed, also after a restart of the bot

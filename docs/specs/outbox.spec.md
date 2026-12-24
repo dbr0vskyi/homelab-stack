@@ -140,6 +140,13 @@ WHEN the data folder does not take a message with its details and does take it w
 
 - GIVEN a disk with room for a short file only WHEN a program leaves a message with long details THEN the call returns and the message waits without them
 
+### OUT-B18 A message kept without its details is warned about
+
+WHEN the function keeps a message without its details (OUT-B17) THE function SHALL log one warning of a single line that names the type of the error that kept the details out, and holds nothing else of that error and no word of the message.
+
+- GIVEN a disk with room for a short file only WHEN a program leaves a message with long details THEN one warning names `OSError` and holds no word of the message and no path
+- GIVEN a disk that takes no file WHEN a program leaves a message with details THEN the call raises and no such warning is logged
+
 ## Acceptance criteria
 
 - TGB-AC16 (TGB-B18, OUT-B8, OUT-B9): A message left in the outbox arrives once, at the owner or in the approved chat it names, in the order left for that chat, and one for another account is not sent
@@ -162,3 +169,4 @@ WHEN the data folder does not take a message with its details and does take it w
 - OUT-AC17 (OUT-B15): A message of the outbox without details of an answer arrives with its text and no button
 - OUT-AC18 (OUT-B16): A waiting message whose details cannot be read arrives with its text and no button and is not dropped as damaged
 - OUT-AC19 (OUT-B17): Where the data folder takes a message without its details and not with them, the call returns and the message waits without them
+- OUT-AC20 (OUT-B18): A message kept without its details logs one warning that names the type of the error and holds no word of the message
