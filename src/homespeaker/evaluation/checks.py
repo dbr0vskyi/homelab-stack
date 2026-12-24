@@ -1,6 +1,8 @@
 """Checking a run against an expectation, in plain code (EVAL-B4 to EVAL-B12)."""
 
 import re
+from bisect import bisect_left
+from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -48,9 +50,22 @@ class AnswerCheck:
     check: Callable[[AgentResult], Failure | None]
 
 
-# An asterisk, a backtick, the middle of a link, or a line that begins, after
-# spaces, as a heading, a quotation or a table does.
-_MARKDOWN = re.compile(r"[*`]|\]\(|^[ \t]*(?:#+ |> |\|)", re.MULTILINE)
+# These patterns are the check's own. It shares no code with the brain's removal of
+# formatting signs, so that it can find what the removal misses.
+
+# The middle of a link, or a line that begins, after spaces or tabs, as a heading,
+# a quotation, a list item with an asterisk, a table or a code fence does.
+_MARKDOWN_LINE = re.compile(r"\]\(|^[ \t]*(?:#+ |> |\* |\||```)", re.MULTILINE)
+# A whole run of one sign. Only up to three `*` or `_`, or one backtick, counts.
+_SIGN_RUN = re.compile(r"([*_`])\1*")
+# What stands between white space, angle brackets and quotation marks.
+_UNBROKEN = re.compile(r'[^\s<>"]+')
+# An address begins with `http://`, `https://` or `www.`, or is a name with an
+# ending of letters and a path. Underscores before such a name are not part of it.
+_ADDRESS_START = re.compile(
+    r"https?://|www\.|(?<![\w.-])_*(?P<name>(?![_-])(?:[\w-]+\.)+[^\W\d_]+/)",
+    re.IGNORECASE,
+)
 
 _UNFINISHED = ("could not finish", "was not finished")
 
@@ -63,9 +78,52 @@ def _texts(result: AgentResult) -> list[tuple[str, str]]:
     return texts
 
 
+def _addresses(line: str) -> list[range]:
+    """The positions that each address of the line takes up (EVAL-B52)."""
+    addresses = []
+    for piece in _UNBROKEN.finditer(line):
+        begins = _ADDRESS_START.search(line, piece.start(), piece.end())
+        if begins:
+            start = begins.start("name") if begins["name"] else begins.start()
+            addresses.append(range(start, piece.end()))
+    return addresses
+
+
+def _holds_a_pair(line: str) -> bool:
+    """Whether the line holds words between two like signs (EVAL-B51, EVAL-B52)."""
+    letters = [position for position, sign in enumerate(line) if sign.isalnum()]
+    addresses = _addresses(line)
+    # For each sign as written, where the ones that can still be closed stand.
+    openers: defaultdict[str, list[int]] = defaultdict(list)
+    for run in _SIGN_RUN.finditer(line):
+        sign = run[0]
+        start, end = run.span()
+        if len(sign) > (1 if sign.startswith("`") else 3):
+            continue
+        address = next((found for found in addresses if start in found), None)
+        before = line[start - 1 : start]  # empty at the start of the line
+        after = line[end : end + 1]  # empty at the end of the line
+
+        # The nearest opening sign with a letter or digit between it and this one.
+        earlier = bisect_left(letters, start)
+        usable = bisect_left(openers[sign], letters[earlier - 1]) if earlier else 0
+        # Within an address a sign closes only after its last letter or digit.
+        later = bisect_left(letters, end)
+        inside_word = address is not None and later < len(letters) and letters[later] in address
+
+        if usable and before.strip() and not after.isalnum() and not inside_word:
+            opening = openers[sign].pop(usable - 1)
+            # Two underscores around one word are a name of code, as `__init__` is.
+            if sign != "__" or not re.fullmatch(r"\w+", line[opening + len(sign) : start]):
+                return True
+        elif address is None and after.strip() and not before.isalnum():
+            openers[sign].append(start)
+    return False
+
+
 def _no_markdown(result: AgentResult) -> Failure | None:
     for part, text in _texts(result):
-        if _MARKDOWN.search(text):
+        if _MARKDOWN_LINE.search(text) or any(map(_holds_a_pair, text.split("\n"))):
             return Failure(expected="no_markdown: no Markdown sign", seen=f"{part} {text!r}")
     return None
 
