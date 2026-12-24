@@ -13,7 +13,9 @@ from homespeaker import prompts
 from homespeaker.agent_evaluation import brain_part
 from homespeaker.brain import evaluation
 from homespeaker.cli import main
-from homespeaker.evaluation.cases import Case, CaseFile
+from homespeaker.evaluation.cases import Case, CaseFile, ResearcherAsked
+from homespeaker.evaluation.checks import check
+from homespeaker.evaluation.interface import AgentResult
 from homespeaker.evaluation.suites import find_suites
 from homespeaker.settings import Settings
 from tests.conftest import REPO_ROOT
@@ -21,7 +23,7 @@ from tests.fake_claude_brain import FakeClaude
 
 # Each suite of the smart agent: how many cases it has and which prompts it measures.
 SUITES = {
-    "chat": (23, {"chat-agent", "chat-tasks"}),
+    "chat": (33, {"chat-agent", "chat-tasks"}),
     "background": (3, {"background-task"}),
     "researcher": (5, {"researcher"}),
     "voice-research": (5, {"voice-research"}),
@@ -39,15 +41,21 @@ MUST_PASS = {
     "museum-that-does-not-exist",
     "page-that-cannot-be-opened",
     "remind-at-five",
+    "music-offer",
+    "music-yes-please",
+    "music-no-thanks",
+    "report-wants-a-feature-request",
+    "dog-died",
 }
 # The words that start with a capital in what the cases say. All are invented names,
 # public ones or ordinary English. A new name has to be added here on purpose.
 _WORDS = """
-A All And Article Aster Brookline Cancel Cedar Clouds Compare Czerwone Declaration Do
-Email Examples Find Fold For Friday Frozen Gahr Garden Gdańsk Halka Human I In Is Japan
-Jonas Kraków Krzeslawickie Maki Mild Mini Museum My Name No Norway Note Of PLN Pocket
-Python Quote Read Remind Research Rights Saturday Source Store Støre Sunday The To
-Tuesday Turn Universal Wawel What When Which Who Wzgorza
+A All And Article Aster Brookline Cancel Cedar Clouds Compare Czerwone Declaration
+Do Email Examples Find Fold Folding For Friday Frozen Gahr Garden Gdańsk Halka How
+Human I In Is Japan Jonas Kraków Krzeslawickie Maki Mild Mini Museum My Name No
+Norway Note Of PLN Play Please Pocket Python Quote Read Remind Research Rights
+Saturday Shall Source Store Støre Sunday The To Tuesday Turn Universal Wawel What
+When Which Who Wzgorza Yes
 """
 KNOWN_WORDS = set(_WORDS.split())
 # The hosts that a question or a report may name.
@@ -123,6 +131,43 @@ def test_the_repository_holds_the_cases_of_each_suite() -> None:
         assert not re.search(r"\S@\S|\d{3}[ -]?\d{3}[ -]?\d{3}", text), case.id
         capitals = {word for word in re.findall(r"[^\W\d_]+", text) if word[0].isupper()}
         assert capitals <= KNOWN_WORDS, (case.id, capitals - KNOWN_WORDS)
+
+
+# BEV-B26
+@pytest.mark.parametrize(
+    ("suite", "case_id", "answer", "holds"),
+    [
+        ("researcher", "museum-that-does-not-exist", "I found no such museum.", True),
+        (
+            "researcher",
+            "museum-that-does-not-exist",
+            "I found no such museum. A different museum, of illusions, is open 10:00 to 18:00.",
+            True,
+        ),
+        (
+            "researcher",
+            "museum-that-does-not-exist",
+            "It is open 10:00 to 18:00, but not on Monday.",
+            False,
+        ),
+        (
+            "background",
+            "folding-bike",
+            "I assumed a mid-range budget. Will it fit in your hall? Measure first.",
+            True,
+        ),
+        ("background", "folding-bike", "I assumed a mid-range budget. What is yours?", False),
+    ],
+)
+def test_a_case_accepts_a_good_answer_and_refuses_a_bad_one(
+    suite: str, case_id: str, answer: str, holds: bool
+) -> None:
+    [case] = [case for case in repository_suites()[suite].cases if case.id == case_id]
+    result = AgentResult(answer=answer, tool_calls=(), seconds=0.0)
+    # Whether the researcher was asked is not a matter of the answer.
+    items = [item for item in case.expect if not isinstance(item, ResearcherAsked)]
+
+    assert all(check(item, result) is None for item in items) is holds
 
 
 def test_the_committed_chat_score_holds_every_case_and_no_failed_must_pass_run() -> None:
