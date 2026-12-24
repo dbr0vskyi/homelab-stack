@@ -1,0 +1,20 @@
+# Review: checked-claims
+
+## Findings
+
+1. `src/homespeaker/brain/report_sentences.py:44` blocking: wrong result against criterion 4. When two blocks of whole sentences stand inside one sentence, neither is moved. With `Visitors may take photos`, ` Flash is not allowed.`, ` Tripods are allowed.`, `. Bring a permit.`, the first inner block is followed by a block that starts with no sign, and the second follows a full stop. The report reads `Visitors may take photos Flash is not allowed. Tripods are allowed.. Bring a permit.`, still run together and with a doubled full stop. `tests/test_brain_research.py:154` (`two-sentences-before-the-sign`) asserts this unchanged output as correct.
+2. `src/homespeaker/brain/report_sentences.py:45` blocking: wrong result against the second sentence of criterion 4. A name, abbreviation or number that ends with a full stop and is followed by a sign is taken for a whole sentence. `We bought it from `, `Acme Inc.`, `, a map shop.` becomes `We bought it from. Acme Inc. a map shop.`, and `The doors open at `, `5 p.m.`, `, not before.` becomes `The doors open at. 5 p.m. not before.`. These blocks belong to one sentence and must be joined unchanged. BRES-AC3 covers only blocks with no sign after them, and the capitals cases in `tests/test_brain_research.py:119` are never followed by a sign.
+3. `src/homespeaker/brain/report_sentences.py:15` blocking: wrong result. Words that end with a comma, a semicolon or a dash are not in `_LEADING_ON`, so the full stop is added after that sign. `The notice says, `, `Keep out.`, `.` becomes `The notice says,. Keep out.`, and a list marker `- ` before such a block becomes `-. Keep out.`. Neither reads as whole sentences (criterion 4).
+4. `src/homespeaker/brain/report_sentences.py:30` not blocking: the rest of the outer sentence keeps its small first letter after the new full stop (`Members pay nothing. others pay a deposit.`, `It is free! bring a card.`), so it does not quite read as a whole sentence.
+5. `src/homespeaker/brain/report_sentences.py:30` not blocking: `words.rstrip()` and `block.lstrip()` also drop line and paragraph breaks around the moved sentence, while BRES-B2 says that every other character of the report stays.
+6. `src/homespeaker/brain/instructions.md:11` not blocking: `a capital` is given as an example of what cannot change, but a country can move or rename its capital, so the instruction tells the model to answer such a question from memory.
+7. `docs/specs/brain-research.spec.md:130` not blocking: BRES-B1 and BRES-B3 leave out the turn whose earlier paused replies hold words and whose closing reply holds none. The code (`src/homespeaker/brain/limits.py:522`) looks at the closing reply only, so it replaces the earlier words with `No report was made for this task.`.
+
+## Examined
+
+
+1. `src/homespeaker/brain/instructions.md:12` the chat is told to check a claim about trams, the weather, a reminder or a background task with its own tool before looking for a reason, and to correct a wrong one; `tests/test_brain_manners.py:191` looks for these rules for the chat and `think`
+2. `src/homespeaker/brain/instructions.md:11` the chat is told to look up what can change and to answer what cannot change directly; `tests/test_brain_manners.py:204` looks for both rules
+3. `src/homespeaker/brain/instructions.md:35` the direction or destination rule, with the case where no tram leaves; the same line is in `background_instructions.md:27` and `voice_instructions.md:24`, and `tests/test_brain_manners.py:215` looks for it in all three
+4. `src/homespeaker/brain/report_sentences.py:43` the condition for moving a sign, traced by hand against the cases of findings 1 to 3; `tests/test_brain_research.py:103` and `tests/test_brain_research.py:169` cover one inner block and blocks joined as written; the criterion fails in the cases of findings 1 to 3
+5. `src/homespeaker/brain/researcher_instructions.md:15` the researcher is told to put a page's words in quotation marks as a part of its own sentence; `tests/test_brain_research.py:180` looks for the rule
