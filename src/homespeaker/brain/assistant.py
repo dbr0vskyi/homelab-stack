@@ -43,6 +43,7 @@ from homespeaker import prompts
 from homespeaker.agent import default_tools
 from homespeaker.brain import limits
 from homespeaker.brain.feature_requests import feature_request_tool
+from homespeaker.brain.formatting_signs import without_formatting_signs
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore, reminder_tools
@@ -307,7 +308,11 @@ class Assistant:
             messages += [HumanMessage(exchange.question), AIMessage(exchange.answer)]
         messages.append(asked)
         state = await graph.ainvoke({"messages": messages}, config)
-        return redact(_answer(state["messages"]), self.settings)
+        answer = _answer(state["messages"])
+        if voice:
+            return redact(answer, self.settings)
+        # A chat would show the signs; the memory keeps them.
+        return without_formatting_signs(answer, self.settings)
 
     async def run_task(
         self, text: str, recorder: RunRecorder, *, deadline: float, web: WebText
@@ -326,7 +331,7 @@ class Assistant:
         config: RunnableConfig = {"callbacks": [recorder], "recursion_limit": 100}
         # No time in front: the date tool gives it.
         state = await graph.ainvoke({"messages": [HumanMessage(text)]}, config)
-        return redact(_answer(state["messages"]), self.settings)
+        return without_formatting_signs(_answer(state["messages"]), self.settings)
 
     async def run_research(self, task: str, recorder: RunRecorder, *, deadline: float) -> str:
         """Ask the researcher alone and return its report. It fails as `run` does.
@@ -418,7 +423,7 @@ class Assistant:
         # Built also where it is stood in for: its prompt is read for every run (PRM-B9).
         researcher: SubAgent | CompiledSubAgent = self._researcher(run_limits, backend)
         if self.research is not None:
-            researcher = _stand_in(self.research)
+            researcher = _stand_in(self.research, self.settings)
         return create_deep_agent(
             model=self.model,
             tools=tools,
@@ -451,7 +456,7 @@ class Assistant:
             # middleware, so that each continuation is counted.
             "middleware": [
                 _files(backend),
-                limits.ReportWords(),
+                limits.ReportWords(self.settings),
                 AnthropicPauseTurnMiddleware(),
                 limits.LimitMiddleware(run_limits, "research", (research_prompt.carried,)),
             ],
@@ -500,11 +505,12 @@ class Assistant:
         return langchain_tools(registry, self.settings)
 
 
-def _stand_in(research: Callable[[str], str]) -> CompiledSubAgent:
+def _stand_in(research: Callable[[str], str], settings: Settings) -> CompiledSubAgent:
     """A researcher that asks no model. The `task` tool that hands to it is the same."""
 
     def report(state: dict[str, Any]) -> dict[str, Any]:
-        return {"messages": [AIMessage(research(state["messages"][-1].text))]}
+        words = without_formatting_signs(research(state["messages"][-1].text), settings)
+        return {"messages": [AIMessage(words)]}
 
     return {
         "name": RESEARCHER_NAME,

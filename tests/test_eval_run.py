@@ -249,9 +249,15 @@ def of_suite(result: AgentResult, checks: Sequence[AnswerCheck] = ()) -> RunResu
         ("It is `noon`.", None, "no_markdown"),
         ("See [noon](https://noon.example).", None, "no_markdown"),
         ("  ## Today\nnoon", None, "no_markdown"),
+        ("The page, #### Today noon", None, "no_markdown"),
         ("As said:\n> noon", None, "no_markdown"),
         ("| noon |", None, "no_markdown"),
         ("noon", "*noon*", "no_markdown"),
+        ("It is _noon_.", None, "no_markdown"),
+        ("It is __very noon__.", None, "no_markdown"),
+        ("Times:\n* noon", None, "no_markdown"),
+        ("```\nnoon", None, "no_markdown"),
+        ("noon", "## noon", "no_markdown"),
         ("- noon\n- number #4 in line", "noon", None),
         ("noon, but I Could Not Finish that.", None, "finished"),
         ("noon", "This message was not finished.", "finished"),
@@ -275,6 +281,69 @@ def test_every_answer_of_a_suite_is_checked(
     [bare] = run_cases([case("a")], lambda question, earlier: result).cases[0].runs
     assert bare.passed
     assert [score.name for score in bare.scores] == ["contains"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "holds"),
+    [
+        ("5 * 6", True),
+        ("2*3*4", True),
+        ("(2+3)*(4+5)*(1+1)", True),
+        ("(a+b)*c*(d+e)", True),
+        ("[3+4]*[5+6]*[7]", True),
+        ("{a}*{b}*{c}", True),
+        ('"*.py" or "*.txt"', True),
+        ("`*.py` or `*.txt`", True),
+        ("home/*/logs/*.txt", True),
+        ("*.py and src/*", True),
+        ("a * alone", True),
+        ("a ` alone", True),
+        ("**word*", True),
+        ("#home", True),
+        ("- an item", True),
+        ("https://example.org/a_b/_c_", True),
+        ("https://example.org/s?q=*new*", True),
+        ("www.example.org/_a_", True),
+        ("example.org/s?q=*new*", True),
+        ("max_words", True),
+        ("__main__", True),
+        ("*split\nover lines*", True),
+        ("src/**/*.py and lib/**/*.md", True),
+        ("5 *-3", True),
+        ("**rain**", False),
+        ("**-5 °C**", False),
+        ("**\u22125 °C**", False),
+        ("**+20%**", False),
+        ("**#1**", False),
+        ("**C++**", False),
+        ("**open**/**closed**", False),
+        ("*rain*", False),
+        ("***rain***", False),
+        ("`rain`", False),
+        ("**_x_**", False),
+        ("__very soon__", False),
+        ("_soon_", False),
+        ("**https://example.org/page**", False),
+        ("_example.org/page_", False),
+        ("**https://example.org/**", False),
+        ("**https://example.org/page**—open daily", False),
+        ("(**free**)", False),
+        ("**open**", False),
+        ("(*open*)", False),
+        ('"**open**"', False),
+        ("**open:** 10", False),
+        ("**(open)**", False),
+        ("**https://example.org/page** now", False),
+        ("**https://example.org/page**.", False),
+        ("**https://example.org/page**\u2013now", False),
+    ],
+)
+# EVAL-AC53, AC 6
+def test_no_markdown_fails_for_formatting_only(answer: str, holds: bool) -> None:
+    run = of_suite(answered(answer))
+
+    scores = {score.name: score.score for score in run.scores}
+    assert scores["no_markdown"] == int(holds)
 
 
 # EVAL-B15

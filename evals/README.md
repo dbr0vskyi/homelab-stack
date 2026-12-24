@@ -24,9 +24,9 @@ prompts: [voice-agent, spoken-lines]
 | `researcher` | [`researcher.yaml`](researcher.yaml) | `researcher` | the researcher alone, with the real web search |
 | `voice-research` | [`voice-research.yaml`](voice-research.yaml) | `voice-research` | a question handed over from the speaker, with the real web search |
 
-The last four are the suites of the smart agent. Each run has a memory, reminders and tasks of its own in a temporary folder, a fixed clock and fixed tram and weather data. No started task is worked on, nothing of the running home is reached and no trace is sent. A stand-in researcher says what the case's `report` holds, or that it found nothing. Only the owner adds, changes or removes a case of these four.
+The last four are the suites of the smart agent. Each run has a memory, reminders and tasks of its own in a temporary folder, a fixed clock and fixed tram and weather data. No started task is worked on, nothing of the running home is reached and no trace is sent. A stand-in researcher says what the case's `report` holds, without its formatting signs, or that it found nothing. Only the owner adds, changes or removes a case of these four.
 
-**Checks of every answer.** Every run of a suite is also checked for Markdown signs (`no_markdown`) and for the sentence of an unfinished run (`finished`), without a case saying so. A run of `voice-research` has two more checks on the spoken part: at most 25 words (`spoken_length`), and no link or symbol (`spoken_plain`).
+**Checks of every answer.** Every run of a suite is also checked for Markdown (`no_markdown`) and for the sentence of an unfinished run (`finished`), without a case saying so. `no_markdown` fails for a heading sign, a pair of signs around words, a link, a table row, a quotation sign or `* ` at the start of a line and a code fence; a sum, a lone sign, a hashtag, a list item, an address and a name of code pass. A run of `voice-research` has two more checks on the spoken part: at most 25 words (`spoken_length`), and no link or symbol (`spoken_plain`).
 
 **Path.** A case judges the result and not the path to it: it is [often better to grade what the agent produced](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). The reason is that an agent can reach a right answer by calls that the author of the case did not foresee, so a case that fixes the path fails good answers. A `tool_call` expectation checks the name and the arguments of a call, never the order of the calls or how many there were.
 
@@ -230,7 +230,7 @@ Some rated answers are **kept aside**. You may read the judge's mistakes on the 
 
 **30 rated answers are only a start.** They can show that a judge is bad, not that it is [good enough to rely on](https://hamel.dev/blog/posts/evals-faq/). No score of the judge blocks a merge. That is worth thinking about again for a quality only with at least 30 accepted and 30 rejected answers kept aside and at least 90% agreement on each.
 
-**Nothing is measured yet**: neither how often the judge agrees with anyone, nor what a call really costs.
+**How often the judge agrees is not written here**, because it comes from private ratings: run `judge-check` to see it for yours. A call cost about 0.7 US cents on 24 December 2026.
 
 ### Add a rating
 
