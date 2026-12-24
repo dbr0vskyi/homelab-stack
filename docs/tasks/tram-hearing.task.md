@@ -29,7 +29,7 @@ What the tram tool does with the stop of each text, for 240 questions about 15 b
 | other stops, today | 35 | 101 | 15 | 41 |
 | other stops, heard twice | 46 | 86 | 7 | 53 |
 
-(These were measured with the busiest 20 alone as the second hint. The names of today's hint stay in front because a stop outside the busiest 20 is lost otherwise: `Wawel` came out right in 73 of 80 questions with them and in 9 of 80 without, and the busy stops about as often either way, 60 and 62 of 90.) With the finished code, whose second hint puts the names of today's hint first, and with 120 more questions about `Wawel`, `Teatr Bagatela` and `Łagiewniki`, 324 of 552 tram questions came out with the right stop (177 heard once) and 22 with another one (26 heard once). In 352 everyday questions, 192 of which hold a word such as "stop" or "leave", the second hearing put no stop into any, and 253 came out right with it against 246 without. The hint is not used for every question from the start, because speech-to-text then repeats a syllable without end in some short questions, such as "And at night?".
+(These were measured with the busiest 20 alone as the second hint. The names of today's hint stay in front because a stop outside the busiest 20 is lost otherwise: `Wawel` came out right in 73 of 80 questions with them and in 9 of 80 without, and the busy stops about as often either way, 60 and 62 of 90.) With the finished code, whose second hint puts the names of today's hint first, and with 240 more questions about `Wawel`, `Teatr Bagatela` and `Łagiewniki`, 324 of 672 tram questions came out with the right stop (177 heard once) and 22 with another one (26 heard once). In 352 everyday questions, 192 of which hold a word such as "stop" or "leave", the second hearing put no stop into any, and 253 came out right with it against 246 without. The hint is not used for every question from the start, because speech-to-text then repeats a syllable without end in some short questions, such as "And at night?".
 
 ## 2. A part of a name counts from the start of a word
 
@@ -43,13 +43,13 @@ Every result of the tram tool that holds the field `departures`, also when the l
 
 In `src/homespeaker/instructions.md` the line that begins with "Say with every tram you name where it goes" changes in two places and nowhere else. After its first sentence comes this one:
 
-> Name the stop once in every answer about trams, by the name in the result.
+> An answer about trams names the stop once, as the result calls it, such as "from Wawel".
 
 And the example of the sentence after that becomes "no tram leaves Wawel in the next hour towards Bronowice or Kombinat". The line then reads:
 
-> Say with every tram you name where it goes, such as "tram 8 towards Borek Fałęcki in four minutes". Name the stop once in every answer about trams, by the name in the result. When no tram leaves, say in one sentence that none does towards the directions the result holds, such as "no tram leaves Wawel in the next hour towards Bronowice or Kombinat". When the person asked for the next tram, name one tram, not the one after it. When the person named a direction, the next tram is the next one that goes there: say nothing about trams that go elsewhere.
+> Say with every tram you name where it goes, such as "tram 8 towards Borek Fałęcki in four minutes". An answer about trams names the stop once, as the result calls it, such as "from Wawel". When no tram leaves, say in one sentence that none does towards the directions the result holds, such as "no tram leaves Wawel in the next hour towards Bronowice or Kombinat". When the person asked for the next tram, name one tram, not the one after it. When the person named a direction, the next tram is the next one that goes there: say nothing about trams that go elsewhere.
 
-This wording was tried against two others, with 30 questions asked three times each: keep it word for word. The stop is named in 90 of 90 answers (68 before), a direction in 90 of 90 as before, and an answer has 15.4 words on average (15.2 before).
+Keep this wording word for word: others that say the same made the model take a misheard word literally in a question that has nothing to do with trams. "A life house" was understood as a lighthouse in 313 of 400 runs with "Name the stop once in every answer about trams, by the name in the result.", in 377 of 400 without a sentence about the stop and in 199 of 200 with this one. With 30 questions asked three times each the stop is named in 90 of 90 answers (68 before), a direction in 90 of 90 as before, and an answer has 15.3 words on average (15.2 before).
 
 ## Limits
 

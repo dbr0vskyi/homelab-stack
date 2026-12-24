@@ -449,8 +449,8 @@ def test_every_model_call_carries_the_whole_prompt(clean_env: Path) -> None:
         "Trams have left since an earlier answer, so call the tram departures tool again for"
         " every question about trams, and never repeat a time from an earlier answer.",
         'Say with every tram you name where it goes, such as "tram 8 towards Borek Fałęcki'
-        ' in four minutes". Name the stop once in every answer about trams, by the name in'
-        " the result. When no tram leaves, say in one sentence that none does towards the"
+        ' in four minutes". An answer about trams names the stop once, as the result calls it,'
+        ' such as "from Wawel". When no tram leaves, say in one sentence that none does towards the'
         ' directions the result holds, such as "no tram leaves Wawel in the next hour towards'
         ' Bronowice or Kombinat". When the person asked for the next tram, name one tram,'
         " not the one after it. When the person named a direction, the next tram is the next"

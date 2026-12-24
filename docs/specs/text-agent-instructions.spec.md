@@ -98,7 +98,7 @@ WHEN the agent makes a model call THE agent SHALL send in its instructions, at t
 
 ### AGT-B72 The model is told to name the stop
 
-WHEN the agent makes a model call THE agent SHALL send in its instructions, on the line of AGT-B68 and right after its sentence, the sentence `Name the stop once in every answer about trams, by the name in the result.`
+WHEN the agent makes a model call THE agent SHALL send in its instructions, on the line of AGT-B68 and right after its sentence, the sentence `An answer about trams names the stop once, as the result calls it, such as "from Wawel".`
 
 - GIVEN any question WHEN the turn calls the model THEN the line that starts with the sentence of AGT-B68 holds that sentence right after it
 
