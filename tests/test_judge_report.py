@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import stat
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -143,7 +144,7 @@ OTHERS = (
 
 
 # JUDGE-AC19 (JUDGE-B26, JUDGE-B27), JUDGE-AC20 (JUDGE-B28), JUDGE-AC21 (JUDGE-B29),
-# JUDGE-AC22 (JUDGE-B30), PRM-AC19, AC 1, AC 2, AC 3
+# JUDGE-AC22 (JUDGE-B30), PRM-AC19
 def test_every_answered_run_is_scored_and_nothing_else_changes(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -193,7 +194,7 @@ def test_every_answered_run_is_scored_and_nothing_else_changes(
     assert without_judge(again) == without_judge(before)
 
 
-# JUDGE-AC21 (JUDGE-B29), AC 1
+# JUDGE-AC21 (JUDGE-B29)
 def test_an_older_report_gains_no_field(monkeypatch: pytest.MonkeyPatch) -> None:
     path = older_report()
     before = data(path)
@@ -205,7 +206,7 @@ def test_an_older_report_gains_no_field(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 # JUDGE-AC3 (JUDGE-B3), JUDGE-AC4 (JUDGE-B4), JUDGE-AC5 (JUDGE-B5), JUDGE-AC6 (JUDGE-B6),
-# JUDGE-AC23 (JUDGE-B31), AC 4, AC 8: no verdict of code or a person reaches the judge.
+# JUDGE-AC23 (JUDGE-B31): no verdict of code or a person reaches the judge.
 def test_a_call_holds_the_run_and_no_verdict_on_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEAKER_JUDGE_MODEL", "claude-judge-under-test")
     a_run = RunResult(
@@ -267,8 +268,70 @@ def test_what_a_report_does_not_say_is_given_as_not_known(
     assert (grounded["spoken"], grounded["asked_at"]) == (None, None)
 
 
-# JUDGE-AC24 (JUDGE-B32), AC 7
-@pytest.mark.parametrize("breaks", ["write_text", "replace"])
+# JUDGE-AC30 (JUDGE-B38), AC 8
+def test_the_spoken_part_is_judged_in_place_of_the_longer_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    a_run = run("MARK-longer: the made-up ferry leaves at nine, from the north pier.")
+    a_run.spoken = "The ferry leaves at nine."
+    path = save(report(case("a", a_run), prompts={"researcher": "x"}))
+    claude = fake(monkeypatch, said(), said(), said())
+
+    assert main(["judge", str(path)]) == 0
+
+    sent = [data_of(request) for request in claude.requests]
+    assert [(one["answer"], one["spoken"]) for one in sent] == [
+        ("The ferry leaves at nine.", True)
+    ] * 3
+    assert "MARK" not in json.dumps(claude.requests)
+
+
+# JUDGE-AC31 (JUDGE-B39), AC 8
+@pytest.mark.parametrize("prompt", ["chat-agent", "background-task"])
+def test_an_answer_of_the_chat_is_judged_as_written(
+    monkeypatch: pytest.MonkeyPatch, prompt: str
+) -> None:
+    blank = run("Two.")
+    blank.spoken = "  \n"  # white space alone is no spoken part
+    path = save(report(case("a", run("One."), blank), prompts={prompt: "x"}))
+    claude = fake(monkeypatch, *(said() for _ in range(6)))
+
+    assert main(["judge", str(path)]) == 0
+
+    sent = [data_of(request) for request in claude.requests]
+    assert [(one["answer"], one["spoken"]) for one in sent] == (
+        [("One.", False)] * 3 + [("Two.", False)] * 3
+    )
+
+
+# JUDGE-AC32 (JUDGE-B40), AC 8
+@pytest.mark.parametrize("named", [{"researcher": "x"}, {}])
+def test_of_any_other_answer_it_is_not_known_whether_it_is_spoken(
+    monkeypatch: pytest.MonkeyPatch, named: dict[str, str]
+) -> None:
+    path = save(report(case("a", run("One.")), prompts=named))
+    claude = fake(monkeypatch, said(), said(), said())
+
+    assert main(["judge", str(path)]) == 0
+
+    sent = [data_of(request) for request in claude.requests]
+    assert [(one["answer"], one["spoken"]) for one in sent] == [("One.", None)] * 3
+
+
+# JUDGE-AC33 (JUDGE-B41), AC 9
+@pytest.mark.parametrize("mode", [0o644, 0o600])
+def test_a_judged_report_keeps_its_file_mode(monkeypatch: pytest.MonkeyPatch, mode: int) -> None:
+    path = two_answered()
+    path.chmod(mode)
+    fake(monkeypatch, *(said() for _ in range(6)))
+
+    assert main(["judge", str(path)]) == 0
+
+    assert stat.S_IMODE(path.stat().st_mode) == mode
+
+
+# JUDGE-AC24 (JUDGE-B32)
+@pytest.mark.parametrize("breaks", ["write_text", "chmod", "replace"])
 def test_a_write_that_fails_leaves_the_report_as_it_was(
     monkeypatch: pytest.MonkeyPatch, breaks: str
 ) -> None:
@@ -277,8 +340,9 @@ def test_a_write_that_fails_leaves_the_report_as_it_was(
     fake(monkeypatch, *(said() for _ in range(6)))
     write = Path.write_text
 
-    def full_disk(target: Path, what: str | Path, encoding: str = "utf-8") -> None:
-        # `write_text` is given the text, `replace` the path that the file is to take.
+    def full_disk(target: Path, what: str | int | Path, encoding: str = "utf-8") -> None:
+        # `write_text` is given the text, `chmod` the mode and `replace` the path that
+        # the file is to take.
         if isinstance(what, str):
             write(target, what[: len(what) // 2], encoding=encoding)
         raise OSError("No space left on device")
@@ -291,7 +355,7 @@ def test_a_write_that_fails_leaves_the_report_as_it_was(
     assert list(Path().glob("report*")) == [path]
 
 
-# JUDGE-AC24 (JUDGE-B32), AC 7
+# JUDGE-AC24 (JUDGE-B32)
 def test_a_stopped_command_leaves_the_report_as_it_was(monkeypatch: pytest.MonkeyPatch) -> None:
     path = two_answered()
     before = path.read_bytes()
@@ -355,7 +419,7 @@ def test_judging_sends_no_trace_and_writes_no_journal(
     assert sorted(clean_env.rglob("*")) == files
 
 
-# JUDGE-AC25 (JUDGE-B33), AC 6
+# JUDGE-AC25 (JUDGE-B33)
 def test_failed_calls_are_counted_and_fail_the_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

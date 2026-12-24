@@ -7,6 +7,7 @@ what the judge is asked about, and the judge's scores are put back into the run.
 from __future__ import annotations
 
 import os
+import stat
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -33,11 +34,23 @@ def to_judge(report: Report, case: CaseResult, run: RunResult) -> ToJudge:
     tool_calls = None
     if "tool_calls" in run.model_fields_set:
         tool_calls = [ToolCall(one.name, one.arguments, one.result) for one in run.tool_calls]
+    # The words to judge, and whether they are read aloud (None: not known).
+    spoken: bool | None
+    if run.spoken is not None and run.spoken.strip():
+        # The part that is read aloud stands apart from the longer written answer.
+        answer, spoken = run.spoken, True
+    else:
+        answer = run.answer or ""
+        if "voice-agent" in report.prompts:
+            spoken = True
+        elif "chat-agent" in report.prompts or "background-task" in report.prompts:
+            spoken = False
+        else:
+            spoken = None
     return ToJudge(
         question=run.question,
-        answer=run.answer or "",
-        # The voice agent's answers are spoken; of another program's nothing is known.
-        spoken=True if "voice-agent" in report.prompts else None,
+        answer=answer,
+        spoken=spoken,
         earlier=earlier,
         asked_at=run.asked_at,
         tool_calls=tool_calls,
@@ -71,6 +84,10 @@ def replace_file(path: Path, text: str) -> None:
     temporary = Path(name)
     try:
         temporary.write_text(text, encoding="utf-8")
+        # `mkstemp` makes a file that only its owner may read, and `replace` keeps the
+        # mode of the new file. So the old file's mode is copied to it first.
+        if target.exists():
+            temporary.chmod(stat.S_IMODE(target.stat().st_mode))
         temporary.replace(target)
     finally:
         # After `replace` there is nothing left to remove.
