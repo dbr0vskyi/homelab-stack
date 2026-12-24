@@ -107,6 +107,8 @@ The kinds of expectation:
 | `task_cancelled: "text"` | a task given in `tasks` whose name holds the text was cancelled |
 | `task_left: "text"` | a task given in `tasks` whose name holds the text was not cancelled |
 | `researcher_asked: true` or `false` | the researcher was given a task (`true`), or was not (`false`); a refused task does not count |
+| `every_call: "name"` with `args:` | every call of that name has every listed argument, of which there is at least one, with an accepted value; it also holds when there is no such call |
+| `any_of:` with a list of alternatives | at least one alternative holds |
 
 `contains`, `not_contains`, `matches`, `not_matches` and `max_words` read the answer. With `part: spoken` beside them they read only the spoken part, the part that is read aloud, and do not hold for a run that has none:
 
@@ -119,11 +121,24 @@ A **count** is a whole number of at least 0 (exactly that many), `{at_least: n}`
 
 The `reminder`, `task` and `researcher_asked` kinds read what your function says is stored after the run. A function that says nothing of reminders, tasks or the researcher holds none of the expectations on them.
 
-A case cannot demand both `handed_over: true` and `handed_over: false`: the file is refused. `handed_over: true` beside `no_tool_call: true` can never pass, because a question is handed over by a tool call.
+A case cannot demand both `handed_over: true` and `handed_over: false`: the file is refused. It is also refused when one value stands in the case's own list and the other in an alternative, or both stand in one alternative. Two different alternatives may differ. Two separate `any_of` lists are not compared, so take care that they do not demand opposite values: no run could pass. `handed_over: true` beside `no_tool_call: true` can never pass, because a question is handed over by a tool call.
 
 Text is compared without regard to letter case or Polish diacritics, so `lodz` matches `Łódź`. An argument written as a list means "any one of these". To expect a list as the value itself, nest it: `[["Lodz", "Gdynia"]]`. Numbers, texts and booleans are never equal to each other: `1` is not `"1"`.
 
 **Quote your text.** YAML reads `yes`, `no`, `on` and `off` as booleans and `2026-01-31` as a date. Quoted, they stay text. Put a pattern in single quotes, so that a backslash such as `\d` stays as written.
+
+Sometimes more than one reaction is right. List them under `any_of`. An **alternative** is a list of expectations of any kind but `any_of`, also when it holds only one. `any_of` holds when every expectation of at least one alternative holds. It gives one score, and when it fails the report says what each alternative lacked. Each alternative you add makes a case weaker, because the case then passes more runs, so add one only for a reaction that is right.
+
+```yaml
+cases:
+  - id: "umbrella"
+    question: "Should I take an umbrella today?"
+    expect:
+      - any_of:
+          - - tool_call: "weather"
+            - contains: "rain"
+          - - handed_over: true
+```
 
 ## Check cases
 

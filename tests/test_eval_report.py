@@ -13,9 +13,12 @@ from pydantic import ValidationError
 
 from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import (
+    AnyOf,
     Case,
     Contains,
     EarlierExchange,
+    Expectation,
+    HandedOver,
     MaxWords,
     NotContains,
     load_cases,
@@ -295,6 +298,31 @@ def test_each_expectation_of_a_run_is_a_code_score(tmp_path: Path) -> None:
     assert (missed["name"], missed["score"], missed["label"]) == ("contains", 0, "fail")
     assert missed["explanation"] == "expected: contains: rain; seen: answer 'Sunny.'"
     assert (short["name"], short["score"]) == ("max_words", 1)
+
+
+# EREP-B20, EREP-AC10, EREP-AC19, AC 3
+def test_a_failed_list_of_alternatives_says_what_each_lacked(tmp_path: Path) -> None:
+    alternatives: list[list[Expectation]] = [
+        [Contains(contains="rain")],
+        # The answer meets the first of these two, so only the second is given.
+        [Contains(contains="sun"), HandedOver(handed_over=True)],
+    ]
+    case = Case(id="a", question="Weather?", expect=[AnyOf(any_of=alternatives)])
+
+    report = run_cases([case], lambda q, e: AgentResult("Sunny.", [], 1.0))
+    data = saved(report, tmp_path / "report.json")
+
+    [score] = data["cases"][0]["runs"][0]["scores"]
+    assert (score["name"], score["score"]) == ("any_of", 0)
+    expected = "expected: any_of: every expectation of at least one alternative"
+    lacked = (
+        "alternative 1: expected contains: rain, seen answer 'Sunny.'; "
+        "alternative 2: expected handed_over: true, seen not handed over"
+    )
+    assert score["explanation"] == f"{expected}; seen: {lacked}"
+    text = to_text(report)
+    assert expected in text
+    assert f"seen: {lacked}" in text
 
 
 # EREP-AC9, EREP-AC10, EREP-B9, EREP-B10, EREP-B11

@@ -126,10 +126,11 @@ WHEN the function under test has returned a result for a run THE harness SHALL g
 
 ### EREP-B10 Each code check of a run is a score
 
-WHEN a run's result is checked THE harness SHALL give under the run's `scores` in the JSON report one score for each expectation and for each check of every answer (EVAL-B15): `name` its kind (EVAL-B2) or the check's name, `annotator_kind` `CODE`, `score` 1 or 0 as it held or not, `label` `pass` or `fail`, and an empty mapping `metadata`.
+WHEN a run's result is checked THE harness SHALL give under the run's `scores` in the JSON report one score for each item of the case's `expect` list and for each check of every answer (EVAL-B15): `name` its kind (EVAL-B2) or the check's name, `annotator_kind` `CODE`, `score` 1 or 0 as it held or not, `label` `pass` or `fail`, and an empty mapping `metadata`.
 
 - GIVEN a case with `contains` and `max_words` and an answer that meets the first alone WHEN the report file is read THEN the run's `scores` are `contains` with 1 and `pass`, and `max_words` with 0 and `fail`
 - GIVEN a case with two `contains` expectations WHEN the report file is read THEN the run holds a score named `contains` for each
+- GIVEN a case with one `any_of` item of two alternatives WHEN the report file is read THEN the run holds one score for it, named `any_of`, and none for the expectations inside
 
 ### EREP-B11 A failed check's score says why
 
@@ -137,6 +138,13 @@ WHEN an expectation of a run did not hold, or a check of every answer failed, TH
 
 - GIVEN `contains: rain` and the answer `Sunny.` WHEN the report file is read THEN that score's explanation holds the expected text and the answer
 - GIVEN an expectation that held WHEN the report file is read THEN its score has no explanation
+
+### EREP-B20 The report says what each alternative lacked
+
+WHEN a list of alternatives (EVAL-B47) did not hold in a run THE harness SHALL give, in the run's reason for it (EVAL-B20) and in its score's explanation (EREP-B11), for each alternative, told apart by its number in the list from 1, every expectation of that alternative that did not hold, with what was expected and what was seen.
+
+- GIVEN the alternatives `contains: rain` and `handed_over: true` WHEN the run was not handed over and answered `Sunny.` THEN both numbers are given, the first with the answer and the second with the lack of a hand-over
+- GIVEN an alternative with two expectations of which the answer meets one WHEN the report is made THEN of that alternative it gives the other alone
 
 ### EREP-B12 Scores that others add are read
 
@@ -255,7 +263,7 @@ WHEN a file is written under `evals/reports/` THE repository SHALL have git igno
 - EREP-AC7 (EREP-B7): Each case result of the JSON report holds `must_pass`, `covers` and `judge` as its case has them
 - EREP-AC8 (EREP-B8): Each run of the JSON report holds the case's `question` and `earlier`, and `asked_at` as the function gave it or null
 - EREP-AC9 (EREP-B9): Each run that returned a result holds its `answer` and its `tool_calls` with name, arguments and result, a result that the function did not give being null
-- EREP-AC10 (EREP-B10, EREP-B11): Each expectation of a run gives one score of kind `CODE`, 1 and `pass` without an explanation when it held, 0 and `fail` with one when it did not
+- EREP-AC10 (EREP-B10, EREP-B11): Each item of a case's `expect` list gives one score of kind `CODE` in a run, 1 and `pass` without an explanation when it held, 0 and `fail` with one when it did not
 - EREP-AC11 (EREP-B12): A saved report to which scores of kind `LLM` and `HUMAN` were added, one of them null, is read with every pass mark unchanged
 - EREP-AC12 (EREP-B13): A run whose function raised holds its question and error, a null answer and no tool call and no score
 - EREP-AC13 (EREP-B14): The text and the JSON report of an evaluation that stopped at its limit say so, and those of one that made every run that was due do not
@@ -270,3 +278,4 @@ WHEN a file is written under `evals/reports/` THE repository SHALL have git igno
 - EREP-AC16 (EREP-B17): The cost of a report with calls of two models, a cached input and a web search is that of each call at its model's prices plus the search, and with one model unpriced no cost is given
 - EREP-AC17 (EREP-B18): The answered calls of a failed run are in the report's tokens and cost, and they count toward the cost limit
 - EREP-AC18 (EREP-B19): A run ended by a failed model request is marked in both forms of the report, and one ended by a limit or answered despite a failed request is not
+- EREP-AC19 (EREP-B10, EREP-B20): A failed list of alternatives gives one score named `any_of`, and its explanation, like the run's reasons in the text report, gives for each alternative, by number, each expectation that did not hold with what was expected and seen
