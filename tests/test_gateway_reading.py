@@ -1,0 +1,332 @@
+"""The reading of the speaker's conversations (conversation-reading.spec.md).
+
+The gateway serves the fake device with a fake Claude. The clock is a stepping one
+and the tests call `check` themselves, so that none waits for a quiet time to pass.
+The brain is a handler served on the agent's real socket, under a short `HOME`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import shutil
+import tempfile
+from collections.abc import Iterator
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from homespeaker.brain.client import Reply
+from homespeaker.clock import utc_now
+from homespeaker.marked.answers import Finding, SignKind, Verdict, details_of
+from homespeaker.marked.store import AnswerStore
+from homespeaker.records import ModelCall, ToolCall
+from homespeaker.settings import Settings
+from homespeaker.unanswered.cases import WayIn
+from tests.fake_device import SPOKEN, Gateway, LabelledVoice, gateway, wait_until
+from tests.test_agent import API_KEY, FakeClaude, SteppingClock, asks, use, words
+from tests.test_brain_client import Recording, serving
+from tests.test_conversation_reading import SENTENCE, found, given, reading_reply
+from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
+from tests.test_gateway_follow_up import follow_up, journal, talking, turn
+from tests.test_gateway_memory import SENTENCES, WAYS, answer_started, finish, wake_word
+from tests.test_tracing import refused
+from tests.test_unanswered_notes import Held
+
+__all__ = ["fakes", "gateway_env"]  # fixtures
+
+QUIET = 5 * 60.0
+HAND_OVER = asks(use("ask_smart_agent", {}))
+SAID = "The quokka office opens at nine"
+
+
+@pytest.fixture(autouse=True)
+def home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """An API key, and a home folder whose path is short enough for a Unix socket."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    folder = Path(tempfile.mkdtemp(prefix="hs-", dir="/tmp"))
+    monkeypatch.setenv("HOME", str(folder))
+    yield
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+async def noted(count: int) -> None:
+    """Wait until this many turns are in the journal: each has joined or not by then."""
+    await wait_until(lambda: len([entry for entry in journal() if not entry.reading]) >= count)
+
+
+async def quiet_time_passes(rig: Gateway, clock: SteppingClock) -> None:
+    clock.advance(QUIET)
+    rig.service.readings.check()
+
+
+async def reading(claude: FakeClaude, number: int) -> list[dict[str, Any]]:
+    """The exchanges that the model call of this number, from 0, was given to read."""
+    await wait_until(lambda: len(claude.requests) > number)
+    return given(claude.requests[number])
+
+
+def kept_files() -> list[str]:
+    return sorted(file.stem for file in (Settings().data_dir / "marked").glob("*.json"))
+
+
+# READ-AC1, AC 1
+def test_answered_turns_are_read_after_the_quiet_time_and_a_turn_under_way_holds_it_off() -> None:
+    async def run() -> None:
+        clock = SteppingClock()
+        claude = FakeClaude(words("Noon."), words("Still noon."), words("One."), reading_reply())
+        async with gateway(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await turn(rig, "Second?")
+            await noted(2)
+
+            clock.advance(240)
+            rig.transcriber.text = "Third?"
+            await rig.device.wake()
+            clock.advance(120)  # 6 minutes after the last exchange
+            rig.service.readings.check()
+            await asyncio.sleep(0.05)  # time for a reading to begin, if one were due
+            assert len(claude.requests) == 2
+            await rig.device.send_speech(SPOKEN)
+            await rig.device.turns_ended(3)
+            await noted(3)
+
+            await quiet_time_passes(rig, clock)
+            exchanges = await reading(claude, 3)
+
+        assert [(said["question"], said["answer"]) for said in exchanges] == [
+            ("First?", "Noon."),
+            ("Second?", "Still noon."),
+            ("Third?", "One."),
+        ]
+        assert [(said["spoken"], said["interrupted"]) for said in exchanges] == [(True, False)] * 3
+
+    asyncio.run(run())
+
+
+# READ-AC2, AC 1
+def test_only_answered_turns_join_the_conversation() -> None:
+    pending = Reply(text="A longer text", spoken="I will send it by Telegram", pending=True)
+
+    async def run() -> None:
+        clock = SteppingClock()
+        claude = FakeClaude(
+            words("Noon."),
+            refused("no"),
+            words("Still noon."),
+            words("SILENT"),
+            HAND_OVER,
+            words("One."),
+            reading_reply(),
+        )
+        async with talking(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await follow_up(rig, "Thank you.")  # words of ending: no model call
+            await turn(rig, "Failing?")
+            await turn(rig, "Second?")
+            await follow_up(rig, "Talk that was not for the speaker")
+            await turn(rig, "Slow?")  # its reply is pending
+            await turn(rig, "Third?")
+            await noted(5)  # the brain journals a pending question itself
+
+            await quiet_time_passes(rig, clock)
+            exchanges = await reading(claude, 6)
+
+        assert [said["question"] for said in exchanges] == ["First?", "Second?", "Third?"]
+
+    with serving(Recording(pending)):
+        asyncio.run(run())
+
+
+# READ-AC6, AC 3
+@WAYS
+def test_an_answer_that_a_wake_word_cuts_short_is_read_as_interrupted(way: str) -> None:
+    async def run() -> None:
+        clock = SteppingClock()
+        voice = LabelledVoice()
+        claude = FakeClaude(words("Noon."), words(SENTENCES), words("Short."), reading_reply())
+        async with gateway(claude, voice=voice, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            voice.seconds = 3.0
+            await answer_started(rig, "Second?")
+
+            await wake_word(rig, way)
+            await finish(rig, rig.device.events.count("RUN_END"))
+            await noted(3)
+
+            await quiet_time_passes(rig, clock)
+            exchanges = await reading(claude, 3)
+
+        assert [(said["answer"], said["interrupted"]) for said in exchanges] == [
+            ("Noon.", False),
+            (SENTENCES, True),
+            ("Short.", False),
+        ]
+
+    asyncio.run(run())
+
+
+# FIND-AC3, AC 6
+@pytest.mark.parametrize("every_tool_call", [True, False], ids=["all known", "not all known"])
+def test_only_the_answer_with_a_finding_is_kept(every_tool_call: bool) -> None:
+    reply = Reply(
+        text="The long quokka text of the reply.",
+        spoken=SAID,
+        model_calls=(ModelCall("claude-brain-model", 100, 20, 0, 1),),
+        tool_calls=(ToolCall("look_up", {"what": "quokka"}, "At nine.", False, 0, 1),),
+        every_tool_call=every_tool_call,
+    )
+    started = utc_now()
+
+    async def run() -> None:
+        clock = SteppingClock()
+        claude = FakeClaude(
+            words("Noon."), HAND_OVER, words("One."), reading_reply(found(2, 3, kind="thanked"))
+        )
+        async with gateway(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await turn(rig, "When does it open?")
+            await turn(rig, "Thanks, and the time?")
+            await noted(3)
+
+            await quiet_time_passes(rig, clock)
+            await wait_until(lambda: AnswerStore(Settings()).with_findings())
+
+    with serving(Recording(reply)):
+        asyncio.run(run())
+
+    [kept] = AnswerStore(Settings()).with_findings()
+    assert kept_files() == [kept.id]
+    assert (kept.question, kept.answer, kept.spoken) == ("When does it open?", SAID, SAID)
+    assert kept.way_in is WayIn.SPEAKER
+    assert kept.chat is None
+    assert started <= kept.asked_at <= utc_now()
+    assert [(one.question, one.answer) for one in kept.earlier] == [("First?", "Noon.")]
+    if every_tool_call:
+        assert kept.tool_calls is not None
+        assert [(call.name, call.result) for call in kept.tool_calls] == [
+            ("ask_smart_agent", reply.text),
+            ("look_up", "At nine."),
+        ]
+    else:
+        assert kept.tool_calls is None
+    assert "voice-agent" in kept.prompts
+    assert kept.models == [Settings().llm_model, "claude-brain-model"]
+    assert kept.finding is not None
+    assert (kept.finding.kind, kept.finding.sentence) == (SignKind.THANKED, SENTENCE)
+
+
+# READ-AC11
+def test_a_question_is_answered_while_a_reading_waits_and_a_stop_does_not_wait() -> None:
+    async def run() -> None:
+        clock = SteppingClock()
+        claude = FakeClaude(
+            words("Noon."), words("Still noon."), words("One."), reading_reply(found(1, 2))
+        )
+        held = Held(claude)
+        hold = claude.on_call
+
+        def hold_the_reading() -> None:
+            if str(claude.requests[-1]["messages"][0]["content"]).startswith('{"exchanges"'):
+                hold()
+
+        claude.on_call = hold_the_reading
+        async with gateway(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await turn(rig, "Second?")
+            await noted(2)
+            await quiet_time_passes(rig, clock)
+            await held.call(0)
+
+            await turn(rig, "Third?")
+            assert claude.requests[-1]["messages"][-1]["content"] == "Third?"
+
+            async with asyncio.timeout(2):
+                await rig.service.close()
+            held.release(0)
+            await asyncio.sleep(0.05)  # the late reply arrives
+
+    asyncio.run(run())
+
+    assert kept_files() == []
+
+
+# READ-AC15, AC 11
+def test_with_no_answers_kept_no_conversation_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+
+    async def run() -> None:
+        clock = SteppingClock()
+        claude = FakeClaude(words("Noon."), words("Still noon."))
+        async with gateway(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await turn(rig, "Second?")
+            await noted(2)
+            await quiet_time_passes(rig, clock)
+            await asyncio.sleep(0.05)
+
+        assert len(claude.requests) == 2
+
+    asyncio.run(run())
+
+
+def keep_answer(*, days_old: int, finding: bool, marked: bool = False) -> str:
+    """Keep an answer of a chat from that many days ago, its finding as old."""
+    at = utc_now() - timedelta(days=days_old)
+    store = AnswerStore(Settings(), now=lambda: at)
+    details = details_of(
+        asked_at=at,
+        way_in=WayIn.TELEGRAM,
+        question="A question?",
+        earlier=(),
+        tool_calls=(),
+        model_calls=(),
+    )
+    kept = store.keep(details, answer="An answer.", chat="1")
+    assert kept is not None
+    if finding:
+        read = Finding(
+            verdict=Verdict.BAD,
+            kind=SignKind.CORRECTED,
+            reasons=[],
+            sentence=SENTENCE,
+            read_at=at,
+        )
+        store.add_finding(kept, read)
+    if marked:
+        store.mark(kept, Verdict.GOOD)
+    return kept
+
+
+# FIND-AC5, AC 7
+def test_the_gateway_deletes_old_findings_and_no_other_answer(fakes: Fakes) -> None:
+    old = keep_answer(days_old=31, finding=True)
+    recent = keep_answer(days_old=29, finding=True)
+    without = keep_answer(days_old=31, finding=False)
+
+    async def run() -> None:
+        async with running_gateway(fakes):
+            assert old not in kept_files()
+
+    asyncio.run(run())
+
+    assert kept_files() == sorted([recent, without])
+
+
+# FIND-AC5, AC 11
+def test_a_start_with_no_answers_kept_deletes_the_unmarked_findings(
+    fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep_answer(days_old=0, finding=True)
+    marked = keep_answer(days_old=0, finding=True, marked=True)
+    without = keep_answer(days_old=0, finding=False)
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+
+    async def run() -> None:
+        async with running_gateway(fakes):
+            pass
+
+    asyncio.run(run())
+
+    assert kept_files() == sorted([marked, without])

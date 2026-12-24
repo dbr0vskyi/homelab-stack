@@ -45,8 +45,11 @@ from homespeaker.gateway.device import DeviceClient, make_device
 from homespeaker.gateway.follow_up import FOLLOW_UP_PHRASE, FollowUps
 from homespeaker.gateway.turn import ANSWER_SECONDS, APOLOGY, Turn, TurnParts
 from homespeaker.journal import Journal
+from homespeaker.marked.answers import Finding
+from homespeaker.marked.store import AnswerStore, findings_tidied
+from homespeaker.reading.held import ReadExchange, Readings
 from homespeaker.settings import Settings
-from homespeaker.unanswered import Notes
+from homespeaker.unanswered import Notes, WayIn
 from homespeaker.unanswered.store import tidied
 from homespeaker.voice.check import OwnTranscriber, load_speech_models
 from homespeaker.voice.detector import SileroDetector, SpeechDetector
@@ -75,6 +78,17 @@ class _SayRequest:
     met_follow_up: bool = False  # that turn was a follow-up turn
 
 
+def _finding_keeper(settings: Settings) -> Callable[[ReadExchange, Finding], None]:
+    """How a reading keeps a spoken answer that got a finding (FIND-B2)."""
+    store = AnswerStore(settings)
+
+    def keep(exchange: ReadExchange, finding: Finding) -> None:
+        assert exchange.details is not None  # noqa: S101 (a turn joins with its details)
+        store.keep_finding(exchange.details, answer=exchange.answer, finding=finding)
+
+    return keep
+
+
 class GatewayService:
     """Serves the turns of one device."""
 
@@ -92,6 +106,15 @@ class GatewayService:
     ) -> None:
         journal = Journal(settings)
         self._notes = Notes(settings, client, journal)
+        self.readings = Readings(
+            settings,
+            client,
+            journal,
+            WayIn.SPEAKER,
+            CONVERSATION_QUIET_SECONDS,  # as long as the speaker remembers it (READ-B5)
+            _finding_keeper(settings),
+            clock=clock,
+        )
         self._parts = TurnParts(
             device=device,
             settings=settings,
@@ -105,6 +128,7 @@ class GatewayService:
             conversation=Conversation(CONVERSATION_QUIET_SECONDS, clock=clock),
             notes=self._notes,
             follow_ups=FollowUps(device, settings),
+            readings=self.readings,
             answer_seconds=answer_seconds,
         )
         self._turn: Turn | say_turns.SayTurn | None = None
@@ -115,10 +139,14 @@ class GatewayService:
         self._background: set[asyncio.Task[None]] = set()
 
     async def start(self) -> None:
-        """Make the audio that is kept for every turn. Call it before the first turn."""
+        """Make the audio that is kept for every turn and start ending conversations.
+
+        Call it before the first turn.
+        """
         apology = [audio async for audio in self._parts.synthesizer.speak(APOLOGY)]
         words = [audio async for audio in self._parts.synthesizer.speak(hand_over.WORDS)]
         self._parts = replace(self._parts, apology=b"".join(apology), let_me_check=b"".join(words))
+        self.readings.start()
 
     def connected(self, speak: UserService | None, listen: UserService | None = None) -> None:
         """The device is connected, with its `speak` and `listen` actions if it has them."""
@@ -244,13 +272,15 @@ class GatewayService:
             await asyncio.wait(self._background)
         # After the turns, which note their questions: the checks are dropped.
         await self._notes.close()
+        # And the conversations they joined are dropped unread (READ-B22).
+        await self.readings.close()
 
     def _end_turn(self, *, close: bool, wake_word: bool = False) -> None:
         turn, self._turn = self._turn, None
         if turn is not None:
             # At once, so that the turn that follows is given it (TURN-B32).
             if wake_word and isinstance(turn, Turn):
-                turn.remember()
+                turn.remember(wake_word=True)
             turn.end(close=close)
 
     def _finished(self, turn: Turn | say_turns.SayTurn) -> None:
@@ -340,8 +370,8 @@ async def run(settings: Settings) -> int:
         )
         return 1
 
-    # Old cases are deleted while the gateway runs, with or without a question.
-    with tidied(settings):
+    # Old cases and findings are deleted while the gateway runs, with or without a question.
+    with tidied(settings), findings_tidied(settings):
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for number in _STOP_SIGNALS:

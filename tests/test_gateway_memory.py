@@ -52,8 +52,13 @@ async def answer_started(rig: Gateway, question: str) -> None:
     await wait_until(lambda: len(rig.device.sent_audio) > sent)
 
 
-def test_a_question_comes_with_the_turns_of_the_last_5_minutes() -> None:
+def test_a_question_comes_with_the_turns_of_the_last_5_minutes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # TURN-AC30, AC 2
+    # No reading of the conversation, which would take a scripted reply after 5 minutes.
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+
     async def run() -> None:
         clock = SteppingClock()
         claude = FakeClaude(words("It is noon."), words("Still noon."), words("One."))

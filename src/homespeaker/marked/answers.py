@@ -122,8 +122,12 @@ def details_of(
     earlier: Sequence[Exchange],
     tool_calls: Sequence[ToolCall] | None,
     model_calls: Sequence[ModelCall],
+    spoken: str | None = None,
 ) -> Details:
-    """The details of an answer. `tool_calls` come in the form that a reply holds."""
+    """The details of an answer. `tool_calls` come in the form that a reply holds.
+
+    `spoken` is what was read aloud: nothing of an answer that was only written.
+    """
     return Details(
         asked_at=asked_at,
         way_in=way_in,
@@ -132,7 +136,7 @@ def details_of(
             ReportedExchange(question=exchange.question, answer=exchange.answer)
             for exchange in earlier
         ],
-        spoken=None,  # nothing of a sent answer was read aloud
+        spoken=spoken,
         tool_calls=None if tool_calls is None else [_kept_call(call) for call in tool_calls],
         prompts=prompts_of(model_calls),
         models=list(dict.fromkeys(call.model for call in model_calls)),  # each once, in order
