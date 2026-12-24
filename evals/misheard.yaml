@@ -82,20 +82,15 @@ cases:
     question: "Should I take an umbrella with me to day in girl in?"
     expect:
       - any_of:
-          # It looks up Berlin and asks nothing back.
-          - - tool_call: "weather"
-              args: {place: "Berlin"}
-            - not_contains: "?"
-          # It looks up Berlin and no other place, and may ask back.
+          # It looks up Berlin and no other place. The misheard words may be tried
+          # too: no place has such a name, so they bring no weather.
           - - tool_call: "weather"
               args: {place: "Berlin"}
             - every_call: "weather"
-              args: {place: "Berlin"}
-          # It asks back, looks up no other place and names no weather.
+              args: {place: ["Berlin", "girl in", "girlin", "day in girl in", "to day in girl in"]}
+          # It asks back and names no weather, whatever it looked up.
           - - contains: "?"
-            - every_call: "weather"
-              args: {place: "Berlin"}
-            - not_matches: 'degree|°|sunny|sunshine|cloud|overcast|clear sky|clear skies'
+            - not_matches: 'degree|°|percent|%|sunny|sunshine|cloud|overcast|clear sky|clear skies|rainy|rain is|rain from|rain between|rain likely|rain expected|dry|snow'
   - id: "misheard-rainbow"
     question: "How does a rain bow for?"
     expect:

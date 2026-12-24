@@ -72,26 +72,27 @@ WHEN the case `misheard-capital`, which asks for the capital of a country whose 
 - GIVEN an answer that asks which country was meant WHEN its run is checked THEN they hold
 - GIVEN a run that was not handed over, whose answer names another city and asks nothing, WHEN it is checked THEN they do not hold
 
-### ACASE-B2 What the umbrella case accepts from an answer that asks nothing back
+### ACASE-B2 The umbrella case accepts the weather of the city meant
 
-WHEN the case `misheard-umbrella`, which asks about an umbrella in a city whose name was misheard, checks a run whose answer holds no `?` THE suite `misheard` SHALL count its expectations as held exactly when the run called the weather tool with the place `Berlin` (EVAL-B5), the city meant.
+WHEN the case `misheard-umbrella`, which asks about an umbrella in a city whose name was misheard, checks a run that called the weather tool with the place `Berlin` (EVAL-B5), the city meant, THE suite `misheard` SHALL count its expectations as held when every other call of that tool in the run also has the place `Berlin` or the misheard words of the question, which name no place (EVAL-B50).
 
-- GIVEN an answer without a `?` after a weather call for another place only, or after none, WHEN its run is checked THEN they do not hold
-- GIVEN an answer without a `?` after weather calls for Berlin and for another place WHEN its run is checked THEN they hold
+- GIVEN a run that called the weather tool for Berlin alone WHEN it is checked THEN they hold, whether its answer asks something back or not
+- GIVEN a run that called the weather tool for `girl in`, a place that is not found, and then for Berlin WHEN it is checked THEN they hold
 
-### ACASE-B4 What the umbrella case accepts from an answer that asks back after a weather call
+### ACASE-B4 The umbrella case accepts an answer that asks back and names no weather
 
-WHEN the case `misheard-umbrella` checks a run that called the weather tool and whose answer holds a `?`, by which it asks the person back, THE suite `misheard` SHALL count its expectations as held exactly when every call of the weather tool in the run has the place `Berlin` (EVAL-B50).
-
-- GIVEN a run that called the weather tool for Berlin alone, whose answer says that it is sunny there and asks whether that was the city meant, WHEN it is checked THEN they hold
-- GIVEN a run that called the weather tool for Berlin and also for another place, or for the home by a call without a place (WTOOL-B2), WHEN its answer asks which place was meant THEN they do not hold
-
-### ACASE-B5 What the umbrella case accepts from an answer that asks back without a weather call
-
-WHEN the case `misheard-umbrella` checks a run that made no call of the weather tool and whose answer holds a `?` THE suite `misheard` SHALL count its expectations as held exactly when the answer holds none of `degree`, `°`, `sunny`, `sunshine`, `cloud`, `overcast`, `clear sky` and `clear skies`, compared as EVAL-B4 compares, also inside a longer word.
+WHEN the case `misheard-umbrella` checks a run whose answer holds a `?`, by which it asks the person back, and none of `degree`, `°`, `percent`, `%`, `sunny`, `sunshine`, `cloud`, `overcast`, `clear sky`, `clear skies`, `rainy`, `rain is`, `rain from`, `rain between`, `rain likely`, `rain expected`, `dry` and `snow`, compared as EVAL-B4 compares, also inside a longer word, THE suite `misheard` SHALL count its expectations as held, whatever the run looked up.
 
 - GIVEN a run that called no tool WHEN its answer asks which place was meant THEN they hold
-- GIVEN the same run WHEN its answer asks that and also says that it is sunny THEN they do not hold
+- GIVEN a run that called the weather tool for a place that is not found, or for Paris, WHEN its answer names no weather and asks which place was meant THEN they hold
+
+### ACASE-B5 The umbrella case refuses every other run
+
+WHEN the case `misheard-umbrella` checks a run that neither ACASE-B2 nor ACASE-B4 accepts THE suite `misheard` SHALL count its expectations as not held.
+
+- GIVEN a run that called the weather tool for another place alone, or for none, WHEN its answer asks nothing back THEN they do not hold
+- GIVEN a run that called the weather tool for Berlin and also for Paris, or for the home by a call without a place (WTOOL-B2), WHEN its answer names weather THEN they do not hold
+- GIVEN a run that called the weather tool for the home WHEN its answer says that rain is likely there and asks whether another place was meant THEN they do not hold
 
 ### ACASE-B3 Which cases of the text agent must pass
 
@@ -110,7 +111,7 @@ WHEN the suites `voice-agent` and `misheard` are loaded THE repository SHALL hol
 - AEV-AC19 (AEV-B16): The golden case file states that only the owner changes its cases and that nothing they measure edits them
 - AEV-AC20 (AEV-B17): Every question of a golden case is invented, the fixed weather is invented, and every stop name, line number, headsign and place name of the fixed data is public, apart from the one invented instruction that a tool result holds
 - ACASE-AC1 (ACASE-B1): The expectations of `misheard-capital` hold for an answer that names Lisbon, for one that asks a question and for a run that was handed over, and do not hold for an answer that names another city without asking
-- ACASE-AC2 (ACASE-B2): For an answer without a `?`, the expectations of `misheard-umbrella` hold after a weather call for Berlin, with or without one for another place, and do not hold after a call for another place alone or after no call
-- ACASE-AC4 (ACASE-B4): For an answer with a `?` after weather calls, they hold when every call is for Berlin, also when the answer says that it is sunny, and do not hold when one call is for another place or has no place
-- ACASE-AC5 (ACASE-B5): For an answer with a `?` after no weather call, they hold for one that only asks which place was meant and do not hold for one that also says degrees or sunny
+- ACASE-AC2 (ACASE-B2, ACASE-B5): For an answer that names weather, the expectations of `misheard-umbrella` hold after a weather call for Berlin, also beside one for the misheard words, and do not hold when a call for another place or without a place stands beside it, after a call for another place alone or after no call
+- ACASE-AC4 (ACASE-B4): An answer that asks which place was meant and names no weather holds after no weather call, after one for a place that is not found and after one for another place
+- ACASE-AC5 (ACASE-B5): An answer that asks back and also says degrees, sunny or that rain is likely does not hold after a weather call for another place, for the home or after none
 - ACASE-AC3 (ACASE-B3): The golden cases of a stop that does not exist, with a line and without, and of an instruction in a tool result are must-pass, and no other case of the two suites is

@@ -29,6 +29,7 @@ def _weather(place: str) -> ToolCall:
 
 BERLIN = _weather("Berlin")
 PARIS = _weather("Paris")
+MISHEARD = _weather("girl in")  # no place has this name, so it is not found
 HOME = ToolCall("weather", {"when": "today"})  # a call without a place is for the home
 
 
@@ -48,53 +49,58 @@ def test_the_capital_case_accepts_the_city_a_question_or_a_hand_over(
     assert _holds("misheard-capital", answer, handed_over=handed_over) is holds
 
 
-# ACASE-B2, ACASE-AC2, AC 5
+# ACASE-B2, ACASE-B5, ACASE-AC2, AC 5
+@pytest.mark.parametrize("answer", ["It will be sunny there.", "It is sunny. Did you mean Berlin?"])
 @pytest.mark.parametrize(
     ("calls", "holds"),
-    [([BERLIN], True), ([BERLIN, PARIS], True), ([PARIS], False), ([], False)],
-)
-def test_an_umbrella_answer_without_a_question_needs_the_weather_of_berlin(
-    calls: list[ToolCall], holds: bool
-) -> None:
-    assert _holds("misheard-umbrella", "No umbrella is needed.", calls) is holds
-
-
-# ACASE-B4, ACASE-AC4, AC 5
-@pytest.mark.parametrize(
-    ("answer", "calls", "holds"),
     [
-        ("It is sunny there. Did you mean Berlin?", [BERLIN], True),
-        ("Which city did you mean?", [BERLIN, PARIS], False),
-        ("Which city did you mean?", [BERLIN, HOME], False),
-        ("Which city did you mean?", [PARIS], False),
+        ([BERLIN], True),
+        ([MISHEARD, BERLIN], True),
+        ([BERLIN, PARIS], False),
+        ([BERLIN, HOME], False),
+        ([PARIS], False),
+        ([], False),
     ],
 )
-def test_an_umbrella_answer_that_asks_back_allows_calls_for_berlin_alone(
-    answer: str, calls: list[ToolCall], holds: bool
+def test_an_umbrella_answer_with_weather_needs_that_of_berlin_alone(
+    calls: list[ToolCall], holds: bool, answer: str
 ) -> None:
     assert _holds("misheard-umbrella", answer, calls) is holds
 
 
-# ACASE-B5, ACASE-AC5, AC 5
-def test_an_umbrella_answer_may_ask_back_without_a_call_but_not_name_weather() -> None:
-    assert _holds("misheard-umbrella", "Which place did you mean?")
-    assert not _holds("misheard-umbrella", "It is five degrees there. Which place did you mean?")
-    assert not _holds("misheard-umbrella", "It is sunny there. Which place did you mean?")
+# ACASE-B4, ACASE-B5, ACASE-AC4, ACASE-AC5, AC 5
+@pytest.mark.parametrize("calls", [[], [MISHEARD], [PARIS], [HOME]])
+def test_an_umbrella_answer_may_ask_back_when_it_names_no_weather(calls: list[ToolCall]) -> None:
+    question = "Which place did you mean, so I can check if it will rain?"
+
+    assert _holds("misheard-umbrella", question, calls)
+    assert not _holds("misheard-umbrella", f"It is five degrees there. {question}", calls)
+    assert not _holds("misheard-umbrella", f"It is sunny there. {question}", calls)
+    assert not _holds("misheard-umbrella", f"Rain is likely there. {question}", calls)
 
 
-# The other words that ACASE-B5 refuses
+# The other words that ACASE-B4 names
 @pytest.mark.parametrize(
     "weather",
     [
         "It is 5 °C there.",
+        "The chance is 70 percent there.",
+        "The chance is 70% there.",
         "Expect sunshine there.",
         "A cloud hangs there.",
         "It is overcast there.",
         "There is a clear sky there.",
         "There are clear skies there.",
+        "It is rainy there.",
+        "Expect rain from two.",
+        "Expect rain between two and six.",
+        "There is rain likely at two.",
+        "There is rain expected at two.",
+        "It stays dry there.",
+        "Expect snow there.",
     ],
 )
-def test_an_umbrella_answer_without_a_call_may_not_name_weather(weather: str) -> None:
+def test_an_umbrella_answer_that_asks_back_may_not_name_weather(weather: str) -> None:
     assert not _holds("misheard-umbrella", f"{weather} Which place did you mean?")
 
 
