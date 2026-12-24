@@ -254,6 +254,17 @@ def test_the_fixed_departures_of_every_stop_are_unchanged() -> None:
 
     assert given == expected
 
+    tool = tram_departures_tool(fixed_trams.fixed_departures)
+    for stop in PUBLIC_STOPS:
+        # No fixed departure has line 6.
+        for line in (None, "6"):
+            result = tool(stop, line)
+            if stop == "Kopiec Wandy":
+                assert result["departures"] == []
+                assert result["directions"] == ["Dworzec Towarowy", "Pleszów"]
+            else:
+                assert "directions" not in result, (stop, line)
+
 
 # AEV-AC23, AC 10
 def test_a_line_with_no_fixed_departure_at_a_stop_never_stops_there() -> None:
