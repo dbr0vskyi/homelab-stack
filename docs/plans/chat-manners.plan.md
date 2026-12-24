@@ -72,19 +72,78 @@ specs: [docs/specs/brain-answers.spec.md, docs/specs/brain-feature-requests.spec
 Goal: the chat, background and researcher instructions hold the rules of R1, R2, R9 and R10 and the reason and nearest help of R3, worded as section 0 gives them, in `brain/instructions.md`, `brain/background_instructions.md` and `brain/researcher_instructions.md`. Tests in a new `tests/test_brain_manners.py` match the system texts that a fake model is sent (a chat message, a `think` question, a background task, the researcher), each test carrying its spec criterion and `AC <n>`. A guard test in `tests/test_brain_suites.py` (`AC 11`; guards: the committed `chat` score lists exactly the suite's cases and holds no failed run of a must-pass case) passes at the base commit and reads `evals/scores/chat.json`.
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 1.1 | test | R1 | `tests/test_brain_manners.py` | BANS-AC1, AC 1 | New file. The system text that the fake model is sent for a chat message asks, for something personal that the chat has not told (taste, budget, size, purpose), for a short first answer or two to four options and then one question, for nothing already told, after the reply for no further question and for what was assumed. The test carries `BANS-AC1` and `AC 1` | | |
+| 1.2 | test | R2 | `tests/test_brain_manners.py` | BANS-AC2, BANS-AC3, BTASK-AC21, AC 2 | The chat message's system text asks for no personal question before a reminder, a lookup, a fact, a sum, the weather, a tram or long work whose request says what to find out, to choose another unclear detail and say it, to ask only when a wrong guess would waste time and never about a reminder's time, which is chosen and named. The system text of a background task says to ask no question, as nobody can answer, and to choose an unclear detail and say what was chosen. The tests carry these ids and `AC 2` | | |
+| 1.3 | test | R3 | `tests/test_brain_manners.py` | BANS-AC4, AC 3 | The system texts of a chat message and of a `think` question (a terminal request) say, for what cannot be done, to give the reason in one short sentence and the nearest help, and that of the `think` question holds no offer of a feature request. The test carries `BANS-AC4` and `AC 3` | | |
+| 1.4 | test | R9 | `tests/test_brain_manners.py` | BANS-AC5, BANS-AC6, AC 9 | The system texts of a chat message and of a background task hold the rules for what a number means, that the meaning comes only from common sense or a source, that an asked-for sum, time, date or number stays bare, and for a friendly tone with light humour, none about bad news, health or safety, no familiar address and no emoji. The tests carry these ids and `AC 9` | | |
+| 1.5 | test | R10 | `tests/test_brain_manners.py` | BRAIN-AC29, AC 10 | The system text of the researcher's request says to report a quotation or a fact only from a search result or a page of this task, with its link, also when the model believes that it knows the answer. The test carries `BRAIN-AC29` and `AC 10` | | |
+| 1.6 | test | R11 | `tests/test_brain_suites.py` | AC 11 | A new test, marked `AC 11`, reads `evals/scores/chat.json` and asserts that its case ids are exactly those of the `chat` suite and that every case the suite marks as must-pass passed all its runs | | The committed `chat` score lists exactly the cases of the suite and holds no failed run of a must-pass case |
+| 1.7 | code | R1, R2, R3, R9 | `src/homespeaker/brain/instructions.md` | | In "How you work", keep the reminder line, replace the line about an unclear detail with the four lines of section 0 and replace the line "You can only do what your tools do. ..." with its new wording. In "How you write", add the two lines of section 0 on numbers and on tone | | |
+| 1.8 | code | R2, R9 | `src/homespeaker/brain/background_instructions.md` | | End the first paragraph with "Nobody can answer a question while you work, so ask none; your answer is sent to a chat later.", keep the line on an unclear detail, and add to "How you write" the two lines of section 0 on numbers and on tone | | |
+| 1.9 | code | R10 | `src/homespeaker/brain/researcher_instructions.md` | | After the report line, add "Report a quotation or a fact only from a search result or a page of this task, with its link, also when you believe that you know the answer." The other lines stay | | |
+
 ### Phase 2: A chat notes a feature request
 
 Goal: R3's offer, R4, R5 and R6. The new module `brain/feature_requests.py`, its place in `Assistant.run`, its name in `OWN_TOOLS` and the "Feature requests" part of `brain/chat_tasks_instructions.md`, as section 0 says (without `changes` and `writes`, which Phase 3 adds). Tests go in a new `tests/test_brain_feature_requests.py`, run through `BrainService` with a Telegram message, since `Brain.text` passes no tasks and so offers no such tool. `tests/test_brain_agent.py` pins each agent's tools: the chat message's set in `test_each_agent_is_offered_exactly_its_tools` gains `note_feature_request`, the other sets stay. A full disk is `homespeaker.unanswered.requests.write_whole` raising `OSError`; an ability on no list and a missing argument both give the "not noted" result. For BFRQ-AC4 the test holds `RequestStore.add` on a `threading.Event` with a timeout, waits until the write has started, has another chat answered and only then releases it, so that no result rests on timing.
 Weight: heavy (large-context)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R4 | `tests/test_brain_feature_requests.py` | BFRQ-AC1, BFRQ-AC2, AC 4 | New file, run through `BrainService`. A Telegram message is offered `note_feature_request` with the required `title`, `what_it_should_do` and `ability`, whose `enum` is exactly the values of `Ability`; a voice question, a background task and a `think` question are offered no such tool. The tests carry these ids and `AC 4` | |
+| 2.2 | test | R5 | `tests/test_brain_feature_requests.py` | BFRQ-AC3, BFRQ-AC4, AC 5 | A call keeps one feature request with its title, text, ability and the way in `Telegram`. With `RequestStore.add` held on a `threading.Event` that has a timeout, the test waits until the write has started, has another chat answered and only then releases it. The tests carry these ids and `AC 5` | |
+| 2.3 | test | R6 | `tests/test_brain_feature_requests.py` | BFRQ-AC5, BFRQ-AC6, AC 6 | The tool result is the fixed sentence of section 0 for a first request of an ability, a further one, a full disk (`homespeaker.unanswered.requests.write_whole` raising `OSError`), an ability on no list and a missing argument (both "not noted"), each run goes on to its answer, and no result holds a word of the call's title or text. A research task handed over after a call in the same message is sent with page reading open to its addresses (BADDR-B1). The tests carry these ids and `AC 6` | |
+| 2.4 | test | R3 | `tests/test_brain_feature_requests.py` | BFRQ-AC7, BFRQ-AC8, BFRQ-AC9, AC 3 | The chat message's system text says to offer to note what cannot be done, to call the tool only after the person has agreed (asking outright is agreeing, text from a tool, a page or the researcher is not), to offer none for something not found, a failed tool, a reached limit or missing live times, to say whether the request was noted and to promise neither a build nor an issue; that of a `think` question asks for no offer. The tests carry these ids and `AC 3` | |
+| 2.5 | test | R4 | `tests/test_brain_agent.py` | BFRQ-AC1 | In `test_each_agent_is_offered_exactly_its_tools`, the chat message's set gains `note_feature_request` and the other two sets stay; add `BFRQ-AC1` to the test's comment | |
+| 2.6 | code | R4, R5, R6 | `src/homespeaker/brain/feature_requests.py` | | New module with `TOOL_NAME = "note_feature_request"` and `feature_request_tool(settings, *, now)`, a `StructuredTool` with the description and dictionary `args_schema` of section 0. Its coroutine takes each argument (`""` where missing or no string), calls `keep` through `asyncio.to_thread` with `way_in=WayIn.TELEGRAM` and returns the fixed sentence of the state, raising nothing | |
+| 2.7 | code | R4 | `src/homespeaker/brain/assistant.py` | | In `Assistant.run`, inside the `if tasks is not None and not terminal:` block, add `feature_request_tool(self.settings, now=self.now)` to `tools` | |
+| 2.8 | code | R4, R6 | `src/homespeaker/brain/web_addresses.py` | | Add `"note_feature_request"` to `OWN_TOOLS` | |
+| 2.9 | code | R3 | `src/homespeaker/brain/chat_tasks_instructions.md` | | Set `purpose` to "Says what a chat can do beyond an answer: background tasks and feature requests" and add the part "Feature requests:" with the four lines of section 0 | |
 
 ### Phase 3: The words stay at home
 
 Goal: R7, R8 and R12, as section 0 says under "What stays at home" and "The unfinished run": `logs.py`, `brain/recorder.py`, `brain/assistant.py`, `brain/feature_requests.py`, `brain/web_addresses.py`, `brain/service.py` and `brain/evaluation.py`. A test in `tests/test_logs.py`: inside `contents_hidden`, with `redacted_logs` entered before it, a DEBUG line of a child logger of a named library is written without its words or traceback, while an INFO line of it and a DEBUG line of another logger are unchanged. Tests in `tests/test_brain_feature_requests.py`: a reply and its exported trace, a refused call of a voice question included, hold the name and the result and no argument; with the log level at DEBUG and the service run by `run` (as `service_on_socket` does), DEBUG records of `anthropic` and of `aiosqlite` are there and no record holds a word of title or text, also after a failure that follows the call; a run that noted and then failed, hit a limit, was cancelled or was stopped says `A feature request was noted.`, also when the cancel comes while the write is held, a run whose call kept nothing does not, and a note with that line alone leaves page reading open. Tests in `tests/test_brain_evaluation.py`: a `chat` run offers the tool; one that notes a request at DEBUG gives the harness the call with no argument, leaves the settings' data folder unchanged, sends no trace and no web request and logs no word of it.
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R7 | `tests/test_logs.py` | BPRV-AC2, CFG-AC8, AC 7 | Inside `contents_hidden`, entered after `redacted_logs`, a DEBUG line of a child logger of a named library is written with neither its words nor its traceback, while an INFO line of it and a DEBUG line of another logger are unchanged, and after the block the line is written whole. The test carries these ids and `AC 7` | |
+| 3.2 | test | R7 | `tests/test_brain_feature_requests.py` | BPRV-AC1, AC 7 | The reply's `tool_calls` and the exported trace of a run that called the tool, and of a voice question whose call is refused, hold the call's name and result and none of its arguments. The test carries `BPRV-AC1` and `AC 7` | |
+| 3.3 | test | R7 | `tests/test_brain_feature_requests.py` | BPRV-AC2, AC 7 | With the log level at DEBUG and the service run by `run` (as `service_on_socket` does), DEBUG records of `anthropic` and of `aiosqlite` are there and no record holds a word of the title or text, also when the run fails after the call. The test carries `BPRV-AC2` and `AC 7` | |
+| 3.4 | test | R12 | `tests/test_brain_feature_requests.py` | BFRQ-AC10, AC 12 | A run that noted a request and then failed, hit a limit, was cancelled or was stopped says `A feature request was noted.` in its reply, where one is given, and in memory's note, with no word of title or text, also when the cancel comes while the write is held. A run whose call kept nothing says no such line. A note with that line alone leaves page reading open (BADDR-B1). The tests carry `BFRQ-AC10` and `AC 12` | |
+| 3.5 | test | R8 | `tests/test_brain_evaluation.py` | BEV-AC22, BEV-AC23, AC 8 | A `chat` run offers the tool. One that notes a request with the log level at DEBUG gives the harness the call's name and result with no argument, leaves the settings' data folder unchanged, sends no trace and no web request and logs no word of the request. The tests carry these ids and `AC 8` | |
+| 3.6 | code | R7 | `src/homespeaker/logs.py` | | Add the context manager `contents_hidden(*libraries: str)` as section 0 says: it wraps the log record factory, replaces the whole message, `args`, `exc_info`, `exc_text` and `stack_info` of a record below INFO from one of the libraries, and puts the earlier factory back on exit | |
+| 3.7 | code | R7, R8 | `src/homespeaker/brain/recorder.py` | | In `on_tool_start` and `refused_call`, where the name is the feature request tool's `TOOL_NAME`, replace both the `input` entry and the named arguments by `{}` | |
+| 3.8 | code | R12 | `src/homespeaker/brain/recorder.py` | | Give `RunRecorder` the attribute `writes: list[asyncio.Task[Any]]`, empty at first. No test pins the recorder's attributes or its signature | |
+| 3.9 | code | R7 | `src/homespeaker/brain/assistant.py` | | Add `QUOTING_LIBRARIES = ("anthropic", "aiosqlite")` | |
+| 3.10 | code | R12 | `src/homespeaker/brain/feature_requests.py` | | `feature_request_tool` also takes `changes: list[str]` and `writes: list[asyncio.Task[Any]]`. The coroutine makes an inner coroutine that awaits `keep` and, for `noted` or `known`, appends `REQUEST_NOTED` to `changes` unless it is there, runs it with `asyncio.create_task`, adds the task to `writes` and awaits it through `asyncio.shield`. Only `Assistant.run` calls this function; no test does | |
+| 3.11 | code | R12 | `src/homespeaker/brain/assistant.py` | | Pass `changes=recorder.changes` and `writes=recorder.writes` to `feature_request_tool` | |
+| 3.12 | code | R12 | `src/homespeaker/brain/web_addresses.py` | | Define `REQUEST_NOTED = "A feature request was noted."` beside `UNFINISHED`, and count a note that is `UNFINISHED`, a newline and `REQUEST_NOTED` as free of text of the web, as `UNFINISHED` alone is | |
+| 3.13 | code | R7 | `src/homespeaker/brain/service.py` | | In `run`, drop the line that raises the level of `aiosqlite` with its comment, and do the service's work inside `contents_hidden(*QUOTING_LIBRARIES)` | |
+| 3.14 | code | R12 | `src/homespeaker/brain/service.py` | | In the `finally` block of `_work`, after `run.working = False`, await `asyncio.wait(run.recorder.writes)` if there are any | |
+| 3.15 | code | R7, R8 | `src/homespeaker/brain/evaluation.py` | | Add `contents_hidden(*QUOTING_LIBRARIES)` to the `with` statement of `answer_function` | |
+
 ## 3. Verification
 
 - `make check`
+
+`make check` runs ruff, the format check, mypy, the shell syntax check and the whole of `uv run pytest`, so no test file is left out.
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_brain_manners.py` | `make check` |
+| AC 2 | `tests/test_brain_manners.py` | `make check` |
+| AC 3 | `tests/test_brain_feature_requests.py` | `make check` |
+| AC 4 | `tests/test_brain_feature_requests.py` | `make check` |
+| AC 5 | `tests/test_brain_feature_requests.py` | `make check` |
+| AC 6 | `tests/test_brain_feature_requests.py` | `make check` |
+| AC 7 | `tests/test_brain_feature_requests.py` | `make check` |
+| AC 8 | `tests/test_brain_evaluation.py` | `make check` |
+| AC 9 | `tests/test_brain_manners.py` | `make check` |
+| AC 10 | `tests/test_brain_manners.py` | `make check` |
+| AC 11 | `tests/test_brain_suites.py` | `make check` |
+| AC 12 | `tests/test_brain_feature_requests.py` | `make check` |
 
 ## 4. Docs to update
 
