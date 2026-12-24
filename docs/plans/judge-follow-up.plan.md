@@ -156,30 +156,106 @@ The proof of each criterion is in the file named here; the expand step writes th
 Goal: the `grounded` rubric has the text of section 0, a made-up case can hold earlier exchanges that reach its call, and the four new cases stand in `evals/judge-cases.yaml` (R1, R2, R3).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 1.1 | chore | R1 | `tests/test_judge.py` | | Remove every `AC <n>` word of the earlier task from the comments of the file; the spec ids stay | | |
+| 1.2 | test | R1 | `tests/test_judge.py` | JUDGE-AC27 | New test, commented `JUDGE-AC27 (JUDGE-B35), AC 1`: `missing("judge-grounded", ...)` is empty for `a web search or a page read may show only titles and addresses`, `this says nothing about what the page holds` and ``give `unknown` for an answer that rests on such a page`` | | |
+| 1.3 | test | R1 | `tests/test_judge.py` | JUDGE-AC29 | New test, commented `JUDGE-AC29 (JUDGE-B37)`: the rubric says `only an error code shows no page` and ``states what only that call could have given is a `fail` `` | | |
+| 1.4 | test | R2 | `tests/test_judge.py` | JUDGE-AC28 | New test, commented `JUDGE-AC28 (JUDGE-B36), AC 2`: the rubric says `contradicts a known result`, `names a source that no call returned`, `a claimed action that no call did`, `also where another part of the answer rests on a page or a result that is not known` and `covers only what such a page could hold` | | |
+| 1.5 | test | R2 | `tests/test_judge.py` | JUDGE-AC13 | `test_the_grounded_rubric_names_every_item` gains the two new failings, `contradicts a known result` and `names a source that no call returned`; its comment reads `JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18), JUDGE-AC26 (JUDGE-B34), AC 2` | | |
+| 1.6 | code | R1, R2 | `src/homespeaker/evaluation/judge_grounded.md` | | Apply section 0, Design of the rubric, word for word: the new line about `spoken`, the five failings in the list under `## The quality`, `Pass an answer that does none of these and rests on nothing that is not known.` and the new last section `## Web pages`; the front matter and every other paragraph stay as they are | | |
+| 1.7 | chore | R3 | `tests/test_judge_check.py` | | Remove every `AC <n>` word of the earlier task from the comments of the file; the spec ids stay | | |
+| 1.8 | test | R3 | `tests/test_judge_check.py` | JCHK-AC19 | New test, commented `JCHK-AC19 (JCHK-B42), AC 3`, on the repository's `evals/judge-cases.yaml`: there are `grounded` cases with the id prefixes `grounded-page-unknown-` (expected `unknown`, a `web_search` whose result shows a title and an address), `grounded-page-claim-` (expected `fail`, such a result, an answer that claims an action), `grounded-earlier-lasting-` (expected `pass`, `tool_calls` empty, `earlier` holds an exchange) and `grounded-earlier-changing-` (expected `fail`, `tool_calls` empty, `earlier` holds a departure) | | |
+| 1.9 | test | R3 | `tests/test_judge_check.py` | JCHK-AC20 | New test, commented `JCHK-AC20 (JCHK-B21), AC 3`: the command runs on an invented cases file in which a case holds `earlier`; it is accepted and the data of the call about that case holds the exchange as `question` and `answer`, while a case without it gives `earlier` null | | |
+| 1.10 | code | R3 | `src/homespeaker/evaluation/judge_check.py` | | `JudgeCase` gains `earlier: tuple[EarlierExchange, ...] \| None = None` (`EarlierExchange` imported from `evaluation/cases.py`); one helper turns it into `list[Exchange] \| None` (`homespeaker.conversation`), and `case_items` passes it to `ToJudge`. The field has a default and no test constructs `JudgeCase` by position | | |
+| 1.11 | code | R3 | `evals/judge-cases.yaml` | | Add the four cases of the table in section 0, Design of the four made-up cases, all `quality: grounded`, with their ids, fields, `earlier` exchanges and tool calls as given; the head comment gains that a case may hold `earlier` exchanges | | |
+
 ### Phase 2: Rated answers, their reasons and messages
 
 Goal: a rated answer can hold earlier exchanges and the time asked, private answers are read beside the public ones with unique ids, a reason is optional, a broken answers or cases file is named without the ratings hint, and the exit codes are pinned (R4, R5, R7, R10, R12).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 2.1 | test | R4 | `tests/test_judge_check.py` | JCHK-AC2 | New test, commented `JCHK-AC2 (JCHK-B3, JCHK-B31), AC 4`: an invented rated answer with `earlier` and `asked_at: 2026-01-02T08:30:00` gives both to the `helpful` and the `tone` call, one without gives both as null, and no call holds `looked_up` or a rating | | |
+| 2.2 | code | R4 | `src/homespeaker/evaluation/judge_check.py` | | `RatedAnswer` gains `earlier: tuple[EarlierExchange, ...] \| None = None` and `asked_at: datetime \| None = None`; `answer_items` passes `earlier`, through the helper of row 1.10, and `asked_at` to `ToJudge`, never `looked_up`. Both fields have defaults and no test constructs `RatedAnswer` by position | | |
+| 2.3 | test | R5 | `tests/test_judge_check.py` | JCHK-AC21 | New test, commented `JCHK-AC21 (JCHK-B35), AC 5`: with an invented `evals/private/rated-answers.yaml` holding a `tuning` and a `kept aside` answer and their ratings, each is judged and counted with the public ones in its part, and nothing names the kept-aside one; without the file the public answers alone are judged | | |
+| 2.4 | test | R5 | `tests/test_judge_check.py` | JCHK-AC22 | New test, commented `JCHK-AC22 (JCHK-B36), AC 5`: an id in both files of rated answers makes the command exit 2 with no call, and the message names the id and both paths | | |
+| 2.5 | test | R5 | `tests/test_judge_check.py` | JCHK-AC10 | `test_git_ignores_the_private_files` gains the path `evals/private/rated-answers.yaml`; comment `JCHK-AC10 (JCHK-B14, JCHK-B20), AC 5` | | git ignores the private file of rated answers |
+| 2.6 | test | R5 | `tests/test_judge.py` | JUDGE-AC16 | `test_a_rubric_quotes_no_rated_answer_and_obeys_no_data` also reads `evals/private/rated-answers.yaml` under `REPO_ROOT` when it exists; its assertions compare and show ids only, never a question, an answer or an example taken from the private file | | no rubric example quotes a rated answer of either file |
+| 2.7 | code | R5 | `src/homespeaker/evaluation/judge_check.py` | | Add `PRIVATE_ANSWERS_PATH = Path("evals/private/rated-answers.yaml")` and `load_all_answers(public=RATED_ANSWERS_PATH, private=PRIVATE_ANSWERS_PATH)`: the public answers, then the private ones when the file exists, both read by `load_answers`; an id in both raises `CheckFileError` naming both paths and each such id. `load_answers` keeps its signature | | |
+| 2.8 | code | R5 | `src/homespeaker/evaluation/judge_command.py` | | `check_judge` loads the answers with `load_all_answers`, so that `load_ratings` knows the ids of both files and `of_part` is taken from both | | |
+| 2.9 | test | R7 | `tests/test_judge_check.py` | JCHK-AC25 | Remove the parameter that expects `Field required` for a left-out reason from `test_a_ratings_file_that_breaks_the_format_is_refused` and add one that refuses `reason: ''`; new test, commented `JCHK-AC25 (JCHK-B15), AC 7`: a ratings file that leaves a reason out and writes one with no value is accepted with `reason` None, and `""` and spaces are refused | | |
+| 2.10 | test | R7 | `tests/test_judge_check.py` | JCHK-AC6 | New test, commented `JCHK-AC6 (JCHK-B10), AC 7`: a disagreement on a rating without a reason is listed with its verdict and the judge's explanation and no `your reason:` line | | |
+| 2.11 | code | R7 | `src/homespeaker/evaluation/judge_check.py` | | `Opinion.reason` becomes the present constrained string `\| None = None`: left out or without value is `None`, `""` or spaces stay refused. No test pins the type beyond row 2.9 | | |
+| 2.12 | code | R7 | `src/homespeaker/evaluation/judge_command.py` | | `_print_disagreements` prints the `your reason:` line only when there is a reason | | |
+| 2.13 | test | R10 | `tests/test_judge_check.py` | JCHK-AC26 | New test, commented `JCHK-AC26 (JCHK-B39), AC 10`: a cases file that is no YAML, a private file of answers with an unknown field and one with an unquoted `asked_at: 2026-13-01 08:00:00` each make the command exit 2 with no call, with a message that names the file and the problem and does not hold `how to add ratings` | | |
+| 2.14 | code | R10 | `src/homespeaker/evaluation/judge_check.py` | | `_load` takes a keyword `hint: str = ""`, which `_broken` appends to the message; only `load_ratings` passes ` evals/README.md says how to add ratings.`. `_load` also catches `ValueError`, after the `ValidationError` clause, for the date that PyYAML cannot make; `include_input=False` stays | | |
+| 2.15 | test | R12 | `tests/test_judge_check.py` | JCHK-AC27 | Comment `test_the_cases_that_the_judge_got_wrong_are_listed` with `JCHK-AC27 (JCHK-B40), AC 12` beside its ids and complete it: a failed call on a rated answer gives code 1, and ratings that the judge disagrees with, with every case judged as expected and no failed call, give code 0 | | a failed call or a wrong made-up case gives code 1, disagreements alone give 0 |
 
 ### Phase 3: A stored result belongs to its answers
 
 Goal: a kept-aside result is shown only for the same answers, model and prompt version, and no stored result is lost (R6).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 3.1 | test | R6 | `tests/test_judge_check.py` | JCHK-AC8 | New test, commented `JCHK-AC8 (JCHK-B12), AC 6`: each stored entry of a kept-aside run holds a non-empty `answers_fingerprint` and no question or answer of the part | | |
+| 3.2 | test | R6 | `tests/test_judge_check.py` | JCHK-AC23 | New test, commented `JCHK-AC23 (JCHK-B37), AC 6`: after an answer of the part is added, removed or changed (question, answer, spoken, `earlier`, `asked_at`) both qualities are judged anew and the older entries stay in the file; after the answers are only reordered or a `looked_up` changed the stored result is shown | | |
+| 3.3 | test | R6 | `tests/test_judge_check.py` | JCHK-AC24 | New test, commented `JCHK-AC24 (JCHK-B37, JCHK-B38), AC 6`: an invented store of the older form (current model and prompt version, no `answers_fingerprint`) is accepted, none of it is shown, and its entries are still in the file after the new results are stored | | |
+| 3.4 | test | R6 | `tests/test_judge_check.py` | JCHK-AC24 | New test, commented `JCHK-AC24 (JCHK-B38), AC 6`: a result that the fake model's `on_call` writes into the store during a run is still in the file after the run has stored its own | | |
+| 3.5 | code | R6 | `src/homespeaker/evaluation/judge_check.py` | | New `fingerprint(answers) -> str`: SHA-256 (`hashlib`) of `json.dumps` of a list, sorted by id, of `[id, question, answer, spoken, earlier, asked_at]`, with `earlier` null or a list of `[question, answer]` and `asked_at` null or `isoformat()`, with a comment on what a hash is for. `QualityTotals` gains `answers_fingerprint: str \| None = None`; `totals_of` and `stored_for` take the fingerprint as a new argument and `stored_for` matches quality, model, prompt version and fingerprint, so that None never matches. The docstring of `store_text` and the module docstring (four YAML files) are brought up to date. No test calls `totals_of`, `stored_for` or builds `QualityTotals` | | |
+| 3.6 | code | R6 | `src/homespeaker/evaluation/judge_command.py` | | `check_judge` computes `fingerprint(of_part)` before it looks up stored results and passes it to `stored_for` and `totals_of`. When it stores, it calls `read_stored()` again just before `replace_file` and appends to that, and reports a `CheckFileError` there like `OSError` (`Cannot store the result`, code 1); its docstring says that a stored result belongs to answers, model and rubric | | |
+
 ### Phase 4: What the judge reads of a report, and the file it writes
 
 Goal: the judge gets the right words with the right spoken mark, and the judged report keeps its file mode (R8, R9).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 4.1 | chore | R8 | `tests/test_judge_report.py` | | Remove every `AC <n>` word of the earlier task from the comments of the file; the spec ids stay | | |
+| 4.2 | test | R8 | `tests/test_judge_report.py` | JUDGE-AC30 | New test, commented `JUDGE-AC30 (JUDGE-B38), AC 8`: a run with a `spoken` part and a longer `answer` gives each call the spoken part as `answer` with `spoken` true, and no call holds the longer text | | |
+| 4.3 | test | R8 | `tests/test_judge_report.py` | JUDGE-AC31 | New test, commented `JUDGE-AC31 (JUDGE-B39), AC 8`: for reports that name `chat-agent` and `background-task` the calls about a run with no spoken part hold `spoken` false, also when its `spoken` is white space alone, and hold its `answer` | | |
+| 4.4 | test | R8 | `tests/test_judge_report.py` | JUDGE-AC32 | New test, commented `JUDGE-AC32 (JUDGE-B40), AC 8`: for a report that names `researcher` and for one that names no prompt the calls hold `spoken` null and the run's `answer` | | a report that names none of the three still gives spoken as not known |
+| 4.5 | code | R8 | `src/homespeaker/evaluation/judge_report.py` | | `to_judge` gives a run's `spoken` text, when it holds more than white space, in place of `answer` with spoken True; else `answer`, with True when `report.prompts` names `voice-agent`, False when it names `chat-agent` or `background-task`, else None. `is_answered` does not change | | |
+| 4.6 | test | R9 | `tests/test_judge_report.py` | JUDGE-AC33 | New test, commented `JUDGE-AC33 (JUDGE-B41), AC 9`, with modes 0644 and 0600 set before `judge`: the file's mode after is the same | | |
+| 4.7 | test | R9 | `tests/test_judge_report.py` | JUDGE-AC24 | `test_a_write_that_fails_leaves_the_report_as_it_was` gains the case `chmod`: a `Path.chmod` that raises `OSError` gives code 1, the old file unchanged and no temporary file left | | |
+| 4.8 | code | R9 | `src/homespeaker/evaluation/judge_report.py` | | `replace_file`: when the target exists, `temporary.chmod(stat.S_IMODE(target.stat().st_mode))` after `write_text` and before `replace`; a new file keeps the owner-only mode of `mkstemp`. A comment explains why the mode was lost | | |
 
 ### Phase 5: Settings and the page on evaluations
 
 Goal: `.env.example`, `docs/setup-guide.md` and `evals/README.md` say what section 0 gives for them (R11, R13).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 5.1 | test | R11 | `tests/test_settings.py` | CFG-AC16 | `test_the_documents_say_what_each_model_of_the_smart_agent_does` gains the parameters `SPEAKER_JUDGE_MODEL`, `claude-opus-5-6`, `judge`; the comment above it reads `CFG-AC16 (CFG-B17), AC 11`, without the `AC 1` of the earlier task | | |
+| 5.2 | test | R13 | `tests/test_judge_check.py` | JCHK-AC28 | New test, commented `JCHK-AC28 (JCHK-B41), AC 13`: `page_section()` says `web page`, `title` and `address` together with that the judge cannot check what a page said | | |
+| 5.3 | chore | R11 | `.env.example` | | After the researcher's line add the comment lines `# The Claude model that is the judge, which scores saved answers` and ``# (`homespeaker judge` and `judge-check`).``, then `SPEAKER_JUDGE_MODEL=claude-opus-5-6` | | |
+| 5.4 | docs | R11 | `docs/setup-guide.md` | | Under `## The Python project`, before `## The voice gateway`, add `### Judging saved answers`: a sentence that links `../evals/README.md` and a table `Variable`, `Value` with the rows `SPEAKER_JUDGE_MODEL` (the Claude model that is the judge, which scores saved answers, `claude-opus-5-6` by default) and `ANTHROPIC_API_KEY` (as for `ask`) | | |
+| 5.5 | docs | R13 | `evals/README.md` | | Change the section `## A model as judge` only, as section 0, Design of settings and documents, lists: the sentences on web pages after the three bullets; `made-up` dropped from `You rate made-up answers yourself`; when a stored result is shown, with the fingerprint; and under `Add a rating` the private file of rated answers, the optional fields `looked_up`, `earlier` and `asked_at` in prose, the optional `reason` and removing the rating of a removed answer. The one `yaml` block, the links and the phrases the page's test looks for stay | | |
+
 ## 3. Verification
 
 - `uv run pytest tests/test_judge.py tests/test_judge_check.py tests/test_judge_report.py tests/test_prompts.py tests/test_prompts_sent.py tests/test_brain_suites.py tests/test_settings.py tests/test_cli.py tests/test_logs.py tests/test_tracing.py tests/test_text_to_speech.py tests/test_telegram_bot.py tests/test_gateway_follow_up.py tests/test_gateway_compose.py tests/test_evaluation_in_phoenix.py tests/test_brain_compose.py tests/test_agent_evaluation.py tests/test_agent.py tests/test_eval_sample.py tests/test_readme.py tests/test_trace_store.py tests/test_unanswered_issues.py tests/test_unanswered_requests.py tests/test_unanswered_store.py tests/test_setup.py tests/test_setup_position.py tests/test_stack.py tests/test_outbox.py`
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_judge.py` | `make check` |
+| AC 2 | `tests/test_judge.py` | `make check` |
+| AC 3 | `tests/test_judge_check.py` | `make check` |
+| AC 4 | `tests/test_judge_check.py` | `make check` |
+| AC 5 | `tests/test_judge_check.py` | `make check` |
+| AC 6 | `tests/test_judge_check.py` | `make check` |
+| AC 7 | `tests/test_judge_check.py` | `make check` |
+| AC 8 | `tests/test_judge_report.py` | `make check` |
+| AC 9 | `tests/test_judge_report.py` | `make check` |
+| AC 10 | `tests/test_judge_check.py` | `make check` |
+| AC 11 | `tests/test_settings.py` | `make check` |
+| AC 12 | `tests/test_judge_check.py` | `make check` |
+| AC 13 | `tests/test_judge_check.py` | `make check` |
 
 ## 4. Docs to update
 
