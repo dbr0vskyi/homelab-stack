@@ -13,9 +13,10 @@ from .words import DEFAULT_PATH, VARIABLE, WordList
 
 PRIVATE_WORD = "a private word"
 ADDRESS_ADVICE = (
-    "To use GitHub's private address, run: git config user.email "
-    "'<your GitHub number and name>@users.noreply.github.com'\n"
-    "GitHub shows it in your settings, under Emails."
+    "Turn on GitHub's private email address: in your GitHub settings, under Emails, "
+    "choose 'Keep my email addresses private'.\n"
+    "Then set the address that page shows: git config user.email "
+    "'<your GitHub number and name>@users.noreply.github.com'"
 )
 
 

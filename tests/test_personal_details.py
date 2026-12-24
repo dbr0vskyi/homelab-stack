@@ -175,7 +175,7 @@ def git(folder: Path, *arguments: str) -> None:
     subprocess.run(["git", *identity, *arguments], cwd=folder, check=True, capture_output=True)
 
 
-# PERS-AC19, AC 10
+# PERS-AC19, AC 8
 def test_a_list_in_the_clone_is_read_only_when_git_ignores_it(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -462,7 +462,6 @@ def test_each_shape_is_named_and_one_place_is_reported_once(home: Path) -> None:
     assert "git config" not in output
 
 
-# PERS-AC14, AC 5
 def test_an_address_is_not_searched_for_words(home: Path) -> None:
     checker = report.Checker(listed(home, "zorvex"))
 

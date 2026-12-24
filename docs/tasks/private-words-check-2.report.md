@@ -17,7 +17,7 @@
 | AC 11 | done | `tests/test_personal_hooks.py::test_an_allowed_value_passes_at_commit` |
 | AC 12 | done | `tests/test_dev_checks.py::test_a_pull_request_that_adds_a_shape_fails` |
 | AC 13 | done | `tests/test_dev_checks.py::test_the_tracked_files_hold_no_shape_beyond_the_allowed_ones` |
-| AC 14 | done | The criterion is about what the setup guide and `CLAUDE.md` say, which no command or call produces, so its tests only read those two documents. |
+| AC 14 | done | `tests/test_personal_hooks.py::test_the_guides_command_has_commits_and_pushes_checked` |
 | AC 15 | done | `tests/test_personal_hooks.py::test_the_check_of_a_commit_takes_under_two_seconds` |
 | AC 16 | done | The criterion is the result of `make check` itself, which a test that this command runs cannot call without running itself again. |
 
@@ -30,6 +30,7 @@ The final run of the plan's commands comes after this report. These are the earl
 - Phase 3: `tests/test_personal_hooks.py` and `tests/test_dev_checks.py` together, 87 passed. After a one-line format fix, only the `without_the_package` tests were run again, 2 passed.
 - Phase 4: `tests/test_dev_checks.py`, 27 passed.
 - Join, after the test changes below: `uv run pytest tests/test_personal_hooks.py tests/test_dev_checks.py`, 103 passed, with one warning from `pytest-socket` in the test that checks the network is blocked.
+- After the review's findings: the assertion for the new address advice failed first (6 tests of a refused address). Then `uv run pytest tests/test_personal_details.py tests/test_personal_hooks.py tests/test_dev_checks.py`, 225 passed, with the same `pytest-socket` warning.
 - The new CI step has not run on GitHub.
 
 ## Specs checked outside the plan's front matter
@@ -40,6 +41,9 @@ The final run of the plan's commands comes after this report. These are the earl
 
 - Join: tests added to `tests/test_personal_hooks.py` that the plan's rows do not list, because AC 4, AC 6, AC 8, AC 9 and AC 10 were proved only by tests that call the package's functions. They go through `make text-check` or `git commit`. `test_an_allowed_value_passes_at_commit` also asserts now that an allow line cannot allow a listed word (the second half of AC 11).
 - After the first gate: in `tests/test_personal_hooks.py` and `tests/test_dev_checks.py`, the `AC` comments of seven tests with a multi-line `parametrize` moved from above the decorators to above `def`, because the gate did not read them as carried. No test code changed.
+- After the review: the advice for a refused address in `report.py` now says to turn on GitHub's private email address before it names `git config user.email` (DEV-B15), and `assert_address_refusal` checks that it does.
+- After the review: criterion ids were taken off tests that did not assert their criterion (AC 14 on four hook tests, AC 10 on the list-in-the-clone test, which now carries AC 8, PERS-AC14 and AC 5 on the test of an address and listed words, PERS-AC12 on the refused merge message, which now carries DEV-AC13). Rows 2.1 and 3.1 name AC 14 in `Proves`; in their file it is now carried by one new test, which runs `make hooks` as the setup guide says and then has a commit and a push refused.
+- After the review: the tests of a first commit, an amended root commit and a merge message now also assert why the commit is refused.
 - Join: the test of the tracked files in `tests/test_dev_checks.py` (row 4.1) now checks them through the `text` mode, not through the function that finds shapes.
 - Phase 2: with `core.commentChar=auto` no comment line is dropped from a message, which only widens what is checked. The plan did not spell this out.
 - Phase 2: `scripts/install-hooks.sh` refuses a foreign hook before it runs `pre-commit install`. The plan did not give the order.

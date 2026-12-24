@@ -204,10 +204,10 @@ def test_a_file_that_changes_its_type_is_checked(clone: Clone) -> None:
 def test_a_first_commit_is_checked(empty_clone: Clone) -> None:
     empty_clone.stage("notes.txt", "zorvex\n")
 
-    empty_clone.assert_refused("git", "commit", "-m", "start")
+    assert "a private word" in empty_clone.assert_refused("git", "commit", "-m", "start")
 
 
-# DEV-AC13, AC 14
+# DEV-AC13
 def test_a_work_tree_without_the_package_is_checked(clone: Clone) -> None:
     for folder in (PACKAGE, PACKAGE.parent, PACKAGE.parent.parent):
         (clone.folder / folder).rmdir()
@@ -219,7 +219,6 @@ def test_a_work_tree_without_the_package_is_checked(clone: Clone) -> None:
     clone.assert_made("git", "commit", "-m", "a change")
 
 
-# AC 14
 @pytest.mark.parametrize("name", ["commit-msg", "pre-push"])
 def test_installing_keeps_a_hook_of_someone_else(clone: Clone, name: str) -> None:
     hook = clone.folder / ".git" / "hooks" / name
@@ -233,7 +232,6 @@ def test_installing_keeps_a_hook_of_someone_else(clone: Clone, name: str) -> Non
     assert hook.read_text(encoding="utf-8") == own
 
 
-# AC 14
 def test_a_second_install_refreshes_the_copies(clone: Clone) -> None:
     hooks = clone.folder / ".git" / "hooks"
     with (hooks / "commit-msg").open("a", encoding="utf-8") as hook:
@@ -307,7 +305,9 @@ def test_an_amend_does_not_report_what_the_parent_holds(clone: Clone) -> None:
 def test_an_amended_root_commit_is_checked(empty_clone: Clone) -> None:
     empty_clone.unchecked_commit("notes.txt", "zorvex\n")
 
-    empty_clone.assert_refused("git", "commit", "--amend", "-m", "reworded")
+    refusal = empty_clone.assert_refused("git", "commit", "--amend", "-m", "reworded")
+
+    assert "a private word" in refusal
 
 
 def two_branches(clone: Clone, side: str, main_file: str = "other.txt") -> None:
@@ -328,11 +328,13 @@ def test_a_merge_does_not_report_what_a_parent_holds(clone: Clone) -> None:
     clone.assert_made("git", "merge", "--no-edit", "side")
 
 
-# PERS-AC12, AC 1
+# DEV-AC13, AC 1
 def test_a_merge_without_conflicts_is_checked(clone: Clone) -> None:
     two_branches(clone, "one\ntwo\nthree\nfour\n")
 
-    clone.assert_refused("git", "merge", "-m", "take zorvex", "side")
+    refusal = clone.assert_refused("git", "merge", "-m", "take zorvex", "side")
+
+    assert "a private word in the commit message" in refusal
 
 
 # PERS-AC12, AC 1
@@ -462,6 +464,8 @@ def test_a_wrong_argument_exits_2_and_is_not_repeated(
 
 def assert_address_refusal(refusal: str) -> None:
     assert "an email address" in refusal
+    # The name GitHub gives the setting that turns its private address on.
+    assert "Keep my email addresses private" in refusal
     assert "git config user.email" in refusal
     assert "users.noreply.github.com" in refusal
     assert BAD_ADDRESS not in refusal
@@ -701,7 +705,7 @@ def test_a_commit_that_the_remote_has_is_not_checked(clone: Clone, remote: Path)
     assert_pushed(clone, "origin", "main")
 
 
-# DEV-AC16, AC 14
+# DEV-AC16
 def test_a_push_from_a_work_tree_without_the_package_is_checked(clone: Clone, remote: Path) -> None:
     for folder in (PACKAGE, PACKAGE.parent, PACKAGE.parent.parent):
         (clone.folder / folder).rmdir()
@@ -831,6 +835,27 @@ def test_a_push_of_a_commit_under_a_refused_address_is_refused(
 
     assert_address_refusal(refusal)
     assert f"commit {clone.head()[:10]}, the {role}'s address" in refusal
+
+
+# DEV-AC23, AC 14
+def test_the_guides_command_has_commits_and_pushes_checked(clone: Clone, remote: Path) -> None:
+    guide = (REPO_ROOT / "docs" / "setup-guide.md").read_text(encoding="utf-8")
+    assert "\nmake hooks " in guide
+    # A new clone of this project: its files are there and no hook of the check is.
+    for name in ("Makefile", "scripts/install-hooks.sh", "scripts/personal-details-hook.sh"):
+        clone.write(name, (REPO_ROOT / name).read_text(encoding="utf-8"))
+    for source in (REPO_ROOT / PACKAGE).glob("*.py"):
+        clone.write(str(PACKAGE / source.name), source.read_text(encoding="utf-8"))
+    for name in ("commit-msg", "pre-push"):
+        (clone.folder / ".git" / "hooks" / name).unlink()
+
+    installed = clone.run("make", "hooks")
+
+    assert installed.returncode == 0, output(installed)
+    clone.stage("notes.txt", "zorvex\n")
+    assert "a private word" in clone.assert_refused("git", "commit", "-m", "a change")
+    clone.git("commit", "--quiet", "--no-verify", "-m", "past the hooks")
+    assert "a private word" in assert_push_refused(clone, remote, "origin", "main")
 
 
 # PERS-AC10, AC 11
