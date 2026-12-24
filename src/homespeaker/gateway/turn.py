@@ -37,7 +37,7 @@ from homespeaker.clock import utc_now
 from homespeaker.conversation import Conversation, Exchange
 from homespeaker.gateway import hand_over
 from homespeaker.gateway.device import DeviceClient
-from homespeaker.gateway.follow_up import FollowUps, is_ending, is_silence
+from homespeaker.gateway.follow_up import FollowUps, is_silence
 from homespeaker.gateway.pacing import Pacer
 from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.journal import Journal
@@ -53,6 +53,7 @@ from homespeaker.voice.audio import RATE, rms
 from homespeaker.voice.detector import NO_SPEECH_SECONDS, Recorder, SpeechDetector
 from homespeaker.voice.speech_to_text import Transcriber
 from homespeaker.voice.text_to_speech import Synthesizer, split_sentences
+from homespeaker.voice.words import is_ending
 
 # Pipecat logs with loguru, already while it is imported.
 forward_loguru()
@@ -657,7 +658,9 @@ class _SpeechToTextStage(_Stage):
     async def handle(self, frame: Frame) -> None:
         assert isinstance(frame, _RecordingFrame)  # noqa: S101 (see `takes`)
         transcriber = self._turn.parts.transcriber
-        transcript, self._turn.heard = await stages.transcribe(transcriber, frame.audio)
+        # What speech-to-text logs of a follow-up turn waits with the turn (FUP-B13).
+        with self._turn.held.holding() if self._turn.follow_up else nullcontext():
+            transcript, self._turn.heard = await stages.transcribe(transcriber, frame.audio)
         if self._turn.follow_up:
             # Noise written as punctuation is no word, and words of ending end
             # the turn here: neither is asked (FUP-B6, FUP-B7).

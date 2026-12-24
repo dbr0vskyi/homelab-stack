@@ -12,8 +12,11 @@ import shutil
 import signal
 import socket
 import tempfile
+import threading
+import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,9 +24,10 @@ import pytest
 
 from homespeaker import agent, cli
 from homespeaker.gateway import control, service
+from homespeaker.journal import Journal
 from homespeaker.settings import Settings
 from homespeaker.voice.models import ModelError
-from tests.fake_device import KEY, QUESTION, SPOKEN, FakeDevice, LabelledVoice, wait_until
+from tests.fake_device import KEY, QUESTION, SPOKEN, FakeDevice, LabelledVoice, tone, wait_until
 from tests.fake_speech import (
     FakeDetector,
     FakeTranscriber,
@@ -33,6 +37,7 @@ from tests.fake_speech import (
     write_fake_piper,
 )
 from tests.test_agent import API_KEY, FakeClaude, words
+from tests.test_gateway_tracing import Phoenix, hold, phoenix  # noqa: F401 (a fixture)
 
 HOST = "speaker.invalid"
 
@@ -57,6 +62,19 @@ class CountingDevice(FakeDevice):
         self.connections += 1
 
 
+async def _no_download(*args: object, **kwargs: object) -> None:
+    """In place of the background download, which returns at once."""
+
+
+def without_background_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a whole gateway from downloading a timetable.
+
+    `raising=False`: the tests that guard how the gateway stops also run where
+    `service` has no such name.
+    """
+    monkeypatch.setattr(service, "keep_timetable_ahead", _no_download, raising=False)
+
+
 class Fakes:
     """What the gateway gets in place of the device, the models and Claude."""
 
@@ -72,6 +90,7 @@ class Fakes:
         monkeypatch.setattr(service, "make_device", lambda settings: self.device)
         monkeypatch.setattr(service, "load_models", self.load)
         monkeypatch.setattr(agent, "make_client", lambda settings: self.claude.client)
+        without_background_download(monkeypatch)
 
     def load(self, settings: Settings) -> service.Models:
         self.loads += 1
@@ -131,7 +150,11 @@ def test_a_missing_setting_is_named_and_nothing_is_connected(
     assert fakes.loads == 0
 
 
-def test_it_runs_until_sigterm_then_disconnects_and_removes_its_socket(fakes: Fakes) -> None:
+def stop_once_connected(fakes: Fakes, number: signal.Signals) -> list[bool]:
+    """Send the signal shortly after the gateway has connected.
+
+    Returns a list that gets whether the control socket was there at that moment.
+    """
     seen: list[bool] = []
 
     class Stopped(CountingDevice):
@@ -145,17 +168,115 @@ def test_it_runs_until_sigterm_then_disconnects_and_removes_its_socket(fakes: Fa
 
             def stop() -> None:
                 seen.append(control.socket_path().exists())
-                os.kill(os.getpid(), signal.SIGTERM)
+                os.kill(os.getpid(), number)
 
             asyncio.get_running_loop().call_later(0.1, stop)
 
     fakes.device = Stopped()
+    return seen
+
+
+# GATE-AC32, AC 8
+def test_it_runs_until_sigterm_then_disconnects_and_removes_its_socket(fakes: Fakes) -> None:
+    seen = stop_once_connected(fakes, signal.SIGTERM)
 
     assert cli.main(["gateway"]) == cli.EXIT_OK
 
     assert seen == [True]
     assert not fakes.device.connected
     assert not control.socket_path().exists()
+
+
+# GATE-AC32, AC 8
+def test_sigint_disconnects_and_exits_0(fakes: Fakes) -> None:
+    seen = stop_once_connected(fakes, signal.SIGINT)
+
+    assert cli.main(["gateway"]) == cli.EXIT_OK
+
+    assert seen == [True]
+    assert not fakes.device.connected
+    assert not control.socket_path().exists()
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+# GATE-AC32, AC 8
+def test_a_stop_while_the_models_load_exits_0_and_connects_nothing(
+    fakes: Fakes, number: signal.Signals
+) -> None:
+    socket_gone: list[bool] = []
+
+    def stop_and_hold() -> None:
+        """Runs in the loading thread: stop, and go on loading until the socket is gone."""
+        os.kill(os.getpid(), number)
+        deadline = time.monotonic() + 5
+        while control.socket_path().exists() and time.monotonic() < deadline:
+            time.sleep(0.005)
+        socket_gone.append(not control.socket_path().exists())
+
+    fakes.load_gate = stop_and_hold
+
+    assert cli.main(["gateway"]) == cli.EXIT_OK
+
+    assert socket_gone == [True]
+    assert fakes.device.connections == 0
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+# GATE-AC30, AC 8
+def test_a_stop_during_an_answer_ends_the_turn_on_the_device(
+    fakes: Fakes, number: signal.Signals
+) -> None:
+    fakes.voice.seconds = 3.0  # an answer that is still playing when the signal comes
+
+    async def run() -> None:
+        async with running_gateway(fakes) as task:
+            await fakes.device.wake()
+            await fakes.device.send_speech(SPOKEN)
+            await wait_until(lambda: fakes.device.received)
+            os.kill(os.getpid(), number)
+            assert await asyncio.wait_for(task, 10) == 0
+
+    asyncio.run(run())
+
+    log = fakes.device.log
+    ended = log.index(("event", "RUN_END"))
+    assert ("event", "TTS_STREAM_END") in log[:ended]
+    assert not [kind for kind, _ in log[ended:] if kind == "audio"]
+    assert 0 < len(fakes.device.sent_audio) < len(tone("It is noon.", fakes.voice.seconds))
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+# GATE-AC31, AC 8
+def test_a_stop_waits_for_the_journal_entry_and_the_trace_of_a_turn(
+    fakes: Fakes,
+    phoenix: Phoenix,  # noqa: F811 (the fixture imported above)
+    number: signal.Signals,
+) -> None:
+    release = threading.Event()
+    fakes.claude.on_call = lambda: hold(release)
+
+    async def run() -> None:
+        async with running_gateway(fakes) as task:
+            await fakes.device.wake()
+            await fakes.device.send_speech(SPOKEN)
+            await wait_until(lambda: fakes.claude.requests)
+            os.kill(os.getpid(), number)
+            await wait_until(lambda: not control.socket_path().exists())
+            # The model has not answered yet, so the gateway does not exit.
+            done, _ = await asyncio.wait([task], timeout=0.2)
+            assert not done
+            release.set()
+            assert await asyncio.wait_for(task, 10) == 0
+
+    try:
+        asyncio.run(run())
+    finally:
+        release.set()
+
+    today = datetime.now(UTC).date()
+    day = timedelta(days=1)
+    assert len(Journal(Settings()).read(today - day, today + day)) == 1
+    assert len(phoenix.named("turn")) == 1
 
 
 @pytest.mark.filterwarnings("ignore:A test tried to use socket.socket")  # tried on purpose
@@ -212,6 +333,7 @@ def test_after_several_turns_each_speech_model_has_been_loaded_once(
     claude = FakeClaude(*[words("It is noon.")] * 3)
     monkeypatch.setattr(service, "make_device", lambda settings: device)
     monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+    without_background_download(monkeypatch)
 
     async def run() -> None:
         task = asyncio.create_task(service.run(Settings()))

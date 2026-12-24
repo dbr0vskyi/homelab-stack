@@ -93,4 +93,5 @@ def fixed_departures(stop: str, line: str | None = None) -> DepartureBoard:
         timetable_may_be_out_of_date=False,
         line_never_stops=never_stops,
         directions=_DIRECTIONS.get(name, ()),
+        stop_name=name,
     )

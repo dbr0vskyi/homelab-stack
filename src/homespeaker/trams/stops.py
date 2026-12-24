@@ -48,7 +48,7 @@ class UnknownStopError(Exception):
 
     `by_spelling` holds up to 2 pairs of a stop name and its likeness by spelling
     to the name, the most alike of all stops first. It is empty when stop names
-    contain the name.
+    hold it from the start of a word.
     """
 
     def __init__(
@@ -124,9 +124,10 @@ def find_stop(asked: str, stops: Iterable[tuple[str, str]]) -> list[str]:
     """The platform ids of the stop that `asked` selects.
 
     `stops` are `(stop_id, stop_name)` pairs. The stop whose whole name is
-    `asked` wins, else the only stop whose name contains it. Otherwise
-    `UnknownStopError` holds the closest names: of those that contain it when any
-    does, else of those that are much like it, which may be none.
+    `asked` wins, else the only stop whose name holds it from the start of a
+    word. Otherwise `UnknownStopError` holds the closest names: of those that
+    hold it from the start of a word when any does, else of those that are much
+    like it, which may be none.
     """
     platforms: dict[str, list[str]] = {}
     names: dict[str, str] = {}  # folded name to the name to show
@@ -138,7 +139,10 @@ def find_stop(asked: str, stops: Iterable[tuple[str, str]]) -> list[str]:
     wanted = fold(asked)
     if wanted in platforms:
         return platforms[wanted]
-    containing = [key for key in platforms if wanted in key]
+    # No letter or digit may stand before the text: `(?<!...)` looks behind
+    # without taking a character, and `[^\W_]` is one letter or digit.
+    word_start = re.compile(r"(?<![^\W_])" + re.escape(wanted))
+    containing = [key for key in platforms if word_start.search(key)]
     if len(containing) == 1:
         return platforms[containing[0]]
 

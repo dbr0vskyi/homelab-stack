@@ -235,6 +235,37 @@ def test_a_name_that_only_sounds_like_a_stop_is_offered_it() -> None:
     assert refused("kwoks", stops) == ("Quox",)
 
 
+@pytest.mark.parametrize(
+    ("asked", "names", "stop"),
+    [
+        ("brzoz", ["Zabrzozie", "Pod Brzozami"], "2"),  # after a space
+        ("gaj", ["Rozgajnik", "Kolonia-Gaje"], "2"),  # after a sign
+    ],
+)
+# STOP-AC5, AC 10
+def test_only_the_start_of_a_word_selects_a_stop(asked: str, names: list[str], stop: str) -> None:
+    stops = [(str(number), name) for number, name in enumerate(names, start=1)]
+
+    assert find_stop(asked, stops) == [stop]
+
+
+# STOP-AC5, AC 10
+def test_a_text_inside_a_word_is_compared_by_likeness() -> None:
+    with pytest.raises(UnknownStopError) as raised:
+        find_stop("szyna", [("1", "Stara Olszyna")])
+
+    assert [name for name, _ in raised.value.by_spelling] == ["Stara Olszyna"]
+
+
+# STOP-AC6, AC 10
+def test_only_names_holding_the_text_at_a_word_start_are_offered() -> None:
+    names = ["Brzozowa", "Pod Brzozami", "Zabrzozie"]
+
+    offered = refused("brzoz", [(name, name) for name in names])
+
+    assert sorted(offered) == ["Brzozowa", "Pod Brzozami"]
+
+
 # TRAM-B4: an empty name is contained in every name.
 def test_empty_name_is_refused_with_the_first_names() -> None:
     assert len(refused("")) == 5

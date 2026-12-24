@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from homespeaker.settings import Settings
 from homespeaker.trams import (
     Departure,
     DepartureBoard,
@@ -18,8 +19,9 @@ from homespeaker.trams import (
     UnknownStopError,
     next_departures,
 )
+from homespeaker.trams.board import busiest_stops
 from homespeaker.trams.live import LIVE_URL
-from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
+from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW, load
 from tests.fake_feeds import (
     Calendar,
     CalendarDate,
@@ -275,7 +277,10 @@ def test_a_day_without_service_is_an_empty_board(world: World) -> None:
     world.timetable(to_wawel("t1", "10:01:00", service="added"))
 
     assert next_departures("Rondo Mogilskie") == DepartureBoard(
-        departures=(), live_data_unavailable=False, timetable_may_be_out_of_date=False
+        departures=(),
+        live_data_unavailable=False,
+        timetable_may_be_out_of_date=False,
+        stop_name="Rondo Mogilskie",
     )
 
 
@@ -686,6 +691,63 @@ def test_an_unknown_stop_raises_with_names(world: World) -> None:
 
     assert raised.value.stop_names == ("Bronowice", "Bronowice Małe")
     assert LIVE_URL not in world.web.requests
+
+
+# TRAM-AC67, AC 11: with departures and without, the name is the timetable's.
+@pytest.mark.parametrize(
+    ("asked", "line", "name", "departs"),
+    [
+        ("rondo mogilskie", None, "Rondo Mogilskie", True),
+        ("mogil", None, "Rondo Mogilskie", True),
+        ("bronowice male", None, "Bronowice Małe", False),
+        ("mogil", "9", "Rondo Mogilskie", False),
+    ],
+    ids=["whole name", "a part", "no departure", "a line that never stops there"],
+)
+def test_the_board_names_its_stop(
+    world: World, asked: str, line: str | None, name: str, departs: bool
+) -> None:
+    world.timetable(to_wawel("t1", "10:05:00"))
+
+    board = next_departures(asked, line)
+
+    assert board.stop_name == name
+    assert bool(board.departures) is departs
+
+
+# TRAM-AC66, AC 2
+def test_the_busiest_stops_have_the_most_calls_first(world: World) -> None:
+    # Each trip is the platforms it calls at. No platform of Olszyna has as many
+    # calls as Wierzbowa, and only the three spellings together have more.
+    trips = [
+        ("daily", ["o1", "w", "laka"]),
+        ("daily", ["o1", "w", "lipa"]),
+        ("weekend", ["w", "lipa", "o2"]),  # ends at Olszyna
+        ("weekend", ["o3", "laka"]),
+    ]
+    world.web.answers[TIMETABLE_URL] = timetable_zip(
+        stops=[
+            ("o1", "Olszyna"),
+            ("o2", "olszyna"),
+            ("o3", "Ólszyna"),
+            ("w", "Wierzbowa"),
+            ("lipa", "Lipa"),
+            ("laka", "Łąka"),
+            ("none", "Brzezina"),
+        ],
+        routes=[("4", "4")],
+        trips=[(str(n), "4", service, "Lipa") for n, (service, _) in enumerate(trips)],
+        stop_times=[
+            (str(n), "10:00:00", "10:00:00", stop_id, sequence)
+            for n, (_, stop_ids) in enumerate(trips)
+            for sequence, stop_id in enumerate(stop_ids, start=1)
+        ],
+        calendar=CALENDAR,
+    )
+    data_dir = Settings().data_dir
+    load(data_dir, TODAY)
+
+    assert busiest_stops(data_dir) == ("Olszyna", "Wierzbowa", "Łąka", "Lipa", "Brzezina")
 
 
 # TRAM-AC32

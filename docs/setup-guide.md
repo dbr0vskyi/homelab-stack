@@ -43,8 +43,38 @@ cd homelab-stack
 uv sync                       # installs Python 3.14 and the main dependencies, not the speech engines
 uv run homespeaker config     # shows the settings it read, secrets masked
 make check                    # lint, types, shell syntax, tests
-uv run pre-commit install     # secret scan and lint before each commit
+make hooks                    # git hooks: secret scan, lint and the check for personal details
 ```
+
+### Personal details
+
+The repository is public, so git hooks and CI refuse personal details before they are published. A personal detail is a word of your private word list, or a value that is personal whatever it says: an email address, a Tailscale host name, a hardware (MAC) address or a home folder path. Made-up values such as addresses at `example.com` pass.
+
+| When | What is checked |
+| --- | --- |
+| `git commit` and `git merge` | the added lines, the names of added and renamed files, the message, and the author's and committer's addresses |
+| `git push` | the same of each commit the remote does not have, and the names of the pushed branches |
+| CI, for a pull request | the added lines, file names and messages of its commits, for the four kinds of value only: CI has no word list |
+
+`make hooks` installs the hooks. In an existing clone, run `make hooks` once: `pre-commit install` alone does not add the commit-message and push checks. It does not replace a `commit-msg` or `pre-push` hook of your own: rename yours to `commit-msg.local` or `pre-push.local` in the same folder, and it runs before the check. `pre-commit run --all-files` does not run this check. If a commit is refused for its address, turn on GitHub's private email address and set it, at `users.noreply.github.com`, with `git config user.email`.
+
+**The word list** holds what only your household can know, such as names and places. It is `~/.config/homelab/private-words.txt`, outside every clone. To keep it elsewhere, set the environment variable `PRIVATE_WORDS_FILE` to its path; it is not read from `.env`. A list inside the repository is refused unless git ignores it. Without a list, only the four kinds of value are checked.
+
+- Write one entry per line, a word or a phrase. Blank lines are left out.
+- A `#` at the start of a line or after a space begins a comment.
+- Case and diacritics do not matter, and a phrase is found across spaces, hyphens, underscores and line breaks.
+- An entry is found as a whole word. Start it with `*` to find it inside a longer word too. A `*` at the end is refused.
+
+**A false alarm** on one of the four kinds of value is allowed by a line in `.allowed-shapes` that holds the exact value, with the reason after a `#`. Add only values that are made up or belong to a tool. A word of the list cannot be allowed.
+
+**Texts that do not go through git** are not checked by any hook. Check the text of a pull request, an issue or a comment with `make text-check` before posting it:
+
+```bash
+make text-check FILE=body.md      # a file
+make text-check < body.md         # or standard input
+```
+
+It exits non-zero when it finds something, and names the kind and the line, never the value.
 
 ### Asking the text agent
 
@@ -127,7 +157,7 @@ The two `sudo` lines give the gateway the first call on busy cores while it list
 
 The service declares a memory limit, but a Raspberry Pi that boots with `cgroup_disable=memory` does not enforce it. The program bounds its own memory: one copy of each model, one turn at a time and a recording of at most 15 seconds.
 
-On a busy Pi 5 speech-to-text takes about a second for a question, and the gateway with its two speech programs uses about 510 MB (see the records in `docs/adr/`).
+On a busy Pi 5 speech-to-text takes about a second for a question, and the gateway with its two speech programs uses about 510 MB (see the records in `docs/adr/`). A question that sounds like one about trams is transcribed a second time, with the busiest stops of the cached timetable as hints, which takes additional time.
 
 ### say and voice-check
 

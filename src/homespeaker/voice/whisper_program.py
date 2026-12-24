@@ -2,8 +2,11 @@
 
 Standard input holds one line of JSON with the settings and then the recordings;
 standard output gets one empty reply once the model is loaded and then one reply
-per recording. Each recording and each reply is its length, as 4 bytes, and its
-bytes. Audio and text pass through these pipes only, never through a file.
+per recording. A request after the settings is the hint in UTF-8 and then the
+recording; a hint of length 0 means the hint of the settings. Each hint,
+recording and reply is its length, as 4 bytes, and its bytes. Before each
+recording's reply a marker line on standard error ends what was printed for it.
+Audio and text pass through these pipes only, never through a file.
 """
 
 from __future__ import annotations
@@ -19,6 +22,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 LENGTH = struct.Struct(">I")
+# The line on standard error that says: all lines of this recording are written.
+END_OF_RECORDING = "<<homespeaker: end of recording>>"
 # The model was timed with these weights, threads and one worker: its speed and
 # memory depend on them. On the busy Pi more threads wait for each other.
 THREADS = 2
@@ -85,20 +90,29 @@ class Whisper:
         from faster_whisper import WhisperModel
 
         frames = _FULL_INPUT
+        # What was read of the last recording's sound, so that hearing it a second
+        # time does not read it again. It is kept in memory only.
+        read: dict[bytes, object] = {}
+        self._read = read
+        self._heard = b""
 
         class ShortInput(WhisperModel):  # type: ignore[misc]
             """Whisper on the first `frames` of its input, which hold the recording."""
 
             def encode(self, features: NDArray[np.float32]) -> object:
-                return super().encode(features[..., :frames])
+                cut = features[..., :frames]
+                key = cut.tobytes()
+                if key not in read:
+                    read[key] = super().encode(cut)
+                return read[key]
 
-        def write(samples: NDArray[np.float32]) -> str:
+        def write(samples: NDArray[np.float32], hint: str | None) -> str:
             nonlocal frames
             frames = input_frames(len(samples))
             segments, _info = model.transcribe(
                 samples,
                 language=config["language"],
-                initial_prompt=config["prompt"],
+                initial_prompt=hint,
                 # A question is one short piece: nothing before it, no times needed.
                 condition_on_previous_text=False,
                 without_timestamps=True,
@@ -120,11 +134,14 @@ class Whisper:
         )
         self._write = write
 
-    def write(self, pcm: bytes) -> str:
-        """The words of 16 kHz, 16 bit, mono audio."""
+    def write(self, pcm: bytes, hint: str | None) -> str:
+        """The words of 16 kHz, 16 bit, mono audio, written after the words of `hint`."""
+        if pcm != self._heard:
+            self._read.clear()
+            self._heard = pcm
         # The engine takes samples from -1 to 1, straight from memory.
         return self._write(
-            np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / np.float32(32768)
+            np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / np.float32(32768), hint
         )
 
 
@@ -134,16 +151,33 @@ def _reply(replies: BinaryIO, text: str) -> None:
     replies.flush()
 
 
+def _request(requests: BinaryIO, header: bytes) -> bytes:
+    """The bytes whose length is `header`."""
+    (length,) = LENGTH.unpack(header)
+    return requests.read(length)
+
+
+def _end_recording() -> None:
+    # What was printed for this recording must be out before the marker.
+    sys.stdout.flush()
+    sys.stderr.write(f"\n{END_OF_RECORDING}\n")
+    sys.stderr.flush()
+
+
 def main() -> None:
     requests = sys.stdin.buffer
     # A library that prints must not write between the replies.
     replies = os.fdopen(os.dup(1), "wb")
     os.dup2(2, 1)
-    whisper = Whisper(json.loads(requests.readline()))
+    config: Config = json.loads(requests.readline())
+    whisper = Whisper(config)
     _reply(replies, "")
     while header := requests.read(LENGTH.size):
-        (length,) = LENGTH.unpack(header)
-        _reply(replies, whisper.write(requests.read(length)))
+        hint = _request(requests, header).decode()
+        pcm = _request(requests, requests.read(LENGTH.size))
+        text = whisper.write(pcm, hint or config["prompt"])
+        _end_recording()
+        _reply(replies, text)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,8 @@ The voice gateway, `homespeaker gateway`, is the long-running program that holds
 - `settings.spec.md`: the device's address and key, the Claude key, the secret settings, the follow-up settings and the hiding of a secret's value
 - `brain-client.spec.md`: the socket that the brain answers on
 - `brain-service.spec.md`: the profile under which the brain runs
+- `question-journal.spec.md`: the journal entry of a turn
+- `question-cases.spec.md`: a stop waits for no check
 - Outside: the device, which speaks ESPHome's native API
 - Outside: Docker with Compose v2
 - Outside: the hosts that serve the speech models
@@ -222,6 +224,26 @@ WHEN the `gateway` service starts THE service SHALL give the gateway, as environ
 - GIVEN `SPEAKER_FOLLOW_UP_SECONDS=0` in `.env` WHEN the service starts THEN the gateway's value is 0
 - GIVEN `.env` without the follow-up settings WHEN the service starts THEN the gateway uses their defaults (CFG-B15)
 
+### GATE-B30 A stop ends the turn under way
+
+WHEN `homespeaker gateway` gets SIGTERM or SIGINT during a turn THE gateway SHALL end that turn on the device before it closes its connection.
+
+- GIVEN an answer that is playing WHEN the gateway gets SIGTERM THEN the device is told that the turn has ended (TURN-B9) and receives no more of the answer
+
+### GATE-B31 A stop waits for what the turns still do
+
+WHEN `homespeaker gateway` gets SIGTERM or SIGINT THE gateway SHALL exit only once the agent's run, the journal entry (JRN-B2) and the trace (TURN-B21) of each turn that it has ended are done.
+
+- GIVEN a turn that is waiting for the model WHEN the gateway gets SIGTERM THEN it exits after the model has answered, and the journal holds the turn's entry
+- GIVEN a check of a question under way WHEN the gateway gets SIGTERM THEN it exits without the verdict (CASE-B16)
+
+### GATE-B32 A stop ends the command with code 0
+
+WHEN `homespeaker gateway` gets SIGTERM or SIGINT THE command SHALL exit with code 0.
+
+- GIVEN a connected gateway with no turn under way WHEN it gets SIGTERM THEN its connection to the device closes and it exits 0
+- GIVEN a gateway that is still loading its speech models WHEN it gets SIGINT THEN it exits 0 and has made no connection to the device
+
 ## Acceptance criteria
 
 - GATE-AC1 (GATE-B1): `homespeaker gateway` without `SPEAKER_HOST`, `SPEAKER_API_KEY` or `ANTHROPIC_API_KEY` exits 2, names what is missing and connects to nothing
@@ -253,3 +275,6 @@ WHEN the `gateway` service starts THE service SHALL give the gateway, as environ
 - GATE-AC28 (GATE-B28): A question asked on a device without `barge_in`, `speak` or `listen` is answered, and without `listen` no follow-up turn is asked for and no error is logged
 - GATE-AC29 (GATE-B29): `homespeaker say` against a device without `speak`, with and without a running gateway, speaks nothing, prints one line and exits 1
 - GATE-AC26 (GATE-B26): The gateway service of `docker-compose.yml` names each setting of GATE-B26 in its environment
+- GATE-AC30 (GATE-B30): With SIGTERM or SIGINT during a turn, the device is told that the turn has ended and is sent no more of its answer
+- GATE-AC31 (GATE-B31): After SIGTERM or SIGINT during a turn that asked the agent, the journal holds the turn's entry and its trace has been sent when the command has exited
+- GATE-AC32 (GATE-B32): SIGTERM or SIGINT makes `homespeaker gateway` close its connection and exit with code 0, also while its models load

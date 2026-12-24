@@ -121,6 +121,7 @@ def tram_departures_tool(
         given = board.departures if never_stops is None else never_stops.other_departures
         result: dict[str, object] = {
             **taken,
+            "stop": board.stop_name,
             "departures": [_facts(departure) for departure in given[:IN_FULL]],
             **_later(given[IN_FULL:]),
             "live_data_unavailable": board.live_data_unavailable,

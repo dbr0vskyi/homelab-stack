@@ -121,7 +121,7 @@ WHEN the model calls the tram departures tool during `homespeaker eval` for a li
 
 WHEN the model calls the tram departures tool during `homespeaker eval` for a stop of which the fixed data hold no departure THE command SHALL answer the call with the directions that the fixed data hold for that stop, given as TTOOL-B15 to TTOOL-B17 say.
 
-- GIVEN a stop with no departure and two directions in the fixed data WHEN the model asks for it THEN the result holds both in `directions` and no departure
+- GIVEN a stop with no departure and two directions in the fixed data WHEN the model asks for it THEN the result holds both in `directions`, the stop's name in `stop` (TTOOL-B18) and no departure
 - GIVEN a stop with departures in the fixed data WHEN the model asks for it and a line that has none there THEN the result holds the departures of the other lines and no `directions`
 
 ### AEV-B5 An evaluation asks neither ZTP Kraków nor Open-Meteo
@@ -301,6 +301,7 @@ WHEN `homespeaker eval` has made its report of a suite of the text agent THE com
 - AEV-AC25 (AEV-B21): A run that ends at the hand-over reaches the harness as handed over with an empty answer, and one that ends with an answer as not handed over
 - AEV-AC4 (AEV-B4): Two evaluations on different days give the same result to tool calls that have the same name and arguments
 - AEV-AC5 (AEV-B4): With the fixed data, the tram departures tool answers a stop name typed without Polish diacritics with that stop's departures, their minutes counted from the moment the date and time tool gives
+- AEV-AC49 (AEV-B4, AEV-B42): During `homespeaker eval` every result of the tram departures tool that holds `departures`, for a stop with fixed departures and for one without, holds that stop's name in `stop`
 - AEV-AC6 (AEV-B5): `homespeaker eval` makes no request to ZTP Kraków or to Open-Meteo
 - AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
 - AEV-AC47 (AEV-B41): The fixed weather feels like 2 degrees now and has such values for the snowy day only

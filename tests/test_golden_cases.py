@@ -266,6 +266,16 @@ def test_the_fixed_departures_of_every_stop_are_unchanged() -> None:
                 assert "directions" not in result, (stop, line)
 
 
+# AEV-AC49, AC 13
+def test_every_result_over_the_fixed_departures_names_its_stop() -> None:
+    tool = tram_departures_tool(fixed_trams.fixed_departures)
+
+    for stop in PUBLIC_STOPS:
+        # No fixed departure has line 6.
+        for line in (None, "6"):
+            assert tool(stop, line)["stop"] == stop, (stop, line)
+
+
 # AEV-AC23, AC 10
 def test_a_line_with_no_fixed_departure_at_a_stop_never_stops_there() -> None:
     tool = tram_departures_tool(fixed_trams.fixed_departures)
