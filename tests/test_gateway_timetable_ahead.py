@@ -163,6 +163,20 @@ def test_the_loop_downloads_at_its_start(web: FakeWeb, folder: Path, copy_of: da
     asyncio.run(scenario())
 
 
+# AHEAD-AC1, AC 1
+def test_a_start_just_after_midnight_does_not_wait_for_five_past(
+    web: FakeWeb, folder: Path
+) -> None:
+    cache(web, folder, YESTERDAY)
+
+    async def scenario() -> None:
+        async with running(folder, FakeTime(warsaw(TODAY, 0, 2))):
+            assert requests(web) == 1
+            assert is_cached(folder, TODAY)
+
+    asyncio.run(scenario())
+
+
 # AHEAD-AC2, AC 2
 def test_a_copy_of_today_is_not_requested(web: FakeWeb, folder: Path) -> None:
     cache(web, folder, TODAY)
@@ -216,6 +230,20 @@ async def next_request_comes(web: FakeWeb, fake: FakeTime, at: datetime) -> None
     assert requests(web) == made
     await fake.move_to(at)
     assert requests(web) == made + 1
+
+
+# AHEAD-AC5, AC 4
+def test_a_clock_that_is_set_back_holds_no_download_back(web: FakeWeb, folder: Path) -> None:
+    web.answers[TIMETABLE_URL] = b"not a timetable"
+    fake = FakeTime(warsaw(TODAY, 12))
+
+    async def scenario() -> None:
+        async with running(folder, fake):
+            assert requests(web) == 1
+            await fake.move_to(warsaw(TODAY, 9))
+            assert requests(web) == 2
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("departures_failed", [False, True], ids=["alone", "after departures"])

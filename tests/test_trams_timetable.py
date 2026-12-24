@@ -795,3 +795,29 @@ def test_two_refreshes_at_once_never_show_a_half_written_file(
         assert reader.result(timeout=20) > 0
     assert not any(result.may_be_out_of_date for result in results)
     assert [path.name for path in data_dir.iterdir()] == [FILE_NAME]
+
+
+# TRAM-AC69
+def test_a_download_clears_away_what_a_killed_one_left(web: FakeWeb, folder: Path) -> None:
+    ages = {"timetable-build-killed": 61, "timetable-build-running": 59, "tmp-of-others": 9999}
+    for name, minutes in ages.items():
+        (folder / name).mkdir(parents=True)
+        (folder / name / FILE_NAME).write_bytes(b"half a timetable")
+        begun = datetime.now(UTC).timestamp() - minutes * 60
+        os.utime(folder / name, (begun, begun))
+
+    load(folder, TODAY)
+
+    assert files(folder) == ["timetable-build-running", "tmp-of-others", FILE_NAME]
+
+
+# TRAM-AC55, AHEAD-AC15, AC 8
+def test_a_reader_of_the_earlier_copy_keeps_it_whole(web: FakeWeb, folder: Path) -> None:
+    load(folder, YESTERDAY)
+    earlier = (folder / FILE_NAME).read_bytes()
+
+    with (folder / FILE_NAME).open("rb") as reader:
+        load(folder, TODAY)
+
+        assert reader.read() == earlier
+    assert (folder / FILE_NAME).read_bytes() != earlier

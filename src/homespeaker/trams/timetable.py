@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import lzma
+import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -33,6 +34,10 @@ SILENT_SECONDS = 5
 # the failure is kept in a file, so that the next run of the program sees it.
 PAUSE = timedelta(minutes=10)
 FAILED_NAME = "timetable-failed.txt"
+# A download is built in a folder of this name. One older than `LEFT_OVER` belongs
+# to a program that was killed: a download takes far less.
+BUILD_PREFIX = "timetable-build-"
+LEFT_OVER = timedelta(hours=1)
 WARSAW = ZoneInfo("Europe/Warsaw")
 # Raise this when the tables change, so that an older program's file is rebuilt.
 SCHEMA = 1
@@ -361,11 +366,22 @@ def _download(path: Path, today: date, silent_seconds: float | None) -> None:
     # is ever read, and two queries at once cannot mix their files. The folder is
     # made before the request: where nothing can be written, a failure could not
     # be recorded either, so no request is made.
-    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+    _clear_left_overs(path.parent)
+    with tempfile.TemporaryDirectory(prefix=BUILD_PREFIX, dir=path.parent) as folder:
         archive = fetch(TIMETABLE_URL, DOWNLOAD_SECONDS, silent_seconds)
         built = Path(folder) / path.name
         _build(archive, built, today)
         built.replace(path)
+
+
+def _clear_left_overs(data_dir: Path) -> None:
+    """Delete the build folders that killed programs left behind."""
+    oldest = _utc_now().timestamp() - LEFT_OVER.total_seconds()
+    for folder in data_dir.glob(f"{BUILD_PREFIX}*"):
+        # Another program may delete it at the same moment.
+        with suppress(OSError):
+            if folder.stat().st_mtime < oldest:
+                shutil.rmtree(folder)
 
 
 def _build(archive: bytes, path: Path, today: date) -> None:

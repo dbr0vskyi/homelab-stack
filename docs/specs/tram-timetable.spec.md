@@ -77,6 +77,13 @@ WHEN the busiest stops of `tram-departures.spec.md` (TRAM-B50) are asked for THE
 - GIVEN a copy downloaded a week ago WHEN they are asked for THEN they are given from it and no request for the timetable is made
 - GIVEN no cached timetable WHEN they are asked for THEN no stop is given and no request for the timetable is made
 
+### TRAM-B53 A download that was killed is cleared away
+
+WHEN the timetable is downloaded into a `SPEAKER_DATA_DIR` folder (CFG-B2) that holds the unfinished files of a download which began more than an hour ago THE departure board SHALL delete those files.
+
+- GIVEN a run of `homespeaker` that was killed during its download yesterday WHEN the timetable is downloaded today THEN only today's timetable is left of the two downloads
+- GIVEN another run whose download began a minute ago WHEN the timetable is downloaded THEN the files of that other download stay
+
 ## Acceptance criteria
 
 - TRAM-AC33 (TRAM-B27): A query with no download from today, and no failed download in the last 10 minutes, requests the timetable and keeps it in the `SPEAKER_DATA_DIR` folder
@@ -87,3 +94,4 @@ WHEN the busiest stops of `tram-departures.spec.md` (TRAM-B50) are asked for THE
 - TRAM-AC44 (TRAM-B36): For 10 minutes after a failed download no run of `homespeaker` requests the timetable, and the first query after them does
 - TRAM-AC55 (TRAM-B42): While two runs download the timetable into one data folder, every read of it sees a complete timetable
 - TRAM-AC68 (TRAM-B52): Asking for the busiest stops makes no request for the timetable, and they come from the cached copy of an earlier day; with none cached, none are given
+- TRAM-AC69 (TRAM-B53): A download deletes what a killed download of more than an hour ago left in the data folder, and nothing of one that began less than an hour ago or of another program's files
