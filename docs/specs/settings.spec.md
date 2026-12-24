@@ -130,12 +130,13 @@ WHEN `SPEAKER_FOLLOW_UP_SECONDS` is not a whole number from 0 to 15, `SPEAKER_FO
 - GIVEN `SPEAKER_FOLLOW_UP_PAUSE_MS=5001` WHEN `homespeaker config` runs THEN it exits 2 and the output names it
 - GIVEN `SPEAKER_FOLLOW_UP_TURNS=2.5` WHEN `homespeaker config` runs THEN it exits 2 and the output names it
 
-### CFG-B17 The documents say what each model of the smart agent does
+### CFG-B17 The documents say what the models of the smart agent and the judge do
 
-WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in it which work of the smart agent the models of `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` do, with the default of each.
+WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in it which work the models of `SPEAKER_BRAIN_MODEL`, `SPEAKER_RESEARCHER_MODEL` and `SPEAKER_JUDGE_MODEL` do, with the default of each.
 
 - GIVEN `.env.example` WHEN it is read THEN it has a line `SPEAKER_RESEARCHER_MODEL=claude-haiku-5-5` under a comment that says the smart agent's researcher uses that model
 - GIVEN the setup guide WHEN its part on the smart agent is read THEN it says that the researcher uses the model of `SPEAKER_RESEARCHER_MODEL`, `claude-haiku-5-5` by default
+- GIVEN `.env.example` and the setup guide WHEN they are read THEN each says that the model of `SPEAKER_JUDGE_MODEL`, `claude-opus-5-6` by default, is the judge that scores saved answers
 
 ## Acceptance criteria
 
@@ -154,4 +155,4 @@ WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in
 - CFG-AC13 (CFG-B12): For a refused `SPEAKER_HOME_POSITION`, neither the command's output nor the error that reading the settings raises holds any part of the value
 - CFG-AC14 (CFG-B13): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_CASE_DAYS` for a negative number and for a number that is not whole, and accepts 0
 - CFG-AC15 (CFG-B16): A `homespeaker` command that reads the settings exits 2 and names the variable for a follow-up setting outside its range or not a whole number, and takes each end of its range
-- CFG-AC16 (CFG-B17): `.env.example` and the setup guide each say what the models of `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` are used for, with their defaults
+- CFG-AC16 (CFG-B17): `.env.example` and the setup guide each say what the models of `SPEAKER_BRAIN_MODEL`, `SPEAKER_RESEARCHER_MODEL` and `SPEAKER_JUDGE_MODEL` are used for, with their defaults
