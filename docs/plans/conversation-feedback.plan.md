@@ -107,10 +107,10 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 3.1 | test | R11 | `tests/test_journal.py` | JRN-AC23, AC 9 | Add a test: `record(..., reading=True)` writes one line with `reading` true, the model and tokens and no other key beside `at`, `source`, `usage`; a line without it holds no `reading` key and reads back as `None` | | |
-| 3.2 | test | R11 | `tests/test_telegram_watch.py` | TGB-AC8, ALR-AC7, AC 9 | Extend the test of checks in the summary and the cost: entries of readings count as no question in the daily message and their cost counts towards the spending amounts | | |
-| 3.3 | code | R11 | `src/homespeaker/journal.py` | | `Entry` gains `reading: bool \| None = None`; `Journal.record` gains keyword `reading: bool = False`, written only when true; the docstrings name readings. No test pins the signature by position | | |
-| 3.4 | code | R11 | `src/homespeaker/telegram/watch.py` | | `summary` leaves out entries of readings as it leaves out those of checks; the cost keeps counting every entry | | |
+| 3.1 | test | R11 | `tests/test_journal.py` | JRN-AC23, AC 9 | Add a test: `record(..., reading=True)` writes one line with `reading` true, the model and tokens and no other key beside `at`, `source`, `usage`; a line without it holds no `reading` key and reads back as `None` | ✓ 2026-12-24 | |
+| 3.2 | test | R11 | `tests/test_telegram_watch.py` | TGB-AC8, ALR-AC7, AC 9 | Extend the test of checks in the summary and the cost: entries of readings count as no question in the daily message and their cost counts towards the spending amounts | ✓ 2026-12-24 | |
+| 3.3 | code | R11 | `src/homespeaker/journal.py` | | `Entry` gains `reading: bool \| None = None`; `Journal.record` gains keyword `reading: bool = False`, written only when true; the docstrings name readings. No test pins the signature by position | ✓ 2026-12-24 | |
+| 3.4 | code | R11 | `src/homespeaker/telegram/watch.py` | | `summary` leaves out entries of readings as it leaves out those of checks; the cost keeps counting every entry | ✓ 2026-12-24 | |
 
 ### Phase 4: The call and its prompt
 

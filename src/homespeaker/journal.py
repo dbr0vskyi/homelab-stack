@@ -67,6 +67,9 @@ class Entry(BaseModel):
     # True for the model call that checks an answer: it costs money, but it is
     # not a question of its own.
     check: bool | None = None
+    # True for the model call that reads a finished conversation: like a check, it
+    # costs money and is not a question of its own.
+    reading: bool | None = None
     # Of a background task only: when its turn came. With the source it tells
     # whether the task's entry is there already.
     task_began: AwareDatetime | None = None
@@ -89,9 +92,10 @@ class Journal:
         failed_stage: str | None = None,
         cause: str | None = None,
         check: bool = False,
+        reading: bool = False,
         task_began: datetime | None = None,
     ) -> bool:
-        """Add one question, or one check of an answer. It never raises.
+        """Add one question, check of an answer or reading of a conversation. It never raises.
 
         It blocks on the disk, and on the file's lock while another writer holds it.
 
@@ -121,6 +125,7 @@ class Journal:
             failed_stage=failed_stage,
             cause=cause,
             check=True if check else None,  # None is left out of the line
+            reading=True if reading else None,
             task_began=task_began,
         )
         try:
