@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -31,9 +32,11 @@ from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService
 from homespeaker.brain.web_addresses import WebText
 from homespeaker.cli import main
+from homespeaker.costs import calls_cost
 from homespeaker.evaluation.fingerprints import tools_fingerprint
 from homespeaker.fixed_trams import FIXED_NOW, fixed_departures
 from homespeaker.fixed_weather import fixed_weather
+from homespeaker.journal import Usage
 from homespeaker.settings import Settings
 from tests.fake_claude_brain import (
     Block,
@@ -56,6 +59,7 @@ from tests.fake_feeds import FakeWeb
 
 LIMIT = "A limit was reached, so this answer may be incomplete."
 KEY = "sk-ant-fake"
+README = Path(__file__).parent.parent / "README.md"
 
 
 @pytest.fixture
@@ -330,7 +334,7 @@ BRAIN_PROMPTS = {
     "chat": ["chat-agent", "chat-tasks"],
     "background": ["background-task"],
     "researcher": ["researcher"],
-    "voice": ["voice-research"],
+    "voice-research": ["voice-research"],
 }
 FIXED_TIME = "[Tuesday, 10 March 2026, 12:00]"
 
@@ -387,7 +391,7 @@ def test_eval_runs_each_suite_on_its_own_part_of_the_brain(claude: FakeClaude) -
         "chat": ["text"],
         "background": ["background"],
         "researcher": ["research"],
-        "voice": ["voice"],
+        "voice-research": ["voice"],
     }
 
 
@@ -395,7 +399,7 @@ def test_eval_runs_each_suite_on_its_own_part_of_the_brain(claude: FakeClaude) -
     "measures",
     [["chat-agent"], ["researcher", "voice-agent"], ["background-task", "researcher"]],
 )
-# BEV-AC2, AC 11
+# BEV-AC2
 def test_another_set_of_the_brains_prompts_is_refused(
     claude: FakeClaude, capsys: pytest.CaptureFixture[str], measures: list[str]
 ) -> None:
@@ -426,7 +430,8 @@ async def service_requests(claude: FakeClaude, folder: Path) -> dict[str, Body]:
             await service.handle(Request(Incoming("Hello.", "chat-1", source), None, False))
         await run_task(home.assistant, "Hello.")  # what the service calls for a task
         await service.close(grace=1)
-    kinds = {"chat": "text", "background": "background", "researcher": "research", "voice": "voice"}
+    kinds = {"chat": "text", "background": "background", "researcher": "research"}
+    kinds["voice-research"] = "voice"
     return {name: claude.of(kind)[0] for name, kind in kinds.items()}
 
 
@@ -457,7 +462,7 @@ def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
     chat = said(bodies["chat"])
     assert chat.index(f"{FIXED_TIME} Name a bike.") < chat.index("A made-up one.")
     assert chat.index("A made-up one.") < chat.index(f"{FIXED_TIME} And another?")
-    voice = said(bodies["voice"])
+    voice = said(bodies["voice-research"])
     assert voice.index("Name a bike.") < voice.index("And another?")
     assert f"{FIXED_TIME} Name a bike." not in voice
     assert "Name a bike." not in said(bodies["background"])
@@ -468,7 +473,7 @@ def test_requests_hold_the_set_models_the_prompts_and_what_comes_before(
 
 @pytest.mark.parametrize(
     ("name", "requests"),
-    [("chat", 12), ("background", 12), ("researcher", 6), ("voice", 5)],
+    [("chat", 12), ("background", 12), ("researcher", 6), ("voice-research", 5)],
 )
 # BEV-AC3, BEV-AC5, AC 1
 def test_each_part_runs_as_in_service_up_to_its_limits(
@@ -484,6 +489,7 @@ def test_each_part_runs_as_in_service_up_to_its_limits(
 
     code, report = evaluate(name)
 
+    assert report["suite"] == name
     assert len(claude.bodies) == requests
     assert closing(claude.bodies[-1])
     run = one_run(report, "one")
@@ -497,7 +503,8 @@ def test_each_part_runs_as_in_service_up_to_its_limits(
 
     # Up to there, each request is that of the part that the suite's prompts name.
     made = list(claude.bodies)
-    kind = {"chat": "text", "researcher": "research"}.get(name, name)
+    kinds = {"chat": "text", "researcher": "research", "voice-research": "voice"}
+    kind = kinds.get(name, name)
     assert [role(body) for body in made] == [kind] * requests
     model = "claude-haiku-5-5" if name == "researcher" else "claude-sonnet-5-6"
     assert {body["model"] for body in made} == {model}
@@ -653,6 +660,12 @@ def test_a_run_gives_what_it_stored_and_leaves_nothing_behind(
 
     [first, second] = report["cases"][0]["runs"]
     assert (first["failures"], second["failures"]) == ([], [])
+    opening = [
+        body["messages"]
+        for body in claude.bodies
+        if "Bread in twenty" in said(body) and not tool_results(body)
+    ]
+    assert [len(messages) for messages in opening] == [1, 1]  # its own question alone
     calls = {call["name"]: call for call in first["tool_calls"]}
     assert calls["set_reminder"]["arguments"] == {"text": "bread", "in_minutes": 20}
     assert "Reminder" in calls["set_reminder"]["result"]
@@ -684,10 +697,12 @@ def test_an_evaluation_reaches_nothing_of_the_home(
     before = files_below(data)
     trams: dict[str, object] = {"stop": "Wawel", "line": "8"}
     now: dict[str, object] = {"when": "now"}
-    write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "Trams, weather, bread."))
+    for name, measures in BRAIN_PROMPTS.items():
+        question = "Trams, weather, bread." if name == "chat" else "What is new?"
+        write_suite(name, measures, case("one", question))
     claude.script = lambda body: (
         reply("Fine.")
-        if tool_results(body)
+        if tool_results(body) or "Trams, weather, bread." not in said(body)
         else reply(
             use("tram_departures", trams),
             use("weather", now, call="2"),
@@ -705,7 +720,8 @@ def test_an_evaluation_reaches_nothing_of_the_home(
             service.listen()
             service.setblocking(False)
 
-            assert evaluate("chat")[0] == 0
+            for name in BRAIN_PROMPTS:  # the chat suite first
+                assert evaluate(name)[0] == 0
 
             with pytest.raises(BlockingIOError):  # nothing connected to it
                 service.accept()
@@ -724,7 +740,7 @@ def test_an_evaluation_reaches_nothing_of_the_home(
     assert os.environ["LANGSMITH_TRACING"] == "false"
 
 
-# BEV-AC8, AC 8
+# BEV-AC8
 def test_each_parts_answer_is_what_the_brain_would_send(claude: FakeClaude) -> None:
     for name, measures in BRAIN_PROMPTS.items():
         write_suite(name, measures, case("one", "What is new?"))
@@ -732,7 +748,7 @@ def test_each_parts_answer_is_what_the_brain_would_send(claude: FakeClaude) -> N
 
     runs = {name: one_run(evaluate(name)[1], "one") for name in BRAIN_PROMPTS}
 
-    voice = runs.pop("voice")
+    voice = runs.pop("voice-research")
     assert (voice["spoken"], voice["answer"]) == ("Short words.", "The full answer.")
     for name, run in runs.items():
         assert run["answer"] == "Short words.\n\nThe full answer.", name
@@ -745,7 +761,7 @@ def test_each_parts_answer_is_what_the_brain_would_send(claude: FakeClaude) -> N
         if closing(body)
         else reply(use("weather", {"when": "now"}))
     )
-    voice = one_run(evaluate("voice")[1], "one")
+    voice = one_run(evaluate("voice-research")[1], "one")
     assert voice["spoken"] == f"Short words. {LIMIT}"
     assert voice["answer"] == f"The full answer.\n\n{LIMIT}"
     for name in ("chat", "background"):
@@ -775,13 +791,13 @@ def test_a_spoken_part_is_checked_for_length_links_and_symbols(claude: FakeClaud
     cases = [
         case(name, f"Say {name}.", *(separately if name == "plain" else ())) for name in spoken
     ]
-    write_suite("voice", BRAIN_PROMPTS["voice"], *cases)
+    write_suite("voice-research", BRAIN_PROMPTS["voice-research"], *cases)
     claude.script = lambda body: reply(
         next(text for name, text in spoken.items() if f"Say {name}." in said(body))
         + "\n\nThe full answer."
     )
 
-    report = evaluate("voice")[1]
+    report = evaluate("voice-research")[1]
 
     failed = {
         made["id"]: {score["name"] for score in made["runs"][0]["scores"] if score["score"] == 0}
@@ -826,6 +842,7 @@ def test_the_report_counts_each_models_tokens_cache_and_searches(claude: FakeCla
     }
     # 1000 at 0.10, 100 at 0.50, 3000 at 0.01 and 2000 at 0.125 a million, two searches.
     assert report["cost_dollars"] == pytest.approx(0.00043 + 0.02)
+    assert report["cost_dollars"] == pytest.approx(calls_cost([Usage(**call)]))
     [sonnet] = one_run(evaluate("chat")[1], "one")["calls"]
     assert sonnet["model"] == "claude-sonnet-5-6"
 
@@ -839,7 +856,13 @@ def test_the_report_counts_each_models_tokens_cache_and_searches(claude: FakeCla
     assert one_run(failed, "one")["error"]
     assert one_run(failed, "one")["calls"] == [{**call, "model": "claude-sonnet-5-6"}]
     assert failed["input_tokens"] == 6000
-    assert failed["cost_dollars"] > 0.02  # the two searches and the tokens
+    [kept] = one_run(failed, "one")["calls"]
+    assert failed["cost_dollars"] == pytest.approx(calls_cost([Usage(**kept)]))
+    # The README has a place for the cost of a full run of each suite of the repository.
+    lines = README.read_text(encoding="utf-8").splitlines()
+    cost = re.compile(r"not measured|\d+(\.\d+)? US dollars")
+    for name in BRAIN_PROMPTS:
+        assert any(line.startswith(f"| `{name}` |") and cost.search(line) for line in lines), name
 
 
 @pytest.mark.parametrize(
@@ -924,7 +947,7 @@ def git(*arguments: str) -> None:
     subprocess.run(["git", *identity, "-c", "commit.gpgsign=false", *arguments], check=True)
 
 
-# SCORE-B9, AC 14
+# SCORE-B9, SCORE-AC9
 def test_the_merge_check_measures_the_brains_suites_with_no_key_and_writes_nothing(
     claude: FakeClaude,
     tmp_path: Path,
