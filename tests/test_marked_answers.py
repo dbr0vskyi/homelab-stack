@@ -621,6 +621,8 @@ def test_keeping_and_marking_put_no_word_into_a_log(
     kept.tidy()
 
     assert "secret" not in caplog.text
+    # The journal and the messages that wait live in the data folder too: none was written.
+    assert [entry.name for entry in data_dir.iterdir()] == ["marked"]
 
 
 # MARK-AC21, AC 9
@@ -688,7 +690,7 @@ def test_the_listing_prints_the_marked_answers_without_their_words(
     ]
 
 
-# MARK-AC16, AC 12
+# AC 12
 def test_the_listing_of_no_marked_answers_says_so(
     data_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -725,7 +727,7 @@ def test_show_prints_one_marked_answer_in_full(
     assert CHAT not in out
 
 
-# MARK-AC16, MARK-AC17, AC 12
+# AC 12
 def test_show_all_prints_every_marked_answer_and_no_other(
     two_marked: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
 ) -> None:

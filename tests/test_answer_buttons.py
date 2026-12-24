@@ -552,16 +552,16 @@ def refused_presses(own: str) -> list[dict[str, Any]]:
     """Presses that are not allowed, under the owner's answer `own`."""
     good = f"mark:good:{own}"
     return [
-        press(1, good, STRANGER),
-        press(2, good, chat="group"),
-        press(3, good, 1002),  # another approved account, in its own chat
-        press(4, good, chat_id=1002),  # a chat that is not the presser's
+        press(1, good, STRANGER, text=ANSWER),
+        press(2, good, chat="group", text=ANSWER),
+        press(3, good, 1002, text=ANSWER),  # another approved account, in its own chat
+        press(4, good, chat_id=1002, text=ANSWER),  # a chat that is not the presser's
         press(5, good, with_message=False),
-        press(6, None),
-        press(7, "Quagga"),
-        press(8, f"mark:maybe:{own}"),
-        press(9, "mark:good:../../Quagga"),
-        press(10, f"other:good:{own}"),
+        press(6, None, text=ANSWER),
+        press(7, "Quagga", text=ANSWER),
+        press(8, f"mark:maybe:{own}", text=ANSWER),
+        press(9, "mark:good:../../Quagga", text=ANSWER),
+        press(10, f"other:good:{own}", text=ANSWER),
     ]
 
 
