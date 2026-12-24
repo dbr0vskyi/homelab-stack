@@ -16,6 +16,7 @@ The report of an evaluation says what was measured and what came of each run, as
 - The format of a case file, how a run is made and checked and when runs stop: `evaluation.spec.md`
 - What `homespeaker eval` states about the agent and where it keeps its reports: `agent-evaluation.spec.md`
 - The accepted score taken from a report and the merge check: `evaluation-scores.spec.md`
+- The scores that the model judge adds to a saved report: `model-judge.spec.md`
 
 ## Behaviours
 
@@ -246,6 +247,19 @@ WHEN a file is written under `evals/reports/` THE repository SHALL have git igno
 
 - GIVEN a report written under `evals/reports/` WHEN the changes of the repository are listed THEN the file is not among them
 
+### EREP-B21 Writing a report replaces the file
+
+WHEN a report is written to a path that already holds a file THE harness SHALL replace that file's content with the report.
+
+- GIVEN a file with other text at the path WHEN the report is written there THEN the file reads as that report
+
+### EREP-B22 Scores that others add change no verdict
+
+WHEN a JSON report holds scores of `annotator_kind` `LLM` or `HUMAN` THE harness SHALL reach on it the verdict (EVAL-B27), with or without a comparison, that it reaches without those scores.
+
+- GIVEN a report whose share is at the threshold, to whose runs `LLM` scores of 0 were added, WHEN the verdict is asked THEN it is a pass
+- GIVEN an earlier and a later report that differ only in such scores WHEN they are compared THEN no case is newly failing
+
 ## Acceptance criteria
 
 - EVAL-AC19 (EVAL-B19): A case with 4 runs of which 3 passed is reported as failed with a share of runs passed of 0.75
@@ -279,3 +293,5 @@ WHEN a file is written under `evals/reports/` THE repository SHALL have git igno
 - EREP-AC17 (EREP-B18): The answered calls of a failed run are in the report's tokens and cost, and they count toward the cost limit
 - EREP-AC18 (EREP-B19): A run ended by a failed model request is marked in both forms of the report, and one ended by a limit or answered despite a failed request is not
 - EREP-AC19 (EREP-B10, EREP-B20): A failed list of alternatives gives one score named `any_of`, and its explanation, like the run's reasons in the text report, gives for each alternative, by number, each expectation that did not hold with what was expected and seen
+- EREP-AC20 (EREP-B21): A report written to a path that holds another file is what that path then holds
+- EREP-AC21 (EREP-B22): A report's verdict, alone or against an earlier report, is the same with and without scores of kinds `LLM` and `HUMAN`

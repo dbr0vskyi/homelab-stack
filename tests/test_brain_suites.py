@@ -136,8 +136,12 @@ def test_the_committed_chat_score_holds_every_case_and_no_failed_must_pass_run()
             assert scored[case.id]["passed"] == scored[case.id]["runs"], case.id
 
 
+# Prompts that are measured in a way of their own, not by a suite of `evals/`.
+MEASURED_ELSEWHERE = {"answer-check", "judge-helpful", "judge-grounded", "judge-tone"}
+
+
 def unmeasured(root: Path, files: Mapping[str, str], suites: Mapping[str, CaseFile]) -> list[str]:
-    """The prompts of the package, `answer-check` apart, that no suite names."""
+    """The prompts of the package, `MEASURED_ELSEWHERE` apart, that no suite names."""
     names = set(files)
     for path in root.rglob("*.md"):
         lines = path.read_text(encoding="utf-8-sig").split("\n")
@@ -146,7 +150,7 @@ def unmeasured(root: Path, files: Mapping[str, str], suites: Mapping[str, CaseFi
             if "name" in front:
                 names.add(front["name"])
     measured = {name for suite in suites.values() for name in suite.prompts}
-    return sorted(names - measured - {"answer-check"})
+    return sorted(names - measured - MEASURED_ELSEWHERE)
 
 
 # BEV-B32, BEV-AC21, AC 11

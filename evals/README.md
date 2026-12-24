@@ -196,6 +196,59 @@ A model could be asked "did the assistant call the right tool?". Plain code is t
 - **No network.** It works offline and in tests, which never touch the network.
 - **It says what differed.** A failure shows what was expected and what was seen.
 
+## A model as judge
+
+Code can check that an answer holds the right time. It cannot check that an answer helps, or that its tone is right. For that a second model reads the answer and gives a verdict: it is a **judge**. The rule of thumb is to let [code judge what code can, and a model the rest](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents): code is free and says the same every time, and a model costs tokens and can be wrong.
+
+The judge scores three qualities: `helpful`, `grounded` (the answer claims nothing that its tools did not give it) and `tone`.
+
+- **One quality a call.** Each quality has [a rubric and a call of its own](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). A judge asked about everything at once lets one impression colour the rest.
+- **Pass or fail**, not 1 to 5. Nobody can say steadily what parts a 3 from a 4, [so yes-or-no verdicts are clearer](https://hamel.dev/blog/posts/llm-judge/).
+- **`unknown`** is for when the judge cannot tell, for example because a tool's result is not known. A judge with [no way to say so makes a verdict up](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents).
+
+To judge a saved report, with `ANTHROPIC_API_KEY` set:
+
+```bash
+uv run homespeaker judge evals/reports/judged.json
+```
+
+It writes the report back with the judge's scores. `homespeaker eval` removes and rewrites the reports it keeps, so copy a report to a name of your own before you judge it.
+
+### How far can the judge be trusted?
+
+Its scores mean little until you know how often it agrees with you. You [rate made-up answers yourself and compare](https://hamel.dev/blog/posts/evals-faq/):
+
+```bash
+uv run homespeaker judge-check
+```
+
+There are **two shares**: of the answers you accepted, how many the judge passed; and of those you rejected, how many it failed. One overall share would hide a judge that passes everything, and [judges tend to agree too easily](https://arxiv.org/abs/2510.11822). Each share comes with its counts and a 95% interval, which says how far the true share may lie from the one seen.
+
+Some rated answers are **kept aside**. You may read the judge's mistakes on the others (the tuning part) and reword its rubric until they are gone. A rubric fitted to answers [does well on them for that reason alone](https://hamel.dev/blog/posts/llm-judge/), so only answers it never saw say how good it is. `--kept-aside` judges those, shows totals only and stores them in `evals/private/judge-kept-aside.json`. Asked again with the same model and rubric, it shows the stored result. Remove the file to have the part judged anew.
+
+`--twice` asks for every verdict two times and counts how many changed. The default run also judges made-up cases with a known verdict ([`judge-cases.yaml`](judge-cases.yaml)) and lists those the judge got wrong.
+
+**30 rated answers are only a start.** They can show that a judge is bad, not that it is [good enough to rely on](https://hamel.dev/blog/posts/evals-faq/). No score of the judge blocks a merge. That is worth thinking about again for a quality only with at least 30 accepted and 30 rejected answers kept aside and at least 90% agreement on each.
+
+**Nothing is measured yet**: neither how often the judge agrees with anyone, nor what a call really costs.
+
+### Add a rating
+
+The answers are in [`rated-answers.yaml`](rated-answers.yaml). Your ratings go in `evals/private/ratings.yaml`, which git ignores. For each answer, add an item under `ratings` with its `id` and, for `helpful` and for `tone`, a `rating` (`accept`, `reject` or `unsure`) and a `reason`. Use `unsure` when you cannot say. This example is made up:
+
+```yaml
+ratings:
+  - id: r01
+    helpful:
+      rating: accept
+      reason: "Made-up reason: it answers what was asked."
+    tone:
+      rating: unsure
+      reason: "Made-up reason: I cannot decide."
+```
+
+Every answer of the part being judged needs an item. This repository is public: **never commit your ratings or your reports**.
+
 ## Run the cases
 
 The harness does not know your assistant. You give it a function that takes the question and the earlier exchanges of the case (an empty sequence when it has none) and returns an `AgentResult`: the answer, the tool calls and the time taken in seconds. It also has `handed_over`, `False` by default, which your function sets when the run handed the question over. This script uses a fake one. Save it and start it with `uv run python` from the repository root.

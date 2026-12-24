@@ -480,6 +480,34 @@ def _case_eval(_: argparse.Namespace) -> int:
     return EXIT_OK if report.passed else EXIT_EVALUATION_FAILED
 
 
+def _judge(args: argparse.Namespace) -> int:
+    """`homespeaker judge`: add a model's scores to a saved report."""
+    settings = _load_settings()
+    if settings is None or _missing(ANTHROPIC_API_KEY=settings.anthropic_api_key):
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent import make_client
+    from homespeaker.evaluation.judge_command import judge_file
+
+    with redacted_logs(settings):
+        return judge_file(settings, make_client(settings), args.report)
+
+
+def _judge_check(args: argparse.Namespace) -> int:
+    """`homespeaker judge-check`: measure the judge against the ratings and the cases."""
+    settings = _load_settings()
+    if settings is None or _missing(ANTHROPIC_API_KEY=settings.anthropic_api_key):
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent import make_client
+    from homespeaker.evaluation.judge_command import check_judge
+
+    with redacted_logs(settings):
+        return check_judge(
+            settings, make_client(settings), kept_aside=args.kept_aside, twice=args.twice
+        )
+
+
 def _voice_check(args: argparse.Namespace) -> int:
     settings = _load_settings()
     if settings is None:
@@ -787,6 +815,19 @@ def build_parser() -> argparse.ArgumentParser:
         "case-eval", help="measure the check of unanswered questions on the check cases"
     )
     case_eval.set_defaults(handler=_case_eval)
+    judging = commands.add_parser("judge", help="add a model's scores to a saved report")
+    judging.add_argument("report", type=Path, help="the JSON report; it is written back")
+    judging.set_defaults(handler=_judge)
+    judge_checking = commands.add_parser(
+        "judge-check", help="measure the model judge against ratings and made-up cases"
+    )
+    judge_checking.add_argument(
+        "--kept-aside",
+        action="store_true",
+        help="judge the answers kept aside, not the tuning ones",
+    )
+    judge_checking.add_argument("--twice", action="store_true", help="ask for every verdict twice")
+    judge_checking.set_defaults(handler=_judge_check)
     voice_check = commands.add_parser(
         "voice-check", help="run a recording through speech-to-text, the agent and speech"
     )

@@ -92,6 +92,7 @@ def test_defaults() -> None:
     assert settings.llm_model == "claude-haiku-5-5"
     assert settings.brain_model == "claude-sonnet-5-6"
     assert settings.researcher_model == "claude-haiku-5-5"
+    assert settings.judge_model == "claude-opus-5-6"
     assert settings.data_dir == Path.home() / ".local" / "share" / "homespeaker"
     assert settings.speaker_host is None
     assert settings.speaker_api_key is None
