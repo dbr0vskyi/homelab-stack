@@ -249,7 +249,7 @@ def of_suite(result: AgentResult, checks: Sequence[AnswerCheck] = ()) -> RunResu
         ("It is `noon`.", None, "no_markdown"),
         ("See [noon](https://noon.example).", None, "no_markdown"),
         ("  ## Today\nnoon", None, "no_markdown"),
-        ("The page, #### Today", None, "no_markdown"),
+        ("The page, #### Today noon", None, "no_markdown"),
         ("As said:\n> noon", None, "no_markdown"),
         ("| noon |", None, "no_markdown"),
         ("noon", "*noon*", "no_markdown"),

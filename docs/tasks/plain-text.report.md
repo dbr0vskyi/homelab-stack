@@ -67,3 +67,28 @@ These follow from the rule as ruled. The signs stay, and `no_markdown` does not 
 In the other direction, `"*" or "*"` on one line is a pair by the rule and reads `"" or ""`.
 
 A key that holds a pair of signs and is also split by further signs, such as `abc-_xy_-**def**` for the key `abc-_xy_-def`, is not masked by either pass.
+
+## After the run
+
+Merged main with the new cases and scores (pull request 67) and changed two things by hand, in the removal, in the check and in both specs:
+
+- A pair may also stand around a signed number, `#1` or `C++`, and beside a slash: `**-5 °C**` and `**open**/**closed**` are cleaned. This was the remark of the last review.
+- Two or more `#` signs before a word count within a line as well. The saved report that led to this task holds `#### Article 1` in the middle of a line. Its lone asterisk stays, as criterion 3 says.
+
+What still stays as written: a file name such as `.env` between backticks, and a lone sign.
+
+The old and the new check were tried without a model on 667 saved answers. Only that one report holds signs: both checks find it, and after the removal the new check passes. No answer without formatting fails.
+
+### Measured with the real models
+
+All calls together cost 0.73 dollars.
+
+| Suite | Before | After | Note |
+|---|---|---|---|
+| `chat` | 99 of 99 | 99 of 99 | The accepted score |
+| `background` | 9 of 9 | 9 of 9 | The accepted score |
+| `researcher` | 13 of 15 | 15 of 15 | Once, for comparison; no score accepted |
+
+`voice-research` was not measured, because its answers do not change.
+
+Read by hand: in all three runs of `gift-for-a-friend` the agent asks one question about one thing. The three reports on the museum that does not exist give no opening hours. They are still longer than the one or two sentences that the instructions ask for, and the other museum they name is a loose guess.
