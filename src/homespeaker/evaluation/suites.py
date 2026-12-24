@@ -24,6 +24,11 @@ def _names_a_suite(path: Path) -> bool:
 
 def find_suites(folder: Path) -> dict[str, CaseFile]:
     """The suites of the `*.yaml` files directly in `folder`, by name, in name order."""
+    return {name: case_file for name, (_, case_file) in find_suite_files(folder).items()}
+
+
+def find_suite_files(folder: Path) -> dict[str, tuple[Path, CaseFile]]:
+    """The same suites, each with the path of its file."""
     found: dict[str, tuple[Path, CaseFile]] = {}
     for path in sorted(folder.glob("*.yaml")):
         if not _names_a_suite(path):
@@ -42,4 +47,4 @@ def find_suites(folder: Path) -> dict[str, CaseFile]:
             msg = f"{found[name][0]} and {path}: both name the suite {name!r}"
             raise SuiteError(msg)
         found[name] = (path, case_file)
-    return {name: found[name][1] for name in sorted(found)}
+    return {name: found[name] for name in sorted(found)}

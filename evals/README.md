@@ -319,3 +319,33 @@ cp evals/reports/latest.json evals/reports/baseline.json
 In a report, each expectation of a run gives a score of its own, which is not the score of a suite above. Its fields are named as in [Phoenix's annotations](https://arize.com/docs/phoenix/tracing/concepts-tracing/annotations-concepts): a `name`, an `annotator_kind` (`CODE` for a check by code), a `score` of 1 or 0, a `label` of `pass` or `fail`, and an `explanation` when it did not hold.
 
 Reports hold answers and error texts, which may be private. Never commit them: this repository is public.
+
+## Evaluations in Phoenix
+
+Phoenix, which keeps the traces, can also show evaluations, so that you read two prompt versions side by side. It uses two words for [this](https://arize.com/docs/phoenix):
+
+- A **dataset** is a set of test cases, each with its input and the expected output. Here a suite is one dataset with the suite's name, and each case of its file is one example.
+- An **experiment** is one run of a task over a dataset, with an evaluation of each output. Here each report is one experiment, each run of a case is a run in it and each score of a run is an evaluation.
+
+Sending needs the setting `PHOENIX_API_KEY` (Phoenix's key). On the Pi, leave `PHOENIX_URL` empty in `.env`: the default is right there, and a value would also apply to the gateway and the smart agent, which reach Phoenix at other addresses. On another computer, set `PHOENIX_URL` to the address at which that computer reaches Phoenix. To send a report as soon as the evaluation has written it, add `--send` (`eval --send`):
+
+```bash
+uv run homespeaker eval voice-agent --send
+```
+
+To send a saved report later, name the suite. This sends its latest report, and `--report` sends another saved report of the suite instead:
+
+```bash
+uv run homespeaker eval-send voice-agent
+uv run homespeaker eval-send voice-agent --report evals/reports/baseline.json
+```
+
+In general the command is `uv run homespeaker eval-send <suite>`. Only the suites of this repository are sent, so the suite's case file has to be tracked by git (changes that are not committed are fine), and only a report made with the cases as that file has them now: after you change a case, evaluate again. When nothing or only a part could be sent, one line says why; send the report again and nothing appears twice. The same holds when you add scores of a judge to a sent report: sending it again adds them to its experiment.
+
+To compare two prompt versions:
+
+1. Run `uv run homespeaker eval voice-agent --send`.
+2. Edit the prompt, then run the same command again.
+3. In Phoenix, open `Datasets & Experiments` in the side menu and choose the dataset of the suite.
+4. Open its `Experiments` tab. Each experiment's name holds the suite and the version of each prompt.
+5. Tick the two experiments and press `Compare`. The oldest ticked one is the base, and its cases are listed. A selector picks which run number of a case you see.

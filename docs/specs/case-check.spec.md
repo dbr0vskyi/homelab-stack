@@ -15,6 +15,7 @@ The case check is the one model call that judges whether an answered question go
 - `brain.spec.md`: the previous exchange that a reply of the brain holds
 - `brain-limits.spec.md`: an answer at a limit
 - `brain-tasks.spec.md`: a background task
+- `feature-requests.spec.md`: what a feature request is
 - Outside: the Claude API, which answers the call
 
 ## Does not own
@@ -88,7 +89,7 @@ WHEN a program checks a question THE program SHALL tell the model that the quest
 
 ### CASE-B8 The model is told what counts as answered
 
-WHEN a program checks a question THE program SHALL instruct the model that "no" and "there are none" answer a question, and that it is not answered only when a tool result contradicts the answer, or the answer gives only a part of what was asked, says that the agent could not help or finish, shows that it lacked a tool or data, answers another question than the one asked, or asks back where CHK-B9 counts that as no answer.
+WHEN a program checks a question THE program SHALL instruct the model that "no" and "there are none" answer a question, and that it is not answered only when a tool result contradicts the answer, or the answer gives only a part of what was asked, says that the agent could not help or finish, shows that it lacked a tool or data, answers another question than the one asked, or asks back where CHK-B9 counts that as no answer, save where CHK-B17 counts a noted feature request as an answer.
 
 - GIVEN a checked question WHEN the call is made THEN its instructions say that a "no" and a "there are none" are answers
 - GIVEN a checked question WHEN the call is made THEN its instructions name half answers, refusals, a missing tool or data, a misunderstood question, a question back that CHK-B9 counts as no answer and a tool result that contradicts the answer as the only things that leave a question unanswered
@@ -174,6 +175,19 @@ WHEN a program checks a question THE program SHALL instruct the model to name th
 
 - GIVEN an answer with the departures of another stop than the question names, that stop's board among the tool results, WHEN it is checked THEN the instructions make its cause `misunderstood`, not `contradicted by a tool`
 
+### CHK-B16 A refusal that offers to note a feature request does not answer
+
+WHEN a program checks a question THE program SHALL instruct the model that an answer which says that the assistant cannot do what was asked and offers to note it as a feature request (`feature-requests.spec.md`) does not answer the question.
+
+- GIVEN `Set a timer for ten minutes.` answered `I cannot set timers. Shall I note that as a feature request?` WHEN it is checked THEN the instructions say that it is not answered
+
+### CHK-B17 A noted feature request answers
+
+WHEN a program checks a question THE program SHALL instruct the model that a reply which says that a feature request was noted, and which no tool result contradicts, answers a person who asked or agreed to have it noted, also where the reply says that the assistant still cannot do what the feature request is for.
+
+- GIVEN `Yes, please.` after an exchange that offered to note timers as a feature request, answered `I noted it. I cannot set timers yet.` WHEN it is checked THEN the instructions say that it is answered
+- GIVEN the same `Yes, please.` answered `I could not note it.` WHEN it is checked THEN the instructions say that it is not answered
+
 ## Acceptance criteria
 
 - CASE-AC7 (CASE-B7): The call of a check holds the question, the answer, the name and result of each known tool call and, where there is one, the exchange before the question
@@ -196,3 +210,5 @@ WHEN a program checks a question THE program SHALL instruct the model to name th
 - CHK-AC13 (CHK-B13): The instructions of a check say that a result may be cut off, that a web search's and a page read's hold titles and addresses only, and that a result which does not show what the answer says does not contradict it
 - CHK-AC14 (CHK-B14): The instructions of a check say that the cause is `contradicted by a tool` where a tool result contradicts what the answer says about the thing asked
 - CHK-AC15 (CHK-B15): The instructions of a check say that an answer about another thing than the one asked is `misunderstood`, also where a tool result shows it
+- CHK-AC16 (CHK-B16): The instructions of a check say that a refusal which offers to note a feature request does not answer the question
+- CHK-AC17 (CHK-B17): The instructions of a check say that the reply that a feature request was noted, after the person asked or agreed, answers, also where it says that the assistant still cannot do it

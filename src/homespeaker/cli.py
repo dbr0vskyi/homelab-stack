@@ -27,6 +27,7 @@ EXIT_OK = 0
 EXIT_MODEL_FAILED = 1
 EXIT_EVALUATION_FAILED = 1
 EXIT_NOT_ACCEPTED = 1  # a report that may not become a score
+EXIT_NOT_SENT = 1  # Phoenix did not take a report
 EXIT_NO_TIMETABLE = 1
 EXIT_SAY_FAILED = 1
 EXIT_THINK_FAILED = 1
@@ -284,14 +285,65 @@ def _eval(args: argparse.Namespace) -> int:
     # So that the report is out before a message about the file (stderr).
     sys.stdout.flush()
     # Each on its own, so that one that fails does not lose the other.
+    unwritten: set[Path] = set()
     for path in (REPORT_PATH, suite_path):
         try:
             write_report(report, path)
         except OSError as error:
             print(f"Cannot write the report {path}: {error}", file=sys.stderr)
+            unwritten.add(path)
+    if args.send:
+        # The result is ignored: the exit code is the verdict's (AEV-B40).
+        if suite_path in unwritten:
+            print("Not sent to Phoenix: the report was not written.", file=sys.stderr)
+        else:
+            _send_to_phoenix(name, suite_path, settings)
     # AEV-B10: every case has to pass.
     passed = passes(report, threshold=1, comparison=comparison)
     return EXIT_OK if passed else EXIT_EVALUATION_FAILED
+
+
+def _send_to_phoenix(name: str, path: Path, settings: Settings) -> int:
+    """Send the report at `path` of the suite `name`, or say in one line why not."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent_evaluation import SUITES_PATH
+    from homespeaker.evaluation.suites import SuiteError, find_suite_files
+    from homespeaker.evaluation_in_phoenix import NotSentError, PhoenixError, send_report
+
+    # Read here and not handed over by `eval`: a case file that was edited during
+    # the evaluation no longer fits its report.
+    try:
+        suites = find_suite_files(SUITES_PATH)
+    except SuiteError as error:
+        print(f"Cannot load the suites: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    if name not in suites:
+        _unknown_suite(name, suites)
+        return EXIT_BAD_SETTINGS
+    suite_file, suite = suites[name]
+    with redacted_logs(settings):
+        try:
+            send_report(name, suite, suite_file, path, settings)
+        except NotSentError as error:
+            print(f"Not sent to Phoenix: {error}", file=sys.stderr)
+            return EXIT_BAD_SETTINGS
+        except PhoenixError as error:
+            print(f"Not sent to Phoenix: {error}", file=sys.stderr)
+            return EXIT_NOT_SENT
+    return EXIT_OK
+
+
+def _eval_send(args: argparse.Namespace) -> int:
+    """`homespeaker eval-send`: send a saved report of a suite to Phoenix."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent_evaluation import suite_report_path
+
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    name: str = args.suite
+    path: Path = args.report or suite_report_path(name)
+    return _send_to_phoenix(name, path, settings)
 
 
 def _eval_accept(args: argparse.Namespace) -> int:
@@ -565,13 +617,14 @@ def _say(args: argparse.Namespace) -> int:
 
 
 def _unanswered(args: argparse.Namespace) -> int:
-    """`homespeaker unanswered`: list the cases, show one group, or delete."""
+    """`homespeaker unanswered`: list, show and delete cases and feature requests."""
     settings = _load_settings()
     if settings is None:
         return EXIT_BAD_SETTINGS
     # Imported here for the same reason as in `_ask` (TRAM-B31).
     from zoneinfo import ZoneInfo
 
+    from homespeaker.unanswered.requests import RequestStore
     from homespeaker.unanswered.store import CaseStore
     from homespeaker.unanswered.text import in_full, listing
 
@@ -579,6 +632,18 @@ def _unanswered(args: argparse.Namespace) -> int:
     store.tidy()  # STORE-B5: with 0 days every form deletes every case first
     zone = ZoneInfo(settings.timezone)
     action: str | None = args.action
+    if action == "requests":
+        requests = RequestStore(settings)
+        if args.request_action == "delete":
+            if args.all:
+                requests.delete_all()
+            elif not requests.delete(args.id):
+                print(f"No feature request has the id {args.id}.", file=sys.stderr)
+                return EXIT_UNKNOWN_CASE
+            return EXIT_OK
+        for line in in_full(requests.kept(), zone) or ["No feature requests."]:
+            print(line)
+        return EXIT_OK
     if action == "delete":
         if args.all:
             store.delete_all()
@@ -678,7 +743,19 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument(
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )
+    evaluate.add_argument(
+        "--send", action="store_true", help="also send the report to Phoenix once it is written"
+    )
     evaluate.set_defaults(handler=_eval)
+    sending = commands.add_parser("eval-send", help="send a saved report of a suite to Phoenix")
+    sending.add_argument("suite", help="name of the suite")
+    sending.add_argument(
+        "--report",
+        type=Path,
+        metavar="PATH",
+        help="a saved report of the suite (default: its latest one)",
+    )
+    sending.set_defaults(handler=_eval_send)
     accepting = commands.add_parser(
         "eval-accept", help="keep the latest report of a suite as its accepted score"
     )
@@ -731,7 +808,8 @@ def build_parser() -> argparse.ArgumentParser:
     telegram.set_defaults(handler=_telegram)
 
     unanswered = commands.add_parser(
-        "unanswered", help="list, show and delete the questions without a useful answer"
+        "unanswered",
+        help="list, show and delete the questions without a useful answer and the feature requests",
     )
     unanswered.set_defaults(handler=_unanswered, action=None)
     actions = unanswered.add_subparsers(dest="action")
@@ -741,6 +819,15 @@ def build_parser() -> argparse.ArgumentParser:
     which = delete.add_mutually_exclusive_group(required=True)
     which.add_argument("id", nargs="?", help="the id of one case, as listed")
     which.add_argument("--all", action="store_true", help="delete every case")
+    requests = actions.add_parser("requests", help="list and delete the feature requests")
+    requests.set_defaults(request_action=None)
+    request_actions = requests.add_subparsers(dest="request_action")
+    delete_request = request_actions.add_parser(
+        "delete", help="delete one feature request or all of them"
+    )
+    which_request = delete_request.add_mutually_exclusive_group(required=True)
+    which_request.add_argument("id", nargs="?", help="the id of one feature request, as listed")
+    which_request.add_argument("--all", action="store_true", help="delete every feature request")
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)
