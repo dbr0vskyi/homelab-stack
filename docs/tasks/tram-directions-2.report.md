@@ -29,6 +29,17 @@ After the label comments were moved (see Deviations), `tests/test_agent.py` and 
 
 `make check` does not run `homespeaker eval-check`. The plan expects that check to fail on this branch until the operator evaluates with the real model (SCORE-B11).
 
+## Open before the merge
+
+Review finding 1 is not resolved: CI's merge check is expected to fail for the suites `voice-agent` and `misheard`, because the prompt changed since their scores were taken (read in `src/homespeaker/evaluation/merge_check.py`; `eval-check` was not run). Resolving it takes an evaluation with the real model, which needs an API key and writes score files under `evals/`. The task's Limits forbid changing any file there, say the run has no key, and call this failure no defect of the run. No score file was edited.
+
+The operator runs these after the run, the second of each pair also when a case failed, and commits the score files:
+
+- `uv run homespeaker eval voice-agent`, then `uv run homespeaker eval-accept voice-agent`
+- `uv run homespeaker eval misheard`, then `uv run homespeaker eval-accept misheard`
+
+The review's two other findings do not block and are left as they are: `CHANGELOG.md` is named by no task row, and `evals/golden.yaml` is under `evals/`.
+
 ## Specs checked outside the plan
 
 Searched `docs/specs/` for what the changed source files give to someone outside. No behaviour found was made false.
