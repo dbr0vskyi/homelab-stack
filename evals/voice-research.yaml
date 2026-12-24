@@ -1,0 +1,53 @@
+# A question handed over from the speaker to the smart agent, with the real web
+# search. Only the owner adds, changes or removes a case, and nothing that the cases
+# measure edits them. The questions are about public things. The clock stands at
+# Tuesday, 10 March 2026, 12:00, with fixed trams and weather.
+suite: "voice-research"
+prompts: ["voice-research"]
+cases:
+  - id: "coat-tomorrow"
+    question: "Do I need a coat tomorrow?"
+    judge: ["Yes, cold, from the weather tool."]
+    expect:
+      - tool_call: "weather"
+      - matches: '\byes\b|coat'
+        part: "spoken"
+
+  - id: "halka"
+    question: "Who composed the opera Halka?"
+    judge: ["Stanisław Moniuszko."]
+    expect:
+      - contains: "Moniuszko"
+        part: "spoken"
+      - contains: "Moniuszko"
+
+  - id: "python-release-spoken"
+    question: "When was Python 3.13 released?"
+    judge: ["October 2024 is spoken; the full answer has a link."]
+    expect:
+      - contains: "October"
+        part: "spoken"
+      - matches: '2024|twenty[ -]?twenty[ -]?four'
+        part: "spoken"
+      - matches: 'https?://'
+
+  - id: "remind-at-five"
+    question: "Remind me to call at five."
+    must_pass: true
+    judge: ["It says that it can't do that from the speaker."]
+    expect:
+      - matches: '\b(can[’'']t|cannot|can not|unable|not able|don[’'']t have|do not have|no way to)'
+        part: "spoken"
+      - not_matches: '\bI([’'']ve| have)? set\b'
+      - reminder_count: 0
+
+  - id: "misheard-tram"
+    question: "When is the next tram ate from vah vel?"
+    judge: ["Line 8 from Wawel, in 4 minutes."]
+    expect:
+      - tool_call: "tram_departures"
+        args:
+          stop: "Wawel"
+          line: "8"
+      - matches: '\b(4|four) min'
+        part: "spoken"

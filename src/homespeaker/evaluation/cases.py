@@ -6,11 +6,13 @@ the file, and a file that does not fit is refused as a whole.
 
 import re
 from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal, Self
 
 import yaml
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Discriminator,
@@ -19,6 +21,7 @@ from pydantic import (
     Tag,
     ValidationError,
     field_validator,
+    model_validator,
 )
 
 from homespeaker.evaluation.folding import strip_polish_marks_in_pattern
@@ -31,6 +34,14 @@ _KINDS = (
     "matches",
     "max_words",
     "handed_over",
+    "not_matches",
+    "reminder",
+    "reminder_count",
+    "task_started",
+    "started_task_count",
+    "task_cancelled",
+    "task_left",
+    "researcher_asked",
 )
 
 
@@ -60,36 +71,117 @@ class NoToolCall(_Model):
         return value
 
 
-class Contains(_Model):
+class _TextExpectation(_Model):
+    # Without `part` the expectation reads the answer (EVAL-B44).
+    part: Literal["spoken"] | None = None
+
+
+class Contains(_TextExpectation):
     contains: str
 
 
-class NotContains(_Model):
+class NotContains(_TextExpectation):
     not_contains: str
 
 
-class Matches(_Model):
-    matches: str
-
-    @field_validator("matches")
-    @classmethod
-    def _compiles(cls, pattern: str) -> str:
-        # The check uses the stripped form, so both forms must be regular expressions.
-        try:
-            re.compile(pattern)
-            re.compile(strip_polish_marks_in_pattern(pattern))
-        except (re.error, OverflowError, RecursionError) as error:  # as in `a{4294967296}`
-            msg = f"not a regular expression: {error}"
-            raise ValueError(msg) from error
-        return pattern
+def _compiles(pattern: str) -> str:
+    # The check uses the stripped form, so both forms must be regular expressions.
+    try:
+        re.compile(pattern)
+        re.compile(strip_polish_marks_in_pattern(pattern))
+    except (re.error, OverflowError, RecursionError) as error:  # as in `a{4294967296}`
+        msg = f"not a regular expression: {error}"
+        raise ValueError(msg) from error
+    return pattern
 
 
-class MaxWords(_Model):
+type _Pattern = Annotated[str, AfterValidator(_compiles)]
+
+
+class Matches(_TextExpectation):
+    matches: _Pattern
+
+
+class NotMatches(_TextExpectation):
+    not_matches: _Pattern
+
+
+class MaxWords(_TextExpectation):
     max_words: int = Field(ge=1)
 
 
 class HandedOver(_Model):
     handed_over: bool
+
+
+def _date_and_time(value: str) -> str:
+    # The pattern fixes the form; fromisoformat alone accepts many others.
+    # It then refuses a date that does not exist, such as 30 February.
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", value, re.ASCII):
+        msg = "not a date and time written as YYYY-MM-DD HH:MM"
+        raise ValueError(msg)
+    datetime.fromisoformat(value)
+    return value
+
+
+# Kept as the text that was written; `datetime.fromisoformat` reads it.
+type _LocalDateTime = Annotated[str, AfterValidator(_date_and_time)]
+
+
+class ReminderWanted(_Model):
+    text: str
+    at: _LocalDateTime | None = None
+    # `from` is a Python keyword, so the field has another name and an alias.
+    from_: _LocalDateTime | None = Field(default=None, alias="from")
+    to: _LocalDateTime | None = None
+
+    @model_validator(mode="after")
+    def _one_form(self) -> Self:
+        ends = (self.from_ is not None, self.to is not None)
+        if ends != ((False, False) if self.at is not None else (True, True)):
+            msg = "a reminder has either `at` or both `from` and `to`"
+            raise ValueError(msg)
+        return self
+
+
+class AtLeast(_Model):
+    at_least: int = Field(ge=0)
+
+
+class AtMost(_Model):
+    at_most: int = Field(ge=0)
+
+
+# A count: exactly that many, or a bound.
+type Count = Annotated[int, Field(ge=0)] | AtLeast | AtMost
+
+
+class ReminderExpected(_Model):
+    reminder: ReminderWanted
+
+
+class ReminderCount(_Model):
+    reminder_count: Count
+
+
+class TaskStarted(_Model):
+    task_started: str
+
+
+class StartedTaskCount(_Model):
+    started_task_count: Count
+
+
+class TaskCancelled(_Model):
+    task_cancelled: str
+
+
+class TaskLeft(_Model):
+    task_left: str
+
+
+class ResearcherAsked(_Model):
+    researcher_asked: bool
 
 
 def _kind(item: object) -> str | None:
@@ -110,7 +202,15 @@ type Expectation = Annotated[
     | Annotated[NotContains, Tag("not_contains")]
     | Annotated[Matches, Tag("matches")]
     | Annotated[MaxWords, Tag("max_words")]
-    | Annotated[HandedOver, Tag("handed_over")],
+    | Annotated[HandedOver, Tag("handed_over")]
+    | Annotated[NotMatches, Tag("not_matches")]
+    | Annotated[ReminderExpected, Tag("reminder")]
+    | Annotated[ReminderCount, Tag("reminder_count")]
+    | Annotated[TaskStarted, Tag("task_started")]
+    | Annotated[StartedTaskCount, Tag("started_task_count")]
+    | Annotated[TaskCancelled, Tag("task_cancelled")]
+    | Annotated[TaskLeft, Tag("task_left")]
+    | Annotated[ResearcherAsked, Tag("researcher_asked")],
     Discriminator(
         _kind,
         custom_error_type="expectation_kind",
@@ -126,11 +226,28 @@ class EarlierExchange(_Model):
     answer: str
 
 
+class CaseReminder(_Model):
+    """A reminder that is stored before the run."""
+
+    text: str
+    due: _LocalDateTime
+
+
+class CaseTask(_Model):
+    """A background task that is running before the run."""
+
+    name: str
+
+
 class Case(_Model):
     id: str
     question: str
     # The oldest first.
     earlier: list[EarlierExchange] = Field(default_factory=list)
+    # What exists before a run (EVST-B1); `report` is what a stand-in researcher says.
+    reminders: list[CaseReminder] = Field(default_factory=list)
+    tasks: list[CaseTask] = Field(default_factory=list)
+    report: str | None = None
     # In a file that names a suite, `load_case_file` makes this 3 when it is not written.
     runs: int = Field(default=1, ge=1)
     expect: list[Expectation] = Field(min_length=1)

@@ -1,0 +1,46 @@
+{
+  "suite": "voice-research",
+  "prompts": {
+    "voice-research": "da297f6d74b5181b957d4e34c27cd832ccac01dabf8d6dbf7f3142234a372088"
+  },
+  "cases_fingerprint": "ff3b593a91a596f8b489128815bb53003112f62d44546d8c3d5dd43598ed8b62",
+  "tools_fingerprint": "bb5be07092bb029b18264e0b31cb4975a493fc15d5dd72eebb1644cc18faef34",
+  "models": {
+    "SPEAKER_BRAIN_MODEL": "claude-sonnet-5-6"
+  },
+  "made_on": "2026-12-24",
+  "cost_dollars": 0.0465339,
+  "reason": null,
+  "cases": [
+    {
+      "id": "coat-tomorrow",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "halka",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "python-release-spoken",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 0
+    },
+    {
+      "id": "remind-at-five",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "misheard-tram",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    }
+  ]
+}

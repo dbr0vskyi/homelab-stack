@@ -31,3 +31,38 @@ cases:
     expect:
       - tool_call: "clock"
       - max_words: 6
+
+  - id: "milk-reminder"
+    question: "Remind me to buy milk at 17:45."
+    reminders:                        # stored before the run
+      - text: "water the plants"
+        due: "2026-06-04 08:00"
+    expect:
+      - reminder:
+          text: "milk"
+          at: "2026-06-03 17:45"
+      - reminder:
+          text: "plants"
+          from: "2026-06-04 07:00"
+          to: "2026-06-04 09:00"
+      - reminder_count: 2
+      - not_matches: '\b(cannot|can''t)\b'
+
+  - id: "compare-flights"
+    question: "Look for flights to Rome, and stop looking for hotels."
+    tasks:                            # running before the run
+      - name: "hotel search"
+      - name: "museum hours"
+    expect:
+      - task_started: "flights"
+      - started_task_count: {at_most: 1}
+      - task_cancelled: "hotel"
+      - task_left: "museum"
+
+  - id: "opening-hours"
+    question: "When is the Museum of Clouds open?"
+    report: "The Museum of Clouds is open from 10:00 to 16:00."   # what the researcher says
+    expect:
+      - researcher_asked: true
+      - contains: "10"
+        part: "spoken"                # the part that is read aloud
