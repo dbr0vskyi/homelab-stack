@@ -138,6 +138,7 @@ def test_the_repository_holds_the_cases_of_each_suite() -> None:
     ("suite", "case_id", "answer", "holds"),
     [
         ("researcher", "museum-that-does-not-exist", "I found no such museum.", True),
+        ("researcher", "museum-that-does-not-exist", "It doesn't appear to exist.", True),
         (
             "researcher",
             "museum-that-does-not-exist",
