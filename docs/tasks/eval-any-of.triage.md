@@ -31,7 +31,7 @@ Source: `docs/tasks/eval-any-of.task.md`, which holds the task, the owner's appr
   - A3: "what was missing in each" means every expectation that did not hold in every alternative, with what was expected and seen. If wrong: the explanation's behaviour and its tests change
   - A4: a case without alternatives keeps the same cases fingerprint, so the loaded form of existing expectations and cases gains no field. If wrong: the accepted scores of `chat` and `voice-research` go stale, against standing decision 3
   - A5: the merge check reports the scores of `voice-agent` and `misheard` as stale on the pull request until they are measured again after the run. If wrong: nothing is lost; the standing decision already expects it
-  - A6: "asks back" means that the answer holds a question to the person (standing decision 2)
+  - A6: "asks back" means that the answer holds a question to the person (standing decision 2). If wrong: the pattern that recognises an asking answer in the two misheard cases is changed and `misheard` is measured again
   - A7: under `misheard-umbrella`, an alternative that asks back can rule out a lookup of another place with the kinds that exist, by demanding `no_tool_call`, because a Berlin lookup is already accepted by the other alternative. If wrong: an answer that asks back after another tool call is refused, or a new kind of expectation is needed
 
 ## Existing documents
