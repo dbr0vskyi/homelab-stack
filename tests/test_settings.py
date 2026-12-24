@@ -187,9 +187,10 @@ def test_described_model_is_the_default_or_the_one_set(
     [
         ("SPEAKER_BRAIN_MODEL", "claude-sonnet-5-6", "answers"),
         ("SPEAKER_RESEARCHER_MODEL", "claude-haiku-5-5", "research"),
+        ("SPEAKER_JUDGE_MODEL", "claude-opus-5-6", "judge"),
     ],
 )
-# CFG-AC16, AC 1
+# CFG-AC16 (CFG-B17), AC 11
 def test_the_documents_say_what_each_model_of_the_smart_agent_does(
     variable: str, default: str, work: str
 ) -> None:

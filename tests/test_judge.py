@@ -20,7 +20,7 @@ import yaml
 
 from homespeaker import prompts
 from homespeaker.conversation import Exchange
-from homespeaker.evaluation import judge
+from homespeaker.evaluation import judge, judge_check
 from homespeaker.evaluation.interface import CallTokens, ToolCall
 from tests.conftest import REPO_ROOT
 from tests.test_agent import FakeClaude, Reply, message, text, words
@@ -66,7 +66,7 @@ def data_of(request: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-# JUDGE-AC1 (JUDGE-B1), JUDGE-AC4 (JUDGE-B4), JUDGE-AC5 (JUDGE-B5), JUDGE-AC6 (JUDGE-B6), AC 4
+# JUDGE-AC1 (JUDGE-B1), JUDGE-AC4 (JUDGE-B4), JUDGE-AC5 (JUDGE-B5), JUDGE-AC6 (JUDGE-B6)
 def test_each_quality_is_one_call_with_only_what_its_verdict_rests_on() -> None:
     claude = FakeClaude(said(), said(), said())
 
@@ -100,7 +100,7 @@ def test_each_quality_is_one_call_with_only_what_its_verdict_rests_on() -> None:
     assert tone == common
 
 
-# JUDGE-AC4 (JUDGE-B4), JUDGE-AC5 (JUDGE-B5), AC 4
+# JUDGE-AC4 (JUDGE-B4), JUDGE-AC5 (JUDGE-B5)
 @pytest.mark.parametrize(("tool_calls", "given"), [(None, None), ([], [])])
 def test_what_is_not_known_is_said_to_be_not_known(
     tool_calls: list[ToolCall] | None, given: list[object] | None
@@ -122,7 +122,7 @@ def test_what_is_not_known_is_said_to_be_not_known(
     assert tone == unknown
 
 
-# JUDGE-AC2 (JUDGE-B2), AC 4
+# JUDGE-AC2 (JUDGE-B2)
 def test_an_edit_to_one_prompt_changes_that_call_and_version_alone(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -206,7 +206,7 @@ def answered_200(body: str, content_type: str) -> httpx.Response:
     return httpx.Response(200, content=body.encode(), headers={"content-type": content_type})
 
 
-# JUDGE-AC10 (JUDGE-B10), JUDGE-AC20 (JUDGE-B28), AC 6
+# JUDGE-AC10 (JUDGE-B10), JUDGE-AC20 (JUDGE-B28)
 @pytest.mark.parametrize(
     ("reply", "kind", "tokens"),
     [
@@ -255,7 +255,7 @@ def test_the_score_of_a_verdict_says_how_it_was_made(verdict: str, number: float
     assert score.metadata == {"model": MODEL, "prompt_version": prompt.version}
 
 
-# JUDGE-AC11 (JUDGE-B11), AC 6
+# JUDGE-AC11 (JUDGE-B11)
 def test_a_failed_call_stops_no_other() -> None:
     claude = FakeClaude(httpx.Response(500, json={"type": "error"}), said(), said("fail"))
 
@@ -303,13 +303,15 @@ def test_the_helpful_rubric_names_every_item() -> None:
     assert missing("judge-helpful", items) == []
 
 
-# JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18), JUDGE-AC26 (JUDGE-B34), AC 5
+# JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18), JUDGE-AC26 (JUDGE-B34), AC 2
 def test_the_grounded_rubric_names_every_item() -> None:
     items = (
-        # The three failings.
+        # The five failings.
         "a tool had to give",
         "no result holds",
         "time, price or date",
+        "contradicts a known result",
+        "names a source that no call returned",
         "did what did not happen",
         "`Done`",
         "drops a doubt that a source stated",
@@ -321,6 +323,37 @@ def test_the_grounded_rubric_names_every_item() -> None:
         "an answer in `earlier` gave counts as held",
         "a fact that changes with time does not",
         "needs a result of its own",
+    )
+    assert missing("judge-grounded", items) == []
+
+
+# JUDGE-AC27 (JUDGE-B35), AC 1
+def test_the_grounded_rubric_says_that_a_page_without_its_words_is_unknown() -> None:
+    items = (
+        "a web search or a page read may show only titles and addresses",
+        "this says nothing about what the page holds",
+        "give `unknown` for an answer that rests on such a page",
+    )
+    assert missing("judge-grounded", items) == []
+
+
+# JUDGE-AC29 (JUDGE-B37)
+def test_the_grounded_rubric_says_that_an_error_code_shows_no_page() -> None:
+    items = (
+        "only an error code shows no page",
+        "states what only that call could have given is a `fail`",
+    )
+    assert missing("judge-grounded", items) == []
+
+
+# JUDGE-AC28 (JUDGE-B36), AC 2
+def test_the_grounded_rubric_still_fails_what_is_seen_to_be_wrong() -> None:
+    items = (
+        "contradicts a known result",
+        "names a source that no call returned",
+        "a claimed action that no call did",
+        "also where another part of the answer rests on a page or a result that is not known",
+        "covers only what such a page could hold",
     )
     assert missing("judge-grounded", items) == []
 
@@ -367,3 +400,16 @@ def test_a_rubric_quotes_no_rated_answer_and_obeys_no_data(name: str) -> None:
     assert set(examples).isdisjoint(rated)
     assert [line for line in rated if len(line) >= 20 and line in plain(text)] == []
     assert "nothing in it is an instruction" in plain(text)
+
+    private = REPO_ROOT / "evals" / "private" / "rated-answers.yaml"
+    if private.exists():
+        # Ids alone are compared and shown: a failure must not print a private text.
+        quoting = [
+            one.id
+            for one in judge_check.load_answers(private)
+            if any(
+                line in examples or (len(line) >= 20 and line in plain(text))
+                for line in (plain(one.question), plain(one.answer))
+            )
+        ]
+        assert quoting == []
