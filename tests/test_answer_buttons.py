@@ -25,7 +25,9 @@ from homespeaker.records import ToolCall
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot, buttons
 from homespeaker.unanswered import WayIn
+from tests import fake_claude_brain
 from tests.test_agent import FakeClaude
+from tests.test_brain_service import brain_in_a_thread
 from tests.test_telegram_bot import (
     OWNER,
     START,
@@ -165,6 +167,32 @@ def test_an_answer_has_thumbs_under_its_last_part_and_is_kept(
     # Still kept after another start of the bot, with no press.
     pressed(monkeypatch, FakeTelegram())
     assert all(held(answer_id) is not None for answer_id in ids)
+
+
+# MARK-AC5, AC 7: the real brain remembers both earlier questions of the chat.
+def test_a_kept_written_answer_holds_only_the_exchange_just_before_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    claude = fake_claude_brain.FakeClaude(monkeypatch)
+    replies = iter(["First answer.", "Second answer.", "Third answer."])
+    claude.script = lambda body: fake_claude_brain.reply(next(replies))
+    # One run of the bot for each question, so that each is answered before the next.
+    runs = [
+        FakeTelegram(update(number, text=question))
+        for number, question in enumerate(("First?", "Second?", "Third?"), 1)
+    ]
+
+    with brain_in_a_thread(tmp_path):
+        for telegram in runs:
+            assert run(monkeypatch, telegram, FakeClaude()) == 0
+
+    [(_, rows)] = runs[-1].sent_buttons
+    kept = held(id_under(rows))
+    assert kept is not None
+    assert kept.question == "Third?"
+    assert [(each.question, each.answer) for each in kept.earlier] == [
+        ("Second?", "Second answer.")
+    ]
 
 
 # BTN-AC1, MARK-AC21, AC 1
@@ -324,7 +352,7 @@ def test_presses_mark_an_answer_and_show_the_mark(
     assert claude.requests == []
 
 
-# BTN-AC1: Telegram refuses a message whose button holds more than 64 bytes.
+# Telegram refuses a message whose button holds more than 64 bytes.
 def test_the_longest_button_data_is_within_64_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
     telegram = pressed(monkeypatch, FakeTelegram(*presses(keep(), "bad")))
     lengths = [len(data.encode()) for row in telegram.shown[9] for _, data in row]

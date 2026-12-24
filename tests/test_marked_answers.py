@@ -326,7 +326,6 @@ def test_keys_are_masked_in_every_text_and_the_account_stands_in_the_chat(
     assert text.count("4242424") == 1
 
 
-# MARK-AC2, AC 8
 def test_only_an_id_names_a_file(data_dir: Path) -> None:
     kept = answers()
     answer_id = keep(kept)
@@ -397,7 +396,6 @@ def test_reasons_are_the_chosen_words_of_a_bad_mark_only(data_dir: Path) -> None
     assert good.reasons == []
 
 
-# MARK-AC12, AC 9
 def test_a_take_back_removes_the_mark(data_dir: Path) -> None:
     kept = answers()
     answer_id = keep(kept)
@@ -416,7 +414,6 @@ def test_a_take_back_removes_the_mark(data_dir: Path) -> None:
     assert kept.marked() == []
 
 
-# MARK-AC8, AC 9
 def test_an_answer_that_is_not_held_cannot_be_marked(data_dir: Path) -> None:
     kept = answers()
     unknown = "20260101-000000-0123abcd"
@@ -506,7 +503,6 @@ def test_with_zero_days_nothing_new_is_kept_and_unmarked_answers_go(
     assert files(data_dir) == {f"{marked}.json"}
 
 
-# MARK-AC11, AC 9
 def test_tidy_deletes_old_leftovers_and_leaves_unreadable_files(data_dir: Path) -> None:
     kept = answers()
     folder = data_dir / "marked"

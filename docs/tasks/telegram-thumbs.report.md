@@ -24,7 +24,7 @@
 
 The phases ran only the test files of their own rows. The results of the plan's commands as a whole are the gate's evidence.
 
-- `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py`: not run as one command by the phases; `tests/test_marked_answers.py` had 53 passed in the last phase, and `tests/test_answer_buttons.py` passed with `tests/test_telegram_bot.py` (119 passed together)
+- `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py`: 90 passed, run after the previous review's test fixes
 - `uv run pytest tests/test_telegram_bot.py tests/test_outbox.py tests/test_brain_tasks.py tests/test_brain_service.py tests/test_brain_reply.py tests/test_cli.py`: not run as one command by the phases; `tests/test_outbox.py`, `tests/test_brain_tasks.py` and `tests/test_brain_service.py` had 119 passed; `tests/test_brain_reply.py` and `tests/test_cli.py` were not run by any phase
 - `make check`: not run by the phases; they ran ruff check, ruff format --check and mypy on their changes, all clean
 
@@ -38,4 +38,5 @@ Searched `docs/specs/` for what the changed source files give to someone outside
 
 ## Deviations
 
+- MARK-AC5 also has a test in `tests/test_answer_buttons.py`, besides the one of row 1.1: only the bot and the brain together show that a written question with two answered ones before it keeps the later one alone
 - `docs/research/telegram-polling-across-restarts.rsrch.md` (row 5.5): besides the sentence of F4, the end of one sentence of F5 is reworded to "until the bot has first named the kinds it asks for", because the change made "until the bot has first asked for `message` only" stale
