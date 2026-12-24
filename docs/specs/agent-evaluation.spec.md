@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The agent evaluation measures the text agent on a suite of cases with the real model, the suite `voice-agent` unless another is named, so that the owner can tell whether a change to the instructions, the model or a tool made the agent better or worse. The `homespeaker eval` command runs it, with the instructions of `homespeaker ask` or, for a suite that names them, with those of a spoken question. The golden cases are the measure: only the owner changes them, and every evaluation gives the agent the same clock, the same tram data and the same weather.
+The agent evaluation measures the text agent on a suite of cases with the real model, the suite `voice-agent` unless another is named, so that the owner can tell whether a change to the instructions, the model or a tool made the agent better or worse. The `homespeaker eval` command runs it, with the instructions of `homespeaker ask` or, for a suite that names them, with those of a spoken question. The golden cases are the measure, and every evaluation gives the agent the same clock, the same tram data and the same weather.
 
 ## Depends on
 
