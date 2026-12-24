@@ -42,6 +42,7 @@ from langgraph.types import StateSnapshot
 from homespeaker import prompts
 from homespeaker.agent import default_tools
 from homespeaker.brain import limits
+from homespeaker.brain.feature_requests import feature_request_tool
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore, reminder_tools
@@ -63,6 +64,10 @@ SUMMARY_FROM_TOKENS = 30_000
 MESSAGES_KEPT = 10
 
 MAX_ERROR_LENGTH = 200
+
+# Libraries whose DEBUG lines quote what was said: each request to the model with
+# its messages, and each query of the memory with its values (BPRV-B2).
+QUOTING_LIBRARIES = ("anthropic", "aiosqlite")
 
 # How the answering model knows the researcher, a stand-in for it included.
 RESEARCHER_NAME = "researcher"
@@ -286,6 +291,10 @@ class Assistant:
             if tasks is not None and not terminal:  # the terminal has no chat (BTASK-B2)
                 used.append(prompts.load("chat-tasks"))
                 tools += tasks.tools(web)
+                noting = feature_request_tool(
+                    self.settings, now=self.now, changes=recorder.changes, writes=recorder.writes
+                )
+                tools.append(noting)
             # The `task` tool is made inside the graph, so it is not counted here.
             # `LimitMiddleware` counts it before the first request is sent.
             limits.check_current_message(SystemMessage(_system_text(used)), asked, tools)

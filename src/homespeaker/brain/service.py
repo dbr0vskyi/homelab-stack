@@ -36,7 +36,13 @@ from homespeaker import agent, outbox, tracing
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain import client as brain_client
 from homespeaker.brain import limits, server, web_addresses
-from homespeaker.brain.assistant import Assistant, keep_langsmith_off, make_model, thread_id
+from homespeaker.brain.assistant import (
+    QUOTING_LIBRARIES,
+    Assistant,
+    keep_langsmith_off,
+    make_model,
+    thread_id,
+)
 from homespeaker.brain.client import socket_path
 from homespeaker.brain.messages import (
     NOT_REACHED,
@@ -62,6 +68,7 @@ from homespeaker.brain.tasks import (
 from homespeaker.clock import utc_now
 from homespeaker.conversation import Exchange
 from homespeaker.journal import Journal
+from homespeaker.logs import contents_hidden
 from homespeaker.records import AskedFrom, ModelCall, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, WayIn, note_late_result
@@ -376,6 +383,9 @@ class BrainService:
             return answer, ""
         finally:
             run.working = False  # from here on nothing cancels the run
+            # A write that a cancel did not stop: its line is in the reply and the note.
+            if run.recorder.writes:
+                await asyncio.wait(run.recorder.writes)
 
     def _chat_tasks(self, run: _Run) -> ChatTasks | None:
         """The background tasks as a message's model gets them: for a chat message only."""
@@ -884,8 +894,11 @@ def data_folder(settings: Settings) -> Path:
 async def run(settings: Settings, model: BaseChatModel | None = None) -> int:
     """Run the agent until SIGTERM or SIGINT, and return the exit code."""
     keep_langsmith_off()
-    # At DEBUG it logs every query with its values: what was said and remembered.
-    logging.getLogger("aiosqlite").setLevel(max(logging.INFO, logging.getLogger().level))
+    with contents_hidden(*QUOTING_LIBRARIES):
+        return await _serve(settings, model)
+
+
+async def _serve(settings: Settings, model: BaseChatModel | None) -> int:
     folder = data_folder(settings)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

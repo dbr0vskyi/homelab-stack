@@ -1008,7 +1008,8 @@ def test_every_request_carries_a_short_cache_marker(claude: FakeClaude, tmp_path
             return reply("SUMMARY")
         if role(body) == "research":
             return keeps_asking(body)
-        return reply("Done.") if tool_results(body) or "long" in sent(body) else reply(task())
+        # "long-" marks the long messages: the instructions themselves say "long".
+        return reply("Done.") if tool_results(body) or "long-" in sent(body) else reply(task())
 
     claude.script = script
 
