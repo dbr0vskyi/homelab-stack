@@ -45,6 +45,14 @@ class LineNeverStops:
 
 
 @dataclass(frozen=True)
+class LineAbsent:
+    """The asked line runs nowhere in the timetable: the dates that it covers."""
+
+    first_date: date
+    last_date: date
+
+
+@dataclass(frozen=True)
 class DepartureBoard:
     """The departures of the next 60 minutes, soonest first, and what to warn about."""
 
@@ -57,6 +65,8 @@ class DepartureBoard:
     line_never_stops: LineNeverStops | None = None
     # Headsigns, set only when the result holds no departure.
     directions: tuple[str, ...] = ()
+    # Set only when a line was asked for that no trip runs, at any stop.
+    line_absent: LineAbsent | None = None
     # As the timetable writes it. `kw_only`: required, though fields with
     # defaults stand before it, and always given by name.
     stop_name: str = field(kw_only=True)
@@ -93,6 +103,9 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
         `line_never_stops` is set when no trip of `line` calls at the stop on any
         date the timetable covers: it holds the stop's name and the departures of
         every line, as a call with no line gives them.
+        `line_absent` is set, beside `line_never_stops`, when no trip of `line`
+        runs at any stop on any date the timetable covers: it holds the first and
+        the last of those dates.
         `directions` is set only when the result holds no departure, those in
         `line_never_stops` counted: the headsigns of the trips that leave the
         stop (of `line`, if it stops there) today or tomorrow, or on other dates
@@ -151,6 +164,7 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
     found.sort(key=lambda pair: (pair[0], pair[1].line, pair[1].headsign))
     departures = tuple(departure for _, departure in found)
     never_stops = None
+    absent = None
     if line is not None:
         wanted = line_key(line)
         of_the_line = tuple(each for each in departures if line_key(each.line) == wanted)
@@ -163,6 +177,7 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
             }
             if not timetable.runs_on_some_date(services):
                 never_stops = LineNeverStops(stop_name, departures)
+                absent = _line_absent(timetable, wanted)
         departures = of_the_line
 
     directions: tuple[str, ...] = ()
@@ -180,8 +195,19 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
         live_feed_report=report,
         line_never_stops=never_stops,
         directions=directions,
+        line_absent=absent,
         stop_name=stop_name,
     )
+
+
+def _line_absent(timetable: Timetable, line: str) -> LineAbsent | None:
+    """The dates covered, when no trip of the line (a `line_key`) runs on any of them."""
+    services = {service for number, service in timetable.all_lines() if line_key(number) == line}
+    if timetable.runs_on_some_date(services):
+        return None
+    dates = timetable.dates_covered()
+    # With no date at all there is nothing to say the line is absent from.
+    return None if dates is None else LineAbsent(*dates)
 
 
 def busiest_stops(data_dir: Path) -> tuple[str, ...]:
