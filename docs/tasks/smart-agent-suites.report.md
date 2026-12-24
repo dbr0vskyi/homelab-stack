@@ -26,7 +26,8 @@ AC 10 is open in one part. The cost in the report counts web searches and cached
 The results of `uv run pytest` and `make check` in full are not in this report: the gate and its preview run them.
 
 - `uv run pytest`: the phases' own runs showed: phase 1, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_cases.py` and `test_eval_sample.py`, 197 passed; phase 2, `test_eval_run.py`, `test_eval_report.py`, `test_eval_scores.py` and `test_agent_evaluation.py`, 185 passed; phase 3, `test_brain_agent.py` and `test_brain_evaluation.py`, 57 passed; phase 4, `test_brain_evaluation.py` and `test_brain_client.py`, 53 passed; phase 5, `test_brain_suites.py` and `test_eval_suites.py`, 26 passed. After the last change, to two test comments, `test_brain_suites.py` and `test_eval_suites.py` gave 26 passed.
-- `make check`: phase 4 found `ruff` and `mypy` clean; the last change touched comments only.
+- `make check`: phase 4 found `ruff` and `mypy` clean.
+- The last visit of the code step changed only the test of AC 2 and this report. After it, `test_brain_agent.py` gave 23 passed, and `ruff check` and `ruff format --check` on that file and `mypy` were clean. The run of the plan's commands after this report was written is not in it.
 
 ## Deviations
 
@@ -42,16 +43,18 @@ The results of `uv run pytest` and `make check` in full are not in this report: 
 - Rows 1.7 and 1.10: their marks were written in two edits of the plan, not one, as the rows are not adjacent.
 - Phases 2 to 5 found rows already built by earlier visits and marked them without seeing their tests fail first. Phase 3 did not repeat the search of the specs, as it changed no source file.
 - Phase 4: the shell denied a Python script that edited the tests, so the same edits were made with the Edit tool.
-- The preview, `tempergraph self-check`, did not run: the shell said that the engine is not installed. In its place `make check`, which also runs `uv run pytest`, was started once as a plain command after this report was written.
+- In an earlier visit the preview, `tempergraph self-check`, did not run: the shell said that the engine is not installed. `make check`, which also runs `uv run pytest`, was run as a plain command in its place.
 - Row 1.4: the test of EVST-AC7 moved from `tests/test_brain_evaluation.py` to `tests/test_eval_state.py`, where it runs the brain, because only the brain decides that a refused task does not reach the researcher.
 - Rows 5.2 and 5.5 both name BEV-AC17, so `test_brain_suites.py` and `test_eval_suites.py` both count the cases of the four suites.
-- The test of AC 2 compares each request with literal values, the current prompt files and the registered tools. It does not compare with requests recorded at the base commit, and it does not require the system text to hold nothing but the prompt.
+- Row 3.1: the test of AC 2 asks for more than the row. It compares the five requests of a text message, its researcher, a background task and a voice question in full: the messages, the system text, the `task` tool and every other field. The system text must equal the prompt file and our own tools must equal the registered ones, without the schema titles that a request leaves out. The literals were taken from the requests of the current code, not from a run at the base commit; the lock file and the tool modules have not changed since that commit.
+- Row 3.1: the row's mark is from an earlier visit, and its test was rewritten after it.
 - Where no single test asserted a criterion, one was extended or two were joined, in rows 1.1 to 1.4, 2.1, 2.2, 2.3, 3.1, 4.2 to 4.5, 4.7, 4.8, 5.2 and 5.3.
 
 ## Known limit
 
 - In an evaluation a task started in a run stays `waiting`, as no task is worked on. A later list of tasks in the same run shows it as waiting also where the service would have it running.
 - The service refuses a research task when not even a closing request of the researcher fits the money left (BLIM). The stand-in researcher sends no request, so in an evaluation such a task reaches it and counts as given. This was read in `brain/limits.py` and not tested. The limit of 3 research tasks holds in both.
+- A lone researcher whose last reply is cut off fails the run of a `researcher` case, as `_answer` in `brain/assistant.py` takes a finished reply only. In service the report goes back to the answering model instead. Neither was tested.
 - The test of BEV-B30 in `tests/test_brain_suites.py` allows only a listed set of words that start with a capital. A case that the owner adds with a new such word fails the test until the word is added to the list. The list is there so that a new name is a deliberate addition.
 
 ## Specs outside the plan
