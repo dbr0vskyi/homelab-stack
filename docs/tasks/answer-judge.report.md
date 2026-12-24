@@ -31,7 +31,7 @@ The verification commands of the plan:
 - `uv run pytest tests/test_settings.py tests/test_prompts.py tests/test_prompts_sent.py tests/test_prompts_guide.py tests/test_costs.py tests/test_eval_report.py tests/test_eval_sample.py tests/test_brain_limits.py`
 - `make check`
 
-The last visit changed only comments in the three judge test files. Its plain run of those three files together passed (82 tests), as did `uv run ruff check tests` and `uv run ruff format --check tests`. The check preview could not run (`tempergraph: the engine is not installed`), so this visit ran none of the other verification commands. The gate runs the five commands itself.
+The last visit strengthened two tests, after the review found that they assert less than their criterion: the README test (JCHK-AC18, AC 16) and the check of the prompt listing (PRM-AC19). Its plain run of `tests/test_judge_check.py` and `tests/test_judge_report.py` passed (56 tests), as did `uv run ruff check tests` and `uv run ruff format --check tests`. The check preview could not run (`tempergraph: the engine is not installed`), so this visit ran none of the other verification commands. The gate runs the five commands itself.
 
 No real model call was made. Neither the judge's agreement with the owner nor the real cost of a call is measured.
 
@@ -46,7 +46,7 @@ The spec folder was searched for what the changed source files give to someone o
 ## Deviations
 
 - Row 5.10: the command function in `judge_command.py` is `check_judge`, not `judge_check`, which would shadow the imported module `judge_check`.
-- Row 5.12: the README test loads the example and checks the path, commands, options and links, but looks for only one short term for each point of JCHK-B33 and does not test its wording.
+- Row 5.12: the README test loads the example, checks the path, commands, options and links, and looks for a few words from each explanation of JCHK-B33. Rewording one of those explanations on the page means changing the test too.
 - Phase 4: the tests import `judge_check` inside each test, so that the merge-check test of row 3.11 does not depend on it.
 - Phase 5: the `home` fixture of `tests/test_judge_check.py` restores `prompts.ROOT`, because the imported `repository` fixture applies to the whole file and replaces it.
 - Row 3.4: PRM-AC19 is carried by the scoring test of row 3.1 in the same file, which checks that `homespeaker prompts` lists the prompt versions that the scores record.
@@ -57,3 +57,4 @@ The spec folder was searched for what the changed source files give to someone o
 ## Notes
 
 - A judged report is written through a temporary file and so gets file mode 0600.
+- The ratings file is read with `yaml.safe_load`, which keeps the last of two repeated keys, so an entry with `tone:` twice is accepted.
