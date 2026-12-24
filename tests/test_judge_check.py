@@ -829,6 +829,148 @@ def test_a_stored_result_that_cannot_be_read_is_refused(
     assert claude.requests == []
 
 
+def entries() -> list[dict[str, Any]]:
+    """The stored entries as they stand in the file."""
+    results: list[dict[str, Any]] = json.loads(STORE.read_text(encoding="utf-8"))["results"]
+    return results
+
+
+def invented_entry(quality: str, model: str, prompt_version: str) -> dict[str, Any]:
+    """An invented stored result of the older form, which does not say its answers."""
+    group = {"agreed": 9, "disagreed": 0, "unknown": 0, "error": 0}
+    return {
+        "quality": quality,
+        "model": model,
+        "prompt_version": prompt_version,
+        "accepted": group,
+        "rejected": group,
+        "unsure": 0,
+    }
+
+
+# JCHK-AC8 (JCHK-B12), AC 6
+def test_a_stored_result_names_its_answers_by_a_fingerprint_alone(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, _, _ = checked(monkeypatch, capsys, passes(4), "--kept-aside")
+
+    assert code == 0
+    assert [bool(entry.get("answers_fingerprint")) for entry in entries()] == [True, True]
+    content = STORE.read_text(encoding="utf-8")
+    for private in ("Question of", "Answer of"):
+        assert private not in content
+
+
+Answers = list[dict[str, Any]]
+
+
+def add_one(answers: Answers) -> None:
+    answers.append(answers[-1] | {"id": "k3"})
+
+
+def remove_one(answers: Answers) -> None:
+    answers.pop()
+
+
+def change(field: str, value: object) -> Callable[[Answers], None]:
+    """Give the last answer, which is one kept aside, another value in `field`."""
+    return lambda answers: answers[-1].update({field: value})
+
+
+def reorder(answers: Answers) -> None:
+    answers.reverse()
+
+
+# JCHK-AC23 (JCHK-B37), AC 6
+@pytest.mark.parametrize(
+    ("edit", "anew"),
+    [
+        (add_one, True),
+        (remove_one, True),
+        (change("question", "Another question?"), True),
+        (change("answer", "Another answer."), True),
+        (change("spoken", False), True),
+        (change("earlier", [{"question": "Before?", "answer": "Yes."}]), True),
+        (change("asked_at", "2026-01-02T08:30:00"), True),
+        (reorder, False),
+        (change("looked_up", "Another note."), False),
+    ],
+    ids=[
+        "added",
+        "removed",
+        "question",
+        "answer",
+        "spoken",
+        "earlier",
+        "asked_at",
+        "reordered",
+        "looked_up",
+    ],
+)
+def test_a_stored_result_is_shown_for_the_same_answers_only(
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    edit: Callable[[Answers], None],
+    anew: bool,
+) -> None:
+    checked(monkeypatch, capsys, passes(4), "--kept-aside")
+    older = entries()
+
+    answers = json.loads(PUBLIC_ANSWERS.read_text(encoding="utf-8"))["answers"]
+    edit(answers)
+    PUBLIC_ANSWERS.write_text(json.dumps({"answers": answers}), encoding="utf-8")
+    write_ratings(dict.fromkeys([one["id"] for one in answers], ("accept", "accept")))
+    calls = 2 * sum(one["part"] == "kept aside" for one in answers) if anew else 0
+
+    code, output, requests = checked(monkeypatch, capsys, passes(calls), "--kept-aside")
+
+    assert (code, len(requests)) == (0, calls)
+    assert output.count("judged now" if anew else "stored result") == 2
+    assert entries()[:2] == older
+    assert len(entries()) == (4 if anew else 2)
+
+
+# JCHK-AC24 (JCHK-B37, JCHK-B38), AC 6
+def test_a_stored_result_of_the_older_form_is_kept_and_not_shown(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    older = [
+        invented_entry(quality, model, prompts.load(f"judge-{quality}").version)
+        for model, quality in BOTH
+    ]
+    STORE.write_text(json.dumps({"results": older}), encoding="utf-8")
+
+    code, output, _ = checked(monkeypatch, capsys, passes(4), "--kept-aside")
+
+    assert code == 0
+    assert output.count("judged now") == 2
+    assert "stored result" not in output
+    assert "9 of 9" not in output
+    kept = entries()
+    assert len(kept) == 4
+    # A field that the older form does not have may be written as empty.
+    assert [{name: entry[name] for name in older[0]} for entry in kept[:2]] == older
+
+
+# JCHK-AC24 (JCHK-B38), AC 6
+def test_a_result_stored_during_a_run_is_not_lost(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = invented_entry("tone", "claude-other", "invented")
+    claude = fake(monkeypatch, *passes(4))
+
+    # As if another run had stored its result between two calls of this one.
+    def store_the_other() -> None:
+        STORE.write_text(json.dumps({"results": [other]}), encoding="utf-8")
+
+    claude.on_call = store_the_other
+
+    assert main(["judge-check", "--kept-aside"]) == 0
+
+    assert stored() == sorted([*BOTH, ("claude-other", "tone")])
+
+
 # JCHK-AC16 (JCHK-B28, JCHK-B29, JCHK-B30)
 def test_asking_twice_counts_the_changed_verdicts_and_takes_the_first(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
