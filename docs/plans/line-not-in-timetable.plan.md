@@ -1,7 +1,7 @@
 ---
 task: line-not-in-timetable
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/absent-tram-line.spec.md, docs/specs/tram-departures-tool.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/tram-departures.spec.md]
 ---
 
@@ -72,9 +72,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 3.1 | test | R5 | `tests/test_golden_cases.py` | AEV-AC50 | New test labelled `AEV-AC50, AC 4` over the tool with the fixed departures: line `9` at `Rondo Mogilskie` gives the text of ABSENT-B3 and at `Kopiec Wandy` that of ABSENT-B4 with the sentence about directions, both with `9 March 2026` and `7 June 2026`; but for `message` each result equals that of line `6` at the same stop | | |
-| 3.2 | test | R3, R5 | `tests/test_golden_cases.py` | AEV-AC23 | The test of AEV-AC23 also asks `Rondo Mogilskie` for line `50`, which a fixed departure of another stop has, and expects the message of a line that never stops there, with the departures of lines `4`, `10` and `4`; its label becomes `AEV-AC23, AC 4`. The tests of the unchanged departures and results stay as they are | | Line `6` and every line of a fixed departure are answered as today |
-| 3.3 | code | R5 | `src/homespeaker/fixed_trams.py` | | Add a `frozenset` of the `line_key` of every line of `_STOPS` and of `6`, and a `LineAbsent` of `date(2026, 3, 9)` and `date(2026, 6, 7)`. `fixed_departures` sets `line_absent` to it when a line is asked for whose `line_key` is not in the set; `line_never_stops` is set as today. The docstring says which lines the fixed data hold | | |
+| 3.1 | test | R5 | `tests/test_golden_cases.py` | AEV-AC50 | New test labelled `AEV-AC50, AC 4` over the tool with the fixed departures: line `9` at `Rondo Mogilskie` gives the text of ABSENT-B3 and at `Kopiec Wandy` that of ABSENT-B4 with the sentence about directions, both with `9 March 2026` and `7 June 2026`; but for `message` each result equals that of line `6` at the same stop | ✓ 2026-12-24 | |
+| 3.2 | test | R3, R5 | `tests/test_golden_cases.py` | AEV-AC23 | The test of AEV-AC23 also asks `Rondo Mogilskie` for line `50`, which a fixed departure of another stop has, and expects the message of a line that never stops there, with the departures of lines `4`, `10` and `4`; its label becomes `AEV-AC23, AC 4`. The tests of the unchanged departures and results stay as they are | ✓ 2026-12-24 | Line `6` and every line of a fixed departure are answered as today |
+| 3.3 | code | R5 | `src/homespeaker/fixed_trams.py` | | Add a `frozenset` of the `line_key` of every line of `_STOPS` and of `6`, and a `LineAbsent` of `date(2026, 3, 9)` and `date(2026, 6, 7)`. `fixed_departures` sets `line_absent` to it when a line is asked for whose `line_key` is not in the set; `line_never_stops` is set as today. The docstring says which lines the fixed data hold | ✓ 2026-12-24 | |
 
 ## 3. Verification
 
