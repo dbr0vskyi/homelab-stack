@@ -777,6 +777,6 @@ def test_the_page_explains_the_judge_and_its_example_of_ratings_is_accepted(
         "you rejected",  # what the second share means
         "never saw",  # why some ratings are kept aside
         "only a start",  # why 30 answers are not enough
-        "nothing is measured",  # what is still open
+        "comes from private ratings",  # why the page holds no figure of the agreement
     ):
         assert explanation in words
