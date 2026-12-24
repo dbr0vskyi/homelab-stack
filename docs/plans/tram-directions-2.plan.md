@@ -69,20 +69,65 @@ Left as it is:
 Goal: `next_departures` gives the directions of R1 to R4 when it has no departure, and none otherwise, while `homespeaker trams next` prints what it prints today (R5).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 1.1 | test | R1, R2, R3, R5 | `tests/test_trams_board.py` | TRAM-AC59 | New test, labelled `TRAM-AC59, AC 1, AC 2, AC 3, AC 5`: `next_departures(...).directions` is not empty for a stop with no departure and no line, for a line that stops there with no departure while another line leaves in 5 minutes, and for a line that never stops there when none leaves; it is `()` for a stop with a departure, for a line with a departure, and for a line that never stops there while another line leaves | | |
+| 1.2 | test | R1, R2, R3 | `tests/test_trams_board.py` | TRAM-AC60 | New test, labelled `TRAM-AC60, AC 1, AC 2, AC 3`, over trips with invented headsigns of two lines, one trip of which ends at the stop with a headsign of its own, none leaving within 60 minutes: with no line and with a line that never stops there the directions are the headsigns of every line, with a line that stops there those of that line only (also while the other line leaves soon), and the headsign of the ending trip is never given | | |
+| 1.3 | test | R1 | `tests/test_trams_board.py` | TRAM-AC61 | New test, labelled `TRAM-AC61, AC 1`: with trips more than 60 minutes away, a live feed that cancels one trip and marks the platform of the stop as skipped for another leaves `directions` holding the headsigns of both | | |
+| 1.4 | test | R1, R4 | `tests/test_trams_board.py` | TRAM-AC62 | New test, labelled `TRAM-AC62, AC 1, AC 4`, on Tuesday `NOW` with services added by `calendar_dates` for one date each: a headsign that runs only tomorrow is given; those that run only yesterday or only on a later date are not, while a trip of today or tomorrow leaves the stop; with no such trip the headsigns of the other dates are given, also for a weekend line asked for by name; and while a trip of today with an empty headsign leaves the stop, no headsign of another date is given | | |
+| 1.5 | test | R4 | `tests/test_trams_board.py` | TRAM-AC63 | New test, labelled `TRAM-AC63, AC 4`: `directions` is `()` for a line whose every trip at the stop ends there, and for a stop whose only trip runs on a service with no date the timetable covers | | |
+| 1.6 | test | R1 | `tests/test_trams_board.py` | TRAM-AC64 | New test, labelled `TRAM-AC64, AC 1`: each headsign is given once, the one of the most trips first; one trip to `Bronowice` that runs today and tomorrow comes after two trips to `Kurdwanów` that run only tomorrow; equally many are ordered `Łagiewniki`, `Mistrzejowice`; two headsigns that differ only in case are both given, ordered as written; a headsign that is empty or only spaces is left out | | |
+| 1.7 | test | R5 | `tests/test_trams_cli.py` | TRAM-AC65 | New test, labelled `TRAM-AC65, AC 5`: run `trams next` for a stop of `World` more than 60 minutes before the next departure of its trips (the clock and the live feed set so), and assert that the output lines are `[NO_DEPARTURE]` alone, with no headsign, and the exit code is 0 | | `trams next` prints only its no-departure line, also for a stop that has directions |
+| 1.8 | code | R1, R2, R3, R5 | `src/homespeaker/trams/board.py` | | Add `directions: tuple[str, ...] = ()` as the last field of `DepartureBoard`. In `next_departures`, only when no departure is in the result (those of `line_never_stops.other_departures` counted), take from the calls already loaded one call per trip whose service is active today or tomorrow, limited to the line asked for (by `line_key`) unless there is none or it never stops there, with no further query. A new private helper makes the directions from them: each headsign once, those empty or only spaces left out, ordered by number of trips (most first), then `fold` of `homespeaker.trams.stops`, then the headsign as written. Say in the docstring of `next_departures` what `directions` holds. `LineNeverStops` does not change; constructions of `DepartureBoard` by position in the tests stay valid | | |
+| 1.9 | code | R4 | `src/homespeaker/trams/board.py` | | When the calls of today and tomorrow leave no trip (decided by the trips, not by their headsigns), take the services of `timetable.lines_at(platforms)`, of the line when limited to one, keep each for which `timetable.runs_on_some_date([service])` holds, load their calls through `_calls_to_list` and make the directions from one call per trip with the helper of row 1.8; `timetable.py` does not change | | |
+
 ### Phase 2: The tool's result and the evaluation's fixed data
 
 Goal: the tram tool passes on up to three directions or sums them up, with its description unchanged, also from the fixed data of an evaluation (R6, R7, R8, R10).
 Weight: heavy (large-context)
+
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 2.1 | test | R6 | `tests/test_trams_tool.py` | TTOOL-AC16 | New test, labelled `TTOOL-AC16, AC 6`, with a board of the test's own that has no departure and 1 or 3 directions, for no line, for a line that stops there (`line_never_stops` unset) and for one that never does: `directions` holds them as a list in the board's order, and `message` is today's message, a space and `Say so for the directions given, which are where such trams run at other times.` | | |
+| 2.2 | test | R6 | `tests/test_trams_tool.py` | AGT-AC32 | Add a constant for that sentence. In `test_no_departure_is_said_in_words` (label gains `AC 6`) the messages for `Wawel` and for lines `22` and `24` gain it after a space, and the result holds `directions` of `["Bronowice"]` for `Wawel` and `["Wawel"]` for lines `22` and `24`; line `26` keeps its message and holds no `directions`. The message of `test_a_closest_stop_with_no_tram_is_named_and_logged_without_names` and the constant `NEVER_STOPS_AT_WAWEL` gain the sentence too | | |
+| 2.3 | test | R7 | `tests/test_trams_tool.py` | TTOOL-AC17 | New test, labelled `TTOOL-AC17, AC 7`, with a board of the test's own that has no departure and 4 directions, for no line and for a line that never stops there: the result has no `directions` key and `message` is today's message, a space and `That holds for every direction, so say 'in any direction'.` | | |
+| 2.4 | test | R7 | `tests/test_trams_tool.py` | TTOOL-AC18 | New test, labelled `TTOOL-AC18, AC 7`: with no departure and no direction (line `26` at `Rondo Mogilskie`, and a board of the test's own for a line that never stops there) the result has no `directions` key and `message` is exactly that of AGT-B33 or TTOOL-B6 | | A result with no departure and no direction is the same as before |
+| 2.5 | test | R7 | `tests/test_trams_tool.py` | TTOOL-AC19 | New test, labelled `TTOOL-AC19, AC 7`: for a stop with departures, for a line with departures and for line `50`, which gets the other lines' departures, the result has no `directions` key and no `message` holds either added sentence | | A result with a departure holds no directions and no added sentence |
+| 2.6 | test | R8 | `tests/test_trams_tool.py` | TTOOL-AC15 | New test, labelled `TTOOL-AC15, AC 8`: the description of `tram_departures` offered in a model call, each run of spaces and line breaks read as one space, equals the texts of TTOOL-B11, TTOOL-B12, TTOOL-B13, TTOOL-B14 and TTOOL-B8 joined by single spaces | | The whole description of the tram tool stays word for word |
+| 2.7 | code | R6, R7, R8 | `src/homespeaker/trams/tool.py` | | Add constants for the limit of 3 directions and the two added sentences. When `board.directions` is not empty, append to the message already set, after a space, the sentence of TTOOL-B16 for up to 3 directions and put them in `result["directions"]` as a list, or the sentence of TTOOL-B17 for more and put no list; this covers both messages of AGT-B33 and `NEVER_STOPS_NO_TRAM`, also beside a stop taken in place of the name asked for. Everything else in the result stays, and the docstring of the inner `tram_departures` stays word for word | | |
+| 2.8 | test | R10 | `tests/test_golden_cases.py` | AEV-AC48 | New test, labelled `AEV-AC48, AC 10`, through `tram_departures_tool(fixed_trams.fixed_departures)`: `Kopiec Wandy`, asked with no line and with line `6`, gives no departure, `directions` of `["Dworzec Towarowy", "Pleszów"]` and a message that ends with the sentence of TTOOL-B16; `Rondo Mogilskie`, asked with no line and with line `6`, gives no `directions` | | |
+| 2.9 | test | R10 | `tests/test_golden_cases.py` | AEV-AC23 | In `test_a_line_with_no_fixed_departure_at_a_stop_never_stops_there` (label gains `AC 10`) the message for `Kopiec Wandy` and line `6` gains, after a space, `Say so for the directions given, which are where such trams run at other times.` | | |
+| 2.10 | test | R10 | `tests/test_golden_cases.py` | AEV-AC20 | Add `Dworzec Towarowy` and `Pleszów` to `PUBLIC_HEADSIGNS`, and make `test_the_fixed_data_holds_only_public_names` read the `directions` of every stop's board along with the headsigns of its departures (AEV-B17) | | |
+| 2.11 | test | R10 | `tests/test_golden_cases.py` | AEV-AC48 | New test, labelled `AEV-AC48, AC 10`: the line, headsign, minutes and live mark of the departures of every stop of `PUBLIC_STOPS` equal a copy of today's `_STOPS` written out in the test, `Kopiec Wandy` empty and the invented headsign as it is | | The fixed departures of every stop stay as they are |
+| 2.12 | code | R10 | `src/homespeaker/fixed_trams.py` | | Beside `_STOPS` add a mapping from stop name to directions that holds only `Kopiec Wandy` with `Dworzec Towarowy`, then `Pleszów`, and pass the directions of the stop (`()` for any other) to the `DepartureBoard` that `fixed_departures` builds, with a line and without; no departure changes | | |
 
 ### Phase 3: The prompt asks for directions
 
 Goal: every model call of the voice agent carries the new paragraph at its place (R9).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R9 | `tests/test_agent.py` | AGT-AC67 | In `test_every_model_call_carries_the_whole_prompt`, add to `expected` the paragraph of section 3 of `docs/tasks/tram-directions.task.md`, without the `> ` mark, as one item between the item that ends `never repeat a time from an earlier answer.` and the one that begins `You do not know which stops there are.`; the label comment directly above the `def` gains `AGT-AC67, AGT-AC68, AGT-AC69, AGT-AC70, AC 9` beside `AGT-AC63` | |
+| 3.2 | code | R9 | `src/homespeaker/instructions.md` | | Insert that paragraph, word for word and without the `> ` mark, as one line between the line that ends `never repeat a time from an earlier answer.` and the line that begins `You do not know which stops there are.`, with no blank line; no other line changes | |
+
 ## 3. Verification
 
 - `uv run pytest`
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_trams_board.py` | `uv run pytest` |
+| AC 2 | `tests/test_trams_board.py` | `uv run pytest` |
+| AC 3 | `tests/test_trams_board.py` | `uv run pytest` |
+| AC 4 | `tests/test_trams_board.py` | `uv run pytest` |
+| AC 5 | `tests/test_trams_cli.py` | `uv run pytest` |
+| AC 6 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 7 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 8 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 9 | `tests/test_agent.py` | `uv run pytest` |
+| AC 10 | `tests/test_golden_cases.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
