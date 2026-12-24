@@ -174,25 +174,26 @@ Weight: light
 
 ## 3. Verification
 
+- `uv run pytest`
 - `make check`
 
-`make check` runs the whole test suite, so it covers every test that carries an id of a spec this run edits. `tests/test_real_models.py` is left out by the repository's own settings, as it needs the fetched models. `tests/test_trams_speed.py` can fail on a busy machine and is not changed. `homespeaker eval-check` is not run: it fails until the operator has evaluated the changed prompt, which the task expects.
+`uv run pytest` runs every test file under `tests/`, so it covers every test that carries an id of a spec this run edits, every test that reads those specs and every test that names a changed file. `make check` adds the lint, the format check, the types and the shell syntax. The tests marked `real_models`, in `tests/test_real_models.py`, are left out by the repository's own settings, as they need the fetched models. `tests/test_trams_speed.py` is not changed and can fail on a busy machine. `homespeaker eval-check` is not run: it fails until the operator has evaluated the changed prompt, which the task expects.
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_second_hearing.py` | `make check` |
-| AC 2 | `tests/test_second_hearing.py` | `make check` |
-| AC 3 | `tests/test_second_hearing.py` | `make check` |
-| AC 4 | `tests/test_second_hearing.py` | `make check` |
-| AC 5 | `tests/test_second_hearing.py` | `make check` |
-| AC 6 | `tests/test_second_hearing.py` | `make check` |
-| AC 7 | `tests/test_whisper_program.py` | `make check` |
-| AC 8 | `tests/test_second_hearing.py` | `make check` |
-| AC 9 | `tests/test_place_names.py` | `make check` |
-| AC 10 | `tests/test_trams_stops.py` | `make check` |
-| AC 11 | `tests/test_trams_tool.py` | `make check` |
-| AC 12 | `tests/test_agent.py` | `make check` |
-| AC 13 | `tests/test_golden_cases.py` | `make check` |
+| AC 1 | `tests/test_second_hearing.py` | `uv run pytest` |
+| AC 2 | `tests/test_second_hearing.py` | `uv run pytest` |
+| AC 3 | `tests/test_second_hearing.py` | `uv run pytest` |
+| AC 4 | `tests/test_second_hearing.py` | `uv run pytest` |
+| AC 5 | `tests/test_second_hearing.py` | `uv run pytest` |
+| AC 6 | `tests/test_second_hearing.py` | `uv run pytest` |
+| AC 7 | `tests/test_whisper_program.py` | `uv run pytest` |
+| AC 8 | `tests/test_second_hearing.py` | `uv run pytest` |
+| AC 9 | `tests/test_place_names.py` | `uv run pytest` |
+| AC 10 | `tests/test_trams_stops.py` | `uv run pytest` |
+| AC 11 | `tests/test_trams_tool.py` | `uv run pytest` |
+| AC 12 | `tests/test_agent.py` | `uv run pytest` |
+| AC 13 | `tests/test_golden_cases.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
