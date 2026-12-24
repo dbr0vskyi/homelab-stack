@@ -1,9 +1,9 @@
 """The check of the judge: its data, its figures and its stored result (judge-check.spec.md).
 
-Three YAML files: the made-up rated answers, the made-up cases whose verdict is
-known, and the owner's private ratings of the rated answers. Each is validated by
-pydantic as a whole, so that a mistake is found before the first model call, which
-costs money.
+Four YAML files: the made-up rated answers, the owner's private ones (optional),
+the made-up cases whose verdict is known, and the owner's private ratings of the
+rated answers. Each is validated by pydantic as a whole, so that a mistake is
+found before the first model call, which costs money.
 
 The judge is measured by two shares and never by one: of the answers the owner
 accepted those it passed, and of those the owner rejected those it failed. A judge
@@ -15,6 +15,8 @@ ignores what lies below `evals/private/`.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -356,15 +358,40 @@ class QualityTotals(_Strict):
     quality: RatedQuality
     model: str
     prompt_version: str
+    # Which answers were measured, see `fingerprint`. None: stored in the older form.
+    answers_fingerprint: str | None = None
     accepted: Group
     rejected: Group
     unsure: int
+
+
+def fingerprint(answers: Sequence[RatedAnswer]) -> str:
+    """A short text that stands for what the judge is given of these answers.
+
+    A hash (here SHA-256) turns any text into a short one of fixed length. The same
+    input always gives the same hash and another input gives another one, so two
+    hashes can be compared instead of the texts. The stored file can so say which
+    answers were measured without holding any of their private words.
+    """
+    described = [
+        [
+            one.id,
+            one.question,
+            one.answer,
+            one.spoken,
+            None if one.earlier is None else [[e.question, e.answer] for e in one.earlier],
+            None if one.asked_at is None else one.asked_at.isoformat(),
+        ]
+        for one in sorted(answers, key=lambda answer: answer.id)
+    ]
+    return hashlib.sha256(json.dumps(described).encode("utf-8")).hexdigest()
 
 
 def totals_of(
     quality: RatedQuality,
     model: str,
     prompt_version: str,
+    answers_fingerprint: str,
     ratings: Sequence[RatingEntry],
     judged: Sequence[Judged],
 ) -> QualityTotals:
@@ -388,6 +415,7 @@ def totals_of(
         quality=quality,
         model=model,
         prompt_version=prompt_version,
+        answers_fingerprint=answers_fingerprint,
         accepted=groups["accept"],
         rejected=groups["reject"],
         unsure=sum(_opinion(entry, quality).rating == "unsure" for entry in ratings),
@@ -461,19 +489,31 @@ def read_stored(path: Path = KEPT_ASIDE_PATH) -> tuple[QualityTotals, ...]:
 
 
 def stored_for(
-    results: Sequence[QualityTotals], quality: RatedQuality, model: str, prompt_version: str
+    results: Sequence[QualityTotals],
+    quality: RatedQuality,
+    model: str,
+    prompt_version: str,
+    answers_fingerprint: str,
 ) -> QualityTotals | None:
-    """The stored result of this quality for this very model and rubric, if there is one."""
-    wanted = (quality, model, prompt_version)
+    """The stored result of this quality for these very answers, model and rubric, if any.
+
+    A result of the older form has no fingerprint, so it never matches.
+    """
+    wanted = (quality, model, prompt_version, answers_fingerprint)
     return next(
-        (one for one in results if (one.quality, one.model, one.prompt_version) == wanted), None
+        (
+            one
+            for one in results
+            if (one.quality, one.model, one.prompt_version, one.answers_fingerprint) == wanted
+        ),
+        None,
     )
 
 
 def store_text(results: Sequence[QualityTotals], added: Sequence[QualityTotals]) -> str:
     """The new text of the file: what it held, and the results just judged.
 
-    A quality is judged only when none is stored for its model and prompt version,
-    so nothing is replaced and the results of other versions are kept.
+    A quality is judged only when none is stored for its answers, model and prompt
+    version. The new results are added at the end: every older one is kept.
     """
     return _Store(results=(*results, *added)).model_dump_json(indent=2)
