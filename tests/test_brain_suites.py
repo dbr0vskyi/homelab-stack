@@ -125,6 +125,18 @@ def test_the_repository_holds_the_cases_of_each_suite() -> None:
         assert capitals <= KNOWN_WORDS, (case.id, capitals - KNOWN_WORDS)
 
 
+# AC 11
+def test_the_committed_chat_score_holds_every_case_and_no_failed_must_pass_run() -> None:
+    written = (REPO_ROOT / "evals" / "scores" / "chat.json").read_text(encoding="utf-8")
+    scored = {case["id"]: case for case in json.loads(written)["cases"]}
+    cases = repository_suites()["chat"].cases
+
+    assert sorted(scored) == sorted(case.id for case in cases)
+    for case in cases:
+        if case.must_pass:
+            assert scored[case.id]["passed"] == scored[case.id]["runs"], case.id
+
+
 def unmeasured(root: Path, files: Mapping[str, str], suites: Mapping[str, CaseFile]) -> list[str]:
     """The prompts of the package, `answer-check` apart, that no suite names."""
     names = set(files)
