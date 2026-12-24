@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The conversation reading reads each finished conversation of the home once, for signs that an answer in it was good or bad, such as a correction, a question asked once more or thanks. It judges how the person took an answer, not whether the answer was right. A conversation is a series of exchanges (CONV-B1) that the gateway holds for the speaker, or the bot for one chat, until it ends. It is apart from the earlier exchanges that a question comes with. Here an answer is a reply that is neither a pending reply nor one that names a failure. A finding is what a reading says about one answer: `good` or `bad`, the kind of sign, the reasons of a bad one and the exchange that holds the sign.
+The conversation reading reads each finished conversation of the home once, for signs that an answer in it was good or bad, such as a correction, a question asked once more or thanks. It judges how the person took an answer, not whether the answer was right. A conversation is a series of exchanges (CONV-B1) that the gateway holds for the speaker, or the bot for one chat, until it ends. It is held only to be read, not to come with a question, and is apart from the memory that a question's earlier exchanges come from (`conversation-memory.spec.md`, `brain.spec.md`). It ends as READ-B5 and READ-B6 say, not when that memory forgets. Here an answer is a reply that is neither a pending reply nor one that names a failure. A finding is what a reading says about one answer: `good` or `bad`, the kind of sign, the reasons of a bad one and the exchange that holds the sign.
 
 ## Depends on
 
@@ -13,6 +13,7 @@ The conversation reading reads each finished conversation of the home once, for 
 - `telegram-bot.spec.md`: an approved account, the reply to its text and the apology for a failed question
 - `brain-client.spec.md`: the late result of a question
 - `marked-answers.spec.md`: the reasons of a bad answer
+- `prompts.spec.md`: a prompt that cannot be read
 - `settings.spec.md`: `SPEAKER_LLM_MODEL` and `SPEAKER_CASE_DAYS`
 - Outside: the Claude API, which answers the readings
 - Outside: the system clock
@@ -188,9 +189,10 @@ WHEN the model call of a reading fails, brings no reply within its time limit or
 
 ### READ-B24 A failed reading is logged once
 
-WHEN a reading fails in a way that READ-B23 names THE program SHALL write one warning to the log, with no word of the conversation and no account number.
+WHEN a reading fails, in a way that READ-B23 names or because its prompt cannot be read (PRM-B9), THE program SHALL write one warning to the log, with no word of the conversation and no account number.
 
 - GIVEN a reading that fails WHEN the log is read THEN it holds one warning for it, with no word of a question or an answer
+- GIVEN the reading's prompt cannot be read WHEN a conversation of two questions ends THEN the log holds one warning for its reading
 
 ### READ-B25 A restart ends every conversation unread
 

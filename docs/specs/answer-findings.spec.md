@@ -13,7 +13,7 @@ Answer findings are what the home keeps of the reading of a conversation: a hint
 ## Does not own
 
 - When a conversation is read, what a finding says and which findings are dropped: `conversation-reading.spec.md`
-- What a kept answer holds of a question, its mark and the command `homespeaker marked`: `marked-answers.spec.md`
+- What a kept answer holds of a question, its mark and the command `homespeaker marked`, also where the answer holds a finding: `marked-answers.spec.md`
 - How long a kept answer without a finding stays: `marked-answers.spec.md`
 - The buttons under an answer, and what a press of one does: `answer-buttons.spec.md`
 
@@ -56,12 +56,6 @@ WHEN an answer that holds a finding is marked, gets or loses a reason or has its
 WHEN an answer that holds a finding is kept anew under its id (MARK-B41) THE program SHALL keep the finding in it.
 
 - GIVEN an answer with a finding whose message the bot tries once more WHEN it is kept anew THEN it holds the finding
-
-### FIND-B7 A kept answer without a finding reads as such
-
-WHEN the program reads a kept answer that holds no `finding` THE program SHALL take it, its mark included, as an answer without a finding.
-
-- GIVEN a marked answer whose file holds no `finding` WHEN `homespeaker marked` lists the answers THEN it lists it
 
 ### FIND-B8 An unmarked answer with a finding stays 30 days
 
@@ -120,32 +114,18 @@ WHEN `homespeaker findings delete --all` runs THE command SHALL delete the findi
 
 - GIVEN a marked and an unmarked answer with findings WHEN the command runs THEN the unmarked answer is gone and the marked one holds its mark and no finding
 
-### FIND-B17 Deleting a marked answer keeps its finding
-
-WHEN `homespeaker marked delete`, with an id or with `--all`, reaches a marked answer that holds a finding THE command SHALL remove its mark and keep the answer with its finding.
-
-- GIVEN a marked answer with a finding WHEN `homespeaker marked delete --all` runs THEN `homespeaker marked` lists nothing and `homespeaker findings` lists that answer
-
 ### FIND-B18 An id without a finding is an error
 
 WHEN `homespeaker findings show` or `homespeaker findings delete` is given an id that no answer with a finding has THE command SHALL print a message and exit with a code other than 0.
 
 - GIVEN a marked answer without a finding WHEN `homespeaker findings show` is given its id THEN the command says that there is none and exits with a code other than 0
 
-### FIND-B19 The marked command prints no finding
-
-WHEN `homespeaker marked`, in any of its forms, prints an answer that holds a finding THE command SHALL print nothing of the finding.
-
-- GIVEN a marked answer with a finding WHEN `homespeaker marked show --all --json` runs THEN its object holds no `finding`
-
 ## Acceptance criteria
 
 - FIND-AC1 (FIND-B1, FIND-B4): A finding is held in the kept answer that it is about, as `finding` with its verdict, kind of sign, reasons, the sentence on the conversation and the time of the reading, and changes nothing of a mark
 - FIND-AC2 (FIND-B5, FIND-B6): Marking an answer, changing its reasons, taking its mark back and keeping it anew leave its finding unchanged
 - FIND-AC3 (FIND-B2, FIND-B3): An answer of the speaker is kept only when it got a finding, with what a kept answer holds of a question and no chat
-- FIND-AC4 (FIND-B7): A kept answer whose file holds no `finding` is read, its mark included, as an answer without a finding
 - FIND-AC5 (FIND-B8, FIND-B9): An unmarked answer with a finding is deleted within a day after 30 days from the reading, by the bot or the gateway, whichever runs, and the gateway deletes no answer without a finding
 - FIND-AC6 (FIND-B10, FIND-B11): With `SPEAKER_CASE_DAYS=0` a start of the bot or the gateway deletes the unmarked answers with a finding, and a take-back removes the mark only
 - FIND-AC7 (FIND-B12, FIND-B13, FIND-B18): `homespeaker findings` lists the answers with a finding with id, time, way in, verdict and kind of sign and no words, shows one in full and says when an id has none
 - FIND-AC8 (FIND-B14, FIND-B15, FIND-B16): `homespeaker findings delete` deletes one finding or all, an unmarked answer going with its finding and a marked one keeping its mark
-- FIND-AC9 (FIND-B17, FIND-B19): `homespeaker marked` prints no finding, and its delete removes only the mark of an answer that holds a finding
