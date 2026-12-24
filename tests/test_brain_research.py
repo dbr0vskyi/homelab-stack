@@ -98,6 +98,48 @@ def report(claude: FakeClaude, folder: Path, replies: Iterable[Body]) -> str:
             "The garden opens early. Dogs stay outside. Bring a coat.",
             id="paused-turn",
         ),
+        pytest.param(
+            [
+                reply(
+                    "Visitors may take photos",
+                    " Flash is not allowed.",
+                    " Tripods are allowed.",
+                    ". Bring a permit.",
+                )
+            ],
+            "Visitors may take photos. Flash is not allowed. Tripods are allowed. Bring a permit.",
+            id="two-sentences-before-the-sign",
+        ),
+        pytest.param(
+            [reply("The shop has rules\n\n", "Bags stay outside.", ". Ask inside.")],
+            "The shop has rules.\n\nBags stay outside. Ask inside.",
+            id="line-break-kept",
+        ),
+        pytest.param(
+            [reply("The hall is in room 4", " Shoes are not worn.", ". Ask inside.")],
+            "The hall is in room 4. Shoes are not worn. Ask inside.",
+            id="after-a-digit",
+        ),
+        pytest.param(
+            [reply("Members save 10%", " Guests pay in full.", ", they say.")],
+            "Members save 10%. Guests pay in full. they say.",
+            id="after-a-percent-sign",
+        ),
+        pytest.param(
+            [reply("The water is 30°", " Caps are required.", ". Ask inside.")],
+            "The water is 30°. Caps are required. Ask inside.",
+            id="after-a-degree-sign",
+        ),
+        pytest.param(
+            [reply("A ticket costs 5 €", " Children go free.", ". Ask inside.")],
+            "A ticket costs 5 €. Children go free. Ask inside.",
+            id="after-a-currency-sign",
+        ),
+        pytest.param(
+            [reply("The rule is short", " Keep dry.", "", ". Ask inside.")],
+            "The rule is short. Keep dry. Ask inside.",
+            id="an-empty-block",
+        ),
     ],
 )
 def test_a_sentence_set_inside_another_is_kept_apart(
@@ -106,7 +148,7 @@ def test_a_sentence_set_inside_another_is_kept_apart(
     assert report(claude, tmp_path, replies) == expected
 
 
-# BRES-AC1, BRES-AC3, AC 4
+# BRES-AC1, BRES-AC3, BRES-AC6, AC 4
 @pytest.mark.parametrize(
     "replies",
     [
@@ -131,8 +173,44 @@ def test_a_sentence_set_inside_another_is_kept_apart(
             id="after-a-quotation-mark",
         ),
         pytest.param(
-            [reply("Opening times (", "Closed on Mondays.", "; see above).")],
+            [reply("Opening times (", "Closed all week.", "; see above).")],
             id="after-a-bracket",
+        ),
+        pytest.param(
+            [reply("The sign says, ", "Towels are not lent.", ".")],
+            id="after-a-comma",
+        ),
+        pytest.param(
+            [reply("The pool is open;", " Caps are required.", ", so they say.")],
+            id="after-a-semicolon",
+        ),
+        pytest.param(
+            [reply("The rule is simple —", " Shoes are not worn.", ". Ask inside.")],
+            id="after-a-dash",
+        ),
+        pytest.param(
+            [reply("Prices are low", " Children pay nothing.", "\n", ". Ask inside.")],
+            id="white-space-before-the-sign",
+        ),
+        pytest.param(
+            [reply("We bought it from ", "Acme Inc.", ", a map shop.")],
+            id="an-abbreviation-in-a-name",
+        ),
+        pytest.param(
+            [reply("The hall is called ", "Museum of Clouds.", ". It is free.")],
+            id="a-word-that-a-name-keeps-small",
+        ),
+        pytest.param(
+            [reply("Boats leave ", "Daily a.m.", ": not later.")],
+            id="letters-with-full-stops",
+        ),
+        pytest.param(
+            [reply("The walk is ", "12 km.", "; bring water.")],
+            id="a-unit-after-a-number",
+        ),
+        pytest.param(
+            [reply("The doors open at ", "5 p.m.", ", not before.")],
+            id="a-time",
         ),
         pytest.param(
             [reply("It is open.", " Entry is free.", ", they say.")],
@@ -141,17 +219,6 @@ def test_a_sentence_set_inside_another_is_kept_apart(
         pytest.param(
             [reply("They wrote", ' He said "no."', ", then left.")],
             id="a-block-that-ends-in-a-quotation-mark",
-        ),
-        pytest.param(
-            [
-                reply(
-                    "Visitors may take photos",
-                    " Flash is not allowed.",
-                    " Tripods are allowed.",
-                    ". Bring a permit.",
-                )
-            ],
-            id="two-sentences-before-the-sign",
         ),
         pytest.param(
             [reply("Flash is not allowed.", ". Tripods need a permit.")],
