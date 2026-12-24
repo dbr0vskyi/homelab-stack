@@ -18,6 +18,7 @@ The agent evaluation measures the text agent on a suite of cases with the real m
 - `tram-departures.spec.md`: what the departure board answers and what it requests
 - `stop-names.spec.md`: how a stop name is matched
 - `tram-departures-tool.spec.md`: what the tram departures tool gives for a line that never stops at a stop, and how it gives directions
+- `absent-tram-line.spec.md`: what the tram departures tool gives for a line that is absent from the timetable
 - `weather-forecast.spec.md`: what the weather forecast answers and what it requests
 - `settings.spec.md`: `ANTHROPIC_API_KEY`, the model's name and the home's position
 - `brain-evaluation.spec.md`: which suites are the brain's and when one is refused for a model's price
@@ -111,11 +112,19 @@ WHEN the weather tool answers during `homespeaker eval` THE command SHALL give 2
 
 ### AEV-B19 A line with no fixed departure at a stop never stops there
 
-WHEN the model calls the tram departures tool during `homespeaker eval` for a line (TRAM-B43) of which the fixed data hold no departure from the stop THE command SHALL answer the call as for a line that never stops at that stop (TTOOL-B4, TTOOL-B5, TTOOL-B6).
+WHEN the model calls the tram departures tool during `homespeaker eval` for a line (TRAM-B43) that is `6` or the line of a fixed departure and of which the fixed data hold no departure from the stop THE command SHALL answer the call as for a line that never stops at that stop (TTOOL-B4, TTOOL-B5, TTOOL-B6).
 
-- GIVEN fixed data in which lines `1` and `2` leave a stop WHEN the model asks for the stop and line `9` THEN the result holds the message of TTOOL-B5 and the departures of lines `1` and `2`
+- GIVEN fixed data in which lines `1` and `2` leave one stop and line `3` another WHEN the model asks for the first stop and line `3` THEN the result holds the message of TTOOL-B5 and the departures of lines `1` and `2`
 - GIVEN fixed data in which line `1` leaves a stop WHEN the model asks for the stop and line ` 1 ` THEN the result holds the departure of line `1` and no message that the line never stops there
-- GIVEN a stop with no departure in the fixed data WHEN the model asks for it and a line THEN the result is that of TTOOL-B6, with the stop's fixed directions (AEV-B42)
+- GIVEN a stop with no departure in the fixed data WHEN the model asks for it and line `6` THEN the result is that of TTOOL-B6, with the stop's fixed directions (AEV-B42)
+
+### AEV-B43 Every other line is absent from the fixed timetable
+
+WHEN the model calls the tram departures tool during `homespeaker eval` for a line (TRAM-B43) that is neither `6` nor the line of any fixed departure THE command SHALL answer the call as for a line absent from a timetable that covers 9 March 2026 to 7 June 2026 (ABSENT-B3, ABSENT-B4, ABSENT-B5).
+
+- GIVEN line `9`, which no fixed departure has, WHEN the model asks for it at a stop with fixed departures THEN the message is that of ABSENT-B3, with `9 March 2026` and `7 June 2026`
+- GIVEN a stop with no departure in the fixed data WHEN the model asks for it and line `9` THEN the result holds the message of ABSENT-B4 with the sentence of TTOOL-B16, and the stop's fixed directions (AEV-B42)
+- GIVEN line `6`, which no fixed departure has, WHEN the model asks for it at a stop with fixed departures THEN the message is that of TTOOL-B5
 
 ### AEV-B42 A stop with no fixed departure has fixed directions
 
@@ -305,7 +314,8 @@ WHEN `homespeaker eval` has made its report of a suite of the text agent THE com
 - AEV-AC6 (AEV-B5): `homespeaker eval` makes no request to ZTP Kraków or to Open-Meteo
 - AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
 - AEV-AC47 (AEV-B41): The fixed weather feels like 2 degrees now and has such values for the snowy day only
-- AEV-AC23 (AEV-B19): During `homespeaker eval` a line with no fixed departure at the stop is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
+- AEV-AC23 (AEV-B19): During `homespeaker eval` a line that is `6` or the line of a fixed departure, with no fixed departure at the stop, is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
+- AEV-AC50 (AEV-B43): During `homespeaker eval` a call for a line that is neither `6` nor the line of a fixed departure gives the message of ABSENT-B3, or of ABSENT-B4 when the stop has no fixed departure, with the dates 9 March 2026 and 7 June 2026, and but for its message the result is that of a call for line `6` at the same stop
 - AEV-AC48 (AEV-B42): During `homespeaker eval` a stop with no fixed departure is answered with its fixed directions and no departure, asked with a line and without, and a stop with a fixed departure is given no directions
 - AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
 - AEV-AC8 (AEV-B8): The JSON report of a suite of the text agent names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes with the text of the prompt `voice-agent`, not with its front matter; it is the prompt's own, which begins with the version a trace of that text names, and another one with the lines of a spoken question
