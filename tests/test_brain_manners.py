@@ -80,6 +80,15 @@ def test_a_matter_of_the_persons_is_asked_back_once(claude: FakeClaude, tmp_path
     )
 
 
+# BANS-AC7, AC 5
+def test_a_question_back_is_about_one_thing(claude: FakeClaude, tmp_path: Path) -> None:
+    assert_rules(
+        told_for_a_text(claude, tmp_path),
+        r"Whenever you ask back[^.]*personal[^.]*unclear detail[^.]*which task to cancel[^.]*"
+        r"exactly one question about one thing, the one that changes the answer most",
+    )
+
+
 # BANS-AC2, AC 2
 def test_a_direct_request_is_not_asked_back(claude: FakeClaude, tmp_path: Path) -> None:
     assert_rules(

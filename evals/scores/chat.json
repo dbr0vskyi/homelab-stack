@@ -1,7 +1,7 @@
 {
   "suite": "chat",
   "prompts": {
-    "chat-agent": "3f03d6d10c7d2c6fe8268572fa514b00ebf716cb79f414ccb52d51f59ebf7f2a",
+    "chat-agent": "c8228c05ec4c3171608825827c028642f54ec60b778e120c9dcd7f984321679f",
     "chat-tasks": "31b5e0752c66438a0399aceb5cfa35c45ef60938b56fe7dfa87fd8619205e8c0"
   },
   "cases_fingerprint": "fb62281db51dedd991a74e2f620df68347cd3f63cbeccd99e4de409a6b6b777b",
@@ -10,7 +10,7 @@
     "SPEAKER_BRAIN_MODEL": "claude-sonnet-5-6"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.4565383,
+  "cost_dollars": 0.43444099999999997,
   "reason": null,
   "cases": [
     {

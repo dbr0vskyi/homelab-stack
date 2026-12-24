@@ -15,6 +15,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 - `brain-client.spec.md`: a question answered with `pending` and the reply to a failed run
 - `brain-tasks.spec.md`: a background task, whose model hands research over too
 - `brain-web-addresses.spec.md`: what of a research task's words is taken out or added
+- `brain-formatting-signs.spec.md`: the signs that are taken out of an answer
 - `conversation-memory.spec.md`: what an exchange holds
 - `reminders.spec.md`: a reminder that was sent
 - Outside: the Claude API, with the web search and page reading that it runs
@@ -25,6 +26,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 - What is recorded and traced of a run: `brain-records.spec.md`
 - Cutting the texts that a reply holds: `brain-records.spec.md`
 - Masking the keys in a reply, and what the records and the log leave out: `brain-privacy.spec.md`
+- Taking formatting signs out of reports and answers: `brain-formatting-signs.spec.md`
 - How an answer asks back, chooses for the person, treats what cannot be done, gives a number and sounds: `brain-answers.spec.md`
 - Offering to note a wish as a feature request and noting it: `brain-feature-requests.spec.md`
 - Setting, listing, cancelling and sending reminders, and whose reminders a conversation gets: `reminders.spec.md`
@@ -70,6 +72,13 @@ WHEN the brain works on a text message THE brain SHALL give the model, with it, 
 
 - GIVEN a conversation whose first message named a colour WHEN a later message asks for it THEN the model is sent the first message and its answer
 - GIVEN the service was stopped and started between the two WHEN the later message arrives THEN the model is sent them all the same
+
+### BRAIN-B37 An answer is remembered as the model wrote it
+
+WHEN the brain takes formatting signs out of the answer to a text message (BSIGN-B1) THE brain SHALL keep that answer in the conversation's memory as the model wrote it.
+
+- GIVEN an answer that the model wrote with `**Tuesday**` WHEN the next message of its conversation arrives THEN the model is sent that answer with the signs
+- GIVEN the same answer WHEN the next message is replied to THEN the previous exchange of the reply (BRAIN-B35) holds the signs
 
 ### BRAIN-B4 Conversations are kept apart
 
@@ -155,6 +164,56 @@ WHEN the brain asks a model to research THE brain SHALL instruct it to report a 
 
 - GIVEN a task that asks for the exact words of a well-known line WHEN the researcher is asked THEN its instructions say to take them from a search result or a page and to give its link
 - GIVEN a fact that the researcher holds itself certain of WHEN it is asked THEN its instructions say not to report it without a source that it found
+
+### BRAIN-B38 A report is plain text
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to report in plain text without Markdown, leaving out the formatting signs of a page that it quotes.
+
+- GIVEN any research task WHEN the researcher is asked THEN its instructions ask for plain text without Markdown
+- GIVEN a task that asks for the words of a page WHEN the researcher is asked THEN its instructions say to quote them without the page's formatting signs
+
+### BRAIN-B39 A report is short
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to report in at most 250 words.
+
+- GIVEN any research task WHEN the researcher is asked THEN its instructions give that limit
+
+### BRAIN-B40 A report gives the answer first
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to give in its report the answer first and then the facts that the answer rests on.
+
+- GIVEN any research task WHEN the researcher is asked THEN its instructions ask for the answer before the facts
+
+### BRAIN-B41 A report says what was not found
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to say in its report what it could not find of what the task asks for.
+
+- GIVEN a task of which one part has no source WHEN the researcher is asked THEN its instructions ask it to name that part
+
+### BRAIN-B42 A report says where sources disagree
+
+WHEN the brain asks a model to research THE brain SHALL instruct it to say in its report where sources disagree.
+
+- GIVEN any research task WHEN the researcher is asked THEN its instructions ask it to name such a disagreement
+
+### BRAIN-B43 A thing that is not found is said briefly
+
+WHEN the brain asks a model to research THE brain SHALL instruct it, where it does not find the thing that its task asks about, to say in one or two sentences what it looked for and did not find.
+
+- GIVEN a task about a shop that does not exist WHEN the researcher is asked THEN its instructions ask for one or two sentences on what was looked for and not found
+
+### BRAIN-B44 Another thing is named without its details
+
+WHEN the brain asks a model to research THE brain SHALL instruct it, where it does not find the thing that its task asks about, to name at most one other thing that may have been meant, saying that it is another one and giving with it at most the link of its source and no details of it.
+
+- GIVEN a task about a shop that does not exist and a search that finds two shops with names like it WHEN the researcher is asked THEN its instructions allow one of them to be named, as another shop, with at most the link of its source and nothing said about it
+
+### BRAIN-B45 No opening hours come with a thing that is not found
+
+WHEN the brain asks a model to research THE brain SHALL instruct it, where it does not find the thing that its task asks about, to give no opening hours at all, neither of another place nor general ones.
+
+- GIVEN a task about a cafe that does not exist WHEN the researcher is asked THEN its instructions forbid the hours of a cafe nearby and the hours that cafes usually keep
+- GIVEN a task about a cafe that is found, with one detail missing, WHEN the researcher is asked THEN its instructions let the report give the opening hours that the task asks for
 
 ### BRAIN-B11 Of a message's research only the report is kept
 
@@ -305,3 +364,6 @@ WHEN the brain replies to a text message whose run has ended THE brain SHALL giv
 - BRAIN-AC19 (BRAIN-B26): After a message and a voice question that used the weather tool for the home, no model request, reply, trace or log line holds the home's position, exact or rounded
 - BRAIN-AC27 (BRAIN-B34): The model gets each text message and voice question with the day, date and time of the home's time zone before its words
 - BRAIN-AC28 (BRAIN-B35): The reply to a text message holds the latest question and answer of its own chat, also one answered late or remembered as unfinished and after a shortening, and none for a voice question, a chat's first message or a memory that ends with a message sent unasked
+- BRAIN-AC30 (BRAIN-B37): After an answer whose formatting signs were taken out, the next message of the conversation sends the model that answer with them, and the previous exchange of its reply holds them
+- BRAIN-AC31 (BRAIN-B38, BRAIN-B39, BRAIN-B40, BRAIN-B41, BRAIN-B42): The researcher's instructions ask for plain text without Markdown or a quoted page's formatting signs, at most 250 words, the answer first, what could not be found and where sources disagree
+- BRAIN-AC32 (BRAIN-B43, BRAIN-B44, BRAIN-B45): For a thing that is not found, the researcher's instructions ask for one or two sentences on what was looked for and not found, at most one other thing as another one, with at most the link of its source and without details, and no opening hours, general ones included
