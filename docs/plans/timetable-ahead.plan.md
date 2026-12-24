@@ -146,9 +146,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed | Guard |
 |---|---|---|---|---|---|---|---|
-| 4.1 | test | R13 | `tests/test_gateway_command.py` | GATE-AC30 | Test, commented `# GATE-AC30, AC 8`: SIGTERM, and SIGINT, while an answer is playing: the device is told that the turn has ended and is sent no more of the answer | | A stop ends the turn under way on the device (GATE-B30) |
-| 4.2 | test | R13 | `tests/test_gateway_command.py` | GATE-AC31 | Test, commented `# GATE-AC31, AC 8`, for SIGTERM and SIGINT: hold the model call of a turn until the control socket is gone, then release it; when the command has exited the journal holds the turn's entry and its trace has been sent, with the `phoenix` fixture of `tests/test_gateway_tracing.py` | | A stop waits for what the turns still do (GATE-B31) |
-| 4.3 | test | R13 | `tests/test_gateway_command.py` | GATE-AC32 | Comment `test_it_runs_until_sigterm_then_disconnects_and_removes_its_socket` with `# GATE-AC32, AC 8`, and add tests with the same comment for SIGINT while connected and for a stop while the models load (hold `load_gate` until the control socket is gone): exit code 0, and no connection in the second case | | A stop ends the command with code 0 (GATE-B32) |
+| 4.1 | test | R13 | `tests/test_gateway_command.py` | GATE-AC30 | Test, commented `# GATE-AC30, AC 8`: SIGTERM, and SIGINT, while an answer is playing: the device is told that the turn has ended and is sent no more of the answer | ✓ 2026-12-24 | A stop ends the turn under way on the device (GATE-B30) |
+| 4.2 | test | R13 | `tests/test_gateway_command.py` | GATE-AC31 | Test, commented `# GATE-AC31, AC 8`, for SIGTERM and SIGINT: hold the model call of a turn until the control socket is gone, then release it; when the command has exited the journal holds the turn's entry and its trace has been sent, with the `phoenix` fixture of `tests/test_gateway_tracing.py` | ✓ 2026-12-24 | A stop waits for what the turns still do (GATE-B31) |
+| 4.3 | test | R13 | `tests/test_gateway_command.py` | GATE-AC32 | Comment `test_it_runs_until_sigterm_then_disconnects_and_removes_its_socket` with `# GATE-AC32, AC 8`, and add tests with the same comment for SIGINT while connected and for a stop while the models load (hold `load_gate` until the control socket is gone): exit code 0, and no connection in the second case | ✓ 2026-12-24 | A stop ends the command with code 0 (GATE-B32) |
 
 ## 3. Verification
 
