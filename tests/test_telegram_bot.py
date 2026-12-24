@@ -156,6 +156,7 @@ class FakeTelegram(BaseRequest):
         self.replies_to_presses_work = True
         # The error code of each next change of buttons, 0 for no connection.
         self.edit_errors: list[int] = []
+        self.retry_after = 30  # the wait that a 429 of `edit_errors` asks for
         # The text of the message that a change of buttons gives back.
         self.edited_text = "x"
 
@@ -250,7 +251,9 @@ class FakeTelegram(BaseRequest):
                 code = self.edit_errors.pop(0)
                 if code == 0:
                     raise NetworkError("Telegram cannot be reached")
-                refusal = {"ok": False, "error_code": code, "description": "no"}
+                refusal: dict[str, object] = {"ok": False, "error_code": code, "description": "no"}
+                if code == 429:
+                    refusal["parameters"] = {"retry_after": self.retry_after}
                 return code, json.dumps(refusal).encode()
             self.shown[int(data["message_id"])] = rows_of(data)
             result = {

@@ -118,6 +118,10 @@ class Chat:
         app.add_handler(CallbackQueryHandler(self._presses.handle))
         app.add_error_handler(self.log_error)
 
+    async def close(self) -> None:
+        """Give up what still waits, as at a stop of the bot."""
+        await self._presses.close()
+
     async def greet(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         await _message(update).reply_text(GREETING)
 
@@ -343,6 +347,7 @@ def build(settings: Settings) -> App:
     journal = Journal(settings)
     notes = Notes(settings, agent.make_client(settings), journal)
     background: list[asyncio.Task[None]] = []
+    chat = Chat(settings, journal, notes)
 
     async def start(app: App) -> None:
         async def send(text: str) -> None:
@@ -360,6 +365,7 @@ def build(settings: Settings) -> App:
         for task in background:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
+        await chat.close()
         # The questions are all answered by now; their checks are dropped.
         await notes.close()
 
@@ -376,7 +382,7 @@ def build(settings: Settings) -> App:
         .post_stop(stop)
         .build()
     )
-    Chat(settings, journal, notes).add_handlers(app)
+    chat.add_handlers(app)
     return app
 
 

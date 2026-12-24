@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable
+import warnings
+from collections.abc import Awaitable, Callable, Iterator
+from datetime import timedelta
 from typing import Final, Literal
 
 from telegram import (
@@ -31,6 +33,7 @@ from telegram.error import (
     TelegramError,
 )
 from telegram.ext import ContextTypes
+from telegram.warnings import PTBDeprecationWarning
 
 from homespeaker.logs import withheld
 from homespeaker.marked.answers import Details, KeptAnswer, Reason, Verdict
@@ -46,6 +49,8 @@ TOO_OLD = "This answer is too old to mark."
 NOT_KEPT = "That was not kept. Please try again later."
 # How long the bot waits before each further try to change buttons.
 _REDRAW_WAITS: tuple[float, ...] = (1.0, 2.0, 5.0)
+# How every wait before a change of buttons is made. Tests replace it.
+_sleep = asyncio.sleep
 # The errors with which Telegram says that it did not take a message (BTN-B5). After
 # any other end of a send, such as a time-out, the message may have arrived.
 _REFUSALS = (BadRequest, ChatMigrated, Conflict, Forbidden, InvalidToken, RetryAfter)
@@ -158,6 +163,129 @@ def _ignore() -> None:
     logger.info("Ignored a press of a button that is not allowed")
 
 
+def _seconds(error: RetryAfter) -> float:
+    """How long Telegram asks the bot to wait."""
+    # The library gives whole seconds now and a `timedelta` in a later version, and
+    # warns of that change at each read. Both are taken here, so the warning is off.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PTBDeprecationWarning)
+        wait = error.retry_after
+    return wait.total_seconds() if isinstance(wait, timedelta) else float(wait)
+
+
+# A message with buttons, by its chat and its number in that chat.
+type _Message = tuple[int, int]
+
+
+class Redraws:
+    """Changes the buttons under messages so that they show what is kept.
+
+    Where Telegram asks to wait, a task of its own makes the change later, at most
+    one for each message, so that nothing else waits for it.
+    """
+
+    def __init__(self, store: AnswerStore, case_days: int) -> None:
+        self._store = store
+        self._case_days = case_days
+        self._waiting: dict[_Message, asyncio.Task[None]] = {}
+        # The messages pressed since the buttons of their waiting change were last read.
+        self._pressed: set[_Message] = set()
+
+    async def show(
+        self,
+        context: ContextTypes.DEFAULT_TYPE,
+        message: MaybeInaccessibleMessage,
+        answer_id: str,
+    ) -> None:
+        """Change the buttons under `message` to what is kept of the answer."""
+        key = (message.chat.id, message.message_id)
+        if key in self._waiting:  # its task reads the store when it makes the change
+            self._pressed.add(key)
+            return
+        waits = iter(_REDRAW_WAITS)
+        asked = await self._change(context.bot, message, answer_id, waits)
+        if asked is not None:
+            # Not `application.create_task`: a stop would wait for such a task.
+            self._waiting[key] = asyncio.create_task(
+                self._change_later(context, message, answer_id, waits, asked)
+            )
+
+    async def close(self) -> None:
+        """Give up the changes that still wait, as at a stop of the bot."""
+        tasks = list(self._waiting.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _change_later(
+        self,
+        context: ContextTypes.DEFAULT_TYPE,
+        message: MaybeInaccessibleMessage,
+        answer_id: str,
+        waits: Iterator[float],
+        asked: float,
+    ) -> None:
+        key = (message.chat.id, message.message_id)
+        wait: float | None = asked
+        updater = context.application.updater
+        try:
+            while True:
+                if wait is not None:
+                    await _sleep(wait)
+                    if updater is None or not updater.running:  # the bot is stopping
+                        return
+                elif key in self._pressed:  # during the change just made
+                    waits = iter(_REDRAW_WAITS)
+                else:
+                    return
+                wait = await self._change(context.bot, message, answer_id, waits)
+        finally:
+            del self._waiting[key]
+            self._pressed.discard(key)
+
+    async def _change(
+        self,
+        bot: Bot,
+        message: MaybeInaccessibleMessage,
+        answer_id: str,
+        waits: Iterator[float],
+    ) -> float | None:
+        """Try to change the buttons, trying again while Telegram is away.
+
+        Gives the seconds that Telegram asks to wait, or `None` when there is
+        nothing more to try. `waits` are the waits before the further tries.
+        """
+        while True:
+            self._pressed.discard((message.chat.id, message.message_id))
+            try:
+                answer = await asyncio.to_thread(self._store.get, answer_id)
+            except OSError:  # if it cannot be read, the buttons stay as they are
+                return None
+            markup = None if answer is None else _keyboard(answer, self._case_days)
+            try:
+                # The library would log the message it gets back, with all its words.
+                with withheld(*QUOTING_LOGGERS):
+                    await bot.edit_message_reply_markup(
+                        chat_id=message.chat.id,
+                        message_id=message.message_id,
+                        reply_markup=markup,
+                    )
+            except BadRequest:  # the buttons are so already, or the message is gone
+                return None
+            except RetryAfter as error:
+                return _seconds(error)
+            except TelegramError as error:
+                wait = next(waits, None)
+                if wait is None:
+                    logger.warning(
+                        "The buttons of an answer cannot be changed: %s", type(error).__name__
+                    )
+                    return None
+                await _sleep(wait)
+            else:
+                return None
+
+
 class Presses:
     """Does what a press of an approved account asks, and shows what is then kept."""
 
@@ -167,6 +295,11 @@ class Presses:
         # The presses of a chat one at a time, in their order. It is not the lock of
         # the questions: a press waits for no answer.
         self._turns = {account: asyncio.Lock() for account in settings.telegram_accounts}
+        self._redraws = Redraws(self._store, self._case_days)
+
+    async def close(self) -> None:
+        """Give up what still waits to be shown."""
+        await self._redraws.close()
 
     async def handle(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         query = update.callback_query
@@ -185,11 +318,11 @@ class Presses:
             _ignore()
             return
         async with self._turns[account]:
-            await self._do(context.bot, query, message, *press)
+            await self._do(context, query, message, *press)
 
     async def _do(
         self,
-        bot: Bot,
+        context: ContextTypes.DEFAULT_TYPE,
         query: CallbackQuery,
         message: MaybeInaccessibleMessage,
         action: Action,
@@ -206,22 +339,16 @@ class Presses:
                 # With 0 days a take-back deletes the answer: that is no failure.
                 if answer is None and action == _UNDO and self._case_days == 0:
                     await _end_progress(query)
-                    await _redraw(bot, message, None)
+                    await self._redraws.show(context, message, answer_id)
                     return
         except OSError:  # the store has logged a failed write
-            await _notice(bot, query, account, NOT_KEPT)
-            # If it cannot be read either, the buttons stay as they are.
-            with contextlib.suppress(OSError):
-                kept = await asyncio.to_thread(self._store.get, answer_id)
-                markup = None if kept is None else _keyboard(kept, self._case_days)
-                await _redraw(bot, message, markup)
-            return
-        if answer is None:
-            await _notice(bot, query, account, TOO_OLD)
-            await _redraw(bot, message, None)
+            await _notice(context.bot, query, account, NOT_KEPT)
         else:
-            await _end_progress(query)
-            await _redraw(bot, message, _keyboard(answer, self._case_days))
+            if answer is None:
+                await _notice(context.bot, query, account, TOO_OLD)
+            else:
+                await _end_progress(query)
+        await self._redraws.show(context, message, answer_id)
 
     def _apply(self, action: Action, answer_id: str) -> KeptAnswer | None:
         match action:
@@ -246,27 +373,3 @@ async def _notice(bot: Bot, query: CallbackQuery, account: int, words: str) -> N
     except TelegramError:  # a late press takes no reply, so the chat is told
         with contextlib.suppress(TelegramError):
             await bot.send_message(account, words)
-
-
-async def _redraw(
-    bot: Bot, message: MaybeInaccessibleMessage, markup: InlineKeyboardMarkup | None
-) -> None:
-    """Change the buttons under a message, trying again while Telegram is away."""
-    # The library would log the message it gets back, with all its words.
-    with withheld(*QUOTING_LOGGERS):
-        for wait in (*_REDRAW_WAITS, None):
-            try:
-                await bot.edit_message_reply_markup(
-                    chat_id=message.chat.id, message_id=message.message_id, reply_markup=markup
-                )
-            except BadRequest:  # the buttons are so already, or the message is gone
-                return
-            except TelegramError as error:
-                if wait is None:
-                    logger.warning(
-                        "The buttons of an answer cannot be changed: %s", type(error).__name__
-                    )
-                    return
-                await asyncio.sleep(wait)
-            else:
-                return

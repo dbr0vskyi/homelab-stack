@@ -6,6 +6,8 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
+import signal
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -510,34 +512,383 @@ def test_a_press_that_cannot_be_kept_is_told_and_the_buttons_show_what_is_kept(
     assert labels(telegram.shown[9]) == shown
 
 
+class HeldSleeps:
+    """Stands in for the waits before a change of buttons: each lasts until the test ends it."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.waits: list[float] = []  # the seconds of each wait, in the order they began
+        self._held: list[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = []
+        monkeypatch.setattr(buttons, "_sleep", self._sleep)
+
+    async def _sleep(self, seconds: float) -> None:
+        end = asyncio.Event()
+        self._held.append((asyncio.get_running_loop(), end))
+        self.waits.append(seconds)
+        await end.wait()
+
+    @property
+    def held(self) -> bool:
+        return bool(self._held)
+
+    def end(self) -> None:
+        """End every wait that is held, also from another thread than the bot's."""
+        while self._held:
+            loop, end = self._held.pop(0)
+            loop.call_soon_threadsafe(end.set)
+
+
+def changes(telegram: FakeTelegram, message_id: int = 9) -> list[list[list[str]]]:
+    """The labels of each change of the buttons under one message, whether taken or not."""
+    return [
+        labels(rows_of(data))
+        for name, data in telegram.calls
+        if name == "editMessageReplyMarkup" and int(data["message_id"]) == message_id
+    ]
+
+
+def marker(number: int) -> dict[str, Any]:
+    """A press under another message of the owner.
+
+    Presses of a chat are done one at a time, so once this one has its reply, the
+    ones before it are done with.
+    """
+    return press(number, f"mark:good:{UNKNOWN_ID}", message_id=10)
+
+
+def end_waits_after(
+    telegram: FakeTelegram, sleeps: HeldSleeps, replies: int, tries: int
+) -> list[int]:
+    """End each wait once `replies` presses have theirs, and stop after `tries` changes.
+
+    Returns how many changes there were each time a wait was ended.
+    """
+    before: list[int] = []
+
+    def done() -> bool:
+        if sleeps.held and len(notices(telegram)) >= replies:
+            before.append(len(changes(telegram)))
+            sleeps.end()
+        return len(changes(telegram)) == tries
+
+    telegram.done = done
+    return before
+
+
+def warned(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == buttons.__name__ and record.levelno == logging.WARNING
+    ]
+
+
 @pytest.mark.parametrize(
-    ("errors", "tries", "shown"),
+    ("errors", "waits", "tries", "shown", "warnings"),
     [
-        ([400], 1, None),
-        ([500, 0], 3, GOOD),
-        ([500] * 10, 4, None),
+        ([500] * 10, [1.0, 2.0, 5.0], 4, None, 1),
+        ([500, 0], [1.0, 2.0], 3, GOOD, 0),
+        # A wait that Telegram asks for neither uses up nor restarts the three.
+        ([500, 429, 500, 500, 500], [1.0, 30.0, 2.0, 5.0], 5, None, 1),
     ],
-    ids=["refused for good", "away for a moment", "away"],
+    ids=["away", "away for a moment", "asked to wait in between"],
 )
-# BTN-AC5, AC 2
+# BTN-AC5, BTN-AC17, AC 2
 def test_a_change_of_buttons_that_fails_is_tried_again_unless_refused(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
     errors: list[int],
+    waits: list[float],
     tries: int,
     shown: list[list[str]] | None,
+    warnings: int,
 ) -> None:
-    monkeypatch.setattr(buttons, "_REDRAW_WAITS", (0.0, 0.0, 0.0))
+    sleeps = HeldSleeps(monkeypatch)
     answer_id = keep()
     telegram = FakeTelegram(*presses(answer_id, "good"))
     telegram.edit_errors = list(errors)
+    end_waits_after(telegram, sleeps, 1, tries)
 
     pressed(monkeypatch, telegram)
 
+    assert sleeps.waits == waits
     assert len(redraws(telegram)) == tries
     assert (labels(telegram.shown[9]) if 9 in telegram.shown else None) == shown
+    assert len(warned(caplog)) == warnings
+    assert all("NetworkError" in line for line in warned(caplog))  # a 500 is one
     kept = held(answer_id)
     assert kept is not None
     assert kept.verdict is Verdict.GOOD
+
+
+# BTN-AC18, AC 2
+def test_a_change_of_buttons_refused_as_a_bad_request_is_let_be(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    answer_id = keep()
+    telegram = FakeTelegram(*presses(answer_id, "good"))
+    telegram.edit_errors = [400, 400]
+
+    pressed(monkeypatch, telegram)
+
+    assert len(redraws(telegram)) == 1
+    assert warned(caplog) == []
+    kept = held(answer_id)
+    assert kept is not None
+    assert kept.verdict is Verdict.GOOD
+
+
+# BTN-AC19, AC 2
+def test_one_change_after_a_wait_shows_what_the_last_press_left(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps = HeldSleeps(monkeypatch)
+    answer_id = keep()
+    telegram = FakeTelegram(*presses(answer_id, "bad", "wrong_tone", "too_long"), marker(4))
+    telegram.edit_errors = [429]
+    before = end_waits_after(telegram, sleeps, 4, 2)
+
+    pressed(monkeypatch, telegram)
+
+    assert sleeps.waits == [30.0]
+    assert before == [1]
+    assert changes(telegram) == [bad(), bad("Wrong tone", "Too long")]
+    assert labels(telegram.shown[9]) == bad("Wrong tone", "Too long")
+
+
+# BTN-AC19, AC 2
+def test_each_further_wait_that_telegram_asks_for_is_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps = HeldSleeps(monkeypatch)
+    answer_id = keep()
+    telegram = FakeTelegram(*presses(answer_id, "good"))
+    telegram.edit_errors = [429, 429]
+    before = end_waits_after(telegram, sleeps, 1, 3)
+
+    pressed(monkeypatch, telegram)
+
+    assert sleeps.waits == [30.0, 30.0]
+    assert before == [1, 2]
+    assert labels(telegram.shown[9]) == GOOD
+
+
+# BTN-AC19, AC 2
+def test_a_mark_taken_back_with_zero_days_during_a_wait_removes_the_buttons(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps = HeldSleeps(monkeypatch)
+    answer_id = keep()
+    AnswerStore(Settings()).mark(answer_id, Verdict.BAD)
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    telegram = FakeTelegram(*presses(answer_id, "too_long", "undo"), marker(3))
+    telegram.edit_errors = [429]
+    before = end_waits_after(telegram, sleeps, 3, 2)
+
+    pressed(monkeypatch, telegram)
+
+    assert before == [1]
+    assert changes(telegram)[-1] == []
+    assert telegram.shown[9] == []
+
+
+# BTN-AC19, AC 2
+def test_the_buttons_of_an_unknown_answer_are_removed_after_a_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps = HeldSleeps(monkeypatch)
+    telegram = FakeTelegram(*presses(UNKNOWN_ID, "bad"))
+    telegram.edit_errors = [429]
+    before = end_waits_after(telegram, sleeps, 1, 2)
+
+    pressed(monkeypatch, telegram)
+
+    assert sleeps.waits == [30.0]
+    assert before == [1]
+    assert telegram.shown[9] == []
+
+
+class HeldLateChange(FakeTelegram):
+    """Holds the second change of buttons, the one after a wait, until `go` is set."""
+
+    def __init__(self, *updates: dict[str, Any]) -> None:
+        super().__init__(*updates)
+        self.begun = 0
+        self.go = asyncio.Event()
+
+    async def do_request(
+        self,
+        url: str,
+        method: str,
+        request_data: RequestData | None = None,
+        *args: object,
+        **kwargs: object,
+    ) -> tuple[int, bytes]:
+        if url.endswith("/editMessageReplyMarkup"):
+            self.begun += 1
+            if self.begun == 2:
+                await self.go.wait()
+        return await super().do_request(url, method, request_data, *args, **kwargs)
+
+
+# BTN-AC19, AC 2
+def test_a_press_while_the_late_change_is_under_way_is_shown_by_one_more(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps = HeldSleeps(monkeypatch)
+    answer_id = keep()
+    telegram = HeldLateChange(*presses(answer_id, "good"))
+    telegram.edit_errors = [429]
+    sent_press = False
+
+    def done() -> bool:
+        nonlocal sent_press
+        sleeps.end()
+        if telegram.begun == 2 and not sent_press:
+            sent_press = True
+            telegram.updates += [press(2, f"mark:bad:{answer_id}"), marker(3)]
+        if len(notices(telegram)) == 3:
+            telegram.go.set()
+        # The first try, the one held and the one more; the marker's is under message 10.
+        return len(changes(telegram)) == 3
+
+    telegram.done = done
+
+    pressed(monkeypatch, telegram)
+
+    assert changes(telegram) == [GOOD, GOOD, bad()]
+    assert labels(telegram.shown[9]) == bad()
+
+
+# BTN-AC20, AC 2
+def test_a_wait_holds_up_no_press_question_or_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    quick_tries(monkeypatch)
+    sleeps = HeldSleeps(monkeypatch)
+    answer_id, other = keep(), keep("telegram-1002")
+    telegram = FakeTelegram(*presses(answer_id, "bad"))
+    telegram.edit_errors = [429]
+    sent_more = False
+    during_the_wait: list[bool] = []
+
+    def all_done() -> bool:
+        mine, theirs = held(answer_id), held(other)
+        assert mine is not None
+        assert theirs is not None
+        return (
+            mine.reasons == [Reason.TOO_LONG]
+            and theirs.verdict is Verdict.GOOD
+            and {(OWNER, ANSWER), (OWNER, "A reminder.")} <= set(telegram.sent)
+        )
+
+    def done() -> bool:
+        nonlocal sent_more
+        if sleeps.held and not sent_more:
+            sent_more = True
+            telegram.updates += [
+                press(2, f"mark:too_long:{answer_id}"),
+                press(3, f"mark:good:{other}", 1002),
+                update(4, text=QUESTION),
+            ]
+            outbox.send(Settings(), "A reminder.")
+        if sent_more and not during_the_wait and all_done():
+            during_the_wait.append(sleeps.held)
+            sleeps.end()
+        return bool(during_the_wait) and len(changes(telegram)) >= 3
+
+    telegram.done = done
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain(ANSWER)) == 0
+
+    assert during_the_wait == [True]
+
+
+# BTN-AC21, AC 2
+def test_a_stop_during_a_wait_gives_the_change_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = HeldSleeps(monkeypatch)
+    answer_id = keep()
+    telegram = FakeTelegram(*presses(answer_id, "good"))
+    telegram.edit_errors = [429]
+    telegram.done = lambda: sleeps.held
+
+    pressed(monkeypatch, telegram)
+
+    assert sleeps.waits == [30.0]
+    assert changes(telegram) == [GOOD]
+    assert 9 not in telegram.shown
+    kept = held(answer_id)
+    assert kept is not None
+    assert kept.verdict is Verdict.GOOD
+
+
+class Stopping(FakeTelegram):
+    """Says when the bot's stop has begun: the library then asks once more, with no wait."""
+
+    def __init__(self, *updates: dict[str, Any]) -> None:
+        super().__init__(*updates)
+        self.stopping = threading.Event()
+
+    async def do_request(
+        self,
+        url: str,
+        method: str,
+        request_data: RequestData | None = None,
+        *args: object,
+        **kwargs: object,
+    ) -> tuple[int, bytes]:
+        asked = {} if request_data is None else request_data.json_parameters
+        if url.endswith("/getUpdates") and float(asked.get("timeout", 0)) == 0:
+            self.stopping.set()
+        return await super().do_request(url, method, request_data, *args, **kwargs)
+
+
+# BTN-AC21, AC 2
+def test_a_wait_that_ends_during_a_stop_brings_no_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps = HeldSleeps(monkeypatch)
+    answer_id = keep()
+    telegram = Stopping(*presses(answer_id, "good"), update(2, text=QUESTION))
+    telegram.edit_errors = [429]
+    telegram.done = lambda: False
+    in_order: list[bool] = []
+
+    async def brain(_: Request) -> Reply:
+        while not sleeps.held:
+            await asyncio.sleep(0.01)
+        os.kill(os.getpid(), signal.SIGTERM)  # as `docker compose stop` does
+        in_order.append(await asyncio.to_thread(telegram.stopping.wait, 5))
+        sleeps.end()
+        await asyncio.sleep(0.2)  # time in which a change would be made
+        return Reply(ANSWER)
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+
+    assert in_order == [True]
+    assert telegram.sent == [(OWNER, ANSWER)]
+    assert changes(telegram) == [GOOD]
+
+
+# BTN-AC15, AC 2
+def test_a_change_made_after_a_wait_puts_no_word_into_the_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
+    caplog.set_level(logging.DEBUG)
+    sleeps = HeldSleeps(monkeypatch)
+    answer_id = keep()
+    text = f"{QUESTION} {ANSWER}"
+    telegram = FakeTelegram(press(1, f"mark:good:{answer_id}", text=text))
+    telegram.edit_errors = [429]
+    telegram.edited_text = text
+    end_waits_after(telegram, sleeps, 1, 2)
+
+    pressed(monkeypatch, telegram)
+
+    assert labels(telegram.shown[9]) == GOOD  # the change that gave the words back
+    lines = logging.Formatter()
+    logged = "\n".join(lines.format(record) for record in caplog.records)
+    assert "getUpdates" in logged  # the library did write its DEBUG lines
+    for word in ("Quagga", "Narwhal"):
+        assert word not in logged
 
 
 class SlowRedraw(FakeTelegram):
