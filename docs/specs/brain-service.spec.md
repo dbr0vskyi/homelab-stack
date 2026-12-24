@@ -80,7 +80,7 @@ WHEN `ENABLE_BRAIN` is `true`, in the environment or else in `.env`, THE scripts
 
 ### BSVC-B9 Only the service loads LangChain and Deep Agents
 
-WHEN a `homespeaker` command other than `brain` starts, or a program loads the brain's client, THE program SHALL load neither LangChain nor Deep Agents.
+WHEN a `homespeaker` command other than `brain`, `eval` and `eval-check` starts, or a program loads the brain's client, THE program SHALL load neither LangChain nor Deep Agents.
 
 - GIVEN `homespeaker ask`, `gateway`, `telegram` or `think` WHEN it starts THEN neither library is loaded
 - GIVEN a program that loads the client WHEN it sends a message THEN neither library is loaded
@@ -106,7 +106,7 @@ WHEN the `brain` service starts THE service SHALL give the brain the values of `
 - BSVC-AC3 (BSVC-B4): The health check passes while the service answers on its socket and fails when it does not
 - BSVC-AC4 (BSVC-B7): Conversations and reminders survive a recreated service, and they and the background tasks kept lie in a folder that only its user can read
 - BSVC-AC5 (BSVC-B8): With `ENABLE_BRAIN=true` the scripts make what the service needs and start it, and without it they do not
-- BSVC-AC6 (BSVC-B9): Starting each `homespeaker` command but `brain`, and loading the client, loads neither LangChain nor Deep Agents
+- BSVC-AC6 (BSVC-B9): Starting each `homespeaker` command but `brain`, `eval` and `eval-check`, and loading the client, loads neither LangChain nor Deep Agents
 - BSVC-AC7 (BSVC-B2): With three text messages and two background tasks, each researching, and two voice questions, each searching the web, at work at once, the peak memory of the service's process is below the limit of `docker-compose.yml`
 - BSVC-AC8 (BSVC-B10): The `brain` service of `docker-compose.yml` passes `SPEAKER_BRAIN_MODEL` and `SPEAKER_RESEARCHER_MODEL` from `.env` to the brain
 - BSVC-AC9 (BSVC-B11): The `brain` service of `docker-compose.yml` passes `SPEAKER_CASE_DAYS` and `SPEAKER_LLM_MODEL` from the stack's environment

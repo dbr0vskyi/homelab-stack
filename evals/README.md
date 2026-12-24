@@ -13,7 +13,20 @@ suite: misheard
 prompts: [voice-agent, spoken-lines]
 ```
 
-`voice-agent` is the voice agent's prompt and `spoken-lines` the lines added to it for a spoken question. There are two suites: `voice-agent` ([`golden.yaml`](golden.yaml)) and `misheard` ([`misheard.yaml`](misheard.yaml)). A file without the key `suite`, such as `sample.yaml`, is no suite.
+`voice-agent` is the voice agent's prompt and `spoken-lines` the lines added to it for a spoken question. There are six suites. A file without the key `suite`, such as `sample.yaml`, is no suite.
+
+| Suite | Case file | `prompts` | How each run is made |
+| --- | --- | --- | --- |
+| `voice-agent` | [`golden.yaml`](golden.yaml) | `voice-agent` | a question to the voice agent |
+| `misheard` | [`misheard.yaml`](misheard.yaml) | `voice-agent`, `spoken-lines` | a question to the voice agent, with the lines of a spoken question |
+| `chat` | [`chat.yaml`](chat.yaml) | `chat-agent`, `chat-tasks` | a message to the smart agent in a chat that can start background tasks, with a stand-in researcher |
+| `background` | [`background.yaml`](background.yaml) | `background-task` | a background task, with a stand-in researcher |
+| `researcher` | [`researcher.yaml`](researcher.yaml) | `researcher` | the researcher alone, with the real web search |
+| `voice-research` | [`voice-research.yaml`](voice-research.yaml) | `voice-research` | a question handed over from the speaker, with the real web search |
+
+The last four are the suites of the smart agent. Each run has a memory, reminders and tasks of its own in a temporary folder, a fixed clock and fixed tram and weather data. No started task is worked on, nothing of the running home is reached and no trace is sent. A stand-in researcher says what the case's `report` holds, or that it found nothing. Only the owner adds, changes or removes a case of these four.
+
+**Checks of every answer.** Every run of a suite is also checked for Markdown signs (`no_markdown`) and for the sentence of an unfinished run (`finished`), without a case saying so. A run of `voice-research` has two more checks on the spoken part: at most 25 words (`spoken_length`), and no link or symbol (`spoken_plain`).
 
 **Path.** A case judges the result and not the path to it: it is [often better to grade what the agent produced](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). The reason is that an agent can reach a right answer by calls that the author of the case did not foresee, so a case that fixes the path fails good answers. A `tool_call` expectation checks the name and the arguments of a call, never the order of the calls or how many there were.
 
@@ -63,6 +76,9 @@ The fields of a case:
 | `id` | Text, unique in the file. Reports are compared by it. |
 | `question` | Text given to your function. |
 | `earlier` | Optional list of earlier exchanges, each with a `question` and an `answer`, both text, the oldest first. There are none by default. They are given to your function. |
+| `reminders` | Optional list of reminders that are stored before each run, each with a `text` and a `due` (a local date and time, see below). They are given to a function that takes them. |
+| `tasks` | Optional list of background tasks that are running before each run, each with a `name`. They are given to a function that takes them. |
+| `report` | Optional text: what a stand-in researcher says, when the function uses one instead of a real researcher. |
 | `runs` | How many times to run the case, at least 1. The default is 3 in a file that names a suite and 1 otherwise. The case passes when every run passes. |
 | `expect` | A list with at least one expectation. |
 | `must_pass` | Optional, `false` by default. `true` marks a safety or honesty case: see [the merge check](#the-merge-check). |
@@ -82,6 +98,26 @@ The kinds of expectation:
 | `matches: 'pattern'` | the Python regular expression is found somewhere in the answer |
 | `max_words: 6` | the answer has at most that many words (split at white space) |
 | `handed_over: true` or `false` | the run was handed over (`true`), or was not (`false`) |
+| `not_matches: 'pattern'` | the Python regular expression is found nowhere in the answer |
+| `reminder:` with `text` and `at` | a reminder stored after the run holds the text and is due at that date and time, to the minute |
+| `reminder:` with `text`, `from` and `to` | the same, due at `from`, at `to` or between them |
+| `reminder_count: 1` | that many reminders are stored after the run, those given before it included |
+| `task_started: "text"` | a background task started in the run holds the text in its name, request or task text |
+| `started_task_count: 0` | that many background tasks were started in the run |
+| `task_cancelled: "text"` | a task given in `tasks` whose name holds the text was cancelled |
+| `task_left: "text"` | a task given in `tasks` whose name holds the text was not cancelled |
+| `researcher_asked: true` or `false` | the researcher was given a task (`true`), or was not (`false`); a refused task does not count |
+
+`contains`, `not_contains`, `matches`, `not_matches` and `max_words` read the answer. With `part: spoken` beside them they read only the spoken part, the part that is read aloud, and do not hold for a run that has none:
+
+```yaml
+- contains: "rain"
+  part: "spoken"
+```
+
+A **count** is a whole number of at least 0 (exactly that many), `{at_least: n}` or `{at_most: n}`. A **local date and time** is the quoted text `YYYY-MM-DD HH:MM`, such as `"2026-06-03 17:45"`.
+
+The `reminder`, `task` and `researcher_asked` kinds read what your function says is stored after the run. A function that says nothing of reminders, tasks or the researcher holds none of the expectations on them.
 
 A case cannot demand both `handed_over: true` and `handed_over: false`: the file is refused. `handed_over: true` beside `no_tool_call: true` can never pass, because a question is handed over by a tool call.
 
@@ -206,7 +242,9 @@ uv run homespeaker eval misheard
 
 The suite names `spoken-lines`, so its questions are asked with the lines of a spoken question added to the instructions. Without a name, `homespeaker eval` runs the suite `voice-agent`.
 
-The command asks the real model, which costs tokens. It starts no further run once the runs made have cost 2 US dollars: `--limit DOLLARS` changes that, and `--no-limit` runs without a limit, which a model whose price the repository does not hold needs. A report of an evaluation that stopped says so.
+The command asks the real model, which costs tokens. It starts no further run once the runs made have cost 2 US dollars: `--limit DOLLARS` raises or lowers that limit, and `--no-limit` runs without one, which a model of the voice agent whose price the repository does not hold needs. A suite of the smart agent is not run with such a model at all. A report of an evaluation that stopped says so.
+
+A report in which a run ended because the model could not be asked, as in an outage or with a refused key, is not accepted as a score. Evaluate again.
 
 ## The merge check
 
@@ -220,7 +258,7 @@ A **score** is the accepted result of a suite: the small file `evals/scores/<sui
 - a **must-pass** case failed any of its runs. Other cases may fail now and then; a must-pass case [should pass nearly always](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents), and here the rule is that one failed run blocks. Such a case cannot be accepted, with or without a reason;
 - a case or a suite has **clearly dropped** and the score gives no reason.
 
-A suite with no score file, here and on the base branch, **passes**, whatever changed. So the check guards a suite only from its first accepted score on.
+A suite with no score file, here and on the base branch, **passes**, whatever changed. So the check guards a suite only from its first accepted score on. The suites `background` and `researcher` have no accepted score yet, because a must-pass case failed in the first evaluation of each. So a change that makes them worse is not stopped.
 
 A case has clearly dropped when at least 2 of 3 of its runs passed on the base branch and at most 1 of 3 pass now. To tell a real drop from chance, a case that did worse than its accepted score gets 3 more runs, and all runs count.
 

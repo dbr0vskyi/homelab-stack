@@ -183,6 +183,9 @@ def _score_of(report: Report, suite: str, path: Path, reason: str | None) -> Sco
             " so not every run that was due was made."
         )
         raise NotAcceptedError(msg)
+    if any(run.model_unasked for case in report.cases for run in case.runs):
+        msg = f"Not accepted: in at least one run the model could not be asked. {again}"
+        raise NotAcceptedError(msg)
     # Only these fields: a score holds no question, answer, tool call or error text.
     try:
         return ScoreFile(
