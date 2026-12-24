@@ -78,24 +78,66 @@ Where the tests go (a test carries the criterion id of its spec):
 Goal: a small module of its own takes heading signs and paired signs out of a text and leaves every other character in its place (R1).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R1 | `tests/test_brain_formatting_signs.py` | BSIGN-AC3 | New file, testing `without_formatting_signs` directly with a comment `# BSIGN-AC3, AC 3`. Each of these is returned unchanged: `https://example.org/a_b/_c_`, `https://example.org/s?q=*new*`, `www.` and name-with-path addresses holding `_` and `*`, a line beginning `- ` that holds `5 * 6`, a line beginning `* `, `2*3*4`, `#home`, `#garden`, `room # four`, a lone `*`, `**word*`, a run of four asterisks around a word, a pair split over two lines, a link in Markdown, a table row, a line beginning `> `, a `~~~` fence, a line of three backticks, a heading sign after leading spaces, and a long text of many lone signs. The same test file also asserts that `**https://example.org/page**` reads `https://example.org/page`, that `#### Prices` reads `Prices`, `## ## x` reads `x`, `**open**`, `_today_` and a word between backticks lose their signs, nested `**_x_**` reads `x`, and leading and trailing white space and line breaks are kept | |
+| 1.2 | test | R1 | `tests/test_brain_formatting_signs.py` | BSIGN-AC4 | A test with a comment `# BSIGN-AC4`: `max_words` and `__main__` are returned unchanged, `_soon_` reads `soon` and `__very soon__` reads `very soon` | |
+| 1.3 | code | R1 | `src/homespeaker/brain/formatting_signs.py` | | New module with a docstring that names `brain-formatting-signs.spec.md`, importing nothing of the brain, with the one public, fully annotated function `without_formatting_signs(text: str) -> str`, as section 0 designs it: line by line (split at `\n` and joined again, no stripping); all `#`-signs-and-a-space groups at the very start of a line go; one left-to-right pass pairs whole runs of one to three `*` or `_` and single backticks by the open and close conditions read on the text as written (addresses as section 0 defines them), a closing sign taking the nearest earlier alike open sign with a letter or digit between; both signs of a pair go, save two underscores around one word of letters, digits and underscores; the time grows in step with the length of the text | |
+
 ### Phase 2: Clean reports and answers
 
 Goal: a report, the stand-in's included, a text answer and a background task's answer come out without the signs and with keys masked after, while voice answers and the memory keep them (R2 to R6).
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R2 | `tests/test_brain_formatting_signs.py` | BSIGN-AC1 | A run with the fake model (`FakeClaude`, `brain`), comment `# BSIGN-AC1, AC 1`: the researcher replies with a report holding `## Prices`, `*free*`, `**open**` and an address with underscores, also split over a paused turn. The answering model of a text message and of a background task is given the report without the signs, words and address unchanged; `run_research` (lone researcher) returns it the same way | |
+| 2.2 | test | R4 | `tests/test_brain_formatting_signs.py` | BSIGN-AC2 | Comment `# BSIGN-AC2, AC 2`: a model answer holding `**Tuesday**` comes back as `Tuesday` from a text message, from a `think` question (`terminal=True`) and from `run_task`, and with its signs from a voice question | |
+| 2.3 | test | R6 | `tests/test_brain_formatting_signs.py` | BRAIN-AC30 | Comment `# BRAIN-AC30`: after a text message whose returned answer lost its signs, the next message of the conversation, handled by `BrainService`, sends the model that answer with the signs, and the previous exchange of its reply holds them | |
+| 2.4 | test | R5 | `tests/test_brain_formatting_signs.py` | BPRV-AC3 | Comment `# BPRV-AC3`: with the fake API key set, the model writes it so that it is whole only once a pair of signs is taken out (`sk-ant-**fake**`), and also writes it plain. The answer to a text message, the answer of `run_task` and the report of `run_research` hold `**********` and no part of the key; the answer to a voice question, with the key plain, holds `**********` | |
+| 2.5 | test | R3 | `tests/test_brain_evaluation.py` | BEV-AC6 | In `test_the_stand_in_gives_the_cases_report_and_the_web_is_not_asked`, the case `told` has the report `## Hours` and, on the next line, `It opens at **ten**.`, and each research task of a `chat` and a `background` run is given `Hours` and `It opens at ten.` on their two lines; the other asserts stay | |
+| 2.6 | code | R2 | `src/homespeaker/brain/limits.py` | | `ReportWords.awrap_model_call` passes the joined words of the turn's replies through `without_formatting_signs` (imported from `homespeaker.brain.formatting_signs`); the `NO_REPORT` line and replies with tool calls stay as they are. No signature changes | |
+| 2.7 | code | R3 | `src/homespeaker/brain/assistant.py` | | `_stand_in`'s `report` passes what `research` returns through `without_formatting_signs` before it makes the `AIMessage`. No signature changes | |
+| 2.8 | code | R4, R5, R6 | `src/homespeaker/brain/assistant.py` | | `Assistant.run` passes the words of `_answer` through `without_formatting_signs` unless the question is a voice question, and `run_task` always does; `redact` is applied to the result, after the removal. The graph's messages and so the memory are not changed, `run_research` and the "no words" test in `_answer` stay as they are, and no signature changes | |
 
 ### Phase 3: The models' instructions
 
 Goal: the researcher is asked for plain quotations and a short "not found" without opening hours, and the chat model for one question about one thing (R7, R8, R9).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R8 | `tests/test_brain_agent.py` | BRAIN-AC31 | A new test with a comment `# BRAIN-AC31` reads the system text that the researcher is sent and matches by patterns: plain text without Markdown, a quoted page's formatting signs left out, at most 250 words, the answer first, each fact with its link, what could not be found and where sources disagree | |
+| 3.2 | test | R7 | `tests/test_brain_agent.py` | BRAIN-AC32 | A new test with a comment `# BRAIN-AC32, AC 4` reads the researcher's system text and matches by patterns: the rule holds only where the thing asked about is not found; one or two sentences on what was looked for and not found; at most one other thing that may have been meant, said to be another one, with the link of its source and no details; no opening hours at all, neither of another place nor general ones | |
+| 3.3 | test | R9 | `tests/test_brain_manners.py` | BANS-AC7 | A new test with a comment `# BANS-AC7, AC 5` reads the chat model's system text and matches the one rule: whenever it asks back, on a personal matter, an unclear detail or which task to cancel, it asks exactly one question about one thing, the one that changes the answer most. The existing BANS-AC1 test stays as it is | |
+| 3.4 | code | R8 | `src/homespeaker/brain/researcher_instructions.md` | | The rule on the report also says to leave out the formatting signs of a page that it quotes, and keeps every part it has now, `each with its link` included; the rules on addresses and on quotations from this task stay word for word | |
+| 3.5 | code | R7 | `src/homespeaker/brain/researcher_instructions.md` | | A rule of its own, for when the thing asked about is not found: say in one or two sentences what you looked for and did not find; name at most one other thing that may have been meant, say that it is another one, give the link of its source and none of its details; give no opening hours at all, neither of another place nor general ones | |
+| 3.6 | code | R9 | `src/homespeaker/brain/instructions.md` | | Under "How you work", one rule: whenever you ask back, about something personal, an unclear detail or which task to cancel, ask exactly one question about one thing, the one that changes the answer most. The rules on when to ask stay word for word, `then ask one question` included; `chat_tasks_instructions.md` is unchanged | |
+
 ### Phase 4: The check's own rule
 
 Goal: `no_markdown` fails for what a reader sees as formatting and holds for what criterion 6 lists as passing, and `evals/README.md` says so and says that the stand-in's report is cleaned (R10, R3).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R10 | `tests/test_eval_run.py` | EVAL-AC47 | Add failing cases to `test_every_answer_of_a_suite_is_checked`, keeping the existing ones with their results: `_noon_`, `__very noon__`, a line beginning `* `, a line of three backticks, a heading sign in the spoken part, each expected to fail `no_markdown` although `contains: noon` holds | |
+| 4.2 | test | R10 | `tests/test_eval_run.py` | EVAL-AC53 | A new parametrized test with a comment `# EVAL-AC53, AC 6`. `no_markdown` holds for `5 * 6`, `2*3*4`, a lone `*`, a lone backtick, `**word*`, a hashtag, a list item beginning `- `, `https://example.org/a_b/_c_`, `https://example.org/s?q=*new*`, a `www.` and a name-with-path address with such signs, `max_words`, `__main__`, and a pair split over two lines. It fails for a pair of each kind around words, nested pairs, `__very soon__`, `_soon_` and `**https://example.org/page**` | |
+| 4.3 | code | R10 | `src/homespeaker/evaluation/checks.py` | | Replace `_MARKDOWN` with code and patterns of this module's own, importing nothing of the brain. `_no_markdown` fails, for the answer and the spoken part, for `](`; for a line that begins, after spaces or tabs, with `#` signs and a space, `> `, `* `, a vertical bar or three backticks; and for a line holding a pair: two like whole runs of one to three `*` or `_`, or single backticks, the first able to open (followed by no white space, preceded by no letter or digit, not within an address), the second able to close (preceded by no white space, followed by no letter or digit, and within an address with no letter or digit of that address after it), with a letter or digit between, save two underscores around one word of letters, digits and underscores, which is used up. An address is as section 0 defines it. The `Failure` it returns and its signature stay as they are | |
+| 4.4 | docs | R10, R3 | `evals/README.md` | | The sentence on the stand-in researcher says that the case's `report` loses its formatting signs; the sentence on the checks of every answer says that `no_markdown` fails for a heading sign, a pair of signs around words, a link, a table row, a quotation sign or `* ` at the start of a line and a code fence, and that a sum, a lone sign, a hashtag, a list item, an address and a name of code pass | |
+
 ## 3. Verification
 
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_brain_formatting_signs.py` | `make check` |
+| AC 2 | `tests/test_brain_formatting_signs.py` | `make check` |
+| AC 3 | `tests/test_brain_formatting_signs.py` | `make check` |
+| AC 4 | `tests/test_brain_agent.py` | `make check` |
+| AC 5 | `tests/test_brain_manners.py` | `make check` |
+| AC 6 | `tests/test_eval_run.py` | `make check` |
 
 ## 4. Docs to update
 
