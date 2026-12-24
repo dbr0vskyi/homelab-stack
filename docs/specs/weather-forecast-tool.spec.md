@@ -7,7 +7,7 @@ The weather forecast tool is what the text agent offers the model for questions 
 ## Depends on
 
 - `text-agent.spec.md`: the agent, its model calls and turns and how a tool is offered
-- `weather-forecast.spec.md`: the weather, the places, what the place search finds, the time limit and when the weather is not available
+- `weather-forecast.spec.md`: the weather and its feels-like temperatures, the places, what the place search finds, the time limit and when the weather is not available
 - `settings.spec.md`: the home's position and the time zone
 
 ## Does not own
@@ -24,6 +24,12 @@ The weather forecast tool is what the text agent offers the model for questions 
 WHEN the agent makes a model call THE agent SHALL offer the model the weather tool, which takes the time asked for and an optional place name (AGT-B9).
 
 - GIVEN `SPEAKER_HOME_POSITION` not set WHEN a turn calls the model THEN the model is offered the weather tool
+
+### WTOOL-B23 The description says what the feels-like values are
+
+WHEN the agent offers the model the weather tool THE agent SHALL say in the tool's description (AGT-B8): `feels_like, or feels_lowest and feels_highest, says how warm it feels, and is given only when that differs from the temperature by 3 degrees or more.`
+
+- GIVEN any question WHEN the turn calls the model THEN the description of the offered tool holds that sentence
 
 ### WTOOL-B2 Without a place the weather is the home's
 
@@ -115,6 +121,43 @@ WHEN the weather tool answers for the rest of today, tonight, tomorrow or the we
 - GIVEN a stretch with temperatures of 2, 5 and 4 degrees, chances of rain of 10, 80 and 30 percent and the conditions overcast, slight rain and mainly clear WHEN it is reported as one THEN the result holds 2 and 5 degrees, 80 percent and slight rain
 - GIVEN a stretch with wind speeds of 8, 22 and 10 km/h WHEN it is reported as one THEN the result holds 22 km/h
 
+### WTOOL-B18 Temperatures are whole degrees
+
+WHEN the weather tool gives a temperature, a feels-like temperature (FCST-B16) included, THE tool SHALL give it rounded to the nearest whole degree Celsius, a half going to the even one.
+
+- GIVEN 4.4 degrees now WHEN the model asks for now THEN the result holds 4
+- GIVEN hourly temperatures of 2.5 and 3.5 degrees in one stretch WHEN it is reported THEN its lowest is 2 and its highest 4
+
+### WTOOL-B19 Now says how warm it feels when that differs
+
+WHEN the weather tool answers for now THE tool SHALL give the feels-like temperature of the present moment as `feels_like` exactly when, both rounded (WTOOL-B18), it differs from the temperature by 3 degrees or more.
+
+- GIVEN 24 degrees now that feel like 27 WHEN now is asked for THEN the result holds `feels_like` 27
+- GIVEN 4 degrees now that feel like 2 WHEN now is asked for THEN the result holds no `feels_like`
+- GIVEN 4.6 degrees now that feel like 2.4 WHEN now is asked for THEN the result holds 5 degrees and `feels_like` 2
+
+### WTOOL-B20 A stretch says how cold it feels at its lowest
+
+WHEN the weather tool sums up a stretch of hours (WTOOL-B14) THE tool SHALL give the lowest feels-like temperature of its hours as `feels_lowest` exactly when, both rounded (WTOOL-B18), it differs from the stretch's lowest temperature by 3 degrees or more.
+
+- GIVEN a stretch whose lowest temperature is 2 and whose lowest feels-like temperature is -1, felt in an hour that is not its coldest, WHEN it is reported THEN it holds `feels_lowest` -1
+- GIVEN a stretch whose lowest temperature is 2 and whose lowest feels-like temperature is 0 WHEN it is reported THEN it holds no `feels_lowest`
+
+### WTOOL-B21 A stretch says how warm it feels at its highest
+
+WHEN the weather tool sums up a stretch of hours (WTOOL-B14) THE tool SHALL give the highest feels-like temperature of its hours as `feels_highest` exactly when, both rounded (WTOOL-B18), it differs from the stretch's highest temperature by 3 degrees or more.
+
+- GIVEN a stretch whose highest temperature is 5 and whose highest feels-like temperature is 2 WHEN it is reported THEN it holds `feels_highest` 2
+- GIVEN a stretch whose highest temperature is 5 and whose highest feels-like temperature is 3 WHEN it is reported THEN it holds no `feels_highest`
+
+### WTOOL-B22 A missing feels-like temperature drops only feels-like values
+
+WHEN the present moment, or an hour of a stretch, has no feels-like temperature (FCST-B17) THE tool SHALL give the result for now, or that stretch, with each of its other values and no feels-like value.
+
+- GIVEN no feels-like temperature for the present moment WHEN now is asked for THEN the result holds its temperature, wind, conditions and chance of rain, and no `feels_like`
+- GIVEN one hour of a stretch without a feels-like temperature, while its other hours feel 5 degrees colder, WHEN it is reported THEN it holds neither `feels_lowest` nor `feels_highest`
+- GIVEN two stretches whose hours feel 5 degrees colder, one of them with an hour that has no value, WHEN both are reported THEN the other one holds both feels-like values
+
 ### WTOOL-B15 Likely rain is named by its hours
 
 WHEN an hour of the time asked for has a chance of rain of 50 percent or more THE tool SHALL name that hour in the result as one in which rain is likely.
@@ -147,3 +190,9 @@ WHEN the forecast reports that the weather is not available (FCST-B7) THE tool S
 - WTOOL-AC14 (WTOOL-B15): An hour with a chance of 50 percent is named as one of likely rain, and one with 49 percent is not
 - WTOOL-AC15 (WTOOL-B16): With a weather service that fails or does not answer, the tool call ends within 3 seconds with a result that says that the weather is not available, and the turn ends with an answer
 - WTOOL-AC16 (WTOOL-B17, WTOOL-B13): In a zone that is not a whole number of hours off UTC, an hour that runs across midnight, 06:00 or 18:00 is given for the time before that moment and not for the time after it, and the running hour is given for the rest of today also when it started on the date before
+- WTOOL-AC17 (WTOOL-B18): Each temperature and feels-like temperature of a result is the nearest whole number of degrees, a half going to the even one
+- WTOOL-AC18 (WTOOL-B19): Asked for now, the result holds `feels_like` when the rounded feels-like temperature differs from the rounded temperature by 3 degrees or more, above or below, and none when they differ by 2 or less
+- WTOOL-AC19 (WTOOL-B20): A stretch holds `feels_lowest`, the lowest feels-like temperature of its hours, exactly when, both rounded, it differs from the stretch's lowest temperature by 3 degrees or more
+- WTOOL-AC20 (WTOOL-B21): A stretch holds `feels_highest`, the highest feels-like temperature of its hours, exactly when, both rounded, it differs from the stretch's highest temperature by 3 degrees or more
+- WTOOL-AC21 (WTOOL-B22): With no feels-like temperature for now, or for an hour of a stretch, the result holds no feels-like value for now or for that stretch, and every other value unchanged
+- WTOOL-AC22 (WTOOL-B23): The description of the weather tool that a model call offers holds the sentence of WTOOL-B23

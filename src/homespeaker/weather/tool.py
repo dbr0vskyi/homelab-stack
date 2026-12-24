@@ -27,6 +27,7 @@ When = Literal["now", "today", "tonight", "tomorrow", "week"]
 
 HOURS_IN_BLOCK = 3
 LIKELY_CHANCE = 50  # percent (WTOOL-B15)
+FEELS_GAP = 3  # degrees between feels-like and temperature worth saying (WTOOL-B19)
 NIGHT_STARTS = time(18)
 NIGHT_ENDS = time(6)
 
@@ -84,7 +85,9 @@ def weather_tool(
         Temperatures are in degrees Celsius, wind in km/h, rain_chance in
         percent and rain_mm in millimetres. Rain includes snow. rain_likely
         holds the hours in which rain is likely. A result with `place` is for
-        the place found: name it in the answer.
+        the place found: name it in the answer. feels_like, or feels_lowest and
+        feels_highest, says how warm it feels, and is given only when that
+        differs from the temperature by 3 degrees or more.
         """
         try:
             answer = source(place)
@@ -133,8 +136,10 @@ def _summary(
         if not hours:
             return None
         current = answer.current
+        temperature = round(current.temperature)
         return {
-            "temperature": round(current.temperature),
+            "temperature": temperature,
+            **_feels("feels_like", current.feels_like, temperature),
             "wind_kmh": round(current.wind),
             "conditions": _words(current.code),
             **_rain_chance(hours),
@@ -180,9 +185,15 @@ def _between(hours: Sequence[Hour], begin: datetime, end: datetime) -> list[Hour
 
 def _sum_up(hours: Sequence[Hour]) -> dict[str, object]:
     """One stretch of hours in one line (WTOOL-B14)."""
-    summed: dict[str, object] = {
-        "lowest": round(min(hour.temperature for hour in hours)),
-        "highest": round(max(hour.temperature for hour in hours)),
+    lowest = round(min(hour.temperature for hour in hours))
+    highest = round(max(hour.temperature for hour in hours))
+    summed: dict[str, object] = {"lowest": lowest, "highest": highest}
+    # Only when every hour has a value: else the lowest or highest could be wrong.
+    felt = [hour.feels_like for hour in hours if hour.feels_like is not None]
+    if len(felt) == len(hours):
+        summed.update(_feels("feels_lowest", min(felt), lowest))
+        summed.update(_feels("feels_highest", max(felt), highest))
+    summed |= {
         **_rain_chance(hours),
         "wind_kmh": round(max(hour.wind for hour in hours)),
         "conditions": _words(max(hour.code for hour in hours)),
@@ -191,6 +202,13 @@ def _sum_up(hours: Sequence[Hour]) -> dict[str, object]:
     if amount:
         summed["rain_mm"] = amount
     return summed
+
+
+def _feels(key: str, feels: float | None, temperature: int) -> dict[str, object]:
+    """The feels-like value under `key`; empty when unknown or close to the temperature."""
+    if feels is None or abs(round(feels) - temperature) < FEELS_GAP:
+        return {}
+    return {key: round(feels)}
 
 
 def _rain_chance(hours: Sequence[Hour]) -> dict[str, object]:
