@@ -1,7 +1,7 @@
 {
   "suite": "misheard",
   "prompts": {
-    "voice-agent": "17a050ad9cdc1fda760691db4f747224589b7158740eac08a958a850e8f4ed2a",
+    "voice-agent": "d7a5201f2ce894606bfc32e8a3bed2023b16463b068edcc989d1f09f3278136e",
     "spoken-lines": "96181f70213405b886c81aaec5ed971e9c3edaf4b94cba0ce6c53206db4f0fc2"
   },
   "cases_fingerprint": "393ea16e962f70d07d16ac929ed02324f825ed004532873a835e371c6858efa1",
@@ -10,7 +10,7 @@
     "SPEAKER_LLM_MODEL": "claude-haiku-5-5"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.0550511,
+  "cost_dollars": 0.0581099,
   "reason": null,
   "cases": [
     {
