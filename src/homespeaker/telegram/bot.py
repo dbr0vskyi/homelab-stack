@@ -21,6 +21,7 @@ from telegram.error import BadRequest, ChatMigrated, Forbidden, InvalidToken, Te
 from telegram.ext import (
     Application,
     ApplicationBuilder,
+    CallbackQueryHandler,
     ContextTypes,
     Defaults,
     MessageHandler,
@@ -33,7 +34,17 @@ from homespeaker.brain.client import Incoming, Source, ask
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
 from homespeaker.logs import withheld
+from homespeaker.marked.answers import details_of
+from homespeaker.marked.store import AnswerStore
+from homespeaker.marked.store import tidied as answers_tidied
 from homespeaker.settings import Settings
+from homespeaker.telegram.buttons import (
+    QUOTING_LOGGERS,
+    Presses,
+    Send,
+    conversation,
+    send_answer,
+)
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.unanswered.store import tidied
@@ -48,20 +59,19 @@ WAIT_SECONDS = 60.0
 
 # How long Telegram holds a request open while there is no message.
 _POLL_SECONDS = 50
-# Telegram sends nothing but new messages: no edits, no group events.
-_UPDATES = ["message"]
+# Telegram sends new messages and presses of buttons: no edits, no group events.
+_UPDATES = ["message", "callback_query"]
 _TYPING_SECONDS = 4.0
 _OUTBOX_SECONDS = 1.0
 _RETRY_SECONDS = 30.0
-# The library's loggers that quote a sent message: its parameters, and a reply
-# that cannot be read (FREQ-B19).
-_QUOTING_LOGGERS = ("telegram.ext.ExtBot", "telegram.Bot", "telegram.request.BaseRequest")
-# A later message can bring such words back: a reply or a pin holds the whole of an
-# earlier message, a quote a part of it. The pattern finds these fields as the
-# library writes them, in a reply's JSON and in an update. The application's logger
-# writes updates too.
-_QUOTED_FIELD = re.compile(r"""\b(?:reply_to_message|pinned_message|quote)['"]?[:=]""")
-_UPDATE_LOGGERS = (*_QUOTING_LOGGERS, "telegram.ext.Application")
+# A later update can bring a sent message's words back: a reply or a pin holds the
+# whole of an earlier message, a quote a part of it, and a press of a button the
+# message above it. The pattern finds these fields as the library writes them, in a
+# reply's JSON and in an update. The application's logger writes updates too.
+_QUOTED_FIELD = re.compile(
+    r"""\b(?:reply_to_message|pinned_message|quote|callback_query)['"]?[:=]"""
+)
+_UPDATE_LOGGERS = (*QUOTING_LOGGERS, "telegram.ext.Application")
 # What a case calls a message that is not text, by the field of the message that is
 # set. The first that is set counts: an animation is a document too.
 _KINDS = {
@@ -89,6 +99,8 @@ class Chat:
 
     def __init__(self, settings: Settings, journal: Journal, notes: Notes) -> None:
         self._accounts = settings.telegram_accounts
+        self._answers = AnswerStore(settings)
+        self._presses = Presses(settings)
         self._journal = journal
         self._notes = notes
         # One question at a time in each chat, so that answers come in order.
@@ -102,6 +114,8 @@ class Chat:
         app.add_handler(MessageHandler(approved & filters.StatusUpdate.ALL, self.hint))
         app.add_handler(MessageHandler(approved, self.refuse))
         app.add_handler(MessageHandler(filters.ALL, self.ignore))
+        # No pattern: the handler itself refuses data that no button holds (BTN-B16).
+        app.add_handler(CallbackQueryHandler(self._presses.handle))
         app.add_error_handler(self.log_error)
 
     async def greet(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
@@ -126,17 +140,34 @@ class Chat:
         message = _message(update)
         # In a private chat the chat's number is the account's.
         async with self._turns[message.chat_id]:
+            asked_at = utc_now()
             async with _typing(message):
                 # It never raises for a failure: `reply.text` then says so to the person.
                 reply = await ask(
-                    Incoming(message.text or "", _conversation(message.chat_id), Source.TELEGRAM),
+                    Incoming(message.text or "", conversation(message.chat_id), Source.TELEGRAM),
                     wait_seconds=WAIT_SECONDS,
+                )
+            # Only an answer can be marked: the text of a failed or pending reply is none.
+            details = None
+            if reply.failure is None and not reply.pending:
+                details = details_of(
+                    asked_at=asked_at,
+                    way_in=WayIn.TELEGRAM,
+                    question=message.text or "",
+                    earlier=[reply.earlier] if reply.earlier else [],
+                    tool_calls=reply.tool_calls if reply.every_tool_call else None,
+                    model_calls=reply.model_calls,
                 )
             sent = False
             undelivered: str | None = None
             try:
-                for part in _parts(reply.text):
-                    await message.reply_text(part)
+                await send_answer(
+                    lambda part, markup: message.reply_text(part, reply_markup=markup),
+                    _parts(reply.text),
+                    self._answers,
+                    details,
+                    conversation(message.chat_id),
+                )
                 sent = True
             except TelegramError as error:
                 undelivered = type(error).__name__
@@ -181,11 +212,6 @@ def _kind(message: Message) -> str:
     )
 
 
-def _conversation(account: int) -> str:
-    """What the agent and the outbox call the chat of an account."""
-    return f"telegram-{account}"
-
-
 def _parts(text: str) -> list[str]:
     """The text in pieces that Telegram takes as one message each.
 
@@ -222,7 +248,8 @@ async def deliver(settings: Settings, bot: Bot, held: dict[int, float]) -> None:
     """
     loop = asyncio.get_running_loop()
     began = loop.time()
-    chats = {_conversation(account): account for account in settings.telegram_accounts}
+    chats = {conversation(account): account for account in settings.telegram_accounts}
+    answers = AnswerStore(settings)
     for file, message in outbox.waiting(settings):
         if message.conversation is None:
             account: int | None = settings.telegram_accounts[0]
@@ -236,8 +263,13 @@ async def deliver(settings: Settings, bot: Bot, held: dict[int, float]) -> None:
         if held.get(account, began) > began:
             continue
         try:
-            for part in _parts(message.text):
-                await bot.send_message(account, part)
+            await send_answer(
+                _sender(bot, account),
+                _parts(message.text),
+                answers,
+                message.details,
+                conversation(account),
+            )
         # Before `TelegramError`: these are kinds of it. The library raises
         # `ChatMigrated` for a 400 that names the chat's new number.
         except (Forbidden, BadRequest, ChatMigrated) as error:
@@ -251,6 +283,11 @@ async def deliver(settings: Settings, bot: Bot, held: dict[int, float]) -> None:
             logger.warning("A message is not delivered yet: %s", type(error).__name__)
         else:
             file.unlink(missing_ok=True)
+
+
+def _sender(bot: Bot, account: int) -> Send:
+    """How a part of a message of the outbox reaches the chat of an account."""
+    return lambda part, markup: bot.send_message(account, part, reply_markup=markup)
 
 
 async def _deliver_always(settings: Settings, bot: Bot) -> None:
@@ -303,7 +340,7 @@ def build(settings: Settings) -> App:
             # Alerts are for the owner, the first account of the list (TGB-B7).
             # The message about cases can be longer than Telegram takes as one.
             # It also quotes feature requests, which these loggers would write out.
-            with withheld(*_QUOTING_LOGGERS):
+            with withheld(*QUOTING_LOGGERS):
                 for part in _parts(text):
                     await app.bot.send_message(settings.telegram_accounts[0], part)
 
@@ -345,7 +382,8 @@ def run(settings: Settings) -> int:
     asyncio.set_event_loop(asyncio.new_event_loop())
     try:
         # -1: at the start, too, a network that is away is waited for.
-        with tidied(settings):  # old cases are deleted while the bot runs
+        # Old cases and answers that nobody marked are deleted while the bot runs.
+        with tidied(settings), answers_tidied(settings):
             build(settings).run_polling(
                 timeout=_POLL_SECONDS, bootstrap_retries=-1, allowed_updates=_UPDATES
             )
@@ -375,7 +413,12 @@ def list_accounts(settings: Settings) -> int:
     except TelegramError as error:
         print(f"Telegram cannot be asked: {type(error).__name__}", file=sys.stderr)
         return 1
-    users = {update.effective_user for update in updates if update.effective_user}
+    # Of messages only: whoever pressed a button did not write.
+    users = {
+        update.message.from_user
+        for update in updates
+        if update.message and update.message.from_user
+    }
     for user in sorted(users, key=lambda user: user.id):
         print(f"{user.id}  {user.first_name}")
     if len(updates) == PollingLimit.MAX_LIMIT:  # as many as one request gives
