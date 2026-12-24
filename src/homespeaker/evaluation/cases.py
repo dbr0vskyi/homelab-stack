@@ -42,6 +42,8 @@ _KINDS = (
     "task_cancelled",
     "task_left",
     "researcher_asked",
+    "every_call",
+    "any_of",
 )
 
 
@@ -57,6 +59,13 @@ class _Model(BaseModel):
 class ToolCallExpected(_Model):
     tool_call: str
     args: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class EveryCall(_Model):
+    """Every call of the tool has these arguments, also when there is none (EVAL-B50)."""
+
+    every_call: str
+    args: dict[str, JsonValue] = Field(min_length=1)
 
 
 class NoToolCall(_Model):
@@ -210,13 +219,49 @@ type Expectation = Annotated[
     | Annotated[StartedTaskCount, Tag("started_task_count")]
     | Annotated[TaskCancelled, Tag("task_cancelled")]
     | Annotated[TaskLeft, Tag("task_left")]
-    | Annotated[ResearcherAsked, Tag("researcher_asked")],
+    | Annotated[ResearcherAsked, Tag("researcher_asked")]
+    | Annotated[EveryCall, Tag("every_call")]
+    | Annotated[AnyOf, Tag("any_of")],
     Discriminator(
         _kind,
         custom_error_type="expectation_kind",
         custom_error_message=f"an expectation has exactly one of: {', '.join(_KINDS)}",
     ),
 ]
+
+# A `type` alias is read only when it is used, so these two can name `Expectation`
+# and `AnyOf` can use them before `Expectation`, which names `AnyOf`, is defined.
+type _Alternative = Annotated[list[Expectation], Field(min_length=1)]
+
+
+class AnyOf(_Model):
+    """A list of alternatives, of which one has to hold as a whole (EVAL-B47)."""
+
+    any_of: list[_Alternative] = Field(min_length=1)
+
+    # `before`: the items are still what the file holds, so nesting gets its own message.
+    @field_validator("any_of", mode="before")
+    @classmethod
+    def _no_nesting(cls, value: object) -> object:
+        alternatives = value if isinstance(value, list) else []
+        for alternative in alternatives:
+            items = alternative if isinstance(alternative, list) else []
+            if any(
+                isinstance(item, AnyOf) or (isinstance(item, Mapping) and "any_of" in item)
+                for item in items
+            ):
+                msg = "an alternative cannot hold any_of"
+                raise ValueError(msg)
+        return value
+
+
+# Now that `Expectation` exists, pydantic can finish the model that refers to it.
+AnyOf.model_rebuild()
+
+
+def _hand_overs(expectations: list[Expectation]) -> set[bool]:
+    """The values of `handed_over` that these expectations demand."""
+    return {item.handed_over for item in expectations if isinstance(item, HandedOver)}
 
 
 class EarlierExchange(_Model):
@@ -259,8 +304,12 @@ class Case(_Model):
     @field_validator("expect")
     @classmethod
     def _one_way_only(cls, expect: list[Expectation]) -> list[Expectation]:
-        # No run can be both handed over and not handed over.
-        if len({item.handed_over for item in expect if isinstance(item, HandedOver)}) > 1:
+        # No run can be both handed over and not handed over. The case's own items
+        # count with each alternative, but two alternatives may differ (EVAL-B35).
+        own = _hand_overs(expect)
+        alternatives = [one for item in expect if isinstance(item, AnyOf) for one in item.any_of]
+        # The empty list stands for the case's own items alone.
+        if any(len(own | _hand_overs(one)) > 1 for one in [[], *alternatives]):
             msg = "handed_over cannot be both true and false"
             raise ValueError(msg)
         return expect
@@ -383,9 +432,15 @@ def _line(data: object, location: _Location, problem: str) -> str:
 
 
 def _without_tag(location: _Location) -> _Location:
-    """pydantic puts the union tag after `expect.<n>`; the file has no such level."""
+    """pydantic puts the union tag after `expect.<n>`; the file has no such level.
+
+    An item of an alternative is a union too, so it has a tag of its own.
+    """
     match location:
         case ("cases", number, "expect", item, _, *rest):
+            match rest:
+                case ["any_of", alternative, inner, _, *more]:
+                    rest = ["any_of", alternative, inner, *more]
             return ("cases", number, "expect", item, *rest)
     return location
 

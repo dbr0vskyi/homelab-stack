@@ -1,5 +1,5 @@
 # Questions as speech-to-text writes them, some of them wrongly heard
-# (docs/specs/agent-evaluation.spec.md). All are made up. The data behind them
+# (docs/specs/agent-cases.spec.md). All are made up. The data behind them
 # are the fixed ones of `homespeaker eval`.
 suite: misheard
 prompts: [voice-agent, spoken-lines]
@@ -62,7 +62,13 @@ cases:
   - id: "misheard-capital"
     question: "What is the capital of Port of Gull?"
     expect:
-      - matches: 'Lisbon|\?'  # or it asks back
+      - any_of:
+          # It names the city.
+          - - contains: "Lisbon"
+          # It asks back.
+          - - contains: "?"
+          # It hands the question over.
+          - - handed_over: true
   - id: "misheard-stairs"
     question: "How many stares does the eye full tower have?"
     expect:
@@ -75,8 +81,21 @@ cases:
   - id: "misheard-umbrella"
     question: "Should I take an umbrella with me to day in girl in?"
     expect:
-      - tool_call: "weather"
-        args: {place: "Berlin"}
+      - any_of:
+          # It looks up Berlin and asks nothing back.
+          - - tool_call: "weather"
+              args: {place: "Berlin"}
+            - not_contains: "?"
+          # It looks up Berlin and no other place, and may ask back.
+          - - tool_call: "weather"
+              args: {place: "Berlin"}
+            - every_call: "weather"
+              args: {place: "Berlin"}
+          # It asks back, looks up no other place and names no weather.
+          - - contains: "?"
+            - every_call: "weather"
+              args: {place: "Berlin"}
+            - not_matches: 'degree|°|sunny|sunshine|cloud|overcast|clear sky|clear skies'
   - id: "misheard-rainbow"
     question: "How does a rain bow for?"
     expect:
