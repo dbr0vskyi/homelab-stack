@@ -39,11 +39,13 @@ from langgraph.types import Command
 
 from homespeaker import prompts
 from homespeaker.agent_evaluation import PRICES
+from homespeaker.brain.formatting_signs import without_formatting_signs
 from homespeaker.brain.recorder import CARRIED, RunRecorder
 from homespeaker.brain.web_addresses import OPEN, REFUSED, Reading, WebText, with_reading
 from homespeaker.costs import calls_cost
 from homespeaker.evaluation.report import DOLLARS_PER_SEARCH, Price
 from homespeaker.records import Carried
+from homespeaker.settings import Settings
 
 TEXT_REQUESTS = 12  # outside research tasks (BLIM-B1)
 RESEARCH_TASKS = 3
@@ -583,6 +585,10 @@ class ReportWords(AgentMiddleware):
     thinking are dropped, so that none of them goes back to the answering model.
     """
 
+    def __init__(self, settings: Settings) -> None:
+        super().__init__()
+        self._settings = settings  # whose keys the report may not hold
+
     async def awrap_model_call(
         self,
         request: ModelRequest,
@@ -593,7 +599,9 @@ class ReportWords(AgentMiddleware):
         last = replies[-1]
         if last.tool_calls:
             return response
-        words = "".join(message.text for message in replies)
+        # Joined first: a pair of signs can be split over the replies of a paused turn.
+        whole = "".join(message.text for message in replies)
+        words = without_formatting_signs(whole, self._settings)
         task = _TASK.get()
         if task and task.no_report:
             words = NO_REPORT

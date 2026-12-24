@@ -337,6 +337,9 @@ def test_the_tone_rubric_names_every_item() -> None:
         "needless apologies",
         "emojis",
         "chummy forms of address",
+        # What the answer says or lacks is judged as `helpful`.
+        "how the answer speaks, not what it leaves out",
+        "plain, factual words are no fault of tone",
     )
     assert missing("judge-tone", items) == []
 

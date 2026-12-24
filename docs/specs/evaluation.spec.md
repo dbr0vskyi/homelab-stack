@@ -9,6 +9,7 @@ The evaluation harness measures how a function that answers questions behaves on
 - `conversation-memory.spec.md`: what an earlier exchange holds
 - `evaluation-report.spec.md`: what the report gives of a case and what a run costs
 - `evaluation-state.spec.md`: the expectations on what is stored after a run
+- `brain-web-addresses.spec.md`: what an address is
 - Outside: YAML, the format of a case file
 - Outside: Python's regular expression syntax, in which a pattern is written
 
@@ -189,10 +190,27 @@ WHEN a `contains`, `not_contains`, `matches`, `not_matches` or `max_words` item 
 
 ### EVAL-B45 No answer holds a Markdown sign
 
-WHEN a run of a case file that names a suite (EVAL-B37) returns a result THE harness SHALL give that run the check `no_markdown`, which fails when the answer or the spoken part holds an asterisk, a backtick, `](` or a line that begins, after spaces, with `#` signs and a space, with `>` and a space or with `|`.
+WHEN a run of a case file that names a suite (EVAL-B37) returns a result THE harness SHALL give that run the check `no_markdown`, which fails for what EVAL-B51 names and where the answer or the spoken part holds `](`, two or more `#` signs after white space and before a space, or a line that begins, after spaces, with `#` signs and a space, with `>` and a space, with `*` and a space, with `|` or with three backticks.
 
-- GIVEN an answer with the line `## Today` or the word `**rain**` WHEN it is checked THEN the check fails
+- GIVEN an answer with `see #### Today` within a line WHEN it is checked THEN the check fails
+- GIVEN an answer with the line `## Today`, a line that begins `* ` or a code fence WHEN it is checked THEN the check fails
 - GIVEN an answer with a list item that starts with `- ` and the text `number #4` within a line WHEN it is checked THEN the check holds
+
+### EVAL-B51 No answer holds words between signs
+
+WHEN a line that `no_markdown` (EVAL-B45) reads holds words between an opening sign and a later closing sign like it, each one to three `*`, one to three `_` or one backtick, THE harness SHALL fail the check, save as EVAL-B52 says.
+
+An opening sign stands at the start of the line or after white space, an opening bracket, an opening or straight quotation mark, a dash or hyphen, a slash, or another opening sign, and is followed directly by a letter, a digit, an opening bracket, a quotation mark, a currency sign, a plus or minus sign, a `#` or another opening sign. A closing sign follows directly a letter, a digit, a closing bracket, a quotation mark, a percent, degree or currency sign, a plus sign, a `#`, one of `. , ; : ! ? …` or another closing sign, or ends an address; it stands at the end of the line or before white space, a closing bracket, a quotation mark, a dash or hyphen, a slash, one of `. , ; : ! ? …` or another closing sign.
+
+- GIVEN `**rain**`, `(*rain*)`, `_rain_`, `**-5 °C**` or `rain` between backticks WHEN it is checked THEN the check fails
+- GIVEN `5 * 6`, `(2+3)*(4+5)*(1+1)`, `[3+4]*[5+6]*[7]`, `"*.py" or "*.txt"`, `home/*/logs/*.txt`, `#rain` or a lone `*` WHEN it is checked THEN the check holds
+
+### EVAL-B52 An address and a name of code are no formatting
+
+WHEN a `*`, `_` or backtick stands within an address (`brain-web-addresses.spec.md`), not as one of a pair around the whole of it, or underscores stand inside a word or two on each side of one word, THE harness SHALL not count those signs against `no_markdown`.
+
+- GIVEN `https://example.org/_a_`, `max_words` or `__main__` WHEN it is checked THEN the check holds
+- GIVEN `**https://example.org/page**` WHEN it is checked THEN the check fails
 
 ### EVAL-B46 No answer says that its run was not finished
 
@@ -337,7 +355,8 @@ WHEN the page on adding a case is read THE repository SHALL explain in it how a 
 - EVAL-AC44 (EVAL-B42): The page on adding a case explains what a suite is, why the result and not the path is judged and why cases run several times, each with a link
 - EVAL-AC45 (EVAL-B43): `not_matches` holds for an answer that the pattern matches nowhere and not for one that it matches
 - EVAL-AC46 (EVAL-B13, EVAL-B44): An item with `part: spoken` reads the spoken part alone and does not hold for a run without one
-- EVAL-AC47 (EVAL-B15, EVAL-B45): In a suite, a run whose answer or spoken part holds a Markdown sign fails although its expectations hold
+- EVAL-AC47 (EVAL-B15, EVAL-B45, EVAL-B51): In a suite, a run whose answer or spoken part holds what EVAL-B45 or EVAL-B51 names fails although its expectations hold
+- EVAL-AC53 (EVAL-B51, EVAL-B52): `no_markdown` holds for a sum with an asterisk, a path with asterisks, a lone sign, a hashtag, a list item, an address and a name of code, and fails for a pair around words or a whole address
 - EVAL-AC48 (EVAL-B46): In a suite, a run whose answer says that it could not finish or was not finished fails, and in a file without a suite name no such check is made
 - EVAL-AC49 (EVAL-B47): A list of alternatives holds when one alternative's expectations all hold, though another's do not, and does not hold when every alternative has one that does not
 - EVAL-AC50 (EVAL-B47, EVAL-B48): A file with an empty list of alternatives, an alternative without an expectation or `any_of` within an alternative is refused before any case runs, and the message for the last says that an alternative cannot hold `any_of`
