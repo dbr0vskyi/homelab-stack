@@ -741,7 +741,7 @@ def test_an_evaluation_reaches_nothing_of_the_home(
     assert os.environ["LANGSMITH_TRACING"] == "false"
 
 
-# BEV-AC22, AC 8
+# BEV-AC23, AC 8
 def test_a_chat_run_offers_the_tool_that_notes_a_feature_request(claude: FakeClaude) -> None:
     write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "What is new?"))
 
@@ -750,7 +750,7 @@ def test_a_chat_run_offers_the_tool_that_notes_a_feature_request(claude: FakeCla
     assert "note_feature_request" in tool_names(claude.bodies[0])
 
 
-# BEV-AC23, AC 8
+# BEV-AC22, BEV-AC23, AC 8
 def test_a_noted_request_of_a_run_stays_with_the_run(
     claude: FakeClaude,
     tmp_path: Path,
