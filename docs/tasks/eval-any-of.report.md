@@ -14,12 +14,13 @@
 
 ## Verification
 
-- `uv run pytest tests/test_eval_cases.py tests/test_eval_report.py tests/test_agent_cases.py tests/test_eval_sample.py tests/test_evaluation_in_phoenix.py -q`: passed, 263 tests.
+- `uv run pytest tests/test_eval_cases.py -q`: passed, 65 tests.
+- `uv run pytest tests/test_agent_cases.py -q`: passed, 20 tests.
 - `uv run pytest` and `make check`: not run by this step. The preview `tempergraph self-check` exited 127 with "the engine is not installed", so their results come from the gate.
 
 ## Specs read beyond the plan
 
-The behaviours that a search for the changed files' outside names found in these specs still hold:
+The behaviours that a search for the changed files' outside names found in these specs still hold (read on an earlier visit; this visit changed no source file):
 
 - `docs/specs/agent-evaluation.spec.md`
 - `docs/specs/brain-evaluation.spec.md`
@@ -29,8 +30,9 @@ The behaviours that a search for the changed files' outside names found in these
 
 ## Deviations
 
+- Row 2.1: of the eight weather words, `degree` and `sunny` are asserted in the test that carries ACASE-AC5, not in the parametrized test, which holds the other six. ACASE-AC5 names those two words, so the test that proves it asserts them itself.
 - `tests/test_evaluation_in_phoenix.py` is named by no row. The review asked for it: the test of PHX-B3 also sends an `every_call` item and an `any_of` item with a nested `part` and `reminder`. The code already did this, so the added items were not seen to fail first.
-- No row was built on the last visit: every row already carried its mark, and only the plan's status and this report changed.
+- Rows 1.1, 1.2 and 2.1: their changes were already in their files, because those files were edited after the rows were first marked. This visit ran their test files and marked them again, and changed no test or source file.
 
 ## For the pull request
 
