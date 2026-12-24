@@ -14,6 +14,9 @@ The evaluation of the brain measures the brain's prompts on suites of cases, so 
 - `brain-limits.spec.md`: the limits of a run and of a research task
 - `brain-tasks.spec.md`: background tasks
 - `brain-records.spec.md`: what the brain records of a run
+- `brain-privacy.spec.md`: what the brain sends nothing to
+- `brain-feature-requests.spec.md`: the tool that notes a feature request
+- `settings.spec.md`: the data folder
 - `brain-web-addresses.spec.md`: when page reading is open
 - `prompts.spec.md`: the names of the prompts
 - `question-journal.spec.md`: which models have a held price
@@ -50,6 +53,7 @@ WHEN a run of a suite of the brain is made THE command SHALL send the model requ
 
 - GIVEN `SPEAKER_BRAIN_MODEL` naming a model WHEN the `chat` suite runs THEN its requests name that model and offer the researcher as in service (BRAIN-B9)
 - GIVEN a voice case that would need more model requests than a voice question may use WHEN it runs THEN it ends as in service (BLIM-B25)
+- GIVEN the `chat` suite WHEN the first request of a run is read THEN it offers the tool that notes a feature request (BFRQ-B1)
 
 ### BEV-B4 A case's earlier exchanges come before the question
 
@@ -106,7 +110,7 @@ WHEN a run of a suite of the brain ends with an answer THE command SHALL give th
 
 ### BEV-B12 A run gives its tool calls
 
-WHEN a run of a suite of the brain ends with an answer THE command SHALL give the harness each tool call of the run that the brain records (`brain-records.spec.md`), with each argument under the name that the model gave it and with the call's result, that of a web search or a page read as BREC-B16 gives it.
+WHEN a run of a suite of the brain ends with an answer THE command SHALL give the harness each tool call of the run that the brain records (`brain-records.spec.md`), with each argument under the name that the model gave it, save as BEV-B33 says, and with the call's result, that of a web search or a page read as BREC-B16 gives it.
 
 - GIVEN a run that sets a reminder WHEN it ends THEN its tool calls hold that call and its result
 - GIVEN a run that asks for the weather of a named place WHEN it is checked THEN a `tool_call` expectation with that place under `args` holds (EVAL-B5)
@@ -134,10 +138,11 @@ WHEN `homespeaker eval` runs a suite of the brain while `SPEAKER_BRAIN_MODEL` or
 
 ### BEV-B16 Each run starts clean
 
-WHEN a run of a suite of the brain is made THE command SHALL give it a memory, reminders and background tasks of its own, holding only what its case gives (EVAL-B33, EVST-B1), in a temporary folder that is removed when the run ends.
+WHEN a run of a suite of the brain is made THE command SHALL give it a memory, reminders, background tasks and feature requests of its own, holding only what its case gives (EVAL-B33, EVST-B1), in a temporary folder that is removed when the run ends.
 
 - GIVEN a run that set a reminder WHEN the next run of the case starts THEN no reminder is stored
 - GIVEN a run that failed WHEN it has ended THEN its folder is gone
+- GIVEN a run that noted a feature request WHEN it has ended THEN the data folder of the settings (CFG-B2) holds no feature request
 
 ### BEV-B17 No started task is worked on
 
@@ -240,6 +245,18 @@ WHEN the repository's checks run while a prompt of the repository (PRM-B1, PRM-B
 - GIVEN a further prompt file in the package that no suite names WHEN the checks run THEN they fail and name it
 - GIVEN `answer-check`, which no suite names, WHEN the checks run THEN they do not fail for it
 
+### BEV-B33 A noted feature request is given without its arguments
+
+WHEN a run of a suite of the brain that called the tool that notes a feature request (BFRQ-B1) ends with an answer THE command SHALL give the harness that call with none of its arguments.
+
+- GIVEN a run that noted a feature request WHEN its tool calls are read THEN that call holds its name and its result and no argument
+
+### BEV-B34 A kept feature request is sent nowhere
+
+WHEN a run of a suite of the brain notes a feature request THE command SHALL send nothing of it anywhere but in the model requests of that run.
+
+- GIVEN a run that noted a feature request WHEN the evaluation has ended THEN no request has gone to Telegram, GitHub or Phoenix
+
 ## Acceptance criteria
 
 - BEV-AC1 (BEV-B1): With a fake model, each of the four suites runs its own part of the brain: a chat message with background tasks, a background task, the researcher alone and a voice question
@@ -263,3 +280,5 @@ WHEN the repository's checks run while a prompt of the repository (PRM-B1, PRM-B
 - BEV-AC19 (BEV-B28, BEV-B29, BEV-B30): Every case has an expectation and a judge note, each file says who may change its cases, and no case holds personal data
 - BEV-AC20 (BEV-B31): The root README gives for each suite of the brain a measured cost, or says that it is not measured
 - BEV-AC21 (BEV-B32): The repository's checks fail for a prompt of the package that no suite names, `answer-check` apart, and name it
+- BEV-AC22 (BEV-B33): A run that noted a feature request gives the harness that call's name and result and none of its arguments
+- BEV-AC23 (BEV-B3, BEV-B16, BEV-B34): A `chat` run offers the tool that notes a feature request, and one that notes a request writes nothing into the data folder of the settings and sends nothing of it anywhere but in its model requests
