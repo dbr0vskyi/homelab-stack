@@ -297,7 +297,7 @@ def test_each_expectation_of_a_run_is_a_code_score(tmp_path: Path) -> None:
     assert (short["name"], short["score"]) == ("max_words", 1)
 
 
-# EREP-B9, EREP-B10, EREP-B11, AC 8, AC 9
+# EREP-AC9, EREP-AC10, EREP-B9, EREP-B10, EREP-B11
 def test_a_run_of_a_suite_holds_its_spoken_part_and_a_score_for_each_check(
     tmp_path: Path,
 ) -> None:
@@ -336,7 +336,7 @@ MODEL_PRICES = {
 }
 
 
-# EREP-AC16, AC 10
+# EREP-AC16
 def test_each_call_is_counted_at_its_own_model_with_cache_and_searches() -> None:
     calls = [
         CallTokens(
@@ -429,7 +429,7 @@ def test_a_failed_run_with_no_answered_call_states_no_tokens() -> None:
 
 
 @pytest.mark.parametrize("unasked", [True, False])
-# EREP-B19, EREP-AC18, AC 13
+# EREP-B19, EREP-AC18
 def test_a_run_whose_model_could_not_be_asked_is_marked(tmp_path: Path, unasked: bool) -> None:
     report = run_cases([NOON], failing_with([], model_unasked=unasked))
 

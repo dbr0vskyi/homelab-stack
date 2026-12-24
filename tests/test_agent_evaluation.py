@@ -697,7 +697,7 @@ def test_every_run_sends_one_trace_to_the_evaluations_project(
     assert not [span for span in spans if "session.id" in (span.attributes or {})]
 
 
-# EREP-B18, EREP-B19, EREP-AC17, EREP-AC18, AC 10, AC 13
+# EREP-B18, EREP-B19, EREP-AC17, EREP-AC18, AC 13
 def test_a_run_whose_model_call_fails_keeps_its_answered_calls_and_is_marked(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
