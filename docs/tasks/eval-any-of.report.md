@@ -14,10 +14,8 @@
 
 ## Verification
 
+- `uv run pytest tests/test_eval_cases.py tests/test_eval_report.py tests/test_agent_cases.py tests/test_eval_sample.py tests/test_evaluation_in_phoenix.py -q`: passed, 263 tests.
 - `uv run pytest` and `make check`: not run by this step. The preview `tempergraph self-check` exited 127 with "the engine is not installed", so their results come from the gate.
-- `tests/test_eval_cases.py`, `tests/test_eval_report.py`, `tests/test_eval_sample.py`: passed at their last runs.
-- `tests/test_agent_cases.py` and `tests/test_evaluation_in_phoenix.py`: passed, 125 tests. `tests/test_evaluation_in_phoenix.py` passed again after reformatting, 105 tests.
-- `uv run ruff check tests` and `uv run ruff format --check tests`: passed. `uv run mypy`: passed, run before that reformatting.
 
 ## Specs read beyond the plan
 
@@ -31,4 +29,9 @@ The behaviours that a search for the changed files' outside names found in these
 
 ## Deviations
 
-- `tests/test_evaluation_in_phoenix.py` is named by no row. The review asked for it: the test of PHX-B3 now also sends an `every_call` item and an `any_of` item with a nested `part` and `reminder`. The code already did this, so the added items were not seen to fail first.
+- `tests/test_evaluation_in_phoenix.py` is named by no row. The review asked for it: the test of PHX-B3 also sends an `every_call` item and an `any_of` item with a nested `part` and `reminder`. The code already did this, so the added items were not seen to fail first.
+- No row was built on the last visit: every row already carried its mark, and only the plan's status and this report changed.
+
+## For the pull request
+
+- The `homespeaker eval-check` step of CI fails until the scores of `voice-agent` and `misheard` are taken and accepted again, as the plan's hand-off says.

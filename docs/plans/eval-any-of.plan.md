@@ -1,7 +1,7 @@
 ---
 task: eval-any-of
 complexity: simple
-status: planned
+status: completed
 specs: [docs/specs/evaluation.spec.md, docs/specs/evaluation-report.spec.md, docs/specs/agent-cases.spec.md]
 ---
 
