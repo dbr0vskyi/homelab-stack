@@ -38,6 +38,14 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: uv run --locked homespeaker eval-check --base "origin/$BASE_REF"
+      # DEV-B19: the pull request's own commits, not GitHub's merge commit, hold no
+      # personal shape. CI has no word list.
+      - name: Check the commits for personal details
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: uv run --locked python -m homespeaker.personal_details range "origin/$BASE_REF" "$HEAD_SHA"
 
   # DEV-B10: `uv run --locked` in the script installs ESPHome from firmware/uv.lock.
   firmware:

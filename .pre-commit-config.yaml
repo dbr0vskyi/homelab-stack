@@ -1,5 +1,6 @@
 # Hooks that run before each commit. Install once with:
-#   uv run pre-commit install
+#   make hooks
+# which also installs the commit-message and push checks for personal details.
 # Run on every file with:
 #   uv run pre-commit run --all-files
 repos:
