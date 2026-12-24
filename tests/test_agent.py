@@ -414,9 +414,9 @@ def test_instructions_say_how_to_answer_about_the_weather(clean_env: Path) -> No
     assert "minus three degrees" not in system
 
 
+# AGT-AC60, AGT-AC61, AGT-AC62, AGT-AC63, AGT-AC64, AGT-AC65, AGT-AC66, AGT-AC40, AC 1
+# AGT-AC67, AGT-AC68, AGT-AC69, AGT-AC70, AC 9
 def test_every_model_call_carries_the_whole_prompt(clean_env: Path) -> None:
-    # AGT-AC60, AGT-AC61, AGT-AC62, AGT-AC63, AGT-AC64, AGT-AC65, AGT-AC66, AGT-AC40, AC 1
-    # AGT-AC67, AGT-AC68, AGT-AC69, AGT-AC70, AC 9
     expected = [
         "You are the voice assistant of a home, and what you write is read aloud.",
         "Answer in English, in at most two short sentences and 25 words. Give only what was"

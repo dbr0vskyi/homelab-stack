@@ -318,10 +318,10 @@ def test_a_misheard_name_gets_the_departures_of_the_closest_stop(world: World) -
     }
 
 
+# TTOOL-AC4, AC 2; AGT-AC38, AC 7
 def test_a_closest_stop_with_no_tram_is_named_and_logged_without_names(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # TTOOL-AC4, AC 2; AGT-AC38, AC 7
     caplog.set_level(logging.INFO)
 
     result, failed = ask_tool(stop="Vavel")
@@ -668,8 +668,8 @@ def test_a_closest_stop_that_the_line_never_stops_at_is_named(
     assert result["instruction"] == INSTRUCTION
 
 
+# TTOOL-AC11, AC 1
 def test_the_offered_tool_tells_of_a_line_that_never_stops_there(world: World) -> None:
-    # TTOOL-AC11, AC 1
     assert (
         "When a line never stops at the stop, the result's message says so and the "
         "departures are those of the other lines." in offered_description()

@@ -1,7 +1,7 @@
 ---
 task: tram-directions-2
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/tram-departures.spec.md, docs/specs/tram-departures-tool.spec.md, docs/specs/text-agent-instructions.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 

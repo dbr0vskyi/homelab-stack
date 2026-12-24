@@ -17,16 +17,15 @@
 
 ## Verification
 
+The plan's commands are `uv run pytest` and `make check`. Their one run through the preview of the gate's check comes after this report is written, so its result is not stated here.
+
 The phases' own test runs, as their notes give them:
 
-- Phase 1, `tests/test_trams_board.py` and `tests/test_trams_cli.py`: 89 passed. The TRAM-AC65 test is a guard and passed before the change. A format check of the three changed files was run too.
-- Phase 2, `uv run pytest tests/test_trams_tool.py tests/test_golden_cases.py -q`: 16 failed before the code change, for the missing directions and sentences, and 76 passed after it.
-- Phase 3, `uv run pytest tests/test_agent.py`: the test was seen failing first, then 36 passed.
+- Phase 1, `tests/test_trams_board.py` and `tests/test_trams_cli.py`: 89 passed. The TRAM-AC65 test is a guard and passed before the change.
+- Phase 2, `tests/test_trams_tool.py` and `tests/test_golden_cases.py`: 76 passed. When the phase was first built, 16 tests failed before the code change, for the missing directions and sentences.
+- Phase 3, `tests/test_agent.py`: 36 passed. When the phase was first built, the test was seen failing first.
 
-The plan's commands, `uv run pytest` and `make check`, were run through the preview of the gate's check:
-
-- First preview: it named no failure for `uv run pytest`. `make check` failed on one mypy error in `src/homespeaker/trams/board.py`, from row 1.8: the directions code reused the name `wanted`, a `str` earlier in `next_departures`, for a `str | None`. The new variable is now `only_line`. After that, `tests/test_trams_board.py` and `tests/test_trams_cli.py` gave 89 passed, and `uv run mypy src/homespeaker/trams/board.py` found no issues.
-- Second preview: run after this report was last written, so its result is not stated here.
+After the label comments were moved (see Deviations), `tests/test_agent.py` and `tests/test_trams_tool.py` gave 92 passed, and `uv run ruff format --check` accepted both files.
 
 `make check` does not run `homespeaker eval-check`. The plan expects that check to fail on this branch until the operator evaluates with the real model (SCORE-B11).
 
@@ -43,3 +42,6 @@ Searched `docs/specs/` for what the changed source files give to someone outside
 
 - `tests/test_trams_tool.py` (phase 2): the lookup of the tool's description in the existing TTOOL-AC11 test moved into a helper, `offered_description()`, which the new TTOOL-AC15 test shares.
 - Phase 2: one probe command, `uv run python -c "pass"`, was denied. It was not needed.
+- Rows 1.8 and 1.9: an earlier visit had reopened them, and `src/homespeaker/trams/board.py` already held what they ask, so they were compared with the file and marked with no new change.
+- Row 2.11: its new assertions were not seen to fail first, because the code of row 2.12 was already in place.
+- Label comments: a review found the labels of row 3.1's test below its `def` line, while the task and row 3.1 put them directly above it. They were moved in `tests/test_agent.py`. The same was done for two changed tests in `tests/test_trams_tool.py`: `test_a_closest_stop_with_no_tram_is_named_and_logged_without_names` (row 2.2) and `test_the_offered_tool_tells_of_a_line_that_never_stops_there`. No assertion changed.
