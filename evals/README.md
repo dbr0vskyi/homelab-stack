@@ -206,7 +206,7 @@ The judge scores three qualities: `helpful`, `grounded` (the answer claims nothi
 - **Pass or fail**, not 1 to 5. Nobody can say steadily what parts a 3 from a 4, [so yes-or-no verdicts are clearer](https://hamel.dev/blog/posts/llm-judge/).
 - **`unknown`** is for when the judge cannot tell, for example because a tool's result is not known. A judge with [no way to say so makes a verdict up](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents).
 
-The judge cannot check what a web page said. A report holds of a web page only its title and address (of a page that was read, the address alone) and none of its words. So an answer that rests on such a page is `unknown`.
+The judge cannot check what a web page said, because a report holds of a web page only its title and address (of a page that was read, the address alone) and none of its words. An answer that rests on such a page is `unknown`, unless something else in it is seen to be wrong.
 
 To judge a saved report, with `ANTHROPIC_API_KEY` set:
 

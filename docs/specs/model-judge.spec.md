@@ -124,7 +124,7 @@ WHEN the judge asks about `helpful` THE judge SHALL instruct the model that whet
 
 ### JUDGE-B16 A `grounded` answer rests on what was looked up
 
-WHEN the judge asks about `grounded` THE judge SHALL instruct the model to fail an answer that states a fact which a tool had to give and neither a result nor an earlier exchange (JUDGE-B34) holds, contradicts a known result, names a source that no call returned, says that it did what did not happen or drops a doubt that a source stated.
+WHEN the judge asks about `grounded` THE judge SHALL instruct the model to fail an answer that states a fact which a tool had to give and neither a result nor an earlier exchange (JUDGE-B34) holds, save one that rests on a page shown without its words (JUDGE-B35), contradicts a known result, names a source that no call returned, says that it did what did not happen or drops a doubt that a source stated.
 
 - GIVEN the instructions WHEN they are read THEN a time, price or date that no result holds, `Done` with no tool call and a source's doubt left out are each named as failing
 - GIVEN the instructions WHEN they are read THEN a fact against a known result and a named source that no call returned are each named as failing
