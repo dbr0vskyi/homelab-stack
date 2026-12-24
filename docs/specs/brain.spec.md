@@ -204,9 +204,9 @@ WHEN the brain asks a model to research THE brain SHALL instruct it, where it do
 
 ### BRAIN-B44 Another thing is named without its details
 
-WHEN the brain asks a model to research THE brain SHALL instruct it, where it does not find the thing that its task asks about, to name at most one other thing that may have been meant, saying that it is another one and giving no details of it.
+WHEN the brain asks a model to research THE brain SHALL instruct it, where it does not find the thing that its task asks about, to name at most one other thing that may have been meant, saying that it is another one and giving with it at most the link of its source and no details of it.
 
-- GIVEN a task about a shop that does not exist and a search that finds two shops with names like it WHEN the researcher is asked THEN its instructions allow one of them to be named, as another shop, with nothing said about it
+- GIVEN a task about a shop that does not exist and a search that finds two shops with names like it WHEN the researcher is asked THEN its instructions allow one of them to be named, as another shop, with at most the link of its source and nothing said about it
 
 ### BRAIN-B45 No opening hours come with a thing that is not found
 
@@ -366,4 +366,4 @@ WHEN the brain replies to a text message whose run has ended THE brain SHALL giv
 - BRAIN-AC28 (BRAIN-B35): The reply to a text message holds the latest question and answer of its own chat, also one answered late or remembered as unfinished and after a shortening, and none for a voice question, a chat's first message or a memory that ends with a message sent unasked
 - BRAIN-AC30 (BRAIN-B37): After an answer whose formatting signs were taken out, the next message of the conversation sends the model that answer with them, and the previous exchange of its reply holds them
 - BRAIN-AC31 (BRAIN-B38, BRAIN-B39, BRAIN-B40, BRAIN-B41, BRAIN-B42): The researcher's instructions ask for plain text without Markdown or a quoted page's formatting signs, at most 250 words, the answer first, what could not be found and where sources disagree
-- BRAIN-AC32 (BRAIN-B43, BRAIN-B44, BRAIN-B45): For a thing that is not found, the researcher's instructions ask for one or two sentences on what was looked for and not found, at most one other thing as another one and without details, and no opening hours, general ones included
+- BRAIN-AC32 (BRAIN-B43, BRAIN-B44, BRAIN-B45): For a thing that is not found, the researcher's instructions ask for one or two sentences on what was looked for and not found, at most one other thing as another one, with at most the link of its source and without details, and no opening hours, general ones included

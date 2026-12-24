@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,7 @@ from homespeaker.brain.messages import Incoming, Request, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService
 from homespeaker.brain.web_addresses import WebText
+from homespeaker.settings import Settings
 from tests.fake_claude_brain import (
     Body,
     Brain,
@@ -31,6 +34,13 @@ MASKED = "**********"
 def claude(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
     monkeypatch.setenv("ANTHROPIC_API_KEY", SECRET)
     return FakeClaude(monkeypatch)
+
+
+@pytest.fixture
+def cleaned(clean_env: Path) -> Callable[[str], str]:
+    """The removal as the brain calls it, with no key set."""
+    settings = Settings()
+    return lambda text: without_formatting_signs(text, settings)
 
 
 async def in_background(home: Brain, text: str) -> str:
@@ -157,6 +167,57 @@ def test_a_key_is_masked_after_the_formatting_signs_are_taken_out(
     assert spoken == f"Key: {MASKED}"
 
 
+# BPRV-AC3
+@pytest.mark.parametrize(
+    ("key", "written"),
+    [
+        pytest.param("abc-_xy_-def", "abc-_xy_-def", id="holds a pair of signs"),
+        pytest.param("abc-xy-def", "abc-**xy**-def", id="whole without the signs"),
+    ],
+)
+def test_a_key_is_in_no_answer_report_or_record(
+    claude: FakeClaude,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    key: str,
+    written: str,
+) -> None:
+    monkeypatch.setenv("SPEAKER_API_KEY", key)
+
+    def script(body: Body) -> Body:
+        if role(body) == "research" or tool_results(body):
+            return reply(f"Key: {written}")
+        return reply(task()) if "Research" in str(body["messages"]) else reply(f"Key: {written}")
+
+    claude.script = script
+
+    async def scenario() -> tuple[list[str], list[str]]:
+        async with brain(tmp_path) as home:
+            settings = home.assistant.settings
+            deadline = asyncio.get_running_loop().time() + 300
+            texted, tasked = RunRecorder(settings), RunRecorder(settings)
+            incoming = Incoming("Research this.", "chat-1", Source.TELEGRAM)
+            stand_in = replace(home.assistant, research=lambda words: f"Key: {written}")
+            answers = [
+                await home.assistant.run(incoming, texted),
+                await home.assistant.run_task(
+                    "Research this.", tasked, deadline=deadline, web=WebText()
+                ),
+                await researched(home, "Find the key."),
+                await stand_in.run(incoming, RunRecorder(settings)),
+            ]
+            calls = [*texted.tool_calls, *tasked.tool_calls]
+            return answers, [call.output for call in calls if call.name == "task"]
+
+    answers, recorded = asyncio.run(scenario())
+
+    assert answers == [f"Key: {MASKED}"] * 4
+    assert recorded == [f"Key: {MASKED}"] * 2
+    # The stand-in's report too was masked before the answering model got it.
+    reports = given_reports(claude, "text") + given_reports(claude, "background")
+    assert set(reports) == {f"Key: {MASKED}"}
+
+
 # BSIGN-AC3, AC 3
 @pytest.mark.parametrize(
     "text",
@@ -170,6 +231,10 @@ def test_a_key_is_masked_after_the_formatting_signs_are_taken_out(
         "2*3*4",
         "(2+3)*(4+5)*(1+1)",
         "(a+b)*c*(d+e)",
+        "[3+4]*[5+6]*[7]",
+        "{a}*{b}*{c}",
+        '"*.py" or "*.txt"',
+        "`*.py` or `*.txt`",
         "home/*/logs/*.txt",
         "*.py and src/*",
         "#home",
@@ -191,8 +256,8 @@ def test_a_key_is_masked_after_the_formatting_signs_are_taken_out(
         pytest.param("https://example.org/" + "*." * 20_000, id="many signs in one address"),
     ],
 )
-def test_what_is_no_formatting_sign_stays(text: str) -> None:
-    assert without_formatting_signs(text) == text
+def test_what_is_no_formatting_sign_stays(cleaned: Callable[[str], str], text: str) -> None:
+    assert cleaned(text) == text
 
 
 # BSIGN-AC3, AC 3
@@ -207,6 +272,16 @@ def test_what_is_no_formatting_sign_stays(text: str) -> None:
             "https://example.org/page—open daily",
         ),
         ("(**free**) for **adults (18+)**", "(free) for adults (18+)"),
+        ("**open**", "open"),
+        ("(*open*)", "(open)"),
+        ('"**open**"', '"open"'),
+        ("**open:** 10", "open: 10"),
+        ("***open***", "open"),
+        ("**_open_**", "open"),
+        ("**(open)**", "(open)"),
+        ("**https://example.org/page** now", "https://example.org/page now"),
+        ("**https://example.org/page**.", "https://example.org/page."),
+        ("**https://example.org/page**\u2013now", "https://example.org/page\u2013now"),
         ("#### Prices", "Prices"),
         ("## ## x", "x"),
         ("It is **open** _today_, see `note`.", "It is open today, see note."),
@@ -214,8 +289,10 @@ def test_what_is_no_formatting_sign_stays(text: str) -> None:
         ("\n  *a*  \n\n", "\n  a  \n\n"),
     ],
 )
-def test_heading_signs_and_pairs_are_taken_out(text: str, expected: str) -> None:
-    assert without_formatting_signs(text) == expected
+def test_heading_signs_and_pairs_are_taken_out(
+    cleaned: Callable[[str], str], text: str, expected: str
+) -> None:
+    assert cleaned(text) == expected
 
 
 # BSIGN-AC4
@@ -228,5 +305,7 @@ def test_heading_signs_and_pairs_are_taken_out(text: str, expected: str) -> None
         ("__very soon__", "very soon"),
     ],
 )
-def test_underscores_of_a_name_of_code_stay(text: str, expected: str) -> None:
-    assert without_formatting_signs(text) == expected
+def test_underscores_of_a_name_of_code_stay(
+    cleaned: Callable[[str], str], text: str, expected: str
+) -> None:
+    assert cleaned(text) == expected
