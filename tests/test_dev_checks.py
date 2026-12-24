@@ -227,7 +227,6 @@ def pull_request(tmp_path: Path) -> PullRequest:
     return repository
 
 
-# DEV-AC19, AC 12
 @pytest.mark.parametrize(
     ("name", "text", "message", "place"),
     [
@@ -238,6 +237,7 @@ def pull_request(tmp_path: Path) -> PullRequest:
     ids=["added line", "file name", "message"],
 )
 @pytest.mark.parametrize("removed", [False, True], ids=["kept", "removed later"])
+# DEV-AC19, AC 12
 def test_a_pull_request_that_adds_a_shape_fails(
     pull_request: PullRequest, name: str, text: str, message: str, place: str, removed: bool
 ) -> None:

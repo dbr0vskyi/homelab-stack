@@ -39,6 +39,7 @@ The final run of the plan's commands comes after this report. These are the earl
 ## Deviations
 
 - Join: tests added to `tests/test_personal_hooks.py` that the plan's rows do not list, because AC 4, AC 6, AC 8, AC 9 and AC 10 were proved only by tests that call the package's functions. They go through `make text-check` or `git commit`. `test_an_allowed_value_passes_at_commit` also asserts now that an allow line cannot allow a listed word (the second half of AC 11).
+- After the first gate: in `tests/test_personal_hooks.py` and `tests/test_dev_checks.py`, the `AC` comments of seven tests with a multi-line `parametrize` moved from above the decorators to above `def`, because the gate did not read them as carried. No test code changed.
 - Join: the test of the tracked files in `tests/test_dev_checks.py` (row 4.1) now checks them through the `text` mode, not through the function that finds shapes.
 - Phase 2: with `core.commentChar=auto` no comment line is dropped from a message, which only widens what is checked. The plan did not spell this out.
 - Phase 2: `scripts/install-hooks.sh` refuses a foreign hook before it runs `pre-commit install`. The plan did not give the order.

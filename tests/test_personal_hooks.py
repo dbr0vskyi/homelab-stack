@@ -148,7 +148,6 @@ def clone(empty_clone: Clone) -> Clone:
     return empty_clone
 
 
-# DEV-AC13, AC 1
 @pytest.mark.parametrize(
     ("name", "text", "message"),
     [
@@ -159,6 +158,7 @@ def clone(empty_clone: Clone) -> Clone:
     ],
     ids=["added line", "phrase over two lines", "added name", "message"],
 )
+# DEV-AC13, AC 1
 def test_a_commit_with_a_listed_word_is_refused(
     clone: Clone, name: str, text: str, message: str
 ) -> None:
@@ -467,7 +467,6 @@ def assert_address_refusal(refusal: str) -> None:
     assert BAD_ADDRESS not in refusal
 
 
-# DEV-AC14, DEV-AC15, AC 7
 @pytest.mark.parametrize(
     ("arguments", "env", "role"),
     [
@@ -477,6 +476,7 @@ def assert_address_refusal(refusal: str) -> None:
     ],
     ids=["author", "author option", "committer"],
 )
+# DEV-AC14, DEV-AC15, AC 7
 def test_a_commit_under_a_refused_address_is_refused(
     clone: Clone, arguments: tuple[str, ...], env: dict[str, str], role: str
 ) -> None:
@@ -509,13 +509,13 @@ def text_check(clone: Clone, *arguments: str, stdin: str = "") -> subprocess.Com
     return clone.run(*command, stdin=stdin)
 
 
-# DEV-AC18, AC 3
 @pytest.mark.parametrize(
     ("text", "found"),
     [("the zorvex\n", True), (f"mail {BAD_ADDRESS}\n", True), ("nothing here\n", False)],
     ids=["word", "shape", "clean"],
 )
 @pytest.mark.parametrize("from_file", [True, False], ids=["file", "standard input"])
+# DEV-AC18, AC 3
 def test_make_text_check(clone: Clone, text: str, found: bool, from_file: bool) -> None:
     if from_file:
         clone.write("body.md", text)
@@ -528,7 +528,6 @@ def test_make_text_check(clone: Clone, text: str, found: bool, from_file: bool) 
     assert BAD_ADDRESS not in output(result)
 
 
-# PERS-AC3, PERS-AC4, PERS-AC5, AC 4
 @pytest.mark.parametrize(
     ("text", "found"),
     [
@@ -539,6 +538,7 @@ def test_make_text_check(clone: Clone, text: str, found: bool, from_file: bool) 
     ],
     ids=["diacritics", "underscore", "line break", "not the word"],
 )
+# PERS-AC3, PERS-AC4, PERS-AC5, AC 4
 def test_make_text_check_finds_a_word_however_it_is_written(
     clone: Clone, text: str, found: bool
 ) -> None:
@@ -547,7 +547,6 @@ def test_make_text_check_finds_a_word_however_it_is_written(
     assert (result.returncode != 0) is found, output(result)
 
 
-# PERS-AC6, PERS-AC7, PERS-AC8, PERS-AC9, AC 6
 @pytest.mark.parametrize(
     ("value", "kind"),
     [
@@ -558,6 +557,7 @@ def test_make_text_check_finds_a_word_however_it_is_written(
     ],
     ids=["email", "tailscale", "hardware", "home folder"],
 )
+# PERS-AC6, PERS-AC7, PERS-AC8, PERS-AC9, AC 6
 def test_make_text_check_refuses_each_shape_without_a_list(
     clone: Clone, value: str, kind: str
 ) -> None:
@@ -655,7 +655,6 @@ def run_push_hook(clone: Clone, url: Path, branch: str) -> subprocess.CompletedP
     return clone.run(hook, "origin", str(url), stdin=line)
 
 
-# DEV-AC16, AC 2
 @pytest.mark.parametrize(
     ("name", "text", "message"),
     [
@@ -665,6 +664,7 @@ def run_push_hook(clone: Clone, url: Path, branch: str) -> subprocess.CompletedP
     ],
     ids=["line", "name", "message"],
 )
+# DEV-AC16, AC 2
 def test_a_push_of_a_word_that_a_later_commit_removes_is_refused(
     clone: Clone, remote: Path, name: str, text: str, message: str
 ) -> None:
