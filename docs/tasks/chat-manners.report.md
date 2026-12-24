@@ -9,7 +9,7 @@
 | AC 3 | done | `tests/test_brain_feature_requests.py::test_a_chat_is_told_when_to_offer_and_note_a_feature_request` |
 | AC 4 | done | `tests/test_brain_feature_requests.py::test_a_chat_message_is_offered_the_tool_with_the_closed_list_of_abilities` |
 | AC 5 | done | `tests/test_brain_feature_requests.py::test_a_call_keeps_one_feature_request` |
-| AC 6 | done | `tests/test_brain_feature_requests.py::test_the_model_is_told_that_a_request_is_not_noted_and_the_run_goes_on` |
+| AC 6 | done | `tests/test_brain_feature_requests.py::test_the_model_is_told_that_a_request_is_noted_and_that_it_was_wished_for_before` |
 | AC 7 | done | `tests/test_brain_feature_requests.py::test_at_debug_the_libraries_write_their_lines_without_the_words_of_a_request` |
 | AC 8 | done | `tests/test_brain_evaluation.py::test_a_noted_request_of_a_run_stays_with_the_run` |
 | AC 9 | done | `tests/test_brain_manners.py::test_numbers_come_with_their_meaning_and_the_tone_is_set` |
