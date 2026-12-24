@@ -29,11 +29,11 @@ WHEN a case file is loaded THE harness SHALL take as its cases the items of the 
 
 ### EVAL-B2 Each item of the list is one expectation
 
-WHEN a case's `expect` list is read THE harness SHALL take each item as one expectation of one kind, named by its key: `tool_call`, `no_tool_call`, `contains`, `not_contains`, `matches`, `not_matches`, `max_words`, `handed_over`, `any_of`, `reminder`, `reminder_count`, `task_started`, `started_task_count`, `task_cancelled`, `task_left` or `researcher_asked`.
+WHEN a case's `expect` list is read THE harness SHALL take each item as one expectation of one kind, named by its key: `tool_call`, `every_call`, `no_tool_call`, `contains`, `not_contains`, `matches`, `not_matches`, `max_words`, `handed_over`, `any_of`, `reminder`, `reminder_count`, `task_started`, `started_task_count`, `task_cancelled`, `task_left` or `researcher_asked`.
 
 - GIVEN an item with both `contains` and `max_words` WHEN the file is loaded THEN it is refused
 - GIVEN two items with `contains` in one case WHEN a run is checked THEN each of the two is checked on its own
-- GIVEN an item `tool_call` with `args` beside it, or `contains` with `part` (EVAL-B44), WHEN the file is loaded THEN it is one expectation, and the last seven kinds are judged as `evaluation-state.spec.md` says
+- GIVEN an item `tool_call` or `every_call` with `args` beside it, or `contains` with `part` (EVAL-B44), WHEN the file is loaded THEN it is one expectation, and the last seven kinds are judged as `evaluation-state.spec.md` says
 
 ### EVAL-B3 A file that breaks the format is refused before any case runs
 
@@ -105,6 +105,14 @@ WHEN a case expects `no_tool_call`, whose only value is `true`, THE harness SHAL
 
 - GIVEN `no_tool_call: true` WHEN the run calls any tool THEN it does not hold
 - GIVEN `no_tool_call: true` WHEN the run calls no tool THEN it holds
+
+### EVAL-B50 Every call of a tool has the expected arguments
+
+WHEN a case expects `every_call` with the name of a tool and, under `args`, at least one argument THE harness SHALL count that expectation as held exactly when every call of exactly that name that the run made has every listed argument, by its exact name, with an accepted value (EVAL-B6), whatever other arguments the call has.
+
+- GIVEN `every_call: weather` with `args` `city: Lodz` WHEN the run calls `clock` and, twice, `weather` with `city` `Łódź` THEN it holds, as it does when the run calls no `weather`
+- GIVEN the same expectation WHEN the run calls `weather` for `Łódź` and also for `Gdynia`, or once without `city`, THEN it does not hold
+- GIVEN `every_call` with no argument under `args` WHEN the file is loaded THEN it is refused (EVAL-B3)
 
 ### EVAL-B34 A question is expected to be handed over or not
 
@@ -334,3 +342,4 @@ WHEN the page on adding a case is read THE repository SHALL explain in it how a 
 - EVAL-AC49 (EVAL-B47): A list of alternatives holds when one alternative's expectations all hold, though another's do not, and does not hold when every alternative has one that does not
 - EVAL-AC50 (EVAL-B47, EVAL-B48): A file with an empty list of alternatives, an alternative without an expectation or `any_of` within an alternative is refused before any case runs, and the message for the last says that an alternative cannot hold `any_of`
 - EVAL-AC51 (EVAL-B49): The page on adding a case explains how to write alternatives and when they hold, and warns that each one makes a case weaker
+- EVAL-AC52 (EVAL-B50): `every_call` holds for a run whose calls of that tool all have the expected arguments and for one without such a call, not for one with a call that lacks an argument or has another value, and a file with `every_call` without an argument is refused
