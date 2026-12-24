@@ -13,13 +13,13 @@
 | AC 7 | done | `tests/test_brain_evaluation.py::test_the_stand_in_gives_the_cases_report_and_the_web_is_not_asked` |
 | AC 8 | done | `tests/test_brain_evaluation.py::test_a_spoken_part_is_checked_for_length_links_and_symbols` |
 | AC 9 | done | `tests/test_eval_run.py::test_every_answer_of_a_suite_is_checked` |
-| AC 10 | open | `tests/test_brain_evaluation.py::test_the_report_counts_each_models_tokens_cache_and_searches` |
+| AC 10 | done | `tests/test_brain_evaluation.py::test_the_report_counts_each_models_tokens_cache_and_searches` |
 | AC 11 | done | `tests/test_brain_suites.py::test_every_prompt_is_measured_by_a_suite` |
 | AC 12 | done | `tests/test_brain_suites.py::test_the_repository_holds_the_cases_of_each_suite` |
 | AC 13 | done | `tests/test_eval_scores.py::test_a_report_of_a_run_that_could_not_ask_the_model_is_refused` |
 | AC 14 | done | `tests/test_brain_suites.py::test_a_fake_model_goes_through_every_case_of_a_suite` |
 
-AC 10 is open in one part. The cost in the report counts web searches and cached input. The README does not give the measured cost of a full run of `chat`, `background`, `researcher` or `voice-research`: it says for each that it is not measured, with no number. This run makes no real model call and no real web request, so the owner has to run each suite once and write the cost in.
+AC 10: the run itself made no real model call. After it, each suite was run once in full with the real models, and the costs stand in the root README. The scores of the four suites are not accepted yet: that is the owner's decision.
 
 ## Verification
 
