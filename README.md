@@ -54,14 +54,14 @@ Four suites measure the [smart agent](#smart-agent). They run its own code apart
 uv run homespeaker eval chat                             # or background, researcher, voice-research
 ```
 
-`researcher` and `voice-research` search the real web. The 2 US dollar limit holds for these suites too, so a full run that costs more stops early unless you raise it with `--limit DOLLARS`. No full run has been made with a real model yet:
+`researcher` and `voice-research` search the real web. The 2 US dollar limit holds for these suites too, so a full run that costs more stops early unless you raise it with `--limit DOLLARS`. The costs were measured on 24 December 2026, with 3 runs of each case and the default models:
 
 | Suite | What it measures | Cost of one full run |
 | --- | --- | --- |
-| `chat` | a chat message, with background tasks | not measured |
-| `background` | a background task | not measured |
-| `researcher` | the researcher alone | not measured |
-| `voice-research` | a question handed over from the speaker | not measured |
+| `chat` | a chat message, with background tasks | 0.36 US dollars |
+| `background` | a background task | 0.08 US dollars |
+| `researcher` | the researcher alone | 0.17 US dollars |
+| `voice-research` | a question handed over from the speaker | 0.05 US dollars |
 
 `eval-accept <suite>` keeps a suite's latest report as its committed score, and `eval-check` compares the scores with the repository and the base branch, with no key: see [Evaluation](evals/README.md#the-merge-check).
 
