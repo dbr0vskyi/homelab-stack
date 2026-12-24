@@ -359,7 +359,7 @@ def thumb_up(rows: Rows) -> str:
     return f"mark:good:{id_under(rows)}"
 
 
-# BTN-AC16, AC 3
+# BTN-AC16, MARK-AC21, AC 3
 def test_an_answer_that_arrived_and_timed_out_can_be_marked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -367,6 +367,12 @@ def test_an_answer_that_arrived_and_timed_out_can_be_marked(
     asked.timing_out = {1}
     assert run(monkeypatch, asked, FakeClaude(), brain=FakeBrain(ANSWER)) == 0
     [(_, rows)] = asked.sent_buttons
+    # Held with its details after another start of the bot, with no press.
+    pressed(monkeypatch, FakeTelegram())
+    kept = held(id_under(rows))
+    assert kept is not None
+    assert (kept.question, kept.answer) == ("One?", ANSWER)
+    assert (kept.way_in, kept.chat, kept.verdict) == (WayIn.TELEGRAM, CHAT, None)
 
     pressed(monkeypatch, FakeTelegram(press(2, thumb_up(rows))))
 
@@ -650,8 +656,9 @@ def test_a_change_of_buttons_that_fails_is_tried_again_unless_refused(
     assert sleeps.waits == waits
     assert len(redraws(telegram)) == tries
     assert (labels(telegram.shown[9]) if 9 in telegram.shown else None) == shown
-    assert len(warned(caplog)) == warnings
-    assert all("NetworkError" in line for line in warned(caplog))  # a 500 is one
+    # The whole line, so that nothing of the chat or the message is in it. A 500 is
+    # a `NetworkError`.
+    assert warned(caplog) == ["The buttons of an answer cannot be changed: NetworkError"] * warnings
     kept = held(answer_id)
     assert kept is not None
     assert kept.verdict is Verdict.GOOD

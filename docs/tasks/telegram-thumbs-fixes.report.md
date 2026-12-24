@@ -23,6 +23,8 @@ The phases' own runs, as their notes give them:
 - Phase 3: `tests/test_telegram_bot.py` and `tests/test_answer_buttons.py`, 149 passed
 - Phase 4: `tests/test_answer_buttons.py`, `tests/test_telegram_bot.py`, `tests/test_settings.py` and `tests/test_outbox.py`, 226 passed
 
+After the review's finding on two weak tests, `uv run pytest tests/test_answer_buttons.py`: 64 passed.
+
 ## Deviations
 
 - Tests not seen failing first: the source of the rows of phases 1 to 3 was already built by earlier visits. This holds for the new assertion of row 1.2 and for the tests of phases 2 and 3. The test of row 4.4 is a guard and passed at once.
@@ -32,10 +34,16 @@ The phases' own runs, as their notes give them:
 - Row 3.1: `test_strangers_and_groups_get_nothing` also keeps an old unmarked answer and asserts that the start deletes it, so that the row's file carries MARK-AC22.
 - Row 3.9: `post_init` asks for the waiting count before it creates the background tasks, so a stop during the asking leaves no task, and alerts and the delivery of the outbox start only once Telegram answers. The `Telegram: <type>` line is logged as a warning.
 - Row 4.4: its test compares the text of a spec, as the plan asks.
+- Two tests assert more than their rows ask, after the review's finding, and no source changed for it, so the new assertions were not seen failing. The BTN-AC17 test now compares the whole warning line. The test of an answer that arrived and timed out also carries MARK-AC21: it checks the kept answer's details after a restart, before any press.
 
-## A weak check
+## Weak checks
 
-The BTN-AC21 test of a wait that ends during a stop shows that no further change is made by sleeping 0.2 seconds. On a slow machine it can pass when it should fail, but it cannot fail when the code is right.
+- The BTN-AC21 test of a wait that ends during a stop shows that no further change is made by sleeping 0.2 seconds. On a slow machine it can pass when it should fail, but it cannot fail when the code is right.
+- The MARK-AC23 test would hang, not fail, if the hourly deletion needed Telegram.
+
+## A case left as it is
+
+When a late answer is marked between a try that timed out and the next try, the message of the next try shows the two thumbs although the mark is kept. A press on one of them marks the answer as that thumb says and shows the mark. No row of the plan covers this case.
 
 ## Row 4.5
 
