@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A tram line that is in no part of the current timetable is told apart from a line that only does not stop where it was asked for, so that the person who asks does not conclude that they were misheard or have the wrong stop. In the messages below, N is the line asked for, S the timetable's name of the stop that the result is for (TRAM-B51), and A and B the first and the last date that the timetable covers (ABSENT-B2), each written as the day without a leading zero, the English name of the month and the year, as in `9 March 2026`.
+A tram line that is in no part of the current timetable is told apart from a line that only does not stop where it was asked for, so that the person who asks does not conclude that they were misheard or have the wrong stop. In the messages below, N is the line asked for, S the timetable's name of the stop that the result is for (TRAM-B51), and A and B the first and the last date that the timetable covers (ABSENT-B2), each written as the day without a leading zero, the English name of the month and the year, as in `5 April 2027`.
 
 ## Depends on
 
@@ -39,7 +39,7 @@ WHEN the Python function says that a line is absent from the timetable (ABSENT-B
 
 WHEN the tram departures tool has departures of other lines to give for an absent line THE agent SHALL make the result's message `The current timetable, for A to B, has no line N at any stop. This tool does not know why, and the number may also have been misheard. These are the next trams of the other lines at S. Say in one short sentence, with no stop in it, that line N is not in the current timetable at all, and in another which tram leaves S next, with its line, headsign and minutes.`
 
-- GIVEN a timetable that covers 9 March 2026 to 7 June 2026, an absent line `9` and trams of other lines leaving `Łagiewniki` WHEN the model asks for `lagiewniki` and line `9` THEN the message names `9 March 2026`, `7 June 2026`, line `9` and `Łagiewniki`
+- GIVEN a timetable that covers 5 April 2027 to 20 June 2027, an absent line `9` and trams of other lines leaving `Łagiewniki` WHEN the model asks for `lagiewniki` and line `9` THEN the message names `5 April 2027`, `20 June 2027`, line `9` and `Łagiewniki`
 - GIVEN `Wierzbowa` taken in place of `vierzbova` WHEN the model asks for `vierzbova` and an absent line THEN the message names `Wierzbowa` and stands beside the name asked for, the stop used and the instruction (TTOOL-B2)
 - GIVEN a line that runs only at other stops WHEN the model asks for it at a stop that trams of other lines leave THEN the message is that of TTOOL-B5 and not this one
 
@@ -62,6 +62,6 @@ WHEN the tram departures tool answers for an absent line THE agent SHALL give in
 
 - ABSENT-AC1 (ABSENT-B1): The Python function says that a line is absent from the timetable for a number that no trip has and for a line whose trips run on no date that the timetable covers, and not for a line that runs only at other stops, nor for one that stops at the stop asked for
 - ABSENT-AC2 (ABSENT-B2): For an absent line the function gives, as the first and the last date, the earliest and the latest of all start dates, end dates and added dates of the calendar, and a removed date counts for neither
-- ABSENT-AC3 (ABSENT-B3, ABSENT-B4): For an absent line the tool's message is, word for word, that of ABSENT-B3 when a tram of another line leaves the stop in the next 60 minutes and that of ABSENT-B4 when none does, with the line asked for, the stop's name as the timetable writes it and the two dates written like `9 March 2026`
+- ABSENT-AC3 (ABSENT-B3, ABSENT-B4): For an absent line the tool's message is, word for word, that of ABSENT-B3 when a tram of another line leaves the stop in the next 60 minutes and that of ABSENT-B4 when none does, with the line asked for, the stop's name as the timetable writes it and the two dates written like `5 April 2027`
 - ABSENT-AC4 (ABSENT-B3, ABSENT-B4): The messages of ABSENT-B3 and ABSENT-B4 are not given for a line that runs only at other stops, nor for one that stops at the stop only on other dates or only later than 60 minutes from now
 - ABSENT-AC5 (ABSENT-B5): Apart from the message, the result for an absent line is that for a line that runs only at other stops, with trams of other lines, with none and with directions, and for a clearly closest stop
