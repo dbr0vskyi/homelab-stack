@@ -201,6 +201,11 @@ def test_a_failed_request_is_sent_once() -> None:
 GOOD = json.dumps({"explanation": "Fine.", "verdict": "pass"})
 
 
+def answered_200(body: str, content_type: str) -> httpx.Response:
+    """A success that need not hold a message, as a proxy may give one."""
+    return httpx.Response(200, content=body.encode(), headers={"content-type": content_type})
+
+
 # JUDGE-AC10 (JUDGE-B10), JUDGE-AC20 (JUDGE-B28), AC 6
 @pytest.mark.parametrize(
     ("reply", "kind", "tokens"),
@@ -212,6 +217,11 @@ GOOD = json.dumps({"explanation": "Fine.", "verdict": "pass"})
         (message([text(GOOD)], "stop_sequence"), "invalid", CallTokens(10, 5)),
         (said("maybe"), "invalid", CallTokens(10, 5)),
         (message([], "end_turn"), "invalid", CallTokens(10, 5)),
+        # A reply that is no message states no tokens.
+        (answered_200("<html>Sign in</html>", "text/html"), "invalid", None),
+        (answered_200('{"content": [', "application/json"), "invalid", None),
+        (answered_200('{"error": "no upstream"}', "application/json"), "invalid", None),
+        ({**message([text(GOOD)], "end_turn"), "usage": {}}, "invalid", None),
     ],
 )
 def test_a_call_without_a_verdict_is_an_error_of_its_kind(

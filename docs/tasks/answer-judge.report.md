@@ -31,7 +31,9 @@ The verification commands of the plan:
 - `uv run pytest tests/test_settings.py tests/test_prompts.py tests/test_prompts_sent.py tests/test_prompts_guide.py tests/test_costs.py tests/test_eval_report.py tests/test_eval_sample.py tests/test_brain_limits.py`
 - `make check`
 
-The last visit strengthened two tests, after the review found that they assert less than their criterion: the README test (JCHK-AC18, AC 16) and the check of the prompt listing (PRM-AC19). Its plain run of `tests/test_judge_check.py` and `tests/test_judge_report.py` passed (56 tests), as did `uv run ruff check tests` and `uv run ruff format --check tests`. The check preview could not run (`tempergraph: the engine is not installed`), so this visit ran none of the other verification commands. The gate runs the five commands itself.
+The last visit fixed the blocking finding 1 of the review: a 200 reply that is no message ended a command with a traceback. Such a reply now gives an `error` score of kind `invalid` (JUDGE-B10), and the other calls are made. The new cases in `tests/test_judge.py` (a proxy's page, broken JSON, another JSON object, no token counts) and in `test_failed_calls_are_counted_and_fail_the_command` failed before the fix, 5 tests in all. After it, `tests/test_judge.py`, `tests/test_judge_report.py`, `tests/test_judge_check.py` and `tests/test_prompts_sent.py` passed (87 tests), and `uv run mypy`, `uv run ruff check src tests` and `uv run ruff format --check src tests` were clean.
+
+The check preview could not run (`tempergraph: the engine is not installed`), so `make check` and the plan's fourth command (the tests of settings, prompts, costs, reports and brain limits) were not run on this visit. The gate runs the five commands itself.
 
 No real model call was made. Neither the judge's agreement with the owner nor the real cost of a call is measured.
 
@@ -54,7 +56,10 @@ The spec folder was searched for what the changed source files give to someone o
 - Rows 2.2, 3.2, 3.4 and 4.4: the labels `AC 6`, `AC 8` and `AC 10` were removed from the tests that assert nothing about those criteria. Each criterion is still carried, in the file its row names, by a test that asserts it.
 - Rows 2.3, 3.4, 4.5, 5.1, 5.2, 5.5 and 5.7: more criterion ids were removed from test comments whose tests do not assert them: `JUDGE-AC17` and `JUDGE-AC25` (bad input of `judge`), `JUDGE-AC17` (bad input of `judge-check`), `AC 6` (a failed request is sent once), `AC 15` (a valid ratings file, an answer without a rating), `AC 10` (which calls a part makes), `JCHK-AC15` (the note on the part kept aside), `JCHK-AC10` (the stored result shown again), `AC 11` (a failed or stopped run), `JCHK-AC8` (a result that cannot be stored) and `JCHK-AC9` (a stored result that cannot be read). The behaviour ids stay, and each criterion is still carried by a test that asserts it in the file its row names. Only comments changed: no source code, assertion or spec.
 
+- Review finding 1, rows 2.3, 2.5, 2.6 and 3.4: the plan says that every reply gives its tokens and that only `anthropic.AnthropicError` is caught. A reply that is no message states no token counts, so it is `invalid` without tokens and adds nothing to the printed cost. `ask` also catches `json.JSONDecodeError` and `UnicodeDecodeError`, and a helper, `_tokens`, checks what the SDK returned.
+
 ## Notes
 
+- The review's findings 2 to 6 do not block and were not changed.
 - A judged report is written through a temporary file and so gets file mode 0600.
 - The ratings file is read with `yaml.safe_load`, which keeps the last of two repeated keys, so an entry with `tone:` twice is accepted.
