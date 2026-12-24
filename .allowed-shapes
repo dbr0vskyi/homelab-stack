@@ -1,0 +1,10 @@
+# Values that look personal and are not (PERS-B10). Each line allows one exact value of
+# a personal shape, everywhere: in files, names, messages, addresses and branch names.
+# It never allows a word of the private list. Add a line only for a value that is made
+# up or belongs to a tool, with the reason after a `#`.
+noreply@github.com  # GitHub is the committer of what is merged or edited on its site
+support@github.com  # Dependabot signs off its commit messages with this address
+name@www.example.org  # made up, in tests/test_brain_web_addresses.py
+example.org@evil.test  # made up, a look-alike address in the same tests
+word@docs.example.org  # made up, a web address with a password in the same tests
+www.example.org@docs.example.org  # made up, a look-alike address in the same tests
