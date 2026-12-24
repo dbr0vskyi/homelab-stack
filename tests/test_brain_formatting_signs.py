@@ -168,6 +168,10 @@ def test_a_key_is_masked_after_the_formatting_signs_are_taken_out(
         "- 5 * 6 is thirty",
         "* a list item",
         "2*3*4",
+        "(2+3)*(4+5)*(1+1)",
+        "(a+b)*c*(d+e)",
+        "home/*/logs/*.txt",
+        "*.py and src/*",
         "#home",
         "#garden",
         "room # four",
@@ -197,6 +201,12 @@ def test_what_is_no_formatting_sign_stays(text: str) -> None:
     [
         ("**https://example.org/page**", "https://example.org/page"),
         ("_example.org/page_", "example.org/page"),
+        ("**https://example.org/**", "https://example.org/"),
+        (
+            "**https://example.org/page**—open **daily**",
+            "https://example.org/page—open daily",
+        ),
+        ("(**free**) for **adults (18+)**", "(free) for adults (18+)"),
         ("#### Prices", "Prices"),
         ("## ## x", "x"),
         ("It is **open** _today_, see `note`.", "It is open today, see note."),

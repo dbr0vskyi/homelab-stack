@@ -10,6 +10,7 @@ The evaluation harness measures how a function that answers questions behaves on
 - `evaluation-report.spec.md`: what the report gives of a case and what a run costs
 - `evaluation-state.spec.md`: the expectations on what is stored after a run
 - `brain-web-addresses.spec.md`: what an address is
+- `brain-formatting-signs.spec.md`: which asterisks are those of a sum or of a path
 - Outside: YAML, the format of a case file
 - Outside: Python's regular expression syntax, in which a pattern is written
 
@@ -197,10 +198,10 @@ WHEN a run of a case file that names a suite (EVAL-B37) returns a result THE har
 
 ### EVAL-B51 No answer holds words between signs
 
-WHEN a line that `no_markdown` (EVAL-B45) reads holds words between two like signs, each one to three `*`, one to three `_` or one backtick, the first followed by no space and preceded by no letter or digit, the second preceded by no space and followed by no letter or digit, THE harness SHALL fail the check, save as EVAL-B52 says.
+WHEN a line that `no_markdown` (EVAL-B45) reads holds words between two like signs, each one to three `*`, one to three `_` or one backtick, the first followed by no space and preceded by no letter or digit, the second preceded by no space and followed by no letter or digit, THE harness SHALL fail the check, save as EVAL-B52 says and for the `*` of a sum or of a path (BSIGN-B7).
 
 - GIVEN `**rain**`, `_rain_` or `rain` between backticks WHEN it is checked THEN the check fails
-- GIVEN `5 * 6`, `2*3*4`, `#rain` or a lone `*` WHEN it is checked THEN the check holds
+- GIVEN `5 * 6`, `(2+3)*(4+5)*(1+1)`, `logs/*/*.txt`, `#rain` or a lone `*` WHEN it is checked THEN the check holds
 
 ### EVAL-B52 An address and a name of code are no formatting
 
@@ -353,7 +354,7 @@ WHEN the page on adding a case is read THE repository SHALL explain in it how a 
 - EVAL-AC45 (EVAL-B43): `not_matches` holds for an answer that the pattern matches nowhere and not for one that it matches
 - EVAL-AC46 (EVAL-B13, EVAL-B44): An item with `part: spoken` reads the spoken part alone and does not hold for a run without one
 - EVAL-AC47 (EVAL-B15, EVAL-B45, EVAL-B51): In a suite, a run whose answer or spoken part holds what EVAL-B45 or EVAL-B51 names fails although its expectations hold
-- EVAL-AC53 (EVAL-B51, EVAL-B52): `no_markdown` holds for a sum with an asterisk, a lone sign, a hashtag, a list item, an address and a name of code, and fails for a pair around words or a whole address
+- EVAL-AC53 (EVAL-B51, EVAL-B52): `no_markdown` holds for a sum with an asterisk, a path with asterisks, a lone sign, a hashtag, a list item, an address and a name of code, and fails for a pair around words or a whole address
 - EVAL-AC48 (EVAL-B46): In a suite, a run whose answer says that it could not finish or was not finished fails, and in a file without a suite name no such check is made
 - EVAL-AC49 (EVAL-B47): A list of alternatives holds when one alternative's expectations all hold, though another's do not, and does not hold when every alternative has one that does not
 - EVAL-AC50 (EVAL-B47, EVAL-B48): A file with an empty list of alternatives, an alternative without an expectation or `any_of` within an alternative is refused before any case runs, and the message for the last says that an alternative cannot hold `any_of`

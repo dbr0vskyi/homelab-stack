@@ -58,8 +58,9 @@ class AnswerCheck:
 _MARKDOWN_LINE = re.compile(r"\]\(|^[ \t]*(?:#+ |> |\* |\||```)", re.MULTILINE)
 # A whole run of one sign. Only up to three `*` or `_`, or one backtick, counts.
 _SIGN_RUN = re.compile(r"([*_`])\1*")
-# What stands between white space, angle brackets and quotation marks.
-_UNBROKEN = re.compile(r'[^\s<>"]+')
+# What stands between white space and the marks that a sentence puts around an
+# address: brackets of angle, quotation marks, bars, dashes and the ellipsis.
+_UNBROKEN = re.compile(r"""[^\s<>"'|\u2018\u2019“”„«»\u2039\u203a\u2013—…]+""")
 # An address begins with `http://`, `https://` or `www.`, or is a name with an
 # ending of letters and a path. Underscores before such a name are not part of it.
 _ADDRESS_START = re.compile(
@@ -111,12 +112,21 @@ def _holds_a_pair(line: str) -> bool:
         later = bisect_left(letters, end)
         inside_word = address is not None and later < len(letters) and letters[later] in address
 
-        if usable and before.strip() and not after.isalnum() and not inside_word:
+        # An asterisk of a sum or of a path is no sign of formatting.
+        opens_no_pair = closes_no_pair = False
+        if sign.startswith("*"):
+            in_path = before == "/" and address is None
+            opens_no_pair = in_path or before == ")"
+            closes_no_pair = in_path or after == "("
+
+        closes = before.strip() and not after.isalnum() and not inside_word
+        opens = address is None and after.strip() and not before.isalnum()
+        if usable and closes and not closes_no_pair:
             opening = openers[sign].pop(usable - 1)
             # Two underscores around one word are a name of code, as `__init__` is.
             if sign != "__" or not re.fullmatch(r"\w+", line[opening + len(sign) : start]):
                 return True
-        elif address is None and after.strip() and not before.isalnum():
+        elif opens and not opens_no_pair:
             openers[sign].append(start)
     return False
 
