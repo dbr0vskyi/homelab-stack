@@ -86,7 +86,7 @@ def test_what_was_read_of_a_sound_is_written_nowhere(engine: FakeWhisper, tmp_pa
     ]
 
 
-# FUP-AC13, AC 8
+# AC 8
 def test_the_end_of_each_recordings_lines_is_marked(engine: FakeWhisper) -> None:
     engine.answer("{sound}")
 
