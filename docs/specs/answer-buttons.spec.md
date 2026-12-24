@@ -54,14 +54,15 @@ WHEN `SPEAKER_CASE_DAYS` is 0 THE bot SHALL send every answer without buttons.
 
 ### BTN-B5 An answer that Telegram refuses keeps nothing
 
-WHEN Telegram refuses an answer, or a part of it, with the code 400, 401, 403, 404, 409 or 429 THE bot SHALL keep nothing of it for the buttons.
+WHEN Telegram refuses an answer, or a part of it, with the code 400, 401, 403, 404, 409 or 429, after refusing every earlier try to send it, if there was one, THE bot SHALL keep nothing of it for the buttons.
 
 - GIVEN an answer in two messages whose second Telegram refuses as a bad request WHEN the bot has tried THEN no kept answer holds it
 - GIVEN a late answer that Telegram answers with a rate limit WHEN a later try succeeds (OUT-B12) THEN it has both thumbs and one answer is kept
+- GIVEN a late answer whose first try times out WHEN Telegram refuses the next try as a bad request THEN the answer is still kept
 
 ### BTN-B32 An answer that may have arrived stays kept
 
-WHEN the sending of an answer, or of a part of it, ends in any other way than with Telegram taking it or refusing it (BTN-B5) THE bot SHALL keep the answer for the buttons as one that was sent.
+WHEN a try to send an answer, or a part of it, ends in any other way than with Telegram taking it or refusing it with a code of BTN-B5 THE bot SHALL keep the answer for the buttons as one that was sent, also where Telegram refuses a later try to send it.
 
 - GIVEN an answer whose sending times out although it arrived WHEN its thumbs-up is pressed THEN it is marked good
 - GIVEN a late answer whose sending times out WHEN a later try succeeds (OUT-B12) THEN the thumbs of each of its messages that arrived mark it
@@ -250,8 +251,8 @@ WHEN the bot gets SIGTERM while a change of buttons waits for a time that Telegr
 - BTN-AC1 (BTN-B1): An answer that the bot sends, a long one, a late one, a background task's and one at a limit included, has a thumbs-up and a thumbs-down button under its last part only
 - BTN-AC2 (BTN-B2): The greeting, a hint, the sentence of a failed question, the sentence that an answer will follow, a reminder and an alert have no button
 - BTN-AC3 (BTN-B3, BTN-B4): Where the answer cannot be kept, or `SPEAKER_CASE_DAYS` is 0, the whole answer arrives without buttons
-- BTN-AC4 (BTN-B5): After Telegram refused an answer or a part of it with one of the codes of BTN-B5, no kept answer holds it
-- BTN-AC16 (BTN-B32): After the sending of an answer timed out, was cancelled, lost its connection or met a server error, the answer is kept, and a press on a thumb under a message of it that arrived marks it
+- BTN-AC4 (BTN-B5): After every try to send an answer was refused with one of the codes of BTN-B5, no kept answer holds it
+- BTN-AC16 (BTN-B5, BTN-B32): After a try to send an answer timed out, was cancelled, lost its connection or met a server error, the answer is kept, also where a later try was refused, and a press on a thumb under a message of it that arrived marks it
 - BTN-AC5 (BTN-B6, BTN-B7, BTN-B8): A press of a thumb marks the answer good or bad and shows the mark and the button that takes it back, after a thumbs-down with the four reasons too
 - BTN-AC6 (BTN-B9): A tap on a reason adds it to the kept mark and a second tap takes it away, also with `SPEAKER_CASE_DAYS=0`
 - BTN-AC7 (BTN-B10, BTN-B11): Taking a mark back removes it with its reasons and shows both thumbs, and with `SPEAKER_CASE_DAYS=0` removes the buttons

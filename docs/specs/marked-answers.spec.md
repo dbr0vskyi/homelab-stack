@@ -62,7 +62,7 @@ WHEN the store keeps an answer THE store SHALL hold no account number but the on
 
 ### MARK-B34 An answer is kept when it is sent
 
-WHEN an answer has been sent to a chat, or its sending has ended with no word whether it arrived (BTN-B32), while `SPEAKER_CASE_DAYS` is above 0 THE store SHALL hold it, not marked, with its details and what tells its chat, unless it could not be written (MARK-B24).
+WHEN an answer has been sent to a chat, or a try to send it has ended with no word whether it arrived (BTN-B32), while `SPEAKER_CASE_DAYS` is above 0 THE store SHALL hold it, not marked until a person marks it, with its details and what tells its chat, unless it could not be written (MARK-B24).
 
 - GIVEN an answer sent while `SPEAKER_CASE_DAYS` is 1 WHEN no button has been pressed THEN the store holds it
 - GIVEN an answer sent to a chat WHEN the bot is restarted and a button is then pressed a day later THEN the store still holds the answer
@@ -298,4 +298,4 @@ WHEN an hour has passed since a start of the bot THE bot SHALL delete every answ
 - MARK-AC18 (MARK-B29, MARK-B30): `delete` with an id removes that answer only and `delete --all` every marked one
 - MARK-AC19 (MARK-B31): `show` and `delete` with an unknown id, or with that of an answer not marked, print a message, exit with a code other than 0 and change nothing
 - MARK-AC20 (MARK-B33): The setup guide says what the buttons do, that sent answers with their questions are kept for 2 days and marked ones until deleted, where, how to list and delete them and how to turn the buttons off
-- MARK-AC21 (MARK-B34): With `SPEAKER_CASE_DAYS` above 0 every answer sent to a chat, and every one whose sending ended with no word whether it arrived, is held with its details before any button is pressed, also after a restart of the bot
+- MARK-AC21 (MARK-B34): With `SPEAKER_CASE_DAYS` above 0 every answer sent to a chat, and every one with a try to send it that ended with no word whether it arrived, is held with its details before any button is pressed, also after a restart of the bot
