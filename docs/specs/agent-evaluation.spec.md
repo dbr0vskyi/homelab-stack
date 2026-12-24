@@ -17,7 +17,7 @@ The agent evaluation measures the text agent on a suite of cases with the real m
 - `voice-turn.spec.md`: the line on speech recognition of a spoken question
 - `tram-departures.spec.md`: what the departure board answers and what it requests
 - `stop-names.spec.md`: how a stop name is matched
-- `tram-departures-tool.spec.md`: what the tram departures tool gives for a line that never stops at a stop
+- `tram-departures-tool.spec.md`: what the tram departures tool gives for a line that never stops at a stop, and how it gives directions
 - `weather-forecast.spec.md`: what the weather forecast answers and what it requests
 - `settings.spec.md`: `ANTHROPIC_API_KEY`, the model's name and the home's position
 - `brain-evaluation.spec.md`: which suites are the brain's and when one is refused for a model's price
@@ -115,7 +115,14 @@ WHEN the model calls the tram departures tool during `homespeaker eval` for a li
 
 - GIVEN fixed data in which lines `1` and `2` leave a stop WHEN the model asks for the stop and line `9` THEN the result holds the message of TTOOL-B5 and the departures of lines `1` and `2`
 - GIVEN fixed data in which line `1` leaves a stop WHEN the model asks for the stop and line ` 1 ` THEN the result holds the departure of line `1` and no message that the line never stops there
-- GIVEN a stop with no departure in the fixed data WHEN the model asks for it and a line THEN the result is that of TTOOL-B6
+- GIVEN a stop with no departure in the fixed data WHEN the model asks for it and a line THEN the result is that of TTOOL-B6, with the stop's fixed directions (AEV-B42)
+
+### AEV-B42 A stop with no fixed departure has fixed directions
+
+WHEN the model calls the tram departures tool during `homespeaker eval` for a stop of which the fixed data hold no departure THE command SHALL answer the call with the directions that the fixed data hold for that stop, given as TTOOL-B15 to TTOOL-B17 say.
+
+- GIVEN a stop with no departure and two directions in the fixed data WHEN the model asks for it THEN the result holds both in `directions` and no departure
+- GIVEN a stop with departures in the fixed data WHEN the model asks for it and a line that has none there THEN the result holds the departures of the other lines and no `directions`
 
 ### AEV-B5 An evaluation asks neither ZTP Kraków nor Open-Meteo
 
@@ -298,6 +305,7 @@ WHEN `homespeaker eval` has made its report of a suite of the text agent THE com
 - AEV-AC22 (AEV-B4): During `homespeaker eval` the weather tool gives the same fixed weather, for the home and for a named place, with `SPEAKER_HOME_POSITION` set and without it
 - AEV-AC47 (AEV-B41): The fixed weather feels like 2 degrees now and has such values for the snowy day only
 - AEV-AC23 (AEV-B19): During `homespeaker eval` a line with no fixed departure at the stop is answered as one that never stops there, with the stop's fixed departures of the other lines, and a line with a fixed departure there with its departures
+- AEV-AC48 (AEV-B42): During `homespeaker eval` a stop with no fixed departure is answered with its fixed directions and no departure, asked with a line and without, and a stop with a fixed departure is given no directions
 - AEV-AC7 (AEV-B6, AEV-B7): `homespeaker eval` prints the text report and writes the JSON report, both with the same cases and reasons
 - AEV-AC8 (AEV-B8): The JSON report of a suite of the text agent names the model of `SPEAKER_LLM_MODEL` and holds a fingerprint that changes with the text of the prompt `voice-agent`, not with its front matter; it is the prompt's own, which begins with the version a trace of that text names, and another one with the lines of a spoken question
 - AEV-AC9 (AEV-B9): With `--compare`, `homespeaker eval` prints the newly failing cases, the newly passing cases and the change in median time
