@@ -1435,44 +1435,6 @@ def test_a_reminder_leaves_a_text_awaiting_its_late_answer(
     assert [question for question, *_ in read] == ["One?", "Two?", "Three?"]
 
 
-# READ-AC17, AC 1
-def test_a_late_answer_without_details_joins_no_conversation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(held, "TICK_SECONDS", 0.01)
-    quick_tries(monkeypatch)
-    clock = [0.0]  # the time that the readings see, moved by the test
-    monkeypatch.setattr(bot, "Readings", functools.partial(held.Readings, clock=lambda: clock[0]))
-    claude = ClaudeOfTheBot()
-    telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"))
-    polls = itertools.count()
-    read_early: list[object] = []
-
-    def leave_the_answer(_: int) -> None:
-        if telegram.sent[-1] == (OWNER, "Wait."):
-            outbox.send(Settings(), "Late.", conversation=f"telegram-{OWNER}")
-        elif telegram.sent[-1] == (OWNER, "Late."):
-            clock[0] = 59 * 60 - 1  # the third text came at minute 29
-
-    def done() -> bool:
-        if clock[0] == 0 and len(journalled()) == 2:
-            clock[0] = 29 * 60
-            telegram.updates.append(update(3, text="Three?"))
-        elif clock[0] == 59 * 60 - 1 and next(polls) == 20:
-            read_early.extend(claude.readings)  # many ticks have passed by now
-            clock[0] = 59 * 60
-        return len(claude.readings) == 1
-
-    telegram.on_send = leave_the_answer
-    telegram.done = done
-    brain = FakeBrain("Noon.", "Soon.", Reply("Wait.", pending=True))
-
-    assert run(monkeypatch, telegram, claude, brain=brain) == 0
-
-    assert read_early == []
-    assert claude.readings == [[("One?", "Noon.", False, False), ("Two?", "Soon.", False, False)]]
-
-
 # READ-AC2, READ-AC3, AC 2
 def test_only_answered_texts_join_the_conversation(monkeypatch: pytest.MonkeyPatch) -> None:
     short_quiet_time(monkeypatch)

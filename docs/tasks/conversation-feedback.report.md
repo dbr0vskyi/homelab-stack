@@ -62,10 +62,6 @@ Plain runs:
   - RDEV-AC4 (row 9.4): the test of `evals/README.md` no longer carries the id; the test of the report's lines in the same file does.
   - MARK-AC14 (row 1.2): the test now also shows a young answer without a finding deleted with 0 days.
   - MARK-AC27 (row 2.1): the test now asserts that `marked delete` removed the mark and left the finding.
-- After the run had ended at its cost limit, finished by hand:
-  - FIND-AC6: `tests/test_answer_buttons.py::test_with_zero_days_a_start_of_the_bot_deletes_the_unmarked_findings` starts the bot itself with 0 days.
-  - MARK-B44, MARK-AC28 (new): `spoken` of an answer that a wake word cut short holds only the sentences sent whole; before, it held the whole answer. `gateway/turn.py` counts them, `tests/test_gateway_reading.py::test_an_answer_cut_short_is_kept_with_the_sentences_sent_whole` proves it.
-  - READ-B30, READ-AC17 (new): the spec now says what happens with a late answer without its details; the code is unchanged. `tests/test_telegram_bot.py::test_a_late_answer_without_details_joins_no_conversation` proves it.
 
 ## Specs outside the plan that were read
 
