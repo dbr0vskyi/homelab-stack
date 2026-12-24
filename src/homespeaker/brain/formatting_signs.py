@@ -14,10 +14,13 @@ _HEADING_SIGNS = re.compile(r"(?:#+ )+")
 # An address begins with `http://`, `https://` or `www.`, or is a name with an ending
 # of letters and a path. A name begins only where no letter, digit, dot or hyphen
 # stands before it; underscores there are marks of the text, not of the address.
+# It ends at white space and at a mark that a sentence puts around an address, such
+# as a quotation mark or a dash (`\u2013` and `—`), so that the words after it are
+# not read as part of it.
 _ADDRESS = re.compile(
     r"""(?: (?<![\w.-]) _* (?P<name> (?![_-]) (?:[\w-]+\.)+ [^\W\d_]+/ )
           | https?:// | www\. )
-        [^\s<>"]*""",
+        [^\s<>"'|\u2018\u2019“”„«»\u2039\u203a\u2013—…]*""",
     re.IGNORECASE | re.VERBOSE,
 )
 # A whole run of one sign, or a letter or digit.
@@ -76,9 +79,15 @@ def _pairs(line: str) -> list[tuple[int, int]]:
 
         before = line[start - 1 : start]  # empty at the start of the line
         after = line[end : end + 1]  # empty at the end of the line
+        # An asterisk is also the sign of a sum, as in `(a)*(b)`, and of a path, as
+        # in `logs/*`. An address may end in a slash within a pair around it.
+        asterisk = sign[0] == "*"
+        in_path = asterisk and before == "/" and not within
         can_close = (
             before.strip() != ""
             and not after.isalnum()
+            and not in_path
+            and not (asterisk and after == "(")
             # Within an address, only where no letter or digit of it follows.
             and not (within and end <= addresses[address].last_letter)
         )
@@ -86,7 +95,13 @@ def _pairs(line: str) -> list[tuple[int, int]]:
             opening = ready[sign].pop()
             if not _is_name_of_code(line, sign, opening + len(sign), start):
                 taken += [(opening, opening + len(sign)), (start, end)]
-        elif not within and after.strip() != "" and not before.isalnum():
+        elif (
+            not within
+            and after.strip() != ""
+            and not before.isalnum()
+            and not in_path
+            and not (asterisk and before == ")")
+        ):
             fresh[sign].append(start)
     return taken
 

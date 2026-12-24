@@ -287,6 +287,10 @@ def test_every_answer_of_a_suite_is_checked(
     [
         ("5 * 6", True),
         ("2*3*4", True),
+        ("(2+3)*(4+5)*(1+1)", True),
+        ("(a+b)*c*(d+e)", True),
+        ("home/*/logs/*.txt", True),
+        ("*.py and src/*", True),
         ("a * alone", True),
         ("a ` alone", True),
         ("**word*", True),
@@ -308,6 +312,9 @@ def test_every_answer_of_a_suite_is_checked(
         ("_soon_", False),
         ("**https://example.org/page**", False),
         ("_example.org/page_", False),
+        ("**https://example.org/**", False),
+        ("**https://example.org/page**—open daily", False),
+        ("(**free**)", False),
     ],
 )
 # EVAL-AC53, AC 6

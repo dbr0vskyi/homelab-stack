@@ -27,6 +27,7 @@ What the test runs of the phases showed:
 - Phase 3: `tests/test_brain_agent.py` and `tests/test_brain_manners.py` passed, 35 tests, after 3 new tests failed on the missing wording; ruff check and format check clean
 - Phase 4: `tests/test_eval_run.py` passed, 59 tests, after 13 new cases failed before the code change; ruff check, ruff format check and mypy clean
 - Join: `tests/test_brain_formatting_signs.py` passed, 39 tests
+- After the review: `tests/test_brain_formatting_signs.py` and `tests/test_eval_run.py` passed, 112 tests, after 10 new cases failed before the code change
 
 ## Specs read outside the plan's
 
@@ -40,3 +41,7 @@ Searched `docs/specs/` for what the changed files give to someone outside (repor
 - Row 3.5: the "not found" rule also says that it does not apply when only one detail is missing, as the second scenario of BRAIN-B45 asks
 - Row 4.2: one case beyond the row's examples: `_example.org/page_`, a pair around a whole name-with-path address, fails the check
 - Phase 4 set the plan's status to `completed`, as every row of the plan was then marked
+- Review findings 1 and 2: in the cleaner and in `no_markdown`, each with its own code, an asterisk right after `)` opens no pair, one right before `(` closes none, and one right after `/` outside an address does neither. The plan's section 0 and rows 1.3 and 4.3 do not name these exceptions
+- Review finding 3: an address now also ends at a dash, a curly or single quotation mark, an apostrophe, a bar and the ellipsis, in the cleaner and in the check
+- `docs/specs/brain-formatting-signs.spec.md` (new BSIGN-B7, named by BSIGN-B3 and BSIGN-AC3) and `docs/specs/evaluation.spec.md` (EVAL-B51, EVAL-AC53, one Depends on row) were changed although no task row names them: without the exception for sums and paths, BSIGN-B3 and EVAL-B51 ask for what criteria 3 and 6 forbid
+- Known limit of BSIGN-B7: bold or emphasis written directly after `/`, as in `and/**or**`, keeps its asterisks, and `no_markdown` does not fail for it

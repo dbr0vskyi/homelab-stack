@@ -39,7 +39,7 @@ WHEN a line of a text that BSIGN-B1 covers begins with one or more `#` signs fol
 
 ### BSIGN-B3 Signs of emphasis and of code are taken out in pairs
 
-WHEN a line of a text that BSIGN-B1 covers holds words between two like signs, each one to three `*`, one to three `_` or one backtick, the first followed by no space and preceded by no letter or digit, the second preceded by no space and followed by no letter or digit, THE brain SHALL take out both signs, save as BSIGN-B4 and BSIGN-B5 say.
+WHEN a line of a text that BSIGN-B1 covers holds words between two like signs, each one to three `*`, one to three `_` or one backtick, the first followed by no space and preceded by no letter or digit, the second preceded by no space and followed by no letter or digit, THE brain SHALL take out both signs, save as BSIGN-B4, BSIGN-B5 and BSIGN-B7 say.
 
 - GIVEN a line with `**open**`, `_today_` and a `note` between backticks WHEN the text is given THEN it reads `open`, `today` and `note`
 - GIVEN `5 * 6` or `2*3*4` WHEN the text is given THEN it stays as written
@@ -67,9 +67,16 @@ WHEN the brain takes out of a text what BSIGN-B2 and BSIGN-B3 name THE brain SHA
 - GIVEN `#home` and a lone `*` WHEN the text is given THEN both stay
 - GIVEN a link in Markdown, a table row, a line that begins with `> ` and a code fence WHEN the text is given THEN their brackets, bars, quotation sign and fence stay
 
+### BSIGN-B7 The asterisk of a sum or of a path is no sign
+
+WHEN one to three `*` stand right after `)` where a first sign of BSIGN-B3 would, right before `(` where a second one would, or right after a `/` outside an address, THE brain SHALL not read them as that sign of a pair.
+
+- GIVEN `(2+3)*(4+5)*(1+1)` or `logs/*/*.txt` WHEN the text is given THEN it stays as written
+- GIVEN `**adults (18+)**` or `**https://example.org/**` WHEN the text is given THEN the asterisks are taken out
+
 ## Acceptance criteria
 
 - BSIGN-AC1 (BSIGN-B1, BSIGN-B2, BSIGN-B3): A research report with heading signs and paired emphasis reaches the model that handed over the task without them, its words and addresses unchanged
 - BSIGN-AC2 (BSIGN-B1): The answer to a text message and that of a background task are given without those signs, and the answer to a voice question with them
-- BSIGN-AC3 (BSIGN-B5, BSIGN-B6): An address with underscores or asterisks, a list item, a sum with an asterisk, a hashtag and a lone asterisk are left as written
+- BSIGN-AC3 (BSIGN-B5, BSIGN-B6, BSIGN-B7): An address with underscores or asterisks, a list item, a sum with an asterisk, a path with asterisks, a hashtag and a lone asterisk are left as written
 - BSIGN-AC4 (BSIGN-B4): A name with an underscore inside it and a word with two underscores on each side keep them, and a word between single underscores loses them
