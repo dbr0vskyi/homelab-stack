@@ -117,13 +117,23 @@ WHEN a research task (`brain.spec.md`) ends with a reply that holds words THE br
 
 ### BRES-B2 A sentence set inside another is kept apart
 
-WHEN a block of whole sentences follows words of the report that end with no sentence end, colon, bracket or quotation mark, and the next block begins with a full stop, comma, semicolon or colon, THE brain SHALL move that sign in front of the whole sentences, as a full stop with one space after it.
+WHEN one or more blocks of whole sentences in a row follow words of the report that end with a letter, a digit or a percent, degree or currency sign, and the block after them begins with a full stop, comma, semicolon or colon, THE brain SHALL move that sign to the end of those words, as a full stop.
 
-A block is whole sentences when, white space around it apart, it begins with a capital letter or a digit and ends with a sentence end, and what words end with is told without the white space after them. The blocks are read as the researcher wrote them, those of the replies of a paused turn one after the other, before the formatting signs are taken out (BSIGN-B1). Every other character of the report stays.
+A block is whole sentences when, white space around it apart, it begins with a capital letter or a digit, ends with a sentence end and holds a word of a sentence (BRES-B5). What words end with is told without the white space after them. One space stands between the new full stop and the first of the sentences, or, where the white space there holds a line break, that white space stays as written. The blocks are read as the researcher wrote them, those of the replies of a paused turn one after the other, before the formatting signs are taken out (BSIGN-B1). Every other character of the report stays.
 
-- GIVEN the blocks `Visitors may take photos`, ` Flash is not allowed.` and `. Tripods need a permit.` WHEN the report is made THEN it reads `Visitors may take photos. Flash is not allowed. Tripods need a permit.`
+- GIVEN the blocks `The pool opens early`, ` Towels are not lent.`, ` Caps are required.` and `. Lockers are free.` WHEN the report is made THEN it reads `The pool opens early. Towels are not lent. Caps are required. Lockers are free.`
 - GIVEN the blocks `The library lends tools`, ` Members pay nothing.` and `; others pay a deposit.` WHEN the report is made THEN it reads `The library lends tools. Members pay nothing. others pay a deposit.`
-- GIVEN the blocks `The shop is called `, `Blue Lantern Ltd.` and ` It sells maps.` WHEN the report is made THEN it reads `The shop is called Blue Lantern Ltd. It sells maps.`
+- GIVEN the blocks `The sign says, `, `Towels are not lent.` and `.` WHEN the report is made THEN they are joined as written
+
+### BRES-B5 A name, a time or an amount stays in its sentence
+
+WHEN a block that ends with a sentence end, such as a name, a time or an amount, holds no word of a sentence THE brain SHALL leave that block and the sign that follows it as written.
+
+A word of a sentence begins with a small letter and is none of these: a word that a name or a list keeps small (`a`, `an`, `and`, `as`, `at`, `but`, `by`, `da`, `de`, `etc.`, `for`, `from`, `in`, `la`, `le`, `nor`, `of`, `on`, `or`, `the`, `to`, `upon`, `van`, `von`, `vs.`, `with`), an abbreviation of single letters that each have a full stop, such as `p.m.`, or the word after one that ends in a digit, such as `km` in `12 km`.
+
+- GIVEN the blocks `Boats leave at `, `6 p.m.` and `, not before.` WHEN the report is made THEN it reads `Boats leave at 6 p.m., not before.`
+- GIVEN the blocks `The hall is called `, `House of Lanterns.` and `, and it is free.` WHEN the report is made THEN they are joined as written
+- GIVEN the blocks `The rule is short`, ` Keep dry.` and `. Ask inside.` WHEN the report is made THEN it reads `The rule is short. Keep dry. Ask inside.`
 
 ### BRES-B3 A task without words says that no report was made
 
@@ -148,7 +158,8 @@ WHEN the brain asks a model to research THE brain SHALL instruct it to put the w
 - BRAIN-AC31 (BRAIN-B38, BRAIN-B39, BRAIN-B40, BRAIN-B41, BRAIN-B42): The researcher's instructions ask for plain text without Markdown or a quoted page's formatting signs, at most 250 words, the answer first, what could not be found and where sources disagree
 - BRAIN-AC32 (BRAIN-B43, BRAIN-B44, BRAIN-B45): For a thing that is not found, the researcher's instructions ask for one or two sentences on what was looked for and not found, at most one other thing as another one, with at most the link of its source and without details, and no opening hours, general ones included
 - BRES-AC1 (BRES-B1): The report of a turn that was paused and continued holds the words of all its replies in their order, with nothing between them and no search result, page or thinking
-- BRES-AC2 (BRES-B2): Blocks that hold a whole sentence between words that end with no sentence end, colon, bracket or quotation mark and a block that begins with a full stop, comma, semicolon or colon give a report with that sign before the sentence as a full stop, and with every word
-- BRES-AC3 (BRES-B2): Blocks with no such sign after a whole sentence, such as those of a name or a quotation in capitals, give a report that holds them joined and unchanged
+- BRES-AC2 (BRES-B2): Blocks in which one or more whole sentences stand between words that end with a letter, a digit or a percent, degree or currency sign and a block that begins with a full stop, comma, semicolon or colon give a report with that sign at the end of those words as a full stop, with every word, and with a line break before the sentences kept
+- BRES-AC3 (BRES-B2): Blocks with no such sign after their whole sentences, such as those of a name or a quotation in capitals, and blocks after words that end with a comma, a semicolon, a colon, a dash, a bracket, a quotation mark or a sentence end, give a report that holds them joined and unchanged
 - BRES-AC4 (BRES-B3): A research task whose turn holds no words, the reply to its closing request included, has the report `No report was made for this task.`
 - BRES-AC5 (BRES-B4): The researcher's instructions ask to put the words of a page in quotation marks as a part of a sentence of the report
+- BRES-AC6 (BRES-B5): A name, a time or an amount that ends with a full stop, such as `Acme Inc.`, `Museum of Clouds.`, `5 p.m.` or `12 km.`, followed by a block that begins with a full stop, comma, semicolon or colon, gives a report that holds the blocks joined and unchanged
