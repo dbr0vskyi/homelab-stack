@@ -763,7 +763,11 @@ def test_without_the_phoenix_key_the_brain_is_told_of_no_trace() -> None:
 
 
 # HAND-AC21, AC 5
-def test_the_brain_is_told_the_conversations_session(exported: InMemorySpanExporter) -> None:
+def test_the_brain_is_told_the_conversations_session(
+    exported: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No reading, which would take one of the scripted replies after the quiet time.
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
     brain = Brain()
     now = time.monotonic()
 

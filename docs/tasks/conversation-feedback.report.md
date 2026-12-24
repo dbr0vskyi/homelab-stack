@@ -1,0 +1,60 @@
+# Code report: conversation-feedback
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_gateway_reading.py::test_answered_turns_are_read_after_the_quiet_time_and_a_turn_under_way_holds_it_off` |
+| AC 2 | done | `tests/test_telegram_bot.py::test_only_answered_texts_join_the_conversation` |
+| AC 3 | done | `tests/test_gateway_reading.py::test_an_answer_that_a_wake_word_cuts_short_is_read_as_interrupted` |
+| AC 4 | done | `tests/test_gateway_reading.py::test_only_the_answer_with_a_finding_is_kept` |
+| AC 5 | done | `tests/test_gateway_reading.py::test_only_the_answer_with_a_finding_is_kept` |
+| AC 6 | done | `tests/test_gateway_reading.py::test_only_the_answer_with_a_finding_is_kept` |
+| AC 7 | done | `tests/test_gateway_reading.py::test_the_gateway_deletes_old_findings_and_no_other_answer` |
+| AC 8 | done | `tests/test_gateway_reading.py::test_a_question_is_answered_while_a_reading_waits_and_a_stop_does_not_wait` |
+| AC 9 | done | `tests/test_gateway_reading.py::test_only_the_answer_with_a_finding_is_kept` |
+| AC 10 | done | `tests/test_gateway_reading.py::test_only_the_answer_with_a_finding_is_kept` |
+| AC 11 | done | `tests/test_gateway_reading.py::test_with_no_answers_kept_no_conversation_is_read` |
+| AC 12 | done | `tests/test_conversation_reading_evaluation.py::test_reading_eval_lists_wrong_and_missed_bad_verdicts_apart` |
+| AC 13 | done | `tests/test_conversation_reading.py::test_the_setup_guide_says_what_a_reading_sends_keeps_and_costs` |
+
+## Verification
+
+The plan's commands are `uv run pytest` and `make check`. The first preview was stopped by the session's time limit and gave no result. The second failed both commands on the same two tests (2 failed, 3860 passed): `tests/test_gateway_sessions.py::test_the_turns_of_one_conversation_are_one_session` and `tests/test_gateway_hand_over.py::test_the_brain_is_told_the_conversations_session`. Both are fixed (see Deviations). A further preview runs after this report, and the gate runs both commands itself.
+
+Plain runs:
+
+- Phase 1: `tests/test_answer_findings.py`, `tests/test_marked_answers.py`, `tests/test_answer_buttons.py`: 147 passed
+- Phase 2: `tests/test_answer_findings.py`: 34 passed
+- Phase 3: `tests/test_journal.py`, `tests/test_telegram_watch.py`: 61 passed
+- Phase 4: `tests/test_conversation_reading.py`, `tests/test_prompts.py`, `tests/test_prompts_sent.py`, `tests/test_brain_suites.py`: 89 passed
+- Phase 5: `tests/test_conversation_reading.py`: 40 passed
+- Phase 6: `tests/test_gateway_reading.py`, `tests/test_gateway_memory.py`: 35 passed
+- Phase 7: `tests/test_telegram_bot.py`, `tests/test_answer_buttons.py`, `tests/test_brain_tasks.py`, `tests/test_brain_service.py`: 258 passed
+- Phase 8: `tests/test_conversation_reading_evaluation.py`: 13 passed; the real model was not called
+- Phase 9: `tests/test_conversation_reading.py`, `tests/test_marked_answers.py`, `tests/test_prompts_guide.py`, `tests/test_conversation_reading_evaluation.py`: 117 passed
+- Last visit: `tests/test_conversation_reading_evaluation.py`: 14 passed; `tests/test_gateway_reading.py`: 10 passed; `uv run mypy` clean; ruff check and format check clean on those two files
+- After the second preview: `tests/test_gateway_sessions.py`, `tests/test_gateway_hand_over.py`: 59 passed; `uv run mypy` clean; ruff check and format check clean on those two files
+
+## Deviations
+
+- `tests/test_gateway_sessions.py` and `tests/test_gateway_hand_over.py`, named by no row: one test in each moves the clock past the quiet time, so a reading took one of the fake model's scripted replies. Each now sets `SPEAKER_CASE_DAYS=0`, as section 0 of the plan says for such tests; what they assert is unchanged.
+
+- `src/homespeaker/marked/store.py`: the warning for a failed write now reads "A change to an answer cannot be kept", since it covers findings too.
+- `Readings.begin(key, question)` takes `str | None`, since a speaker turn has no question yet when it takes its token.
+- The tick interval is the public `held.TICK_SECONDS`. The plan says no test waits for real time, but one test of `Readings` and the bot tests shorten the tick (the bot tests also the chat's quiet time) and wait for a real tick.
+- The test of TGB-AC45 is renamed to `test_the_bot_asks_claude_for_checks_and_readings_only`.
+- A blank answer, of which Telegram takes nothing, joins no conversation.
+- A case's `sort` also accepts `corrected`, `asked again`, `interrupted` and `praised or complained`, so that missed `bad` verdicts are measured on more than thanks cases. A case needs at least 2 exchanges (READ-B8) and at most one expected verdict for each answer.
+- Last visit, the test of row 9.4: it now also asks for `question`, `answer` and `verdict`, and reads only the "Conversation cases" section of `evals/README.md` (an open note of the previous review).
+- Last visit, `tests/test_gateway_reading.py` (row 6.1): one test now also proves AC 4, AC 5, AC 9 and AC 10 through the speaker, and another carries AC 8, so that each row above names a test that starts at a public entry point.
+
+## Specs outside the plan that were read
+
+No behaviour found false. Searched `docs/specs/` for the commands, files, fields and messages of the changed source files, and read the matching lines of these specs:
+
+- `weather-forecast.spec.md` (FCST-B10): it is about the forecast's own cache. A kept answer holding a tool's result is not that cache.
+- `conversation-memory.spec.md` (CONV-B6): the agent's memory still writes no file; the reading holds its own exchanges.
+- `follow-up-turn.spec.md`: speech not meant for the speaker joins no conversation.
+- `voice-hand-over.spec.md`, `brain-client.spec.md`, `brain-tasks.spec.md`, `brain-records.spec.md`, `outbox.spec.md`, `case-store.spec.md`, `question-cases.spec.md`, `feature-requests.spec.md`, `text-agent.spec.md`: unaffected.
+- `overview.spec.md`: already names the three new specs.

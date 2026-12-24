@@ -250,6 +250,8 @@ def test_reading_eval_with_a_file_it_cannot_load_exits_2_and_names_it(
 # RDEV-AC4: the page on evaluations is where the report is read about.
 def test_the_page_on_evaluations_describes_the_cases_and_the_report() -> None:
     page = (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
+    # The page has check cases too, with fields of the same names.
+    section = page.split("\n## Conversation cases\n")[1].split("\n## ")[0]
 
     for needed in (
         "conversation-readings.yaml",
@@ -257,15 +259,18 @@ def test_the_page_on_evaluations_describes_the_cases_and_the_report() -> None:
         "`id`",
         "`sort`",
         "`exchanges`",
+        "`question`",
+        "`answer`",
         "`spoken`",
         "`interrupted`",
         "`expect`",
+        "`verdict`",
         "`Read`",
         "`Wrong bad`",
         "`Missed bad`",
         "`No result`",
     ):
-        assert needed in page
+        assert needed in section
 
 
 # A fresh interpreter: the tests above have loaded the evaluation into this one.

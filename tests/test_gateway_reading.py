@@ -8,6 +8,7 @@ The brain is a handler served on the agent's real socket, under a short `HOME`.
 from __future__ import annotations
 
 import asyncio
+import logging
 import shutil
 import tempfile
 from collections.abc import Iterator
@@ -19,7 +20,7 @@ import pytest
 
 from homespeaker.brain.client import Reply
 from homespeaker.clock import utc_now
-from homespeaker.marked.answers import Finding, SignKind, Verdict, details_of
+from homespeaker.marked.answers import Finding, Reason, SignKind, Verdict, details_of
 from homespeaker.marked.store import AnswerStore
 from homespeaker.records import ModelCall, ToolCall
 from homespeaker.settings import Settings
@@ -167,9 +168,21 @@ def test_an_answer_that_a_wake_word_cuts_short_is_read_as_interrupted(way: str) 
     asyncio.run(run())
 
 
-# FIND-AC3, AC 6
+# FIND-AC3, AC 4, AC 5, AC 6, AC 9, AC 10
 @pytest.mark.parametrize("every_tool_call", [True, False], ids=["all known", "not all known"])
-def test_only_the_answer_with_a_finding_is_kept(every_tool_call: bool) -> None:
+def test_only_the_answer_with_a_finding_is_kept(
+    every_tool_call: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    # Of these findings only the last is one to keep (READ-B15 to READ-B18).
+    reading_of_three = reading_reply(
+        found(1, 9),  # no such exchange
+        found(3, 2),  # the sign does not come after the answer
+        found(1, 2, kind="shrugged"),  # a kind on no list
+        found(1, 2, reasons=["rude"]),  # a reason on no list
+        found(1, 1, kind="interrupted"),  # that answer was not interrupted
+        found(2, 3, kind="thanked", reasons=["not_helpful"]),
+    )
     reply = Reply(
         text="The long quokka text of the reply.",
         spoken=SAID,
@@ -181,9 +194,7 @@ def test_only_the_answer_with_a_finding_is_kept(every_tool_call: bool) -> None:
 
     async def run() -> None:
         clock = SteppingClock()
-        claude = FakeClaude(
-            words("Noon."), HAND_OVER, words("One."), reading_reply(found(2, 3, kind="thanked"))
-        )
+        claude = FakeClaude(words("Noon."), HAND_OVER, words("One."), reading_of_three)
         async with gateway(claude, clock=clock.monotonic) as rig:
             await turn(rig, "First?")
             await turn(rig, "When does it open?")
@@ -213,11 +224,19 @@ def test_only_the_answer_with_a_finding_is_kept(every_tool_call: bool) -> None:
         assert kept.tool_calls is None
     assert "voice-agent" in kept.prompts
     assert kept.models == [Settings().llm_model, "claude-brain-model"]
-    assert kept.finding is not None
-    assert (kept.finding.kind, kept.finding.sentence) == (SignKind.THANKED, SENTENCE)
+    finding = kept.finding
+    assert finding is not None
+    assert (finding.verdict, finding.kind) == (Verdict.BAD, SignKind.THANKED)
+    assert (finding.reasons, finding.sentence) == ([Reason.NOT_HELPFUL], SENTENCE)
+
+    [entry] = [one for one in journal() if one.reading]
+    assert entry.usage
+    above_debug = "\n".join(r.getMessage() for r in caplog.records if r.levelno > logging.DEBUG)
+    for said in ("When does it open?", "Thanks, and the time?", SAID, SENTENCE):
+        assert said not in above_debug
 
 
-# READ-AC11
+# READ-AC11, AC 8
 def test_a_question_is_answered_while_a_reading_waits_and_a_stop_does_not_wait() -> None:
     async def run() -> None:
         clock = SteppingClock()
