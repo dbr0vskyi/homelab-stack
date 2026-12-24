@@ -186,7 +186,7 @@ def test_the_request_asks_for_an_explanation_and_then_one_of_three_verdicts() ->
         assert "cache_control" not in json.dumps(request)
 
 
-# JUDGE-AC9 (JUDGE-B9), AC 6
+# JUDGE-AC9 (JUDGE-B9)
 def test_a_failed_request_is_sent_once() -> None:
     broken = httpx.Response(500, json={"type": "error"})
     claude = FakeClaude(broken, broken, broken)

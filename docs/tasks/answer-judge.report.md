@@ -31,7 +31,7 @@ The verification commands of the plan:
 - `uv run pytest tests/test_settings.py tests/test_prompts.py tests/test_prompts_sent.py tests/test_prompts_guide.py tests/test_costs.py tests/test_eval_report.py tests/test_eval_sample.py tests/test_brain_limits.py`
 - `make check`
 
-The last visit changed only tests of the three judge files. Its own run of those three files together passed (82 tests), as did `uv run ruff check tests` and `uv run ruff format --check tests`. The gate runs the five commands itself.
+The last visit changed only comments in the three judge test files. Its plain run of those three files together passed (82 tests), as did `uv run ruff check tests` and `uv run ruff format --check tests`. The check preview could not run (`tempergraph: the engine is not installed`), so this visit ran none of the other verification commands. The gate runs the five commands itself.
 
 No real model call was made. Neither the judge's agreement with the owner nor the real cost of a call is measured.
 
@@ -52,6 +52,7 @@ The spec folder was searched for what the changed source files give to someone o
 - Row 3.4: PRM-AC19 is carried by the scoring test of row 3.1 in the same file, which checks that `homespeaker prompts` lists the prompt versions that the scores record.
 - Join: in `tests/test_judge_report.py` the test of a call's contents also carries `AC 4`, and the test of failed calls now asserts the label `error` and the verdicts of the other calls, so that both criteria are shown through the command.
 - Rows 2.2, 3.2, 3.4 and 4.4: the labels `AC 6`, `AC 8` and `AC 10` were removed from the tests that assert nothing about those criteria. Each criterion is still carried, in the file its row names, by a test that asserts it.
+- Rows 2.3, 3.4, 4.5, 5.1, 5.2, 5.5 and 5.7: more criterion ids were removed from test comments whose tests do not assert them: `JUDGE-AC17` and `JUDGE-AC25` (bad input of `judge`), `JUDGE-AC17` (bad input of `judge-check`), `AC 6` (a failed request is sent once), `AC 15` (a valid ratings file, an answer without a rating), `AC 10` (which calls a part makes), `JCHK-AC15` (the note on the part kept aside), `JCHK-AC10` (the stored result shown again), `AC 11` (a failed or stopped run), `JCHK-AC8` (a result that cannot be stored) and `JCHK-AC9` (a stored result that cannot be read). The behaviour ids stay, and each criterion is still carried by a test that asserts it in the file its row names. Only comments changed: no source code, assertion or spec.
 
 ## Notes
 
