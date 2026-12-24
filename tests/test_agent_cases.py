@@ -38,7 +38,7 @@ HOME = ToolCall("weather", {"when": "today"})  # a call without a place is for t
     [
         ("The capital is Lisbon.", False, True),
         ("Which country do you mean?", False, True),
-        ("I passed this on.", True, True),
+        ("", True, True),  # a handed-over turn has no words of its own
         ("The capital is Port Town.", False, False),
     ],
 )
@@ -76,17 +76,17 @@ def test_an_umbrella_answer_that_asks_back_allows_calls_for_berlin_alone(
 
 
 # ACASE-B5, ACASE-AC5, AC 5
-def test_an_umbrella_answer_may_ask_back_without_a_call() -> None:
+def test_an_umbrella_answer_may_ask_back_without_a_call_but_not_name_weather() -> None:
     assert _holds("misheard-umbrella", "Which place did you mean?")
+    assert not _holds("misheard-umbrella", "It is five degrees there. Which place did you mean?")
+    assert not _holds("misheard-umbrella", "It is sunny there. Which place did you mean?")
 
 
-# ACASE-B5, ACASE-AC5, AC 5
+# The other words that ACASE-B5 refuses
 @pytest.mark.parametrize(
     "weather",
     [
-        "It is five degrees there.",
         "It is 5 °C there.",
-        "It is sunny there.",
         "Expect sunshine there.",
         "A cloud hangs there.",
         "It is overcast there.",
