@@ -19,7 +19,8 @@ an interruption: if it is a turn of the wake word, it drops a scrap of sound. A
 lost connection and `wake_word_in_follow_up` change nothing of this.
 
 `run` is `homespeaker gateway`: it opens the control socket, loads the models,
-connects, and keeps going until it is told to stop.
+connects, and keeps going until it is told to stop. Meanwhile it downloads the
+day's tram timetable in the background, which a stop does not wait for.
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from homespeaker.gateway import say as say_turns
 from homespeaker.gateway.connection import keep_connected
 from homespeaker.gateway.device import DeviceClient, make_device
 from homespeaker.gateway.follow_up import FOLLOW_UP_PHRASE, FollowUps
+from homespeaker.gateway.timetable_ahead import keep_timetable_ahead
 from homespeaker.gateway.turn import ANSWER_SECONDS, APOLOGY, Turn, TurnParts
 from homespeaker.journal import Journal
 from homespeaker.settings import Settings
@@ -104,7 +106,7 @@ class GatewayService:
             journal=journal,
             conversation=Conversation(CONVERSATION_QUIET_SECONDS, clock=clock),
             notes=self._notes,
-            follow_ups=FollowUps(device, settings),
+            follow_ups=FollowUps(device, settings, clock=clock),
             answer_seconds=answer_seconds,
         )
         self._turn: Turn | say_turns.SayTurn | None = None
@@ -201,6 +203,11 @@ class GatewayService:
     def is_connected(self) -> bool:
         """Whether the connection to the device is up now."""
         return self._connected
+
+    @property
+    def is_serving(self) -> bool:
+        """Whether a turn is under way, or a follow-up turn is listened for."""
+        return self._turn is not None or self._parts.follow_ups.listening
 
     async def say(self, text: str) -> str | None:
         """Have the device speak `text`. `None` once it is spoken, else why not."""
@@ -364,6 +371,13 @@ async def run(settings: Settings) -> int:
                 return 1
             connection = asyncio.create_task(keep_connected(device, service))
             tasks.append(connection)
+            # A name that is never `None`, so that mypy knows it inside the lambda.
+            serving = service
+            tasks.append(
+                asyncio.create_task(
+                    keep_timetable_ahead(settings.data_dir, busy=lambda: serving.is_serving)
+                )
+            )
             await asyncio.wait([connection, stopped], return_when=asyncio.FIRST_COMPLETED)
             if connection.done():
                 connection.result()  # it only ends by itself on an error

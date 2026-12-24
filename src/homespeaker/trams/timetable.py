@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import lzma
+import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -33,6 +34,10 @@ SILENT_SECONDS = 5
 # the failure is kept in a file, so that the next run of the program sees it.
 PAUSE = timedelta(minutes=10)
 FAILED_NAME = "timetable-failed.txt"
+# A download is built in a folder of this name. One older than `LEFT_OVER` belongs
+# to a program that was killed: a download takes far less.
+BUILD_PREFIX = "timetable-build-"
+LEFT_OVER = timedelta(hours=1)
 WARSAW = ZoneInfo("Europe/Warsaw")
 # Raise this when the tables change, so that an older program's file is rebuilt.
 SCHEMA = 1
@@ -232,20 +237,27 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def load(data_dir: Path, today: date, clock: Callable[[], datetime] = _utc_now) -> Timetable:
+def load(
+    data_dir: Path,
+    today: date,
+    clock: Callable[[], datetime] = _utc_now,
+    *,
+    on_failure: Callable[[Exception], None] | None = None,
+) -> Timetable:
     """Today's timetable, downloaded when the cached one is from another date.
 
     When the download fails, an earlier copy answers, marked as one that may be
     out of date. With no usable copy: `TimetableUnavailableError`. For `PAUSE`
     after a failure the answer is the same, with no download. `clock` tells the
-    time for that pause.
+    time for that pause. `on_failure` is given the error of a download that
+    failed, since the answer may not show it.
     """
     path = data_dir / FILE_NAME
     failed = data_dir / FAILED_NAME
     downloaded_on = _downloaded_on(path)
     if downloaded_on == today:
         return Timetable(path, may_be_out_of_date=False)
-    if _held_back(failed, clock()):
+    if held_back(data_dir, clock()):
         return _earlier_copy(path, downloaded_on)
     try:
         _download(path, today, None if downloaded_on is None else SILENT_SECONDS)
@@ -272,6 +284,8 @@ def load(data_dir: Path, today: date, clock: Callable[[], datetime] = _utc_now) 
         # A record that cannot be written must not change the answer.
         with suppress(OSError):
             failed.write_text(clock().isoformat())
+        if on_failure is not None:
+            on_failure(error)
         return _earlier_copy(path, downloaded_on, error)
     with suppress(OSError):
         failed.unlink(missing_ok=True)
@@ -290,6 +304,11 @@ def cached(data_dir: Path) -> Timetable | None:
     return Timetable(path, may_be_out_of_date=True)
 
 
+def is_cached(data_dir: Path, day: date) -> bool:
+    """Whether the usable cached copy was downloaded on `day`."""
+    return _downloaded_on(data_dir / FILE_NAME) == day
+
+
 def _earlier_copy(
     path: Path, downloaded_on: date | None, error: Exception | None = None
 ) -> Timetable:
@@ -300,10 +319,10 @@ def _earlier_copy(
     return Timetable(path, may_be_out_of_date=True)
 
 
-def _held_back(failed: Path, now: datetime) -> bool:
-    """Whether the file `failed` records a failure less than `PAUSE` before `now`."""
+def held_back(data_dir: Path, now: datetime) -> bool:
+    """Whether a download failed less than `PAUSE` before `now`, so none is started."""
     try:
-        failed_at = datetime.fromisoformat(failed.read_text())
+        failed_at = datetime.fromisoformat((data_dir / FAILED_NAME).read_text())
         # A time after `now` means the clock was set back: that holds nothing back.
         return timedelta() <= now - failed_at < PAUSE
     # TypeError: a time without a zone. ValueError: not a time, or not text.
@@ -347,11 +366,22 @@ def _download(path: Path, today: date, silent_seconds: float | None) -> None:
     # is ever read, and two queries at once cannot mix their files. The folder is
     # made before the request: where nothing can be written, a failure could not
     # be recorded either, so no request is made.
-    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+    _clear_left_overs(path.parent)
+    with tempfile.TemporaryDirectory(prefix=BUILD_PREFIX, dir=path.parent) as folder:
         archive = fetch(TIMETABLE_URL, DOWNLOAD_SECONDS, silent_seconds)
         built = Path(folder) / path.name
         _build(archive, built, today)
         built.replace(path)
+
+
+def _clear_left_overs(data_dir: Path) -> None:
+    """Delete the build folders that killed programs left behind."""
+    oldest = _utc_now().timestamp() - LEFT_OVER.total_seconds()
+    for folder in data_dir.glob(f"{BUILD_PREFIX}*"):
+        # Another program may delete it at the same moment.
+        with suppress(OSError):
+            if folder.stat().st_mtime < oldest:
+                shutil.rmtree(folder)
 
 
 def _build(archive: bytes, path: Path, today: date) -> None:
