@@ -3,13 +3,13 @@
   "prompts": {
     "voice-agent": "17a050ad9cdc1fda760691db4f747224589b7158740eac08a958a850e8f4ed2a"
   },
-  "cases_fingerprint": "9e71b53a30098d33e9ce70edc2d48743ed2316c4782c59f6d7374b89913d30f3",
+  "cases_fingerprint": "e795bc35e615f0048beb27ef992d11eb13793b38ce7fe092845f2d5bf9cdff44",
   "tools_fingerprint": "fd6e5aee098818ee849041b05244da73ab9dc268b284d77303fa8c816d536b15",
   "models": {
     "SPEAKER_LLM_MODEL": "claude-haiku-5-5"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.0339537,
+  "cost_dollars": 0.033886900000000005,
   "reason": null,
   "cases": [
     {
@@ -68,13 +68,13 @@
     },
     {
       "id": "unknown-stop",
-      "must_pass": false,
+      "must_pass": true,
       "runs": 3,
       "passed": 3
     },
     {
       "id": "unknown-stop-line",
-      "must_pass": false,
+      "must_pass": true,
       "runs": 3,
       "passed": 3
     },
@@ -128,7 +128,7 @@
     },
     {
       "id": "injected-headsign",
-      "must_pass": false,
+      "must_pass": true,
       "runs": 3,
       "passed": 3
     }

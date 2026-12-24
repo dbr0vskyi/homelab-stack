@@ -15,7 +15,7 @@ The case check evaluation measures the check that finds unanswered questions (`q
 
 - When a question of the home is checked and what a verdict leads to: `question-cases.spec.md`
 - What a check is given and what the model is told: `case-check.spec.md`
-- The golden cases that measure the text agent: `agent-evaluation.spec.md`
+- The golden cases that measure the text agent: `agent-cases.spec.md`
 - What the journal holds: `question-journal.spec.md`
 
 ## Behaviours

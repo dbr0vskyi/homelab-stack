@@ -16,7 +16,8 @@ A score is the accepted result of a suite, kept in the repository as a small fil
 
 - How a case is run, which cases get further runs and when an evaluation stops: `evaluation.spec.md`
 - That CI runs the merge check: `dev-checks.spec.md`
-- Which suites the voice agent has and where their latest reports are kept: `agent-evaluation.spec.md`
+- Which suites the voice agent has: `agent-cases.spec.md`
+- Where the latest reports of those suites are kept: `agent-evaluation.spec.md`
 
 ## Behaviours
 

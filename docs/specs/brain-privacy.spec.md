@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What of its runs the brain never writes or sends: the name of a conversation, which can hold the number of an account, the values of the secret settings in a reply, the words of a feature request and anything for LangSmith.
+What of its runs the brain never writes or sends: the name of a conversation, which can hold the number of an account, the values of the secret settings in a reply, the words of a feature request in a reply's tool calls, in a trace of its call and in a log line, and anything for LangSmith.
 
 ## Depends on
 
