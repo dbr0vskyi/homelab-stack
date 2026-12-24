@@ -212,12 +212,23 @@ def test_the_audio_is_passed_from_memory_and_no_file_is_written(
 
 
 @pytest.mark.parametrize("written", ["", "  ", " ...", "[BLANK_AUDIO]", "(coughs) *music* ♪"])
+# TURN-AC43
 def test_a_transcript_without_a_word_counts_as_no_words(
     engine: FakeWhisper, tmp_path: Path, written: str
 ) -> None:
     engine.answer(written)
 
     assert transcribe(tmp_path) == ""
+
+
+@pytest.mark.parametrize("written", ["(laughs) 17?", "[door] a *music*"])
+# TURN-AC43
+def test_a_word_beside_sound_labels_keeps_the_whole_text(
+    engine: FakeWhisper, tmp_path: Path, written: str
+) -> None:
+    engine.answer(written)
+
+    assert transcribe(tmp_path) == written
 
 
 # TURN-AC4

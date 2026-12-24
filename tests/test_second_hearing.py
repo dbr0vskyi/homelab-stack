@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import sys
+import threading
 import wave
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -363,6 +365,77 @@ def test_without_busy_stops_the_first_text_is_the_transcript(
     assert len(engine.builds) == 1  # the same process
     warning = "No second hearing, the busy stops could not be read: RuntimeError"
     assert messages(caplog) == ([warning, warning] if fails else [])
+
+
+# HEAR-AC5
+def test_a_slow_reading_of_the_busy_stops_is_not_waited_for(
+    engine: FakeWhisper, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    scripted(engine)
+    released = threading.Event()
+
+    def busy_stops() -> list[str]:
+        released.wait(30)
+        return BUSY
+
+    async def work(made: WhisperTranscriber) -> str:
+        try:
+            return await made.transcribe(speech(1))
+        finally:
+            assert not released.is_set()
+            released.set()
+
+    assert use(transcriber(busy_stops=busy_stops, second_seconds=0.2), work) == FIRST
+
+    assert len(engine.calls) == 1
+    assert messages(caplog) == ["No second hearing, the busy stops could not be read: TimeoutError"]
+
+
+# HEAR-AC3, HEAR-AC8, AC 5
+def test_the_gateway_and_voice_check_use_limits_of_4_seconds(tmp_path: Path) -> None:
+    made = make_transcriber(tmp_path, Language.EN, busy_stops=lambda: BUSY)
+
+    assert (made._first_seconds, made._second_seconds) == (4.0, 4.0)
+
+
+# A program whose line for a recording comes well after its reply.
+LATE_LINES = """
+import struct, sys, time
+from homespeaker.voice.whisper_program import END_OF_RECORDING
+into, out = sys.stdin.buffer, sys.stdout.buffer
+def reply(text):
+    out.write(struct.pack(">I", len(text)) + text)
+    out.flush()
+into.readline()
+reply(b"")
+number = 0
+while header := into.read(4):
+    into.read(struct.unpack(">I", header)[0])
+    into.read(struct.unpack(">I", into.read(4))[0])
+    number += 1
+    reply(b"What time is it?")
+    time.sleep(0.3)
+    print(f"late line {number}", END_OF_RECORDING, sep="\\n", file=sys.stderr, flush=True)
+"""
+
+
+# FUP-AC13, AC 8
+def test_a_recordings_late_lines_are_logged_before_its_text_is_given(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="whisper")
+    config = Config(model="model", language="en", prompt=None)
+    made = WhisperTranscriber(config, command=(sys.executable, "-c", LATE_LINES))
+
+    async def work(made: WhisperTranscriber) -> list[list[str]]:
+        logged = []
+        for _ in range(2):
+            await made.transcribe(speech(0.1))
+            logged.append([r.getMessage() for r in caplog.records if r.name == "whisper"])
+        return logged
+
+    assert use(made, work) == [["late line 1"], ["late line 1", "late line 2"]]
 
 
 @pytest.mark.parametrize(

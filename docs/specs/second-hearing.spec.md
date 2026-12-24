@@ -52,9 +52,10 @@ WHEN the first hint lists 25 names or more THE program SHALL not hear a recordin
 
 ### HEAR-B5 No second hearing without a cached timetable
 
-WHEN no cached timetable can be read THE program SHALL not hear a recording a second time.
+WHEN no cached timetable can be read, or its busiest stops are not there 4 seconds after they were asked for, THE program SHALL not hear a recording a second time.
 
 - GIVEN an empty data folder, or a cached file that cannot be read as a timetable, WHEN a tram question has been heard THEN it is not heard a second time and no timetable is requested (TRAM-B52)
+- GIVEN a disk so slow that the busiest stops are not read within 4 seconds WHEN a tram question has been heard THEN the first text is the transcript, without a wait for them
 - GIVEN a timetable cached a week ago WHEN a tram question has been heard THEN it is heard a second time and no timetable is requested (TRAM-B52)
 
 ### HEAR-B6 The second hint adds the busiest stops
@@ -117,7 +118,7 @@ WHEN speech-to-text has read a recording's sound THE program SHALL write none of
 - HEAR-AC2 (HEAR-B2): A first text of words of ending only is followed by no second hearing, in a turn of the wake word too
 - HEAR-AC3 (HEAR-B3): A first hearing of more than 4 seconds is followed by no second one, and its text is the transcript
 - HEAR-AC4 (HEAR-B4): With 25 names or more in the first hint no recording is heard a second time
-- HEAR-AC5 (HEAR-B5): With no cached timetable that can be read a tram question is heard once, and with a copy from an earlier day twice, with no request for the timetable in either case
+- HEAR-AC5 (HEAR-B5): With no cached timetable that can be read, or one whose busiest stops take more than 4 seconds to read, a tram question is heard once, and with a copy from an earlier day twice, with no request for the timetable in either case
 - HEAR-AC6 (HEAR-B6): The second hint has the form of the first and holds every name of the first in its order, then the busiest stops not among them, the busiest first, 20 of them at most and never more than 25 names in all
 - HEAR-AC7 (HEAR-B7): The second text is the transcript when it holds a tram word and the first is otherwise, also when the second is empty, and the agent is asked the transcript
 - HEAR-AC8 (HEAR-B8): A second hearing that fails or has not ended after 4 seconds leaves the first text as the transcript, the turn is answered and no speech model counts as failed

@@ -184,8 +184,10 @@ class WhisperTranscriber:
         ):
             return first
         try:
-            # In a thread: it may read a large timetable.
-            busy = await asyncio.to_thread(self._busy_stops)
+            # In a thread: it may read a large timetable, and a slow disk must not
+            # hold up the turn.
+            async with asyncio.timeout(self._second_seconds):
+                busy = await asyncio.to_thread(self._busy_stops)
         except Exception as error:
             logger.warning(
                 "No second hearing, the busy stops could not be read: %s", type(error).__name__
