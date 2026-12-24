@@ -1,7 +1,7 @@
 """The rules of talking on without the wake word (follow-up-turn.spec.md).
 
-Which answer is the word of silence, which words end a conversation, and when
-the device is asked to listen again.
+Which answer is the word of silence, and when the device is asked to listen
+again. The words that end a conversation are in `voice/words.py`.
 """
 
 from __future__ import annotations
@@ -21,28 +21,12 @@ FOLLOW_UP_PHRASE = "follow-up"
 _ONLY_SILENT = re.compile(r"[\W_]*silent[\W_]*", re.IGNORECASE)
 _SILENT_WORD = re.compile(r"\bSILENT\b")
 
-# Words of ending, without apostrophes and hyphens, which the transcript loses too.
-_ENDINGS = re.compile(
-    r"(?:(?:stop|thanks|thank you|thats all|thats it|no thanks|never ?mind|goodbye|okay|ok) )+"
-)
-# The two spellings of a word that may stand beside the others but ends nothing by itself.
-_OKAY = {"okay", "ok"}
-_DROPPED = re.compile(r"['\u2019-]")
-_PUNCTUATION = re.compile(r"[^\w\s]")
-
 logger = logging.getLogger(__name__)
 
 
 def is_silence(answer: str) -> bool:
     """Whether the answer is the word of silence, which is never spoken."""
     return bool(_ONLY_SILENT.fullmatch(answer) or _SILENT_WORD.search(answer))
-
-
-def is_ending(transcript: str) -> bool:
-    """Whether the transcript holds only words of ending (FUP-B7)."""
-    words = _PUNCTUATION.sub(" ", _DROPPED.sub("", transcript.casefold())).split()
-    # An "okay" alone, or repeated, says nothing about ending.
-    return not set(words) <= _OKAY and bool(_ENDINGS.fullmatch("".join(f"{w} " for w in words)))
 
 
 class FollowUps:

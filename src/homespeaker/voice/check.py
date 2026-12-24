@@ -7,6 +7,7 @@ away: nothing here writes audio.
 from __future__ import annotations
 
 import asyncio
+import functools
 import sys
 from collections.abc import Sequence
 from enum import Enum, auto
@@ -16,6 +17,7 @@ from typing import Protocol
 from homespeaker import agent, tracing
 from homespeaker.records import FailedTurn, StageTime
 from homespeaker.settings import Settings
+from homespeaker.trams.board import busiest_stops
 from homespeaker.voice import stages
 from homespeaker.voice.audio import read_wav
 from homespeaker.voice.models import WHISPER, ModelError, ensure_model, voice_file, voice_for
@@ -49,8 +51,12 @@ def load_speech_models(settings: Settings) -> tuple[OwnTranscriber, _OwnSynthesi
     """Fetch what is missing and make both stages. Tests replace it."""
     whisper = ensure_model(settings.data_dir, WHISPER)
     voice = ensure_model(settings.data_dir, voice_for(settings.language))
+    # Called only for a second hearing, so that the timetable is read when it is needed.
+    busy_stops = functools.partial(busiest_stops, settings.data_dir)
     return (
-        make_transcriber(whisper, settings.language, more_names=settings.place_names),
+        make_transcriber(
+            whisper, settings.language, more_names=settings.place_names, busy_stops=busy_stops
+        ),
         PiperSynthesizer(voice_file(voice, settings.language)),
     )
 
