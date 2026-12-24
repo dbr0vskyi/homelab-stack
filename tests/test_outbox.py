@@ -86,9 +86,9 @@ def test_details_that_cannot_be_read_do_not_hold_a_message_back(
 
 
 @pytest.mark.parametrize("room", [1_000, 0], ids=["for the text alone", "for nothing"])
-# OUT-AC19
+# OUT-AC19, AC 10
 def test_a_message_is_kept_without_details_that_do_not_fit(
-    monkeypatch: pytest.MonkeyPatch, room: int
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, room: int
 ) -> None:
     write = Path.write_text
 
@@ -104,10 +104,15 @@ def test_a_message_is_kept_without_details_that_do_not_fit(
         outbox.send(Settings(), "One.", details=long)
         waiting = [(m.text, m.details) for _, m in outbox.waiting(Settings())]
         assert waiting == [("One.", None)]
+        # The answer will arrive without buttons: one warning says why, by type only.
+        assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+            (logging.WARNING, "An answer's details cannot be kept: OSError")
+        ]
     else:
         with pytest.raises(OSError, match="No space left"):
             outbox.send(Settings(), "One.", details=long)
         assert list((Settings().data_dir / outbox.FOLDER).iterdir()) == []
+        assert caplog.records == []  # the caller is told by the error
 
 
 # OUT-AC5

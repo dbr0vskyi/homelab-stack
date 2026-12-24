@@ -73,10 +73,13 @@ def send(
     message = OutgoingMessage(text=text, conversation=conversation, details=details)
     try:
         _write(file, message)
-    except OSError:
+    except OSError as error:
         if details is None:
             raise
         _write(file, message.model_copy(update={"details": None}))
+        # The text will arrive without buttons, so say why. The type only: the
+        # message of an OSError holds a path.
+        logger.warning("An answer's details cannot be kept: %s", type(error).__name__)
 
 
 def _write(file: Path, message: OutgoingMessage) -> None:

@@ -678,6 +678,21 @@ def test_a_waiting_press_is_done_also_when_no_reply_to_it_is_taken(
     assert telegram.sent == []
 
 
+# BTN-AC12, AC 5: the answer was young enough when the press was made, and is past
+# its 48 hours by the time the bot starts.
+def test_a_waiting_press_marks_an_answer_that_grew_old_while_the_bot_was_stopped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answer_id = keep(ago=timedelta(hours=50))
+
+    telegram = pressed(monkeypatch, FakeTelegram(*presses(answer_id, "good")))
+
+    kept = held(answer_id)
+    assert kept is not None
+    assert kept.verdict is Verdict.GOOD
+    assert labels(telegram.shown[9]) == GOOD
+
+
 @pytest.mark.parametrize(
     ("days", "unmarked_stays"), [("0", False), ("1", True)], ids=["zero days", "one day"]
 )

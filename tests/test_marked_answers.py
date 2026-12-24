@@ -532,30 +532,37 @@ def test_tidy_deletes_old_leftovers_and_leaves_unreadable_files(data_dir: Path) 
 
 
 # MARK-AC11, AC 9
-def test_the_running_program_tidies_at_its_start_and_again(
+def test_the_running_program_tidies_after_a_while_and_again(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(store, "TIDY_SECONDS", 0.01)
     long_ago = AnswerStore(Settings(), now=lambda: datetime.now(UTC) - 72 * HOUR)
-    at_start = keep(long_ago)
+    old = keep(long_ago)
+
+    # Not at the start: a press made while the bot was stopped may still wait for it.
+    with store.tidied(Settings()):
+        pass
+    assert file_of(data_dir, old).exists()
+
+    monkeypatch.setattr(store, "TIDY_SECONDS", 0.01)
     gone = threading.Event()
     real_unlink = Path.unlink
+    awaited = file_of(data_dir, old)
 
     def unlink(path: Path, missing_ok: bool = False) -> None:
         real_unlink(path, missing_ok=missing_ok)
-        if path == later_file:
+        if path == awaited:
             gone.set()
 
-    later_file: Path | None = None
+    monkeypatch.setattr(Path, "unlink", unlink)
     with store.tidied(Settings()):
-        assert not file_of(data_dir, at_start).exists()
-        monkeypatch.setattr(Path, "unlink", unlink)
+        assert gone.wait(30)
         # A leftover, made aside and moved in with its age already old.
         aside = data_dir / "aside"
         aside.write_text("cut short")
         age(aside, datetime.now(UTC) - 72 * HOUR)
-        later_file = data_dir / "marked" / "later.tmp"
-        aside.rename(later_file)
+        gone.clear()
+        awaited = data_dir / "marked" / "later.tmp"
+        aside.rename(awaited)
 
         assert gone.wait(30)
 

@@ -244,9 +244,15 @@ def _read(file: Path) -> KeptAnswer | None:
 
 @contextmanager
 def tidied(settings: Settings) -> Iterator[None]:
-    """Tidy the answers now, and every `TIDY_SECONDS` while the `with` block runs."""
+    """Tidy the answers every `TIDY_SECONDS` while the `with` block runs.
+
+    Only 0 days tidies at once too (MARK-B21). Otherwise an answer may have grown
+    old while the bot was stopped, with a press for it still waiting at Telegram
+    (BTN-B19), so the bot gets time to handle that press first.
+    """
     store = AnswerStore(settings)
-    store.tidy()
+    if settings.case_days == 0:
+        store.tidy()
     stopped = threading.Event()
 
     def repeat() -> None:

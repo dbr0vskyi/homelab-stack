@@ -20,13 +20,19 @@
 | AC 14 | done | `tests/test_telegram_bot.py::test_a_waiting_press_alone_lists_no_account` |
 | AC 15 | done | `tests/test_marked_answers.py::test_the_setup_guide_says_what_is_kept_and_how_to_delete_it` |
 
+## Review findings
+
+- Finding 1 (criterion 5): the bot no longer deletes answers for their age as it starts, so a waiting press is handled first. The first such tidying comes an hour after the start; `SPEAKER_CASE_DAYS=0` still tidies at the start. Test: `tests/test_answer_buttons.py::test_a_waiting_press_marks_an_answer_that_grew_old_while_the_bot_was_stopped`
+- Finding 2 (criterion 10): a message kept without its details now logs one warning with the type of the error. Test: `tests/test_outbox.py::test_a_message_is_kept_without_details_that_do_not_fit`
+- Findings 3 and 4 are not blocking and are left as they are
+
 ## Verification
 
-The phases ran only the test files of their own rows. The results of the plan's commands as a whole are the gate's evidence.
+Earlier visits ran only the test files of their own rows. The results of the plan's commands as a whole are the gate's evidence.
 
-- `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py`: after the owner's test changes its two files were run one by one, `tests/test_marked_answers.py` 53 passed and `tests/test_answer_buttons.py` 36 passed
-- `uv run pytest tests/test_telegram_bot.py tests/test_outbox.py tests/test_brain_tasks.py tests/test_brain_service.py tests/test_brain_reply.py tests/test_cli.py`: not run as one command by the phases; `tests/test_outbox.py`, `tests/test_brain_tasks.py` and `tests/test_brain_service.py` had 119 passed; `tests/test_brain_reply.py` and `tests/test_cli.py` were not run by any phase
-- `make check`: not run by the phases; they ran ruff check, ruff format --check and mypy on their changes, all clean
+- `uv run pytest tests/test_marked_answers.py tests/test_answer_buttons.py`: not run as one command; on this visit these two files and `tests/test_outbox.py` were run together, 105 passed (the three new assertions failed before the fixes)
+- `uv run pytest tests/test_telegram_bot.py tests/test_outbox.py tests/test_brain_tasks.py tests/test_brain_service.py tests/test_brain_reply.py tests/test_cli.py`: not run as one command by the code step's sessions
+- `make check`: not run by the code step's sessions before this report
 
 ## Specs outside the plan's front matter
 
@@ -38,6 +44,8 @@ Searched `docs/specs/` for what the changed source files give to someone outside
 
 ## Deviations
 
+- Design "Store" of the plan says `tidied` tidies now and every hour. That lost a waiting press (review finding 1), so with `SPEAKER_CASE_DAYS` above 0 it first tidies after an hour; the test of row 1.3 that expected a tidying at entry is changed with it. Two limits remain: a bot that cannot reach Telegram for more than an hour after its start can still delete an answer whose press waits, and a bot restarted more often than hourly deletes nothing for age
+- The warning of review finding 2 comes from criterion 10; no spec behaviour states it, and no spec is edited because the plan names no such change
 - Row 1.1 asks for a result over `REPLY_TEXT_CHARS`: the 2001-character case is dropped on the owner's feedback, because a reply's calls are cut to 2000, so the 2000 case stands for a cut result
 - MARK-AC5 also has a test in `tests/test_answer_buttons.py`, besides the one of row 1.1: only the bot and the brain together show that a written question with two answered ones before it keeps the later one alone
 - `docs/research/telegram-polling-across-restarts.rsrch.md` (row 5.5): besides the sentence of F4, the end of one sentence of F5 is reworded to "until the bot has first named the kinds it asks for", because the change made "until the bot has first asked for `message` only" stale
