@@ -4,6 +4,8 @@
 
 The words of a feature request must reach no log line, and the bot sends them to Telegram through a library (gap G1 and uncertainty U5 of `docs/tasks/keep-feature-requests.triage.md`). `SPEAKER_LOG_LEVEL=DEBUG` writes the debug lines of libraries too. Which lines of the Telegram library and of its HTTP client hold the text of a sent message was unknown. It decides what the plan has to keep out of the log.
 
+A press of a button brings back the message that holds the button, and the bot changes that message's buttons. Which lines quote the message then decides what the plan has to keep out of the log for a press (gap G9 of `docs/tasks/telegram-thumbs.triage.md`).
+
 ## Sources consulted
 
 | Source | Type | Where |
@@ -17,6 +19,8 @@ The words of a feature request must reach no log line, and the bot sends them to
 | httpx 0.28.1, client | code | https://raw.githubusercontent.com/encode/httpx/0.28.1/httpx/_client.py |
 | httpcore 1.0.9, trace lines | code | https://raw.githubusercontent.com/encode/httpcore/1.0.9/httpcore/_trace.py |
 | The program's logging and sending | code | `src/homespeaker/logs.py`, `src/homespeaker/redaction.py`, `src/homespeaker/telegram/bot.py` |
+| python-telegram-bot 22.8, `Application` | code | https://raw.githubusercontent.com/python-telegram-bot/python-telegram-bot/v22.8/src/telegram/ext/_application.py |
+| python-telegram-bot 22.8, `TelegramObject` | code | https://raw.githubusercontent.com/python-telegram-bot/python-telegram-bot/v22.8/src/telegram/_telegramobject.py |
 
 The versions are those of `uv.lock`.
 
@@ -46,12 +50,29 @@ httpx writes the method, the address and the status at INFO. The address holds t
 
 `configure_logging` sets the level of the root logger only (`src/homespeaker/logs.py`, lines 151-167), so the library's debug lines are written at `SPEAKER_LOG_LEVEL=DEBUG`. The log redaction masks keys, not message texts. The bot sends through `app.bot.send_message` (`src/homespeaker/telegram/bot.py`, lines 276-280).
 
+### F7 An update that arrives is written whole at DEBUG `supported`
+
+The reply to `getUpdates` passes through `Bot._do_post`, so the line of F2 holds every update that arrives, a press with the message that holds its button. `Application` also writes `Processing update %s` and, at a stop, `Dropping pending update: %s` at DEBUG, and `Error while building CallbackContext for update %s` at CRITICAL. An update is printed with every public attribute that is not empty, those of the objects in it included (`TelegramObject.__repr__`).
+
+### F8 An edit of a message's buttons writes the message `supported`
+
+`edit_message_reply_markup` sends through `_send_message`, so the reply, which is the edited message with its text, is written by the line of F2.
+
+### F9 Updates that cannot be read are written above DEBUG `supported`
+
+`Bot.get_updates` writes `Error while parsing updates! Received data was %r` with the whole list at CRITICAL, as F5 does for a reply that is not JSON.
+
+### F10 The program's filter finds none of these lines by a press `supported`
+
+It drops a record only where the record holds `reply_to_message`, `pinned_message` or `quote` (`src/homespeaker/telegram/bot.py`, lines 63-64 and 274-285). A line about a press or about changed buttons holds the answer as an ordinary message and passes it.
+
 ## Conclusions
 
 1. At `SPEAKER_LOG_LEVEL=DEBUG`, one send of a message that holds a feature request writes its words into two log lines (F1, F2, F6).
-2. At INFO and higher, no line of the library or of its HTTP client that was read holds them, except where Telegram's reply cannot be read (F4, F5).
+2. At INFO and higher, no line of the library or of its HTTP client that was read holds them, except where Telegram's reply or an update cannot be read (F4, F5, F9).
 3. A rule that no log line holds the words of a message needs the library's debug lines kept out of that send, or the logger of F3 kept above DEBUG (F1, F3).
+4. A rule that no log line quotes the message of a press needs the lines of F2 and F7 kept out for the update of a press, those of F8 for the change of its buttons and those of F5 and F9 for data that cannot be read (F10).
 
 ## Open questions
 
-- Not read: the lines the library writes about updates that arrive, which are not messages the bot sends.
+- The lines of F7 to F9 were read in the library's source, not observed with a press.

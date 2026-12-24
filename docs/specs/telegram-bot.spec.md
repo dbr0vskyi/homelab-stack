@@ -23,6 +23,7 @@ The Telegram bot, `homespeaker telegram`, carries text between approved people a
 - How a program of the home writes first: `outbox.spec.md`
 - Which questions the journal holds and what an entry says: `question-journal.spec.md`
 - When a question is checked and what a check finds: `question-cases.spec.md`
+- The buttons under an answer, and what a press of one does: `answer-buttons.spec.md`
 - The list of the services the stack defines and how setup starts the bot: `overview.spec.md`
 
 ## Behaviours
@@ -186,10 +187,10 @@ WHEN an alert cannot be sent, or a message of the outbox cannot be sent for the 
 
 ### TGB-B12 The log holds no words and no accounts
 
-WHEN the bot or the gateway handles a question, or the bot handles any other message, THE program SHALL keep the words of questions and messages, account numbers and the text of errors about them out of every log line above DEBUG.
+WHEN the bot or the gateway handles a question, or the bot handles any other message or a press of a button, THE program SHALL keep the words of questions, answers and messages, account numbers and the text of errors about them out of every log line above DEBUG.
 
 - GIVEN a question that fails WHEN the failure is logged THEN no line at INFO or higher holds a word of it, the account's number or the provider's message
-- GIVEN a message of an account, or for a chat, that is not approved WHEN the bot drops it THEN no line at INFO or higher holds its words or the number
+- GIVEN a message or a press of an account that is not approved, or a message for such a chat, WHEN the bot drops it THEN no line at INFO or higher holds a word of the message or of the pressed answer, or the number
 - GIVEN an alert or a message of the outbox that cannot be sent WHEN the failure is logged THEN the line names the kind of error and holds neither the words nor the number
 
 ### TGB-B19 A long answer holds up only its own chat
@@ -214,13 +215,21 @@ WHEN `homespeaker telegram --list-accounts` gets 100 updates from Telegram, the 
 
 - GIVEN 100 messages waiting WHEN the command runs THEN it lists their accounts, prints that line and exits 0
 - GIVEN 99 messages waiting WHEN the command runs THEN it prints no such line
+- GIVEN 99 messages and one press of a button waiting WHEN the command runs THEN it prints that line
 
 ### TGB-B38 Listing takes no message away
 
-WHEN `homespeaker telegram --list-accounts` runs THE command SHALL leave every message that waits at Telegram waiting there for the bot.
+WHEN `homespeaker telegram --list-accounts` runs THE command SHALL leave every message and every press of a button that waits at Telegram waiting there for the bot.
 
 - GIVEN a text that the command has listed WHEN the bot starts THEN it is answered
 - GIVEN 101 messages waiting WHEN the command has run THEN all 101 still wait at Telegram
+- GIVEN a press of a button waiting WHEN the command has run THEN it still waits at Telegram
+
+### TGB-B48 Listing stops no later press
+
+WHEN `homespeaker telegram --list-accounts` runs THE command SHALL leave Telegram holding for the bot the presses of buttons that are made later while no bot runs.
+
+- GIVEN a stopped bot on which the command has run WHEN a button is then pressed THEN Telegram holds that press for the bot
 
 ### TGB-B32 Listing needs no account and no Claude key
 
@@ -239,6 +248,7 @@ WHEN `homespeaker telegram --list-accounts` runs while `TELEGRAM_BOT_TOKEN` is n
 WHEN `homespeaker telegram --list-accounts` finds no message waiting at Telegram THE command SHALL print a line that says nobody wrote to the bot in the last day, and exit with code 0.
 
 - GIVEN a bot that nobody has written to WHEN the command runs THEN it says so and exits 0
+- GIVEN only a press of a button waiting WHEN the command runs THEN it says that nobody wrote and exits 0
 
 ### TGB-B34 Listing that cannot ask Telegram fails
 
@@ -295,7 +305,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC5 (TGB-B5): With a brain that is not running, one that closes the connection during the wait and one whose run fails, the account gets the reply's sentence and nothing of a cause, and its next question is answered
 - TGB-AC6 (TGB-B6): A command and a photo from an approved account each get their sentence, and neither asks the brain nor calls a model
 - TGB-AC10 (TGB-B11): An alert whose sending fails is sent at the next check, once
-- TGB-AC11 (TGB-B12): After an answered and a failed question no log line at INFO or higher holds a word of the question or the answer, the account's number or the token
+- TGB-AC11 (TGB-B12): After an answered and a failed question and a press under the answer no log line at INFO or higher holds a word of the question or the answer, the account's number or the token
 - TGB-AC14 (TGB-B15): `--list-accounts` prints the number of an account whose message waits, and nothing is sent
 - TGB-AC17 (TGB-B11): A message of the outbox whose sending fails for the moment stays there and is sent at a later try
 - TGB-AC18 (TGB-B19): While one account's question is being answered, another account gets its answer, and the brain's replies that the bot sends to one account keep the order of its questions
@@ -309,7 +319,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC26 (TGB-B27): While a question waits for its reply the chat gets the typing sign, and a command and a photo get none
 - TGB-AC29 (TGB-B30): The text of a reply that Telegram did not take is not sent at a later time
 - TGB-AC30 (TGB-B31): An edited message gets no reply and causes no model call
-- TGB-AC31 (TGB-B12): A stranger's message, a dropped message of the outbox and one that cannot be sent leave no log line at INFO or higher with their words or an account's number
+- TGB-AC31 (TGB-B12): A stranger's message or press, a dropped message of the outbox and one that cannot be sent leave no log line at INFO or higher with a word of the message or of the pressed answer, or with an account's number
 - TGB-AC32 (TGB-B15): An account that wrote twice, approved or not, is listed once
 - TGB-AC33 (TGB-B32): `--list-accounts` with the token set and neither accounts nor a Claude key lists the accounts and exits 0
 - TGB-AC34 (TGB-B33): With no message waiting, `--list-accounts` says that nobody wrote and exits 0
@@ -317,7 +327,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC36 (TGB-B35): The setup guide shows how to create the bot, list the account numbers and start the bot
 - TGB-AC37 (TGB-B36): `--list-accounts` without the token exits 2 and names `TELEGRAM_BOT_TOKEN`
 - TGB-AC38 (TGB-B15): With 101 messages waiting, `--list-accounts` lists an account whose only message is the 100th oldest and not one whose only message is the newest
-- TGB-AC39 (TGB-B37): `--list-accounts` says that accounts may be missing when 100 messages wait, and not when 99 do
+- TGB-AC39 (TGB-B37): `--list-accounts` says that accounts may be missing when 100 messages or presses of buttons wait, and not when 99 do
 - TGB-AC40 (TGB-B38): After `--list-accounts` has run with 101 messages waiting, Telegram still holds all 101 for the bot
 - TGB-AC41 (TGB-B39): With SIGTERM sent while a question is being answered, the chat gets the reply's text, that of a pending reply included, and the command then exits with code 0
 - TGB-AC42 (TGB-B41): With SIGTERM sent while a question is being answered, the journal holds, when the command has exited, the entry that JRN-B3 gives that question
@@ -328,3 +338,5 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC48 (TGB-B2, TGB-B18): A question that the brain does not answer within 60 seconds gets the pending reply's text in its chat, and its result arrives in that chat through the outbox, also when the bot was restarted in between
 - TGB-AC49 (TGB-B46): The request that reaches Telegram for an answer, for a message of the outbox and for an alert holds the message's text as plain text, with its links and characters such as `*` unchanged
 - TGB-AC50 (TGB-B47): The request that reaches Telegram for an answer, for each part of a long one, for the greeting, for the hint about messages that are not text, for a message of the outbox and for an alert to the owner asks for no link preview
+- TGB-AC51 (TGB-B15, TGB-B33): With a press of a button and no message waiting, `--list-accounts` lists no account, says that nobody wrote and exits 0
+- TGB-AC52 (TGB-B38, TGB-B48): After `--list-accounts` has run with the bot stopped, a press made before it and a press made after it still wait at Telegram for the bot

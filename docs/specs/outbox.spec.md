@@ -8,12 +8,15 @@ The outbox is a folder in the data folder where programs of the home leave messa
 
 - `telegram-bot.spec.md`: the bot that sends, trying again what could not be sent, sending a long message in several parts and keeping words and account numbers out of the log
 - `settings.spec.md`: the data folder that `SPEAKER_DATA_DIR` names
+- `marked-answers.spec.md`: the details of an answer
 - Outside: Telegram's Bot API
 
 ## Does not own
 
 - Trying again what could not be sent, and sending a long message in parts: `telegram-bot.spec.md`
 - Keeping the words of messages and account numbers out of the log: `telegram-bot.spec.md`
+- What the details of an answer hold: `marked-answers.spec.md`
+- The buttons under an answer that arrives from the outbox: `answer-buttons.spec.md`
 
 ## Behaviours
 
@@ -39,10 +42,11 @@ WHEN several messages for one chat wait in the outbox THE bot SHALL send them in
 
 ### OUT-B1 Leaving a message needs no running bot
 
-WHEN a program calls the outbox's Python function with the settings, a text and, passed by name, an optional conversation THE function SHALL keep that message in the outbox of the data folder (CFG-B2), whether or not a bot runs.
+WHEN a program calls the outbox's Python function with the settings, a text and, passed by name, an optional conversation and optional details of an answer (MARK-B6) THE function SHALL keep that message, with what it was given, in the outbox of the data folder (CFG-B2), whether or not a bot runs.
 
 - GIVEN no running bot WHEN a program leaves a message THEN the call returns and the message waits in the outbox
 - GIVEN a conversation passed by position and not by name WHEN the function is called THEN it raises an error and keeps nothing
+- GIVEN details of an answer passed by name WHEN a program leaves a message THEN the waiting message holds them
 
 ### OUT-B2 A message without words is refused
 
@@ -118,12 +122,30 @@ WHEN only the first parts of a long message of the outbox (TGB-B23) have been se
 - GIVEN a message of two parts whose second part Telegram does not take for the moment WHEN the bot next tries THEN both parts are sent, the first a second time
 - GIVEN a message of two parts of which one has been sent WHEN the bot is restarted THEN both parts are sent, the first a second time
 
+### OUT-B15 A message without details has no buttons
+
+WHEN the bot sends a message of the outbox that holds no details of an answer THE bot SHALL send its text without buttons.
+
+- GIVEN a message left by a program that gives no details, whatever its version, WHEN the bot sends it THEN its text arrives without buttons
+
+### OUT-B16 Details that cannot be read do not hold a message back
+
+WHEN the bot reads a message of the outbox whose details of an answer it cannot read THE bot SHALL send its text without buttons.
+
+- GIVEN a waiting message whose text and conversation can be read and whose details cannot WHEN the bot looks into the outbox THEN its text arrives, with no button
+
+### OUT-B17 A message is kept without details that do not fit
+
+WHEN the data folder does not take a message with its details and does take it without them THE function SHALL keep the message without them.
+
+- GIVEN a disk with room for a short file only WHEN a program leaves a message with long details THEN the call returns and the message waits without them
+
 ## Acceptance criteria
 
 - TGB-AC16 (TGB-B18, OUT-B8, OUT-B9): A message left in the outbox arrives once, at the owner or in the approved chat it names, in the order left for that chat, and one for another account is not sent
 - OUT-AC8 (OUT-B8): A message for the conversation of no approved account is deleted with a warning and sent to nobody
 - OUT-AC9 (OUT-B9): Of two waiting messages for one chat the one left first arrives first
-- OUT-AC1 (OUT-B1): A message left while no bot runs waits in the outbox, and a conversation passed by position is refused
+- OUT-AC1 (OUT-B1): A message left while no bot runs waits in the outbox, with the details of an answer where the call gave them, and a conversation passed by position is refused
 - OUT-AC2 (OUT-B2): An empty text and one of white space only are refused and keep nothing
 - OUT-AC3 (OUT-B3): With a data folder that takes no file, leaving a message raises an operating system error
 - OUT-AC16 (OUT-B14): Where writing or renaming the file of a message fails, the call raises that error and the outbox holds no file of the message
@@ -137,3 +159,6 @@ WHEN only the first parts of a long message of the outbox (TGB-B23) have been se
 - OUT-AC13 (OUT-B11, TGB-B12): The warning for a message refused with the code 403 names `Forbidden`, the one for the code 400 names `BadRequest`, and neither holds a word of the message or an account number
 - OUT-AC14 (OUT-B12): A message whose sending fails with no connection, a rate limit, a server error or a revoked token stays in the outbox
 - OUT-AC15 (OUT-B13): While a message for one chat cannot be sent for the moment, a message for another chat arrives
+- OUT-AC17 (OUT-B15): A message of the outbox without details of an answer arrives with its text and no button
+- OUT-AC18 (OUT-B16): A waiting message whose details cannot be read arrives with its text and no button and is not dropped as damaged
+- OUT-AC19 (OUT-B17): Where the data folder takes a message without its details and not with them, the call returns and the message waits without them

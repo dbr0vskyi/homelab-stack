@@ -1,0 +1,281 @@
+# Marked answers
+
+## Purpose
+
+A marked answer is an answer of the brain that a person marked as good or bad. The home keeps it on the home server, in the data folder, with the question and what the answer rests on, so that it can later serve as a test case or be compared with a judge's verdict. What a mark needs is kept when the answer is sent, so that a mark can come days later and after a restart, and is deleted after 2 days where nobody marks it. `homespeaker marked` reads and deletes the marked answers, and the setup guide tells what is kept. A *kept answer* is one that the store holds, marked or not. Its *details* are what it holds of the question and of the answer (MARK-B6 to MARK-B13), and its *mark* is what MARK-B14 to MARK-B16 say. The store knows nothing of Telegram.
+
+## Depends on
+
+- `settings.spec.md`: the data folder, `SPEAKER_CASE_DAYS` and the masking of secrets
+- `case-store.spec.md`: how keys are masked in a case, and the listing of cases
+- `conversation-memory.spec.md`: what an exchange holds
+- `brain.spec.md`: the previous exchange of a chat and the earlier exchanges of a spoken question
+- `brain-records.spec.md`: where a reply cuts a result and whether it holds every tool call
+- `agent-traces.spec.md`: the versions of the prompts that a run's requests carried
+- `evaluation-report.spec.md`: what a run in a report holds and under which names
+- Outside: the system clock
+- Outside: the file permissions of the operating system
+
+## Does not own
+
+- Which messages have buttons, what a press does and who may press: `answer-buttons.spec.md`
+- With which late answer of a message the brain leaves its details: `brain-client.spec.md`
+- With which answer of a background task the brain leaves its details: `brain-tasks.spec.md`
+- How the details of a late answer travel to the bot: `outbox.spec.md`
+- The cases of questions that got no useful answer: `case-store.spec.md`
+
+## Behaviours
+
+### MARK-B1 Kept answers are in the data folder
+
+WHEN a program keeps an answer THE store SHALL write it into the data folder (CFG-B2) as one file for that answer, where every program that shares the folder finds it.
+
+- GIVEN an answer kept by the bot and then marked WHEN `homespeaker marked` runs on the same data folder THEN it lists the answer
+- GIVEN a marked answer WHEN `homespeaker unanswered` lists the cases (STORE-B6) THEN the answer is not among them
+
+### MARK-B2 Only the writer's user reads a kept answer
+
+WHEN the store writes a file that holds a kept answer THE store SHALL make it readable and writable by the user it runs as and by no other.
+
+- GIVEN a kept answer WHEN the permissions of its file are read THEN only its owner may read or write it
+- GIVEN a kept answer that was marked later WHEN the permissions of its file are read THEN only its owner may read or write it
+
+### MARK-B3 A file is whole or as it was
+
+WHEN the store writes the file of a kept answer THE store SHALL leave either the whole new file or what was there before, never a part of the new one.
+
+- GIVEN a disk that takes a new file and none of its words WHEN a new answer is kept THEN no file of it is left
+- GIVEN the same disk WHEN a mark is to be kept THEN the answer's file holds what it held before
+
+### MARK-B4 Keys are masked in a kept answer
+
+WHEN a kept answer would hold the value of a key or secret of a setting that the program keeping it has THE store SHALL hold `**********` in its place, as a case does (STORE-B3).
+
+- GIVEN `ANTHROPIC_API_KEY` set and a question that quotes its value WHEN the answer is kept THEN `**********` stands where the key was
+
+### MARK-B5 An account number only tells the chat
+
+WHEN the store keeps an answer THE store SHALL hold no account number but the one that is part of what tells which chat the answer was sent to.
+
+- GIVEN an answer sent to an approved account WHEN its file is read THEN the account's number stands in what names its chat and nowhere else
+
+### MARK-B34 An answer is kept when it is sent
+
+WHEN an answer has been sent to a chat while `SPEAKER_CASE_DAYS` is above 0 THE store SHALL hold it, not marked, with its details and what tells its chat, unless it could not be written (MARK-B24).
+
+- GIVEN an answer sent while `SPEAKER_CASE_DAYS` is 1 WHEN no button has been pressed THEN the store holds it
+- GIVEN an answer sent to a chat WHEN the bot is restarted and a button is then pressed a day later THEN the store still holds the answer
+
+### MARK-B6 A kept answer holds what was asked and answered
+
+WHEN the store keeps an answer THE store SHALL hold with it a new `id`, `asked_at` (when the brain was asked, or for a background task when its run began, with its time zone), `way_in` (`speaker` or `Telegram`), `question` (what was asked) and `answer` (the whole text that was sent).
+
+- GIVEN a written question whose long answer was sent in two messages WHEN it is kept THEN `way_in` is `Telegram` and `answer` holds the whole text
+- GIVEN the late answer to a spoken question WHEN it is kept THEN `way_in` is `speaker`, `question` is what was heard and `answer` is the text that the owner got
+- GIVEN the answer of a background task WHEN it is kept THEN `question` is the request the task was started for and `answer` is the whole message, the line with the request included
+
+### MARK-B7 A kept answer holds the exchanges before it
+
+WHEN the store keeps an answer THE store SHALL hold as `earlier` the exchanges (CONV-B1) that came before its question, each a question and an answer, as a list that is empty where there were none.
+
+- GIVEN a written question after an answered one in its chat WHEN its answer is kept THEN `earlier` holds that one exchange (BRAIN-B35)
+- GIVEN a spoken question that brought two earlier exchanges (BRAIN-B18) WHEN its late answer is kept THEN `earlier` holds both, the older first
+- GIVEN the answer of a background task WHEN it is kept THEN `earlier` is empty
+
+### MARK-B8 A kept answer holds what was read aloud
+
+WHEN the store keeps an answer THE store SHALL hold as `spoken` the words of the answer that were read aloud, and null for an answer that was only written.
+
+- GIVEN an answer sent to a chat WHEN it is kept THEN `spoken` is null
+- GIVEN the late answer to a spoken question, of which nothing was read aloud, WHEN it is kept THEN `spoken` is null
+
+### MARK-B9 A kept answer holds the run's tool calls
+
+WHEN the store keeps an answer whose tool calls are all known THE store SHALL hold as `tool_calls` the list of them, empty where the run made none.
+
+- GIVEN an answer whose run called no tool WHEN it is kept THEN `tool_calls` is an empty list
+- GIVEN an answer whose run searched the web twice WHEN it is kept THEN `tool_calls` holds both searches
+
+### MARK-B10 Tool calls that are not all known are null
+
+WHEN the store keeps an answer whose tool calls are not all known THE store SHALL hold null as `tool_calls`.
+
+- GIVEN a reply that does not say that it holds every tool call of its run (BREC-B37) WHEN its answer is kept THEN `tool_calls` is null
+
+### MARK-B11 A tool call holds what came of it
+
+WHEN the store keeps a tool call of an answer THE store SHALL hold its `name`, `arguments` and `result`, with `result_cut` true where the result was shortened.
+
+- GIVEN a result longer than a reply holds (BREC-B35) WHEN the call is kept THEN `result` is the shortened text and `result_cut` is true
+- GIVEN a result of 20 characters WHEN the call is kept THEN `result` holds it whole and `result_cut` is false
+
+### MARK-B12 A kept answer holds the prompts
+
+WHEN the store keeps an answer THE store SHALL hold as `prompts` each prompt that a known model request of its run carried, by name, with the version that was sent, as the run's trace gives it (TRACE-B19).
+
+- GIVEN an answer whose run researched on the web WHEN it is kept THEN `prompts` holds the prompts of the answering model and of the researcher
+- GIVEN an answer whose run's prompts are not known WHEN it is kept THEN `prompts` is empty
+
+### MARK-B13 A kept answer holds the models
+
+WHEN the store keeps an answer THE store SHALL hold as `models` the models that the known model requests of its run asked for, each once.
+
+- GIVEN an answer whose run asked one model three times and another once WHEN it is kept THEN `models` holds the two
+- GIVEN an answer whose run's requests are not known WHEN it is kept THEN `models` is empty
+
+### MARK-B14 A mark says how an answer was marked
+
+WHEN a person marks a kept answer THE store SHALL hold with it the `verdict` `good` or `bad`, the time of the mark with its time zone as `marked_at`, and as `signal` the kind of signal that made the mark, `button` for a press of a button.
+
+- GIVEN an answer marked with a button WHEN it is read THEN `signal` is `button` and `marked_at` is the time of the press
+- GIVEN an answer marked bad WHEN a reason is added a minute later THEN `marked_at` stays
+
+### MARK-B15 Reasons are fixed words
+
+WHEN a reason is added to a mark or taken from it THE store SHALL keep in `reasons` the chosen ones as the words `wrong_facts`, `not_helpful`, `wrong_tone` and `too_long`, as an empty list where none is chosen.
+
+- GIVEN a bad mark with the reasons for wrong facts and for length chosen WHEN it is read THEN `reasons` holds `wrong_facts` and `too_long`
+- GIVEN a new bad mark WHEN it is read THEN `reasons` is empty
+
+### MARK-B16 A good mark has no reasons
+
+WHEN an answer is marked good THE store SHALL hold no reason for it.
+
+- GIVEN a bad mark with a reason WHEN the answer is marked good THEN `reasons` is empty
+
+### MARK-B17 A kept answer takes its names from a report
+
+WHEN a kept answer holds something that a run in a report holds too (EREP-B8, EREP-B9) THE store SHALL give it the report's name and kind of value, except that `tool_calls` can be null.
+
+- GIVEN a file of a kept answer WHEN it is read THEN `question`, `earlier`, `asked_at`, `answer`, `spoken` and `tool_calls` are named and typed as in a run of a JSON report
+- GIVEN the same file WHEN it is read THEN it holds no `passed`, `seconds`, `error` or `failures`
+
+### MARK-B18 An answer nobody marked is deleted
+
+WHEN more than 48 hours have passed since an answer that was never marked was kept THE running bot SHALL delete it within the following 24 hours, also when no question comes.
+
+- GIVEN an answer never marked and kept 47 hours ago WHEN the bot runs THEN it stays
+- GIVEN an answer never marked, kept 4 days ago, and no question since WHEN the bot has run for a day THEN it is gone
+- GIVEN `SPEAKER_CASE_DAYS=1` and an answer never marked and kept 30 hours ago WHEN the bot runs THEN it stays
+
+### MARK-B19 A mark taken back leaves time to mark anew
+
+WHEN a mark is taken back while `SPEAKER_CASE_DAYS` is above 0 THE running bot SHALL keep the answer until 48 hours after it was kept and at least 24 hours after the take-back, and delete it within the 24 hours that follow.
+
+- GIVEN a mark taken back 5 days after the answer was kept WHEN 23 hours have passed THEN the answer is still kept and can be marked
+- GIVEN the same answer WHEN 2 days have passed since the take-back and the bot has run for them THEN it is gone
+- GIVEN a mark taken back an hour after the answer was kept WHEN 47 hours have passed since it was kept THEN it is still kept
+
+### MARK-B20 A marked answer stays
+
+WHEN a kept answer is marked THE store SHALL not delete it for its age.
+
+- GIVEN an answer marked a year ago WHEN the bot runs THEN it is still kept
+- GIVEN `SPEAKER_CASE_DAYS=1` and an answer marked 30 days ago WHEN the bot starts THEN it is kept
+
+### MARK-B21 With zero days unmarked answers go at the start
+
+WHEN the bot starts while `SPEAKER_CASE_DAYS` is 0 THE bot SHALL delete every kept answer that is not marked.
+
+- GIVEN a marked answer, an unmarked one and `SPEAKER_CASE_DAYS` set to 0 WHEN the bot starts THEN only the marked one is left
+
+### MARK-B22 With zero days nothing new is kept
+
+WHEN an answer is sent while `SPEAKER_CASE_DAYS` is 0 THE store SHALL keep nothing of it.
+
+- GIVEN `SPEAKER_CASE_DAYS=0` WHEN the brain answers a question THEN no file of the answer is written
+- GIVEN `SPEAKER_CASE_DAYS=1` WHEN the brain answers a question THEN the answer is kept
+
+### MARK-B23 With zero days a take-back deletes
+
+WHEN a mark is taken back while `SPEAKER_CASE_DAYS` is 0 THE store SHALL delete the answer.
+
+- GIVEN `SPEAKER_CASE_DAYS=0` and a marked answer WHEN its mark is taken back THEN nothing of the answer is kept
+
+### MARK-B24 A failed write warns by the type of its error
+
+WHEN the store cannot write a kept answer or a change of its mark THE store SHALL log one warning that names the type of the error and holds nothing else of the error, the answer or the chat.
+
+- GIVEN a folder that cannot be written WHEN an answer is to be kept THEN one warning names the error's type and holds no word of the answer
+- GIVEN a full disk WHEN a mark cannot be kept THEN one warning names the type of the error only
+
+### MARK-B25 A kept answer's words go nowhere else
+
+WHEN an answer is kept or marked THE store SHALL put no word of it into a log line of any level, the journal, a trace, an issue or a message.
+
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN an answer is kept and then marked THEN no line that this writes holds a word of it
+- GIVEN an answer marked bad with a reason WHEN the bot's alerts and issues of the next day are made THEN none comes of the mark or holds a word of the answer
+
+### MARK-B26 The command lists the marked answers
+
+WHEN `homespeaker marked` runs THE command SHALL print each marked answer with its `id`, `asked_at`, `verdict` and `reasons`, and no word of its question, answer or earlier exchanges.
+
+- GIVEN two marked answers WHEN `homespeaker marked` runs THEN both are printed with these facts and no word of a question or an answer
+- GIVEN a bad mark with two reasons WHEN the answers are listed THEN both reasons are printed
+
+### MARK-B27 The command shows one marked answer in full
+
+WHEN `homespeaker marked show` is given the id of a marked answer THE command SHALL print that answer's `id`, details and mark in full.
+
+- GIVEN two marked answers WHEN one's id is given THEN its question, answer, tool calls, verdict and reasons are printed and nothing of the other
+
+### MARK-B28 The command prints all marked answers as JSON
+
+WHEN `homespeaker marked show --all --json` runs THE command SHALL print one JSON list with an object for each marked answer that holds its `id`, details and mark under their names (MARK-B6 to MARK-B15).
+
+- GIVEN two marked answers WHEN the command runs THEN its output reads as a JSON list of two objects, each with its `id`, `question`, `tool_calls` and `verdict`
+
+### MARK-B29 The command deletes one marked answer
+
+WHEN `homespeaker marked delete` is given the id of a marked answer THE command SHALL delete that answer only, its details included.
+
+- GIVEN three marked answers WHEN one is deleted THEN the listing holds the other two
+
+### MARK-B30 The command deletes all marked answers
+
+WHEN `homespeaker marked delete --all` runs THE command SHALL delete every marked answer, its details included.
+
+- GIVEN two marked answers WHEN all are deleted THEN the listing holds none
+
+### MARK-B31 An unknown id is an error
+
+WHEN `homespeaker marked show` or `homespeaker marked delete` is given an id that no marked answer has THE command SHALL print a message and exit with a code other than 0.
+
+- GIVEN an id that nothing has WHEN `show` is given it THEN a message is printed and the exit code is not 0
+- GIVEN the id of a kept answer that is not marked WHEN `delete` is given it THEN the same happens and the answer stays kept
+
+### MARK-B32 An answer that is not marked is never shown
+
+WHEN `homespeaker marked` lists or shows answers THE command SHALL leave out every kept answer that is not marked.
+
+- GIVEN one marked and one unmarked answer WHEN `homespeaker marked show --all --json` runs THEN the list holds one object
+
+### MARK-B33 The setup guide says what is kept
+
+WHEN the setup guide is read THE repository SHALL say in it what the two buttons do, that sent answers with their questions are kept for 2 days and marked ones until deleted, where, how to list and delete them, and how to turn the buttons off.
+
+- GIVEN `docs/setup-guide.md` WHEN its part on the buttons is read THEN it names the data folder, the 2 days, the forms of `homespeaker marked` that list, show and delete, and `SPEAKER_CASE_DAYS=0`
+
+## Acceptance criteria
+
+- MARK-AC1 (MARK-B1): An answer kept by the bot and marked is listed by `homespeaker marked` on the same data folder and by no form of `homespeaker unanswered`
+- MARK-AC2 (MARK-B2, MARK-B3): Every file of a kept answer is readable and writable by its owner only, and a write that fails leaves no new file and the file that was there unchanged
+- MARK-AC3 (MARK-B4, MARK-B5): A kept answer that quotes a set key holds `**********` in its place, and holds an account number only in what names its chat
+- MARK-AC4 (MARK-B6, MARK-B8): Kept answers of a written question, a late spoken one and a background task each hold an id, `asked_at` with its zone, `way_in`, the question, the whole text sent and a `spoken` that is null
+- MARK-AC5 (MARK-B7): `earlier` holds the previous exchange of a written question, both exchanges that a spoken one brought, and none for a background task
+- MARK-AC6 (MARK-B9, MARK-B10, MARK-B11): `tool_calls` is empty where no call was made and null where not all are known, and otherwise holds each call's name, arguments and result, with `result_cut` true for a shortened one
+- MARK-AC7 (MARK-B12, MARK-B13): `prompts` names each carried prompt with the version sent and `models` each asked model once, and both are empty where the requests are not known
+- MARK-AC8 (MARK-B14): A marked answer holds `good` or `bad`, a `marked_at` with its zone that a reason does not move, and `signal` `button` for a press
+- MARK-AC9 (MARK-B15, MARK-B16): `reasons` holds the chosen fixed words, and is empty with none chosen and for a good mark
+- MARK-AC10 (MARK-B17): In a file of a kept answer the fields that a run of a JSON report has too carry the report's names and kinds of value, and there is no `passed`, `seconds`, `error` or `failures`
+- MARK-AC11 (MARK-B18): While the bot runs, an answer never marked is gone within a day after its 48 hours, also with no question, and one 47 hours old stays, also with `SPEAKER_CASE_DAYS=1`
+- MARK-AC12 (MARK-B19): After a take-back the answer can be marked for at least 24 hours and until 48 hours after it was kept, and is gone within a day after both
+- MARK-AC13 (MARK-B20): A marked answer is still kept after a year and after a start of the bot with `SPEAKER_CASE_DAYS=1`
+- MARK-AC14 (MARK-B21, MARK-B22, MARK-B23): With `SPEAKER_CASE_DAYS=0` a start of the bot deletes the unmarked answers and keeps the marked, no new answer is kept and a take-back deletes the answer
+- MARK-AC15 (MARK-B24, MARK-B25): A write that fails logs one warning with the type of the error and no word of the answer, and no line, journal entry, trace, issue or message comes of keeping or marking
+- MARK-AC16 (MARK-B26, MARK-B27): `homespeaker marked` prints each marked answer's id, time, verdict and reasons without its words, and `show` with an id prints that answer in full and no other
+- MARK-AC17 (MARK-B28, MARK-B32): `homespeaker marked show --all --json` prints a JSON list with every marked answer in full and none that is not marked
+- MARK-AC18 (MARK-B29, MARK-B30): `delete` with an id removes that answer only and `delete --all` every marked one
+- MARK-AC19 (MARK-B31): `show` and `delete` with an unknown id, or with that of an answer not marked, print a message, exit with a code other than 0 and change nothing
+- MARK-AC20 (MARK-B33): The setup guide says what the buttons do, that sent answers with their questions are kept for 2 days and marked ones until deleted, where, how to list and delete them and how to turn the buttons off
+- MARK-AC21 (MARK-B34): With `SPEAKER_CASE_DAYS` above 0 every answer sent to a chat is held with its details before any button is pressed, also after a restart of the bot
