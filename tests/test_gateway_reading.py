@@ -11,7 +11,7 @@ import asyncio
 import logging
 import shutil
 import tempfile
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -25,7 +25,7 @@ from homespeaker.marked.store import AnswerStore
 from homespeaker.records import ModelCall, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered.cases import WayIn
-from tests.fake_device import SPOKEN, Gateway, LabelledVoice, gateway, wait_until
+from tests.fake_device import SPOKEN, Gateway, LabelledVoice, gateway, tone, wait_until
 from tests.test_agent import API_KEY, FakeClaude, SteppingClock, asks, use, words
 from tests.test_brain_client import Recording, serving
 from tests.test_conversation_reading import SENTENCE, found, given, reading_reply
@@ -166,6 +166,56 @@ def test_an_answer_that_a_wake_word_cuts_short_is_read_as_interrupted(way: str) 
         ]
 
     asyncio.run(run())
+
+
+class LongerAndLonger(LabelledVoice):
+    """A voice whose sentences after the first one of `SENTENCES` take 3 seconds."""
+
+    async def speak(self, text: str) -> AsyncIterator[bytes]:
+        async for audio in super().speak(text):
+            yield audio
+            if text == SENTENCES:
+                self.seconds = 3.0
+
+
+@pytest.mark.parametrize(
+    ("first_seconds", "read_aloud"),
+    [(3.0, ""), (0.1, "The first sentence.")],
+    ids=["in the first sentence", "in the second sentence"],
+)
+# MARK-AC28, FIND-AC3, AC 6
+def test_an_answer_cut_short_is_kept_with_the_sentences_sent_whole(
+    first_seconds: float, read_aloud: str
+) -> None:
+    async def run() -> None:
+        clock = SteppingClock()
+        voice = LongerAndLonger()
+        claude = FakeClaude(
+            words("Noon."),
+            words(SENTENCES),
+            words("Short."),
+            reading_reply(found(1, 2), found(2, 2, kind="interrupted")),
+        )
+        async with gateway(claude, voice=voice, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            voice.seconds = first_seconds
+            before = len(rig.device.sent_audio)
+            first = len(tone("", first_seconds)) if read_aloud else 0
+            await answer_started(rig, "Second?")
+            # Some audio of the sentence that is to be cut short has been sent.
+            await wait_until(lambda: len(rig.device.sent_audio) > before + first)
+
+            await wake_word(rig, "reported")
+            await finish(rig, rig.device.events.count("RUN_END"))
+            await noted(3)
+
+            await quiet_time_passes(rig, clock)
+            await wait_until(lambda: len(AnswerStore(Settings()).with_findings()) == 2)
+
+    asyncio.run(run())
+
+    kept = {one.answer: one.spoken for one in AnswerStore(Settings()).with_findings()}
+    assert kept == {"Noon.": "Noon.", SENTENCES: read_aloud}
 
 
 # FIND-AC3, AC 4, AC 5, AC 6, AC 9, AC 10

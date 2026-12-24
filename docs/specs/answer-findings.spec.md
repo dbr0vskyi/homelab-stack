@@ -28,7 +28,7 @@ WHEN a reading keeps a finding about an answer (READ-B20) THE program SHALL hold
 
 ### FIND-B2 A spoken answer with a finding is kept
 
-WHEN a reading keeps a finding about an answer given at the speaker THE gateway SHALL keep that answer, holding the finding, what a kept answer holds of a question (MARK-B6 to MARK-B13) and no chat.
+WHEN a reading keeps a finding about an answer given at the speaker THE gateway SHALL keep that answer, holding the finding, what a kept answer holds of a question (MARK-B6 to MARK-B13, MARK-B44) and no chat.
 
 - GIVEN a spoken answer that the person corrected WHEN its conversation is read THEN a kept answer holds its question, the answer, `way_in` `speaker` and the finding, and names no chat
 

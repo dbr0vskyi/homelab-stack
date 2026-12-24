@@ -40,10 +40,16 @@ WHEN the gateway remembers a turn for the speaker (TURN-B31, TURN-B32) whose ans
 
 ### READ-B2 An answered text joins its chat's conversation
 
-WHEN Telegram has taken the whole of the brain's answer to a text of an approved account (TGB-B2), a late one included (BASK-B4), THE bot SHALL add the text and that answer, as one exchange, to the conversation it holds for that chat.
+WHEN Telegram has taken the whole of the brain's answer to a text of an approved account (TGB-B2), a late one with its details (READ-B30) included (BASK-B4), THE bot SHALL add the text and that answer, as one exchange, to the conversation it holds for that chat.
 
 - GIVEN a question whose answer arrived after the sentence that it would follow WHEN the chat's conversation is read THEN it holds the question and that answer
 - GIVEN a question that the bot apologised for (TGB-B5) WHEN the chat's conversation is read THEN it holds nothing of it
+
+### READ-B30 A late answer without its details joins no conversation
+
+WHEN the bot sends a chat a late answer whose message holds no details that can be read (OUT-B16, OUT-B17) THE bot SHALL add nothing of it to a conversation and take its text as one whose answer is still awaited (READ-B6), since it cannot tell which text the answer is for.
+
+- GIVEN a chat with two answered texts and a third one from 9:29 whose late answer arrives at 9:31 without details WHEN it is 9:59 THEN the conversation has ended and holds the first two exchanges, which at 9:58 it had not
 
 ### READ-B3 What the bot sends on its own is part of no conversation
 
@@ -243,3 +249,4 @@ WHEN the setup guide is read THE repository SHALL say there that a finished conv
 - READ-AC14 (READ-B26, READ-B27): No word of a conversation or a finding is in a log line above DEBUG, an issue or a message, and Phoenix gets nothing of a reading
 - READ-AC15 (READ-B28): With `SPEAKER_CASE_DAYS=0` no conversation is held and nothing is read
 - READ-AC16 (READ-B29): The setup guide says that a finished conversation is sent to Claude once more as a whole, guests' words included, what is kept of it and for how long, and how to turn it off
+- READ-AC17 (READ-B30): A late answer that arrives without its details joins no conversation, and its chat's conversation ends 30 minutes after the text that it answers
