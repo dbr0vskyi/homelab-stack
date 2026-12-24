@@ -4,13 +4,13 @@
     "voice-agent": "17a050ad9cdc1fda760691db4f747224589b7158740eac08a958a850e8f4ed2a",
     "spoken-lines": "96181f70213405b886c81aaec5ed971e9c3edaf4b94cba0ce6c53206db4f0fc2"
   },
-  "cases_fingerprint": "f57eea400e60a1210893873a355b7d6075845c35435edd1e0e2251191c2b55a0",
+  "cases_fingerprint": "814ef5a528bf239663b070727cfa2fcd4a8dfd73373df6f01daa9b1a70d134ab",
   "tools_fingerprint": "fd6e5aee098818ee849041b05244da73ab9dc268b284d77303fa8c816d536b15",
   "models": {
     "SPEAKER_LLM_MODEL": "claude-haiku-5-5"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.0544406,
+  "cost_dollars": 0.055704500000000004,
   "reason": null,
   "cases": [
     {
