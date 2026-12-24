@@ -230,7 +230,7 @@ Some rated answers are **kept aside**. You may read the judge's mistakes on the 
 
 **30 rated answers are only a start.** They can show that a judge is bad, not that it is [good enough to rely on](https://hamel.dev/blog/posts/evals-faq/). No score of the judge blocks a merge. That is worth thinking about again for a quality only with at least 30 accepted and 30 rejected answers kept aside and at least 90% agreement on each.
 
-**Nothing is measured yet**: neither how often the judge agrees with anyone, nor what a call really costs.
+**How often the judge agrees is not written here**, because it comes from private ratings: run `judge-check` to see it for yours. A call cost about 0.7 US cents on 24 December 2026.
 
 ### Add a rating
 
