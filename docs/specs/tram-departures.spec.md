@@ -245,7 +245,7 @@ WHEN a program asks for the busiest stops THE departure board SHALL give the sto
 WHEN the Python function returns for a stop THE function SHALL give in its result the stop's name as the timetable writes it, with departures or without.
 
 - GIVEN a stop `Łagiewniki` with no departure in the next 60 minutes WHEN the function is called for `lagiewniki` THEN the result holds `Łagiewniki`
-- GIVEN `Rondo Mogilskie` as the only stop name that contains `mogil` WHEN the function is called for `mogil` THEN the result holds `Rondo Mogilskie`
+- GIVEN `Stara Olszyna` as the only stop name that contains `olsz` WHEN the function is called for `olsz` THEN the result holds `Stara Olszyna`
 
 ### TRAM-B30 Without any timetable the command fails
 

@@ -14,7 +14,7 @@ A second hearing transcribes a recording that sounds like a tram question once m
 
 ## Does not own
 
-- How a recording is transcribed, the hint of place names and what the agent, the trace and the conversation are given of a transcript: `voice-turn.spec.md`
+- How a recording is transcribed, the hint of place names, what the agent, the trace and the conversation are given of a transcript, and that no audio of a recording is written: `voice-turn.spec.md`
 - What is written to a log of a follow-up turn that was not meant for the speaker: `follow-up-turn.spec.md`
 - Which stops are the busiest: `tram-departures.spec.md`
 - When the timetable is requested: `tram-timetable.spec.md`
@@ -25,15 +25,15 @@ A second hearing transcribes a recording that sounds like a tram question once m
 
 WHEN the first text of a recording of a turn or of `voice-check` holds a tram word THE program SHALL hear the recording a second time, save as HEAR-B2 to HEAR-B5 say.
 
-- GIVEN a follow-up turn whose first text is `When is the next Train from Vavel?` WHEN that text has been written THEN the recording is heard a second time
-- GIVEN a first text `What time is it?` or `He stopped online.` WHEN it has been written THEN the recording is not heard a second time
+- GIVEN a follow-up turn whose first text is `Is there a Train soon?` WHEN that text has been written THEN the recording is heard a second time
+- GIVEN a first text `Is the trampoline broken?` WHEN it has been written THEN the recording is not heard a second time
 - GIVEN a recording from which no word is written (TURN-B42) WHEN the first hearing has ended THEN it is not heard a second time
 
 ### HEAR-B2 Words of ending alone are heard once
 
 WHEN a first text holds only words of ending, as FUP-B7 counts them, THE program SHALL not hear the recording a second time, in a turn of the wake word as in a follow-up turn and in `voice-check`.
 
-- GIVEN a turn of the wake word WHEN its first text is `Stop.` THEN the recording is not heard a second time and the agent is asked `Stop.`
+- GIVEN a turn of the wake word WHEN its first text is `Okay, stop.` THEN the recording is not heard a second time and the agent is asked `Okay, stop.`
 - GIVEN a first text `Stop the tram.` WHEN it has been written THEN the recording is heard a second time
 
 ### HEAR-B3 A slow first hearing is the only one
@@ -61,7 +61,7 @@ WHEN no cached timetable can be read THE program SHALL not hear a recording a se
 
 WHEN the program hears a recording a second time THE program SHALL give speech-to-text the text of TURN-B34 listing every name of the first hint in its order and then, the busiest first, the names of the busiest stops (TRAM-B50) that the first hint does not hold written the same way, 20 of them at most and no more than bring the list to 25 names.
 
-- GIVEN a first hint of `Wawel` and `Rondo Mogilskie`, and a timetable whose two stops are `Rondo Mogilskie` and, less busy, `Rondo Grzegórzeckie` WHEN a recording is heard a second time THEN speech-to-text receives `When is the next tram? Tram 8 leaves Wawel, Rondo Mogilskie, Rondo Grzegórzeckie.`
+- GIVEN a first hint of `Wierzbowa` and `Brzezina`, and a timetable whose two stops are `Brzezina` and, less busy, `Stara Olszyna` WHEN a recording is heard a second time THEN speech-to-text receives `When is the next tram? Tram 8 leaves Wierzbowa, Brzezina, Stara Olszyna.`
 - GIVEN a first hint of 7 names and 30 further stops WHEN a recording is heard a second time THEN the second hint lists the 7 and then the 18 busiest of the others
 - GIVEN no place name (TURN-B37) WHEN a tram question is heard THEN the first hearing has no hint and the second hint lists the 20 busiest stops
 
@@ -69,9 +69,9 @@ WHEN the program hears a recording a second time THE program SHALL give speech-t
 
 WHEN a recording has been heard a second time THE program SHALL take as its transcript, that is as what speech-to-text wrote from it, the second text when that text holds a tram word and the first text otherwise.
 
-- GIVEN a first text `Next train from Vavel?` and a second `Next tram from Wawel?` WHEN the turn runs THEN the agent is asked the second, and the trace and the conversation hold it
+- GIVEN a first text `Next train from Brezina?` and a second `Next tram from Brzezina?` WHEN the turn runs THEN the agent is asked the second, and the trace and the conversation hold it
 - GIVEN a second text that holds no tram word, or no word at all, WHEN both texts have been written THEN the first text is the transcript
-- GIVEN a follow-up turn whose first text holds a tram word and whose second is `Stop.` WHEN both texts have been written THEN the turn ends as for words of ending (FUP-B7)
+- GIVEN a follow-up turn whose first text holds a tram word and whose second is `Okay, stop.` WHEN both texts have been written THEN the turn ends as for words of ending (FUP-B7)
 
 ### HEAR-B8 A second hearing that fails or is late is given up
 
@@ -95,7 +95,7 @@ WHEN a recording is heard a second time THE program SHALL give as the time of sp
 
 ### HEAR-B11 The sound is read once for both hearings
 
-WHEN the recording that speech-to-text heard last is heard a second time THE program SHALL write the second text from what it read of that recording's sound for the first, without reading the sound again.
+WHEN the recording that speech-to-text heard last is heard a second time THE program SHALL write the second text from the reading of its sound that the first hearing made.
 
 - GIVEN a tram question and no other recording between its two hearings WHEN it has been heard twice THEN its sound has been read once
 
@@ -105,12 +105,11 @@ WHEN a recording is heard a second time THE program SHALL use for it nothing tha
 
 - GIVEN a recording that has been heard once, and another one heard after it WHEN the first is heard a second time THEN its second text is written from its own sound
 
-### HEAR-B13 A recording and what is read of it stay in memory
+### HEAR-B13 Nothing read of a sound is written
 
-WHEN speech-to-text keeps what it has read of a recording's sound THE program SHALL keep the recording and that reading in memory alone, until those of the next recording replace them.
+WHEN speech-to-text has read a recording's sound THE program SHALL write none of what it read to a file or a log line.
 
-- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a recording has been heard twice THEN no file and no log line holds its audio or what was read of it
-- GIVEN what was read of a recording WHEN the next recording has been heard THEN nothing of the earlier one is kept
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a recording has been heard twice THEN no file and no log line holds what was read of its sound
 
 ## Acceptance criteria
 
@@ -126,5 +125,5 @@ WHEN speech-to-text keeps what it has read of a recording's sound THE program SH
 - HEAR-AC10 (HEAR-B10): The traced and the printed time of speech-to-text run from the start of the first hearing to the end of the second
 - HEAR-AC11 (HEAR-B11): The speech-to-text process reads the sound of a recording once for both hearings
 - HEAR-AC12 (HEAR-B12): The second hearing of one recording uses nothing that was read of another's sound
-- HEAR-AC13 (HEAR-B13): After a recording has been heard twice, no file and no log line holds its audio or what was read of it, and the next recording replaces both
+- HEAR-AC13 (HEAR-B13): After a recording has been heard twice at `DEBUG` level, no file and no log line holds what was read of its sound
 - HEAR-AC14 (HEAR-B1, HEAR-B7, HEAR-B8): In a turn of the wake word, in a follow-up turn and in a `voice-check` run alike, a tram question is heard twice, its transcript is chosen as HEAR-B7 says and a failing second hearing is given up

@@ -28,7 +28,7 @@ WHEN a stop name is asked for THE departure board SHALL select the stop (TRAM-B1
 
 - GIVEN stops `Bronowice` and `Bronowice Małe` WHEN `bronowice` is asked for THEN only `Bronowice` is selected
 - GIVEN `Czerwone Maki P+R` is the only stop name that contains `maki` WHEN `maki` is asked for THEN that stop is selected
-- GIVEN a stop `Dworzec Towarowy` and no name that contains `war` WHEN `war` is asked for THEN no stop is selected, as it stands there only inside a word, and names are compared by likeness (TRAM-B41)
+- GIVEN a stop `Stara Olszyna` and no name that contains `szyna` WHEN `szyna` is asked for THEN no stop is selected, as it stands there only inside a word, and names are compared by likeness (TRAM-B41)
 
 ### TRAM-B4 A name that selects no stop is refused with stop names
 

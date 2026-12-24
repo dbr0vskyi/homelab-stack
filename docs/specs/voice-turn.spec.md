@@ -265,8 +265,8 @@ WHEN speech-to-text itself estimates that a stretch of a recording holds no spee
 
 WHEN what speech-to-text writes from a recording has no letter and no digit outside its parts in square brackets, in round brackets or between asterisks THE program SHALL take it that no word was written.
 
-- GIVEN a recording for which speech-to-text writes `(coughs) *music* ♪` WHEN it is transcribed THEN no word was written and the turn ends in silence (TURN-B4)
-- GIVEN one for which it writes `(coughs) 52?` WHEN it is transcribed THEN the whole of it is the text, the label included
+- GIVEN a recording for which speech-to-text writes `(laughs) *applause* ♫` WHEN it is transcribed THEN no word was written and the turn ends in silence (TURN-B4)
+- GIVEN one for which it writes `(laughs) 17?` WHEN it is transcribed THEN the whole of it is the text, the label included
 
 ### TURN-B30 A question comes with the device's conversation
 

@@ -45,7 +45,7 @@ Speech-to-text writes the listed place names well and other stops' names rarely,
 ## Inferred behaviours
 
 - TURN-B42: tested in `tests/test_speech_to_text.py` (lines 214-257), code in `src/homespeaker/voice/speech_to_text.py` (lines 30-31, 97-99); no criterion asks for it (gap G13)
-- HEAR-B13: `docs/tasks/tram-hearing.task.md` section 1 ("stay in memory only, and the next recording replaces them"), which no criterion holds (gap G4)
+- HEAR-B13: `docs/tasks/tram-hearing.task.md` section 1 ("stay in memory only"), which no criterion holds (gap G4)
 
 ## Open questions
 
@@ -62,6 +62,7 @@ Speech-to-text writes the listed place names well and other stops' names rarely,
 - README, setup guide and `CHANGELOG.md` (U8)
 - An empty asked text, and one that begins with a sign, under matching from the start of a word; `tests/test_trams_stops.py` expects an empty text to select the only stop (U9)
 - Another recording transcribed between a recording's two hearings: HEAR-B12 holds, HEAR-B11 speaks only of the recording heard last
+- The speech-to-text process keeps only the recording it transcribed last and what it read of it, in memory, and the next recording replaces both (task section 1); this cannot be seen from outside, so no behaviour states the replacing
 - After a given-up second hearing the next recording may wait while the new process loads the model
 - The 20 seconds of TURN-B12 run over both hearings; a first hearing of 4 to 12 seconds gives a transcript and no second one
 - A failure while reading the busy stops must leave the first text and not fail the turn
