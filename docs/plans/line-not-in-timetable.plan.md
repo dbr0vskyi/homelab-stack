@@ -1,6 +1,6 @@
 ---
 task: line-not-in-timetable
-complexity: simple
+complexity: complex
 status: planned
 specs: [docs/specs/absent-tram-line.spec.md, docs/specs/tram-departures-tool.spec.md, docs/specs/agent-evaluation.spec.md, docs/specs/tram-departures.spec.md]
 ---
@@ -13,6 +13,7 @@ specs: [docs/specs/absent-tram-line.spec.md, docs/specs/tram-departures-tool.spe
 - Hand-off: `docs/tasks/line-not-in-timetable.handoff.md`
 - Specs read: `docs/specs/absent-tram-line.spec.md`, `docs/specs/tram-departures-tool.spec.md`, `docs/specs/agent-evaluation.spec.md`, `docs/specs/tram-departures.spec.md` (the ids of the reading list), `docs/specs/overview.spec.md`
 - Opened beyond the reading list: `src/homespeaker/trams/__init__.py` (named under Reach, re-exports the result types), `tests/fake_feeds.py` (how a test gives calendar rows) and `docs/specs/overview.spec.md` (the note of the previous review).
+- Complexity: `complex` for one sign, the bytes of the files and specs that the rows name (209,990 as the plan check measured them, over 200,000). Phase 1 has the largest reading set.
 - Why this design: the board gets a field of its own, `line_absent`, that holds the two dates and stands beside `line_never_stops`, because an absent line also never stops at the stop. `LineNeverStops` and the positional arguments of `DepartureBoard` stay as they are, so no test that compares or builds them changes. The timetable is asked about the whole line only after the line was found to never stop at the stop.
 - Note of the previous review: the two `Depends on` rows of `docs/specs/overview.spec.md` (settings, dev-checks) were there before this run, and this plan edits no spec.
 
@@ -44,7 +45,7 @@ Reach: `src/homespeaker/agent.py`, `src/homespeaker/brain/assistant.py`, `src/ho
 ### Phase 1: The departure board says that a line is absent
 
 Goal: `next_departures` says for an absent line that it is absent and which dates the timetable covers.
-Weight: light
+Weight: heavy (large-context)
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
