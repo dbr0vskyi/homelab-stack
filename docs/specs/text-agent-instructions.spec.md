@@ -12,7 +12,7 @@ What the text agent's model is told at every model call: the instructions are th
 
 - How a turn runs, which tools there are and what a turn's trace holds: `text-agent.spec.md`
 - The line that the voice gateway adds for a hand-over: `voice-hand-over.spec.md`
-- What the tram departures tool answers for a name that is no stop's: `tram-departures-tool.spec.md`
+- What the tram departures tool answers for a name that is no stop's, and which directions its result holds: `tram-departures-tool.spec.md`
 - What the weather tool's result holds, the feels-like values among it: `weather-forecast-tool.spec.md`
 
 ## Behaviours
@@ -90,11 +90,35 @@ WHEN the agent makes a model call THE agent SHALL instruct the model to call the
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say to call the tram departures tool for every question about trams, also when an earlier answer named the times asked for
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends say never to repeat a time from an earlier answer
 
+### AGT-B68 The model is told to say where each tram goes
+
+WHEN the agent makes a model call THE agent SHALL send in its instructions, at the start of the line after the one that holds the instruction of AGT-B42, the sentence `Say with every tram you name where it goes, such as "tram 8 towards Borek Fałęcki in four minutes".`
+
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends hold a line that starts with that sentence, right after the line that ends with `never repeat a time from an earlier answer.`
+
+### AGT-B69 The model is told what to say when no tram leaves
+
+WHEN the agent makes a model call THE agent SHALL send in its instructions, on the line of AGT-B68 and right after its sentence, the sentence `When no tram leaves, say in one sentence that none does towards the directions the result holds, such as "no tram leaves in the next hour towards Bronowice or Kombinat".`
+
+- GIVEN any question WHEN the turn calls the model THEN the line that starts with the sentence of AGT-B68 holds that sentence right after it
+
+### AGT-B70 The model is told to name one tram for the next tram
+
+WHEN the agent makes a model call THE agent SHALL send in its instructions, on the line of AGT-B68 and right after the sentence of AGT-B69, the sentence `When the person asked for the next tram, name one tram, not the one after it.`
+
+- GIVEN any question WHEN the turn calls the model THEN the line that starts with the sentence of AGT-B68 holds that sentence right after the sentence of AGT-B69
+
+### AGT-B71 The model is told to keep to a named direction
+
+WHEN the agent makes a model call THE agent SHALL send in its instructions, on the line of AGT-B68 and right after the sentence of AGT-B70, the sentence `When the person named a direction, the next tram is the next one that goes there: say nothing about trams that go elsewhere.`
+
+- GIVEN any question WHEN the turn calls the model THEN the line that starts with the sentence of AGT-B68 ends with that sentence
+
 ### AGT-B64 The model is told to try a stop's name before refusing it
 
-WHEN the agent makes a model call THE agent SHALL send in its instructions, as the line after the one that holds the instruction of AGT-B42, the line `You do not know which stops there are. Call the tram departures tool with the name as you heard it, even when it sounds invented, and only then say that no stop has it.`
+WHEN the agent makes a model call THE agent SHALL send in its instructions, as the line after that of AGT-B68, the line `You do not know which stops there are. Call the tram departures tool with the name as you heard it, even when it sounds invented, and only then say that no stop has it.`
 
-- GIVEN any question WHEN the turn calls the model THEN the instructions it sends hold that line whole, right after the line that ends with `never repeat a time from an earlier answer.`
+- GIVEN any question WHEN the turn calls the model THEN the instructions it sends hold that line whole, right after the line that ends with `say nothing about trams that go elsewhere.`
 
 ### AGT-B43 The model is told to call the weather tool for every weather question
 
@@ -163,7 +187,11 @@ WHEN the agent makes a model call THE agent SHALL send in its instructions, on t
 - AGT-AC60 (AGT-B61): The instructions hold the line of AGT-B61 word for word, as the line after the one that holds the sentence of AGT-B59
 - AGT-AC61 (AGT-B62): The instructions hold the sentence of AGT-B62 word for word, at the start of the line after that of AGT-B61
 - AGT-AC62 (AGT-B63): The instructions hold the sentence of AGT-B63 word for word, right after that of AGT-B62 on the same line, which ends with it
-- AGT-AC63 (AGT-B64): The instructions hold the line of AGT-B64 word for word, as the line after the one that holds the instruction of AGT-B42
+- AGT-AC63 (AGT-B64): The instructions hold the line of AGT-B64 word for word, as the line after that of AGT-B68
 - AGT-AC64 (AGT-B65): The instructions hold the line of AGT-B65 word for word, as the line after the one that holds the instructions of AGT-B56, AGT-B57 and AGT-B58
 - AGT-AC65 (AGT-B66): The instructions hold the sentence of AGT-B66 word for word, at the start of the line after that of AGT-B65
 - AGT-AC66 (AGT-B67): The instructions hold the sentence of AGT-B67 word for word, right after that of AGT-B66 on the same line, which ends with it
+- AGT-AC67 (AGT-B68): The instructions hold the sentence of AGT-B68 word for word, at the start of the line after the one that holds the instruction of AGT-B42
+- AGT-AC68 (AGT-B69): The instructions hold the sentence of AGT-B69 word for word, right after that of AGT-B68 on the same line
+- AGT-AC69 (AGT-B70): The instructions hold the sentence of AGT-B70 word for word, right after that of AGT-B69 on the same line
+- AGT-AC70 (AGT-B71): The instructions hold the sentence of AGT-B71 word for word, right after that of AGT-B70 on the same line, which ends with it
