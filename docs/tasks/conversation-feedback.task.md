@@ -33,7 +33,7 @@ The repository is public: every conversation in tests, examples and evaluation c
 7. A finding is deleted within a day after 30 days, unless a thumb has confirmed it. `homespeaker marked` lists it as unconfirmed, and shows and deletes it like a marked answer.
 8. A reading delays no answer and no turn, and a stop of the program does not wait for it. One that fails or exceeds its time limit keeps nothing and logs one warning without words. It is not tried again.
 9. The model call of a reading adds one entry to the journal, marked as a reading's, with its tokens and without a word of anybody, so that its cost counts.
-10. No word of a conversation or a finding is in a log line above DEBUG, a trace, an issue or the daily message.
+10. No word of a conversation or a finding is in a log line above DEBUG, an issue or the daily message. Putting a finding on the trace of its answer is `docs/tasks/background-judges.task.md`.
 11. With `SPEAKER_CASE_DAYS=0` nothing is read, no conversation is held for reading, and unconfirmed findings are deleted when the program starts.
 12. `homespeaker case-eval` or a command like it measures the reading on at least 40 made-up conversations of the repository. They include polite thanks after a bad answer, a change of topic, a joke, a complaint that is not about the answer, and a question that builds on a good answer. It reports the wrong `bad` verdicts and the missed ones apart, and calls the model only when a person starts it.
 13. The setup guide says that a finished conversation is sent to Claude once more as a whole, guests' words included, what is kept of it and for how long, and how to turn it off.
