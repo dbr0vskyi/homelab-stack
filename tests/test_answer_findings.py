@@ -12,6 +12,8 @@ from typing import Any
 
 import pytest
 
+from homespeaker import cli
+from homespeaker.conversation import Exchange
 from homespeaker.marked import store
 from homespeaker.marked.answers import (
     Details,
@@ -23,6 +25,7 @@ from homespeaker.marked.answers import (
     details_of,
 )
 from homespeaker.marked.store import AnswerStore
+from homespeaker.records import ToolCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered import WayIn
 
@@ -371,3 +374,183 @@ def test_a_start_with_zero_days_deletes_the_unmarked_findings_at_once(
 
     with store.findings_tidied(Settings()):
         assert not file_of(data_dir, unmarked).exists()
+
+
+# The command `homespeaker findings`.
+
+
+def command(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
+    code = cli.main(list(argv))
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+@pytest.fixture
+def three_kept(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str, str]:
+    """The ids of an unmarked finding, a later marked one and a mark with no finding."""
+    monkeypatch.setenv("SPEAKER_TIMEZONE", "Asia/Tokyo")
+    kept = answers()
+    unmarked = kept.keep(
+        details_of(
+            asked_at=NOW - HOUR,
+            way_in=WayIn.SPEAKER,
+            question="first question",
+            earlier=[Exchange("older question", "older answer")],
+            tool_calls=[
+                ToolCall(
+                    name="web_search",
+                    arguments={"query": "rain"},
+                    output="a tool result",
+                    failed=False,
+                    started_ns=1,
+                    ended_ns=2,
+                )
+            ],
+            model_calls=(),
+        ),
+        answer="first answer",
+        chat=CHAT,
+    )
+    assert unmarked is not None
+    marked = kept.keep(details("second question"), answer="second answer", chat=CHAT)
+    assert marked is not None
+    plain = keep(kept)
+    kept.add_finding(unmarked, finding("first sentence"))
+    kept.add_finding(marked, finding("second sentence"))
+    kept.mark(marked, Verdict.GOOD)
+    kept.mark(plain, Verdict.BAD)
+    return unmarked, marked, plain
+
+
+# FIND-AC7, AC 7
+def test_findings_lists_the_answers_with_a_finding_without_their_words(
+    three_kept: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    unmarked, marked, _ = three_kept
+
+    code, out, _ = command(capsys, "findings")
+
+    assert code == 0
+    assert out.splitlines() == [
+        f"{unmarked}  2026-03-01 20:00  speaker  bad  corrected",
+        f"{marked}  2026-03-01 20:59  Telegram  bad  corrected",
+    ]
+
+
+# FIND-AC7, AC 7
+def test_findings_says_when_there_are_none(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert command(capsys, "findings") == (0, "No findings.\n", "")
+
+
+# FIND-AC7, AC 7
+def test_findings_show_prints_one_answer_in_full(
+    three_kept: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    unmarked, marked, _ = three_kept
+
+    code, out, _ = command(capsys, "findings", "show", unmarked)
+
+    assert code == 0
+    lines = out.splitlines()
+    for line in (
+        f"id: {unmarked}",
+        "asked_at: 2026-03-01 20:00",
+        "way_in: speaker",
+        "question: first question",
+        "answer: first answer",
+    ):
+        assert line in lines
+    for word in ("older question", "older answer", "web_search", "a tool result"):
+        assert word in out
+    (found,) = [line for line in lines if line.startswith("finding: ")]
+    assert json.loads(found.removeprefix("finding: ")) == {
+        "verdict": "bad",
+        "kind": "corrected",
+        "reasons": ["wrong_facts"],
+        "sentence": "first sentence",
+        "read_at": "2026-03-01 21:00",
+    }
+    # An unmarked answer has no mark to print.
+    assert not [
+        line
+        for line in lines
+        if line.startswith(("verdict:", "marked_at:", "signal:", "reasons:", "chat:"))
+    ]
+    assert "second question" not in out
+
+    _, out, _ = command(capsys, "findings", "show", marked)
+
+    for line in ("verdict: good", "marked_at: 2026-03-01 21:00", "signal: button", "reasons: []"):
+        assert line in out.splitlines()
+    assert "second sentence" in out
+
+
+# FIND-AC7, AC 7
+@pytest.mark.parametrize("action", ["show", "delete"])
+@pytest.mark.parametrize("answer", ["marked without a finding", "20260101-000000-0123abcd"])
+def test_an_id_without_a_finding_is_an_error(
+    data_dir: Path,
+    three_kept: tuple[str, str, str],
+    capsys: pytest.CaptureFixture[str],
+    action: str,
+    answer: str,
+) -> None:
+    answer_id = three_kept[2] if answer == "marked without a finding" else answer
+    before = files(data_dir)
+
+    code, out, err = command(capsys, "findings", action, answer_id)
+
+    assert code != 0
+    assert out == ""
+    assert err == f"No finding has the id {answer_id}.\n"
+    assert files(data_dir) == before
+
+
+# FIND-AC8, AC 7
+@pytest.mark.parametrize("everything", [False, True])
+def test_findings_delete_takes_an_unmarked_answer_and_keeps_a_marked_one(
+    data_dir: Path,
+    three_kept: tuple[str, str, str],
+    capsys: pytest.CaptureFixture[str],
+    everything: bool,
+) -> None:
+    unmarked, marked, plain = three_kept
+
+    if everything:
+        assert command(capsys, "findings", "delete", "--all")[0] == 0
+    else:
+        assert command(capsys, "findings", "delete", unmarked)[0] == 0
+        assert files(data_dir) == {f"{marked}.json", f"{plain}.json"}
+        assert command(capsys, "findings", "delete", marked)[0] == 0
+
+    assert files(data_dir) == {f"{marked}.json", f"{plain}.json"}
+    assert held(answers(), marked).verdict is Verdict.GOOD
+    assert held(answers(), marked).finding is None
+    assert command(capsys, "findings")[1] == "No findings.\n"
+
+
+# MARK-AC27, AC 7
+def test_marked_prints_no_finding_and_deletes_only_the_mark(
+    data_dir: Path, three_kept: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    unmarked, marked, _ = three_kept
+
+    for form in (
+        [],
+        ["show", marked],
+        ["show", marked, "--json"],
+        ["show", "--all"],
+        ["show", "--all", "--json"],
+    ):
+        code, out, _ = command(capsys, "marked", *form)
+
+        assert code == 0
+        for word in ("finding", "sentence", "corrected", "read_at"):
+            assert word not in out
+
+    assert command(capsys, "marked", "delete", marked)[0] == 0
+
+    listed = command(capsys, "findings")[1].splitlines()
+    assert [line.split()[0] for line in listed] == [unmarked, marked]
