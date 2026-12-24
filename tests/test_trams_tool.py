@@ -692,7 +692,7 @@ def test_a_closest_stop_that_the_line_never_stops_at_is_named(
     ("asked", "message"),
     [
         (
-            "Rondo Mogilskie",
+            "rondo mogilskie",
             "The current timetable, for 1 January 2026 to 31 December 2027, has no line 9 at "
             "any stop. This tool does not know why, and the number may also have been "
             "misheard. These are the next trams of the other lines at Rondo Mogilskie. Say in "
