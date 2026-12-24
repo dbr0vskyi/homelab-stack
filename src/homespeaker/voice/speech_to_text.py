@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Protocol
 
 from homespeaker.settings import Language
-from homespeaker.voice.whisper_program import LENGTH, Config
+from homespeaker.voice.whisper_program import END_OF_RECORDING, LENGTH, Config
 
 PLACE_NAMES = Path(__file__).resolve().parent.parent / "place_names.txt"
 # The gateway apologises 20 seconds after the question ended (TURN-B12). A
@@ -122,7 +122,9 @@ class WhisperTranscriber:
             process = await self._running_process()
             try:
                 async with asyncio.timeout(self._recording_seconds):
-                    return await self._ask(process, LENGTH.pack(len(pcm)) + pcm)
+                    # A hint of length 0: the program uses the one of its settings.
+                    request = LENGTH.pack(0) + LENGTH.pack(len(pcm)) + pcm
+                    return await self._ask(process, request)
             except BaseException as error:
                 # A reply that still comes belongs to no recording: start anew.
                 await self._stop()
@@ -190,7 +192,10 @@ async def _forward_lines(stream: asyncio.StreamReader) -> None:
             continue
         if not line:
             return
-        _whisper_log.debug("%s", line.decode(errors="replace").rstrip())
+        text = line.decode(errors="replace").rstrip()
+        # The program's marker, and the empty line before it, say nothing.
+        if text and text != END_OF_RECORDING:
+            _whisper_log.debug("%s", text)
 
 
 def make_transcriber(
