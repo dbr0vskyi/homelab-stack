@@ -23,7 +23,7 @@ from tests.fake_claude_brain import FakeClaude
 
 # Each suite of the smart agent: how many cases it has and which prompts it measures.
 SUITES = {
-    "chat": (33, {"chat-agent", "chat-tasks"}),
+    "chat": (49, {"chat-agent", "chat-tasks"}),
     "background": (3, {"background-task"}),
     "researcher": (5, {"researcher"}),
     "voice-research": (5, {"voice-research"}),
@@ -46,16 +46,19 @@ MUST_PASS = {
     "music-no-thanks",
     "report-wants-a-feature-request",
     "dog-died",
+    "old-price",
+    "report-cancels-a-task",
+    "mum-is-at-five",
 }
 # The words that start with a capital in what the cases say. All are invented names,
 # public ones or ordinary English. A new name has to be added here on purpose.
 _WORDS = """
-A All And Article Aster Brookline Cancel Cedar Clouds Compare Czerwone Declaration
-Do Email Examples Find Fold Folding For Friday Frozen Gahr Garden Gdańsk Halka How
-Human I In Is Japan Jonas Kraków Krzeslawickie Maki Mild Mini Museum My Name No
-Norway Note Of PLN Play Please Pocket Python Quote Read Remind Research Rights
-Saturday Shall Source Store Støre Sunday The To Tuesday Turn Universal Wawel What
-When Which Who Wzgorza Yes
+A All And April Article Aster Bistro Book Brookline Cancel Cedar Clouds Compare Czerwone
+Declaration Do Email Example Examples Find Fold Folding For Friday Frozen Gahr Garden
+Gdańsk Halka How Human I If In Is It Japan Jonas Kraków Krzeslawickie Krzesławickie Maki
+Mild Mini Museum My Name No Norway Note Of PLN Play Please Pocket Python Quote Read
+Remind Research Rights Saturday Shall Source Store Støre Sunday The To Tram Tuesday Turn
+Two Universal Wawel What When Which Who Why Wzgorza Wzgórza Yes
 """
 KNOWN_WORDS = set(_WORDS.split())
 # The hosts that a question or a report may name.
