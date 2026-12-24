@@ -283,16 +283,16 @@ WHEN a trace is not delivered to Phoenix THE agent SHALL write a log line at the
 - GIVEN a Phoenix that refuses the key WHEN a turn is traced THEN a line says that the key was refused and holds neither the key nor the question
 - GIVEN a Phoenix that never answers WHEN 5 seconds have passed THEN a line says that there was no answer in time
 
-### AGT-B49 A trace and its key go to Phoenix alone
+### AGT-B49 What goes to Phoenix goes to it alone
 
-WHEN the agent sends a trace THE agent SHALL open no connection to a host and port other than those of `PHOENIX_URL`.
+WHEN `homespeaker` sends a trace or anything else to Phoenix THE program SHALL open no connection for it to a host and port other than those of `PHOENIX_URL`.
 
 - GIVEN a `PHOENIX_URL` that answers with a redirect to another host WHEN a turn is traced THEN that host receives neither the trace nor the key
-- GIVEN `HTTP_PROXY` naming another host WHEN a turn is traced THEN that host receives neither the trace nor the key
+- GIVEN `HTTP_PROXY` naming another host WHEN anything is sent to Phoenix THEN that host receives neither it nor the key
 
 ### AGT-B50 A redirect is not followed
 
-WHEN the sending of a trace is answered with a redirect THE agent SHALL end the sending there, with the trace not delivered.
+WHEN something that `homespeaker` sends to Phoenix is answered with a redirect THE program SHALL end that sending there, with what was being sent not delivered.
 
 - GIVEN a redirect to another path of the same host WHEN a turn is traced THEN nothing more is sent and a DEBUG line says why the trace was not delivered (AGT-B47)
 - GIVEN the same WHEN `homespeaker ask "What day is it?"` runs THEN it prints the answer and exits 0 (AGT-B19)
@@ -340,7 +340,7 @@ WHEN `homespeaker ask` is given a question that is empty or holds only blank cha
 - AGT-AC45 (AGT-B45): In the trace of a turn that ended in a failed model call, the turn's entry has the error status with the cause, which holds no key
 - AGT-AC46 (AGT-B46): Each entry of a trace has the start and end time of what it shows, and the turn's entry runs from the earliest start to the latest end
 - AGT-AC47 (AGT-B47): With a Phoenix that cannot be reached, one that refuses the key and one that never answers, a DEBUG log line says why and holds neither a key nor a word of the question
-- AGT-AC48 (AGT-B49): With a `PHOENIX_URL` that answers with a redirect to another host, and with `HTTP_PROXY` naming a third, sending a trace connects to the host and port of `PHOENIX_URL` only
+- AGT-AC48 (AGT-B49): With a `PHOENIX_URL` that answers with a redirect to another host, and with `HTTP_PROXY` naming a third, every sending to Phoenix, of a trace or of anything else, connects to the host and port of `PHOENIX_URL` only
 - AGT-AC49 (AGT-B50): With a `PHOENIX_URL` that answers with a redirect, one request is sent, `homespeaker ask` prints the answer and exits 0, and a DEBUG line says why
 - AGT-AC52 (AGT-B53): A tool that a calling program gives a turn is offered with the agent's own tools in that turn and in no other
 - AGT-AC53 (AGT-B54): After a reply whose call of a hand-over tool does not fail, the turn makes no model call, also when it has run another tool before

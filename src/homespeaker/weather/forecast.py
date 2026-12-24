@@ -28,6 +28,7 @@ class Hour:
     code: int  # the WMO weather code
     rain_chance: float | None  # percent
     rain_mm: float | None
+    feels_like: float | None = None  # degrees Celsius, `None` when the service gives none
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class Current:
     temperature: float
     wind: float
     code: int
+    feels_like: float | None = None
 
 
 @dataclass(frozen=True)

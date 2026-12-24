@@ -14,7 +14,13 @@ import pytest
 from aioesphomeapi.api_pb2 import VoiceAssistantAudio  # type: ignore[attr-defined]
 from loguru import logger as loguru_logger
 
-from homespeaker.logs import HeldLines, configure_logging, forward_loguru
+from homespeaker.logs import (
+    HeldLines,
+    configure_logging,
+    contents_hidden,
+    forward_loguru,
+    withheld,
+)
 from homespeaker.redaction import redacted_logs
 from homespeaker.settings import MASK, LogLevel, Settings
 
@@ -152,6 +158,66 @@ def test_the_debug_lines_of_one_question_are_held_until_released_or_dropped(
         "Sending HTTP Request",
     ):
         assert after.count(line) == int(released), line
+
+
+# FREQ-AC19 (FREQ-B19), CFG-AC8 (CFG-B8)
+def test_a_withheld_logger_writes_nothing_inside_the_block(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging(LogLevel.DEBUG)
+    library = logging.getLogger("a.library")
+
+    async def another_chat() -> None:
+        library.debug("from another context")
+
+    async def run() -> None:
+        outside = contextvars.copy_context()
+        with withheld("a.library"):
+            for level in LogLevel:
+                library.log(logging.getLevelNamesMapping()[level], "kept back")
+            logging.getLogger("another.library").debug("from another logger")
+            await asyncio.create_task(another_chat(), context=outside)
+        library.debug("after the block")
+        with withheld("a.library"):
+            library.debug("kept back")
+
+    asyncio.run(run())
+
+    err = capsys.readouterr().err
+    assert "kept back" not in err
+    for line in ("from another context", "from another logger", "after the block"):
+        assert line in err
+    assert len(library.filters) == 1
+
+
+# BPRV-AC2, CFG-AC8, AC 7
+def test_a_quoting_librarys_debug_line_is_written_without_its_words(
+    clean_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure_logging(LogLevel.DEBUG)
+    # A child logger, which is where a library's lines come from.
+    library = logging.getLogger("quoting.client")
+
+    def send() -> None:
+        try:
+            raise ValueError("SAID in the error")
+        except ValueError:
+            library.debug("sent %s", "SAID in the arguments", exc_info=True, stack_info=True)
+
+    # The order of `homespeaker eval`: the words are already in the message then.
+    with redacted_logs(Settings()), contents_hidden("quoting"):
+        send()
+        library.info("an info line, %s", "kept")
+        logging.getLogger("another").debug("another library, %s", "kept")
+    library.debug("after the block, %s", "kept")
+
+    err = capsys.readouterr().err
+    assert "SAID" not in err
+    assert "Traceback" not in err
+    assert "DEBUG quoting.client: Not shown, as it may quote what was said" in err
+    assert "a line of send" in err
+    for line in ("an info line, kept", "another library, kept", "after the block, kept"):
+        assert line in err
 
 
 # CFG-AC5 (CFG-B5)

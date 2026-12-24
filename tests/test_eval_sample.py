@@ -10,13 +10,23 @@ import pytest
 from homespeaker import agent, prompts
 from homespeaker.cli import build_parser, main
 from homespeaker.evaluation.cases import (
+    AnyOf,
     Case,
     Contains,
+    EveryCall,
     HandedOver,
     Matches,
     MaxWords,
     NotContains,
+    NotMatches,
     NoToolCall,
+    ReminderCount,
+    ReminderExpected,
+    ResearcherAsked,
+    StartedTaskCount,
+    TaskCancelled,
+    TaskLeft,
+    TaskStarted,
     ToolCallExpected,
     load_cases,
 )
@@ -38,7 +48,7 @@ def _blocks(text: str, language: str) -> list[str]:
     return re.findall(rf"^```{language}\n(.*?)^```$", text, re.MULTILINE | re.DOTALL)
 
 
-# EVAL-AC28, AC 11
+# EVAL-AC28, AC 4, AC 11
 def test_sample_file_loads_and_uses_every_kind() -> None:
     cases = load_cases(REPO_ROOT / "evals" / "sample.yaml")
 
@@ -51,6 +61,16 @@ def test_sample_file_loads_and_uses_every_kind() -> None:
         Matches,
         MaxWords,
         HandedOver,
+        NotMatches,
+        ReminderExpected,
+        ReminderCount,
+        TaskStarted,
+        StartedTaskCount,
+        TaskCancelled,
+        TaskLeft,
+        ResearcherAsked,
+        EveryCall,
+        AnyOf,
     }
 
 
@@ -147,6 +167,24 @@ def test_page_names_every_field_of_a_case() -> None:
     named = set(re.findall(r"^\| `(\w+)` \|", steps, re.MULTILINE))
 
     assert named == set(Case.model_fields)
+
+
+# EVAL-B49, EVAL-AC51, AC 7
+def test_page_explains_alternatives(tmp_path: Path) -> None:
+    steps = _section(_page(), "Add a case")
+
+    for told in ("at least one alternative", "makes a case weaker"):
+        assert told in _words(steps)
+
+    # The example of `any_of` is a whole case file that loads.
+    [example] = [block for block in _blocks(steps, "yaml") if "any_of:" in block]
+    path = tmp_path / "cases.yaml"
+    path.write_text(example, encoding="utf-8")
+    [alternatives] = [
+        item.any_of for case in load_cases(path) for item in case.expect if isinstance(item, AnyOf)
+    ]
+    assert len(alternatives) >= 2
+    assert max(len(alternative) for alternative in alternatives) >= 2
 
 
 # EVAL-AC29, AC 9, AC 11

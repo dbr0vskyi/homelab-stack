@@ -1,13 +1,15 @@
 """Running cases against a function (evaluation.spec.md). All data is invented."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 import pytest
 
 from homespeaker.conversation import Exchange
 from homespeaker.evaluation.cases import Case, Contains, EarlierExchange, Expectation, MaxWords
+from homespeaker.evaluation.checks import AnswerCheck
 from homespeaker.evaluation.interface import AgentResult, AnswerFunction
-from homespeaker.evaluation.report import Price
+from homespeaker.evaluation.report import Failure, Price, RunResult
 from homespeaker.evaluation.runner import run_cases
 
 
@@ -231,6 +233,64 @@ def test_runs_that_state_no_tokens_count_nothing() -> None:
 
     [result] = report.cases
     assert (len(result.runs), report.stopped_at_limit) == (5, False)
+
+
+def of_suite(result: AgentResult, checks: Sequence[AnswerCheck] = ()) -> RunResult:
+    """One run of a case that expects `noon`, in a case file that names a suite."""
+    report = run_cases([case("a")], lambda question, earlier: result, suite="travel", checks=checks)
+    [run] = report.cases[0].runs
+    return run
+
+
+@pytest.mark.parametrize(
+    ("answer", "spoken", "failed"),
+    [
+        ("It is **noon**.", None, "no_markdown"),
+        ("It is `noon`.", None, "no_markdown"),
+        ("See [noon](https://noon.example).", None, "no_markdown"),
+        ("  ## Today\nnoon", None, "no_markdown"),
+        ("As said:\n> noon", None, "no_markdown"),
+        ("| noon |", None, "no_markdown"),
+        ("noon", "*noon*", "no_markdown"),
+        ("- noon\n- number #4 in line", "noon", None),
+        ("noon, but I Could Not Finish that.", None, "finished"),
+        ("noon", "This message was not finished.", "finished"),
+    ],
+)
+# EVAL-AC47, EVAL-AC48, AC 9
+def test_every_answer_of_a_suite_is_checked(
+    answer: str, spoken: str | None, failed: str | None
+) -> None:
+    run = of_suite(replace(answered(answer), spoken=spoken))
+
+    # The case's own expectation holds in every one.
+    scores = {score.name: score.score for score in run.scores}
+    assert scores["contains"] == 1
+    assert [name for name, score in scores.items() if score == 0] == ([failed] if failed else [])
+    assert {"no_markdown", "finished"} <= scores.keys()
+    assert run.passed is (failed is None)
+    assert len(run.failures) == (0 if failed is None else 1)
+    # In a file that names no suite neither check is made.
+    result = replace(answered(answer), spoken=spoken)
+    [bare] = run_cases([case("a")], lambda question, earlier: result).cases[0].runs
+    assert bare.passed
+    assert [score.name for score in bare.scores] == ["contains"]
+
+
+# EVAL-B15
+def test_a_check_that_the_caller_adds_is_made_on_every_answer() -> None:
+    def short(result: AgentResult) -> Failure | None:
+        if len(result.answer) <= 4:
+            return None
+        return Failure(expected="at most 4 letters", seen=result.answer)
+
+    held = of_suite(answered("noon"), [AnswerCheck("short", short)])
+    missed = of_suite(answered("It is noon."), [AnswerCheck("short", short)])
+
+    assert held.passed
+    assert not missed.passed
+    assert missed.failures == [Failure(expected="at most 4 letters", seen="It is noon.")]
+    assert [(score.name, score.score) for score in missed.scores][-1] == ("short", 0)
 
 
 # EVAL-B18, AC 6: an interrupt is not a failed run

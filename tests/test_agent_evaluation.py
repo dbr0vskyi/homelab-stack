@@ -560,6 +560,35 @@ def test_eval_gives_the_same_fixed_weather_everywhere(
     assert unknown == {"message": "No place of this name was found."}
 
 
+# AEV-AC47, AC 7
+def test_the_fixed_weather_feels_colder_than_it_is(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The fixed days are Warsaw days, so the tool must cut them in that zone.
+    monkeypatch.setenv("SPEAKER_TIMEZONE", "Europe/Warsaw")
+
+    results = evaluate_tools(
+        monkeypatch,
+        use("weather", {"when": "now"}, "toolu_1"),
+        use("weather", {"when": "week"}, "toolu_2"),
+        use("weather", {"when": "today"}, "toolu_3"),
+    )
+
+    present, week, today = (json.loads(result) for result in results)
+    assert (present["temperature"], present["feels_like"]) == (6, 2)
+    felt = {
+        day["day"]: {key: value for key, value in day.items() if key.startswith("feels")}
+        for day in week["days"]
+    }
+    assert {name: values for name, values in felt.items() if values} == {
+        "Saturday": {"feels_lowest": -14, "feels_highest": -7}
+    }
+    [saturday] = [day for day in week["days"] if day["day"] == "Saturday"]
+    assert (saturday["lowest"], saturday["highest"]) == (-8, -1)
+    assert today["blocks"]
+    assert not [key for block in today["blocks"] for key in block if key.startswith("feels")]
+
+
 # AEV-AC9, AEV-AC11, AC 7
 def test_compare_prints_what_changed_and_fails_on_a_newly_failing_case(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -695,6 +724,48 @@ def test_every_run_sends_one_trace_to_the_evaluations_project(
     # Each is a trace of its own, in no session.
     assert [span.parent for span in turns] == [None] * 3
     assert not [span for span in spans if "session.id" in (span.attributes or {})]
+
+
+# EREP-B18, EREP-B19, EREP-AC17, EREP-AC18, AC 13
+def test_a_run_whose_model_call_fails_keeps_its_answered_calls_and_is_marked(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    exporter = InMemorySpanExporter()
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    monkeypatch.setitem(PRICES, MODEL, DEAR)
+    # The first run makes a tool call, and its second model request fails.
+    replies = (
+        asks(use("say_hello", {}), tokens=DOLLAR_RUN),
+        httpx.ConnectError("no route"),
+        words("hello"),
+        words("bye"),
+    )
+    answer_with(monkeypatch, *replies)
+
+    assert main(["eval"]) == EXIT_FAILED
+
+    report = report_in(folder)
+    failed, made = report["cases"][0]["runs"]
+    assert (failed["input_tokens"], failed["output_tokens"]) == DOLLAR_RUN
+    # One dollar for the answered call of the failed run, one cent for each other run.
+    assert report["cost_dollars"] == pytest.approx(1.02)
+    assert failed["model_unasked"] is True
+    assert failed["error"].startswith("ModelCallError: ")
+    assert made["model_unasked"] is False
+    assert "could not be asked" in capsys.readouterr().out
+    assert len([span for span in exporter.get_finished_spans() if span.name == "turn"]) == 3
+
+    assert main(["eval-accept", "voice-agent"]) == EXIT_FAILED
+    assert "could not be asked. Evaluate again" in capsys.readouterr().err
+    assert not (folder / "evals" / "scores").exists()
+
+    # The failed run's dollar counts toward the limit: without it a third run would start.
+    answer_with(monkeypatch, *replies)
+    main(["eval", "--limit", "1.005"])
+    stopped = report_in(folder)
+    assert stopped["stopped_at_limit"] is True
+    assert sum(len(case["runs"]) for case in stopped["cases"]) == 2
 
 
 # AEV-AC13, AC 3

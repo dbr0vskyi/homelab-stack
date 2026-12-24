@@ -7,6 +7,7 @@ The settings are the values `homespeaker` needs from its environment: provider k
 ## Depends on
 
 - `follow-up-turn.spec.md`: when a follow-up turn counts as meant for the speaker
+- `feature-requests.spec.md`: the lines of the Telegram library that are not written, so that none quotes a feature request
 
 ## Behaviours
 
@@ -44,11 +45,11 @@ WHEN a setting holds a value that is not valid for it THE `homespeaker` command 
 
 ### CFG-B5 A secret's value is never written out
 
-WHEN output, a log line, an error message or a trace of `homespeaker` would hold the value of a secret setting THE `homespeaker` program SHALL put `**********` in place of that value.
+WHEN output, a log line, an error message, a trace or anything else that `homespeaker` stores in Phoenix would hold the value of a secret setting THE `homespeaker` program SHALL put `**********` in place of that value.
 
 - GIVEN `ANTHROPIC_API_KEY` and `SPEAKER_HOME_POSITION` set WHEN the settings object is printed THEN the output holds `**********` for each and neither value
 - GIVEN `PHOENIX_API_KEY` set and `SPEAKER_LOG_LEVEL` invalid WHEN `homespeaker config` runs THEN the output does not hold that key
-- GIVEN a key set and a provider's error message that holds it WHEN that message is printed or traced THEN `**********` stands where the key was
+- GIVEN a key set and a provider's error message that holds it WHEN that message is printed, traced or stored in Phoenix THEN `**********` stands where the key was
 
 ### CFG-B6 The config command shows every setting
 
@@ -67,7 +68,7 @@ WHEN `SPEAKER_LANGUAGE` holds a value other than `en` THE settings SHALL count t
 
 ### CFG-B8 The log level picks the log lines
 
-WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher, save that a DEBUG line logged in the agent's turn on a follow-up question, whatever it holds, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13).
+WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher, save that a DEBUG line logged in the agent's turn on a follow-up question, whatever it holds, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13), and that no line the Telegram library logs about the requests that send an alert, or about a message that quotes or pins another, is written at any level (FREQ-B19).
 
 - GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line and a warning THEN only the warning is written
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a follow-up question gets a finished answer in words THEN a debug line that a library logged in the agent's turn on it is written
@@ -142,10 +143,10 @@ WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in
 - CFG-AC2 (CFG-B2, CFG-B14, CFG-B15): With an empty environment and no `.env`, every setting holds the default listed in CFG-B2, CFG-B14 or CFG-B15
 - CFG-AC3 (CFG-B3): Reading the settings from a `.env` that holds variables of the Compose stack succeeds
 - CFG-AC4 (CFG-B4): Every `homespeaker` command that reads the settings exits 2 and names the variable for an invalid log level and for an unknown time zone
-- CFG-AC5 (CFG-B5): With the secret settings set, neither the printed settings object, the output of a failed command, a log line, an error message nor a trace holds one of their values, also when a provider's error message holds one
+- CFG-AC5 (CFG-B5): With the secret settings set, neither the printed settings object, the output of a failed command, a log line, an error message, a trace nor anything else that is stored in Phoenix holds one of their values, also when a provider's error message holds one
 - CFG-AC6 (CFG-B6): `homespeaker config` exits 0 and prints `**********` for a set secret setting and `not set` for a missing one
 - CFG-AC7 (CFG-B7): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_LANGUAGE` when it holds anything but `en`
-- CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not, save that a DEBUG line logged in the agent's turn on a follow-up question, one that quotes nothing included, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13)
+- CFG-AC8 (CFG-B8): At each log level, a line of the program or of a library at that level or higher is written and a lower one is not, save that a DEBUG line logged in the agent's turn on a follow-up question, one that quotes nothing included, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13), and that no line the Telegram library logs about the requests that send an alert, or about a message that quotes or pins another, is written at any level (FREQ-B19)
 - CFG-AC9 (CFG-B1): A value in a secret file is used when neither the environment nor `.env` gives one, and an empty file counts as not set
 - CFG-AC10 (CFG-B9): A list setting with spaces around its items and an empty part holds the items without them, and one of commas only holds none
 - CFG-AC11 (CFG-B10): A `homespeaker` command that reads the settings exits 2 and names the variable for an account that is not a whole number and for an amount of 0

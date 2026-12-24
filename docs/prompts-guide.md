@@ -63,7 +63,17 @@ A turn that was running while the prompt changed can hold two versions, joined b
 
 1. Edit the text below the front matter.
 2. Run `uv run homespeaker prompts` and note the new version.
-3. Run `make check`. For a prompt that a suite measures (`voice-agent`), also run `homespeaker eval`, `eval-accept` and `eval-check` for each such suite, and commit the score file with the change. Once a suite has an accepted score, CI fails a change of its prompt that brings no new one. A suite with no score here and on the base branch passes, so the check guards a suite only from its first accepted score on. The [evaluation page](../evals/README.md#from-an-edited-prompt-to-a-merged-pull-request) gives the steps.
+3. Run `make check`. For a prompt that a suite measures (every one but `answer-check` and the judge's three, see below), also run `homespeaker eval`, `eval-accept` and `eval-check` for each such suite, and commit the score file with the change. Once a suite has an accepted score, CI fails a change of its prompt that brings no new one. A suite with no score here and on the base branch passes, so the check guards a suite only from its first accepted score on. The [evaluation page](../evals/README.md#from-an-edited-prompt-to-a-merged-pull-request) gives the steps.
+   Every prompt but `answer-check` and the judge's three is measured by a suite of [`evals/`](../evals/README.md). `homespeaker judge-check` [measures `judge-helpful`, `judge-grounded` and `judge-tone`](../evals/README.md#how-far-can-the-judge-be-trusted). The suites are:
+
+   | Prompt | Suite |
+   | --- | --- |
+   | `voice-agent` | `voice-agent`, `misheard` |
+   | `chat-agent`, `chat-tasks` | `chat` |
+   | `background-task` | `background` |
+   | `researcher` | `researcher` |
+   | `voice-research` | `voice-research` |
+
 4. On a branch, commit with the new version in the message, so that you can find it later with `git log --grep <version>`:
 
    ```bash

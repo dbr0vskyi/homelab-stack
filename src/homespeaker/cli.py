@@ -5,8 +5,11 @@ from __future__ import annotations
 import argparse
 import math
 import sys
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
+from contextlib import AbstractContextManager, nullcontext
+from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
@@ -16,10 +19,15 @@ from homespeaker.redaction import redacted_logs
 from homespeaker.settings import Settings, describe
 from homespeaker.trams import TimetableUnavailableError, UnknownStopError, next_departures
 
+if TYPE_CHECKING:  # for the types alone: `eval` imports these when it runs (TRAM-B31)
+    from homespeaker.evaluation.interface import AnswerFunction, WithBefore
+    from homespeaker.evaluation.report import Report
+
 EXIT_OK = 0
 EXIT_MODEL_FAILED = 1
 EXIT_EVALUATION_FAILED = 1
 EXIT_NOT_ACCEPTED = 1  # a report that may not become a score
+EXIT_NOT_SENT = 1  # Phoenix did not take a report
 EXIT_NO_TIMETABLE = 1
 EXIT_SAY_FAILED = 1
 EXIT_THINK_FAILED = 1
@@ -133,6 +141,7 @@ def _eval(args: argparse.Namespace) -> int:
         REPORT_PATH,
         SUITES_PATH,
         answer_function,
+        brain_part,
         comparison_to_text,
         measured,
         suite_report_path,
@@ -184,16 +193,29 @@ def _eval(args: argparse.Namespace) -> int:
         _unknown_suite(name, suites)
         return EXIT_BAD_SETTINGS
     suite = suites[name]
-    price = PRICES.get(settings.llm_model)
+    part = brain_part(suite)  # None for a suite of the text agent
     limit: float | None = None if args.no_limit else args.limit
-    # Without a price no cost can be counted, so the limit would never be reached.
-    if price is None and limit is not None:
-        print(
-            f"The price of {settings.llm_model} is not known, so the cost cannot be limited."
-            " Use --no-limit to run without a limit.",
-            file=sys.stderr,
-        )
-        return EXIT_BAD_SETTINGS
+    if part is None:
+        model = settings.llm_model
+        # Without a price no cost can be counted, so the limit would never be reached.
+        if model not in PRICES and limit is not None:
+            print(
+                f"The price of {model} is not known, so the cost cannot be limited."
+                " Use --no-limit to run without a limit.",
+                file=sys.stderr,
+            )
+            return EXIT_BAD_SETTINGS
+    else:
+        # The smart agent never asks a model without a price, also without a limit (BEV-B15).
+        for used in (settings.brain_model, settings.researcher_model):
+            if used not in PRICES:
+                print(
+                    f"The price of {used} is not known, so the smart agent is not run.",
+                    file=sys.stderr,
+                )
+                return EXIT_BAD_SETTINGS
+    run_suite: partial[Report]  # `run_cases` with all but what is read below
+    answering: Callable[[], AbstractContextManager[AnswerFunction | WithBefore]]
     try:
         score = read_score(score_path(name))
     except ScoreFileError as error:
@@ -201,9 +223,43 @@ def _eval(args: argparse.Namespace) -> int:
         return EXIT_BAD_SETTINGS
     # Before the earlier report is removed: with no prompt, nothing is run (PRM-B9).
     try:
-        measure = measured(suite, settings)
+        if part is None:
+            measure = measured(suite, settings)
+            run_suite = partial(
+                run_cases,
+                suite.cases,
+                model=settings.llm_model,
+                instructions=read_instructions(measure.lines),
+                price=PRICES.get(settings.llm_model),
+                prompts=measure.prompts,
+                models=measure.models,
+                tools=measure.tools,
+            )
+            # A lambda, so that the client is made where the logs are redacted.
+            answering = lambda: nullcontext(  # noqa: E731
+                answer_function(settings, make_client(settings), measure.lines)
+            )
+        else:
+            # Imported here: only a suite of the brain loads LangChain and Deep Agents.
+            from homespeaker.brain import evaluation
+
+            brain_measure = evaluation.measured(part, suite, settings)
+            [model] = brain_measure.models.values()
+            run_suite = partial(
+                run_cases,
+                suite.cases,
+                model=model,
+                instructions=brain_measure.instructions,
+                price=PRICES[model],
+                prices=PRICES,
+                checks=evaluation.answer_checks(part),
+                prompts=brain_measure.prompts,
+                models=brain_measure.models,
+                tools=brain_measure.tools,
+            )
+            answering = partial(evaluation.answer_function, part, settings)
     except (OSError, UnicodeDecodeError) as error:
-        _unreadable_voice_prompt(error)
+        _unreadable_prompt(error, suite.prompts if part else ["voice-agent"])
         return EXIT_BAD_SETTINGS
     suite_path = suite_report_path(name)
     try:
@@ -214,17 +270,10 @@ def _eval(args: argparse.Namespace) -> int:
         print(f"Cannot prepare the report {suite_path}: {error}", file=sys.stderr)
         return EXIT_BAD_SETTINGS
 
-    with redacted_logs(settings):
-        report = run_cases(
-            suite.cases,
-            answer_function(settings, make_client(settings), measure.lines),
-            model=settings.llm_model,
-            instructions=read_instructions(measure.lines),
-            price=price,
+    with redacted_logs(settings), answering() as answer:
+        report = run_suite(
+            answer,
             suite=name,
-            prompts=measure.prompts,
-            models=measure.models,
-            tools=measure.tools,
             accepted=None if score is None else accepted_shares(score),
             limit_dollars=limit,
         )
@@ -236,14 +285,65 @@ def _eval(args: argparse.Namespace) -> int:
     # So that the report is out before a message about the file (stderr).
     sys.stdout.flush()
     # Each on its own, so that one that fails does not lose the other.
+    unwritten: set[Path] = set()
     for path in (REPORT_PATH, suite_path):
         try:
             write_report(report, path)
         except OSError as error:
             print(f"Cannot write the report {path}: {error}", file=sys.stderr)
+            unwritten.add(path)
+    if args.send:
+        # The result is ignored: the exit code is the verdict's (AEV-B40).
+        if suite_path in unwritten:
+            print("Not sent to Phoenix: the report was not written.", file=sys.stderr)
+        else:
+            _send_to_phoenix(name, suite_path, settings)
     # AEV-B10: every case has to pass.
     passed = passes(report, threshold=1, comparison=comparison)
     return EXIT_OK if passed else EXIT_EVALUATION_FAILED
+
+
+def _send_to_phoenix(name: str, path: Path, settings: Settings) -> int:
+    """Send the report at `path` of the suite `name`, or say in one line why not."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent_evaluation import SUITES_PATH
+    from homespeaker.evaluation.suites import SuiteError, find_suite_files
+    from homespeaker.evaluation_in_phoenix import NotSentError, PhoenixError, send_report
+
+    # Read here and not handed over by `eval`: a case file that was edited during
+    # the evaluation no longer fits its report.
+    try:
+        suites = find_suite_files(SUITES_PATH)
+    except SuiteError as error:
+        print(f"Cannot load the suites: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    if name not in suites:
+        _unknown_suite(name, suites)
+        return EXIT_BAD_SETTINGS
+    suite_file, suite = suites[name]
+    with redacted_logs(settings):
+        try:
+            send_report(name, suite, suite_file, path, settings)
+        except NotSentError as error:
+            print(f"Not sent to Phoenix: {error}", file=sys.stderr)
+            return EXIT_BAD_SETTINGS
+        except PhoenixError as error:
+            print(f"Not sent to Phoenix: {error}", file=sys.stderr)
+            return EXIT_NOT_SENT
+    return EXIT_OK
+
+
+def _eval_send(args: argparse.Namespace) -> int:
+    """`homespeaker eval-send`: send a saved report of a suite to Phoenix."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent_evaluation import suite_report_path
+
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    name: str = args.suite
+    path: Path = args.report or suite_report_path(name)
+    return _send_to_phoenix(name, path, settings)
 
 
 def _eval_accept(args: argparse.Namespace) -> int:
@@ -278,8 +378,13 @@ def _eval_accept(args: argparse.Namespace) -> int:
 def _eval_check(args: argparse.Namespace) -> int:
     """`homespeaker eval-check`: the merge check of the score files. It writes nothing."""
     # Imported here for the same reason as in `_ask` (TRAM-B31).
-    from homespeaker.agent_evaluation import SUITES_PATH, measured, unmeasured_prompt
-    from homespeaker.evaluation.merge_check import check_gone_suites, check_suite
+    from homespeaker.agent_evaluation import (
+        SUITES_PATH,
+        brain_part,
+        measured,
+        unmeasured_prompt,
+    )
+    from homespeaker.evaluation.merge_check import Measurement, check_gone_suites, check_suite
     from homespeaker.evaluation.scores import CannotReadError
     from homespeaker.evaluation.suites import SuiteError, find_suites
 
@@ -304,10 +409,18 @@ def _eval_check(args: argparse.Namespace) -> int:
         )
     failed = False
     for name, suite in suites.items():
+        part = brain_part(suite)
+        measure: Measurement
         try:
-            measure = measured(suite, settings)
+            if part is None:
+                measure = measured(suite, settings)
+            else:
+                # Imported here: only a suite of the brain loads LangChain and Deep Agents.
+                from homespeaker.brain import evaluation
+
+                measure = evaluation.measured(part, suite, settings)
         except (OSError, UnicodeDecodeError) as error:
-            _unreadable_voice_prompt(error)
+            _unreadable_prompt(error, suite.prompts if part else ["voice-agent"])
             return EXIT_BAD_SETTINGS
         try:
             verdict = check_suite(name, suite, measure, base=args.base)
@@ -336,13 +449,14 @@ def _unknown_suite(name: str, suites: Collection[str]) -> None:
     print(f"Unknown suite: {name}. The suites are: {known}", file=sys.stderr)
 
 
-def _unreadable_voice_prompt(error: Exception) -> None:
-    """Say that a suite cannot be measured. The prompt is the only file that measuring reads."""
+def _unreadable_prompt(error: Exception, names: Sequence[str]) -> None:
+    """Say that a suite cannot be measured. Prompts are the only files that measuring reads."""
     # Imported here for the same reason as in `_ask` (TRAM-B31).
     from homespeaker import prompts
 
-    file = prompts.FILES["voice-agent"]
-    print(f"Cannot read the prompt voice-agent ({file}): {error}", file=sys.stderr)
+    listed = ", ".join(f"{name} ({prompts.FILES[name]})" for name in names)
+    word = "prompt" if len(names) == 1 else "prompts"
+    print(f"Cannot read the {word} {listed}: {error}", file=sys.stderr)
 
 
 def _case_eval(_: argparse.Namespace) -> int:
@@ -531,13 +645,14 @@ def _say(args: argparse.Namespace) -> int:
 
 
 def _unanswered(args: argparse.Namespace) -> int:
-    """`homespeaker unanswered`: list the cases, show one group, or delete."""
+    """`homespeaker unanswered`: list, show and delete cases and feature requests."""
     settings = _load_settings()
     if settings is None:
         return EXIT_BAD_SETTINGS
     # Imported here for the same reason as in `_ask` (TRAM-B31).
     from zoneinfo import ZoneInfo
 
+    from homespeaker.unanswered.requests import RequestStore
     from homespeaker.unanswered.store import CaseStore
     from homespeaker.unanswered.text import in_full, listing
 
@@ -545,6 +660,18 @@ def _unanswered(args: argparse.Namespace) -> int:
     store.tidy()  # STORE-B5: with 0 days every form deletes every case first
     zone = ZoneInfo(settings.timezone)
     action: str | None = args.action
+    if action == "requests":
+        requests = RequestStore(settings)
+        if args.request_action == "delete":
+            if args.all:
+                requests.delete_all()
+            elif not requests.delete(args.id):
+                print(f"No feature request has the id {args.id}.", file=sys.stderr)
+                return EXIT_UNKNOWN_CASE
+            return EXIT_OK
+        for line in in_full(requests.kept(), zone) or ["No feature requests."]:
+            print(line)
+        return EXIT_OK
     if action == "delete":
         if args.all:
             store.delete_all()
@@ -628,7 +755,7 @@ def build_parser() -> argparse.ArgumentParser:
     think = commands.add_parser("think", help="ask the running smart agent")
     think.add_argument("question", help="the question, in quotes")
     think.set_defaults(handler=_think)
-    evaluate = commands.add_parser("eval", help="measure the text agent on a suite of cases")
+    evaluate = commands.add_parser("eval", help="measure one of the agents on a suite of cases")
     evaluate.add_argument(
         "suite", nargs="?", default="voice-agent", help="name of the suite (default: voice-agent)"
     )
@@ -644,7 +771,19 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument(
         "--compare", type=Path, metavar="PATH", help="also compare with an earlier JSON report"
     )
+    evaluate.add_argument(
+        "--send", action="store_true", help="also send the report to Phoenix once it is written"
+    )
     evaluate.set_defaults(handler=_eval)
+    sending = commands.add_parser("eval-send", help="send a saved report of a suite to Phoenix")
+    sending.add_argument("suite", help="name of the suite")
+    sending.add_argument(
+        "--report",
+        type=Path,
+        metavar="PATH",
+        help="a saved report of the suite (default: its latest one)",
+    )
+    sending.set_defaults(handler=_eval_send)
     accepting = commands.add_parser(
         "eval-accept", help="keep the latest report of a suite as its accepted score"
     )
@@ -710,7 +849,8 @@ def build_parser() -> argparse.ArgumentParser:
     telegram.set_defaults(handler=_telegram)
 
     unanswered = commands.add_parser(
-        "unanswered", help="list, show and delete the questions without a useful answer"
+        "unanswered",
+        help="list, show and delete the questions without a useful answer and the feature requests",
     )
     unanswered.set_defaults(handler=_unanswered, action=None)
     actions = unanswered.add_subparsers(dest="action")
@@ -720,6 +860,15 @@ def build_parser() -> argparse.ArgumentParser:
     which = delete.add_mutually_exclusive_group(required=True)
     which.add_argument("id", nargs="?", help="the id of one case, as listed")
     which.add_argument("--all", action="store_true", help="delete every case")
+    requests = actions.add_parser("requests", help="list and delete the feature requests")
+    requests.set_defaults(request_action=None)
+    request_actions = requests.add_subparsers(dest="request_action")
+    delete_request = request_actions.add_parser(
+        "delete", help="delete one feature request or all of them"
+    )
+    which_request = delete_request.add_mutually_exclusive_group(required=True)
+    which_request.add_argument("id", nargs="?", help="the id of one feature request, as listed")
+    which_request.add_argument("--all", action="store_true", help="delete every feature request")
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)

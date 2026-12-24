@@ -36,7 +36,13 @@ from homespeaker import agent, outbox, tracing
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain import client as brain_client
 from homespeaker.brain import limits, server, web_addresses
-from homespeaker.brain.assistant import Assistant, keep_langsmith_off, make_model, thread_id
+from homespeaker.brain.assistant import (
+    QUOTING_LIBRARIES,
+    Assistant,
+    keep_langsmith_off,
+    make_model,
+    thread_id,
+)
 from homespeaker.brain.client import socket_path
 from homespeaker.brain.messages import (
     NOT_REACHED,
@@ -46,6 +52,8 @@ from homespeaker.brain.messages import (
     Request,
     Source,
     failed,
+    voice_parts,
+    with_limit_note,
 )
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
@@ -60,6 +68,7 @@ from homespeaker.brain.tasks import (
 from homespeaker.clock import utc_now
 from homespeaker.conversation import Exchange
 from homespeaker.journal import Journal
+from homespeaker.logs import contents_hidden
 from homespeaker.records import AskedFrom, ModelCall, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, WayIn, note_late_result
@@ -80,7 +89,6 @@ TOO_LATE = "Sorry, I could not finish that in time."
 NOT_FINISHED = web_addresses.NOT_FINISHED
 WORKING_ON_IT = "I'm looking into it. I'll send you the answer on Telegram."
 VOICE_BUSY = "I'm still working on an earlier question. Please ask again in a moment."
-AT_LIMIT = "A limit was reached, so this answer may be incomplete."
 TASK_FAILED = web_addresses.TASK_FAILED
 CUT_FOR_MEMORY = "\n[This was too long to keep whole.]"
 
@@ -375,6 +383,9 @@ class BrainService:
             return answer, ""
         finally:
             run.working = False  # from here on nothing cancels the run
+            # A write that a cancel did not stop: its line is in the reply and the note.
+            if run.recorder.writes:
+                await asyncio.wait(run.recorder.writes)
 
     def _chat_tasks(self, run: _Run) -> ChatTasks | None:
         """The background tasks as a message's model gets them: for a chat message only."""
@@ -479,7 +490,7 @@ class BrainService:
             if answer is None:
                 body = TASK_FAILED if kind else NOT_FINISHED  # without a kind it was stopped
             else:
-                body = answer + (f"\n\n{AT_LIMIT}" if run.recorder.answered_at_limit else "")
+                body = with_limit_note(answer, run.recorder.answered_at_limit)
             message = _task_message(request, body)
             # Work that was cut short has neither, and is no question to note (CASE-B32).
             if self._settings.case_days > 0 and (answer is not None or kind):
@@ -731,15 +742,9 @@ class BrainService:
         # The code says that a limit was reached, not the model: it is added to
         # the reply alone, so the memory and the trace keep the model's words.
         at_limit = run.recorder.answered_at_limit
-        note = f"\n\n{AT_LIMIT}" if at_limit else ""
         if run.incoming.source is not Source.VOICE:
-            return Reply(text=answer + note, model_calls=calls)
-        spoken, _, full = answer.partition("\n\n")
-        text = (full.strip() or spoken) + note
-        spoken = spoken.strip()
-        if at_limit:
-            stop = "" if spoken.endswith((".", "!", "?")) else "."
-            spoken = f"{spoken}{stop} {AT_LIMIT}"
+            return Reply(text=with_limit_note(answer, at_limit), model_calls=calls)
+        spoken, text = voice_parts(answer, at_limit)
         return Reply(text=text, spoken=spoken, model_calls=calls)
 
     async def _send_late(self, run: _Run, text: str) -> None:
@@ -889,8 +894,11 @@ def data_folder(settings: Settings) -> Path:
 async def run(settings: Settings, model: BaseChatModel | None = None) -> int:
     """Run the agent until SIGTERM or SIGINT, and return the exit code."""
     keep_langsmith_off()
-    # At DEBUG it logs every query with its values: what was said and remembered.
-    logging.getLogger("aiosqlite").setLevel(max(logging.INFO, logging.getLogger().level))
+    with contents_hidden(*QUOTING_LIBRARIES):
+        return await _serve(settings, model)
+
+
+async def _serve(settings: Settings, model: BaseChatModel | None) -> int:
     folder = data_folder(settings)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

@@ -23,7 +23,7 @@ What holds for every trace of the home's agents, of a turn of the text agent and
 
 - The entries of a turn's trace, and when and where it is sent: `text-agent.spec.md`
 - The entries of a run's trace, where they lie below the run's own entry, its number of web searches and how a run's outcome shows: `brain-records.spec.md`
-- That the trace of a run names no conversation: `brain-records.spec.md`
+- That the trace of a run names no conversation: `brain-privacy.spec.md`
 - How the cost of model calls is added up, and the held prices: `question-journal.spec.md`
 - The store that keeps the traces: `trace-store.spec.md`
 - What the gateway gives the brain, and what it gives the trace of a handed-over turn: `voice-hand-over.spec.md`

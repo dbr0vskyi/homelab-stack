@@ -92,11 +92,17 @@ def test_two_files_of_one_suite_name_are_both_named(tmp_path: Path) -> None:
     assert "second.yaml" in str(refusal.value)
 
 
-# AEV-B28, AEV-AC33, AC 4
+# AEV-B28, AEV-AC33, BEV-AC17, AC 4
 def test_the_case_files_of_the_repository_name_their_suites_and_prompts() -> None:
     suites = find_suites(REPO_ROOT / "evals")
 
     assert {name: suite.prompts for name, suite in suites.items()} == {
+        "background": ["background-task"],
+        "chat": ["chat-agent", "chat-tasks"],
         "misheard": ["voice-agent", "spoken-lines"],
+        "researcher": ["researcher"],
         "voice-agent": ["voice-agent"],
+        "voice-research": ["voice-research"],
     }
+    brain = ("chat", "background", "researcher", "voice-research")
+    assert [len(suites[name].cases) for name in brain] == [23, 3, 5, 5]
