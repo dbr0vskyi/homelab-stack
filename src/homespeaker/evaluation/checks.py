@@ -54,8 +54,9 @@ class AnswerCheck:
 # These patterns are the check's own. It shares no code with the brain's removal of
 # formatting signs, so that it can find what the removal misses.
 
-# The middle of a link, two or more `#` before a word, or a line that begins, after spaces or tabs, as a heading,
-# a quotation, a list item with an asterisk, a table or a code fence does.
+# The middle of a link, two or more `#` before a word, or a line that begins, after
+# spaces or tabs, as a heading, a quotation, a list item with an asterisk, a table
+# or a code fence does.
 _MARKDOWN_LINE = re.compile(r"\]\(|(?<!\S)##+ |^[ \t]*(?:#+ |> |\* |\||```)", re.MULTILINE)
 # One sign: a whole run of one to three `*` or `_`, or one backtick. A cluster is
 # signs side by side, as in `**_`, which are judged together.
