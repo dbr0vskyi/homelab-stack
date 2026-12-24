@@ -37,6 +37,7 @@ Searched `docs/specs/` for what the changed files give to someone outside (log l
 
 - `tests/test_brain_limits.py`, which no row names: the fake model of `test_every_request_carries_a_short_cache_marker` recognised the long messages by the word `long` anywhere in what it was sent, the instructions included. The plan's wording of `brain/instructions.md` holds "long work", so the first message got no research task. The script now looks for `long-`, which the long messages begin with. The test's assertions are unchanged.
 - `src/homespeaker/brain/service.py` (row 3.13): the body of `run` moved into a new `_serve`, which `run` calls inside `contents_hidden(*QUOTING_LIBRARIES)`, so that the body is not re-indented.
+- Rows 2.3 and 3.4 say their tests carry the criterion ids. Two do not, because neither asserts what the criterion states: the research-task test of `tests/test_brain_feature_requests.py` carries only `BADDR-B1`, and the test of a call that kept nothing carries the behaviour `BFRQ-B15`. Other tests carry `BFRQ-AC6` and `BFRQ-AC10`.
 - AC 11 is not proven. Row 1.6 is built as the plan says, but it only guards the committed `chat` score: the score lists the suite's cases and holds no failed run of a must-pass case. This run wrote no new score.
 - The merge check fails for the `chat` suite until the owner runs it with the real model and commits the new score (SCORE-B11). The pull request should say so.
 - No row is left unmarked.

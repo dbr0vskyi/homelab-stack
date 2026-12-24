@@ -240,7 +240,7 @@ def test_the_model_is_told_that_a_request_is_not_noted_and_the_run_goes_on(
     assert RequestStore(Settings()).kept() == []
 
 
-# BFRQ-AC6, BADDR-B1, AC 6
+# BADDR-B1
 def test_a_noted_request_closes_no_page_to_a_research_task(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
@@ -457,7 +457,7 @@ def test_a_run_cancelled_while_the_request_is_written_still_says_that_it_was_not
     assert asyncio.run(scenario()) == f"{UNFINISHED}\n{NOTE}"
 
 
-# BFRQ-AC10, AC 12
+# BFRQ-B15
 def test_an_unfinished_run_whose_call_kept_nothing_says_nothing_of_a_request(
     claude: FakeClaude, tmp_path: Path
 ) -> None:
