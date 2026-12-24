@@ -881,7 +881,6 @@ def reorder(answers: Answers) -> None:
     answers.reverse()
 
 
-# JCHK-AC23 (JCHK-B37), AC 6
 @pytest.mark.parametrize(
     ("edit", "anew"),
     [
@@ -907,6 +906,7 @@ def reorder(answers: Answers) -> None:
         "looked_up",
     ],
 )
+# JCHK-AC23 (JCHK-B37), AC 6
 def test_a_stored_result_is_shown_for_the_same_answers_only(
     home: Path,
     monkeypatch: pytest.MonkeyPatch,
