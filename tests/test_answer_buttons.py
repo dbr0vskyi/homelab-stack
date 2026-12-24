@@ -320,9 +320,24 @@ def test_a_late_answer_that_is_not_taken_is_kept_only_once_it_is(
     telegram = FakeTelegram()
     telegram.answer_for = lambda chat, text: 429 if telegram.send_attempts <= 2 else None
     telegram.done = lambda: len(telegram.sent) == 1
+    # What is kept after each refused try. All tries use one id, so the end state
+    # alone would look the same if a refused try left its answer behind.
+    kept_after_refusals: list[list[Path]] = []
 
-    pressed(monkeypatch, telegram)
+    class AfterEachTry(logging.Handler):
+        # The bot logs this line once a try has ended and before the next one begins.
+        def emit(self, record: logging.LogRecord) -> None:
+            if record.getMessage().startswith("A message is not delivered yet"):
+                kept_after_refusals.append(files())
 
+    handler = AfterEachTry()
+    logging.getLogger(bot.__name__).addHandler(handler)
+    try:
+        pressed(monkeypatch, telegram)
+    finally:
+        logging.getLogger(bot.__name__).removeHandler(handler)
+
+    assert kept_after_refusals == [[], []]
     assert telegram.send_attempts == 3
     [(_, rows)] = telegram.sent_buttons
     assert [file.stem for file in files()] == [id_under(rows)]
