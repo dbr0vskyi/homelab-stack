@@ -7,6 +7,7 @@ The tram timetable is the copy of ZTP Kraków's public tram timetable that the d
 ## Depends on
 
 - `settings.spec.md`: the data folder that `SPEAKER_DATA_DIR` names (CFG-B2)
+- `tram-departures.spec.md`: the busiest stops
 - Outside: ZTP Kraków's tram timetable, `https://gtfs.ztp.krakow.pl/GTFS_KRK_T.zip`, in the GTFS Schedule format
 - Outside: the system clock
 
@@ -69,6 +70,13 @@ WHEN one run of `homespeaker` replaces the cached timetable while another reads 
 - GIVEN a copy from yesterday and two runs that ask for departures at the same moment WHEN both download THEN both answer from a complete timetable
 - GIVEN a query that reads yesterday's copy WHEN another run finishes its download THEN the query reads a complete timetable
 
+### TRAM-B52 The busiest stops come from the cached copy
+
+WHEN the busiest stops of `tram-departures.spec.md` (TRAM-B50) are asked for THE departure board SHALL take them from the cached timetable, however old, without requesting the timetable.
+
+- GIVEN a copy downloaded a week ago WHEN they are asked for THEN they are given from it and no request for the timetable is made
+- GIVEN no cached timetable WHEN they are asked for THEN no stop is given and no request for the timetable is made
+
 ## Acceptance criteria
 
 - TRAM-AC33 (TRAM-B27): A query with no download from today, and no failed download in the last 10 minutes, requests the timetable and keeps it in the `SPEAKER_DATA_DIR` folder
@@ -78,3 +86,4 @@ WHEN one run of `homespeaker` replaces the cached timetable while another reads 
 - TRAM-AC43 (TRAM-B35): With a copy cached, a download that sends nothing for 5 seconds is given up as failed, and one that sends a part every 4 seconds goes on
 - TRAM-AC44 (TRAM-B36): For 10 minutes after a failed download no run of `homespeaker` requests the timetable, and the first query after them does
 - TRAM-AC55 (TRAM-B42): While two runs download the timetable into one data folder, every read of it sees a complete timetable
+- TRAM-AC68 (TRAM-B52): Asking for the busiest stops makes no request for the timetable, and they come from the cached copy of an earlier day; with none cached, none are given

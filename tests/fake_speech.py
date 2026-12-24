@@ -178,8 +178,11 @@ def write_fake_piper(folder: Path, *, rate: int = RATE, name: str = "fake_piper"
 
 
 # A `faster_whisper` that writes what it is given into its own folder and reads
-# there what to answer. The text "die" ends the process and "hang" never finishes.
+# there what to answer. The text "die" ends the process and "hang" never finishes;
+# "{sound}" in a text stands for the sound that was read, to tell recordings apart.
+# A call for the same audio as the call before it is that recording's second one.
 _FAKE_WHISPER = """\
+import hashlib
 import json
 import os
 import time
@@ -191,23 +194,43 @@ here = Path(__file__).parent
 
 class WhisperModel:
     def __init__(self, path, **options):
+        self.heard_once = None
         with (here / "built.txt").open("a") as built:
             built.write(json.dumps({"path": path, "pid": os.getpid(), **options}) + "\\n")
+        print("a library that loads")
 
     def encode(self, features):
-        return features.shape[-1]
+        # Only a reading that really runs comes here, not one that the program kept.
+        sound = bytes(int(value) for value in features[0, :8]).hex()
+        with (here / "read.txt").open("a") as read:
+            read.write(sound + "\\n")
+        return features.shape[-1], sound
 
     def transcribe(self, audio, **options):
         import numpy
 
-        frames = self.encode(numpy.zeros((80, 3000)))
+        features = numpy.zeros((80, 3000), dtype=numpy.float32)
+        features[0, :8] = list(hashlib.sha256(audio.tobytes()).digest()[:8])
+        frames, sound = self.encode(features)
         asked = {**options, "samples": len(audio), "frames": frames, "loudest": float(audio.max())}
         (here / "asked.json").write_text(json.dumps(asked))
-        answer = json.loads((here / "answer.json").read_text())
+        with (here / "calls.txt").open("a") as calls:
+            call = {"hint": options["initial_prompt"], "samples": len(audio)}
+            calls.write(json.dumps(call) + "\\n")
+
+        again = sound == self.heard_once
+        self.heard_once = None if again else sound
+        script = here / "again.json"
+        if not (again and script.exists()):
+            script = here / "answer.json"
+        answer = json.loads(script.read_text())
+        time.sleep(answer.pop("delay"))
         if answer["text"] == "die":
             os._exit(3)
         if answer["text"] == "hang":
             time.sleep(60)
+        answer["text"] = answer["text"].replace("{sound}", sound)
+        print("a library that quotes nothing")
         print("a library that prints:", answer["text"])
         return iter([SimpleNamespace(**answer)]), None
 """
@@ -222,10 +245,32 @@ class FakeWhisper:
         (self.folder / "faster_whisper.py").write_text(_FAKE_WHISPER, encoding="utf-8")
         self.answer(" When is the next tram from Wawel?")
 
-    def answer(self, text: str, no_speech_prob: float = 0.0) -> None:
-        """What the engine writes from now on."""
-        answer = {"text": text, "no_speech_prob": no_speech_prob}
-        (self.folder / "answer.json").write_text(json.dumps(answer), encoding="utf-8")
+    def answer(self, text: str, no_speech_prob: float = 0.0, delay: float = 0.0) -> None:
+        """What the engine writes from now on, after `delay` seconds."""
+        (self.folder / "again.json").unlink(missing_ok=True)
+        self._script("answer.json", text, no_speech_prob, delay)
+
+    def answer_again(self, text: str, no_speech_prob: float = 0.0, delay: float = 0.0) -> None:
+        """What the engine does instead when it is given a recording a second time.
+
+        Call it after `answer`. "die" is a failure and "hang" a hang.
+        """
+        self._script("again.json", text, no_speech_prob, delay)
+
+    def _script(self, name: str, text: str, no_speech_prob: float, delay: float) -> None:
+        script = {"text": text, "no_speech_prob": no_speech_prob, "delay": delay}
+        (self.folder / name).write_text(json.dumps(script), encoding="utf-8")
+
+    @property
+    def calls(self) -> list[dict[str, Any]]:
+        """The hint and the number of samples of each transcription."""
+        lines = (self.folder / "calls.txt").read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in lines]
+
+    @property
+    def reads(self) -> list[str]:
+        """The sound of each reading that the engine really ran."""
+        return (self.folder / "read.txt").read_text(encoding="utf-8").splitlines()
 
     @property
     def builds(self) -> list[dict[str, Any]]:

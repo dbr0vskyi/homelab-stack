@@ -6,6 +6,8 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
+from pathlib import Path
 
 from homespeaker.settings import Settings
 from homespeaker.trams.live import (
@@ -17,7 +19,7 @@ from homespeaker.trams.live import (
     run_date,
 )
 from homespeaker.trams.stops import find_stop, fold
-from homespeaker.trams.timetable import WARSAW, Call, Timetable, instant, load
+from homespeaker.trams.timetable import WARSAW, Call, Timetable, cached, instant, load
 
 WINDOW = timedelta(minutes=60)
 
@@ -55,6 +57,9 @@ class DepartureBoard:
     line_never_stops: LineNeverStops | None = None
     # Headsigns, set only when the result holds no departure.
     directions: tuple[str, ...] = ()
+    # As the timetable writes it. `kw_only`: required, though fields with
+    # defaults stand before it, and always given by name.
+    stop_name: str = field(kw_only=True)
 
 
 def utc_now() -> datetime:
@@ -80,6 +85,8 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
         The departures, soonest first; none when no tram leaves in that time.
         Each has its line, headsign, stop name, departure time (Warsaw time),
         minutes from now and whether the time is live or from the timetable.
+        `stop_name` is the stop's name as the timetable writes it, with
+        departures or without.
         `live_data_unavailable` says that every time is the timetable's because
         the live feed could not be used. `timetable_may_be_out_of_date` says
         that today's timetable could not be downloaded and an older one answered.
@@ -101,6 +108,8 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
     timetable = load(data_dir, utc_now().astimezone(WARSAW).date(), clock=utc_now)
     names = dict(timetable.stops())
     platforms = set(find_stop(stop, names.items()))
+    # Platforms may spell the name differently: the smallest spelling is shown.
+    stop_name = min(names[platform] for platform in platforms)
     # Read the clock again: the first query of a day spends a while in load(),
     # downloading, and the departures count from the time after that.
     now = utc_now()
@@ -153,7 +162,6 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
                 if line_key(number) == wanted
             }
             if not timetable.runs_on_some_date(services):
-                stop_name = min(names[platform] for platform in platforms)
                 never_stops = LineNeverStops(stop_name, departures)
         departures = of_the_line
 
@@ -172,7 +180,38 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
         live_feed_report=report,
         line_never_stops=never_stops,
         directions=directions,
+        stop_name=stop_name,
     )
+
+
+def busiest_stops(data_dir: Path) -> tuple[str, ...]:
+    """The stop names of the cached timetable, the one with the most calls first.
+
+    Names that differ only in case or Polish diacritics are one stop, shown in
+    the smallest spelling; equal numbers go by alphabet. Nothing is downloaded:
+    with no usable copy the result is empty.
+    """
+    timetable = cached(data_dir)
+    if timetable is None:
+        return ()
+    file = timetable.path.stat()
+    return _by_calls(timetable, file.st_ino, file.st_mtime_ns, file.st_size)
+
+
+# `lru_cache` keeps the last result and gives it again for equal arguments, so
+# one copy is queried once. The inode, time and size are not used in the body:
+# they are there to make a replaced file a new argument.
+@lru_cache(maxsize=1)
+def _by_calls(timetable: Timetable, inode: int, mtime_ns: int, size: int) -> tuple[str, ...]:
+    """`busiest_stops` of one copy of the timetable."""
+    calls: Counter[str] = Counter()
+    names: dict[str, str] = {}  # folded name to the name to show
+    for name, number in timetable.calls_by_stop_name():
+        key = fold(name)
+        calls[key] += number
+        names[key] = min(name, names.get(key, name))
+    ordered = sorted(names, key=lambda key: (-calls[key], key, names[key]))
+    return tuple(names[key] for key in ordered)
 
 
 def _one_call_per_trip(

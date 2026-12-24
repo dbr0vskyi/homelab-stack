@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A person names a tram stop by typing it or by saying it, so the name may be written without diacritics, shortened, misspelled or written as speech recognition heard it. This spec says which stop a name selects and which stop names are offered when it selects none. A stop, its name, the `homespeaker trams next` command and the departure board are those of `tram-departures.spec.md`. The match share of two texts is their Ratcliff/Obershelp similarity, from 0 to 1: twice their matching characters, found as the longest common run and then likewise on each side of it, divided by the characters of both.
+A person names a tram stop by typing it or by saying it, so the name may be written without diacritics, shortened, misspelled or written as speech recognition heard it. This spec says which stop a name selects and which stop names are offered when it selects none. A stop, its name, the `homespeaker trams next` command and the departure board are those of `tram-departures.spec.md`. The match share of two texts is their Ratcliff/Obershelp similarity, from 0 to 1: twice their matching characters, found as the longest common run and then likewise on each side of it, divided by the characters of both. A stop name contains a text when the text stands in it, compared as TRAM-B2 says, from the start of a word; a word starts at the start of the name and after every character that is no letter and no digit.
 
 ## Depends on
 
@@ -28,12 +28,13 @@ WHEN a stop name is asked for THE departure board SHALL select the stop (TRAM-B1
 
 - GIVEN stops `Bronowice` and `Bronowice Małe` WHEN `bronowice` is asked for THEN only `Bronowice` is selected
 - GIVEN `Czerwone Maki P+R` is the only stop name that contains `maki` WHEN `maki` is asked for THEN that stop is selected
+- GIVEN a stop `Stara Olszyna` and no name that contains `szyna` WHEN `szyna` is asked for THEN no stop is selected, as it stands there only inside a word, and names are compared by likeness (TRAM-B41)
 
 ### TRAM-B4 A name that selects no stop is refused with stop names
 
 WHEN an asked name is no stop's whole name and is contained in no stop name or in several THE `homespeaker trams next` command SHALL exit with code 2 and print up to 5 of the names that contain it, the highest match share with it first, or, when none contains it, up to 3 similar names (TRAM-B41), the most alike first, or say that no stop has a similar name.
 
-- GIVEN more than 5 stop names that contain `plac` WHEN `plac` is asked for THEN the command exits 2 and prints the 5 closest to it, not the first 5 of the alphabet
+- GIVEN more than 5 stop names that contain `plac`, and one that has these letters only inside a word, WHEN `plac` is asked for THEN the command exits 2 and prints the 5 of the former closest to it, not the first 5 of the alphabet, and never the latter
 - GIVEN a stop `Łagiewniki` and no stop name that contains `lagiewnicki` WHEN `lagiewnicki` is asked for THEN the command exits 2 and `Łagiewniki` is among the names printed
 - GIVEN the stops `Wierzbowa` and `Brzezina` WHEN `kalinowa` is asked for THEN the command exits 2, says that no stop has a similar name and prints no stop name
 
@@ -92,3 +93,5 @@ WHEN no stop name contains an asked name THE departure board SHALL count a stop 
 - STOP-AC2 (STOP-B1): The likeness by sound of `vovil` to `Wawel` is 0.76, and that of `olshina` to `Stara Olszyna` is 1
 - STOP-AC3 (STOP-B2): `Mały Płaszów` and `mali plasov` have a likeness by sound of 1, and so have `Czerwone Maki P+R` and `cervone maki pr`
 - STOP-AC4 (STOP-B3): Each of `Plac` and `plak`, `czarna` and `karna`, and `willa` and `vila` has a likeness by sound of 1
+- STOP-AC5 (TRAM-B3): A text that is no stop's whole name selects the only stop name in which it stands at the start of a word, and one that stands only inside words selects no stop and is compared by likeness
+- STOP-AC6 (TRAM-B4): Of the stop names that have an asked text in them, only those that have it at the start of a word are offered for a text that several hold

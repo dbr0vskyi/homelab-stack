@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The tram departures tool is what the text agent offers the model for questions about trams: it takes a stop name and an optional line and gives the next trams that leave that stop, or says why it cannot. Agent, turn, model call and tool have the meanings of `text-agent.spec.md`, stop and stop name those of `tram-departures.spec.md`, and likeness that of `stop-names.spec.md`.
+The tram departures tool is what the text agent offers the model for questions about trams: it takes a stop name and an optional line and gives the next trams that leave that stop, or says why it cannot. Agent, turn, model call and tool have the meanings of `text-agent.spec.md`, stop and stop name those of `tram-departures.spec.md`, and likeness, and when a stop name contains a text, those of `stop-names.spec.md`.
 
 ## Depends on
 
@@ -76,6 +76,14 @@ WHEN the tram departures tool answers for a stop taken in place of the name aske
 - GIVEN `Wierzbowa` taken in place of `vierzbova` WHEN the model asks for `vierzbova` THEN the result holds `vierzbova` as the name asked for, `Wierzbowa` as the stop used and the instruction
 - GIVEN a stop asked for by its own name WHEN the tool answers THEN the result holds no name asked for, no stop used and no instruction
 - GIVEN a stop taken in place of the name asked for, and no tram from it in the next 60 minutes WHEN the tool answers THEN the result says so (AGT-B33) beside the name asked for and the stop used
+
+### TTOOL-B18 Every result with departures names its stop
+
+WHEN a result of the tram departures tool holds `departures`, also as an empty list, THE agent SHALL put in it, as `stop`, the timetable's name of the stop that the result is for (TRAM-B51).
+
+- GIVEN no tram from `Łagiewniki` in the next 60 minutes WHEN the model asks for `lagiewniki` THEN the result holds `Łagiewniki` as `stop` beside an empty `departures`
+- GIVEN `Wierzbowa` taken in place of `vierzbova` WHEN the model asks for `vierzbova` THEN the result holds `Wierzbowa` as `stop`, beside what TTOOL-B2 puts in it
+- GIVEN a line that never stops at a stop, with other lines leaving it, WHEN the model asks for both THEN the result holds the stop's name as `stop`
 
 ### TTOOL-B3 A name like no stop is answered as final
 
@@ -213,3 +221,4 @@ WHEN the agent offers the model the tram departures tool THE agent SHALL say in 
 - TTOOL-AC17 (TTOOL-B15, TTOOL-B17): With no departure and more than three directions the result holds no `directions` and its message ends with the sentence of TTOOL-B17
 - TTOOL-AC18 (TTOOL-B15, AGT-B33, TTOOL-B6): With no departure and no direction the result holds no `directions` and its message is that of AGT-B33, or of TTOOL-B6 for a line that never stops there, with neither the sentence of TTOOL-B16 nor that of TTOOL-B17
 - TTOOL-AC19 (TTOOL-B15): With a departure to give, of the stop, of the line or of the other lines for a line that never stops there, the result holds no `directions` and its message holds neither the sentence of TTOOL-B16 nor that of TTOOL-B17
+- TTOOL-AC20 (TTOOL-B18): Every result that holds `departures`, with a departure and without, for a whole stop name, a part of one, a clearly closest stop and a line that never stops there, holds the timetable's name of the stop in `stop`

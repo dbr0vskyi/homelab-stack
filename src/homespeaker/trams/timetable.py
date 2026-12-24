@@ -107,6 +107,18 @@ class Timetable:
         """`(stop_id, stop_name)` of every platform."""
         return [(row[0], row[1]) for row in self._rows("SELECT stop_id, stop_name FROM stops")]
 
+    def calls_by_stop_name(self) -> list[tuple[str, int]]:
+        """`(stop_name, calls)` of every stop name, over its platforms and every date."""
+        # LEFT JOIN keeps a stop with no call; count() of its empty column is 0.
+        rows = self._rows(
+            """
+            SELECT s.stop_name, count(t.stop_id)
+            FROM stops AS s LEFT JOIN stop_times AS t ON t.stop_id = s.stop_id
+            GROUP BY s.stop_name
+            """
+        )
+        return [(row[0], row[1]) for row in rows]
+
     def active_services(self, day: date) -> set[str]:
         """The services that run on `day`, by `calendar` and `calendar_dates` together."""
         stamp = _stamp(day)
@@ -264,6 +276,18 @@ def load(data_dir: Path, today: date, clock: Callable[[], datetime] = _utc_now) 
     with suppress(OSError):
         failed.unlink(missing_ok=True)
     return Timetable(path, may_be_out_of_date=False)
+
+
+def cached(data_dir: Path) -> Timetable | None:
+    """The cached timetable, however old, or `None` when there is no usable copy.
+
+    It never downloads and writes nothing. The copy is marked as one that may be
+    out of date, since its date is not compared with today's.
+    """
+    path = data_dir / FILE_NAME
+    if _downloaded_on(path) is None:
+        return None
+    return Timetable(path, may_be_out_of_date=True)
 
 
 def _earlier_copy(

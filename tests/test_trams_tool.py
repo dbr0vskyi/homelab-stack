@@ -229,7 +229,9 @@ def test_a_busy_stops_later_departures_are_grouped_by_line() -> None:
         )
 
     departures = tuple(departure(minute) for minute in range(9))
-    tool = tram_departures_tool(lambda stop, line: DepartureBoard(departures, False, False))
+    tool = tram_departures_tool(
+        lambda stop, line: DepartureBoard(departures, False, False, stop_name="Rondo Mogilskie")
+    )
 
     result = tool("Rondo Mogilskie")
 
@@ -249,7 +251,9 @@ def test_a_busy_stops_later_departures_are_grouped_by_line() -> None:
     }
 
     # Up to 5 departures are all in full.
-    few = tram_departures_tool(lambda stop, line: DepartureBoard(departures[:5], False, False))
+    few = tram_departures_tool(
+        lambda stop, line: DepartureBoard(departures[:5], False, False, stop_name="Rondo Mogilskie")
+    )
     assert not {"later_departures", "last_departure"} & set(few("Rondo Mogilskie"))
 
 
@@ -361,8 +365,8 @@ def tool_over(*names: str) -> Callable[..., dict[str, object]]:
     """The tool over invented stops, from which no tram leaves."""
 
     def departures(stop: str, line: str | None) -> DepartureBoard:
-        find_stop(stop, [(name, name) for name in names])
-        return DepartureBoard((), False, False)
+        name = find_stop(stop, [(name, name) for name in names])[0]
+        return DepartureBoard((), False, False, stop_name=name)
 
     return tram_departures_tool(departures)
 
@@ -514,6 +518,7 @@ def tool_with_directions(
         False,
         line_never_stops=LineNeverStops("Wawel", ()) if never_stops else None,
         directions=directions,
+        stop_name="Wawel",
     )
     return tram_departures_tool(lambda stop, line: board)
 
@@ -669,6 +674,61 @@ def test_a_closest_stop_that_the_line_never_stops_at_is_named(
     assert result["name_asked_for"] == asked
     assert result["stop_used"] == used
     assert result["instruction"] == INSTRUCTION
+
+
+@pytest.mark.parametrize(
+    ("arguments", "name", "departs"),
+    [
+        ({"stop": "rondo mogilskie"}, "Rondo Mogilskie", True),
+        ({"stop": "mogil"}, "Rondo Mogilskie", True),
+        ({"stop": "Rondo Mogilska"}, "Rondo Mogilskie", True),
+        ({"stop": "Rondo Mogilskie", "line": "50"}, "Rondo Mogilskie", True),
+        ({"stop": "wawel"}, "Wawel", False),
+        (
+            {"stop": "lagiewniki sanktuarium"},
+            "Łagiewniki Sanktuarium Bożego Miłosierdzia",
+            False,
+        ),
+        ({"stop": "Vavel"}, "Wawel", False),
+        ({"stop": "Wawel", "line": "50"}, "Wawel", False),
+    ],
+    ids=[
+        "whole name",
+        "a part",
+        "closest stop",
+        "never stops, other trams",
+        "no departure",
+        "a part, no departure",
+        "closest stop, no departure",
+        "never stops, no tram",
+    ],
+)
+# TTOOL-AC20, AC 11
+def test_a_result_with_departures_names_its_stop(
+    world: World, arguments: dict[str, str], name: str, departs: bool
+) -> None:
+    result, failed = ask_tool(**arguments)
+
+    assert not failed
+    assert result["stop"] == name
+    assert bool(result["departures"]) is departs
+
+
+@pytest.mark.parametrize("asked", ["Hogwarts", "dworzec glowny"], ids=["unknown", "several"])
+# A result that lists no departures is about no one stop.
+def test_a_result_without_departures_names_no_stop(world: World, asked: str) -> None:
+    result, _ = ask_tool(stop=asked)
+
+    assert not {"departures", "stop"} & set(result)
+
+
+# STOP-AC5, AC 10
+def test_a_text_that_stands_inside_a_word_is_compared_by_likeness(world: World) -> None:
+    # "ondo" stands inside `Rondo Mogilskie` and in no other name. A stop taken for
+    # its likeness is named as another stop than the one asked for.
+    result, _ = ask_tool(stop="ondo")
+
+    assert (result["name_asked_for"], result["stop_used"]) == ("ondo", "Rondo Mogilskie")
 
 
 # TTOOL-AC11, AC 1
