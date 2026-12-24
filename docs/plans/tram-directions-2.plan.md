@@ -1,7 +1,7 @@
 ---
 task: tram-directions-2
 complexity: complex
-status: completed
+status: planned
 specs: [docs/specs/tram-departures.spec.md, docs/specs/tram-departures-tool.spec.md, docs/specs/text-agent-instructions.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 
@@ -38,7 +38,7 @@ For the rows (the expand step):
 - Two tests pass at the base commit and need `Guard` text: the whole description of the tool (TTOOL-AC15, criterion 8; beside `tests/test_trams_tool.py` lines 446 to 454 and 564 to 579) and `trams next` printing only its no-departure line for a stop that has directions (TRAM-AC65, `tests/test_trams_cli.py`).
 - Board tests (`tests/test_trams_board.py`): TRAM-AC59 to TRAM-AC64, with the scenarios of TRAM-B46 to TRAM-B49, an empty headsign, and no directions beside a departure (criterion 5). `test_a_day_without_service_is_an_empty_board` stays true: its service runs on no date.
 - Tool tests: TTOOL-AC16 to TTOOL-AC19, with 1, 3, 4 and no directions. Exact assertions of `tests/test_trams_tool.py` that gain the first added sentence: `Wawel`, lines `22` and `24` in `test_no_departure_is_said_in_words` (line `26` stays), the stop taken for `Vavel`, and `NEVER_STOPS_AT_WAWEL`. In that file's timetable `Wawel` has the direction `Bronowice`, and lines `22` and `24` have `Wawel`.
-- Fixed data tests (`tests/test_golden_cases.py`): AEV-AC48; the message for `Kopiec Wandy` and line `6` gains the first added sentence; `PUBLIC_HEADSIGNS` gains the two names and the public-names test reads the directions too (AEV-B17); the departures of every stop are pinned to today's (criterion 10).
+- Fixed data tests (`tests/test_golden_cases.py`): AEV-AC48; the message for `Kopiec Wandy` and line `6` gains the first added sentence; `PUBLIC_HEADSIGNS` gains the two names and the public-names test reads the directions too (AEV-B17); the departures of every stop are pinned to today's (criterion 10), in one test with the directions of every stop, with a line and without, so that it asserts all of AEV-AC48 and fails without the fixed directions.
 - Prompt test (`tests/test_agent.py`): the list of the whole prompt in `test_every_model_call_carries_the_whole_prompt` gains the paragraph (AGT-AC67 to AGT-AC70, AGT-AC63).
 
 Left as it is:
@@ -98,7 +98,7 @@ Weight: heavy (large-context)
 | 2.8 | test | R10 | `tests/test_golden_cases.py` | AEV-AC48 | New test, labelled `AEV-AC48, AC 10`, through `tram_departures_tool(fixed_trams.fixed_departures)`: `Kopiec Wandy`, asked with no line and with line `6`, gives no departure, `directions` of `["Dworzec Towarowy", "Pleszów"]` and a message that ends with the sentence of TTOOL-B16; `Rondo Mogilskie`, asked with no line and with line `6`, gives no `directions` | ✓ 2026-12-24 | |
 | 2.9 | test | R10 | `tests/test_golden_cases.py` | AEV-AC23 | In `test_a_line_with_no_fixed_departure_at_a_stop_never_stops_there` (label gains `AC 10`) the message for `Kopiec Wandy` and line `6` gains, after a space, `Say so for the directions given, which are where such trams run at other times.` | ✓ 2026-12-24 | |
 | 2.10 | test | R10 | `tests/test_golden_cases.py` | AEV-AC20 | Add `Dworzec Towarowy` and `Pleszów` to `PUBLIC_HEADSIGNS`, and make `test_the_fixed_data_holds_only_public_names` read the `directions` of every stop's board along with the headsigns of its departures (AEV-B17) | ✓ 2026-12-24 | |
-| 2.11 | test | R10 | `tests/test_golden_cases.py` | AEV-AC48 | New test, labelled `AEV-AC48, AC 10`: the line, headsign, minutes and live mark of the departures of every stop of `PUBLIC_STOPS` equal a copy of today's `_STOPS` written out in the test, `Kopiec Wandy` empty and the invented headsign as it is | ✓ 2026-12-24 | The fixed departures of every stop stay as they are |
+| 2.11 | test | R10 | `tests/test_golden_cases.py` | AEV-AC48 | `test_the_fixed_departures_of_every_stop_are_unchanged`, labelled `AEV-AC48, AC 10`, asserts two things. First, the line, headsign, minutes and live mark of the departures of every stop of `PUBLIC_STOPS` equal a copy of today's `_STOPS` written out in the test, `Kopiec Wandy` empty and the invented headsign as it is. Second, every stop of `PUBLIC_STOPS` is asked through `tram_departures_tool(fixed_trams.fixed_departures)` with no line and with line `6`, which no fixed departure has: `Kopiec Wandy` gives `departures` of `[]` and `directions` of `["Dworzec Towarowy", "Pleszów"]`, and the result of every other stop has no `directions` key | | |
 | 2.12 | code | R10 | `src/homespeaker/fixed_trams.py` | | Beside `_STOPS` add a mapping from stop name to directions that holds only `Kopiec Wandy` with `Dworzec Towarowy`, then `Pleszów`, and pass the directions of the stop (`()` for any other) to the `DepartureBoard` that `fixed_departures` builds, with a line and without; no departure changes | ✓ 2026-12-24 | |
 
 ### Phase 3: The prompt asks for directions
