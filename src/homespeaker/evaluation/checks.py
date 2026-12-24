@@ -5,11 +5,15 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from pydantic import JsonValue
+
 from homespeaker.evaluation.cases import (
+    AnyOf,
     AtLeast,
     AtMost,
     Contains,
     Count,
+    EveryCall,
     Expectation,
     HandedOver,
     Matches,
@@ -107,10 +111,9 @@ def values_equal(expected: object, seen: object) -> bool:
     return False
 
 
-def _call_holds(expectation: ToolCallExpected, call: ToolCall) -> bool:
-    if call.name != expectation.tool_call:
-        return False
-    for name, expected in expectation.args.items():
+def _has_arguments(call: ToolCall, args: Mapping[str, JsonValue]) -> bool:
+    """Whether the call has every argument with an accepted value (EVAL-B6)."""
+    for name, expected in args.items():
         # A list is a choice of accepted values; anything else is the only one.
         accepted = expected if isinstance(expected, list) else [expected]
         if name not in call.arguments:
@@ -118,6 +121,10 @@ def _call_holds(expectation: ToolCallExpected, call: ToolCall) -> bool:
         if not any(values_equal(value, call.arguments[name]) for value in accepted):
             return False
     return True
+
+
+def _call_holds(expectation: ToolCallExpected, call: ToolCall) -> bool:
+    return call.name == expectation.tool_call and _has_arguments(call, expectation.args)
 
 
 def _describe_calls(result: AgentResult) -> str:
@@ -259,6 +266,24 @@ def _check_tasks(
     return Failure(expected=expected, seen=seen)
 
 
+def _check_alternatives(
+    alternatives: Sequence[Sequence[Expectation]], result: AgentResult
+) -> Failure | None:
+    """Hold when one alternative does, else say what each one lacked (EREP-B20)."""
+    lacked: list[str] = []
+    for number, alternative in enumerate(alternatives, start=1):
+        checked = [check(item, result) for item in alternative]
+        failures = [failure for failure in checked if failure is not None]
+        if not failures:
+            return None
+        lacked += [
+            f"alternative {number}: expected {failure.expected}, seen {failure.seen}"
+            for failure in failures
+        ]
+    expected = "any_of: every expectation of at least one alternative"
+    return Failure(expected=expected, seen="; ".join(lacked))
+
+
 def check(expectation: Expectation, result: AgentResult) -> Failure | None:
     """Return None when the expectation holds, else what was expected and seen."""
     answer = result.answer
@@ -268,6 +293,15 @@ def check(expectation: Expectation, result: AgentResult) -> Failure | None:
             holds = any(_call_holds(expectation, call) for call in result.tool_calls)
             expected = f"tool_call: {name} with {args}"
             seen = _describe_calls(result)
+        case EveryCall(every_call=name, args=args):
+            # `all` of nothing is true, so it holds when the tool was not called.
+            holds = all(
+                _has_arguments(call, args) for call in result.tool_calls if call.name == name
+            )
+            expected = f"every_call: {name} with {args}"
+            seen = _describe_calls(result)
+        case AnyOf(any_of=alternatives):
+            return _check_alternatives(alternatives, result)
         case NoToolCall():
             holds = not result.tool_calls
             expected = "no_tool_call"

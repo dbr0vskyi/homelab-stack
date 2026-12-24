@@ -1,4 +1,4 @@
-"""The golden cases and their fixed data (agent-evaluation.spec.md, AEV-B12 to AEV-B17).
+"""The golden cases and their fixed data (agent-cases.spec.md, AEV-B12 to AEV-B17).
 
 The cases are frozen: this file holds its own copy of what they must ask and
 expect, so that a changed case is noticed.
