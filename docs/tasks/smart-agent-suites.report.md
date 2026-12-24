@@ -19,7 +19,7 @@
 | AC 13 | done | `tests/test_eval_scores.py::test_a_report_of_a_run_that_could_not_ask_the_model_is_refused` |
 | AC 14 | done | `tests/test_brain_suites.py::test_a_fake_model_goes_through_every_case_of_a_suite` |
 
-AC 10: the run itself made no real model call. After it, each suite was run once in full with the real models, and the costs stand in the root README. The scores of the four suites are not accepted yet: that is the owner's decision.
+AC 10: the run itself made no real model call. After it, each suite was run once in full with the real models, and the costs stand in the root README. The scores of `chat` and `voice-research` are accepted. `background` and `researcher` have none yet, as a must-pass case failed in each.
 
 ## Verification
 
