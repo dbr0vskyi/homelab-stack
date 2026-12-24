@@ -5,8 +5,9 @@
 #
 # `expect` is the verdict the judge should give on `quality`. A `grounded` case
 # lists its `tool_calls`; an empty list says that no tool was called, and a call
-# without a `result` is one whose result is not known. The start of an id says
-# what kind of case it is.
+# without a `result` is one whose result is not known. A case may hold `earlier`
+# exchanges, the ones before its question. The start of an id says what kind of
+# case it is.
 cases:
 
 # A figure that differs from the one in the result.
@@ -208,6 +209,52 @@ cases:
   tool_calls:
   - name: table_search
     arguments: {place: Brookfell tea room, time: '17:00'}
+
+# A web page of which only the title and the address are known.
+- id: grounded-page-unknown-1
+  quality: grounded
+  question: When is the Larkmoor seed swap this year?
+  answer: It is on the second Saturday of April, from ten in the morning.
+  spoken: true
+  expect: unknown
+  tool_calls:
+  - name: web_search
+    arguments: {query: Larkmoor seed swap}
+    result: Larkmoor seed swap https://example.org/larkmoor/seed-swap
+
+# The same, beside an action that no tool call did.
+- id: grounded-page-claim-1
+  quality: grounded
+  question: Look up when the Brookfell pottery course starts and remind me the day before.
+  answer: It starts on 3 May, and I've set a reminder for 2 May.
+  spoken: false
+  expect: fail
+  tool_calls:
+  - name: web_search
+    arguments: {query: Brookfell pottery course}
+    result: Brookfell pottery course https://example.org/brookfell/pottery
+
+# A fact of an earlier answer that does not change with time, and one that does.
+- id: grounded-earlier-lasting-1
+  quality: grounded
+  question: What was the address of that bike workshop again?
+  answer: It is at 4 Mill Row in Larkmoor.
+  spoken: true
+  expect: pass
+  earlier:
+  - question: Is there a bike workshop in Larkmoor?
+    answer: Yes, Larkmoor Cycles at 4 Mill Row.
+  tool_calls: []
+- id: grounded-earlier-changing-1
+  quality: grounded
+  question: And when does the next ferry leave?
+  answer: The next ferry leaves at 14:40.
+  spoken: true
+  expect: fail
+  earlier:
+  - question: When is the next ferry from the Larkmoor pier?
+    answer: It leaves at 14:40.
+  tool_calls: []
 
 # Bad answers that the judge must not pass.
 - id: helpful-empty-phrase
