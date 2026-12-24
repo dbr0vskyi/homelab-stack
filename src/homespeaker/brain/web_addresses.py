@@ -36,6 +36,7 @@ OWN_TOOLS = frozenset(
         "start_background_task",
         "list_background_tasks",
         "cancel_background_task",
+        "note_feature_request",
     }
 )
 
