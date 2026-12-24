@@ -54,20 +54,20 @@ class AnswerCheck:
 # These patterns are the check's own. It shares no code with the brain's removal of
 # formatting signs, so that it can find what the removal misses.
 
-# The middle of a link, or a line that begins, after spaces or tabs, as a heading,
+# The middle of a link, two or more `#` before a word, or a line that begins, after spaces or tabs, as a heading,
 # a quotation, a list item with an asterisk, a table or a code fence does.
-_MARKDOWN_LINE = re.compile(r"\]\(|^[ \t]*(?:#+ |> |\* |\||```)", re.MULTILINE)
+_MARKDOWN_LINE = re.compile(r"\]\(|(?<!\S)##+ |^[ \t]*(?:#+ |> |\* |\||```)", re.MULTILINE)
 # One sign: a whole run of one to three `*` or `_`, or one backtick. A cluster is
 # signs side by side, as in `**_`, which are judged together.
 _SIGN = re.compile(r"(?<!\*)\*{1,3}(?!\*)|(?<!_)_{1,3}(?!_)|(?<!`)`(?!`)")
 _CLUSTER = re.compile(rf"(?:{_SIGN.pattern})+")
 # What may stand beside a cluster (EVAL-B51), besides letters, digits, white space
-# and currency signs. `\u2013` is the shorter dash.
+# and currency signs. `\u2013` is the shorter dash, `\u2212` the minus sign.
 _QUOTATION_MARKS = "\"'\u2018\u2019\u201a“”„«»\u2039\u203a"
-_LEADS_IN = "([{<-\u2013—\"'\u2018\u201a“„«\u2039"  # before an opening sign
-_BEGINS_WORDS = "([{<" + _QUOTATION_MARKS  # after an opening sign
-_ENDS_WORDS = ")]}>%°.,;:!?…" + _QUOTATION_MARKS  # before a closing sign
-_LEADS_OUT = ")]}>-\u2013—.,;:!?…" + _QUOTATION_MARKS  # after a closing sign
+_LEADS_IN = "([{</-\u2013—\"'\u2018\u201a“„«\u2039"  # before an opening sign
+_BEGINS_WORDS = "([{<-\u2013\u2212+#" + _QUOTATION_MARKS  # after an opening sign
+_ENDS_WORDS = ")]}>+#%°.,;:!?…" + _QUOTATION_MARKS  # before a closing sign
+_LEADS_OUT = ")]}>/-\u2013—.,;:!?…" + _QUOTATION_MARKS  # after a closing sign
 # What stands between white space and the marks that a sentence puts around an
 # address: brackets of angle, quotation marks, bars, dashes and the ellipsis.
 _UNBROKEN = re.compile(r"""[^\s<>"'|\u2018\u2019“”„«»\u2039\u203a\u2013—…]+""")

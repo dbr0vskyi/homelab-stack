@@ -190,8 +190,9 @@ WHEN a `contains`, `not_contains`, `matches`, `not_matches` or `max_words` item 
 
 ### EVAL-B45 No answer holds a Markdown sign
 
-WHEN a run of a case file that names a suite (EVAL-B37) returns a result THE harness SHALL give that run the check `no_markdown`, which fails for what EVAL-B51 names and where the answer or the spoken part holds `](` or a line that begins, after spaces, with `#` signs and a space, with `>` and a space, with `*` and a space, with `|` or with three backticks.
+WHEN a run of a case file that names a suite (EVAL-B37) returns a result THE harness SHALL give that run the check `no_markdown`, which fails for what EVAL-B51 names and where the answer or the spoken part holds `](`, two or more `#` signs after white space and before a space, or a line that begins, after spaces, with `#` signs and a space, with `>` and a space, with `*` and a space, with `|` or with three backticks.
 
+- GIVEN an answer with `see #### Today` within a line WHEN it is checked THEN the check fails
 - GIVEN an answer with the line `## Today`, a line that begins `* ` or a code fence WHEN it is checked THEN the check fails
 - GIVEN an answer with a list item that starts with `- ` and the text `number #4` within a line WHEN it is checked THEN the check holds
 
@@ -199,9 +200,9 @@ WHEN a run of a case file that names a suite (EVAL-B37) returns a result THE har
 
 WHEN a line that `no_markdown` (EVAL-B45) reads holds words between an opening sign and a later closing sign like it, each one to three `*`, one to three `_` or one backtick, THE harness SHALL fail the check, save as EVAL-B52 says.
 
-An opening sign stands at the start of the line or after white space, an opening bracket, an opening or straight quotation mark, a dash or hyphen, or another opening sign, and is followed directly by a letter, a digit, an opening bracket, a quotation mark, a currency sign or another opening sign. A closing sign follows directly a letter, a digit, a closing bracket, a quotation mark, a percent, degree or currency sign, one of `. , ; : ! ? …` or another closing sign, or ends an address; it stands at the end of the line or before white space, a closing bracket, a quotation mark, a dash or hyphen, one of `. , ; : ! ? …` or another closing sign.
+An opening sign stands at the start of the line or after white space, an opening bracket, an opening or straight quotation mark, a dash or hyphen, a slash, or another opening sign, and is followed directly by a letter, a digit, an opening bracket, a quotation mark, a currency sign, a plus or minus sign, a `#` or another opening sign. A closing sign follows directly a letter, a digit, a closing bracket, a quotation mark, a percent, degree or currency sign, a plus sign, a `#`, one of `. , ; : ! ? …` or another closing sign, or ends an address; it stands at the end of the line or before white space, a closing bracket, a quotation mark, a dash or hyphen, a slash, one of `. , ; : ! ? …` or another closing sign.
 
-- GIVEN `**rain**`, `(*rain*)`, `_rain_` or `rain` between backticks WHEN it is checked THEN the check fails
+- GIVEN `**rain**`, `(*rain*)`, `_rain_`, `**-5 °C**` or `rain` between backticks WHEN it is checked THEN the check fails
 - GIVEN `5 * 6`, `(2+3)*(4+5)*(1+1)`, `[3+4]*[5+6]*[7]`, `"*.py" or "*.txt"`, `home/*/logs/*.txt`, `#rain` or a lone `*` WHEN it is checked THEN the check holds
 
 ### EVAL-B52 An address and a name of code are no formatting

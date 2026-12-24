@@ -15,7 +15,9 @@ from typing import NamedTuple
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
 
-_HEADING_SIGNS = re.compile(r"(?:#+ )+")
+# At the start of a line one `#` is enough. Within a line, where a page's heading
+# was joined to the text, it takes two: a single one can mean "number".
+_HEADING_SIGNS = re.compile(r"^(?:#+ )+|(?<!\S)(?:##+ )+")
 # An address begins with `http://`, `https://` or `www.`, or is a name with an ending
 # of letters and a path. A name begins only where no letter, digit, dot or hyphen
 # stands before it; underscores there are marks of the text, not of the address.
@@ -35,13 +37,13 @@ _SIGNS_OR_LETTER = re.compile(rf"(?P<signs>(?:{_SIGN.pattern})+)|[^\W_]")
 _WORD = re.compile(r"\w+")
 
 # What may stand beside signs (BSIGN-B3), besides letters, digits, white space
-# and currency signs. `\u2013` is the shorter dash.
+# and currency signs. `\u2013` is the shorter dash, `\u2212` the minus sign.
 _QUOTES = "\"'\u2018\u2019\u201a“”„«»\u2039\u203a"
-# Brackets, dashes and quotation marks that open or are straight.
-_BEFORE_OPENING = "([{<-\u2013—\"'\u2018\u201a“„«\u2039"
-_AFTER_OPENING = "([{<" + _QUOTES
-_BEFORE_CLOSING = ")]}>%°.,;:!?…" + _QUOTES
-_AFTER_CLOSING = ")]}>-\u2013—.,;:!?…" + _QUOTES
+# Brackets, dashes and quotation marks that open or are straight, and a slash.
+_BEFORE_OPENING = "([{</-\u2013—\"'\u2018\u201a“„«\u2039"
+_AFTER_OPENING = "([{<-\u2013\u2212+#" + _QUOTES
+_BEFORE_CLOSING = ")]}>+#%°.,;:!?…" + _QUOTES
+_AFTER_CLOSING = ")]}>/-\u2013—.,;:!?…" + _QUOTES
 
 
 class _Address(NamedTuple):
@@ -62,8 +64,7 @@ def without_formatting_signs(text: str, settings: Settings) -> str:
 
 
 def _clean_line(line: str) -> str:
-    if heading := _HEADING_SIGNS.match(line):
-        line = line[heading.end() :]
+    line = _HEADING_SIGNS.sub("", line)
     kept = []
     copied = 0
     for start, end in sorted(_pairs(line)):

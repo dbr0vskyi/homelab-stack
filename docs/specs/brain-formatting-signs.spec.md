@@ -32,18 +32,20 @@ WHEN a research task (BRAIN-B9) ends with a report, or the brain gives the answe
 
 ### BSIGN-B2 A heading sign is taken out
 
-WHEN a line of a text that BSIGN-B1 covers begins with one or more `#` signs followed by a space THE brain SHALL take those signs and that space out of the line.
+WHEN a line of a text that BSIGN-B1 covers begins with one or more `#` signs followed by a space, or holds two or more of them after white space and before a space, THE brain SHALL take those signs and that space out of the line.
 
 - GIVEN the line `#### Prices` WHEN the text is given THEN the line reads `Prices`
+- GIVEN `see the page, #### Prices` WHEN the text is given THEN it reads `see the page, Prices`
 - GIVEN a line that begins `#garden`, or that holds `room # four` in its middle, WHEN the text is given THEN it stays as written
 
 ### BSIGN-B3 Signs of emphasis and of code are taken out in pairs
 
 WHEN a line of a text that BSIGN-B1 covers holds words between an opening sign and a later closing sign like it, each one to three `*`, one to three `_` or one backtick, THE brain SHALL take out both signs, save as BSIGN-B4 and BSIGN-B5 say.
 
-An opening sign stands at the start of the line or after white space, an opening bracket, an opening or straight quotation mark, a dash or hyphen, or another opening sign, and is followed directly by a letter, a digit, an opening bracket, a quotation mark, a currency sign or another opening sign. A closing sign follows directly a letter, a digit, a closing bracket, a quotation mark, a percent, degree or currency sign, one of `. , ; : ! ? …` or another closing sign, or ends an address; it stands at the end of the line or before white space, a closing bracket, a quotation mark, a dash or hyphen, one of `. , ; : ! ? …` or another closing sign.
+An opening sign stands at the start of the line or after white space, an opening bracket, an opening or straight quotation mark, a dash or hyphen, a slash, or another opening sign, and is followed directly by a letter, a digit, an opening bracket, a quotation mark, a currency sign, a plus or minus sign, a `#` or another opening sign. A closing sign follows directly a letter, a digit, a closing bracket, a quotation mark, a percent, degree or currency sign, a plus sign, a `#`, one of `. , ; : ! ? …` or another closing sign, or ends an address; it stands at the end of the line or before white space, a closing bracket, a quotation mark, a dash or hyphen, a slash, one of `. , ; : ! ? …` or another closing sign.
 
 - GIVEN `**open:**`, `(*today*)`, `**adults (18+)**` and a `note` between backticks WHEN the text is given THEN it reads `open:`, `(today)`, `adults (18+)` and `note`
+- GIVEN `**-5 °C**` or `**open**/**closed**` WHEN the text is given THEN it reads `-5 °C` or `open/closed`
 - GIVEN `2*3*4`, `(2+3)*(4+5)*(1+1)`, `[3+4]*[5+6]*[7]`, `"*.py" or "*.txt"` or `home/*/logs/*.txt` WHEN the text is given THEN it stays as written
 - GIVEN `**very` on one line and `cold**` on the next WHEN the text is given THEN both lines stay as written
 
