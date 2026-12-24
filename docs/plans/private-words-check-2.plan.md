@@ -105,20 +105,75 @@ specs: [docs/specs/personal-details.spec.md, docs/specs/dev-checks.spec.md]
 Goal: given a text, the word list and the allowed values, the package reports every listed word and every shape with its line and repeats none of them, and refuses a list it cannot use (R1 to R5); proved in `tests/test_personal_details.py`.
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R1 | `tests/test_personal_details.py` | PERS-AC1, PERS-AC2, AC 8 | New file, with fake words, `HOME` moved to a temporary folder and each shape value built from parts. The variable unset or empty reads the file in the home folder, a set one reads the named file only, `~` is expanded and a relative path starts at the current folder; an entry with a comment, an entry with `#` inside a word, a comment line and a blank line give two entries | |
+| 1.2 | test | R1 | `tests/test_personal_details.py` | PERS-AC15, PERS-AC16, AC 9 | No list and a list of no entry give the one line that says only shapes were checked and where the list belongs, and shapes are still found; a variable that names a missing file fails, naming the variable and not the path | |
+| 1.3 | test | R1 | `tests/test_personal_details.py` | PERS-AC17, PERS-AC18, PERS-AC19, AC 10 | A list with no read right and a list whose third line is not UTF-8 fail, the second naming line 3; a line of punctuation only fails with its number and without the line, and `*a7` is used; in a temporary repository a list that git does not ignore is refused, also from another work tree of the clone, and an ignored one is read | |
+| 1.4 | test | R2 | `tests/test_personal_details.py` | PERS-AC3, PERS-AC4, PERS-AC5, AC 4 | Case and diacritics either way, the letters that NFKD does not split included; a two-word entry across a space, tab, hyphen, underscore and line break and not across a comma; not inside a longer word unless the entry starts with `*`, and found between underscores; each finding has the line number | |
+| 1.5 | test | R3 | `tests/test_personal_details.py` | PERS-AC6, PERS-AC7, PERS-AC8, PERS-AC9, AC 6 | Each of the four shapes with no list, on both sides of each rule of section 0: allowed domains and the one allowed address against another domain and a subdomain; a host name written out against names in angle brackets, the listed stand-in names and the bare ending; six pairs with each separator against five, a mixed separator and a longer run; a home path of an unknown user against each listed user, `~` and `/home/` alone | |
+| 1.6 | test | R4 | `tests/test_personal_details.py` | PERS-AC10, PERS-AC11, AC 11 | A line of the allow file, read as the list is, removes exactly that value of each shape (case included) and no other value of the shape; a listed word inside an allowed address, or written as an allow line, is still reported | |
+| 1.7 | test | R5, R7 | `tests/test_personal_details.py` | PERS-AC13, PERS-AC14, AC 5 | The report of a finding names the kind and each place of section 0 (file and line, commit message and line, added file name, pushed branch number, author's and committer's address, text line, with the short commit id where there is one); no report holds the word, the value or the line; a path with a finding is replaced by its number among the changed files; a refused address brings the advice with `git config user.email` and `users.noreply.github.com` | |
+| 1.8 | code | R1, R2, R3, R4, R5 | `src/homespeaker/personal_details/__init__.py` | | New package with a docstring that says what it checks and that it imports the standard library only, and itself by relative imports | |
+| 1.9 | code | R1, R2 | `src/homespeaker/personal_details/words.py` | | Find the list (variable or home file), read its lines and comments, refuse a missing named file, an unreadable or non-UTF-8 list, an unusable entry and a list in the clone that git does not ignore, without printing an entry or a path; fold text line by line and match each entry's pattern, as section 0 says | |
+| 1.10 | code | R3, R4 | `src/homespeaker/personal_details/shapes.py` | | Find the four shapes with their lines, with the allowed domains, address, stand-in names and users of section 0, and drop a value that exactly matches an entry of the allow text given by the caller, read with the list's line rule | |
+| 1.11 | code | R1, R5, R7 | `src/homespeaker/personal_details/report.py` | | Findings with kind and place, the path shown only when nothing is found in it, the line that says only shapes were checked, the address advice, the fixed sentence and exception type of an unexpected error, and the output rules of section 0 | |
+
 ### Phase 2: The commit check and the text command
 
 Goal: `make hooks` installs a `commit-msg` hook that refuses a `git commit`, an amend or a `git merge` with a detail or a refused address, in under 2 seconds, and `make text-check` refuses a text (R5 to R7, R9, R10, R13); proved with real git in `tests/test_personal_hooks.py`.
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R6, R13 | `tests/test_personal_hooks.py` | DEV-AC13, AC 1, AC 14 | New file with the temporary repositories, hook installation and environment of section 0 (Tests). `git commit` is refused for a listed word in an added line, a phrase over two added lines, an added name, a renamed file's new name and the message, and is made for a word only in a removed line or only in a binary file's bytes; a type change, a first commit and a commit from a work tree without the package are checked. Installing refuses a `commit-msg` hook without the marker and a second run refreshes the copies | |
+| 2.2 | test | R6 | `tests/test_personal_hooks.py` | DEV-AC13, AC 1 | The message and amend cases: comment lines and the `-v` diff are not read, `--cleanup=verbatim` with an editor reads comment lines; an amend of a cherry-picked commit with a listed word is refused (plain, with `--reset-author` and through an alias); an amend whose replaced commit's parent holds the word is made; an amended root commit is checked | |
+| 2.3 | test | R6 | `tests/test_personal_hooks.py` | PERS-AC12, AC 1 | A real `git merge` without conflicts and one whose conflict is resolved by hand: a detail a parent holds (line or name) is not reported, and one the resolution writes is refused | |
+| 2.4 | test | R4, R5 | `tests/test_personal_hooks.py` | PERS-AC10, PERS-AC13, PERS-AC14, AC 5, AC 11 | At commit an allowed value of the staged `.allowed-shapes` passes in a file, a file name, the message and the address; refusals name kind and place and hold no word, value, line or unclean file name; a check that cannot run (a failing git call, an unexpected error on a line with a listed word, a wrong argument) exits 2 with none of them and no traceback | |
+| 2.5 | test | R7 | `tests/test_personal_hooks.py` | DEV-AC14, DEV-AC15, AC 7 | `git commit` and `git merge` are refused for a reported author's address (`--author` included) and committer's address, the output naming `git config user.email` and `users.noreply.github.com` and not the address; an address at that domain passes | |
+| 2.6 | test | R9 | `tests/test_personal_hooks.py` | DEV-AC18, AC 3 | `make text-check` exits non-zero for a listed word and for a shape value, from `FILE` and from standard input, and 0 for a text with neither; the file's name is not echoed, and one with shell signs is read as a name | |
+| 2.7 | test | R10 | `tests/test_personal_hooks.py` | DEV-AC20, AC 15 | 1,000 staged added lines and a list of 200 entries: the installed hook's command, timed three times, takes under 2 seconds at its fastest | |
+| 2.8 | code | R6, R7 | `src/homespeaker/personal_details/changes.py` | | Read from git, without a shell and with captured output, the added lines and names of the commit being made (index against its parents, with the merge and amend rules and `GITHEAD_` variables), the cleaned commit message and the author's and committer's addresses, as section 0 (What is checked) says | |
+| 2.9 | code | R6 | `src/homespeaker/personal_details/command.py` | | Find the `git` command that runs the hook among the parent processes with `ps`, expand an alias, and read `--amend` and `--cleanup` with their abbreviations; no git parent means no option, a failing `ps` means the check could not run | |
+| 2.10 | code | R5, R6, R7, R9 | `src/homespeaker/personal_details/__main__.py` | | The modes `commit <message file>` and `text [file]` with exit 0, 1 and 2: load the list, the staged or work-tree `.allowed-shapes`, search lines, joined consecutive lines, names, message and addresses, print the report, and replace the argument parser's message and every traceback | |
+| 2.11 | code | R6, R13 | `scripts/personal-details-hook.sh` | | New hook script with the marker comment: its own name picks the mode `commit` or `push`, it passes arguments and standard input on, and it runs the package of the work tree or else the copy beside the hooks, with the two commands of section 0 (Hooks) | |
+| 2.12 | code | R13 | `scripts/install-hooks.sh` | | New script: run `uv run pre-commit install`, then copy the hook script as `commit-msg`, executable, and the package folder into `git rev-parse --git-path hooks`; refuse to replace a hook without the marker; a second run refreshes the copies | |
+| 2.13 | code | R9, R13 | `Makefile` | | Add the targets `hooks` (runs `bash scripts/install-hooks.sh`) and `text-check` (the recipe of section 0, `FILE` passed as `"$$FILE"`, empty meaning standard input), both in `.PHONY` and outside `check` | |
 
 ### Phase 3: Push and CI
 
 Goal: `make hooks` installs the `pre-push` hook too, a push that would publish a detail is refused (proved in `tests/test_personal_hooks.py`), and CI fails such a pull request for shapes, with `.allowed-shapes` holding Dependabot's address, `support` at `github.com` (proved in `tests/test_dev_checks.py`) (R7, R8, R11, R13).
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R8, R13 | `tests/test_personal_hooks.py` | DEV-AC16, AC 2, AC 14 | With a local bare remote and the installed `pre-push` hook: a push is refused for a word one new commit adds and a following one removes (also in a name or message), and for a second branch's cherry-picked commit; it passes for a commit the remote has; a push from a work tree without the package is checked; installing refuses a `pre-push` hook without the marker | |
+| 3.2 | test | R8 | `tests/test_personal_hooks.py` | DEV-AC16, AC 2 | The remote's state: a push after the branch holding a commit was deleted on the remote, a push to a remote ahead of the clone (no ref of the clone changes), an empty remote where all history is new, a deletion that is let through, a tag's commits checked, and a remote that cannot be listed ends with exit 2 and none of git's output | |
+| 3.3 | test | R5, R8 | `tests/test_personal_hooks.py` | DEV-AC17, PERS-AC13, PERS-AC14, AC 2, AC 5 | A new branch name with a listed word or a shape is refused with new commits and without them, a local name pushed under a clean one passes, and the output names the kind, the branch's place and the commit and never the name | |
+| 3.4 | test | R4, R7, R8 | `tests/test_personal_hooks.py` | DEV-AC16, DEV-AC15, PERS-AC10, AC 7, AC 11 | A new commit with a reported author's or committer's address is refused at push with the advice of `git config user.email`; a value allowed by `.allowed-shapes` in the pushed tips passes in lines, names, messages, addresses and the branch name | |
+| 3.5 | test | R11 | `tests/test_dev_checks.py` | DEV-AC19, AC 12 | The `check` job has a pull-request-only step after `uv sync` that runs `range` with `BASE_REF` and `HEAD_SHA` from `env`; run with no list in a temporary repository, `range` fails for a shape in an added line, a file name or a message, also one removed by a following commit, and passes for commits that add none, a base commit that holds one and a commit with a listed word only | |
+| 3.6 | test | R11 | `tests/test_dev_checks.py` | DEV-AC22, AC 12 | The tracked `.allowed-shapes` holds `support` at `github.com` (built from parts), and `range` passes a commit whose message holds Dependabot's sign-off with it | |
+| 3.7 | code | R8, R11 | `src/homespeaker/personal_details/changes.py` | | Read git's push lines, ask the remote for its tips with `ls-remote`, fetch the missing objects without changing a ref, list the new commits, and give each commit's added lines, names, message and addresses (diffed against its parents, a root against the empty tree); give the commits of `base..head` for `range` | |
+| 3.8 | code | R7, R8, R11 | `src/homespeaker/personal_details/__main__.py` | | Add the modes `push <remote> <url>` (standard input read first, deletions skipped, every `refs/heads/` name checked, allow file from the pushed tips) and `range <base> <head>` (lines, names and messages only, allow file from the head commit) | |
+| 3.9 | code | R8, R13 | `scripts/install-hooks.sh` | | Install the same hook script as `pre-push` too, with the same refusal of a hook without the marker | |
+| 3.10 | code | R11 | `.github/workflows/ci.yml` | | Add to the `check` job the pull-request-only step of section 0 (What is checked, CI), with `BASE_REF` and `HEAD_SHA` in `env` | |
+| 3.11 | code | R4, R11 | `.allowed-shapes` | | New file with a comment that says what a line does, and the line with Dependabot's sign-off address, `support` at `github.com`, with its reason | |
+
 ### Phase 4: Tracked files and documents
 
 Goal: every tracked file passes the shape check, each made-up address it needs (those at subdomains of `example.org` and at a `.test` domain in `tests/test_brain_web_addresses.py` among them) being a reviewed line of `.allowed-shapes`, and the setup guide, `CLAUDE.md` and `README.md` say how to use the check (R12 to R14); proved in `tests/test_dev_checks.py`. A reported value that is not made up or a tool's is removed, never allowed.
 Weight: light
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R12 | `tests/test_dev_checks.py` | DEV-AC21, AC 13 | Every file of `git ls-files` is checked as a text, and its path too, with no list and the tracked `.allowed-shapes`; nothing is reported, and a failure names the file and line only | |
+| 4.2 | test | R13 | `tests/test_dev_checks.py` | DEV-AC23, AC 14 | The setup guide holds `make hooks`, also for an existing clone, the default list path, `PRIVATE_WORDS_FILE`, the one-entry-per-line form with `#` comments and `*`, and the rule to check the text of a pull request, an issue or a comment with `make text-check` before posting it | |
+| 4.3 | test | R13 | `tests/test_dev_checks.py` | DEV-AC24, AC 14 | `CLAUDE.md` names `make text-check` in a rule that says such texts are checked with it before they are posted | |
+| 4.4 | test | R14 | `tests/test_dev_checks.py` | DEV-AC1, AC 16 | The checks of `make check` cover the new code: both new scripts exist under `scripts/`, `bash scripts/check-shell-syntax.sh` exits 0 on the tracked folders, and `make -n check` runs it, ruff, mypy and pytest | |
+| 4.5 | code | R4, R12, R14 | `.allowed-shapes` | | Add one reviewed line with its reason for each made-up address that row 4.1 reports: the three at subdomains of `example.org` and the one at a `.test` domain in `tests/test_brain_web_addresses.py`; a reported value that is not made up or a tool's is removed from its file instead | |
+| 4.6 | docs | R13 | `docs/setup-guide.md` | | Under "The Python project", replace the `pre-commit install` line with `make hooks` and add a part on personal details: what commit, push and CI check, running `make hooks` once in an existing clone, the word list's path, variable and form, `.allowed-shapes`, and checking the text of a pull request, an issue or a comment with `make text-check` (`FILE` or standard input) before posting it | |
+| 4.7 | docs | R13 | `CLAUDE.md` | | Add `make hooks` and `make text-check` to Commands; add the rule that the text of a pull request, an issue or a comment is checked with `make text-check` before it is posted; say in the settings rule that `PRIVATE_WORDS_FILE` is not a setting and is read from the environment by the check only | |
+| 4.8 | docs | R11, R13 | `README.md` | | Replace the `pre-commit install` line of the quick start and its comment with `make hooks`; add the shape check of a pull request's commits to what CI runs; say in "Public repository, private life" that the hooks and CI refuse personal details, with a link to the setup guide | |
 
 ## 3. Verification
 
@@ -129,6 +184,25 @@ Weight: light
 - `make check`
 
 `uv run pytest` and `make check` run every test, those that carry a `DEV-` or `SYS-` id or read `README.md`, the setup guide, the hook configuration or the CI workflow included.
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_personal_hooks.py` | `uv run pytest tests/test_personal_hooks.py` |
+| AC 2 | `tests/test_personal_hooks.py` | `uv run pytest tests/test_personal_hooks.py` |
+| AC 3 | `tests/test_personal_hooks.py` | `uv run pytest tests/test_personal_hooks.py` |
+| AC 4 | `tests/test_personal_details.py` | `uv run pytest tests/test_personal_details.py` |
+| AC 5 | `tests/test_personal_details.py` | `uv run pytest tests/test_personal_details.py` |
+| AC 6 | `tests/test_personal_details.py` | `uv run pytest tests/test_personal_details.py` |
+| AC 7 | `tests/test_personal_hooks.py` | `uv run pytest tests/test_personal_hooks.py` |
+| AC 8 | `tests/test_personal_details.py` | `uv run pytest tests/test_personal_details.py` |
+| AC 9 | `tests/test_personal_details.py` | `uv run pytest tests/test_personal_details.py` |
+| AC 10 | `tests/test_personal_details.py` | `uv run pytest tests/test_personal_details.py` |
+| AC 11 | `tests/test_personal_details.py` | `uv run pytest tests/test_personal_details.py` |
+| AC 12 | `tests/test_dev_checks.py` | `uv run pytest tests/test_dev_checks.py` |
+| AC 13 | `tests/test_dev_checks.py` | `uv run pytest tests/test_dev_checks.py` |
+| AC 14 | `tests/test_dev_checks.py` | `uv run pytest tests/test_dev_checks.py` |
+| AC 15 | `tests/test_personal_hooks.py` | `uv run pytest tests/test_personal_hooks.py` |
+| AC 16 | `tests/test_dev_checks.py` | `make check` |
 
 ## 4. Docs to update
 
