@@ -386,7 +386,7 @@ def no_prompt(monkeypatch: pytest.MonkeyPatch) -> str:
     return str(two_answered())
 
 
-# JUDGE-AC25 (JUDGE-B33), JUDGE-AC17 (JUDGE-B22)
+# JUDGE-B33, JUDGE-B22
 @pytest.mark.parametrize("bad", [no_key, no_file, not_a_report, no_prompt])
 def test_bad_input_ends_the_command_before_any_call(
     monkeypatch: pytest.MonkeyPatch,

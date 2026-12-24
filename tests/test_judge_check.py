@@ -136,7 +136,7 @@ def test_the_repository_holds_the_rated_answers() -> None:
     assert len({answer.id for answer in answers}) == len(answers)
 
 
-# JCHK-AC11 (JCHK-B15), AC 15
+# JCHK-AC11 (JCHK-B15)
 def test_a_ratings_file_in_the_format_is_read(tmp_path: Path) -> None:
     from homespeaker.evaluation import judge_check
 
@@ -215,7 +215,7 @@ def test_a_rating_of_an_unknown_answer_is_refused(tmp_path: Path) -> None:
     assert "rates ids that no rated answer has: z9. Correct or remove" in str(refused.value)
 
 
-# JCHK-AC12 (JCHK-B19), AC 15
+# JCHK-AC12 (JCHK-B19)
 def test_an_answer_without_a_rating_is_refused(tmp_path: Path) -> None:
     from homespeaker.evaluation import judge_check
 
@@ -364,12 +364,12 @@ def section_of(output: str, quality: str) -> str:
     return found.group()
 
 
-# JCHK-AC2 (JCHK-B2, JCHK-B3, JCHK-B31), JCHK-AC3 (JCHK-B4, JCHK-B5), AC 10, AC 11
+# JCHK-AC2 (JCHK-B2, JCHK-B3, JCHK-B31), JCHK-AC3 (JCHK-B4, JCHK-B5), AC 11
 @pytest.mark.parametrize(
     ("options", "expected"),
     [
         ((), of_answers("t1", "t2") + OF_CASES),
-        # JCHK-AC15 (JCHK-B26): no made-up case runs with the part kept aside.
+        # JCHK-B26: no made-up case runs with the part kept aside.
         (("--kept-aside",), of_answers("k1", "k2")),
     ],
 )
@@ -514,7 +514,7 @@ def totals(output: str) -> list[str]:
     return [line for line in output.splitlines() if line.startswith("  ")]
 
 
-# JCHK-AC8 (JCHK-B12), JCHK-AC9 (JCHK-B13), JCHK-AC10 (JCHK-B14), AC 11
+# JCHK-AC8 (JCHK-B12), JCHK-AC9 (JCHK-B13), JCHK-B14, AC 11
 def test_a_kept_aside_result_is_stored_and_shown_again(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -550,7 +550,7 @@ def test_a_kept_aside_result_is_stored_and_shown_again(
     assert len(stored()) == 5
 
 
-# JCHK-AC8 (JCHK-B12), AC 11
+# JCHK-AC8 (JCHK-B12)
 @pytest.mark.parametrize("options", [(), ("--twice",)])
 def test_a_run_with_a_failed_call_or_a_stop_is_not_stored(
     home: Path,
@@ -588,7 +588,7 @@ def test_a_quality_with_no_call_is_not_stored(
     assert stored() == [("claude-opus-5-6", "tone")]
 
 
-# JCHK-AC8 (JCHK-B12)
+# JCHK-B12
 def test_a_result_that_cannot_be_stored_fails_the_command_after_showing_it(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -607,7 +607,7 @@ def test_a_result_that_cannot_be_stored_fails_the_command_after_showing_it(
     assert not STORE.exists()
 
 
-# JCHK-AC9 (JCHK-B13)
+# JCHK-B13
 def test_a_stored_result_that_cannot_be_read_is_refused(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -699,7 +699,7 @@ def no_key(monkeypatch: pytest.MonkeyPatch) -> str:
 @pytest.mark.parametrize(
     "bad", [no_ratings, broken_ratings, unknown_id, missing_entry, broken_prompt, no_key]
 )
-# JCHK-AC12 (JCHK-B16, JCHK-B17, JCHK-B18, JCHK-B19), JUDGE-AC17 (JUDGE-B22), AC 15
+# JCHK-AC12 (JCHK-B16, JCHK-B17, JCHK-B18, JCHK-B19), JUDGE-B22, AC 15
 def test_bad_input_ends_the_check_before_any_call(
     home: Path,
     monkeypatch: pytest.MonkeyPatch,
