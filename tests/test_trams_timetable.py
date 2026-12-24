@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
+import logging
 import os
 import sqlite3
 import threading
@@ -32,6 +34,7 @@ from homespeaker.trams.timetable import (
     load,
 )
 from tests.fake_feeds import FakeWeb, Reply, live_feed, timetable_zip
+from tests.test_gateway_timetable_ahead import FakeTime, lines, running
 
 YESTERDAY = date(2026, 12, 21)
 TODAY = date(2026, 12, 22)  # a Tuesday
@@ -471,7 +474,7 @@ def test_a_held_back_download_with_no_copy_is_unavailable(
 @pytest.mark.parametrize("copy_of", [YESTERDAY, None], ids=["earlier copy", "no copy"])
 # AHEAD-AC12, AC 7
 def test_load_reports_the_error_of_each_failed_download(
-    web: FakeWeb, folder: Path, copy_of: date | None
+    web: FakeWeb, folder: Path, caplog: pytest.LogCaptureFixture, copy_of: date | None
 ) -> None:
     errors: list[Exception] = []
     if copy_of:
@@ -490,10 +493,21 @@ def test_load_reports_the_error_of_each_failed_download(
 
     assert [type(error) for error in errors] == [zipfile.BadZipFile]
 
+    # The background download warns of its failure, and not while it is held back.
+    async def background() -> None:
+        fake = FakeTime(after(5)())
+        async with running(folder, fake):
+            assert lines(caplog, logging.WARNING) == []
+            await fake.move_to(after(10)())
+            [warning] = lines(caplog, logging.WARNING)
+            assert "BadZipFile" in warning
+
+    asyncio.run(background())
+
 
 # AHEAD-AC12, AC 7
 def test_load_does_not_report_an_error_it_does_not_list(
-    folder: Path, monkeypatch: pytest.MonkeyPatch
+    folder: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     def broken_fetch(*_args: object) -> bytes:
         raise ZeroDivisionError
@@ -505,6 +519,14 @@ def test_load_does_not_report_an_error_it_does_not_list(
         load(folder, TODAY, on_failure=errors.append)
 
     assert errors == []
+
+    # The background download warns of such an error too.
+    async def background() -> None:
+        async with running(folder, FakeTime(NOW)):
+            [warning] = lines(caplog, logging.WARNING)
+            assert "ZeroDivisionError" in warning
+
+    asyncio.run(background())
 
 
 # AHEAD-AC7, AC 4
@@ -521,7 +543,16 @@ def test_a_caller_can_ask_about_the_pause_and_the_cached_date(web: FakeWeb, fold
     assert not held_back(folder, after(-1)())  # the clock was set back
 
     web.answers[TIMETABLE_URL] = archive()
-    load(folder, TODAY, clock=after(10))
+
+    # The background download waits for the same pause.
+    async def background() -> None:
+        fake = FakeTime(after(9)())
+        async with running(folder, fake):
+            assert len(web.requests) == 1
+            await fake.move_to(after(10)())
+            assert len(web.requests) == 2
+
+    asyncio.run(background())
 
     assert is_cached(folder, TODAY)
     assert not is_cached(folder, TODAY + timedelta(days=1))

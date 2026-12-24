@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock_time
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -322,7 +323,6 @@ def test_a_held_back_download_starts_when_the_pause_is_over(
     asyncio.run(scenario())
 
 
-# AHEAD-AC8, AC 5
 def test_nothing_is_requested_while_busy(web: FakeWeb, folder: Path) -> None:
     serving = True
     fake = FakeTime(warsaw(TODAY, 12))
@@ -606,9 +606,11 @@ class Held:
         self.entered = threading.Event()
         self.release = threading.Event()
         self.ended = threading.Event()  # the part is no longer held
+        self.thread: threading.Thread | None = None  # the one that is held
         real = getattr(timetable, part)
 
         def held(*args: object) -> object:
+            self.thread = threading.current_thread()
             self.entered.set()
             once_held()
             self.release.wait(10)
@@ -654,6 +656,51 @@ async def ask_the_time(fakes: Fakes) -> None:
     await fakes.device.turns_ended()
     assert len(fakes.claude.requests) == 1
     assert fakes.device.sent_audio
+
+
+# AHEAD-AC2, AC 2
+def test_the_gateway_requests_no_timetable_with_a_copy_of_today(
+    web: FakeWeb, folder: Path, fakes: Fakes, real_download: None
+) -> None:
+    cache(web, folder, datetime.now(WARSAW).date())
+
+    async def scenario() -> None:
+        async with running_gateway(fakes):
+            await ask_the_time(fakes)  # by now the loop has had its first look
+            join_downloads()
+            assert requests(web) == 0
+
+    asyncio.run(scenario())
+
+
+# AHEAD-AC8, AC 5
+def test_the_gateway_downloads_nothing_while_it_serves_somebody(
+    web: FakeWeb,
+    folder: Path,
+    fakes: Fakes,
+    real_download: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cache(web, folder, TODAY)  # nothing is due when the gateway starts
+    fake = FakeTime(warsaw(TODAY, 12))
+    # Only the time is handed in: `busy` stays the gateway's own.
+    download = partial(keep_timetable_ahead, clock=fake.clock, sleep=fake.sleep)
+    monkeypatch.setattr(service, "keep_timetable_ahead", download)
+
+    async def scenario() -> None:
+        async with running_gateway(fakes):
+            await fakes.device.wake()
+            await fake.move_to(warsaw(TOMORROW, 0, 5))
+            assert requests(web) == 0  # a turn is under way
+            await fakes.device.send_speech(SPOKEN)
+            await fakes.device.turns_ended()
+            await fake.tick()
+            assert len(fakes.device.pauses) == 1
+            assert requests(web) == 0  # the speaker was asked to listen
+            fakes.device.drop()
+            await wait_until(lambda: requests(web) == 1)
+
+    asyncio.run(scenario())
 
 
 # AHEAD-AC1, AC 1
@@ -756,6 +803,10 @@ def test_a_stop_does_not_wait_for_a_download(
     held = stopped_during_the_download(fakes, monkeypatch, part, number)
     try:
         assert not held.ended.is_set()
+        # `cli.main` returns without joining any thread; the program that ends
+        # after it waits for every thread that is not a daemon.
+        assert held.thread is not None
+        assert held.thread.daemon
     finally:
         held.let_go()
 
