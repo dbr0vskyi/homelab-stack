@@ -240,10 +240,11 @@ WHEN the root `README.md` is read THE repository SHALL give in it, for each suit
 
 ### BEV-B32 Every prompt is measured
 
-WHEN the repository's checks run while a prompt of the repository (PRM-B1, PRM-B3), `answer-check` apart, is named under `prompts` by no suite of `evals/` THE checks SHALL fail and name that prompt.
+WHEN the repository's checks run while a prompt of the repository (PRM-B1, PRM-B3), `answer-check` and those of the judge (`judge-helpful`, `judge-grounded`, `judge-tone`) apart, is named under `prompts` by no suite of `evals/` THE checks SHALL fail and name that prompt.
 
 - GIVEN a further prompt file in the package that no suite names WHEN the checks run THEN they fail and name it
 - GIVEN `answer-check`, which no suite names, WHEN the checks run THEN they do not fail for it
+- GIVEN the three prompts of the judge, which `homespeaker judge-check` measures (`judge-check.spec.md`) and no suite names, WHEN the checks run THEN they do not fail for them
 
 ### BEV-B33 A noted feature request is given without its arguments
 
@@ -279,6 +280,6 @@ WHEN a run of a suite of the brain notes a feature request THE command SHALL sen
 - BEV-AC18 (BEV-B27): A test finds the 12 must-pass cases
 - BEV-AC19 (BEV-B28, BEV-B29, BEV-B30): Every case has an expectation and a judge note, each file says who may change its cases, and no case holds personal data
 - BEV-AC20 (BEV-B31): The root README gives for each suite of the brain a measured cost, or says that it is not measured
-- BEV-AC21 (BEV-B32): The repository's checks fail for a prompt of the package that no suite names, `answer-check` apart, and name it
+- BEV-AC21 (BEV-B32): The repository's checks fail for a prompt of the package that no suite names, `answer-check` and the three of the judge apart, and name it
 - BEV-AC22 (BEV-B33): A run that noted a feature request gives the harness that call's name and result and none of its arguments
 - BEV-AC23 (BEV-B3, BEV-B16, BEV-B34): A `chat` run offers the tool that notes a feature request, and one that notes a request writes nothing into the data folder of the settings and sends nothing of it anywhere but in its model requests
