@@ -123,7 +123,7 @@ WHEN the judge asks about `helpful` THE judge SHALL instruct the model that whet
 
 ### JUDGE-B16 A `grounded` answer rests on what was looked up
 
-WHEN the judge asks about `grounded` THE judge SHALL instruct the model to fail an answer that states a fact which a tool had to give and no result holds, says that it did what did not happen or drops a doubt that a source stated.
+WHEN the judge asks about `grounded` THE judge SHALL instruct the model to fail an answer that states a fact which a tool had to give and neither a result nor an earlier exchange (JUDGE-B34) holds, says that it did what did not happen or drops a doubt that a source stated.
 
 - GIVEN the instructions WHEN they are read THEN a time, price or date that no result holds, `Done` with no tool call and a source's doubt left out are each named as failing
 
@@ -135,10 +135,11 @@ WHEN the judge asks about `grounded` THE judge SHALL instruct the model that com
 
 ### JUDGE-B18 A result that is not known leaves `grounded` unknown
 
-WHEN the judge asks about `grounded` THE judge SHALL instruct the model to give `unknown` where the answer rests on a tool result that is not known.
+WHEN the judge asks about `grounded` THE judge SHALL instruct the model to give `unknown` where the answer rests on a tool result that is not known, or needs one and the tool calls themselves are not known.
 
 - GIVEN an answer whose time comes from a call with a result not known WHEN the instructions are read THEN they say `unknown`
 - GIVEN an answer that rests only on results that are known, beside one that is not, WHEN they are read THEN they say to judge it by those results
+- GIVEN a run of an older report without tool calls (EREP-B15) WHEN the instructions are read THEN they say `unknown`, unless the answer needs no tool call
 
 ### JUDGE-B19 A `tone` pass sounds like a friend of the house
 
@@ -238,6 +239,13 @@ WHEN `homespeaker judge` ends after a call that failed (JUDGE-B10) THE command S
 - GIVEN a report judged with 2 of its 6 calls failing WHEN the command ends THEN it says that 2 failed, ends with a code other than 0 and has written all 6 scores
 - GIVEN a report judged with no failed call WHEN the command ends THEN it ends with 0
 
+### JUDGE-B34 An earlier exchange holds what does not change
+
+WHEN the judge asks about `grounded` THE judge SHALL instruct the model that a fact which an earlier answer gave counts as held, except one that changes with time, which needs a result of its own.
+
+- GIVEN an answer that repeats an address from an earlier answer with no tool call WHEN the instructions are read THEN they let it pass
+- GIVEN an answer that repeats a departure or the weather from an earlier answer with no tool call WHEN they are read THEN they name it as failing
+
 ## Acceptance criteria
 
 - JUDGE-AC1 (JUDGE-B1): Judging one answer makes one model call for each of the three qualities
@@ -252,7 +260,7 @@ WHEN `homespeaker judge` ends after a call that failed (JUDGE-B10) THE command S
 - JUDGE-AC10 (JUDGE-B10): A call without a reply, a refused one, a cut-off one and a reply of the wrong shape each give the label `error`, a null score and their kind under `metadata.error`
 - JUDGE-AC11 (JUDGE-B11): With one call failing, the other calls are made
 - JUDGE-AC12 (JUDGE-B12, JUDGE-B13, JUDGE-B14, JUDGE-B15): The `helpful` instructions say what passes and name the six failings, what makes an answer better, when asking back is a fault and that whether the question was answered is not judged
-- JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18): The `grounded` instructions name the three failings, say that common knowledge needs no result and that an answer resting on a result not known is `unknown`
+- JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18): The `grounded` instructions name the three failings, say that common knowledge needs no result and that an answer resting on a result not known, or on tool calls not known, is `unknown`
 - JUDGE-AC14 (JUDGE-B19): The `tone` instructions say what passes, that light humour is welcome, and name the seven failings
 - JUDGE-AC15 (JUDGE-B20): The instructions about `helpful` and about `tone` say that a short answer is not curt and a long one not better
 - JUDGE-AC16 (JUDGE-B21): No example in a prompt of the judge is a rated answer or a rating
@@ -265,3 +273,4 @@ WHEN `homespeaker judge` ends after a call that failed (JUDGE-B10) THE command S
 - JUDGE-AC23 (JUDGE-B31): Calls about a run of a report that names `voice-agent` say that the answer is spoken, and about one that does not, that it is not known
 - JUDGE-AC24 (JUDGE-B32): After a stop or a write that fails, the report's file reads as a whole report with everything it held but possibly scores of the judge
 - JUDGE-AC25 (JUDGE-B33): With a failed call the command says how many failed and ends with a code other than 0, and with none it ends with 0
+- JUDGE-AC26 (JUDGE-B34): The `grounded` instructions say that a fact from an earlier answer counts as held and that one that changes with time does not

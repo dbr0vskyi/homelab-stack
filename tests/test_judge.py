@@ -303,7 +303,7 @@ def test_the_helpful_rubric_names_every_item() -> None:
     assert missing("judge-helpful", items) == []
 
 
-# JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18), AC 5
+# JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18), JUDGE-AC26 (JUDGE-B34), AC 5
 def test_the_grounded_rubric_names_every_item() -> None:
     items = (
         # The three failings.
@@ -316,6 +316,11 @@ def test_the_grounded_rubric_names_every_item() -> None:
         "common knowledge needs no tool result",
         "give `unknown` when the answer rests on a tool result that is not known",
         "rests only on results that are known",
+        "`tool_calls` is `null` and the answer needs a tool call",
+        # What an earlier answer holds, and what it does not.
+        "an answer in `earlier` gave counts as held",
+        "a fact that changes with time does not",
+        "needs a result of its own",
     )
     assert missing("judge-grounded", items) == []
 
