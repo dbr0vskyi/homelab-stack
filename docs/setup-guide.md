@@ -298,7 +298,7 @@ Open `http://127.0.0.1:6006` in a browser on the Pi, or see below for your other
 
 ### Opening a trace
 
-On the Projects page open `homespeaker`, which holds the questions you asked, or `homespeaker-evaluation`, which holds the runs of `homespeaker eval`. Click a trace to see its entries, their times and the cost of each model call.
+On the Projects page open `homespeaker`, which holds the questions you asked, or `homespeaker-evaluation`, which holds the runs of the text agent's suites of `homespeaker eval`. Runs of the smart agent's suites are not traced. Click a trace to see its entries, their times and the cost of each model call.
 
 ### How long traces are kept
 

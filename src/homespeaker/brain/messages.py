@@ -17,6 +17,27 @@ from homespeaker.conversation import Exchange
 from homespeaker.records import ModelCall, ToolCall
 
 NOT_REACHED = "Sorry, I can't be reached at the moment. Please try again in a minute."
+AT_LIMIT = "A limit was reached, so this answer may be incomplete."
+
+
+def with_limit_note(answer: str, at_limit: bool) -> str:
+    """An answer as it is sent in text: it says so where a limit was reached (BLIM-B25)."""
+    return f"{answer}\n\n{AT_LIMIT}" if at_limit else answer
+
+
+def voice_parts(answer: str, at_limit: bool) -> tuple[str, str]:
+    """The spoken part of a voice answer and the text of its reply.
+
+    What stands before the first empty line is spoken, what follows it is the
+    text. An answer without one is both.
+    """
+    spoken, _, full = answer.partition("\n\n")
+    text = with_limit_note(full.strip() or spoken, at_limit)
+    spoken = spoken.strip()
+    if at_limit:
+        stop = "" if spoken.endswith((".", "!", "?")) else "."
+        spoken = f"{spoken}{stop} {AT_LIMIT}"
+    return spoken, text
 
 
 class Source(StrEnum):

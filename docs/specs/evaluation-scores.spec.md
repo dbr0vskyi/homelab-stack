@@ -22,7 +22,7 @@ A score is the accepted result of a suite, kept in the repository as a small fil
 
 ### SCORE-B1 Accepting a report writes the suite's score
 
-WHEN the caller accepts the latest report of a suite (EVAL-B37) and none of SCORE-B5, SCORE-B6, SCORE-B7 and SCORE-B20 refuses it THE command that accepts a score SHALL write the score file of that suite in `evals/scores/`, named for the suite with `.json`, from that report.
+WHEN the caller accepts the latest report of a suite (EVAL-B37) and none of SCORE-B5, SCORE-B6, SCORE-B7, SCORE-B20 and SCORE-B27 refuses it THE command that accepts a score SHALL write the score file of that suite in `evals/scores/`, named for the suite with `.json`, from that report.
 
 - GIVEN the latest report of a suite `travel` WHEN it is accepted THEN `evals/scores/travel.json` holds its score
 - GIVEN a suite that has a score file WHEN a newer report of it is accepted THEN the file holds the newer score alone
@@ -59,6 +59,13 @@ WHEN the report of a suite holds a must-pass case with a failed run THE command 
 WHEN the report of a suite says that the evaluation stopped at its cost limit (EREP-B14) THE command that accepts a score SHALL refuse it, writing nothing and saying why.
 
 - GIVEN a report of an evaluation that stopped with runs still due WHEN it is accepted THEN it is refused and no score file is written
+
+### SCORE-B27 A report of a run that could not ask the model cannot be accepted
+
+WHEN the report of a suite holds a run whose model could not be asked (EREP-B19) THE command that accepts a score SHALL refuse it, with or without a reason, writing nothing and saying to evaluate again.
+
+- GIVEN a suite that has no score file yet and a report with one such run WHEN it is accepted THEN it is refused, the message says to evaluate again and no score file is written
+- GIVEN a report with no such run whose failed run was stopped at a limit WHEN it is accepted THEN this rule does not refuse it
 
 ### SCORE-B7 A clear drop needs a reason
 
@@ -220,3 +227,4 @@ WHEN `evals/README.md` is read THE repository SHALL give in it the steps from an
 - SCORE-AC22 (SCORE-B24): `evals/README.md` gives the steps from an edited prompt to a merged pull request
 - SCORE-AC23 (SCORE-B25): A score, here or on the base branch, of a suite that no case file names fails the check, which names the suite and lists its cases
 - SCORE-AC24 (SCORE-B26): The check started in a subfolder of the repository, or where no case file names a suite, exits 2 and says that it found no suite
+- SCORE-AC25 (SCORE-B27): A report with a run whose model could not be asked is refused with and without a reason, also as a first score, with a message to evaluate again, and no file is written

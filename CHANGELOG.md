@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `homespeaker eval-send` and `homespeaker eval --send` send a saved evaluation report to Phoenix as a dataset and an experiment
 - Evaluation suites: a case file names its `suite` and `prompts`, and a case may have `must_pass`, `covers` and `judge`
+- Four suites of the smart agent beside `voice-agent` and `misheard`: `chat`, `background`, `researcher` and `voice-research`, run on its own code apart from the service
+- A case may give `reminders`, `tasks` and a stand-in researcher's `report`; new kinds of expectation for stored reminders, background tasks, the researcher and `not_matches`, and `part: spoken`
+- Every answer of a suite is checked for Markdown signs and for the sentence of an unfinished run, and a spoken part for its length, links and symbols
+- The evaluation report counts each call at its own model's prices, with the prompt cache and web searches
+- A report with a run whose model could not be asked is not accepted as a score
 - `homespeaker eval-accept` keeps a suite's latest report as its committed score in `evals/scores/`
 - `homespeaker eval-check` checks the committed scores with no key and no request, and CI runs it on every pull request
 - `SECURITY.md`: how to report a vulnerability privately

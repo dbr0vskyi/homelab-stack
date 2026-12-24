@@ -145,6 +145,8 @@ def test_a_failed_sending_is_worded_without_the_key_or_the_answer(
 # Sending a report: the suite, its report and the fake Phoenix.
 
 SUITE = "kettle"
+# The checks that every answer of a suite gets beside its case's expectations.
+EVERY_ANSWER = ("no_markdown", "finished")
 
 CASES: list[dict[str, object]] = [
     {"id": "kettle-on", "question": "Is the kettle on?", "expect": [{"contains": "yes"}]},
@@ -733,6 +735,25 @@ def test_every_score_of_a_run_is_an_evaluation(
     }
 
 
+def test_an_example_holds_the_expectations_as_the_file_has_them(
+    tmp_path: Path, settings: Settings, phoenix: FakePhoenix
+) -> None:
+    # PHX-B3
+    due = {"text": "bread", "from": "2026-06-03 17:00", "to": "2026-06-03 18:00"}
+    expect: list[dict[str, object]] = [
+        {"reminder": due},
+        {"reminder_count": {"at_least": 1}},
+        {"contains": "yes", "part": "spoken"},
+        {"max_words": 5},
+    ]
+    cases = [{**CASES[0], "expect": expect}]
+
+    _send_report(tmp_path, _report(_suite(cases)), cases=cases)
+
+    [example] = phoenix.datasets[SUITE].examples.values()
+    assert example["output"] == {"expect": expect}
+
+
 def test_scores_of_one_name_stay_apart(
     tmp_path: Path, settings: Settings, phoenix: FakePhoenix
 ) -> None:
@@ -751,7 +772,13 @@ def test_scores_of_one_name_stay_apart(
         }
 
     _send_report(tmp_path, report, cases=cases)
-    first = {"contains": 1.0, "max_words": 1.0, "contains 2": 0.0, "contains 3": 0.5}
+    first = {
+        "contains": 1.0,
+        "max_words": 1.0,
+        "contains 2": 0.0,
+        **dict.fromkeys(EVERY_ANSWER, 1.0),
+        "contains 3": 0.5,
+    }
     assert sent_scores() == first
 
     later = _with_scores(report, _judged("contains", score=0.25, kind="HUMAN"))
@@ -764,7 +791,7 @@ def test_scores_of_one_name_stay_apart(
 # experiments, the experiment, the list of runs, then each run with its evaluations.
 @pytest.mark.parametrize(
     "after",
-    [4, 6, 9, 11, None],
+    [4, 6, 12, 15, None],
     ids=["experiment made", "one run", "some evaluations", "last run", "sent in full"],
 )
 @pytest.mark.parametrize("fault", [507, urllib.error.URLError("gone")], ids=["full", "gone"])
@@ -794,7 +821,9 @@ def test_sending_again_leaves_everything_once(
     assert len(experiment.runs) == 3
     assert sorted(name for _, name in experiment.evaluations) == [
         "contains",
+        *["finished"] * 3,
         "max_words",
+        *["no_markdown"] * 3,
         "no_tool_call",
         "tool_call",
     ]
@@ -822,7 +851,7 @@ def test_a_changed_added_score_replaces_its_evaluation(
     [experiment] = phoenix.experiments
     run = _run_of(phoenix, experiment, "kettle-on")
     evaluations = _evaluations(experiment, run)
-    assert sorted(evaluations) == ["contains", "helpful"]
+    assert set(evaluations) == {"contains", "helpful", *EVERY_ANSWER}
     assert evaluations["helpful"]["result"] == {"score": 0.75}
 
 

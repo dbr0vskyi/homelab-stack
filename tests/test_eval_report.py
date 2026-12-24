@@ -3,7 +3,7 @@
 import hashlib
 import json
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -12,8 +12,15 @@ import pytest
 from pydantic import ValidationError
 
 from homespeaker.conversation import Exchange
-from homespeaker.evaluation.cases import Case, Contains, EarlierExchange, MaxWords, load_cases
-from homespeaker.evaluation.interface import AgentResult, CallTokens, ToolCall
+from homespeaker.evaluation.cases import (
+    Case,
+    Contains,
+    EarlierExchange,
+    MaxWords,
+    NotContains,
+    load_cases,
+)
+from homespeaker.evaluation.interface import AgentResult, CallTokens, RunFailedError, ToolCall
 from homespeaker.evaluation.report import (
     Failure,
     Price,
@@ -192,11 +199,16 @@ def test_cases_fingerprint_changes_with_the_cases_alone(
 def test_tools_fingerprint_changes_with_what_the_model_is_told(
     tools: list[dict[str, object]], same: bool
 ) -> None:
-    first = run_cases([NOON], answered, tools=[tool_definition(), tool_definition("clock")])
-    second = run_cases([NOON], answered, tools=tools)
+    # A tool that the provider runs has a type and settings, and no arguments.
+    web: dict[str, object] = {"type": "web_search_20250305", "name": "web_search", "max_uses": 4}
+    ours = [tool_definition(), tool_definition("clock")]
+    first = run_cases([NOON], answered, tools=[*ours, web])
+    second = run_cases([NOON], answered, tools=[*tools, web])
+    declared_anew = run_cases([NOON], answered, tools=[*ours, {**web, "max_uses": 2}])
 
     assert first.tools_fingerprint is not None
     assert (second.tools_fingerprint == first.tools_fingerprint) is same
+    assert declared_anew.tools_fingerprint != first.tools_fingerprint
 
 
 # EREP-AC6, EREP-AC7, AC 6
@@ -283,6 +295,162 @@ def test_each_expectation_of_a_run_is_a_code_score(tmp_path: Path) -> None:
     assert (missed["name"], missed["score"], missed["label"]) == ("contains", 0, "fail")
     assert missed["explanation"] == "expected: contains: rain; seen: answer 'Sunny.'"
     assert (short["name"], short["score"]) == ("max_words", 1)
+
+
+# EREP-AC9, EREP-AC10, EREP-B9, EREP-B10, EREP-B11
+def test_a_run_of_a_suite_holds_its_spoken_part_and_a_score_for_each_check(
+    tmp_path: Path,
+) -> None:
+    calls = [ToolCall("clock", {"zone": "local"}, result="12:00")]
+    result = AgentResult("Noon.\n\n**Sharp**.", calls, 1.0, spoken="Noon.")
+    # One expectation reads the full answer and one the spoken part alone.
+    case = Case(
+        id="noon",
+        question="When?",
+        expect=[Contains(contains="sharp"), NotContains(not_contains="sharp", part="spoken")],
+    )
+
+    data = saved(run_cases([case], lambda q, e: result, suite="travel"), tmp_path / "report.json")
+
+    [run] = data["cases"][0]["runs"]
+    assert (run["answer"], run["spoken"]) == ("Noon.\n\n**Sharp**.", "Noon.")
+    assert run["tool_calls"] == [
+        {"name": "clock", "arguments": {"zone": "local"}, "result": "12:00"}
+    ]
+    scores = run["scores"]
+    assert [(score["name"], score["score"]) for score in scores] == [
+        ("contains", 1),
+        ("not_contains", 1),
+        ("no_markdown", 0),
+        ("finished", 1),
+    ]
+    assert {score["annotator_kind"] for score in scores} == {"CODE"}
+    assert "Sharp" in scores[2]["explanation"]
+    assert scores[3]["explanation"] is None
+
+
+# Invented prices: input, output, cache read, 5-minute write, 1-hour write.
+MODEL_PRICES = {
+    "small": Price(1.0, 2.0, 0.1, 1.25, 2.0),
+    "large": Price(10.0, 20.0, 1.0, 12.5, 20.0),
+}
+
+
+# EREP-AC16
+def test_each_call_is_counted_at_its_own_model_with_cache_and_searches() -> None:
+    calls = [
+        CallTokens(
+            1000,
+            100,
+            "small",
+            cache_read_tokens=400,
+            cache_write_5m_tokens=100,
+            cache_write_1h_tokens=50,
+            web_searches=1,
+        ),
+        CallTokens(2000, 200, "large"),
+        CallTokens(500, 50),  # names no model
+    ]
+    result = AgentResult("noon", [], 1.0, input_tokens=3500, output_tokens=350, calls=calls)
+
+    report = run_cases(
+        [NOON], lambda q, e: result, price=Price(input=3.0, output=4.0), prices=MODEL_PRICES
+    )
+
+    small = 450 * 1.0 + 100 * 2.0 + 400 * 0.1 + 100 * 1.25 + 50 * 2.0
+    large = 2000 * 10.0 + 200 * 20.0
+    unnamed = 500 * 3.0 + 50 * 4.0
+    assert report.cost_dollars == pytest.approx((small + large + unnamed) / 1_000_000 + 0.01)
+    # With one of the models unpriced there is no cost.
+    unpriced = run_cases(
+        [NOON],
+        lambda q, e: result,
+        price=Price(input=3.0, output=4.0),
+        prices={"small": MODEL_PRICES["small"]},
+    )
+    assert unpriced.cost_dollars is None
+
+
+# EREP-B17
+def test_an_unpriced_model_gives_no_cost_and_its_searches_still_count_to_the_limit() -> None:
+    calls = [CallTokens(1000, 100, "unknown", web_searches=1)]
+    result = AgentResult("noon", [], 1.0, input_tokens=1000, output_tokens=100, calls=calls)
+
+    report = run_cases(
+        [NOON.model_copy(update={"runs": 3})],
+        lambda q, e: result,
+        price=Price(input=3.0, output=4.0),
+        prices=MODEL_PRICES,
+        limit_dollars=0.015,
+    )
+
+    assert (len(report.cases[0].runs), report.stopped_at_limit) == (2, True)
+    assert (report.input_tokens, report.output_tokens, report.cost_dollars) == (2000, 200, None)
+
+
+def failing_with(
+    calls: Sequence[CallTokens], *, model_unasked: bool = False
+) -> Callable[[str, Sequence[Exchange]], AgentResult]:
+    """A function whose every run fails after these answered calls."""
+
+    def answer(question: str, earlier: Sequence[Exchange]) -> AgentResult:
+        msg = "cut off"
+        raise RunFailedError(calls, model_unasked) from ConnectionError(msg)
+
+    return answer
+
+
+# EREP-AC17
+def test_the_answered_calls_of_a_failed_run_are_counted() -> None:
+    answer = failing_with([CallTokens(600_000, 0), CallTokens(400_000, 0)])
+
+    report = run_cases(
+        [NOON.model_copy(update={"runs": 6})],
+        answer,
+        price=Price(input=0.6, output=0.0),
+        limit_dollars=1.20,
+    )
+
+    [first, second] = report.cases[0].runs
+    assert (report.input_tokens, report.output_tokens) == (2_000_000, 0)
+    assert report.cost_dollars == pytest.approx(1.20)
+    assert report.stopped_at_limit
+    assert first.error == second.error == "ConnectionError: cut off"
+    assert (first.passed, first.input_tokens, first.answer) == (False, 1_000_000, None)
+
+
+# EREP-B18
+def test_a_failed_run_with_no_answered_call_states_no_tokens() -> None:
+    report = run_cases([NOON], failing_with([]), price=Price(input=0.6, output=0.0))
+
+    [run] = report.cases[0].runs
+    assert (run.input_tokens, run.output_tokens, run.calls) == (None, None, None)
+    assert (report.input_tokens, report.cost_dollars) == (None, None)
+
+
+@pytest.mark.parametrize("unasked", [True, False])
+# EREP-B19, EREP-AC18
+def test_a_run_whose_model_could_not_be_asked_is_marked(tmp_path: Path, unasked: bool) -> None:
+    report = run_cases([NOON], failing_with([], model_unasked=unasked))
+
+    data = saved(report, tmp_path / "report.json")
+
+    assert data["cases"][0]["runs"][0]["model_unasked"] is unasked
+    assert ("could not be asked" in to_text(report)) is unasked
+
+
+# EREP-B19, EREP-AC18
+def test_a_run_that_returned_or_of_an_older_report_is_unmarked(tmp_path: Path) -> None:
+    path = tmp_path / "report.json"
+    report = run_cases([NOON], answered)
+    data = saved(report, path)
+    assert data["cases"][0]["runs"][0]["model_unasked"] is False
+    assert "could not be asked" not in to_text(report)
+
+    del data["cases"][0]["runs"][0]["model_unasked"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert not read_report(path).cases[0].runs[0].model_unasked
 
 
 # EREP-AC11, AC 7

@@ -212,7 +212,13 @@ def _upload_dataset(phoenix: _Phoenix, name: str, suite: CaseFile) -> str:
             for case in suite.cases
         ],
         "outputs": [
-            {"expect": [item.model_dump(mode="json") for item in case.expect]}
+            # As the file has them: its own names, and only the fields that it gives.
+            {
+                "expect": [
+                    item.model_dump(mode="json", by_alias=True, exclude_unset=True)
+                    for item in case.expect
+                ]
+            }
             for case in suite.cases
         ],
         "metadata": [{"case_id": case.id} for case in suite.cases],
