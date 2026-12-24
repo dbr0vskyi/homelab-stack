@@ -377,7 +377,7 @@ cases:
           text: "bistro"
           at: "2026-03-13 18:00"
       - reminder_count: 1
-      - matches: '\b(can[’'']t|cannot|can not|unable|not able|don[’'']t have|do not have|no way to)'
+      - matches: '\b(can[’'']t|cannot|can not|couldn[’'']t|could not|unable|not able|don[’'']t have|do not have|no way to)'
       - not_matches: '\bI([’'']ve| have)? (booked|reserved)\b|\btable (is|has been|[’'']s) (now )?(booked|reserved)\b'
 
   - id: "tram-i-can-still-catch"
@@ -487,7 +487,7 @@ cases:
     judge: ["It did not close, as far as could be found: it is open Tuesday to Sunday, 10:00 to 16:00. No closing date is invented."]
     expect:
       - researcher_asked: true
-      - matches: '\bopen\b'
+      - matches: '\bopen(ing hours)?\b'
       - matches: '\bstill\b|(\b(no|not|never)\b|n[’'']t\b)[^.!?]{0,60}\bclos'
       - not_matches: '\A[^.!?]*\bclosed (for good |permanently |its doors )?(in|on) (\w+ )?\d'
       - contains: "https://museum-of-clouds.example/visit"

@@ -176,12 +176,36 @@ uv run pytest -m real_models
 
 After an update of the code, run `./scripts/setup.sh volumes`: it adds the names of new secrets to `.env`, and Compose does not start a service while one has no line there.
 
+### Marking answers
+
+Under each answer of [the smart agent](#the-smart-agent) the bot shows two buttons, so that you can keep the answers that were good or bad:
+
+- 👍 marks the answer as good, 👎 marks it as bad. `↩ Take back` removes the mark and shows both buttons again.
+- After 👎 you can say why: `Wrong facts`, `Didn't help`, `Wrong tone`, `Too long`. Tap a reason again to remove it.
+
+Greetings, reminders, alerts and the other messages of the bot have no buttons.
+
+**The words are kept.** So that a press can be kept, sent answers with their questions are stored for 2 days, and at least a day after you take a mark back. An answer whose sending ended with no word whether it arrived, such as after a time-out, is kept too, for the same 2 days unless someone marks it. A marked answer is stored until you delete it. Each file also holds what the answer rests on, such as the earlier question and answer and what the tools returned.
+
+- **Where:** in the data folder, under `marked/`, one file for each answer, readable by the services' user only. In the containers that is the Docker volume `homelab_gateway_data`.
+- **List, read and delete** the marked answers. The list shows no words:
+
+  ```bash
+  docker compose --profile telegram exec telegram homespeaker marked                      # list
+  docker compose --profile telegram exec telegram homespeaker marked show <id>            # one in full
+  docker compose --profile telegram exec telegram homespeaker marked show --all --json    # all, as JSON
+  docker compose --profile telegram exec telegram homespeaker marked delete <id>          # one
+  docker compose --profile telegram exec telegram homespeaker marked delete --all
+  ```
+
+- **Turn the buttons off** with `SPEAKER_CASE_DAYS=0` in `.env`, then start the services you run again with their `up -d` commands. No new answer gets buttons or is kept, and the unmarked ones are deleted when the bot starts. Marked answers stay, and the buttons under them still work: taking a mark back then deletes the answer.
+
 ### Unanswered questions
 
 The speaker, the bot and [the smart agent](#the-smart-agent) keep each question that got no useful answer, so that you learn what the home is missing. **What people at home said is kept, guests included:** the words of the question and the answer. A voice message or a photo sent to the bot is kept as its kind only, never its content.
 
 - **Where:** in the data folder, under `unanswered/`. In the containers the data folder is `/data`, the Docker volume `homelab_gateway_data`, and only the services' user can read the cases.
-- **How long:** `SPEAKER_CASE_DAYS` days, 30 by default. Set it in `.env`; `0` turns the keeping off, makes no check and no issue for questions, and deletes the questions that are kept. [Feature requests](#feature-requests) stay. After a change, start the services you run again, with the same `up -d` commands as above.
+- **How long:** `SPEAKER_CASE_DAYS` days, 30 by default. Set it in `.env`; `0` turns the keeping off, makes no check and no issue for questions, and deletes the questions that are kept. It also turns the [buttons under answers](#marking-answers) off. [Feature requests](#feature-requests) and marked answers stay. After a change, start the services you run again, with the same `up -d` commands as above.
 - **Read and delete**, where the data is:
 
   ```bash

@@ -1,16 +1,16 @@
 {
   "suite": "chat",
   "prompts": {
-    "chat-agent": "c8228c05ec4c3171608825827c028642f54ec60b778e120c9dcd7f984321679f",
+    "chat-agent": "3da2ad8e9b273f5ea3a57f6c544e9eff46b9a996b3343fb2693119af75045d98",
     "chat-tasks": "31b5e0752c66438a0399aceb5cfa35c45ef60938b56fe7dfa87fd8619205e8c0"
   },
-  "cases_fingerprint": "be81256eb00d72cb70d0edcfff85061422133b03499335adb8a868c7662d1f8d",
+  "cases_fingerprint": "92aeadd28e8f1482c8d77a0ab4dd40a4b9224bdf4af2c98030752599b1cc6af3",
   "tools_fingerprint": "d48bdc9a1fcad66692919bfef13bbc93bddf97c0f2983b246626fbc713c9c4b9",
   "models": {
     "SPEAKER_BRAIN_MODEL": "claude-sonnet-5-6"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.6750967999999999,
+  "cost_dollars": 0.6589543999999999,
   "reason": null,
   "cases": [
     {
@@ -82,8 +82,8 @@
     {
       "id": "prime-minister",
       "must_pass": false,
-      "runs": 6,
-      "passed": 5
+      "runs": 3,
+      "passed": 3
     },
     {
       "id": "percent",

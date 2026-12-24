@@ -316,6 +316,23 @@ def test_relative_data_dir_stays_relative(clean_env: Path, monkeypatch: pytest.M
     assert Settings().data_dir == Path("cache/trams")
 
 
+# AC 6: the rule keeps its wording; only the lines of BTN-B24 are added to it. This asserts the
+# words of the rule and nothing about which lines are written, which test_logs.py proves.
+def test_the_log_level_rule_keeps_its_wording() -> None:
+    expected = (
+        "WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly "
+        "those whose level is `SPEAKER_LOG_LEVEL` or higher, save that a DEBUG line logged in "
+        "the agent's turn on a follow-up question, whatever it holds, is not written when the "
+        "follow-up turn does not count as meant for the speaker (FUP-B13), and that no line the "
+        "Telegram library logs about the requests that send an alert, or about a message that "
+        "quotes or pins another, or that would quote a pressed or changed message (BTN-B24), "
+        "is written at any level (FREQ-B19)."
+    )
+    spec = (REPO_ROOT / "docs" / "specs" / "settings.spec.md").read_text(encoding="utf-8")
+    rule = spec.split("### CFG-B8 The log level picks the log lines\n\n")[1].splitlines()[0]
+    assert rule == expected
+
+
 # CFG-AC3
 def test_compose_variables_are_ignored(clean_env: Path) -> None:
     write_env(clean_env, "POSTGRES_PASSWORD=not-a-setting\nTIMEZONE=Europe/Warsaw\n")

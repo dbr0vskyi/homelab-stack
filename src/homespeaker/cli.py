@@ -35,6 +35,7 @@ EXIT_UNREADABLE_PROMPT = 1
 EXIT_BAD_SETTINGS = 2  # also wrong arguments, as argparse uses 2 for those
 EXIT_UNKNOWN_STOP = 2
 EXIT_UNKNOWN_CASE = 2  # no group or no case of that name
+EXIT_UNKNOWN_ANSWER = 2  # no marked answer has that id
 
 
 def _load_settings() -> Settings | None:
@@ -693,6 +694,53 @@ def _unanswered(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _marked(args: argparse.Namespace) -> int:
+    """`homespeaker marked`: list, show and delete the marked answers."""
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    import json
+    from zoneinfo import ZoneInfo
+
+    from homespeaker.marked.store import AnswerStore
+    from homespeaker.marked.text import in_full, listing
+
+    # No tidying first: age never deletes what is marked, and only that is shown.
+    store = AnswerStore(settings)
+    zone = ZoneInfo(settings.timezone)
+    action: str | None = args.action
+    if action is None:
+        for line in listing(store.marked(), zone) or ["No marked answers."]:
+            print(line)
+        return EXIT_OK
+    if action == "delete" and args.all:
+        store.delete_all_marked()
+        return EXIT_OK
+    if action == "show" and args.all:
+        answers = store.marked()
+        if args.json:
+            print(json.dumps([answer.shown() for answer in answers], ensure_ascii=False, indent=2))
+        else:
+            for line in in_full(answers, zone):
+                print(line)
+        return EXIT_OK
+    if action == "delete":
+        if store.delete_marked(args.id):
+            return EXIT_OK
+    else:
+        answer = store.get(args.id)
+        if answer is not None and answer.verdict is not None:
+            if args.json:
+                print(json.dumps(answer.shown(), ensure_ascii=False, indent=2))
+            else:
+                for line in in_full([answer], zone):
+                    print(line)
+            return EXIT_OK
+    print(f"No marked answer has the id {args.id}.", file=sys.stderr)
+    return EXIT_UNKNOWN_ANSWER
+
+
 def _trams_next(args: argparse.Namespace) -> int:
     # Report a bad setting here, before the function reads the settings itself.
     if _load_settings() is None:
@@ -869,6 +917,19 @@ def build_parser() -> argparse.ArgumentParser:
     which_request = delete_request.add_mutually_exclusive_group(required=True)
     which_request.add_argument("id", nargs="?", help="the id of one feature request, as listed")
     which_request.add_argument("--all", action="store_true", help="delete every feature request")
+
+    marked = commands.add_parser("marked", help="list, show and delete the marked answers")
+    marked.set_defaults(handler=_marked, action=None)
+    marked_actions = marked.add_subparsers(dest="action")
+    show_marked = marked_actions.add_parser("show", help="print one marked answer or all in full")
+    which_shown = show_marked.add_mutually_exclusive_group(required=True)
+    which_shown.add_argument("id", nargs="?", help="the id of one answer, as listed")
+    which_shown.add_argument("--all", action="store_true", help="print every marked answer")
+    show_marked.add_argument("--json", action="store_true", help="print as JSON")
+    delete_marked = marked_actions.add_parser("delete", help="delete one marked answer or all")
+    which_deleted = delete_marked.add_mutually_exclusive_group(required=True)
+    which_deleted.add_argument("id", nargs="?", help="the id of one answer, as listed")
+    which_deleted.add_argument("--all", action="store_true", help="delete every marked answer")
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)

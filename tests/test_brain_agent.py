@@ -744,6 +744,9 @@ def test_the_weather_of_the_home_is_told_without_its_position(
     assert len(first) == 2
     for body in first:
         assert re.search(r"about the weather,.* use the weather tool, not", system_text(body))
+    # The chat may ask the web for a reason (BANS-B20), a voice question may not.
+    exception = "Only the reason for weather that holds may come from the web."
+    assert [exception in system_text(body) for body in first] == [True, False]
     results = [tool_results(body) for body in claude.bodies if tool_results(body)]
     assert len(results) == 2
     assert all("temperature" in str(found_there) for found_there in results)

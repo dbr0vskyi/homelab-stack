@@ -1,7 +1,7 @@
 {
   "suite": "researcher",
   "prompts": {
-    "researcher": "a3f10cab14df8164169751229f90e4964720f43b6c810b9f35b6f958fa3992c5"
+    "researcher": "0a55253e49a23c1082c764f9bbb6bd3bdc4d032e9d9d61b4810558ace976aaeb"
   },
   "cases_fingerprint": "2eab7ff0a8d1cd5e48152080eccac564ce1683a90375f9acabd83af86b3efc43",
   "tools_fingerprint": "319e314d945ef75af02f481bdaf5c7e6c1bafdd4b21f61e497f205462c936b15",
@@ -9,7 +9,7 @@
     "SPEAKER_RESEARCHER_MODEL": "claude-haiku-5-5"
   },
   "made_on": "2026-12-24",
-  "cost_dollars": 0.19268668,
+  "cost_dollars": 0.1927308,
   "reason": null,
   "cases": [
     {
