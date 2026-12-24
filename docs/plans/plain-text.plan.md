@@ -129,6 +129,9 @@ Weight: light
 ## 3. Verification
 
 - `make check`
+- `uv run pytest tests/test_brain_formatting_signs.py tests/test_brain_agent.py tests/test_brain_evaluation.py tests/test_brain_feature_requests.py tests/test_brain_limits.py tests/test_brain_manners.py tests/test_brain_records.py tests/test_brain_reply.py tests/test_brain_service.py tests/test_brain_suites.py`
+- `uv run pytest tests/test_eval_cases.py tests/test_eval_checks.py tests/test_eval_report.py tests/test_eval_run.py tests/test_eval_sample.py tests/test_eval_suites.py tests/test_judge_check.py`
+- `uv run pytest tests/test_gateway_compose.py tests/test_journal.py tests/test_logs.py tests/test_readme.py tests/test_setup.py tests/test_stack.py tests/test_thermal_exporter.py tests/test_tracing.py`
 
 | Criterion | Test | Command |
 |---|---|---|
