@@ -27,6 +27,7 @@ The brain is the home's larger agent, for what needs more than the text agent: i
 - Cutting the texts that a reply holds: `brain-records.spec.md`
 - Masking the keys in a reply, and what the records and the log leave out: `brain-privacy.spec.md`
 - Taking formatting signs out of reports and answers: `brain-formatting-signs.spec.md`
+- What the researcher is told about reading pages and writing its report, and how the report is made of its words: `brain-research.spec.md`
 - How an answer asks back, chooses for the person, treats what cannot be done, gives a number and sounds: `brain-answers.spec.md`
 - Offering to note a wish as a feature request and noting it: `brain-feature-requests.spec.md`
 - Setting, listing, cancelling and sending reminders, and whose reminders a conversation gets: `reminders.spec.md`
@@ -133,87 +134,25 @@ WHEN the brain asks a model to answer a text message or to work on a background 
 
 - GIVEN any text message or background task WHEN its model is asked THEN its instructions ask for such an address in the task that it hands to the researcher
 
-### BRAIN-B29 A page is read only at a given address
+### BRAIN-B46 What can change is looked up
 
-WHEN the brain asks a model to research THE brain SHALL instruct it to read a page only at an address that a search result or the task has given, with its path unchanged, and to search first where neither has given one.
+WHEN the brain asks a model to answer a text message THE brain SHALL instruct it to look up a fact that can change, such as who holds an office, a price, opening hours, a result or a version, rather than answer it from memory.
 
-- GIVEN any research task WHEN the researcher is asked THEN its instructions forbid an address that it made up or whose path it changed
-- GIVEN a task that names a page and gives no address WHEN the researcher is asked THEN its instructions tell it to search for the page before it reads one
+- GIVEN a question about who holds an office now WHEN the model is asked THEN its instructions say to look it up and not to answer from memory
+- GIVEN a question about the latest version of a program WHEN the model is asked THEN its instructions say to look it up, however sure the model is of an answer
 
-### BRAIN-B30 A page's address is written in full
+### BRAIN-B47 What cannot change is answered directly
 
-WHEN the brain asks a model to research THE brain SHALL instruct it to write the address of a page that it reads in full, beginning with `https://` or `http://`.
+WHEN the brain asks a model to answer a text message THE brain SHALL instruct it to answer a question whose answer cannot change, such as a sum, directly from what it knows.
 
-- GIVEN a task that holds the address `www.example.org/page` WHEN the researcher is asked THEN its instructions tell it to write `https://` or `http://` before such an address
+- GIVEN a question for the result of a calculation WHEN the model is asked THEN its instructions say to answer it without looking anything up
 
-### BRAIN-B31 A page is read for what the search results lack
+### BRAIN-B48 A fact that a tool can give is not guessed
 
-WHEN the brain asks a model to research THE brain SHALL instruct it to read a page only when the search results do not show what the task asks for.
+WHEN the brain asks a model to answer a text message or a voice question, or to work on a background task (`brain-tasks.spec.md`), THE brain SHALL instruct it to use a tool for what it does not know, never guessing a fact that a tool can give.
 
-- GIVEN any research task WHEN the researcher is asked THEN its instructions say not to read a page for what a search result already shows
-
-### BRAIN-B32 A figure, a date or a quotation is taken from its page
-
-WHEN the brain asks a model to research THE brain SHALL instruct it to read the page when a figure, a date or a quotation that its report needs is not shown in the search excerpt.
-
-- GIVEN any research task WHEN the researcher is asked THEN its instructions name a missing figure, date or quotation as a reason to read the page
-
-### BRAIN-B36 A quotation and a fact are taken from this research
-
-WHEN the brain asks a model to research THE brain SHALL instruct it to report a quotation or a fact only from a search result or a page of that task, with its link, also where it believes that it knows the answer.
-
-- GIVEN a task that asks for the exact words of a well-known line WHEN the researcher is asked THEN its instructions say to take them from a search result or a page and to give its link
-- GIVEN a fact that the researcher holds itself certain of WHEN it is asked THEN its instructions say not to report it without a source that it found
-
-### BRAIN-B38 A report is plain text
-
-WHEN the brain asks a model to research THE brain SHALL instruct it to report in plain text without Markdown, leaving out the formatting signs of a page that it quotes.
-
-- GIVEN any research task WHEN the researcher is asked THEN its instructions ask for plain text without Markdown
-- GIVEN a task that asks for the words of a page WHEN the researcher is asked THEN its instructions say to quote them without the page's formatting signs
-
-### BRAIN-B39 A report is short
-
-WHEN the brain asks a model to research THE brain SHALL instruct it to report in at most 250 words.
-
-- GIVEN any research task WHEN the researcher is asked THEN its instructions give that limit
-
-### BRAIN-B40 A report gives the answer first
-
-WHEN the brain asks a model to research THE brain SHALL instruct it to give in its report the answer first and then the facts that the answer rests on.
-
-- GIVEN any research task WHEN the researcher is asked THEN its instructions ask for the answer before the facts
-
-### BRAIN-B41 A report says what was not found
-
-WHEN the brain asks a model to research THE brain SHALL instruct it to say in its report what it could not find of what the task asks for.
-
-- GIVEN a task of which one part has no source WHEN the researcher is asked THEN its instructions ask it to name that part
-
-### BRAIN-B42 A report says where sources disagree
-
-WHEN the brain asks a model to research THE brain SHALL instruct it to say in its report where sources disagree.
-
-- GIVEN any research task WHEN the researcher is asked THEN its instructions ask it to name such a disagreement
-
-### BRAIN-B43 A thing that is not found is said briefly
-
-WHEN the brain asks a model to research THE brain SHALL instruct it, where it does not find the thing that its task asks about, to say in one or two sentences what it looked for and did not find.
-
-- GIVEN a task about a shop that does not exist WHEN the researcher is asked THEN its instructions ask for one or two sentences on what was looked for and not found
-
-### BRAIN-B44 Another thing is named without its details
-
-WHEN the brain asks a model to research THE brain SHALL instruct it, where it does not find the thing that its task asks about, to name at most one other thing that may have been meant, saying that it is another one and giving with it at most the link of its source and no details of it.
-
-- GIVEN a task about a shop that does not exist and a search that finds two shops with names like it WHEN the researcher is asked THEN its instructions allow one of them to be named, as another shop, with at most the link of its source and nothing said about it
-
-### BRAIN-B45 No opening hours come with a thing that is not found
-
-WHEN the brain asks a model to research THE brain SHALL instruct it, where it does not find the thing that its task asks about, to give no opening hours at all, neither of another place nor general ones.
-
-- GIVEN a task about a cafe that does not exist WHEN the researcher is asked THEN its instructions forbid the hours of a cafe nearby and the hours that cafes usually keep
-- GIVEN a task about a cafe that is found, with one detail missing, WHEN the researcher is asked THEN its instructions let the report give the opening hours that the task asks for
+- GIVEN a voice question that needs a fact which the model does not know WHEN the model is asked THEN its instructions say to use a tool for it and not to guess
+- GIVEN a background task WHEN its model is asked THEN its instructions say the same
 
 ### BRAIN-B11 Of a message's research only the report is kept
 
@@ -318,6 +257,19 @@ WHEN a run uses the weather tool for the home THE brain SHALL keep the position 
 
 - GIVEN `SPEAKER_HOME_POSITION` set WHEN a voice question gets the weather of the home THEN the model is sent that weather and no coordinate
 
+### BRAIN-B49 Missing live times are said only when a result says so
+
+WHEN the brain asks a model to answer a text message or a voice question, or to work on a background task, THE brain SHALL instruct it to say that there are no live times, only the timetable, only when a tram result says that the live data is unavailable.
+
+- GIVEN any voice question WHEN the model is asked THEN its instructions say to speak of missing live times only when a tram result says that the live data is unavailable (AGT-B30)
+
+### BRAIN-B50 A tram answer says where the tram goes
+
+WHEN the brain asks a model to answer a text message or a voice question, or to work on a background task, THE brain SHALL instruct it to name the direction or destination in every answer about trams, also one that says that no tram runs.
+
+- GIVEN any question WHEN the model is asked THEN its instructions say to give with each tram that it names where the tram goes
+- GIVEN any question WHEN the model is asked THEN its instructions say, for a result with no departure that holds directions (TTOOL-B15), to say that no tram runs towards them
+
 ### BRAIN-B34 A message reaches the model with its time
 
 WHEN the brain gives the model a text message or a voice question THE brain SHALL put before its words the day, date and time at which it works on it, in the time zone of `SPEAKER_TIMEZONE` (CFG-B2).
@@ -339,11 +291,6 @@ WHEN the brain replies to a text message whose run has ended THE brain SHALL giv
 - BRAIN-AC2 (BRAIN-B4): With two conversations that each have messages, no model request of one holds a word of the other's memory
 - BRAIN-AC3 (BRAIN-B1, BRAIN-B27): Every model request of the researcher, continuations, closing requests and summaries of its own history included, names the model of `SPEAKER_RESEARCHER_MODEL`, and every other request of a run, a summary of the conversation included, names that of `SPEAKER_BRAIN_MODEL`
 - BRAIN-AC20 (BRAIN-B28): With the two settings on one model and on two, the researcher's requests hold the same thinking, effort and cache marker as the answering model's requests of a text message
-- BRAIN-AC21 (BRAIN-B29): The researcher's instructions say to read a page only at an address that a search result or the task has given, its path unchanged, and to search first where there is none
-- BRAIN-AC22 (BRAIN-B30): The researcher's instructions say to write the address of a page it reads with `https://` or `http://`
-- BRAIN-AC23 (BRAIN-B31): The researcher's instructions say to read a page only when the search results do not show what the task asks for
-- BRAIN-AC24 (BRAIN-B32): The researcher's instructions say to read the page for a figure, a date or a quotation that the search excerpt does not show
-- BRAIN-AC29 (BRAIN-B36): The researcher's instructions say to report a quotation or a fact only from a search result or a page of the task, with its link, also where the model believes that it knows the answer
 - BRAIN-AC4 (BRAIN-B5): A conversation past the length at which it is shortened sends the model a summary and its latest messages unchanged, and a shorter one sends every message
 - BRAIN-AC5 (BRAIN-B6): With a model that refuses a changed prefix unless told to drop the earlier thinking, the next message after edited instructions, and after a shortened memory, is answered
 - BRAIN-AC6 (BRAIN-B7): Of three messages of one conversation sent one after another while the first is worked on, each one's first model request comes after the one before it is answered and holds that answer
@@ -365,5 +312,8 @@ WHEN the brain replies to a text message whose run has ended THE brain SHALL giv
 - BRAIN-AC27 (BRAIN-B34): The model gets each text message and voice question with the day, date and time of the home's time zone before its words
 - BRAIN-AC28 (BRAIN-B35): The reply to a text message holds the latest question and answer of its own chat, also one answered late or remembered as unfinished and after a shortening, and none for a voice question, a chat's first message or a memory that ends with a message sent unasked
 - BRAIN-AC30 (BRAIN-B37): After an answer whose formatting signs were taken out, the next message of the conversation sends the model that answer with them, and the previous exchange of its reply holds them
-- BRAIN-AC31 (BRAIN-B38, BRAIN-B39, BRAIN-B40, BRAIN-B41, BRAIN-B42): The researcher's instructions ask for plain text without Markdown or a quoted page's formatting signs, at most 250 words, the answer first, what could not be found and where sources disagree
-- BRAIN-AC32 (BRAIN-B43, BRAIN-B44, BRAIN-B45): For a thing that is not found, the researcher's instructions ask for one or two sentences on what was looked for and not found, at most one other thing as another one, with at most the link of its source and without details, and no opening hours, general ones included
+- BRAIN-AC33 (BRAIN-B46): The instructions of a text message's model say to look up what can change, such as who holds an office, a price, opening hours, a result or a version, and not to answer it from memory
+- BRAIN-AC34 (BRAIN-B47): The instructions of a text message's model say to answer what cannot change, such as a sum, directly from what the model knows
+- BRAIN-AC35 (BRAIN-B48): The instructions of a text message's, a voice question's and a background task's model say to use a tool for what the model does not know and never to guess a fact that a tool can give
+- BRAIN-AC36 (BRAIN-B49): The instructions of a text message's, a voice question's and a background task's model say to speak of missing live times only when a tram result says that the live data is unavailable
+- BRAIN-AC37 (BRAIN-B50): The instructions of a text message's, a voice question's and a background task's model say to name the direction or destination in every answer about trams, one that says that no tram runs included

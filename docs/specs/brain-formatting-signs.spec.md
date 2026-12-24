@@ -13,7 +13,8 @@ What the brain takes out of the words of its models before a person or another m
 
 ## Does not own
 
-- What the brain asks of its models about writing without Markdown (BRAIN-B2, BRAIN-B38): `brain.spec.md`
+- What the brain asks of its models about writing without Markdown (BRAIN-B2): `brain.spec.md`
+- What the researcher is told about writing without Markdown (BRAIN-B38): `brain-research.spec.md`
 - What a background task is told about the form of its answer (BTASK-B9): `brain-tasks.spec.md`
 - What a conversation remembers of an answer (BRAIN-B37): `brain.spec.md`
 - Masking the secret values in an answer (BPRV-B3): `brain-privacy.spec.md`

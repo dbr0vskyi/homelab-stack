@@ -13,7 +13,8 @@ A web page can tell a model what to do, and a model that obeys can write words o
 
 ## Does not own
 
-- What a research task is given besides what is said here, and the researcher's instructions: `brain.spec.md`
+- What a research task is given besides what is said here: `brain.spec.md`
+- What the researcher is told about reading pages and writing its report: `brain-research.spec.md`
 - What a background task takes over from the chat that started it: `brain-tasks.spec.md`
 - How many page reads a research task gets: `brain-limits.spec.md`
 
