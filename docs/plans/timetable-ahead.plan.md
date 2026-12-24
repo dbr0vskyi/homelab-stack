@@ -1,7 +1,7 @@
 ---
 task: timetable-ahead
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/background-timetable-download.spec.md, docs/specs/voice-gateway.spec.md, docs/specs/tram-timetable.spec.md]
 ---
 
