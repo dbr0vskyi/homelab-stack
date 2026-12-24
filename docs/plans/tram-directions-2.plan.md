@@ -108,8 +108,8 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 3.1 | test | R9 | `tests/test_agent.py` | AGT-AC67 | In `test_every_model_call_carries_the_whole_prompt`, add to `expected` the paragraph of section 3 of `docs/tasks/tram-directions.task.md`, without the `> ` mark, as one item between the item that ends `never repeat a time from an earlier answer.` and the one that begins `You do not know which stops there are.`; the label comment directly above the `def` gains `AGT-AC67, AGT-AC68, AGT-AC69, AGT-AC70, AC 9` beside `AGT-AC63` | |
-| 3.2 | code | R9 | `src/homespeaker/instructions.md` | | Insert that paragraph, word for word and without the `> ` mark, as one line between the line that ends `never repeat a time from an earlier answer.` and the line that begins `You do not know which stops there are.`, with no blank line; no other line changes | |
+| 3.1 | test | R9 | `tests/test_agent.py` | AGT-AC67 | In `test_every_model_call_carries_the_whole_prompt`, add to `expected` the paragraph of section 3 of `docs/tasks/tram-directions.task.md`, without the `> ` mark, as one item between the item that ends `never repeat a time from an earlier answer.` and the one that begins `You do not know which stops there are.`; the label comment directly above the `def` gains `AGT-AC67, AGT-AC68, AGT-AC69, AGT-AC70, AC 9` beside `AGT-AC63` | ✓ 2026-12-24 |
+| 3.2 | code | R9 | `src/homespeaker/instructions.md` | | Insert that paragraph, word for word and without the `> ` mark, as one line between the line that ends `never repeat a time from an earlier answer.` and the line that begins `You do not know which stops there are.`, with no blank line; no other line changes | ✓ 2026-12-24 |
 
 ## 3. Verification
 
