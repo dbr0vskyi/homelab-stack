@@ -63,8 +63,7 @@ WHEN Open-Meteo leaves a feels-like temperature (FCST-B16) out, or sends null fo
 
 - GIVEN null as the feels-like temperature of one hour WHEN the weather is given THEN that hour has none and the other hours keep theirs
 - GIVEN an answer with no feels-like temperatures at all WHEN the weather is asked for THEN it is given without them
-- GIVEN a feels-like temperature that is a text and not a number WHEN the weather is asked for THEN it is not available (FCST-B7)
-- GIVEN a list of feels-like temperatures that is shorter or longer than the list of hours WHEN the weather is asked for THEN it is not available (FCST-B7)
+- GIVEN a feels-like temperature that is a text, or a list of them longer or shorter than that of the hours, WHEN the weather is asked for THEN it is not available (FCST-B7)
 
 ### FCST-B5 The first place found is taken
 
