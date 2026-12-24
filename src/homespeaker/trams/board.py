@@ -160,10 +160,10 @@ def next_departures(stop: str, line: str | None = None) -> DepartureBoard:
     directions: tuple[str, ...] = ()
     if not departures and (never_stops is None or not never_stops.other_departures):
         # A line that never stops here does not limit the directions.
-        wanted = None if line is None or never_stops is not None else line_key(line)
-        trips = _one_call_per_trip(calls, active[today] | active[days[-1]], wanted)
+        only_line = None if line is None or never_stops is not None else line_key(line)
+        trips = _one_call_per_trip(calls, active[today] | active[days[-1]], only_line)
         if not trips:
-            trips = _trips_on_any_date(timetable, platforms, wanted)
+            trips = _trips_on_any_date(timetable, platforms, only_line)
         directions = _directions(trips)
     return DepartureBoard(
         departures=departures,
