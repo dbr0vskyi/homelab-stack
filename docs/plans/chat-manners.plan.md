@@ -1,7 +1,7 @@
 ---
 task: chat-manners
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/brain-answers.spec.md, docs/specs/brain-feature-requests.spec.md, docs/specs/brain-privacy.spec.md, docs/specs/brain-records.spec.md, docs/specs/brain-evaluation.spec.md, docs/specs/brain-tasks.spec.md, docs/specs/brain.spec.md, docs/specs/brain-web-addresses.spec.md, docs/specs/feature-requests.spec.md, docs/specs/settings.spec.md, docs/specs/evaluation-scores.spec.md]
 ---
 
