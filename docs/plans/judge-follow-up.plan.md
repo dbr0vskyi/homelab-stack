@@ -1,7 +1,7 @@
 ---
 task: judge-follow-up
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/model-judge.spec.md, docs/specs/judge-check.spec.md, docs/specs/settings.spec.md]
 ---
 
