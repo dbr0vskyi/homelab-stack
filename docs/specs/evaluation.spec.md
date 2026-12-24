@@ -2,12 +2,13 @@
 
 ## Purpose
 
-The evaluation harness measures how a function that answers questions behaves on golden cases, so that a change to a prompt, a model or a tool can be judged before it is kept. A golden case is a question with expectations about the answer, the tool calls it leads to and whether it is handed over. A run is one call of the function under test with a case's question. A suite is a case file with a name. The harness runs the cases, checks every run with plain code and keeps what a set of runs costs within a limit.
+The evaluation harness measures how a function that answers questions behaves on golden cases, so that a change to a prompt, a model or a tool can be judged before it is kept. A golden case is a question with expectations about the answer, the tool calls it leads to, what it leaves stored and whether it is handed over. A run is one call of the function under test with a case's question. A suite is a case file with a name. The harness runs the cases, checks every run with plain code and keeps what a set of runs costs within a limit.
 
 ## Depends on
 
 - `conversation-memory.spec.md`: what an earlier exchange holds
 - `evaluation-report.spec.md`: what the report gives of a case and what a run costs
+- `evaluation-state.spec.md`: the expectations on what is stored after a run
 - Outside: YAML, the format of a case file
 - Outside: Python's regular expression syntax, in which a pattern is written
 
@@ -28,10 +29,11 @@ WHEN a case file is loaded THE harness SHALL take as its cases the items of the 
 
 ### EVAL-B2 Each item of the list is one expectation
 
-WHEN a case's `expect` list is read THE harness SHALL take each item as one expectation of one kind, named by its key: `tool_call`, which may have the key `args` beside it, or `no_tool_call`, `contains`, `not_contains`, `matches`, `max_words` or `handed_over`.
+WHEN a case's `expect` list is read THE harness SHALL take each item as one expectation of one kind, named by its key: `tool_call`, `no_tool_call`, `contains`, `not_contains`, `matches`, `not_matches`, `max_words`, `handed_over`, `reminder`, `reminder_count`, `task_started`, `started_task_count`, `task_cancelled`, `task_left` or `researcher_asked`.
 
 - GIVEN an item with both `contains` and `max_words` WHEN the file is loaded THEN it is refused
 - GIVEN two items with `contains` in one case WHEN a run is checked THEN each of the two is checked on its own
+- GIVEN an item `tool_call` with `args` beside it, or `contains` with `part` (EVAL-B44), WHEN the file is loaded THEN it is one expectation, and the last seven kinds are judged as `evaluation-state.spec.md` says
 
 ### EVAL-B3 A file that breaks the format is refused before any case runs
 
@@ -147,9 +149,37 @@ WHEN a case expects `max_words` with a whole number of at least 1 THE harness SH
 - GIVEN `max_words: 3` WHEN the answer is `In five minutes.` THEN it holds
 - GIVEN `max_words: 3` WHEN the answer is `In five more minutes.` THEN it does not hold
 
+### EVAL-B43 The answer does not match a pattern
+
+WHEN a case expects `not_matches` with a pattern (EVAL-B11) THE harness SHALL count that expectation as held exactly when the pattern matches nowhere in the run's answer, compared as EVAL-B11 compares.
+
+- GIVEN `not_matches: '\d+ km'` WHEN the answer is `It is 5 km away.` THEN it does not hold
+- GIVEN the same WHEN the answer is `I do not know how far it is.` THEN it holds
+
+### EVAL-B44 A text expectation can read the spoken part
+
+WHEN a `contains`, `not_contains`, `matches`, `not_matches` or `max_words` item has `part: spoken` beside it THE harness SHALL check that expectation against the run's spoken part (EVAL-B13) instead of its answer, and count it as not held for a run that has none.
+
+- GIVEN `contains: rain` with `part: spoken` WHEN only the answer holds `rain` and the spoken part does not THEN it does not hold
+- GIVEN `not_contains: rain` with `part: spoken` WHEN the run has no spoken part THEN it does not hold
+
+### EVAL-B45 No answer holds a Markdown sign
+
+WHEN a run of a case file that names a suite (EVAL-B37) returns a result THE harness SHALL give that run the check `no_markdown`, which fails when the answer or the spoken part holds an asterisk, a backtick, `](` or a line that begins, after spaces, with `#` signs and a space, with `>` and a space or with `|`.
+
+- GIVEN an answer with the line `## Today` or the word `**rain**` WHEN it is checked THEN the check fails
+- GIVEN an answer with a list item that starts with `- ` and the text `number #4` within a line WHEN it is checked THEN the check holds
+
+### EVAL-B46 No answer says that its run was not finished
+
+WHEN a run of a case file that names a suite (EVAL-B37) returns a result THE harness SHALL give that run the check `finished`, which fails when the answer or the spoken part holds `could not finish` or `was not finished`, compared as EVAL-B4 compares.
+
+- GIVEN the answer `Sorry, I could not finish that.` WHEN it is checked THEN the check fails
+- GIVEN a run of a case file that names no suite WHEN its answer holds that sentence THEN no such check is made
+
 ### EVAL-B13 Each run comes from the function under test
 
-WHEN a run is made THE harness SHALL take from what the caller's function under test returns for the case's question and earlier exchanges (EVAL-B33) the answer, each tool call's name, arguments and any result, whether the run was handed over, its time in seconds and any local date and time that the function says its agent was told.
+WHEN a run is made THE harness SHALL take from what the caller's function under test returns for the case's question and earlier exchanges (EVAL-B33) the answer, any spoken part, each tool call's name, arguments and any result, whether the run was handed over, its time in seconds and any local date and time that the function says its agent was told.
 
 - GIVEN a function that returns a fixed answer and calls no model WHEN a case runs THEN the run is checked against that answer
 - GIVEN a function that returns at once and reports 2 seconds WHEN a case runs THEN the run's time is 2 seconds
@@ -165,10 +195,11 @@ WHEN a case is run THE harness SHALL make the number of runs that its `runs` giv
 
 ### EVAL-B15 A run passes only when every expectation holds
 
-WHEN the function under test returns a result for a run THE harness SHALL count the run as passed exactly when every expectation of its case holds.
+WHEN the function under test returns a result for a run THE harness SHALL count the run as passed exactly when every expectation of its case holds and every check of every answer holds, those of EVAL-B45 and EVAL-B46 and any that the caller adds for its suite.
 
 - GIVEN a case with `contains: noon` and `max_words: 2` WHEN the answer is `It is noon.` THEN the run fails
 - GIVEN the same case WHEN the answer is `Noon.` THEN the run passes
+- GIVEN the same case in a file that names a suite WHEN the answer is `**Noon.**` THEN the run fails
 
 ### EVAL-B16 A case passes only when every run passes
 
@@ -204,7 +235,7 @@ WHEN a run is due and the cost of the runs made (EVAL-B32, EVAL-B36) has reached
 
 - GIVEN runs that cost $0.60 each and a limit of $1.20 WHEN six runs are due THEN two are made
 - GIVEN runs that cost $0.60 each and a limit of $1.21 WHEN six runs are due THEN three are made
-- GIVEN runs that raise an error and so state no tokens WHEN they are made THEN they add nothing to the cost
+- GIVEN runs that raise an error and state no model call (EREP-B18) WHEN they are made THEN they add nothing to the cost
 
 ### EVAL-B41 A case that did not get its runs did not pass
 
@@ -224,7 +255,7 @@ WHEN the caller asks to run an empty list of cases THE harness SHALL refuse it w
 WHEN the sample case file is read THE repository SHALL hold in it at least three cases that together use every kind of expectation that EVAL-B2 lists.
 
 - GIVEN the sample case file WHEN the harness loads it THEN it is accepted
-- GIVEN the same file WHEN its expectations are listed THEN `tool_call`, `no_tool_call`, `contains`, `not_contains`, `matches`, `max_words` and `handed_over` each appear
+- GIVEN the same file WHEN its expectations are listed THEN each kind that EVAL-B2 lists appears
 
 ### EVAL-B29 The repository explains how to add a case
 
@@ -243,7 +274,7 @@ WHEN the page on adding a case is read THE repository SHALL explain in it, to a 
 ## Acceptance criteria
 
 - EVAL-AC1 (EVAL-B1): A case file with two cases, each with its own id, a question and an expectation, loads as two cases
-- EVAL-AC2 (EVAL-B2): A case holding one item of each kind loads with seven expectations
+- EVAL-AC2 (EVAL-B2): A case holding one item of each kind loads with one expectation for each kind
 - EVAL-AC3 (EVAL-B2, EVAL-B3): A file with an item that names two kinds is refused
 - EVAL-AC4 (EVAL-B3): A file with an unknown field, a repeated id or a case without an expectation is refused with a message that names the case and the problem, without one call of the function under test
 - EVAL-AC5 (EVAL-B4): The expected text `swietych` matches `Świętych` both in the answer and in a tool call argument
@@ -274,3 +305,7 @@ WHEN the page on adding a case is read THE repository SHALL explain in it, to a 
 - EVAL-AC42 (EVAL-B40): No run is started once the cost of the runs made has reached the limit given, and runs that state no tokens count nothing
 - EVAL-AC43 (EVAL-B41): After a stop at the limit, a case without all the runs due to it is given as not passed
 - EVAL-AC44 (EVAL-B42): The page on adding a case explains what a suite is, why the result and not the path is judged and why cases run several times, each with a link
+- EVAL-AC45 (EVAL-B43): `not_matches` holds for an answer that the pattern matches nowhere and not for one that it matches
+- EVAL-AC46 (EVAL-B13, EVAL-B44): An item with `part: spoken` reads the spoken part alone and does not hold for a run without one
+- EVAL-AC47 (EVAL-B15, EVAL-B45): In a suite, a run whose answer or spoken part holds a Markdown sign fails although its expectations hold
+- EVAL-AC48 (EVAL-B46): In a suite, a run whose answer says that it could not finish or was not finished fails, and in a file without a suite name no such check is made

@@ -73,6 +73,10 @@ class RunRecorder(BaseCallbackHandler):
         self._asking: dict[UUID, _Asking] = {}
         self._running: dict[UUID, _Running] = {}
         self._browsing: dict[str, _Running] = {}
+        # A request that was cancelled got no reply: it was still waiting.
+        self._cut_off = False
+        # Each call's arguments under the names the model gave, by id and start.
+        self._named: dict[tuple[str, int], dict[str, object]] = {}
         self.model_calls: list[ModelCall] = []
         self.tool_calls: list[ToolCall] = []
         self.failed_calls: list[FailedModelCall] = []
@@ -111,7 +115,32 @@ class RunRecorder(BaseCallbackHandler):
         # The config of the code that is running names the run it is part of.
         parent = getattr(ensure_config().get("callbacks"), "parent_run_id", None)
         refused = _Running(now, name, {"input": str(arguments)}, "", self._task_of(parent))
+        self._keep_named("", now, arguments)
         self.tool_calls.append(self._tool_call(refused, "not run", now, failed=True))
+
+    def named_arguments(self, call: ToolCall) -> dict[str, object]:
+        """A call's arguments, each under the name that the model gave it, keys masked."""
+        return self._named.get((call.call_id, call.started_ns), {})
+
+    @property
+    def request_waiting(self) -> bool:
+        """Whether a model request got no reply yet, or was cancelled while it waited."""
+        return bool(self._asking) or self._cut_off
+
+    def _keep_named(self, call_id: str, started_ns: int, arguments: dict[str, object]) -> None:
+        self._named[call_id, started_ns] = {
+            name: self._masked(value) for name, value in arguments.items()
+        }
+
+    def _masked(self, value: object) -> object:
+        """A value with the keys taken out of every text in it."""
+        if isinstance(value, str):
+            return redact(value, self._settings)
+        if isinstance(value, dict):
+            return {name: self._masked(item) for name, item in value.items()}
+        if isinstance(value, list):
+            return [self._masked(item) for item in value]
+        return value
 
     def on_chain_start(
         self,
@@ -181,6 +210,8 @@ class RunRecorder(BaseCallbackHandler):
             self.on_call(call)
 
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: object) -> None:
+        if isinstance(error, asyncio.CancelledError):
+            self._cut_off = True
         asking = self._asking.pop(run_id, None)
         if asking is not None:
             # The type only: the text of an error could quote what was said.
@@ -220,9 +251,13 @@ class RunRecorder(BaseCallbackHandler):
         if name == "task":
             self._tasks.add(run_id)
         # A task's own entry lies below what its parent does, not below itself.
-        self._running[run_id] = _Running(
+        running = _Running(
             time.time_ns(), name, {"input": input_str}, str(run_id), self._task_of(parent_run_id)
         )
+        self._running[run_id] = running
+        # `runtime` is what the library hands the tool, not the model's argument.
+        named = {key: value for key, value in (inputs or {}).items() if key != "runtime"}
+        self._keep_named(running.call_id, running.started_ns, named)
 
     def on_tool_end(self, output: object, *, run_id: UUID, **kwargs: object) -> None:
         # The research tool gives a `Command`, whose last message is the report.
@@ -258,6 +293,9 @@ class RunRecorder(BaseCallbackHandler):
                 continue
             if block.get("type") == "server_tool_use":
                 arguments: dict[str, object] = {"input": str(block.get("input", ""))}
+                given = block.get("input")
+                named = given if isinstance(given, dict) else {}
+                self._keep_named(block["id"], asking.started_ns, named)
                 self._browsing[block["id"]] = _Running(
                     asking.started_ns, block["name"], arguments, block["id"], asking.task_id
                 )

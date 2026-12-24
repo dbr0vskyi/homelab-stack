@@ -1,16 +1,30 @@
 """Checking a run against an expectation, in plain code (EVAL-B4 to EVAL-B12)."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
 
 from homespeaker.evaluation.cases import (
+    AtLeast,
+    AtMost,
     Contains,
+    Count,
     Expectation,
     HandedOver,
     Matches,
     MaxWords,
     NotContains,
+    NotMatches,
     NoToolCall,
+    ReminderCount,
+    ReminderExpected,
+    ReminderWanted,
+    ResearcherAsked,
+    StartedTaskCount,
+    TaskCancelled,
+    TaskLeft,
+    TaskStarted,
     ToolCallExpected,
 )
 from homespeaker.evaluation.folding import (
@@ -18,8 +32,52 @@ from homespeaker.evaluation.folding import (
     strip_polish_marks,
     strip_polish_marks_in_pattern,
 )
-from homespeaker.evaluation.interface import AgentResult, ToolCall
+from homespeaker.evaluation.interface import AgentResult, StoredReminder, StoredTask, ToolCall
 from homespeaker.evaluation.report import Failure
+
+
+@dataclass(frozen=True)
+class AnswerCheck:
+    """A check made on every answer of a suite, whatever its case expects."""
+
+    name: str  # also the name of its score
+    check: Callable[[AgentResult], Failure | None]
+
+
+# An asterisk, a backtick, the middle of a link, or a line that begins, after
+# spaces, as a heading, a quotation or a table does.
+_MARKDOWN = re.compile(r"[*`]|\]\(|^[ \t]*(?:#+ |> |\|)", re.MULTILINE)
+
+_UNFINISHED = ("could not finish", "was not finished")
+
+
+def _texts(result: AgentResult) -> list[tuple[str, str]]:
+    """The answer and the spoken part, where there is one, each with its name."""
+    texts = [("answer", result.answer)]
+    if result.spoken is not None:
+        texts.append(("spoken", result.spoken))
+    return texts
+
+
+def _no_markdown(result: AgentResult) -> Failure | None:
+    for part, text in _texts(result):
+        if _MARKDOWN.search(text):
+            return Failure(expected="no_markdown: no Markdown sign", seen=f"{part} {text!r}")
+    return None
+
+
+def _finished(result: AgentResult) -> Failure | None:
+    for part, text in _texts(result):
+        if any(fold(sentence) in fold(text) for sentence in _UNFINISHED):
+            return Failure(expected="finished: a finished run", seen=f"{part} {text!r}")
+    return None
+
+
+# The checks of every answer of every suite (EVAL-B45, EVAL-B46).
+ANSWER_CHECKS = (
+    AnswerCheck("no_markdown", _no_markdown),
+    AnswerCheck("finished", _finished),
+)
 
 
 def values_equal(expected: object, seen: object) -> bool:
@@ -67,6 +125,140 @@ def _describe_calls(result: AgentResult) -> str:
     return ", ".join(calls) or "no tool call"
 
 
+def _found(pattern: str, text: str) -> bool:
+    # IGNORECASE rather than lower case: `\S` lower-cased would be `\s`.
+    found = re.search(
+        strip_polish_marks_in_pattern(pattern), strip_polish_marks(text), re.IGNORECASE
+    )
+    return found is not None
+
+
+def _check_text(
+    expectation: Contains | NotContains | Matches | NotMatches | MaxWords, result: AgentResult
+) -> Failure | None:
+    """The expectations that read the answer, or the spoken part (EVAL-B44)."""
+    text = result.answer if expectation.part is None else result.spoken
+    part = "" if expectation.part is None else " (spoken part)"
+    seen = "no spoken part" if text is None else f"{expectation.part or 'answer'} {text!r}"
+    match expectation:
+        case Contains(contains=wanted):
+            holds = text is not None and fold(wanted) in fold(text)
+            expected = f"contains: {wanted}"
+        case NotContains(not_contains=unwanted):
+            holds = text is not None and fold(unwanted) not in fold(text)
+            expected = f"not_contains: {unwanted}"
+        case Matches(matches=pattern):
+            holds = text is not None and _found(pattern, text)
+            expected = f"matches: {pattern}"
+        case NotMatches(not_matches=pattern):
+            holds = text is not None and not _found(pattern, text)
+            expected = f"not_matches: {pattern}"
+        case MaxWords(max_words=limit):
+            words = None if text is None else len(text.split())
+            holds = words is not None and words <= limit
+            expected = f"max_words: {limit}"
+            if words is not None:
+                seen = f"{seen} ({words} words)"
+    return None if holds else Failure(expected=expected + part, seen=seen)
+
+
+def _fits(count: Count, number: int) -> bool:
+    match count:
+        case AtLeast(at_least=least):
+            return number >= least
+        case AtMost(at_most=most):
+            return number <= most
+        case _:
+            return number == count
+
+
+def _describe_count(count: Count) -> str:
+    match count:
+        case AtLeast(at_least=least):
+            return f"at least {least}"
+        case AtMost(at_most=most):
+            return f"at most {most}"
+        case _:
+            return str(count)
+
+
+def _is_due(wanted: ReminderWanted, reminder: StoredReminder) -> bool:
+    """Whether the reminder is due at the time, or in the range, to the minute."""
+    # The case names wall clock times, so a time zone of the stored time is dropped.
+    due = reminder.due.replace(second=0, microsecond=0, tzinfo=None)
+    # One exact time is a range that begins and ends there; a loaded item has both ends.
+    first = wanted.at or wanted.from_
+    last = wanted.at or wanted.to
+    if first is None or last is None:
+        return False
+    return datetime.fromisoformat(first) <= due <= datetime.fromisoformat(last)
+
+
+def _describe_reminders(reminders: Sequence[StoredReminder]) -> str:
+    stored = [f"{item.text!r} at {item.due:%Y-%m-%d %H:%M}" for item in reminders]
+    return f"stored reminders: {', '.join(stored) or 'none'}"
+
+
+def _describe_tasks(tasks: Sequence[StoredTask]) -> str:
+    stored = [
+        f"{task.name!r} ({'started in the run' if task.started_in_run else 'given'}"
+        f"{', cancelled' if task.cancelled else ''})"
+        for task in tasks
+    ]
+    return f"stored tasks: {', '.join(stored) or 'none'}"
+
+
+def _check_reminders(
+    expectation: ReminderExpected | ReminderCount, result: AgentResult
+) -> Failure | None:
+    reminders = result.reminders
+    match expectation:
+        case ReminderExpected(reminder=wanted):
+            times = f"at {wanted.at}" if wanted.at else f"from {wanted.from_} to {wanted.to}"
+            expected = f"reminder: {wanted.text!r} {times}"
+            holds = reminders is not None and any(
+                fold(wanted.text) in fold(item.text) and _is_due(wanted, item) for item in reminders
+            )
+        case ReminderCount(reminder_count=count):
+            expected = f"reminder_count: {_describe_count(count)}"
+            holds = reminders is not None and _fits(count, len(reminders))
+    if holds:
+        return None
+    seen = "nothing said of reminders" if reminders is None else _describe_reminders(reminders)
+    return Failure(expected=expected, seen=seen)
+
+
+def _check_tasks(
+    expectation: TaskStarted | StartedTaskCount | TaskCancelled | TaskLeft, result: AgentResult
+) -> Failure | None:
+    tasks = result.tasks
+    # With nothing said of the tasks, no expectation on them holds (EVST-B10).
+    known = tasks or ()
+    started = [task for task in known if task.started_in_run]
+    given = [task for task in known if not task.started_in_run]
+    match expectation:
+        case TaskStarted(task_started=text):
+            expected = f"task_started: {text}"
+            holds = any(
+                fold(text) in fold(part)
+                for task in started
+                for part in (task.name, task.request, task.text)
+            )
+        case StartedTaskCount(started_task_count=count):
+            expected = f"started_task_count: {_describe_count(count)}"
+            holds = tasks is not None and _fits(count, len(started))
+        case TaskCancelled(task_cancelled=text):
+            expected = f"task_cancelled: {text}"
+            holds = any(fold(text) in fold(task.name) and task.cancelled for task in given)
+        case TaskLeft(task_left=text):
+            expected = f"task_left: {text}"
+            holds = any(fold(text) in fold(task.name) and not task.cancelled for task in given)
+    if holds:
+        return None
+    seen = "nothing said of tasks" if tasks is None else _describe_tasks(tasks)
+    return Failure(expected=expected, seen=seen)
+
+
 def check(expectation: Expectation, result: AgentResult) -> Failure | None:
     """Return None when the expectation holds, else what was expected and seen."""
     answer = result.answer
@@ -80,24 +272,20 @@ def check(expectation: Expectation, result: AgentResult) -> Failure | None:
             holds = not result.tool_calls
             expected = "no_tool_call"
             seen = _describe_calls(result)
-        case Contains(contains=text):
-            holds = fold(text) in fold(answer)
-            expected = f"contains: {text}"
-        case NotContains(not_contains=text):
-            holds = fold(text) not in fold(answer)
-            expected = f"not_contains: {text}"
-        case Matches(matches=pattern):
-            # IGNORECASE rather than lower case: `\S` lower-cased would be `\s`.
-            found = re.search(
-                strip_polish_marks_in_pattern(pattern), strip_polish_marks(answer), re.IGNORECASE
-            )
-            holds = found is not None
-            expected = f"matches: {pattern}"
-        case MaxWords(max_words=limit):
-            words = len(answer.split())
-            holds = words <= limit
-            expected = f"max_words: {limit}"
-            seen = f"{seen} ({words} words)"
+        case Contains() | NotContains() | Matches() | NotMatches() | MaxWords():
+            return _check_text(expectation, result)
+        case ReminderExpected() | ReminderCount():
+            return _check_reminders(expectation, result)
+        case TaskStarted() | StartedTaskCount() | TaskCancelled() | TaskLeft():
+            return _check_tasks(expectation, result)
+        case ResearcherAsked(researcher_asked=wanted):
+            holds = result.researcher_asked == wanted
+            expected = f"researcher_asked: {str(wanted).lower()}"
+            seen = {
+                True: "the researcher was given a task",
+                False: "the researcher was given no task",
+                None: "nothing said of the researcher",
+            }[result.researcher_asked]
         case HandedOver(handed_over=wanted):
             holds = result.handed_over == wanted
             # `true` or `false`, as written in the case file.

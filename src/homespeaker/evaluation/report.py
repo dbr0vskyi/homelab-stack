@@ -10,7 +10,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -53,6 +53,50 @@ class Price:
         return self
 
 
+# 10 dollars per 1,000 web searches, whatever the model. From
+# https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-22.
+DOLLARS_PER_SEARCH = 0.01
+
+
+class BilledTokens(Protocol):
+    """The token counts of one model call that have prices of their own.
+
+    A Protocol is met by any class with these attributes, without inheriting from
+    it. They are properties here so that a frozen dataclass meets it too.
+    """
+
+    @property
+    def input_tokens(self) -> int: ...
+    @property
+    def output_tokens(self) -> int: ...
+    @property
+    def cache_read_tokens(self) -> int: ...
+    @property
+    def cache_write_5m_tokens(self) -> int: ...
+    @property
+    def cache_write_1h_tokens(self) -> int: ...
+
+
+def token_millionths(call: BilledTokens, price: Price) -> float:
+    """What the tokens of one call cost, in millionths of a dollar."""
+    # A long prompt raises the price of every token of its call, cached ones too.
+    price = price.for_prompt(call.input_tokens)
+    # `input_tokens` counts the cached ones too, which have prices of their own.
+    uncached = (
+        call.input_tokens
+        - call.cache_read_tokens
+        - call.cache_write_5m_tokens
+        - call.cache_write_1h_tokens
+    )
+    return (
+        uncached * price.input
+        + call.output_tokens * price.output
+        + call.cache_read_tokens * price.cache_read
+        + call.cache_write_5m_tokens * price.cache_write_5m
+        + call.cache_write_1h_tokens * price.cache_write_1h
+    )
+
+
 class ReportedExchange(_Model):
     """A question and its answer from before the case's question."""
 
@@ -92,6 +136,9 @@ class RunResult(_Model):
     earlier: list[ReportedExchange] = Field(default_factory=list)
     asked_at: datetime | None = None
     answer: str | None = None  # None also when the function raised
+    spoken: str | None = None  # the part of the answer that is read aloud
+    # The run failed because a request to the model got no answer of the model.
+    model_unasked: bool = False
     tool_calls: list[ReportedToolCall] = Field(default_factory=list)
     scores: list[Score] = Field(default_factory=list)
 
@@ -150,22 +197,39 @@ def _nearest_rank_95(times: Sequence[float]) -> float:
     return sorted(times)[rank - 1]
 
 
-def run_cost(run: RunResult, price: Price | None) -> float:
-    """What a run cost in US dollars: 0 without its tokens or without a price."""
-    if price is None or run.input_tokens is None or run.output_tokens is None:
-        return 0.0
+def _calls(run: RunResult) -> list[CallTokens]:
+    """The calls of a run; none without its tokens."""
+    if run.input_tokens is None or run.output_tokens is None:
+        return []
     # A run that states its totals alone counts as one call of them.
-    calls = run.calls or [CallTokens(run.input_tokens, run.output_tokens)]
-    # Call by call: whether a prompt is long is a matter of one call, not of the sum.
+    return run.calls or [CallTokens(run.input_tokens, run.output_tokens)]
+
+
+def _price_of(
+    call: CallTokens, price: Price | None, prices: Mapping[str, Price] | None
+) -> Price | None:
+    """The price of the model the call names, or `price` for one that names none."""
+    if call.model is None:
+        return price
+    return (prices or {}).get(call.model)
+
+
+def run_cost(
+    run: RunResult, price: Price | None, prices: Mapping[str, Price] | None = None
+) -> float:
+    """What a run cost in US dollars. Of a call with no known price the searches count."""
     millionths = 0.0
-    for call in calls:
-        used = price.for_prompt(call.input_tokens)
-        millionths += call.input_tokens * used.input + call.output_tokens * used.output
-    return millionths / 1_000_000
+    searches = 0
+    # Call by call: whether a prompt is long is a matter of one call, not of the sum.
+    for call in _calls(run):
+        searches += call.web_searches
+        if (used := _price_of(call, price, prices)) is not None:
+            millionths += token_millionths(call, used)
+    return millionths / 1_000_000 + searches * DOLLARS_PER_SEARCH
 
 
 def _usage(
-    runs: Sequence[RunResult], price: Price | None
+    runs: Sequence[RunResult], price: Price | None, prices: Mapping[str, Price] | None
 ) -> tuple[int | None, int | None, float | None]:
     """The input tokens, output tokens and cost of the runs that gave their tokens."""
     tokens_in = tokens_out = 0
@@ -178,7 +242,9 @@ def _usage(
         tokens_out += run.output_tokens
     if not known:
         return None, None, None
-    cost = None if price is None else sum(run_cost(run, price) for run in runs)
+    # A cost that leaves a call out would look like the whole cost, so none is given.
+    priced = all(_price_of(call, price, prices) for run in runs for call in _calls(run))
+    cost = sum(run_cost(run, price, prices) for run in runs) if priced else None
     return tokens_in, tokens_out, cost
 
 
@@ -188,6 +254,7 @@ def build_report(
     model: str | None = None,
     instructions: str | None = None,
     price: Price | None = None,
+    prices: Mapping[str, Price] | None = None,
     case_fields: Sequence[Case] = (),
     suite: str | None = None,
     prompts: Mapping[str, str] | None = None,
@@ -201,10 +268,10 @@ def build_report(
 
     `model`, `instructions`, `suite`, `prompts`, `models` and the fingerprints say
     what was measured. The report holds a fingerprint of the instructions, not
-    their text. `price` turns tokens into cost. `case_fields` are the cases whose
-    own fields are copied into their results. `unfinished` are the ids of the cases
-    that did not get every run due to them: they did not pass. The report is dated
-    today.
+    their text. `price` and `prices`, by model name, turn tokens into cost.
+    `case_fields` are the cases whose own fields are copied into their results.
+    `unfinished` are the ids of the cases that did not get every run due to them:
+    they did not pass. The report is dated today.
     """
     fingerprint = None
     if instructions is not None:
@@ -215,7 +282,8 @@ def build_report(
         for case_id, runs in results
     ]
     times = [run.seconds for case in cases for run in case.runs if run.seconds is not None]
-    tokens_in, tokens_out, cost = _usage([run for case in cases for run in case.runs], price)
+    every_run = [run for case in cases for run in case.runs]
+    tokens_in, tokens_out, cost = _usage(every_run, price, prices)
     return Report(
         share_passed=sum(case.passed for case in cases) / len(cases),
         median_seconds=statistics.median(times) if times else None,
@@ -270,6 +338,8 @@ def to_text(report: Report) -> str:
         for number, run in enumerate(case.runs, start=1):
             if run.error is not None:
                 lines.append(f"  run {number}: error: {run.error}")
+            if run.model_unasked:
+                lines.append(f"  run {number}: the model could not be asked")
             for failure in run.failures:
                 lines.append(f"  run {number}: expected: {failure.expected}")
                 lines.append(f"    seen: {failure.seen}")
