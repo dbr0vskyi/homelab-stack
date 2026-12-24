@@ -86,6 +86,7 @@ def words(block: Block) -> str:
     return content if isinstance(content, str) else "".join(part["text"] for part in content)
 
 
+# BEV-B14
 # What the evaluation hands to the assistant in place of the tram and weather sources.
 def test_given_departures_and_weather_answer_the_tools(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -124,6 +125,7 @@ def test_given_departures_and_weather_answer_the_tools(
     assert marked in json.dumps(claude.bodies[0]["messages"])
 
 
+# BEV-B8
 # A stand-in changes who answers a research task and nothing that the models are sent.
 def test_a_stand_in_researcher_takes_the_place_of_the_researcher(
     claude: FakeClaude, tmp_path: Path
@@ -208,6 +210,7 @@ def test_the_researcher_alone_is_asked_as_in_a_text_message(
     assert answers == ["A report."]
 
 
+# BEV-B21
 # Measuring a suite builds its model this way, with a class that sends nothing.
 def test_the_model_is_built_of_the_class_it_is_given(claude: FakeClaude) -> None:
     class Offline(ChatAnthropic):
@@ -295,6 +298,7 @@ def test_a_reply_is_split_as_the_service_splits_it(
     assert with_limit_note(answer, at_limit) == (f"{answer}\n\n{LIMIT}" if at_limit else answer)
 
 
+# EREP-B19
 # An evaluation reads this to tell a time-out of the model from one of anything else.
 def test_the_recorder_says_whether_a_model_request_still_waits(
     claude: FakeClaude, tmp_path: Path
