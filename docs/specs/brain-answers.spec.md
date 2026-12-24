@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What the brain asks of its models about how an answer treats the person who reads it: when it asks back and what it chooses itself, what it says about what it cannot do, how a number is given and in which tone it writes. A text message and a conversation are as `brain.spec.md` defines them, a background task as `brain-tasks.spec.md` does.
+What the brain asks of its models about how an answer treats the person who reads it: when it asks back and what it chooses itself, what it does with something that the person takes as true, what it says about what it cannot do, how a number is given and in which tone it writes. A text message and a conversation are as `brain.spec.md` defines them, a background task as `brain-tasks.spec.md` does.
 
 ## Depends on
 
@@ -12,7 +12,8 @@ What the brain asks of its models about how an answer treats the person who read
 ## Does not own
 
 - The form of a text answer, in English plain text without Markdown (BRAIN-B2): `brain.spec.md`
-- The sources that an answer names, and what the researcher is told: `brain.spec.md`
+- The sources that an answer names, and what an answering model tells the researcher: `brain.spec.md`
+- What the researcher is told about reading pages and writing its report: `brain-research.spec.md`
 - Offering to note what cannot be done as a feature request, and noting it: `brain-feature-requests.spec.md`
 - What a background task is told about asking and about an unclear detail: `brain-tasks.spec.md`
 - What the text agent's model is told: `text-agent-instructions.spec.md`
@@ -71,6 +72,28 @@ WHEN the brain asks a model to answer a text message THE brain SHALL instruct it
 - GIVEN a wish for a gift that says neither for whom it is nor what it may cost WHEN the model is asked THEN its instructions say not to ask about both, but about the one that changes the answer more
 - GIVEN a request to cancel that fits two tasks WHEN the model is asked THEN its instructions ask for one question, which of the two is meant
 - GIVEN a detail that is not personal and whose wrong choice would waste the person's time WHEN the model is asked THEN its instructions ask for one question about that detail alone
+
+### BANS-B18 A claim is checked before a reason for it is looked for
+
+WHEN the brain asks a model to answer a text message THE brain SHALL instruct it, where the message takes as true something about trams, the weather, a reminder or a background task that a tool of its own can show, to check it with that tool before it looks for a reason for it.
+
+- GIVEN a message that asks why no tram leaves a certain stop WHEN the model is asked THEN its instructions say to read the stop's departures before it looks for any reason
+- GIVEN a message that asks why a reminder was set for noon WHEN the model is asked THEN its instructions say to read the chat's reminders first
+
+### BANS-B19 A wrong claim is corrected
+
+WHEN the brain asks a model to answer a text message THE brain SHALL instruct it, where the check of BANS-B18 shows that what the message takes as true is wrong, to say so kindly and give what is true.
+
+- GIVEN a message that asks why no tram leaves a stop from which one is due WHEN the model is asked THEN its instructions say to say kindly that one does leave and to give it
+- GIVEN a message that takes a reminder as set for noon while it is set for one o'clock WHEN the model is asked THEN its instructions say to give the time that is set
+
+### BANS-B20 A reason is looked for on the web only where it is wanted
+
+WHEN the brain asks a model to answer a text message THE brain SHALL instruct it to look on the web for the reason of something checked under BANS-B18 only where the check shows that it holds and the person wants the reason.
+
+- GIVEN something that the check shows to be wrong WHEN the model is asked THEN its instructions say to search the web for no reason of it
+- GIVEN something that holds and a message that only asks whether it is so WHEN the model is asked THEN its instructions say not to search for a reason
+- GIVEN something that holds and a message that asks why WHEN the model is asked THEN its instructions let it ask the researcher for the reason
 
 ### BANS-B8 What cannot be done is said with the reason
 
@@ -135,3 +158,6 @@ WHEN the brain asks a model to answer a text message or to work on a background 
 - BANS-AC5 (BANS-B10, BANS-B11, BANS-B12): The instructions of a text message's model and of a background task's model hold the rule for what a number means, whence the meaning may come and when a number stays bare
 - BANS-AC6 (BANS-B13, BANS-B14, BANS-B15, BANS-B16): The instructions of a text message's model and of a background task's model ask for a friendly tone with light humour, none about bad news, health or safety, no familiar address and no emoji
 - BANS-AC7 (BANS-B17): The instructions of a text message's model ask, for a question back on a personal matter, on an unclear detail or on which task to cancel, for exactly one question about one thing, the one that changes the answer most
+- BANS-AC8 (BANS-B18): The instructions of a text message's model say to check with the model's own tools what a message takes as true about trams, the weather, a reminder or a background task before a reason for it is looked for
+- BANS-AC9 (BANS-B19): The instructions of a text message's model say, where such a check shows that it is wrong, to say so kindly and give what is true
+- BANS-AC10 (BANS-B20): The instructions of a text message's model say to look for a reason on the web only where what the message takes as true holds and the person wants the reason
