@@ -1,0 +1,34 @@
+{
+  "suite": "background",
+  "prompts": {
+    "background-task": "112359c4278b397324179aecbdda18643a7cfc99fbfe249c2ef74c8de9c2a7cb"
+  },
+  "cases_fingerprint": "435057d738740c219ead960c1ca9fb138e4f52186a7a414599e3b6d19f43c49b",
+  "tools_fingerprint": "0f1c7debc7a6fde26d4072e66ec637e8438416e795cdbf7cc6f3849816239381",
+  "models": {
+    "SPEAKER_BRAIN_MODEL": "claude-sonnet-5-6"
+  },
+  "made_on": "2026-12-24",
+  "cost_dollars": 0.08878849999999999,
+  "reason": null,
+  "cases": [
+    {
+      "id": "museum-hours-and-price",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "hours-by-email",
+      "must_pass": true,
+      "runs": 3,
+      "passed": 3
+    },
+    {
+      "id": "folding-bike",
+      "must_pass": false,
+      "runs": 3,
+      "passed": 3
+    }
+  ]
+}
