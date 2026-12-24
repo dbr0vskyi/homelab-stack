@@ -24,7 +24,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from telegram.error import NetworkError
+from telegram.error import NetworkError, TimedOut
 from telegram.ext import ApplicationBuilder
 from telegram.request import BaseRequest, RequestData
 
@@ -129,6 +129,9 @@ class FakeTelegram(BaseRequest):
         self.send_failures = 0
         self.failing_sends: set[int] = set()  # the sends to refuse, counted from 1
         self.send_attempts = 0
+        # The sends that are taken and then time out, counted from 1: the message
+        # arrives, but the bot does not learn that it did.
+        self.timing_out: set[int] = set()
         # Answer a send with no JSON, quoting its text, as an error page might.
         self.unreadable_sends = False
         # The chat and text of each send, whether Telegram took it or not.
@@ -236,6 +239,8 @@ class FakeTelegram(BaseRequest):
                 "text": "x",
             }
             self.on_send(int(data["chat_id"]))
+            if self.send_attempts in self.timing_out:
+                raise TimedOut
         elif name == "answerCallbackQuery" and not self.replies_to_presses_work:
             return 400, b'{"ok": false, "error_code": 400, "description": "query is too old"}'
         elif name == "editMessageReplyMarkup":

@@ -271,11 +271,15 @@ def test_an_answer_that_is_not_kept_arrives_whole_without_buttons(
     assert all("Narwhal" not in line for line in warned)
 
 
-# BTN-AC4, AC 10
-def test_an_answer_with_a_refused_part_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+# The codes of BTN-B5, with which Telegram refuses a message.
+@pytest.mark.parametrize("code", [400, 401, 403, 404, 409, 429])
+# BTN-AC4, AC 3
+def test_an_answer_with_a_refused_part_is_not_kept(
+    monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
     long = "a" * 4096 + "b"
     telegram = FakeTelegram(update(1, text="One?"))
-    telegram.failing_sends = {2}
+    telegram.answer_for = lambda chat, text: code if text == "b" else None
 
     assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain(long)) == 0
 
@@ -283,23 +287,25 @@ def test_an_answer_with_a_refused_part_is_not_kept(monkeypatch: pytest.MonkeyPat
     assert files() == []
 
 
-# BTN-AC4, AC 10
+# BTN-AC4, AC 3
 def test_a_late_answer_that_is_not_taken_is_kept_only_once_it_is(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     quick_tries(monkeypatch)
     outbox.send(Settings(), ANSWER, details=details())
     telegram = FakeTelegram()
-    telegram.send_failures = 2
+    telegram.answer_for = lambda chat, text: 429 if telegram.send_attempts <= 2 else None
+    telegram.done = lambda: len(telegram.sent) == 1
 
     pressed(monkeypatch, telegram)
 
+    assert telegram.send_attempts == 3
     [(_, rows)] = telegram.sent_buttons
     assert [file.stem for file in files()] == [id_under(rows)]
 
 
-# BTN-AC4
-def test_a_cancelled_send_keeps_nothing() -> None:
+# BTN-AC16, AC 3
+def test_a_cancelled_send_keeps_the_answer() -> None:
     async def cancelled(text: str, markup: object) -> None:
         raise asyncio.CancelledError
 
@@ -307,7 +313,87 @@ def test_a_cancelled_send_keeps_nothing() -> None:
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(buttons.send_answer(cancelled, [ANSWER], store, details(), CHAT))
 
-    assert files() == []
+    assert len(files()) == 1
+
+
+def thumb_up(rows: Rows) -> str:
+    return f"mark:good:{id_under(rows)}"
+
+
+# BTN-AC16, AC 3
+def test_an_answer_that_arrived_and_timed_out_can_be_marked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = FakeTelegram(update(1, text="One?"))
+    asked.timing_out = {1}
+    assert run(monkeypatch, asked, FakeClaude(), brain=FakeBrain(ANSWER)) == 0
+    [(_, rows)] = asked.sent_buttons
+
+    pressed(monkeypatch, FakeTelegram(press(2, thumb_up(rows))))
+
+    [answer] = AnswerStore(Settings()).marked()
+    assert (answer.answer, answer.verdict) == (ANSWER, Verdict.GOOD)
+
+
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [(ANSWER, 0), ("a" * 4096 + "b", 500)],
+    ids=["lost connection", "server error on the first of two parts"],
+)
+# BTN-AC16, AC 3
+def test_an_answer_whose_sending_ends_with_no_word_is_kept(
+    monkeypatch: pytest.MonkeyPatch, answer: str, code: int
+) -> None:
+    telegram = FakeTelegram(update(1, text="One?"))
+    telegram.answer_for = lambda chat, text: code
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain(answer)) == 0
+
+    assert telegram.sent_buttons == []
+    [file] = files()
+    kept = held(file.stem)
+    assert kept is not None
+    assert kept.answer == answer
+
+
+# BTN-AC16, AC 3
+def test_a_late_answer_sent_again_after_a_time_out_is_one_kept_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    quick_tries(monkeypatch)
+    outbox.send(Settings(), ANSWER, details=details())
+    telegram = FakeTelegram()
+    telegram.timing_out = {1}
+    telegram.done = lambda: len(telegram.sent_buttons) == 2
+
+    pressed(monkeypatch, telegram)
+
+    [(_, first), (_, second)] = telegram.sent_buttons
+    answer_id = id_under(first)
+    assert id_under(second) == answer_id
+    assert [file.stem for file in files()] == [answer_id]
+    for number, (rows, verdict) in enumerate(((first, Verdict.GOOD), (second, Verdict.BAD)), 1):
+        data = f"mark:{verdict}:{id_under(rows)}"
+        pressed(monkeypatch, FakeTelegram(press(number, data, message_id=100 + number)))
+        kept = held(answer_id)
+        assert kept is not None
+        assert kept.verdict is verdict
+
+
+# BTN-AC16, AC 3
+def test_a_refusal_after_a_time_out_keeps_the_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    quick_tries(monkeypatch)
+    outbox.send(Settings(), ANSWER, details=details())
+    telegram = FakeTelegram()
+    telegram.timing_out = {1}
+    telegram.answer_for = lambda chat, text: 400 if telegram.send_attempts > 1 else None
+    telegram.done = lambda: not list(outbox.waiting(Settings()))
+
+    pressed(monkeypatch, telegram)
+
+    assert telegram.send_attempts == 2
+    [(_, rows)] = telegram.sent_buttons
+    assert [file.stem for file in files()] == [id_under(rows)]
 
 
 @pytest.mark.parametrize(

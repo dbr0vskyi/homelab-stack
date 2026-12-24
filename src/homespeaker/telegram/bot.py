@@ -47,7 +47,7 @@ from homespeaker.telegram.buttons import (
 )
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import Notes, Question, WayIn
-from homespeaker.unanswered.store import tidied
+from homespeaker.unanswered.store import new_case_id, tidied
 
 SOURCE = "Telegram"
 GREETING = "Hi! Write to me as you would talk to the speaker, for example about the next tram."
@@ -239,12 +239,15 @@ async def _typing(message: Message) -> AsyncIterator[None]:
         showing.cancel()
 
 
-async def deliver(settings: Settings, bot: Bot, held: dict[int, float]) -> None:
+async def deliver(
+    settings: Settings, bot: Bot, held: dict[int, float], answer_ids: dict[str, str]
+) -> None:
     """Send what waits in the outbox (TGB-B18).
 
     A message that Telegram refuses for good is dropped (OUT-B10). One that cannot
     be sent for the moment stays, and `held` notes for its chat's account number the
-    event loop's time of the next try (OUT-B12).
+    event loop's time of the next try (OUT-B12). `answer_ids` holds by the file's
+    name the id under which its answer is kept, so that every try uses the same one.
     """
     loop = asyncio.get_running_loop()
     began = loop.time()
@@ -258,10 +261,12 @@ async def deliver(settings: Settings, bot: Bot, held: dict[int, float]) -> None:
         if account is None:
             logger.warning("A message in the outbox is for a chat that is not approved")
             file.unlink(missing_ok=True)
+            answer_ids.pop(file.name, None)
             continue
         # The chat waits, and so do its later messages, to keep their order (OUT-B6).
         if held.get(account, began) > began:
             continue
+        answer_id = answer_ids.setdefault(file.name, new_case_id(utc_now()))
         try:
             await send_answer(
                 _sender(bot, account),
@@ -269,11 +274,13 @@ async def deliver(settings: Settings, bot: Bot, held: dict[int, float]) -> None:
                 answers,
                 message.details,
                 conversation(account),
+                answer_id=answer_id,
             )
         # Before `TelegramError`: these are kinds of it. The library raises
         # `ChatMigrated` for a 400 that names the chat's new number.
         except (Forbidden, BadRequest, ChatMigrated) as error:
             file.unlink(missing_ok=True)
+            answer_ids.pop(file.name, None)
             logger.warning(
                 "Telegram refused a message of the outbox, which is dropped: %s",
                 type(error).__name__,
@@ -283,6 +290,7 @@ async def deliver(settings: Settings, bot: Bot, held: dict[int, float]) -> None:
             logger.warning("A message is not delivered yet: %s", type(error).__name__)
         else:
             file.unlink(missing_ok=True)
+            answer_ids.pop(file.name, None)
 
 
 def _sender(bot: Bot, account: int) -> Send:
@@ -293,10 +301,11 @@ def _sender(bot: Bot, account: int) -> Send:
 async def _deliver_always(settings: Settings, bot: Bot) -> None:
     """Look into the outbox again and again, keeping which chats wait for a next try."""
     held: dict[int, float] = {}
+    answer_ids: dict[str, str] = {}
     while True:
         wait = _OUTBOX_SECONDS
         try:
-            await deliver(settings, bot, held)
+            await deliver(settings, bot, held, answer_ids)
         except OSError as error:  # a file of the outbox cannot be read or removed
             logger.warning("A message is not delivered yet: %s", type(error).__name__)
             wait = _RETRY_SECONDS

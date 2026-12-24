@@ -21,7 +21,15 @@ from telegram import (
     Update,
 )
 from telegram.constants import ChatType
-from telegram.error import BadRequest, TelegramError
+from telegram.error import (
+    BadRequest,
+    ChatMigrated,
+    Conflict,
+    Forbidden,
+    InvalidToken,
+    RetryAfter,
+    TelegramError,
+)
 from telegram.ext import ContextTypes
 
 from homespeaker.logs import withheld
@@ -38,6 +46,9 @@ TOO_OLD = "This answer is too old to mark."
 NOT_KEPT = "That was not kept. Please try again later."
 # How long the bot waits before each further try to change buttons.
 _REDRAW_WAITS: tuple[float, ...] = (1.0, 2.0, 5.0)
+# The errors with which Telegram says that it did not take a message (BTN-B5). After
+# any other end of a send, such as a time-out, the message may have arrived.
+_REFUSALS = (BadRequest, ChatMigrated, Conflict, Forbidden, InvalidToken, RetryAfter)
 
 _PREFIX = "mark"
 _UNDO: Final = "undo"
@@ -98,23 +109,36 @@ def _keyboard(answer: KeptAnswer, case_days: int) -> InlineKeyboardMarkup | None
 
 
 async def send_answer(
-    send: Send, parts: list[str], store: AnswerStore, details: Details | None, chat: str
+    send: Send,
+    parts: list[str],
+    store: AnswerStore,
+    details: Details | None,
+    chat: str,
+    *,
+    answer_id: str | None = None,
 ) -> None:
     """Send the parts of a message, with the thumbs under the last one of an answer.
 
     The answer is kept first, so that it is known whether it can have buttons. One
-    that Telegram does not take is discarded, and the send fails as it would.
+    that Telegram refuses is discarded, unless an earlier try under the same
+    `answer_id` left it, as that one may have arrived. After any other failure it
+    stays kept. The send fails as it would in each case.
     """
-    answer_id = None
+    kept_id = None
+    left_before = False
     if details is not None and parts:
-        answer_id = await asyncio.to_thread(store.keep, details, answer="".join(parts), chat=chat)
+        if answer_id is not None:
+            left_before = await asyncio.to_thread(store.holds, answer_id)
+        kept_id = await asyncio.to_thread(
+            store.keep, details, answer="".join(parts), chat=chat, answer_id=answer_id
+        )
     try:
         for number, part in enumerate(parts, start=1):
             last = number == len(parts)
-            await send(part, _thumbs(answer_id) if answer_id and last else None)
-    except BaseException:  # a cancelled send too
-        if answer_id:
-            store.discard(answer_id)
+            await send(part, _thumbs(kept_id) if kept_id and last else None)
+    except _REFUSALS:
+        if kept_id and not left_before:
+            store.discard(kept_id)
         raise
 
 

@@ -185,7 +185,7 @@ Under each answer of [the smart agent](#the-smart-agent) the bot shows two butto
 
 Greetings, reminders, alerts and the other messages of the bot have no buttons.
 
-**The words are kept.** So that a press can be kept, sent answers with their questions are stored for 2 days, and at least a day after you take a mark back. A marked answer is stored until you delete it. Each file also holds what the answer rests on, such as the earlier question and answer and what the tools returned.
+**The words are kept.** So that a press can be kept, sent answers with their questions are stored for 2 days, and at least a day after you take a mark back. An answer whose sending ended with no word whether it arrived, such as after a time-out, is kept too, for the same 2 days unless someone marks it. A marked answer is stored until you delete it. Each file also holds what the answer rests on, such as the earlier question and answer and what the tools returned.
 
 - **Where:** in the data folder, under `marked/`, one file for each answer, readable by the services' user only. In the containers that is the Docker volume `homelab_gateway_data`.
 - **List, read and delete** the marked answers. The list shows no words:

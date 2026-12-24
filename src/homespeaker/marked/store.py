@@ -43,9 +43,13 @@ class AnswerStore:
         self._folder = settings.data_dir / FOLDER
         self._now = now
 
-    def keep(self, details: Details, *, answer: str, chat: str) -> str | None:
+    def keep(
+        self, details: Details, *, answer: str, chat: str, answer_id: str | None = None
+    ) -> str | None:
         """Keep a sent answer, keys masked, and give its id.
 
+        With `answer_id` the answer of an earlier try is written again under that id,
+        unless it was marked meanwhile: then it stays as it is.
         `None` when nothing is kept: with 0 days, and when it cannot be written.
         """
         if self._settings.case_days == 0:
@@ -55,18 +59,29 @@ class AnswerStore:
         kept = KeptAnswer.model_validate(
             {
                 **{name: _masked(value, self._settings) for name, value in texts.items()},
-                "id": new_case_id(at),
+                "id": answer_id or new_case_id(at),
                 "chat": chat,
                 "kept_at": at,
             }
         )
         try:
-            self._write(kept)
+            with _lock:
+                file = None if answer_id is None else self._file(answer_id)
+                before = None if file is None else _read(file)
+                if before is None or before.verdict is None:
+                    self._write(kept)
         except OSError as error:
             # The type only: the message of an OSError holds a path.
             logger.warning("An answer cannot be kept: %s", type(error).__name__)
             return None
         return kept.id
+
+    def holds(self, answer_id: str) -> bool:
+        """Whether an answer of this id is kept and can be read."""
+        try:
+            return self.get(answer_id) is not None
+        except OSError:
+            return False
 
     def discard(self, answer_id: str) -> None:
         """Delete an answer that was kept and then not sent. Never raises `OSError`."""

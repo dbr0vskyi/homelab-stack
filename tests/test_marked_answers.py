@@ -294,6 +294,36 @@ def test_a_write_that_fails_leaves_the_files_as_they_were(
     assert file_of(data_dir, answer_id).read_bytes() == before
 
 
+# MARK-AC21, AC 3: a message that is sent again is one kept answer.
+def test_a_keep_under_an_id_writes_that_answer_and_leaves_a_mark(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = Clock()
+    kept = answers(clock)
+    answer_id = "20260301-120000-deadbeef"
+    assert not kept.holds(answer_id)
+
+    for hours in (0, 1):
+        clock.at = NOW + hours * HOUR
+        given = kept.keep(details(), answer="Yes.", chat=CHAT, answer_id=answer_id)
+        assert given == answer_id
+
+    assert kept.holds(answer_id)
+    assert files(data_dir) == {f"{answer_id}.json"}
+    assert held(kept, answer_id).kept_at == NOW + HOUR
+
+    kept.mark(answer_id, Verdict.GOOD)
+    before = file_of(data_dir, answer_id).read_bytes()
+    clock.at = NOW + 2 * HOUR
+    assert kept.keep(details(), answer="Yes.", chat=CHAT, answer_id=answer_id) == answer_id
+    assert file_of(data_dir, answer_id).read_bytes() == before
+
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    other = "20260301-120000-cafecafe"
+    assert answers().keep(details(), answer="Yes.", chat=CHAT, answer_id=other) is None
+    assert files(data_dir) == {f"{answer_id}.json"}
+
+
 # MARK-AC3, AC 8
 def test_keys_are_masked_in_every_text_and_the_account_stands_in_the_chat(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
@@ -838,6 +868,7 @@ def test_no_form_of_unanswered_shows_a_marked_answer(
 
 # MARK-AC20, AC 15: the guide is what the owner reads, so what it says is the behaviour.
 def test_the_setup_guide_says_what_is_kept_and_how_to_delete_it() -> None:
+    # MARK-AC20, AC 3: also an answer whose sending ended with no word whether it arrived.
     guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
     bot_part = guide.split("\n## The Telegram bot\n")[1].split("\n## ")[0]
     part = bot_part.split("\n### Marking answers\n")[1].split("\n### ")[0]
@@ -860,6 +891,7 @@ def test_the_setup_guide_says_what_is_kept_and_how_to_delete_it() -> None:
         f"{command} delete <id>",
         f"{command} delete --all",
         "`SPEAKER_CASE_DAYS=0`",
+        "whether it arrived",
     ):
         assert needed in part
     assert any(line.split("#")[0].rstrip().endswith(command) for line in part.splitlines())
