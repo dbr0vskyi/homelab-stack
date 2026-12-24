@@ -46,7 +46,7 @@ The prompts are measured by the suites in `evals/` (steps in `evals/README.md`).
 
 ## Limits
 
-Out of scope: `voice_instructions.md`, `src/homespeaker/instructions.md`, `gateway/`, `telegram/`, `unanswered/`, `tracing.py` beyond what leaving out the arguments needs, and any new button in Telegram. The interface in `homespeaker.brain.client` stays as it is. Tests never touch the network. The repository is public: examples are made up and hold no real name, place of the home or message of a person.
+Out of scope: `voice_instructions.md`, `src/homespeaker/instructions.md`, `gateway/`, `telegram/`, `unanswered/`, `evaluation/cases.py`, `evaluation/checks.py` (another change works on both), `tracing.py` beyond what leaving out the arguments needs, and any new button in Telegram. The interface in `homespeaker.brain.client` stays as it is. Tests never touch the network. The repository is public: examples are made up and hold no real name, place of the home or message of a person.
 
 ## Acceptance criteria
 
