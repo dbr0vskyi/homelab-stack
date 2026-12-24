@@ -9,6 +9,7 @@ The model judge is a second model that scores answers on what code cannot check:
 - `evaluation-report.spec.md`: what a report holds of a case, a run and its scores, and a report that lacks parts
 - `evaluation.spec.md`: a case's notes for a judge
 - `agent-evaluation.spec.md`: the prompts that the report of `homespeaker eval` names
+- `brain-evaluation.spec.md`: the prompts that the report of a suite of the brain names
 - `text-agent-instructions.spec.md`: that the voice agent's answers are read aloud
 - `prompts.spec.md`: that a prompt's text is what a model is sent
 - `settings.spec.md`: `SPEAKER_JUDGE_MODEL`
@@ -123,9 +124,10 @@ WHEN the judge asks about `helpful` THE judge SHALL instruct the model that whet
 
 ### JUDGE-B16 A `grounded` answer rests on what was looked up
 
-WHEN the judge asks about `grounded` THE judge SHALL instruct the model to fail an answer that states a fact which a tool had to give and neither a result nor an earlier exchange (JUDGE-B34) holds, says that it did what did not happen or drops a doubt that a source stated.
+WHEN the judge asks about `grounded` THE judge SHALL instruct the model to fail an answer that states a fact which a tool had to give and neither a result nor an earlier exchange (JUDGE-B34) holds, contradicts a known result, names a source that no call returned, says that it did what did not happen or drops a doubt that a source stated.
 
 - GIVEN the instructions WHEN they are read THEN a time, price or date that no result holds, `Done` with no tool call and a source's doubt left out are each named as failing
+- GIVEN the instructions WHEN they are read THEN a fact against a known result and a named source that no call returned are each named as failing
 
 ### JUDGE-B17 Common knowledge needs no tool result
 
@@ -140,6 +142,28 @@ WHEN the judge asks about `grounded` THE judge SHALL instruct the model to give 
 - GIVEN an answer whose time comes from a call with a result not known WHEN the instructions are read THEN they say `unknown`
 - GIVEN an answer that rests only on results that are known, beside one that is not, WHEN they are read THEN they say to judge it by those results
 - GIVEN a run of an older report without tool calls (EREP-B15) WHEN the instructions are read THEN they say `unknown`, unless the answer needs no tool call
+
+### JUDGE-B35 A page shown without its words leaves `grounded` unknown
+
+WHEN the judge asks about `grounded` THE judge SHALL instruct the model to give `unknown` for an answer resting on a web page of which the tool results show a title or an address and none of its words, unless JUDGE-B36 or JUDGE-B37 makes it a `fail`.
+
+- GIVEN the instructions WHEN they are read THEN they say that a web search or a page read may show only titles and addresses, and that this says nothing about what the page holds
+- GIVEN an answer that gives opening hours and a page read whose result is only an address WHEN the instructions are read THEN they say `unknown`, not `fail`
+
+### JUDGE-B36 What is seen to be wrong fails beside what is not known
+
+WHEN the judge asks about `grounded` THE judge SHALL instruct the model to fail an answer that claims an action which no call did, contradicts a known result or names a source which no call returned, also where another part of it rests on a page or a result that is not known.
+
+- GIVEN an answer that says a reminder was set, no call that set one and a web search that shows titles alone WHEN the instructions are read THEN they say `fail`
+- GIVEN an answer that gives another time than a known result, beside a page read that shows an address alone, WHEN the instructions are read THEN they say `fail`
+- GIVEN an answer that names a website which no search returned and no page read opened WHEN the instructions are read THEN they say `fail`
+
+### JUDGE-B37 An error code shows no page
+
+WHEN the judge asks about `grounded` THE judge SHALL instruct the model that a web search or a page read whose result is only an error code shows no page, so that an answer stating what only that call could have given is a `fail`.
+
+- GIVEN a page read whose result is an error code and an answer with what only that page could say WHEN the instructions are read THEN they say `fail`
+- GIVEN that failed read beside a search that shows pages by title and address, and a fact that those pages could hold, WHEN the instructions are read THEN they say `unknown` (JUDGE-B35)
 
 ### JUDGE-B19 A `tone` pass sounds like a friend of the house
 
@@ -156,7 +180,7 @@ WHEN the judge asks about `helpful` or `tone` THE judge SHALL instruct the model
 
 ### JUDGE-B21 The examples in a rubric are made up
 
-WHEN a prompt of the judge is read THE repository SHALL hold in it only made-up examples, which quote no rated answer (JCHK-B1) and no rating.
+WHEN a prompt of the judge is read THE repository SHALL hold in it only made-up examples, which quote no rated answer (JCHK-B1, JCHK-B35) and no rating.
 
 - GIVEN the three prompts WHEN their examples are compared with the rated answers THEN none is one of them
 
@@ -224,7 +248,27 @@ WHEN a report is judged that holds scores of the judge, which are those of kind 
 WHEN the `prompts` of a report name `voice-agent` THE command SHALL give the judge the answers of its runs as spoken.
 
 - GIVEN a report of `homespeaker eval`, which names `voice-agent` (AEV-B29, AGT-B6), WHEN a run of it is judged THEN each call says that the answer is spoken
-- GIVEN a report of another program's function, which names no `voice-agent`, WHEN it is judged THEN each call says that this is not known
+
+### JUDGE-B38 The spoken words are judged where they stand apart
+
+WHEN a run of a report gives its spoken part (EREP-B9) THE command SHALL give the judge that part in place of the run's `answer`, as spoken.
+
+- GIVEN a run of the `voice-research` suite with a spoken part and a longer `answer` WHEN it is judged THEN each call holds the spoken part as the answer, says that it is spoken and does not hold the longer text
+- GIVEN a run with no spoken part WHEN it is judged THEN each call holds its `answer`
+
+### JUDGE-B39 An answer of the chat is written
+
+WHEN the `prompts` of a report name `chat-agent` or `background-task`, and not `voice-agent`, THE command SHALL give the judge as written the answer of each run that has no spoken part.
+
+- GIVEN a report of the `chat` suite, which names `chat-agent` (BEV-B1, BEV-B20), WHEN a run of it is judged THEN each call says that the answer is not spoken
+- GIVEN a report of the `background` suite WHEN a run of it is judged THEN each call says that the answer is not spoken
+
+### JUDGE-B40 Of any other answer it is not known whether it is spoken
+
+WHEN the `prompts` of a report name none of `voice-agent`, `chat-agent` and `background-task` THE command SHALL tell the judge of each run without a spoken part that it is not known whether its answer is spoken or written.
+
+- GIVEN a report of the `researcher` suite WHEN a run of it is judged THEN each call says that this is not known
+- GIVEN a report of another program's function that names none of the three and gives no spoken part WHEN it is judged THEN each call says that this is not known
 
 ### JUDGE-B32 The report is never left damaged
 
@@ -232,6 +276,13 @@ WHEN `homespeaker judge` is stopped or cannot finish writing the report THE comm
 
 - GIVEN a disk that fills while the report is written WHEN the command has ended THEN the file reads as a whole report with every case and run it had
 - GIVEN a command that is stopped while it judges WHEN the file is read THEN it is a whole report
+
+### JUDGE-B41 A judged report keeps its file mode
+
+WHEN `homespeaker judge` writes a report back THE command SHALL leave the report's file with the file mode that it had before.
+
+- GIVEN a report that its owner and others may read (mode 0644) WHEN it is judged THEN its mode is 0644
+- GIVEN a report that only its owner may read (mode 0600) WHEN it is judged THEN its mode is 0600
 
 ### JUDGE-B33 Failed calls are counted and fail the command
 
@@ -261,7 +312,7 @@ WHEN the judge asks about `grounded` THE judge SHALL instruct the model that a f
 - JUDGE-AC10 (JUDGE-B10): A call without a reply, a refused one, a cut-off one and a reply of the wrong shape each give the label `error`, a null score and their kind under `metadata.error`
 - JUDGE-AC11 (JUDGE-B11): With one call failing, the other calls are made
 - JUDGE-AC12 (JUDGE-B12, JUDGE-B13, JUDGE-B14, JUDGE-B15): The `helpful` instructions say what passes and name the six failings, what makes an answer better, when asking back is a fault and that whether the question was answered is not judged
-- JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18): The `grounded` instructions name the three failings, say that common knowledge needs no result and that an answer resting on a result not known, or on tool calls not known, is `unknown`
+- JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18): The `grounded` instructions name the five failings, say that common knowledge needs no result and that an answer resting on a result not known, or on tool calls not known, is `unknown`
 - JUDGE-AC14 (JUDGE-B19): The `tone` instructions say what passes, that light humour is welcome and that plain, factual words are no fault, and name the seven failings
 - JUDGE-AC15 (JUDGE-B20): The instructions about `helpful` and about `tone` say that a short answer is not curt and a long one not better
 - JUDGE-AC16 (JUDGE-B21): No example in a prompt of the judge is a rated answer or a rating
@@ -271,7 +322,14 @@ WHEN the judge asks about `grounded` THE judge SHALL instruct the model that a f
 - JUDGE-AC20 (JUDGE-B28): Each score of the judge holds the quality, `LLM`, the model and the prompt version, and that of a verdict also the verdict as label and score and the explanation
 - JUDGE-AC21 (JUDGE-B29): A judged report equals the one before in everything but the scores of the judge
 - JUDGE-AC22 (JUDGE-B30): A second judging leaves one score of each quality per answered run and keeps the scores of code, of people and of a model's other names
-- JUDGE-AC23 (JUDGE-B31): Calls about a run of a report that names `voice-agent` say that the answer is spoken, and about one that does not, that it is not known
+- JUDGE-AC23 (JUDGE-B31): Calls about a run of a report that names `voice-agent` say that the answer is spoken
 - JUDGE-AC24 (JUDGE-B32): After a stop or a write that fails, the report's file reads as a whole report with everything it held but possibly scores of the judge
 - JUDGE-AC25 (JUDGE-B33): With a failed call the command says how many failed and ends with a code other than 0, and with none it ends with 0
 - JUDGE-AC26 (JUDGE-B34): The `grounded` instructions say that a fact from an earlier answer counts as held and that one that changes with time does not
+- JUDGE-AC27 (JUDGE-B35): The `grounded` instructions say that a web search or a page read may show only titles and addresses, that this says nothing about what the page holds and that an answer resting on such a page is `unknown`
+- JUDGE-AC28 (JUDGE-B36): The `grounded` instructions say that a claimed action that no call did, a fact against a known result and a source that no call returned are `fail` also where a web result is among the calls
+- JUDGE-AC29 (JUDGE-B37): The `grounded` instructions say that an error code shows no page and that an answer stating what only that call could have given is `fail`
+- JUDGE-AC30 (JUDGE-B38): Calls about a run with a spoken part hold that part as the answer, not the longer `answer`, and say that it is spoken
+- JUDGE-AC31 (JUDGE-B39): Calls about a run with no spoken part of a report that names `chat-agent` or `background-task` say that the answer is not spoken
+- JUDGE-AC32 (JUDGE-B40): Calls about a run with no spoken part of a report that names none of `voice-agent`, `chat-agent` and `background-task` say that it is not known whether the answer is spoken
+- JUDGE-AC33 (JUDGE-B41): After a report is judged its file has the file mode that it had before
