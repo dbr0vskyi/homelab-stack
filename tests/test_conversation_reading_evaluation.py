@@ -247,6 +247,27 @@ def test_reading_eval_with_a_file_it_cannot_load_exits_2_and_names_it(
     assert claude.requests == []
 
 
+# RDEV-AC4: the page on evaluations is where the report is read about.
+def test_the_page_on_evaluations_describes_the_cases_and_the_report() -> None:
+    page = (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
+
+    for needed in (
+        "conversation-readings.yaml",
+        "uv run homespeaker reading-eval",
+        "`id`",
+        "`sort`",
+        "`exchanges`",
+        "`spoken`",
+        "`interrupted`",
+        "`expect`",
+        "`Read`",
+        "`Wrong bad`",
+        "`Missed bad`",
+        "`No result`",
+    ):
+        assert needed in page
+
+
 # A fresh interpreter: the tests above have loaded the evaluation into this one.
 _SERVICES = """
 import sys

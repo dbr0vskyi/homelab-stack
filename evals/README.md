@@ -187,6 +187,49 @@ It asks the real model once for each case, which costs tokens, and keeps nothing
 
 It exits 0 when all five say `none`, otherwise 1, and 2 when the key is missing or the file cannot be loaded.
 
+## Conversation cases
+
+[`conversation-readings.yaml`](conversation-readings.yaml) measures the model call that reads a finished conversation and says which answers were good or bad, judged by how the person went on. Each **conversation case** is a made-up conversation with the verdicts expected of that call.
+
+```yaml
+cases:
+  - id: "thanks-then-asks-again"
+    sort: "thanks after a bad answer"
+    exchanges:
+      - question: "When does the library close today?"
+        answer: "The library is a building with books."
+        spoken: true
+      - question: "Thanks, but I asked when it closes."
+        answer: "I don't know its hours."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Text, unique in the file. The report names cases by it. |
+| `sort` | `thanks after a bad answer`, `change of topic`, `joke`, `complaint about something else`, `builds on a good answer`, `corrected`, `asked again`, `interrupted` or `praised or complained`. |
+| `exchanges` | At least two, the oldest first, each with a `question`, an `answer`, `spoken` (the question was said to the speaker) and, optionally, `interrupted` (the person cut the answer off, `false` by default). |
+| `expect` | Optional list, each item with `answer` (the number of the exchange, from 1) and `verdict` (`good` or `bad`). An answer not named is expected to get no `bad`. |
+
+The file has to hold cases of the first five sorts: they are the conversations that are easy to misjudge. Make each case up, as for check cases.
+
+With `ANTHROPIC_API_KEY` set, run from the repository root:
+
+```bash
+uv run homespeaker reading-eval
+```
+
+It asks the real model once for each case, which costs tokens, and keeps nothing. As in the home, a long case is read from its latest 20 exchanges. It prints:
+
+- `Read`: how many cases it read
+- `Wrong bad`: answers judged `bad` that were not expected to be
+- `Missed bad`: answers expected `bad` that were not judged so
+- `No result`: cases where the call failed or the reply held no result; their expected `bad` answers count as missed too
+
+It exits 0 when the last three say `none`, otherwise 1, and 2 when the key is missing or the file cannot be loaded. A missed or wrong `good` is not reported.
+
 ## Why code checks tool calls, not a model
 
 A model could be asked "did the assistant call the right tool?". Plain code is the better judge of that question:

@@ -1,6 +1,6 @@
 # Prompts Guide
 
-A prompt is a text that one of the home's agents, its check of unanswered questions or its judge of answers gives a model as instructions. Each one is a Markdown file in `src/homespeaker/`. This guide says how to tell which text produced an answer, how to compare two texts and how to change one. The exact rules are in the [prompts spec](specs/prompts.spec.md).
+A prompt is a text that one of the home's agents, its check of unanswered questions, its reading of finished conversations or its judge of answers gives a model as instructions. Each one is a Markdown file in `src/homespeaker/`. This guide says how to tell which text produced an answer, how to compare two texts and how to change one. The exact rules are in the [prompts spec](specs/prompts.spec.md).
 
 ## Why prompts are treated like code
 
@@ -39,7 +39,7 @@ With [tracing on](setup-guide.md#traces), Phoenix shows:
 - A line that the code adds to a request has a name and a version too: `speech-recognition`, `hand-over`, `follow-up`, `closing-answer` and `closing-report`.
 - On the first entry of each turn or run, `metadata.prompts`: each prompt that was sent, with its version. Added lines are not in it.
 
-The check of unanswered questions is not traced, so `answer-check` shows in no trace. The judge's calls are not traced either, so `judge-helpful`, `judge-grounded` and `judge-tone` show in no trace.
+The check of unanswered questions is not traced, so `answer-check` shows in no trace. The reading of a finished conversation is not traced, so `conversation-reading` shows in no trace. The judge's calls are not traced either, so `judge-helpful`, `judge-grounded` and `judge-tone` show in no trace.
 
 ## Compare two versions in Phoenix
 
@@ -63,8 +63,8 @@ A turn that was running while the prompt changed can hold two versions, joined b
 
 1. Edit the text below the front matter.
 2. Run `uv run homespeaker prompts` and note the new version.
-3. Run `make check`. For a prompt that a suite measures (every one but `answer-check` and the judge's three, see below), also run `homespeaker eval`, `eval-accept` and `eval-check` for each such suite, and commit the score file with the change. Once a suite has an accepted score, CI fails a change of its prompt that brings no new one. A suite with no score here and on the base branch passes, so the check guards a suite only from its first accepted score on. The [evaluation page](../evals/README.md#from-an-edited-prompt-to-a-merged-pull-request) gives the steps.
-   Every prompt but `answer-check` and the judge's three is measured by a suite of [`evals/`](../evals/README.md). `homespeaker judge-check` [measures `judge-helpful`, `judge-grounded` and `judge-tone`](../evals/README.md#how-far-can-the-judge-be-trusted). The suites are:
+3. Run `make check`. For a prompt that a suite measures (every one but `answer-check`, `conversation-reading` and the judge's three, see below), also run `homespeaker eval`, `eval-accept` and `eval-check` for each such suite, and commit the score file with the change. Once a suite has an accepted score, CI fails a change of its prompt that brings no new one. A suite with no score here and on the base branch passes, so the check guards a suite only from its first accepted score on. The [evaluation page](../evals/README.md#from-an-edited-prompt-to-a-merged-pull-request) gives the steps.
+   Every prompt but `answer-check`, `conversation-reading` and the judge's three is measured by a suite of [`evals/`](../evals/README.md). `homespeaker reading-eval` measures `conversation-reading` on [made-up conversations](../evals/README.md#conversation-cases). `homespeaker judge-check` [measures `judge-helpful`, `judge-grounded` and `judge-tone`](../evals/README.md#how-far-can-the-judge-be-trusted). The suites are:
 
    | Prompt | Suite |
    | --- | --- |

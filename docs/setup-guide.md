@@ -164,7 +164,7 @@ uv run pytest -m real_models
    ```
 
 3. Put the number in `.env` as `TELEGRAM_ACCOUNTS`. More accounts follow after commas; each has to write to the bot first. The first account gets the alerts. Everybody else gets no answer.
-4. The smart agent has to run for the bot to answer: set it up and start it as under [The smart agent](#the-smart-agent). The bot itself needs `ANTHROPIC_API_KEY` in `.env`, for its check of unanswered questions. Set `ENABLE_BRAIN=true` and `ENABLE_TELEGRAM=true` in `.env` and start the bot:
+4. The smart agent has to run for the bot to answer: set it up and start it as under [The smart agent](#the-smart-agent). The bot itself needs `ANTHROPIC_API_KEY` in `.env`, for its check of unanswered questions and its [reading of finished conversations](#reading-finished-conversations). Set `ENABLE_BRAIN=true` and `ENABLE_TELEGRAM=true` in `.env` and start the bot:
 
    ```bash
    ./scripts/setup.sh volumes
@@ -172,7 +172,7 @@ uv run pytest -m real_models
    docker compose --profile telegram up -d telegram
    ```
 
-`SPEAKER_SPEND_ALERTS` holds the amounts of the spending alerts in US dollars, `5,10,20` by default. The cost counts every model call in the journal: those of the speaker, the bot, the smart agent and the checks. It counts web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval` and `case-eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
+`SPEAKER_SPEND_ALERTS` holds the amounts of the spending alerts in US dollars, `5,10,20` by default. The cost counts every model call in the journal: those of the speaker, the bot, the smart agent, the checks and the readings. It counts web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval`, `case-eval` and `reading-eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
 
 After an update of the code, run `./scripts/setup.sh volumes`: it adds the names of new secrets to `.env`, and Compose does not start a service while one has no line there.
 
@@ -185,7 +185,7 @@ Under each answer of [the smart agent](#the-smart-agent) the bot shows two butto
 
 Greetings, reminders, alerts and the other messages of the bot have no buttons.
 
-**The words are kept.** So that a press can be kept, sent answers with their questions are stored for 2 days, and at least a day after you take a mark back. An answer whose sending ended with no word whether it arrived, such as after a time-out, is kept too, for the same 2 days unless someone marks it. A marked answer is stored until you delete it. Each file also holds what the answer rests on, such as the earlier question and answer and what the tools returned.
+**The words are kept.** So that a press can be kept, sent answers with their questions are stored for 2 days, and at least a day after you take a mark back. An answer whose sending ended with no word whether it arrived, such as after a time-out, is kept too, for the same 2 days unless someone marks it. A marked answer is stored until you delete it. An unmarked answer for which a [reading of its conversation](#reading-finished-conversations) kept a finding is stored for 30 days from that reading. Each file also holds what the answer rests on, such as the earlier question and answer and what the tools returned.
 
 - **Where:** in the data folder, under `marked/`, one file for each answer, readable by the services' user only. In the containers that is the Docker volume `homelab_gateway_data`.
 - **List, read and delete** the marked answers. The list shows no words:
@@ -198,7 +198,30 @@ Greetings, reminders, alerts and the other messages of the bot have no buttons.
   docker compose --profile telegram exec telegram homespeaker marked delete --all
   ```
 
-- **Turn the buttons off** with `SPEAKER_CASE_DAYS=0` in `.env`, then start the services you run again with their `up -d` commands. No new answer gets buttons or is kept, and the unmarked ones are deleted when the bot starts. Marked answers stay, and the buttons under them still work: taking a mark back then deletes the answer.
+  Where an answer also holds a finding, `marked delete` removes the mark only.
+
+- **Turn the buttons off** with `SPEAKER_CASE_DAYS=0` in `.env`, then start the services you run again with their `up -d` commands. No new answer gets buttons or is kept, the unmarked ones are deleted when the bot starts, and the unmarked answers with a finding also when the gateway starts. Marked answers stay, and the buttons under them still work: taking a mark back then deletes the answer, or, where it holds a finding, removes the mark only.
+
+### Reading finished conversations
+
+A conversation at the speaker ends after 5 minutes without a further turn, and one in a Telegram chat after 30 minutes without a further message or answer. When it holds at least two answered questions, it is **sent to Claude once more as a whole**, with the model of `SPEAKER_LLM_MODEL`: **what people at home said, guests included**, and the answers, each marked as spoken or written and as interrupted or not. At most the latest 20 questions are sent. The reading looks for signs in how the person went on, such as thanks or a correction, of whether an answer was good or bad. Background tasks, reminders, alerts and the late answer to a spoken question are not part of a conversation.
+
+- **What is kept:** only answers that got a sign. Each keeps a finding: good or bad, the kind of sign, the reasons of a bad one, one sentence on how the conversation went and the time of the reading. The finding is stored with the kept answer, under `marked/` as for [marked answers](#marking-answers), with the words of the question and the answer and what the answer rests on. It is a hint and not your rating: a mark of yours stays as it is.
+- **How long:** 30 days from the reading for an answer you have not marked. A marked answer stays until you delete it.
+- **List, read and delete** the findings. The list shows no words:
+
+  ```bash
+  docker compose --profile telegram exec telegram homespeaker findings                    # list
+  docker compose --profile telegram exec telegram homespeaker findings show <id>          # one in full
+  docker compose --profile telegram exec telegram homespeaker findings delete <id>        # one
+  docker compose --profile telegram exec telegram homespeaker findings delete --all
+  ```
+
+  Deleting the finding of an unmarked answer deletes the answer. A marked answer keeps its mark. In a home without the bot, run the same commands with `docker compose --profile gateway exec gateway`.
+
+- **Turn it off** with `SPEAKER_CASE_DAYS=0` in `.env`, then start the services you run again with their `up -d` commands. No conversation is held or read, and the unmarked answers with a finding are deleted when the gateway or the bot starts. The same setting turns off the [buttons under answers](#marking-answers) and the keeping of [unanswered questions](#unanswered-questions).
+
+After an update of the code, build and start the gateway and the bot together: an older one cannot read a kept answer that holds a finding.
 
 ### Unanswered questions
 
@@ -298,7 +321,7 @@ A home without the bot is told of no feature request and gets no issue for one. 
 
 `think` needs no key, keeps a conversation of its own and cannot set reminders. Reminders and late answers reach Telegram through the bot, so they are sent only while the bot runs.
 
-The spending alerts count every model call in the journal: those of the speaker, the bot, this service and the checks. They count web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval` and `case-eval` are not counted, so the Claude Console has the exact figure.
+The spending alerts count every model call in the journal: those of the speaker, the bot, this service, the checks and the readings. They count web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval`, `case-eval` and `reading-eval` are not counted, so the Claude Console has the exact figure.
 
 ## Traces
 

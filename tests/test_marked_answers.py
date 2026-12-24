@@ -1001,6 +1001,10 @@ def test_the_setup_guide_says_what_is_kept_and_how_to_delete_it() -> None:
         f"{command} delete --all",
         "`SPEAKER_CASE_DAYS=0`",
         "whether it arrived",
+        "30 days",  # MARK-AC20, AC 13: an answer with a finding stays that long
     ):
         assert needed in part
     assert any(line.split("#")[0].rstrip().endswith(command) for line in part.splitlines())
+    # MARK-AC20, AC 13: a start with no days also takes the unmarked answers with a finding.
+    [off] = [line for line in part.splitlines() if "`SPEAKER_CASE_DAYS=0`" in line]
+    assert "unmarked answers with a finding" in off

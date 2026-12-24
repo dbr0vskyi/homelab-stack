@@ -28,6 +28,7 @@ from homespeaker.reading import held as held_module
 from homespeaker.reading.held import ReadExchange, Readings
 from homespeaker.settings import Settings
 from homespeaker.unanswered.cases import WayIn
+from tests.conftest import REPO_ROOT
 from tests.fake_device import wait_until
 from tests.test_agent import API_KEY, FakeClaude, Reply, message, text, words
 from tests.test_tracing import PHOENIX_KEY
@@ -669,3 +670,38 @@ def test_a_started_reading_ends_conversations_by_itself(
     asyncio.run(go())
 
     assert rig.asked() == [[1, 2]]
+
+
+# READ-AC16, ALR-AC7, AC 13: the guide is what the owner reads, so what it says is the behaviour.
+def test_the_setup_guide_says_what_a_reading_sends_keeps_and_costs() -> None:
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+
+    def of_level_two(heading: str) -> str:
+        return guide.split(f"\n## {heading}\n")[1].split("\n## ")[0]
+
+    bot_part = of_level_two("The Telegram bot")
+    part = bot_part.split("\n### Reading finished conversations\n")[1].split("\n### ")[0]
+    command = "docker compose --profile telegram exec telegram homespeaker findings"
+
+    for needed in (
+        "sent to Claude once more as a whole",
+        "guests included",
+        "one sentence on how the conversation went",
+        "30 days",
+        f"{command} show <id>",
+        f"{command} delete <id>",
+        f"{command} delete --all",
+        "`SPEAKER_CASE_DAYS=0`",
+        "gateway and the bot together",
+    ):
+        assert needed in part
+    assert any(line.split("#")[0].rstrip().endswith(command) for line in part.splitlines())
+
+    [key] = [line for line in bot_part.splitlines() if "bot itself needs" in line]
+    assert "reading of finished conversations" in key
+    for part in (bot_part, of_level_two("The smart agent")):
+        [cost] = [line for line in part.split("\n\n") if "spending alerts" in line.lower()]
+        [counted] = [one for one in cost.split(". ") if "every model call" in one]
+        assert "readings" in counted
+        [left_out] = [one for one in cost.split(". ") if "are not counted" in one]
+        assert "`reading-eval`" in left_out
