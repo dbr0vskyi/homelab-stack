@@ -1,7 +1,7 @@
 ---
 task: tram-hearing-2
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/second-hearing.spec.md, docs/specs/voice-turn.spec.md, docs/specs/follow-up-turn.spec.md, docs/specs/settings.spec.md, docs/specs/tram-departures.spec.md, docs/specs/tram-timetable.spec.md, docs/specs/stop-names.spec.md, docs/specs/tram-departures-tool.spec.md, docs/specs/text-agent-instructions.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 
