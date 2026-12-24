@@ -1,5 +1,7 @@
 """The manners that the smart agent's models are told (docs/specs/brain-answers.spec.md).
 
+What they are told about facts and trams is in docs/specs/brain.spec.md.
+
 A manner is a rule of the instructions, so each test reads the system text that
 the fake model is sent and looks for the rule, not for its exact words.
 """
@@ -61,6 +63,24 @@ def told_for_a_background_task(
 
     asyncio.run(scenario())
     return system_text(claude.of("background")[0])
+
+
+def told_for_a_voice_question(claude: FakeClaude, folder: Path) -> str:
+    async def scenario() -> None:
+        async with brain(folder) as home:
+            await home.voice("Which bike should I get?")
+
+    asyncio.run(scenario())
+    return system_text(claude.of("voice")[0])
+
+
+def told_to(who: str, claude: FakeClaude, folder: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """The system text of the model that answers the chat, a task or a voice question."""
+    if who == "chat":
+        return told_for_a_text(claude, folder)
+    if who == "background":
+        return told_for_a_background_task(claude, folder, monkeypatch)
+    return told_for_a_voice_question(claude, folder)
 
 
 def assert_rules(text: str, *rules: str) -> None:
@@ -150,6 +170,56 @@ def test_numbers_come_with_their_meaning_and_the_tone_is_set(
         r"sum, a time, a date or a number that was asked for by itself stays bare",
         r"friendly[^.]*light humour[^.]*none about bad news, health or safety",
         r"no familiar form of address[^.]*no emoji",
+    )
+
+
+# BRAIN-AC35, BRAIN-AC36
+@pytest.mark.parametrize("who", ["chat", "background", "voice"])
+def test_a_fact_of_a_tool_and_missing_live_times_are_not_guessed(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, who: str
+) -> None:
+    assert_rules(
+        told_to(who, claude, tmp_path, monkeypatch),
+        r"Use a tool when you need information you do not have\. "
+        r"Never guess a fact that a tool can give you",
+        r"only when live_data_unavailable is true[^.]*no live times, only the timetable",
+    )
+
+
+# BANS-AC8, BANS-AC9, BANS-AC10, AC 1
+@pytest.mark.parametrize("terminal", [False, True], ids=["chat", "think"])
+def test_a_claim_is_checked_before_a_reason_is_looked_for(
+    claude: FakeClaude, tmp_path: Path, terminal: bool
+) -> None:
+    assert_rules(
+        told_for_a_text(claude, tmp_path, terminal=terminal),
+        r"takes as true something about trams, the weather, a reminder or a background task"
+        r"[^.]*check it with that tool before you look for a reason",
+        r"If the result shows that it is wrong, say so kindly and give what is true",
+        r"on the web for the reason only when it holds and the person wants the reason",
+    )
+
+
+# BRAIN-AC33, BRAIN-AC34, AC 2
+def test_what_can_change_is_looked_up(claude: FakeClaude, tmp_path: Path) -> None:
+    assert_rules(
+        told_for_a_text(claude, tmp_path),
+        r"Look up what can change, such as who holds an office, a price, opening hours, "
+        r"a result or a version, and do not answer it from memory",
+        r"what cannot change, such as a sum[^.]*directly from what you know",
+    )
+
+
+# BRAIN-AC37, AC 3
+@pytest.mark.parametrize("who", ["chat", "background", "voice"])
+def test_every_answer_about_trams_says_where_the_tram_goes(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, who: str
+) -> None:
+    assert_rules(
+        told_to(who, claude, tmp_path, monkeypatch),
+        r"Name the direction or destination in every answer about trams[^.]*"
+        r"each tram where it goes[^.]*when none leaves, that none does towards the directions "
+        r"the result holds",
     )
 
 

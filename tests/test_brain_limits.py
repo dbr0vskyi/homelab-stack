@@ -148,8 +148,9 @@ def test_a_summary_counts_among_the_twelve_requests(claude: FakeClaude, tmp_path
 
     async def steps(home: Brain) -> None:
         claude.script = lambda body: reply("Fine.")
+        # Sized so that the chat, instructions included, is summarized once in the run.
         for number in range(6):
-            await home.text(f"note-{number} " + "word " * 3_800)
+            await home.text(f"note-{number} " + "word " * 3_400)
         claude.bodies.clear()
         claude.script = lambda body: (
             reply("SUMMARY", usage=summary) if role(body) == "summary" else keeps_asking(body)
