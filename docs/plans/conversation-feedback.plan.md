@@ -193,25 +193,26 @@ Weight: light
 
 ## 3. Verification
 
+- `uv run pytest`
 - `make check`
 
-`make check` runs every test file, ruff, the format check, mypy and the shell syntax check.
+`uv run pytest` runs every test file under `tests/`, so every test that carries an id of an edited spec. `make check` adds ruff, the format check, mypy and the shell syntax check.
 
 | Criterion | Test | Command |
 |---|---|---|
-| AC 1 | `tests/test_conversation_reading.py` | `make check` |
-| AC 2 | `tests/test_telegram_bot.py` | `make check` |
-| AC 3 | `tests/test_conversation_reading.py` | `make check` |
-| AC 4 | `tests/test_conversation_reading.py` | `make check` |
-| AC 5 | `tests/test_conversation_reading.py` | `make check` |
-| AC 6 | `tests/test_answer_findings.py` | `make check` |
-| AC 7 | `tests/test_answer_findings.py` | `make check` |
-| AC 8 | `tests/test_conversation_reading.py` | `make check` |
-| AC 9 | `tests/test_journal.py` | `make check` |
-| AC 10 | `tests/test_conversation_reading.py` | `make check` |
-| AC 11 | `tests/test_answer_findings.py` | `make check` |
-| AC 12 | `tests/test_conversation_reading_evaluation.py` | `make check` |
-| AC 13 | `tests/test_conversation_reading.py` | `make check` |
+| AC 1 | `tests/test_conversation_reading.py` | `uv run pytest` |
+| AC 2 | `tests/test_telegram_bot.py` | `uv run pytest` |
+| AC 3 | `tests/test_conversation_reading.py` | `uv run pytest` |
+| AC 4 | `tests/test_conversation_reading.py` | `uv run pytest` |
+| AC 5 | `tests/test_conversation_reading.py` | `uv run pytest` |
+| AC 6 | `tests/test_answer_findings.py` | `uv run pytest` |
+| AC 7 | `tests/test_answer_findings.py` | `uv run pytest` |
+| AC 8 | `tests/test_conversation_reading.py` | `uv run pytest` |
+| AC 9 | `tests/test_journal.py` | `uv run pytest` |
+| AC 10 | `tests/test_conversation_reading.py` | `uv run pytest` |
+| AC 11 | `tests/test_answer_findings.py` | `uv run pytest` |
+| AC 12 | `tests/test_conversation_reading_evaluation.py` | `uv run pytest` |
+| AC 13 | `tests/test_conversation_reading.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
