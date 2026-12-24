@@ -630,3 +630,41 @@ def test_the_lines_of_a_follow_up_turn_wait_until_it_is_meant(
     else:
         assert "quokka" not in logged
         assert "wombat" not in logged
+
+
+@pytest.mark.parametrize(
+    ("meant", "second"),
+    [(True, SECOND), (False, SECOND), (False, "hang")],
+    ids=["meant", "not meant", "not meant, given up"],
+)
+# CFG-AC8, AC 8
+def test_a_line_that_quotes_nothing_waits_with_its_follow_up_turn(
+    engine: FakeWhisper, capsys: pytest.CaptureFixture[str], meant: bool, second: str
+) -> None:
+    configure_logging("DEBUG")
+    forward_loguru()
+    engine.answer("What time is it?")
+    claude = FakeClaude(words("Noon."), words("Soon." if meant else "SILENT"))
+    made = transcriber(second_seconds=2.0 if second == "hang" else 30.0)
+    logged: list[str] = []  # the lines after the first turn
+
+    async def run() -> None:
+        try:
+            async with served_by(claude, made) as (device, _service):
+                await turn(device)
+                capsys.readouterr()
+                scripted(engine, FIRST, second)
+                await turn(device, follow_up=True, pcm=ASKED_AGAIN)
+                logged.append(capsys.readouterr().err)
+                if second == "hang":
+                    # The new process loads after the hearing that was given up.
+                    async with asyncio.timeout(30):
+                        while "a library that loads" not in "".join(logged):
+                            await asyncio.sleep(0.05)
+                            logged.append(capsys.readouterr().err)
+        finally:
+            await made.close()
+
+    asyncio.run(run())
+
+    assert ("a library that quotes nothing" in "".join(logged)) == meant

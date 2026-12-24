@@ -197,6 +197,7 @@ class WhisperModel:
         self.heard_once = None
         with (here / "built.txt").open("a") as built:
             built.write(json.dumps({"path": path, "pid": os.getpid(), **options}) + "\\n")
+        print("a library that loads")
 
     def encode(self, features):
         # Only a reading that really runs comes here, not one that the program kept.
@@ -229,6 +230,7 @@ class WhisperModel:
         if answer["text"] == "hang":
             time.sleep(60)
         answer["text"] = answer["text"].replace("{sound}", sound)
+        print("a library that quotes nothing")
         print("a library that prints:", answer["text"])
         return iter([SimpleNamespace(**answer)]), None
 """

@@ -236,6 +236,9 @@ class WhisperTranscriber:
         if self._process is not None and self._process.returncode is None:
             return self._process
         await self._stop()
+        # What a new process logs while it loads belongs to no request, also when
+        # it replaces one that failed during a follow-up turn.
+        self._context = None
         try:
             async with asyncio.timeout(_LOAD_SECONDS):
                 # A fixed command: the settings and the audio go to standard input.
@@ -246,7 +249,11 @@ class WhisperTranscriber:
                     stderr=asyncio.subprocess.PIPE,
                 )
                 assert self._process.stderr is not None  # noqa: S101 (asked for above)
-                self._log_task = asyncio.create_task(self._forward_lines(self._process.stderr))
+                # An empty context: a task would else keep its creator's, and with
+                # it the held lines of a turn.
+                self._log_task = asyncio.create_task(
+                    self._forward_lines(self._process.stderr), context=contextvars.Context()
+                )
                 await self._ask(self._process, json.dumps(self.config).encode() + b"\n")
         except BaseException as error:
             await self._stop()
