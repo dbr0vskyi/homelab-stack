@@ -4,7 +4,7 @@ Test cases check the assistant before a change goes live. This task looks at rea
 
 ## Builds on
 
-- `docs/tasks/telegram-thumbs.task.md`, `docs/tasks/conversation-feedback.task.md` and the task `judge-follow-up`. **Start only when all three are merged**: before the last one the judge calls right answers not grounded.
+- `src/homespeaker/marked/`, the store of sent and marked answers, and the findings that `docs/tasks/conversation-feedback.task.md` adds to it. **Start only when that task is merged.**
 - `src/homespeaker/evaluation/judge.py`: `ask`, `ToJudge`, `score_of`, `load_prompts` and `QUALITIES`. Use them as they are; the rubrics belong to the judge. `ask` blocks for up to 120 seconds and does not try again.
 - `src/homespeaker/tracing.py`: `new_trace_context`, `new_session_name` and the rules for sending to Phoenix. The new sender is a module of its own that keeps those rules.
 - Phoenix 23.2.0, tried by hand: `POST /v1/trace_annotations` takes a label, a score, an explanation and metadata. The same trace, name and identifier overwrites. With `sync=true` a trace that has not arrived gives 404; without it the answer is 200 and the annotation can be lost. An annotation is deleted with its trace.
@@ -15,7 +15,7 @@ Test cases check the assistant before a change goes live. This task looks at rea
 - **Which answers are judged:** each with a bad sign (a thumbs-down, a finding `bad`, or a case of an answered question), and of the others 1 in 10 at random. At most 10 answers a day and 7.50 dollars a calendar month. Each score says why its answer was chosen, and a share of good answers is computed from the random ones only, because the others were chosen for being bad.
 - **The judge is not told how the person reacted**, so that the two stay independent.
 - **A judge's score is never a rating.** Only a person's button press is.
-- **The trace id comes from the brain**, as an optional field of `Reply` and of an outbox message, null when tracing is off. For a handed-over spoken question it is that of the turn. The bot sends no trace context.
+- **The trace id comes from the brain**, as an optional field of `Reply` and of an outbox message, null when tracing is off. `Details` in `src/homespeaker/marked/answers.py` refuses unknown fields, so an older bot sends an answer with the new field without buttons: the setup guide says to update the brain and the bot together. For a handed-over spoken question it is that of the turn. The bot sends no trace context.
 - **Conversations on Telegram get a random session name**, made by `new_session_name` and never from a chat or account number, not even as a hash. A new one begins after 30 quiet minutes, the end of a conversation. This changes TRACE-B11 and TRACE-AC10.
 - **The history of scores holds no words** and is kept for a year. What has words goes with its trace or its store.
 - `SPEAKER_CASE_DAYS=0` turns the judging off.
