@@ -22,7 +22,7 @@ The owner has no way to say from a chat whether an answer of the smart agent was
 - U2: Assumed: after a take-back the answer is kept until 2 days after it was sent, and never less than a day after the take-back (MARK-B19). If wrong: a correction of a wrong tap finds the answer gone, or unmarked words stay longer than wanted
 - U3: Assumed: with `SPEAKER_CASE_DAYS=0` the reasons and the take-back still work, and an answer taken back is deleted and loses its buttons (BTN-B9, BTN-B11, MARK-B23). If wrong: the buttons still change what is kept in a home that turned them off, or a wrong mark can only be removed by the command
 - U4: Assumed: `question` of a task's answer is the whole request the task was started for, `asked_at` is when the task's run began and `answer` keeps the request line, as it was sent. The kept tasks hold the request and the start, and no chat message (`src/homespeaker/brain/tasks.py`, lines 31-59; `src/homespeaker/brain/service.py`, lines 214-216). If wrong: the brain must also keep the chat message and its time for each task
-- U5: Answered: a late message leaves from the run itself, which holds its tool calls, earlier exchanges and model calls with their prompts (`src/homespeaker/brain/service.py`, lines 678-758). A task's end holds tool calls in memory alone (lines 180-181, 509-515), and the kept tasks keep its model calls without their prompts (`src/homespeaker/brain/tasks.py`, lines 213-217). So after a restart (`service.py`, lines 544-566) `tool_calls` is null and `prompts` is empty, while `models` is still known (BTASK-B33)
+- U5: Answered: a late message leaves from the run itself, which holds its tool calls, earlier exchanges and model calls with their prompts (`src/homespeaker/brain/service.py`, lines 678-758). A task's end holds tool calls in memory alone (lines 180-181, 509-515), and the kept tasks keep its model calls without their prompts (`src/homespeaker/brain/tasks.py`, lines 213-217). So after a restart (`service.py`, lines 544-566) `tool_calls` is null and `prompts` is empty (BTASK-B33), while `models` holds those of the model calls that could be kept (`service.py`, lines 426-431)
 
 ## Changed documents
 
@@ -51,7 +51,7 @@ The owner has no way to say from a chat whether an answer of the smart agent was
 - OUT-B16: read in `src/homespeaker/outbox.py` (lines 60-69), where a file that does not validate is dropped; follows the task's rule that no answer is lost because of the buttons
 - OUT-B17: follows the task's rule that an answer whose words cannot be kept is sent without buttons; read in `src/homespeaker/outbox.py` (lines 36-57)
 - BTASK-B33: read in `src/homespeaker/brain/service.py` (lines 180-181, 544-566) and `src/homespeaker/brain/tasks.py` (lines 213-217); the same limit as CASE-B35
-- MARK-B7: `earlier` holds every exchange a spoken question brought (BRAIN-B18), one for a written one (BRAIN-B35) and none for a task; the case of a spoken question takes the last only (`src/homespeaker/brain/service.py`, lines 714-723)
+- MARK-B7: a written question's `earlier` is the previous exchange that a reply holds (BRAIN-B35, `src/homespeaker/brain/reply_parts.py`, lines 53-76), and a task's model is sent nothing of its chat (BTASK-B7). Holding every exchange that a spoken question brought is discovery's choice: a case of one takes the last only (`src/homespeaker/brain/service.py`, lines 714-723)
 - MARK-B12: TRACE-B19 names prompts and versions; `prompts` is empty where the requests are not known (`src/homespeaker/brain/tasks.py`, lines 213-217)
 - MARK-B13: each model call names its model (`src/homespeaker/records.py`, lines 40-55); listing each once is discovery's choice
 - MARK-B26: the listing's time is `asked_at`, as the listing of cases shows when a question was asked (`src/homespeaker/unanswered/text.py`, lines 13-38)
@@ -63,6 +63,7 @@ The owner has no way to say from a chat whether an answer of the smart agent was
 ## Left to the plan
 
 - U6: how `result_cut` is told for a result of exactly the length at which a reply cuts, without a new field of the socket (`src/homespeaker/brain/reply_parts.py`, lines 25-50)
+- Whether the texts of `earlier` are kept cut as a reply cuts them (BREC-B35), which nothing marks as `result_cut` does a result (`src/homespeaker/brain/reply_parts.py`, lines 53-76)
 - U7: in what form the person is told that a press or a take-back cannot be kept, and that an answer is too old, also where Telegram takes no reply to the press (research note F6)
 - U8: what an older bot does with a message that holds details; the outbox's model sets no rule on unknown fields (`src/homespeaker/outbox.py`, lines 26-33), and the library's default is to ignore them
 - U9: the form of a marked answer's `id`

@@ -82,7 +82,7 @@ WHEN an answer is marked bad THE bot SHALL show under it, as buttons, the reason
 
 ### BTN-B9 A tap adds a reason or takes it away
 
-WHEN the account taps a reason under an answer marked bad THE bot SHALL add that reason to the mark where the mark lacks it and take it away where the mark has it.
+WHEN an approved account taps a reason under an answer in its chat that is marked bad THE bot SHALL add that reason to the mark where the mark lacks it and take it away where the mark has it.
 
 - GIVEN a bad mark WHEN `Didn't help` and `Too long` are tapped THEN `reasons` holds `not_helpful` and `too_long` and both show as chosen
 - GIVEN a chosen reason WHEN it is tapped a second time THEN the mark lacks it and it shows as not chosen
@@ -90,14 +90,14 @@ WHEN the account taps a reason under an answer marked bad THE bot SHALL add that
 
 ### BTN-B10 A take-back shows the thumbs
 
-WHEN the account takes a mark back while `SPEAKER_CASE_DAYS` is above 0 THE bot SHALL remove the kept mark with its reasons and show the two thumbs under the answer.
+WHEN an approved account takes back the mark of an answer in its chat while `SPEAKER_CASE_DAYS` is above 0 THE bot SHALL remove the kept mark with its reasons and show the two thumbs under the answer.
 
 - GIVEN a bad mark with a reason WHEN it is taken back THEN `homespeaker marked` does not list the answer and both thumbs show
 - GIVEN that answer WHEN the thumbs-up is pressed THEN it is marked good with no reason
 
 ### BTN-B11 A take-back with zero days removes the buttons
 
-WHEN the account takes a mark back while `SPEAKER_CASE_DAYS` is 0 THE bot SHALL remove the buttons under the answer.
+WHEN an approved account takes back the mark of an answer in its chat while `SPEAKER_CASE_DAYS` is 0 THE bot SHALL remove the buttons under the answer.
 
 - GIVEN `SPEAKER_CASE_DAYS=0` and a marked answer WHEN the mark is taken back THEN the answer has no button and nothing of it is kept (MARK-B23)
 

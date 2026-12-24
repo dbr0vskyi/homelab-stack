@@ -74,13 +74,13 @@ WHEN the store keeps an answer THE store SHALL hold with it a new `id`, `asked_a
 - GIVEN the late answer to a spoken question WHEN it is kept THEN `way_in` is `speaker`, `question` is what was heard and `answer` is the text that the owner got
 - GIVEN the answer of a background task WHEN it is kept THEN `question` is the request the task was started for and `answer` is the whole message, the line with the request included
 
-### MARK-B7 A kept answer holds the exchanges before it
+### MARK-B7 A kept answer holds earlier exchanges
 
-WHEN the store keeps an answer THE store SHALL hold as `earlier` the exchanges (CONV-B1) that came before its question, each a question and an answer, as a list that is empty where there were none.
+WHEN the store keeps an answer THE store SHALL hold as `earlier` a list of exchanges (CONV-B1), empty where there is none: the previous exchange of the chat for a written question (BRAIN-B35), every exchange that a spoken question brought (BRAIN-B18), the oldest first, and none for a background task.
 
-- GIVEN a written question after an answered one in its chat WHEN its answer is kept THEN `earlier` holds that one exchange (BRAIN-B35)
-- GIVEN a spoken question that brought two earlier exchanges (BRAIN-B18) WHEN its late answer is kept THEN `earlier` holds both, the older first
-- GIVEN the answer of a background task WHEN it is kept THEN `earlier` is empty
+- GIVEN a written question in a chat with two answered questions before it WHEN its answer is kept THEN `earlier` holds the later of those two only
+- GIVEN a spoken question that brought two earlier exchanges WHEN its late answer is kept THEN `earlier` holds both, the older first
+- GIVEN the answer of a background task asked for in a chat with answered questions before the request WHEN it is kept THEN `earlier` is empty
 
 ### MARK-B8 A kept answer holds what was read aloud
 
@@ -262,7 +262,7 @@ WHEN the setup guide is read THE repository SHALL say in it what the two buttons
 - MARK-AC2 (MARK-B2, MARK-B3): Every file of a kept answer is readable and writable by its owner only, and a write that fails leaves no new file and the file that was there unchanged
 - MARK-AC3 (MARK-B4, MARK-B5): A kept answer that quotes a set key holds `**********` in its place, and holds an account number only in what names its chat
 - MARK-AC4 (MARK-B6, MARK-B8): Kept answers of a written question, a late spoken one and a background task each hold an id, `asked_at` with its zone, `way_in`, the question, the whole text sent and a `spoken` that is null
-- MARK-AC5 (MARK-B7): `earlier` holds the previous exchange of a written question, both exchanges that a spoken one brought, and none for a background task
+- MARK-AC5 (MARK-B7): For a written question in a chat with two answered ones before it, `earlier` holds the later of the two only; for a spoken question it holds every exchange that it brought, the oldest first; and for a background task's answer it is empty
 - MARK-AC6 (MARK-B9, MARK-B10, MARK-B11): `tool_calls` is empty where no call was made and null where not all are known, and otherwise holds each call's name, arguments and result, with `result_cut` true for a shortened one
 - MARK-AC7 (MARK-B12, MARK-B13): `prompts` names each carried prompt with the version sent and `models` each asked model once, and both are empty where the requests are not known
 - MARK-AC8 (MARK-B14): A marked answer holds `good` or `bad`, a `marked_at` with its zone that a reason does not move, and `signal` `button` for a press
