@@ -37,7 +37,13 @@ The plan's commands are `uv run pytest` and `make check`. They are run once, aft
 - Phase 4: lines the process writes before the transcriber's first recording are logged in the reader's own context. A process that replaces a failed one loads in the context of the latest request, so its `DEBUG` loading lines wait, and are dropped, with that request's follow-up turn
 - After the phases: added one test to `tests/test_trams_tool.py` for AC 10, as the tests of rows 1.1 and 1.2 call `find_stop` with a stop list that the system reads from the timetable. The code was already there, so this test was not seen to fail first
 - After the phases: the test of the gateway and `voice-check` in `tests/test_second_hearing.py` now asserts the whole second hint from the cached timetable and also carries HEAR-AC6 and AC 2
+- After the review: `test_a_result_without_departures_names_no_stop` in `tests/test_trams_tool.py` no longer carries TTOOL-AC20, which the test before it proves; `tests/test_trams_tool.py` then gave 67 passed
+
+## Faults of the plan
+
+- Rows 4.21 and 4.23 make CFG-B8 and CFG-AC8 of `docs/specs/settings.spec.md` false, and the plan does not name that spec. CFG-B8 excepts only the DEBUG lines of the agent's turn on a follow-up question. The lines of speech-to-text in a follow-up turn not meant for the speaker are now dropped too, those that quote nothing included, and so are the DEBUG loading lines of a process that replaces a failed one during such a turn. The spec and the code are left as the plan has them; the change to CFG-B8 and CFG-AC8 and its test need rows
+- Row 3.5 puts FUP-AC13 on a test of `tests/test_whisper_program.py` that asserts only the end-of-recording marker and would pass if the gateway held no follow-up line. The label stays, as the row requires it. FUP-AC13 itself is proved by `tests/test_second_hearing.py::test_the_lines_of_a_follow_up_turn_wait_until_it_is_meant`; the row can prove AC 8 instead
 
 ## Specs read beside the plan's
 
-Searched `docs/specs/` for what the changed source files give to the outside. Read the matching behaviours in `agent-cases`, `agent-traces`, `case-check`, `overview`, `question-journal`, `question-cases`, `question-recording`, `speaker-setup` (SPS-B22, SPS-B23), `text-agent` and `voice-hand-over`; none is made false by this change.
+Searched `docs/specs/` for what the changed source files give to the outside. Read the matching behaviours in `agent-cases`, `agent-traces`, `case-check`, `overview`, `question-journal`, `question-cases`, `question-recording`, `speaker-setup` (SPS-B22, SPS-B23), `text-agent` and `voice-hand-over`; none of these is made false by this change. `settings` (CFG-B8, CFG-AC8) is made false: see Faults of the plan.

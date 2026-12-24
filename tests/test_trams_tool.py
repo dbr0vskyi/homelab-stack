@@ -715,7 +715,7 @@ def test_a_result_with_departures_names_its_stop(
 
 
 @pytest.mark.parametrize("asked", ["Hogwarts", "dworzec glowny"], ids=["unknown", "several"])
-# TTOOL-AC20, AC 11
+# A result that lists no departures is about no one stop.
 def test_a_result_without_departures_names_no_stop(world: World, asked: str) -> None:
     result, _ = ask_tool(stop=asked)
 
