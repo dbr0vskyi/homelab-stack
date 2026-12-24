@@ -172,23 +172,16 @@ def passes(path: Path, result: AgentResult) -> bool:
 
 
 # EVAL-B47, EVAL-AC49, AC 1, AC 2
-@pytest.mark.parametrize(
-    ("answer", "handed_over", "holds"),
-    [
-        ("Rain soon.", False, True),
-        ("It may rain later today.", False, False),  # each alternative lacks something
-        ("Sorry.", True, True),
-    ],
-)
-def test_a_list_of_alternatives_holds_when_one_of_them_does(
-    tmp_path: Path, answer: str, handed_over: bool, holds: bool
-) -> None:
+def test_a_list_of_alternatives_holds_when_one_of_them_does(tmp_path: Path) -> None:
     item = "any_of: [[{contains: rain}, {max_words: 3}], [{handed_over: true}]]"
     path = write(tmp_path, case_file(item))
+    short = AgentResult(answer="Rain soon.", tool_calls=[], seconds=1.0)
+    long = AgentResult(answer="It may rain later today.", tool_calls=[], seconds=1.0)
+    passed_on = AgentResult(answer="Sorry.", tool_calls=[], seconds=1.0, handed_over=True)
 
-    result = AgentResult(answer=answer, tool_calls=[], seconds=1.0, handed_over=handed_over)
-
-    assert passes(path, result) is holds
+    assert passes(path, short)
+    assert not passes(path, long)  # each alternative lacks something
+    assert passes(path, passed_on)
 
 
 LODZ = ToolCall("weather", {"city": "Łódź"})
