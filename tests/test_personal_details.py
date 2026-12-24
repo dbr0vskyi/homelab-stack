@@ -15,6 +15,12 @@ import pytest
 from homespeaker.personal_details import report, shapes, words
 from homespeaker.personal_details.shapes import Shape
 
+# The line of a refusal that says which address to set.
+ADDRESS_HINT = (
+    "Then set the address that page shows: git config user.email "
+    "'<your GitHub number and name>@users.noreply.github.com'"
+)
+
 DEFAULT_LIST = Path(".config/homelab/private-words.txt")
 
 
@@ -531,8 +537,7 @@ def test_a_report_names_the_kind_and_the_place_and_repeats_nothing(home: Path) -
     assert has("an email address", "author's address")
     assert has("an email address", "0123456789", "committer's address")
     assert has("a private word", "line 2", "text")
-    assert "git config user.email" in output
-    assert "users.noreply.github.com" in output
+    assert ADDRESS_HINT in lines
 
 
 # PERS-B13

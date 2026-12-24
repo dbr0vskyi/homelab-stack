@@ -22,6 +22,12 @@ from homespeaker.personal_details import command, words
 from homespeaker.personal_details.__main__ import main
 from tests.conftest import REPO_ROOT
 
+# The line of a refusal that says which address to set.
+ADDRESS_HINT = (
+    "Then set the address that page shows: git config user.email "
+    "'<your GitHub number and name>@users.noreply.github.com'"
+)
+
 PACKAGE = Path("src/homespeaker/personal_details")
 INSTALL = REPO_ROOT / "scripts" / "install-hooks.sh"
 
@@ -575,8 +581,7 @@ def assert_address_refusal(refusal: str) -> None:
     assert "an email address" in refusal
     # The name GitHub gives the setting that turns its private address on.
     assert "Keep my email addresses private" in refusal
-    assert "git config user.email" in refusal
-    assert "users.noreply.github.com" in refusal
+    assert ADDRESS_HINT in refusal.splitlines()
     assert BAD_ADDRESS not in refusal
 
 
