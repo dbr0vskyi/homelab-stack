@@ -105,4 +105,4 @@ def test_the_case_files_of_the_repository_name_their_suites_and_prompts() -> Non
         "voice-research": ["voice-research"],
     }
     brain = ("chat", "background", "researcher", "voice-research")
-    assert [len(suites[name].cases) for name in brain] == [23, 3, 5, 5]
+    assert [len(suites[name].cases) for name in brain] == [33, 3, 5, 5]

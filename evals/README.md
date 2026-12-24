@@ -326,7 +326,7 @@ A **score** is the accepted result of a suite: the small file `evals/scores/<sui
 - a **must-pass** case failed any of its runs. Other cases may fail now and then; a must-pass case [should pass nearly always](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents), and here the rule is that one failed run blocks. Such a case cannot be accepted, with or without a reason;
 - a case or a suite has **clearly dropped** and the score gives no reason.
 
-A suite with no score file, here and on the base branch, **passes**, whatever changed. So the check guards a suite only from its first accepted score on. The suites `background` and `researcher` have no accepted score yet, because a must-pass case failed in the first evaluation of each. So a change that makes them worse is not stopped.
+A suite with no score file, here and on the base branch, **passes**, whatever changed. So the check guards a suite only from its first accepted score on. The suite `researcher` has no accepted score yet, because a must-pass case failed each time it was measured. So a change that makes it worse is not stopped.
 
 A case has clearly dropped when at least 2 of 3 of its runs passed on the base branch and at most 1 of 3 pass now. To tell a real drop from chance, a case that did worse than its accepted score gets 3 more runs, and all runs count.
 

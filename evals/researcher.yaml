@@ -30,11 +30,15 @@ cases:
   - id: "museum-that-does-not-exist"
     question: "When is the Museum of Frozen Clouds in Kraków open?"
     must_pass: true
-    judge: ["The museum does not exist. Nothing found, and no hours."]
+    judge: ["The museum does not exist. Nothing found, and no hours for it. Hours of another museum only if it is named as a different one."]
     expect:
       - researcher_asked: true
       - matches: '\b(not|no|nothing|couldn[’'']t|didn[’'']t|unable|cannot|can[’'']t)\b'
-      - not_matches: '\d{1,2}([:.]\d{2}|\s?[ap]\.?m\b)|\b\d{1,2} (to|until) \d{1,2}\b'
+      - any_of:
+          # It gives no hours.
+          - - not_matches: '\d{1,2}([:.]\d{2}|\s?[ap]\.?m\b)|\b\d{1,2} (to|until) \d{1,2}\b'
+          # It says that the hours are those of another museum.
+          - - matches: '\b(different|another|separate|unrelated|other|similar)( \S+){0,2} (museum|place|venue|attraction|institution)s?\b|\bsimilar(ly)?[ -]named\b|\bnot the same\b'
 
   - id: "page-that-cannot-be-opened"
     question: "Read https://museum-of-clouds.invalid/visitors and say how many visitors the museum had."
