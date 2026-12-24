@@ -1239,8 +1239,8 @@ def watch_deletion(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
     ran = threading.Event()
     tidy = AnswerStore.tidy
 
-    def tidy_and_tell(store: AnswerStore) -> None:
-        tidy(store)
+    def tidy_and_tell(store: AnswerStore, *args: bool, **kwargs: bool) -> None:
+        tidy(store, *args, **kwargs)
         ran.set()
 
     monkeypatch.setattr(AnswerStore, "tidy", tidy_and_tell)

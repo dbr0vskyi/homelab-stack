@@ -17,7 +17,16 @@ import pytest
 from homespeaker import cli
 from homespeaker.conversation import Exchange
 from homespeaker.marked import store
-from homespeaker.marked.answers import Details, KeptAnswer, Reason, Signal, Verdict, details_of
+from homespeaker.marked.answers import (
+    Details,
+    Finding,
+    KeptAnswer,
+    Reason,
+    Signal,
+    SignKind,
+    Verdict,
+    details_of,
+)
 from homespeaker.marked.store import AnswerStore
 from homespeaker.records import Carried, ModelCall, ToolCall
 from homespeaker.settings import Settings
@@ -618,6 +627,104 @@ def test_marked_lists_and_deletes_marked_answers_only(data_dir: Path) -> None:
     kept.delete_all_marked()
 
     assert files(data_dir) == {f"{unmarked}.json"}
+
+
+def a_finding() -> Finding:
+    return Finding(
+        verdict=Verdict.BAD,
+        kind=SignKind.ASKED_AGAIN,
+        reasons=[],
+        sentence="The person asked twice.",
+        read_at=NOW,
+    )
+
+
+# AC 6: a file without a finding is what an older program wrote and can still read.
+def test_a_file_without_a_finding_is_read_and_written_without_one(data_dir: Path) -> None:
+    kept = answers()
+    answer_id = keep(kept)
+    assert "finding" not in read_file(data_dir, answer_id)
+
+    assert held(kept, answer_id).finding is None
+    kept.mark(answer_id, Verdict.GOOD)
+
+    assert "finding" not in read_file(data_dir, answer_id)
+
+
+# MARK-AC24, AC 7
+def test_a_damaged_file_is_listed_by_neither_listing_and_stays(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = Clock()
+    kept = answers(clock)
+    whole, damaged = keep(kept), keep(kept)
+    for answer_id in (whole, damaged):
+        kept.mark(answer_id, Verdict.GOOD)
+        kept.add_finding(answer_id, a_finding())
+    file = file_of(data_dir, damaged)
+    file.write_text(file.read_text(encoding="utf-8")[:40])
+    age(file, NOW - 400 * 24 * HOUR)
+
+    assert [answer.id for answer in kept.marked()] == [whole]
+    assert [answer.id for answer in kept.with_findings()] == [whole]
+
+    clock.at = NOW + timedelta(days=400)
+    kept.tidy()
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    answers(clock).tidy(at_start=True)
+    answers(clock).tidy_findings(at_start=True)
+
+    assert file.exists()
+
+
+# MARK-AC27, MARK-AC18, AC 7
+@pytest.mark.parametrize("everything", [False, True])
+def test_deleting_a_marked_answer_with_a_finding_removes_the_mark_only(
+    data_dir: Path, everything: bool
+) -> None:
+    clock = Clock()
+    kept = answers(clock)
+    plain, found = keep(kept), keep(kept)
+    kept.add_finding(found, a_finding())
+    for answer_id in (plain, found):
+        kept.mark(answer_id, Verdict.BAD)
+        kept.toggle_reason(answer_id, Reason.TOO_LONG)
+    assert "finding" not in held(kept, found).shown()
+    clock.at = NOW + HOUR
+
+    if everything:
+        assert kept.delete_all_marked() == 2
+    else:
+        assert kept.delete_marked(plain)
+        assert kept.delete_marked(found)
+
+    assert files(data_dir) == {f"{found}.json"}
+    left = held(kept, found)
+    assert (left.verdict, left.marked_at, left.signal, left.reasons) == (None, None, None, [])
+    assert left.taken_back_at is None
+    assert left.finding == a_finding()
+    assert kept.marked() == []
+
+
+# MARK-AC11, MARK-AC14, AC 7, AC 11
+def test_the_rules_for_answers_without_a_finding_leave_one_with_it(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = Clock()
+    kept = answers(clock)
+    plain, found = keep(kept), keep(kept)
+    kept.add_finding(found, a_finding())
+
+    clock.at = NOW + 72 * HOUR
+    kept.tidy()  # the 48 hours, as at and after a start
+
+    assert files(data_dir) == {f"{found}.json"}
+    assert not file_of(data_dir, plain).exists()
+
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    answers(clock).tidy()
+
+    assert files(data_dir) == {f"{found}.json"}
 
 
 # MARK-AC15, AC 9
