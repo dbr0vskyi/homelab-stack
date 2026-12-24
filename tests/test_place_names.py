@@ -18,7 +18,9 @@ def test_the_repositorys_places_are_given_to_speech_to_text_as_hints(
     # AC 13: one name per line; `#` comments and blank lines are not names.
     lines = (line.strip() for line in PLACE_NAMES.read_text(encoding="utf-8").splitlines())
     names = {line for line in lines if line and not line.startswith("#")}
-    assert names >= {"Wawel", "Rondo Mogilskie", "Bronowice"}
+    # AC 9
+    assert names >= {"Wawel", "Rondo Mogilskie"}
+    assert "Bronowice" not in names
 
     engine = fake_faster_whisper(monkeypatch)
 

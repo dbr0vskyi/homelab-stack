@@ -165,12 +165,12 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 5.1 | test | R16 | `tests/test_agent.py` | AGT-AC71 | The line of the whole-prompt test holds the sentence of AGT-B72 right after its first and the example `no tram leaves Wawel in the next hour towards Bronowice or Kombinat`, word for word as in the triage note; its label comment gains `AGT-AC71, AC 12` | |
-| 5.2 | code | R16 | `src/homespeaker/instructions.md` | | In the line that begins `Say with every tram you name`, add `Name the stop once in every answer about trams, by the name in the result.` after the first sentence and put `Wawel` into the example of the next one; nothing else changes | |
-| 5.3 | test | R12 | `tests/test_place_names.py` | AC 9 | Labelled `# AC 9`: the list holds `Wawel` and `Rondo Mogilskie` and does not hold `Bronowice` | |
-| 5.4 | code | R12 | `src/homespeaker/place_names.txt` | | Remove the line `Bronowice` | |
-| 5.5 | docs | R1, R2 | `docs/setup-guide.md` | | Under the voice gateway, at the line on how long speech-to-text takes: a question that sounds like one about trams is transcribed a second time with the busiest stops of the cached timetable as hints, which takes additional time | |
-| 5.6 | docs | R1, R13, R14 | `CHANGELOG.md` | | Under Unreleased, Changed: a spoken tram question is heard a second time with the busiest stops as hints; a part of a stop name counts from the start of a word; tram answers name the stop, and the tool's result holds `stop` | |
+| 5.1 | test | R16 | `tests/test_agent.py` | AGT-AC71 | The line of the whole-prompt test holds the sentence of AGT-B72 right after its first and the example `no tram leaves Wawel in the next hour towards Bronowice or Kombinat`, word for word as in the triage note; its label comment gains `AGT-AC71, AC 12` | ✓ 2026-12-24 |
+| 5.2 | code | R16 | `src/homespeaker/instructions.md` | | In the line that begins `Say with every tram you name`, add `Name the stop once in every answer about trams, by the name in the result.` after the first sentence and put `Wawel` into the example of the next one; nothing else changes | ✓ 2026-12-24 |
+| 5.3 | test | R12 | `tests/test_place_names.py` | AC 9 | Labelled `# AC 9`: the list holds `Wawel` and `Rondo Mogilskie` and does not hold `Bronowice` | ✓ 2026-12-24 |
+| 5.4 | code | R12 | `src/homespeaker/place_names.txt` | | Remove the line `Bronowice` | ✓ 2026-12-24 |
+| 5.5 | docs | R1, R2 | `docs/setup-guide.md` | | Under the voice gateway, at the line on how long speech-to-text takes: a question that sounds like one about trams is transcribed a second time with the busiest stops of the cached timetable as hints, which takes additional time | ✓ 2026-12-24 |
+| 5.6 | docs | R1, R13, R14 | `CHANGELOG.md` | | Under Unreleased, Changed: a spoken tram question is heard a second time with the busiest stops as hints; a part of a stop name counts from the start of a word; tram answers name the stop, and the tool's result holds `stop` | ✓ 2026-12-24 |
 
 ## 3. Verification
 
