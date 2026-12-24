@@ -42,6 +42,7 @@ from langgraph.types import StateSnapshot
 from homespeaker import prompts
 from homespeaker.agent import default_tools
 from homespeaker.brain import limits
+from homespeaker.brain.feature_requests import feature_request_tool
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import ReminderStore, reminder_tools
@@ -286,6 +287,7 @@ class Assistant:
             if tasks is not None and not terminal:  # the terminal has no chat (BTASK-B2)
                 used.append(prompts.load("chat-tasks"))
                 tools += tasks.tools(web)
+                tools.append(feature_request_tool(self.settings, now=self.now))
             # The `task` tool is made inside the graph, so it is not counted here.
             # `LimitMiddleware` counts it before the first request is sent.
             limits.check_current_message(SystemMessage(_system_text(used)), asked, tools)
