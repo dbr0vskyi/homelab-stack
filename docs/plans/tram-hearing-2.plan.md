@@ -20,7 +20,8 @@ specs: [docs/specs/second-hearing.spec.md, docs/specs/voice-turn.spec.md, docs/s
 - `WhisperTranscriber.__init__` gains keyword arguments with defaults, so that today's calls in the tests stay valid: `names` (the first hint's names, settings first, none twice), `busy_stops: Callable[[], Sequence[str]] | None` (`None`: never a second hearing), `first_seconds=4.0`, `second_seconds=4.0`. `make_transcriber` passes its `names` and takes `busy_stops` the same way. `check.load_speech_models` passes `functools.partial(busiest_stops, settings.data_dir)`; the gateway loads its models through it, so `gateway/service.py` and `voice/check.py`'s flow need no other change.
 - `Transcriber.transcribe(pcm) -> str` keeps its signature and returns the transcript: the text that counts.
 - Order inside `_transcribe`, under the lock: first `_ask` within `recording_seconds` (12 s, as today); apply the sound-label rule (TURN-B42) to the text; stop there unless it holds a tram word, is not `is_ending`, was written within `first_seconds` of the `_ask`, fewer than 25 first names exist and `busy_stops` is set; read the stops with `await asyncio.to_thread(busy_stops)`; stop there when it gives none; build the hint with `example_questions(names + more)`, where `more` is the first `min(20, 25 - len(names))` busy stops not in `names` as written; second `_ask` within `second_seconds`; apply TURN-B42 to it; return it if it holds a tram word, else the first.
-- Giving up: an exception from the second `_ask` (a timeout included) kills the process, starts a new one as a failed first hearing does, and returns the first text. An exception while reading the stops returns the first text and leaves the process alone. Both write one warning on the logger of `speech_to_text.py`, `The second hearing was given up: <error type>`, which quotes no text. A `BaseException` still stops the process and is raised.
+- Giving up: an exception from the second `_ask` (a timeout included) kills the process, starts a new one as a failed first hearing does, writes the warning `The second hearing was given up: <error type>` and returns the first text. A `BaseException` still stops the process and is raised.
+- A failed read of the busy stops is not a given-up second hearing, as none has begun: it returns the first text, leaves the process alone and writes its own warning, `No second hearing, the busy stops could not be read: <error type>`. Both warnings are on the logger of `speech_to_text.py` and quote no text.
 - A replaced first text is logged once at `DEBUG` (`Replaced first text: …`); a discarded second text is not logged.
 - Protocol: after the settings line, a request is the hint (4 bytes of length and UTF-8 bytes; length 0 means the hint of the settings) and then the recording (length and bytes). The reply is unchanged.
 - In `whisper_program.py` the `encode` override keeps its results in a dictionary keyed by the bytes of the cut features. The dictionary is emptied whenever a request's recording differs from the one before. This does not depend on how often faster-whisper calls `encode` in one transcription (U6), and nothing of it is printed, logged or written.
@@ -38,17 +39,17 @@ specs: [docs/specs/second-hearing.spec.md, docs/specs/voice-turn.spec.md, docs/s
 | Line | Settled by |
 |---|---|
 | U3, a tram word in a sound label | R1: labels alone are no words; beside words the label stays in the text and counts |
-| U4, the same recording and the same copy | R10, R7 and the design: the recording's bytes; the file's inode, time and size |
+| U4, the same recording and the same copy | R10, R7 and the design: the recording's bytes; the file's inode, time and size, once for each copy |
 | U5, logging the replaced text | R11 |
 | U6, `encode` | R10: the cache is keyed by content |
-| U7, a wake word during a hearing; the given-up line | No cancelling code: the transcription task is shielded as today and both hearings finish, at most 4 s more for the next recording; TURN-B14 and TURN-B15 already hold. The line is that of R5 |
+| U7, a wake word during a hearing; the given-up line | No cancelling code: the transcription task is shielded as today and both hearings finish, at most 4 s more for the next recording; TURN-B14 and TURN-B15 already hold. The line is that of the design's "Giving up" |
 | U8, documents | Docs to update |
 | U9, empty text and leading sign | R13 |
 | Another recording between two hearings | None can come: one lock holds both; R10 holds in any case |
 | The process keeps only the last recording | R10 |
 | The next recording waits while the new process loads | R5: it takes the lock after the new process has loaded, as after a failed first hearing |
 | 20 s of TURN-B12 over both hearings | No change: the turn's deadline is untouched |
-| A failure while reading the busy stops | R5 |
+| A failure while reading the busy stops | R3, and the design for its own warning |
 | Platforms spelled differently | R7 |
 | Fewer than 20 further stops | R6: those there are; with none further, the second hint lists the first names |
 | Long names past the model's 223 tokens | No change: the task bounds the list at 25 names and no criterion bounds tokens |
@@ -62,11 +63,11 @@ specs: [docs/specs/second-hearing.spec.md, docs/specs/voice-turn.spec.md, docs/s
 |---|---|---|---|
 | R1 | AC 1 | A recording is heard a second time when its first text, after the sound-label rule, holds one of the ten words as a whole word in any letter case, save as R2 to R4 say; a text of only words of ending is heard once | HEAR-B1, HEAR-B2, TURN-B42, HEAR-AC1, HEAR-AC2 |
 | R2 | AC 2 | The second hint has the form of the first, lists the first names in their order and then the busiest stops not among them as written, 20 at most and 25 names in all; a first hint of 25 names or more gets no second hearing | HEAR-B4, HEAR-B6, TURN-B34, TURN-B37, HEAR-AC4, HEAR-AC6 |
-| R3 | AC 3 | With no cached timetable that can be read there is no second hearing; an earlier day's copy serves, and no second hearing requests the timetable | HEAR-B5, TRAM-B52, HEAR-AC5, TRAM-AC68 |
+| R3 | AC 3 | With no cached timetable that can be read, a failure while reading it included, there is no second hearing and the first text is the transcript; an earlier day's copy serves, and no second hearing requests the timetable | HEAR-B5, TRAM-B52, HEAR-AC5, TRAM-AC68 |
 | R4 | AC 5 | A first hearing that writes its text more than 4 seconds after it was given the recording is the only one | HEAR-B3, HEAR-AC3 |
-| R5 | AC 5 | A second hearing that fails or has not written its text 4 seconds after it was given the recording is given up with a warning that quotes no text: the first text is the transcript, no speech model counts as failed, and a new process transcribes the next recording; a failure while reading the busy stops also leaves the first text | HEAR-B8, HEAR-B9, TURN-B12, TURN-B28, FUP-B11, HEAR-AC8, HEAR-AC9 |
+| R5 | AC 5 | A second hearing that fails or has not written its text 4 seconds after it was given the recording is given up: the first text is the transcript, no speech model counts as failed, and a new process transcribes the next recording | HEAR-B8, HEAR-B9, TURN-B12, TURN-B28, FUP-B11, HEAR-AC8, HEAR-AC9 |
 | R6 | AC 4 | The transcript is the second text when it holds a tram word and the first otherwise, also when the second is empty; the rules on words of ending, the word of silence, the question asked, the trace and the conversation apply to it | HEAR-B7, FUP-B7, TURN-B5, HEAR-AC7 |
-| R7 | AC 2, AC 3 | The departure board gives the cached timetable's stop names by their calls on every date, names equal without case and diacritics counted together, most first and equal ones alphabetically, made once for each copy, without a download | TRAM-B50, TRAM-B52, TRAM-AC66, TRAM-AC68 |
+| R7 | AC 2, AC 3 | The departure board gives the cached timetable's stop names by their calls on every date, names equal without case and diacritics counted together, most first and equal ones alphabetically, without a download | TRAM-B50, TRAM-B52, TRAM-AC66, TRAM-AC68 |
 | R8 | AC 6 | Turns of the wake word, follow-up turns and `voice-check` follow R1 to R6 through the one transcriber, which gets the busy stops of the data folder where the speech models are loaded | HEAR-B1, HEAR-B7, HEAR-B8, HEAR-AC14 |
 | R9 | AC 6 | The traced and the printed time of speech-to-text run from the start of the first hearing to the end of the second | HEAR-B10, TURN-B21, TURN-B24, HEAR-AC10 |
 | R10 | AC 7 | The speech-to-text process reads a recording's sound once for both hearings, uses nothing read of another recording, keeps it in memory only and writes none of it to a file or a log line | HEAR-B11, HEAR-B12, HEAR-B13, HEAR-AC11, HEAR-AC12, HEAR-AC13 |
