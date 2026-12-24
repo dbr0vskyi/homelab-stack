@@ -261,9 +261,9 @@ def _read(file: Path) -> KeptAnswer | None:
 def tidied(settings: Settings) -> Iterator[None]:
     """Tidy the answers every `TIDY_SECONDS` while the `with` block runs.
 
-    Only 0 days tidies at once too (MARK-B21). Otherwise an answer may have grown
-    old while the bot was stopped, with a press for it still waiting at Telegram
-    (BTN-B19), so the bot gets time to handle that press first.
+    At a start the bot deletes old answers itself, once the presses that waited at
+    Telegram are done (MARK-B35). The first pass here, after `TIDY_SECONDS`, needs no
+    Telegram (MARK-B36). Only 0 days also tidies at once (MARK-B21).
     """
     store = AnswerStore(settings)
     if settings.case_days == 0:

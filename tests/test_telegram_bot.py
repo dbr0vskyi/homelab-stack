@@ -195,6 +195,12 @@ class FakeTelegram(BaseRequest):
         result: object = True
         if name == "getMe":
             result = {"id": 1, "is_bot": True, "first_name": "Bot", "username": "test_bot"}
+        elif name == "getWebhookInfo":
+            result = {
+                "url": "",
+                "has_custom_certificate": False,
+                "pending_update_count": len(self.updates),
+            }
         elif name == "getUpdates":
             # An update waits until an offset drops it.
             offset = int(data.get("offset", 0))
@@ -439,7 +445,8 @@ def test_strangers_and_groups_get_nothing(monkeypatch: pytest.MonkeyPatch) -> No
     assert claude.requests == []
     assert brain.requests == []
     # No answer and no typing sign either.
-    assert {name for name, _ in telegram.calls} <= {"getMe", "getUpdates", "deleteWebhook"}
+    looking = {"getMe", "getUpdates", "deleteWebhook", "getWebhookInfo"}
+    assert {name for name, _ in telegram.calls} <= looking
     assert not (Settings().data_dir / FOLDER).exists()
 
 

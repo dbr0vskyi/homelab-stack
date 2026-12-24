@@ -301,6 +301,14 @@ class Presses:
         """Give up what still waits to be shown."""
         await self._redraws.close()
 
+    async def dispatched_done(self) -> None:
+        """Wait until the presses dispatched so far are done."""
+        # An `asyncio.Lock` serves in the order of asking, so each chat's lock comes
+        # to this only after the presses that asked for it before.
+        for turn in self._turns.values():
+            async with turn:
+                pass
+
     async def handle(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         query = update.callback_query
         assert query is not None  # noqa: S101 (a `CallbackQueryHandler` gets nothing else)

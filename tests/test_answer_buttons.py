@@ -9,11 +9,13 @@ import logging
 import os
 import signal
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+from telegram.error import NetworkError
 from telegram.request import RequestData
 
 from homespeaker import outbox
@@ -57,7 +59,7 @@ NOT_KEPT = "That was not kept. Please try again later."
 IGNORED = "Ignored a press of a button that is not allowed"
 PHOTO = [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]
 # What Telegram is asked while the bot only looks for updates.
-LOOKING = {"getMe", "getUpdates", "deleteWebhook"}
+LOOKING = {"getMe", "getUpdates", "deleteWebhook", "getWebhookInfo"}
 
 
 def details(question: str = QUESTION) -> Details:
@@ -1147,3 +1149,170 @@ def test_a_start_of_the_bot_deletes_by_the_days_and_keeps_marks(
 
     assert held(old) is not None
     assert (held(unmarked) is not None) is unmarked_stays
+
+
+class FirstAskFails(FakeTelegram):
+    """Does not take the first question about how many updates wait."""
+
+    failed = False
+
+    async def do_request(
+        self,
+        url: str,
+        method: str,
+        request_data: RequestData | None = None,
+        *args: object,
+        **kwargs: object,
+    ) -> tuple[int, bytes]:
+        if url.endswith("/getWebhookInfo") and not self.failed:
+            self.failed = True
+            raise NetworkError("Telegram cannot be reached")
+        return await super().do_request(url, method, request_data, *args, **kwargs)
+
+
+@pytest.mark.parametrize("fake", [FakeTelegram, FirstAskFails], ids=["at once", "asked again"])
+# MARK-AC22, AC 1
+def test_a_start_deletes_the_old_answers_that_nobody_marked(
+    monkeypatch: pytest.MonkeyPatch, fake: type[FakeTelegram]
+) -> None:
+    if fake is FirstAskFails:
+        monkeypatch.setattr(bot, "_ASK_AGAIN_SECONDS", 0.01)
+    age = timedelta(hours=50)
+    old, young, marked = keep(ago=age), keep(ago=timedelta(hours=47)), keep(ago=age)
+    AnswerStore(Settings()).mark(marked, Verdict.GOOD)
+    taken_back = keep(ago=age)
+    AnswerStore(Settings()).mark(taken_back, Verdict.GOOD)
+    AnswerStore(Settings()).take_back(taken_back)
+    telegram = fake()
+    telegram.done = lambda: held(old) is None
+
+    pressed(monkeypatch, telegram)
+
+    assert held(old) is None
+    assert all(held(answer_id) is not None for answer_id in (young, marked, taken_back))
+
+
+def watch_deletion(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
+    """An event that is set once a deletion of old answers has run."""
+    ran = threading.Event()
+    tidy = AnswerStore.tidy
+
+    def tidy_and_tell(store: AnswerStore) -> None:
+        tidy(store)
+        ran.set()
+
+    monkeypatch.setattr(AnswerStore, "tidy", tidy_and_tell)
+    return ran
+
+
+# BTN-AC12, AC 1: a deletion that does not wait for the press would run first.
+def test_the_start_deletes_only_after_a_waiting_press_is_done(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    age = timedelta(hours=50)
+    answer_id, other = keep(ago=age), keep(ago=age)
+    deleted = watch_deletion(monkeypatch)
+    mark = AnswerStore.mark
+
+    def held_mark(store: AnswerStore, marked_id: str, verdict: Verdict) -> KeptAnswer | None:
+        deleted.wait(0.5)
+        return mark(store, marked_id, verdict)
+
+    monkeypatch.setattr(AnswerStore, "mark", held_mark)
+    telegram = FakeTelegram(*presses(answer_id, "good"))
+    telegram.done = lambda: held(other) is None
+
+    pressed(monkeypatch, telegram)
+
+    kept = held(answer_id)
+    assert kept is not None
+    assert kept.verdict is Verdict.GOOD
+    assert held(other) is None
+
+
+class HeldSecondFetch(FakeTelegram):
+    """Holds the second request for updates until a deletion ran, or half a second."""
+
+    def __init__(self, deleted: threading.Event, *updates: dict[str, Any]) -> None:
+        super().__init__(*updates)
+        self.deleted = deleted
+        self.fetches = 0
+
+    async def do_request(
+        self,
+        url: str,
+        method: str,
+        request_data: RequestData | None = None,
+        *args: object,
+        **kwargs: object,
+    ) -> tuple[int, bytes]:
+        if url.endswith("/getUpdates"):
+            self.fetches += 1
+            if self.fetches == 2:
+                await asyncio.to_thread(self.deleted.wait, 0.5)
+        return await super().do_request(url, method, request_data, *args, **kwargs)
+
+
+# BTN-AC12, AC 1: Telegram gives at most 100 updates at a time.
+def test_the_start_deletes_only_after_more_waiting_presses_than_one_fetch_gives(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    age = timedelta(hours=50)
+    answer_id, other = keep(ago=age), keep(ago=age)
+    markers = [marker(number) for number in range(1, 101)]
+    last = press(101, f"mark:good:{answer_id}")
+    telegram = HeldSecondFetch(watch_deletion(monkeypatch), *markers, last)
+    telegram.done = lambda: held(other) is None
+
+    pressed(monkeypatch, telegram)
+
+    kept = held(answer_id)
+    assert kept is not None
+    assert kept.verdict is Verdict.GOOD
+    assert held(other) is None
+
+
+class OutOfReachWhile(FakeTelegram):
+    """Cannot be reached with a question about updates while `away` says so."""
+
+    def __init__(self, away: Callable[[], bool], *updates: dict[str, Any]) -> None:
+        super().__init__(*updates)
+        self.away = away
+
+    async def do_request(
+        self,
+        url: str,
+        method: str,
+        request_data: RequestData | None = None,
+        *args: object,
+        **kwargs: object,
+    ) -> tuple[int, bytes]:
+        if url.endswith(("/getUpdates", "/getWebhookInfo")) and self.away():
+            raise NetworkError("Telegram cannot be reached")
+        return await super().do_request(url, method, request_data, *args, **kwargs)
+
+
+# MARK-AC23, AC 1
+def test_the_hourly_deletion_needs_no_telegram(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(marked_store, "TIDY_SECONDS", 0.01)
+    monkeypatch.setattr(bot, "_ASK_AGAIN_SECONDS", 0.01)
+    old = keep(ago=timedelta(hours=50))
+    telegram = OutOfReachWhile(lambda: held(old) is not None, *presses(old, "good"))
+
+    pressed(monkeypatch, telegram)
+
+    assert held(old) is None
+    assert notices(telegram) == [TOO_OLD]
+
+
+# MARK-AC14, AC 1
+def test_with_zero_days_a_waiting_press_is_told_that_it_is_too_old(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answer_id = keep()
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+
+    telegram = pressed(monkeypatch, FakeTelegram(*presses(answer_id, "good")))
+
+    assert notices(telegram) == [TOO_OLD]
+    assert files() == []

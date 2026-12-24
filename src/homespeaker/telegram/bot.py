@@ -25,6 +25,7 @@ from telegram.ext import (
     ContextTypes,
     Defaults,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
@@ -64,6 +65,8 @@ _UPDATES = ["message", "callback_query"]
 _TYPING_SECONDS = 4.0
 _OUTBOX_SECONDS = 1.0
 _RETRY_SECONDS = 30.0
+# How long a start waits before it asks again how many updates wait at Telegram.
+_ASK_AGAIN_SECONDS = 5.0
 # A later update can bring a sent message's words back: a reply or a pin holds the
 # whole of an earlier message, a quote a part of it, and a press of a button the
 # message above it. The pattern finds these fields as the library writes them, in a
@@ -94,6 +97,25 @@ logger = logging.getLogger(__name__)
 type App = Application[Any, Any, Any, Any, Any, Any]
 
 
+class Backlog:
+    """Counts down the updates that waited at Telegram when the bot started."""
+
+    def __init__(self) -> None:
+        self._to_come = 0
+        self.fetched = asyncio.Event()  # set once all of them have come
+
+    def expect(self, count: int) -> None:
+        self._to_come = count
+        if count == 0:
+            self.fetched.set()
+
+    async def handle(self, _: Update, __: ContextTypes.DEFAULT_TYPE) -> None:
+        if self._to_come:
+            self._to_come -= 1
+            if self._to_come == 0:
+                self.fetched.set()
+
+
 class Chat:
     """Asks the brain about the texts of the approved accounts and sends what it says."""
 
@@ -101,6 +123,7 @@ class Chat:
         self._accounts = settings.telegram_accounts
         self._answers = AnswerStore(settings)
         self._presses = Presses(settings)
+        self.backlog = Backlog()
         self._journal = journal
         self._notes = notes
         # One question at a time in each chat, so that answers come in order.
@@ -108,6 +131,9 @@ class Chat:
 
     def add_handlers(self, app: App) -> None:
         approved = filters.ChatType.PRIVATE & filters.User(self._accounts)
+        # Group -1 sees every update before the handler that does the work. Updates
+        # come oldest first, so the first `count` of them are the ones that waited.
+        app.add_handler(TypeHandler(Update, self.backlog.handle), group=-1)
         app.add_handler(MessageHandler(approved & filters.COMMAND, self.greet))
         app.add_handler(MessageHandler(approved & filters.TEXT, self.answer))
         # What Telegram itself writes about a chat, such as that a message was pinned.
@@ -121,6 +147,10 @@ class Chat:
     async def close(self) -> None:
         """Give up what still waits, as at a stop of the bot."""
         await self._presses.close()
+
+    async def presses_done(self) -> None:
+        """Wait until the presses dispatched so far are done."""
+        await self._presses.dispatched_done()
 
     async def greet(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         await _message(update).reply_text(GREETING)
@@ -316,6 +346,18 @@ async def _deliver_always(settings: Settings, bot: Bot) -> None:
         await asyncio.sleep(wait)
 
 
+async def _waiting_updates(bot: Bot) -> int:
+    """How many updates wait at Telegram, asked until it answers."""
+    while True:
+        try:
+            return (await bot.get_webhook_info()).pending_update_count
+        except InvalidToken:  # asking again would not help
+            raise
+        except TelegramError as error:
+            logger.warning("Telegram: %s", type(error).__name__)
+        await asyncio.sleep(_ASK_AGAIN_SECONDS)
+
+
 def _message(update: Update) -> Message:
     assert update.message is not None  # noqa: S101 (`_UPDATES` asks for nothing else)
     return update.message
@@ -349,7 +391,17 @@ def build(settings: Settings) -> App:
     background: list[asyncio.Task[None]] = []
     chat = Chat(settings, journal, notes)
 
+    async def tidy_after_waiting_presses() -> None:
+        # A press that waited may be for an answer that has grown old meanwhile, so
+        # the old answers go only after it (MARK-B35).
+        await chat.backlog.fetched.wait()
+        await chat.presses_done()
+        await asyncio.to_thread(AnswerStore(settings).tidy)
+
     async def start(app: App) -> None:
+        # Asked before the library polls, so that all the waiting updates still count.
+        chat.backlog.expect(await _waiting_updates(app.bot))
+
         async def send(text: str) -> None:
             # Alerts are for the owner, the first account of the list (TGB-B7).
             # The message about cases can be longer than Telegram takes as one.
@@ -360,6 +412,7 @@ def build(settings: Settings) -> App:
 
         background.append(asyncio.create_task(Watch(settings, journal, send, now=utc_now).run()))
         background.append(asyncio.create_task(_deliver_always(settings, app.bot)))
+        background.append(asyncio.create_task(tidy_after_waiting_presses()))
 
     async def stop(_: App) -> None:
         for task in background:
