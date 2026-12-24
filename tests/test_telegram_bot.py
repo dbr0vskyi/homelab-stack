@@ -33,6 +33,8 @@ from homespeaker.brain import server
 from homespeaker.brain.client import Reply, Source
 from homespeaker.brain.messages import NOT_REACHED, Request, failed
 from homespeaker.journal import FOLDER, Journal
+from homespeaker.marked.answers import Verdict
+from homespeaker.marked.store import AnswerStore
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot
@@ -887,6 +889,22 @@ def test_a_long_outbox_message_arrives_whole(monkeypatch: pytest.MonkeyPatch) ->
     assert run(monkeypatch, telegram, FakeClaude()) == 0
     assert len(telegram.sent) == 2
     assert "".join(part for _, part in telegram.sent) == long
+
+
+# BTN-AC16, AC 3
+def test_the_thumbs_of_a_last_part_that_timed_out_mark_the_whole_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    long = "a" * 4096 + "b"
+    asked = FakeTelegram(update(1, text="One?"))
+    asked.timing_out = {2}  # the last part, which carries the thumbs
+    assert run(monkeypatch, asked, FakeClaude(), brain=FakeBrain(long)) == 0
+    _, (_, [[(_, thumb_up), _]]) = asked.sent_buttons
+
+    assert run(monkeypatch, FakeTelegram(press(2, thumb_up)), FakeClaude()) == 0
+
+    [answer] = AnswerStore(Settings()).marked()
+    assert (answer.answer, answer.verdict) == (long, Verdict.GOOD)
 
 
 # OUT-AC7
