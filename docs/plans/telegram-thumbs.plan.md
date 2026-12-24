@@ -176,11 +176,11 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 5.1 | test | R16 | `tests/test_marked_answers.py` | MARK-AC20, AC 15 | The part `### Marking answers` of `docs/setup-guide.md` names the two buttons and reasons, the 2 days, until deleted, `marked/` and the volume, the forms that list, show and delete, and `SPEAKER_CASE_DAYS=0`. Tag `AC 15` | |
-| 5.2 | docs | R16 | `docs/setup-guide.md` | | Add `### Marking answers` under `## The Telegram bot` as design "Documents" says, and have the line on `0` under `### Unanswered questions` say that the buttons are off and marked answers stay | |
-| 5.3 | docs | R6 | `docs/research/telegram-button-presses.rsrch.md` | | Rewrite F1 to say that `run_polling` and `get_updates` are given `message` and `callback_query`, with no line numbers that the change moves | |
-| 5.4 | docs | R14 | `docs/research/telegram-library-log-lines-that-quote-a-message.rsrch.md` | | Rewrite F10 to say that the filter also drops a record that holds `callback_query`, and that the change of buttons is made with the quoting loggers withheld | |
-| 5.5 | docs | R6, R15 | `docs/research/telegram-polling-across-restarts.rsrch.md` | | Rewrite the sentence of F4 to say that the bot and the listing ask for `message` and `callback_query`, neither of which is an edit | |
+| 5.1 | test | R16 | `tests/test_marked_answers.py` | MARK-AC20, AC 15 | The part `### Marking answers` of `docs/setup-guide.md` names the two buttons and reasons, the 2 days, until deleted, `marked/` and the volume, the forms that list, show and delete, and `SPEAKER_CASE_DAYS=0`. Tag `AC 15` | ✓ 2026-12-24 |
+| 5.2 | docs | R16 | `docs/setup-guide.md` | | Add `### Marking answers` under `## The Telegram bot` as design "Documents" says, and have the line on `0` under `### Unanswered questions` say that the buttons are off and marked answers stay | ✓ 2026-12-24 |
+| 5.3 | docs | R6 | `docs/research/telegram-button-presses.rsrch.md` | | Rewrite F1 to say that `run_polling` and `get_updates` are given `message` and `callback_query`, with no line numbers that the change moves | ✓ 2026-12-24 |
+| 5.4 | docs | R14 | `docs/research/telegram-library-log-lines-that-quote-a-message.rsrch.md` | | Rewrite F10 to say that the filter also drops a record that holds `callback_query`, and that the change of buttons is made with the quoting loggers withheld | ✓ 2026-12-24 |
+| 5.5 | docs | R6, R15 | `docs/research/telegram-polling-across-restarts.rsrch.md` | | Rewrite the sentence of F4 to say that the bot and the listing ask for `message` and `callback_query`, neither of which is an edit | ✓ 2026-12-24 |
 
 ## 3. Verification
 

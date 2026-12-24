@@ -62,9 +62,9 @@ The reply to `getUpdates` passes through `Bot._do_post`, so the line of F2 holds
 
 `Bot.get_updates` writes `Error while parsing updates! Received data was %r` with the whole list at CRITICAL, as F5 does for a reply that is not JSON.
 
-### F10 The program's filter finds none of these lines by a press `supported`
+### F10 The program keeps the lines of a press and of changed buttons out `supported`
 
-It drops a record only where the record holds `reply_to_message`, `pinned_message` or `quote` (`src/homespeaker/telegram/bot.py`, lines 63-64 and 274-285). A line about a press or about changed buttons holds the answer as an ordinary message and passes it.
+Its filter drops a record that holds `reply_to_message`, `pinned_message`, `quote` or `callback_query` as a field, so also a line about a press (`src/homespeaker/telegram/bot.py`, `_QUOTED_FIELD`). A line about changed buttons holds the answer as an ordinary message, which the filter does not find: the bot changes the buttons with the quoting loggers withheld (`src/homespeaker/telegram/buttons.py`, `QUOTING_LOGGERS`).
 
 ## Conclusions
 

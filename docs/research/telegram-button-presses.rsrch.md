@@ -19,7 +19,7 @@ The bot is to show buttons under an answer and keep what a press says (gap G5 of
 
 ### F1 A press is an update of its own kind, which the bot does not ask for `confirmed`
 
-A press arrives as a `callback_query` update, apart from `message`, and `allowed_updates` chooses the kinds a bot receives. `run_polling` and `get_updates` are given `["message"]` (`src/homespeaker/telegram/bot.py`, lines 51-52, 348-350 and 368).
+A press arrives as a `callback_query` update, apart from `message`, and `allowed_updates` chooses the kinds a bot receives. `run_polling` and `get_updates` are given `message` and `callback_query` (`src/homespeaker/telegram/bot.py`, `_UPDATES`, `run` and `list_accounts`).
 
 ### F2 The kinds asked for last stay in force and shape what is queued afterwards `supported`
 

@@ -30,11 +30,11 @@ The library moves its offset past the updates it has put in its queue, without w
 
 ### F4 An edit is another kind of update `confirmed`
 
-The Bot API gives an edit as `edited_message`, apart from `message`, and `allowed_updates` chooses the kinds a bot receives. The bot asks for `message` only, when it polls and when it lists accounts.
+The Bot API gives an edit as `edited_message`, apart from `message`, and `allowed_updates` chooses the kinds a bot receives. The bot asks for `message` and `callback_query`, neither of which is an edit, when it polls and when it lists accounts.
 
 ### F5 One request gives at most 100 waiting updates, and reading further takes them away `supported`
 
-The Bot API says of the `limit` of `getUpdates`: "Values between 1-100 are accepted. Defaults to 100." Without an `offset` the updates start with the earliest unconfirmed one. A higher `offset` reaches later ones and confirms those below it (F3). A negative `offset` counts from the newest end, and then "All previous updates will be forgotten". The limit counts updates of every kind that waits: `allowed_updates` "doesn't affect updates created before the call to getUpdates", so edits and other kinds can be among them until the bot has first asked for `message` only. `list_accounts` makes one request with neither `offset` nor `limit` (`src/homespeaker/telegram/bot.py`, `list_accounts`).
+The Bot API says of the `limit` of `getUpdates`: "Values between 1-100 are accepted. Defaults to 100." Without an `offset` the updates start with the earliest unconfirmed one. A higher `offset` reaches later ones and confirms those below it (F3). A negative `offset` counts from the newest end, and then "All previous updates will be forgotten". The limit counts updates of every kind that waits: `allowed_updates` "doesn't affect updates created before the call to getUpdates", so edits and other kinds can be among them until the bot has first named the kinds it asks for. `list_accounts` makes one request with neither `offset` nor `limit` (`src/homespeaker/telegram/bot.py`, `list_accounts`).
 
 ### F6 A stop by SIGTERM waits for the answers under way `supported`
 

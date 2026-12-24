@@ -22,6 +22,7 @@ from homespeaker.marked.store import AnswerStore
 from homespeaker.records import Carried, ModelCall, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered import WayIn
+from tests.conftest import REPO_ROOT
 
 NOW = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 ASKED = NOW - timedelta(seconds=20)
@@ -809,3 +810,32 @@ def test_no_form_of_unanswered_shows_a_marked_answer(
         assert text not in out + err
     cli.main(["unanswered", "delete", "--all"])
     assert len(marked_command(capsys)[1].splitlines()) == 2
+
+
+# MARK-AC20, AC 15: the guide is what the owner reads, so what it says is the behaviour.
+def test_the_setup_guide_says_what_is_kept_and_how_to_delete_it() -> None:
+    guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
+    bot_part = guide.split("\n## The Telegram bot\n")[1].split("\n## ")[0]
+    part = bot_part.split("\n### Marking answers\n")[1].split("\n### ")[0]
+    command = "docker compose --profile telegram exec telegram homespeaker marked"
+
+    for needed in (
+        "👍",
+        "👎",
+        "Wrong facts",
+        "Didn't help",
+        "Wrong tone",
+        "Too long",
+        "with their questions",
+        "2 days",
+        "until you delete",
+        "`marked/`",
+        "`homelab_gateway_data`",
+        f"{command} show <id>",
+        f"{command} show --all --json",
+        f"{command} delete <id>",
+        f"{command} delete --all",
+        "`SPEAKER_CASE_DAYS=0`",
+    ):
+        assert needed in part
+    assert any(line.split("#")[0].rstrip().endswith(command) for line in part.splitlines())
