@@ -18,6 +18,7 @@ import pytest
 import yaml
 from pytest_socket import SocketBlockedError
 
+from homespeaker.personal_details import shapes, words
 from homespeaker.personal_details.words import entry_of
 from tests.conftest import REPO_ROOT
 
@@ -275,6 +276,77 @@ def test_dependabot_may_sign_off_with_its_address(pull_request: PullRequest) -> 
     result = pull_request.check()
 
     assert result.returncode == 0, result.stderr
+
+
+# DEV-AC21, AC 13
+def test_the_tracked_files_hold_no_shape_beyond_the_allowed_ones() -> None:
+    listing = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+    ).stdout
+    paths = [path for path in listing.split("\0") if path]
+    allowed = (REPO_ROOT / ".allowed-shapes").read_text(encoding="utf-8")
+
+    found: list[str] = []
+    for number, path in enumerate(paths, start=1):
+        place = path
+        # A path that holds a value is not repeated: the output of CI is public.
+        if shapes.find(path, allowed):
+            place = f"tracked file {number}"
+            found.append(f"the name of {place}")
+        text = (REPO_ROOT / path).read_bytes().decode(errors="replace")
+        found += [f"{place}, line {line}" for _, line in shapes.find(text, allowed)]
+
+    assert paths
+    assert found == []
+
+
+def setup_guide() -> str:
+    return (REPO_ROOT / "docs" / "setup-guide.md").read_text(encoding="utf-8")
+
+
+# DEV-AC23, AC 14
+def test_the_setup_guide_says_how_to_use_the_check_for_personal_details() -> None:
+    guide = setup_guide()
+    commands = "\n".join(re.findall(r"```bash\n(.*?)```", guide, re.DOTALL))
+    assert re.search(r"^make hooks\b", commands, re.MULTILINE)
+    assert re.search(r"existing clone.*`make hooks`|`make hooks`.*existing clone", guide)
+    assert words.DEFAULT_PATH in guide
+    assert words.VARIABLE in guide
+    assert "one entry per line" in guide
+    assert "`#`" in guide
+    assert "`*`" in guide
+    rule = next(line for line in guide.splitlines() if "before posting" in line)
+    for part in ("pull request", "issue", "comment", "`make text-check"):
+        assert part in rule
+
+
+# DEV-AC24, AC 14
+def test_claude_md_has_the_rule_to_check_a_text_before_posting_it() -> None:
+    lines = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8").splitlines()
+    rules = [line for line in lines if line.startswith("- ") and "make text-check" in line]
+    assert any(
+        all(part in rule for part in ("pull request", "issue", "comment", "before", "post"))
+        for rule in rules
+    )
+
+
+# DEV-AC1, AC 16
+def test_make_check_covers_the_check_for_personal_details() -> None:
+    for script in ("personal-details-hook.sh", "install-hooks.sh"):
+        assert (REPO_ROOT / "scripts" / script).is_file()
+    syntax = subprocess.run(
+        ["bash", "scripts/check-shell-syntax.sh"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert syntax.returncode == 0, syntax.stdout
+    commands = subprocess.run(
+        ["make", "-n", "check"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+    ).stdout
+    for command in ("ruff check", "mypy", "bash scripts/check-shell-syntax.sh", "pytest"):
+        assert command in commands
 
 
 # DEV-AC6

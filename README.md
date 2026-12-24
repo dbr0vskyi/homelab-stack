@@ -19,7 +19,7 @@ uv sync --extra speech             # also the speech engines, for voice-check an
 uv run homespeaker config          # settings it read, secrets masked
 uv run homespeaker ask "What day is it?"  # needs ANTHROPIC_API_KEY in .env
 make check                         # lint, format, types, shell syntax, tests
-uv run pre-commit install          # secret scan before every commit
+make hooks                         # git hooks: secrets and personal details, before commit and push
 ```
 
 See the [Setup Guide](docs/setup-guide.md).
@@ -132,11 +132,11 @@ config/              service configuration
 
 ## How changes are made
 
-Specs come first. A change that alters behaviour edits its spec in `docs/specs/` and, for a decision worth explaining, adds a record in `docs/adr/`, following the rules in `.claude/rules/temperspec/`. Then tests, then code. `make check` and `make firmware-check`, which validates the speaker's configuration, must pass, and CI runs both on every pull request together with a full-history secret scan and the merge check of the evaluation scores (`homespeaker eval-check`).
+Specs come first. A change that alters behaviour edits its spec in `docs/specs/` and, for a decision worth explaining, adds a record in `docs/adr/`, following the rules in `.claude/rules/temperspec/`. Then tests, then code. `make check` and `make firmware-check`, which validates the speaker's configuration, must pass, and CI runs both on every pull request together with a full-history secret scan, the merge check of the evaluation scores (`homespeaker eval-check`) and a check of the pull request's commits for personal values such as email addresses.
 
 ## Public repository, private life
 
-This repository is public. It holds code, templates and fake example data only. API keys live in `.env` on the Pi (git-ignored), and personal facts, memory and recordings live outside the repository. gitleaks blocks commits that contain a key.
+This repository is public. It holds code, templates and fake example data only. API keys live in `.env` on the Pi (git-ignored), and personal facts, memory and recordings live outside the repository. gitleaks blocks commits that contain a key. The git hooks and CI also refuse [personal details](docs/setup-guide.md#personal-details).
 
 ## Management
 
