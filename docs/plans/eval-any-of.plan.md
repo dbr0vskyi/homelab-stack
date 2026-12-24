@@ -1,7 +1,7 @@
 ---
 task: eval-any-of
 complexity: simple
-status: completed
+status: planned
 specs: [docs/specs/evaluation.spec.md, docs/specs/evaluation-report.spec.md, docs/specs/agent-cases.spec.md]
 ---
 
@@ -12,7 +12,8 @@ specs: [docs/specs/evaluation.spec.md, docs/specs/evaluation-report.spec.md, doc
 - Triage note: `docs/tasks/eval-any-of.triage.md`; discovery hand-off: `docs/tasks/eval-any-of.handoff.md`; standing decisions: `docs/tasks/eval-any-of.task.md`.
 - Specs read: `docs/specs/evaluation.spec.md`, `docs/specs/evaluation-report.spec.md`, `docs/specs/agent-cases.spec.md`.
 - Why this design: two new expectation models (`AnyOf`, `EveryCall`) join the tagged union, and `check` gives each one `Failure` like every other kind, so the runner, the report, the fingerprint and the Phoenix dataset need no change. No field is added to `Case` or to an existing expectation, so a case without the new kinds keeps its fingerprint (standing decision 3).
-- No model call and no web request is made (standing decision 6). No file in `evals/scores/`, `src/homespeaker/brain/` or any prompt changes. The merge check will report the scores of `voice-agent` and `misheard` as stale until they are measured again after the run; that is expected.
+- No model call and no web request is made (standing decision 6). No file in `evals/scores/`, `src/homespeaker/brain/` or any prompt changes.
+- Review finding 1 (`docs/tasks/eval-any-of.review.md`: the stale scores of `voice-agent` and `misheard` fail the `eval-check` step of CI) is accurate and gets no row. Standing decision 3 of `docs/tasks/eval-any-of.task.md` expects it: "The scores of `voice-agent` and `misheard` go stale because their cases change. That is expected: they are measured again after the run, and the run changes no file in `evals/scores/`." A new score also needs the model calls that standing decision 6 forbids. So `eval-check` fails on the pull request until a person, after the run, runs `uv run homespeaker eval <suite>` and `uv run homespeaker eval-accept <suite>` for both suites and commits the scores to the branch.
 - Opened beyond the reading list: `src/homespeaker/evaluation/fingerprints.py` and `src/homespeaker/evaluation_in_phoenix.py` (the hand-off's `Reach`); `tests/test_eval_suites.py`, `tests/test_brain_suites.py` and `tests/test_evaluation_in_phoenix.py` (whether they pin the repository's case files or the page); `evals/README.md` from line 140 (where a new section may not go: the Phoenix section must stay last); `tempergraph.commands.json` (allowed commands); a search of `src/homespeaker/weather/tool.py` (the weather tool's argument is `place`).
 - `Reach`: `runner.py`, `fingerprints.py`, `evaluation_in_phoenix.py`, `merge_check.py` and `scores.py` change in nothing: `kind_of` and `check` cover the new kinds, and a nested list is dumped like any other field.
 - Verification: `uv run pytest` runs every test file, so none is left out.
