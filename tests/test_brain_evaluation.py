@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -738,6 +739,59 @@ def test_an_evaluation_reaches_nothing_of_the_home(
     assert files_below(data) == before
     assert traces == []
     assert os.environ["LANGSMITH_TRACING"] == "false"
+
+
+# BEV-AC22, AC 8
+def test_a_chat_run_offers_the_tool_that_notes_a_feature_request(claude: FakeClaude) -> None:
+    write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "What is new?"))
+
+    assert evaluate("chat")[0] == 0
+
+    assert "note_feature_request" in tool_names(claude.bodies[0])
+
+
+# BEV-AC23, AC 8
+def test_a_noted_request_of_a_run_stays_with_the_run(
+    claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    web = FakeWeb(monkeypatch)
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "kept").write_text("an entry", encoding="utf-8")
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(data))
+    monkeypatch.setenv("SPEAKER_LOG_LEVEL", "DEBUG")
+    monkeypatch.setenv("PHOENIX_API_KEY", "phoenix-fake")
+    traces: list[object] = []
+    monkeypatch.setattr(tracing, "send_trace", lambda *args, **kwargs: traces.append(args))
+    monkeypatch.setattr(tracing, "send_run_trace", lambda *args, **kwargs: traces.append(args))
+    caplog.set_level(logging.DEBUG)
+    wish: dict[str, object] = {
+        "title": "Zanzibar",
+        "what_it_should_do": "Play the quokka song.",
+        "ability": "music",
+    }
+    write_suite("chat", BRAIN_PROMPTS["chat"], case("one", "Yes, note it."))
+    claude.script = lambda body: (
+        reply("Done.") if tool_results(body) else reply(use("note_feature_request", wish))
+    )
+    before = files_below(data)
+
+    code, report = evaluate("chat")
+
+    assert code == 0
+    [call] = one_run(report, "one")["tool_calls"]
+    assert (call["name"], call["arguments"]) == ("note_feature_request", {})
+    assert call["result"] == "The feature request is noted."
+    assert files_below(data) == before
+    assert traces == []
+    assert web.requests == []
+    assert any(record.levelno == logging.DEBUG for record in caplog.records)
+    for word in ("Zanzibar", "quokka"):
+        assert word not in caplog.text
+        assert word not in json.dumps(report)
 
 
 # BEV-AC8

@@ -5,7 +5,8 @@ higher (CFG-B8). Libraries log whole messages at DEBUG, so audio is replaced by
 its size before any handler sees a line (TURN-B18). Keys are masked by
 `redaction.redacted_logs`. The DEBUG lines of one question can be held back with
 `HeldLines` (FUP-B13), and named loggers are silenced for a block with
-`withheld` (FREQ-B19).
+`withheld` (FREQ-B19). `contents_hidden` keeps what was said out of the DEBUG
+lines of libraries that quote it (BPRV-B2).
 """
 
 from __future__ import annotations
@@ -172,6 +173,32 @@ def withheld(*logger_names: str) -> Iterator[None]:
         yield
     finally:
         _withholding.reset(token)
+
+
+@contextmanager
+def contents_hidden(*libraries: str) -> Iterator[None]:
+    """Keep what was said out of the DEBUG lines of the named libraries (BPRV-B2).
+
+    Inside the block each such line is still written, but says only where it came
+    from. It is done in the record factory, as a logger's filter would not reach
+    the lines of its child loggers.
+    """
+    make_record = logging.getLogRecordFactory()
+
+    def make_record_without_contents(*args: object, **kwargs: object) -> logging.LogRecord:
+        record = make_record(*args, **kwargs)
+        if record.levelno < logging.INFO and record.name.partition(".")[0] in libraries:
+            # The whole message: an earlier factory may have put the arguments into it.
+            record.msg = f"Not shown, as it may quote what was said: a line of {record.funcName}"
+            record.args = ()
+            record.exc_info = record.exc_text = record.stack_info = None
+        return record
+
+    logging.setLogRecordFactory(make_record_without_contents)
+    try:
+        yield
+    finally:
+        logging.setLogRecordFactory(make_record)
 
 
 def configure_logging(level: str) -> None:

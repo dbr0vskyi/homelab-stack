@@ -9,12 +9,14 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from datetime import datetime
+from typing import Any
 
 from langchain_core.tools import BaseTool, StructuredTool
 
+from homespeaker.brain.web_addresses import REQUEST_NOTED
 from homespeaker.settings import Settings
 from homespeaker.unanswered.cases import Ability, WayIn
-from homespeaker.unanswered.requests import State, keep
+from homespeaker.unanswered.requests import Result, State, keep
 
 TOOL_NAME = "note_feature_request"
 _DESCRIPTION = (
@@ -39,8 +41,18 @@ _ARGUMENTS = {
 }
 
 
-def feature_request_tool(settings: Settings, *, now: Callable[[], datetime]) -> BaseTool:
-    """The tool for one chat message's model."""
+def feature_request_tool(
+    settings: Settings,
+    *,
+    now: Callable[[], datetime],
+    changes: list[str],
+    writes: list[asyncio.Task[Any]],
+) -> BaseTool:
+    """The tool for one chat message's model.
+
+    `changes` and `writes` are the run's: an unfinished run names what it changed,
+    a noted request included (BFRQ-B15).
+    """
 
     async def note(**arguments: object) -> str:
         def given(name: str) -> str:
@@ -48,17 +60,26 @@ def feature_request_tool(settings: Settings, *, now: Callable[[], datetime]) -> 
             # `keep` refuses an empty value, so a missing one needs no error of its own.
             return value if isinstance(value, str) else ""
 
-        # `keep` blocks on the disk, so it runs in a thread (BFRQ-B5).
-        result = await asyncio.to_thread(
-            keep,
-            settings,
-            title=given("title"),
-            what_it_should_do=given("what_it_should_do"),
-            ability=given("ability"),
-            way_in=WayIn.TELEGRAM,
-            now=now,
-        )
-        return _TOLD[result.state]
+        async def kept() -> Result:
+            # `keep` blocks on the disk, so it runs in a thread (BFRQ-B5).
+            result = await asyncio.to_thread(
+                keep,
+                settings,
+                title=given("title"),
+                what_it_should_do=given("what_it_should_do"),
+                ability=given("ability"),
+                way_in=WayIn.TELEGRAM,
+                now=now,
+            )
+            if result.state is not State.FAILED and REQUEST_NOTED not in changes:
+                changes.append(REQUEST_NOTED)
+            return result
+
+        write = asyncio.create_task(kept())
+        writes.append(write)
+        # A thread cannot be stopped, so a cancelled run must not lose the line
+        # about a request that is kept all the same.
+        return _TOLD[(await asyncio.shield(write)).state]
 
     return StructuredTool(
         name=TOOL_NAME, description=_DESCRIPTION, args_schema=_ARGUMENTS, coroutine=note
