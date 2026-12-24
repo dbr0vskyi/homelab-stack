@@ -28,9 +28,10 @@ WHEN the brain asks a model to answer a text message THE brain SHALL instruct it
 
 ### BANS-B2 A reply brings no second question
 
-WHEN the brain asks a model to answer a text message THE brain SHALL instruct it to ask no further question once the person has replied, however short the reply, to the question of BANS-B1.
+WHEN the brain asks a model to answer a text message THE brain SHALL instruct it to ask no further question of that kind once the person has replied, however short the reply, to the question of BANS-B1.
 
-- GIVEN a question about a budget that the person answered with "you choose" WHEN the model is asked THEN its instructions say to answer with what it has and ask nothing more
+- GIVEN a question about a budget that the person answered with "you choose" WHEN the model is asked THEN its instructions say to answer with what it has and ask nothing more about taste, budget, size or purpose
+- GIVEN a reply that asks to cancel a task and fits two of them WHEN the model is asked THEN its instructions still let it ask which one is meant (`brain-tasks.spec.md`)
 
 ### BANS-B3 An answer after a reply says what it assumed
 
@@ -119,7 +120,7 @@ WHEN the brain asks a model to answer a text message or to work on a background 
 
 ## Acceptance criteria
 
-- BANS-AC1 (BANS-B1, BANS-B2, BANS-B3): The instructions of a text message's model ask, where the answer depends on something personal that the conversation has not told, for a short first answer or two to four options and one question, and after the reply for no second question and for what was assumed
+- BANS-AC1 (BANS-B1, BANS-B2, BANS-B3): The instructions of a text message's model ask, where the answer depends on something personal that the conversation has not told, for a short first answer or two to four options and one question, and after the reply for no second question of that kind and for what was assumed
 - BANS-AC2 (BANS-B4, BANS-B7): The instructions of a text message's model ask for no question about something personal before a reminder, a lookup, a fact, a sum, the weather, a tram or clear long work, and for a reminder with an unclear time to be set at a chosen time that is named
 - BANS-AC3 (BANS-B5, BANS-B6): The instructions of a text message's model say to choose an unclear detail that is not personal and name the choice, and to ask about it only where a wrong guess would waste the person's time
 - BANS-AC4 (BANS-B8, BANS-B9): The instructions of a text message's model say, for what cannot be done, to give the reason in one short sentence and the nearest help

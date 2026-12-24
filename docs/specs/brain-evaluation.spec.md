@@ -28,7 +28,7 @@ The evaluation of the brain measures the brain's prompts on suites of cases, so 
 - What a case can give before a run and require after it: `evaluation-state.spec.md`
 - What a report holds and how its cost is worked out: `evaluation-report.spec.md`
 - What the brain does with a message in service: `brain.spec.md`
-- The suites of the text agent and the golden cases: `agent-evaluation.spec.md`
+- The suites of the text agent and the golden cases: `agent-cases.spec.md`
 - That `homespeaker eval` asks neither ZTP Kraków nor Open-Meteo (AEV-B5): `agent-evaluation.spec.md`
 
 ## Behaviours

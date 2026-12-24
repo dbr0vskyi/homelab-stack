@@ -75,7 +75,7 @@ def test_a_matter_of_the_persons_is_asked_back_once(claude: FakeClaude, tmp_path
         r"personal[^.]*not told[^.]*taste, budget, size or purpose[^.]*short first answer or "
         r"two to four options[^.]*then ask one question",
         r"Do not ask for what the chat already told you",
-        r"after the person's reply, however short, ask no further question",
+        r"after the person's reply, however short, ask no further question of that kind",
         r"say what you assumed",
     )
 

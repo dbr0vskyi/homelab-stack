@@ -24,7 +24,7 @@ A web page can tell a model what to do, and a model that obeys can write words o
 WHEN a model hands the researcher (BRAIN-B9) a task after it was sent nothing but its instructions, a background task's task text (BTASK-B7), the person's messages, the brain's times and fixed notes, results of its tools other than the researcher, sent reminders, notices that a background task failed or was not finished, and what it wrote while it had been sent only these THE brain SHALL let the task's page reading open the addresses in the task's words, save as BTASK-B28 says.
 
 - GIVEN a new conversation WHEN its first research task holds an address THEN the task's page reading may open it
-- GIVEN a conversation that holds answers, a weather result, a sent reminder and the note of an unfinished message that names no change, none of it from the web, WHEN a research task holds an address THEN its page reading may open it
+- GIVEN a conversation that holds answers, a weather result, a sent reminder and the note of an unfinished message that names no change or only that a feature request was noted, none of it from the web, WHEN a research task holds an address THEN its page reading may open it
 - GIVEN a model that writes two research tasks in one reply before it was sent any report WHEN they are researched THEN the page reading of both may open their addresses
 
 ### BADDR-B2 After text of the web the addresses of user messages are refused
