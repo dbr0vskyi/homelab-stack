@@ -1,7 +1,7 @@
 ---
 task: private-words-check-2
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/personal-details.spec.md, docs/specs/dev-checks.spec.md]
 ---
 

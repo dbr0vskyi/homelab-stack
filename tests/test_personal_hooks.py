@@ -354,7 +354,7 @@ def test_a_resolved_conflict_adds_only_what_no_parent_holds(
         assert "notes.txt, line 3" in clone.assert_refused("git", "commit", "--no-edit")
 
 
-# PERS-AC10, AC 11
+# PERS-AC10, PERS-AC11, AC 11
 def test_an_allowed_value_passes_at_commit(clone: Clone) -> None:
     clone.stage(".allowed-shapes", f"{BAD_ADDRESS}  # made up\n")
     clone.stage(f"mail/{BAD_ADDRESS}", f"write to {BAD_ADDRESS}\n")
@@ -362,6 +362,34 @@ def test_an_allowed_value_passes_at_commit(clone: Clone) -> None:
     clone.assert_made(
         "git", "commit", "--author", f"Nobody <{BAD_ADDRESS}>", "-m", f"ask {BAD_ADDRESS}"
     )
+
+    clone.stage(".allowed-shapes", f"{BAD_ADDRESS}\nzorvex  # a listed word\n")
+    refusal = clone.assert_refused("git", "commit", "-m", "allow a word")
+    assert "a private word in .allowed-shapes, line 2" in refusal
+
+
+# PERS-AC15, AC 9
+@pytest.mark.parametrize("missing", [True, False], ids=["no list", "empty list"])
+def test_without_a_list_a_clean_commit_is_made_and_says_so(clone: Clone, missing: bool) -> None:
+    clone.list_words()
+    if missing:
+        (clone.home / ".config" / "homelab" / "private-words.txt").unlink()
+    clone.stage("notes.txt", "clean\n")
+
+    said = clone.assert_made("git", "commit", "-m", "a change")
+
+    assert len([line for line in said.splitlines() if "only personal shapes" in line]) == 1
+
+
+# PERS-AC18, AC 10
+def test_an_unusable_entry_stops_the_commit_and_names_its_line(clone: Clone) -> None:
+    clone.list_words("zorvex", "*?!*")
+    clone.stage("notes.txt", "clean\n")
+
+    refusal = clone.assert_refused("git", "commit", "-m", "a change")
+
+    assert "line 2" in refusal
+    assert "?!" not in refusal
 
 
 # PERS-AC13, PERS-AC14, AC 5
@@ -498,6 +526,64 @@ def test_make_text_check(clone: Clone, text: str, found: bool, from_file: bool) 
     assert (result.returncode != 0) is found, output(result)
     assert "zorvex" not in output(result)
     assert BAD_ADDRESS not in output(result)
+
+
+# PERS-AC3, PERS-AC4, PERS-AC5, AC 4
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("Zórvex\n", True),
+        ("Velvet_Otter\n", True),
+        ("velvet\notter\n", True),
+        ("zorvexes and velvet, otter\n", False),
+    ],
+    ids=["diacritics", "underscore", "line break", "not the word"],
+)
+def test_make_text_check_finds_a_word_however_it_is_written(
+    clone: Clone, text: str, found: bool
+) -> None:
+    result = text_check(clone, stdin=text)
+
+    assert (result.returncode != 0) is found, output(result)
+
+
+# PERS-AC6, PERS-AC7, PERS-AC8, PERS-AC9, AC 6
+@pytest.mark.parametrize(
+    ("value", "kind"),
+    [
+        (BAD_ADDRESS, "an email address"),
+        (".".join(("nas", "tail1234", "ts", "net")), "a Tailscale host name"),
+        (":".join(f"a{number}" for number in range(6)), "a hardware address"),
+        ("/".join(("", "home", "someone")), "a home folder path"),
+    ],
+    ids=["email", "tailscale", "hardware", "home folder"],
+)
+def test_make_text_check_refuses_each_shape_without_a_list(
+    clone: Clone, value: str, kind: str
+) -> None:
+    (clone.home / ".config" / "homelab" / "private-words.txt").unlink()
+
+    result = text_check(clone, stdin=f"see {value}\n")
+
+    assert result.returncode != 0, output(result)
+    assert f"{kind} in line 1 of the text" in output(result)
+    assert value not in output(result)
+
+
+# PERS-AC1, PERS-AC19, AC 8
+def test_make_text_check_reads_the_named_list_and_none_that_git_would_take(clone: Clone) -> None:
+    named = clone.home / "other.txt"
+    named.write_text("# own list\n\nquillet  # a comment\n", encoding="utf-8")
+    clone.env["PRIVATE_WORDS_FILE"] = str(named)
+
+    assert text_check(clone, stdin="quillet\n").returncode != 0
+    assert text_check(clone, stdin="zorvex\n").returncode == 0
+
+    clone.env["PRIVATE_WORDS_FILE"] = str(clone.write("words.txt", "quillet\n"))
+    result = text_check(clone, stdin="clean\n")
+
+    assert result.returncode != 0
+    assert "inside the repository" in output(result)
 
 
 # DEV-AC18, AC 3

@@ -1,0 +1,48 @@
+# Code report: private-words-check-2
+
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_personal_hooks.py::test_a_commit_with_a_listed_word_is_refused` |
+| AC 2 | done | `tests/test_personal_hooks.py::test_a_push_of_a_word_that_a_later_commit_removes_is_refused` |
+| AC 3 | done | `tests/test_personal_hooks.py::test_make_text_check` |
+| AC 4 | done | `tests/test_personal_hooks.py::test_make_text_check_finds_a_word_however_it_is_written` |
+| AC 5 | done | `tests/test_personal_hooks.py::test_a_refusal_names_the_places_and_repeats_nothing` |
+| AC 6 | done | `tests/test_personal_hooks.py::test_make_text_check_refuses_each_shape_without_a_list` |
+| AC 7 | done | `tests/test_personal_hooks.py::test_a_commit_under_a_refused_address_is_refused` |
+| AC 8 | done | `tests/test_personal_hooks.py::test_make_text_check_reads_the_named_list_and_none_that_git_would_take` |
+| AC 9 | done | `tests/test_personal_hooks.py::test_without_a_list_a_clean_commit_is_made_and_says_so` |
+| AC 10 | done | `tests/test_personal_hooks.py::test_an_unusable_entry_stops_the_commit_and_names_its_line` |
+| AC 11 | done | `tests/test_personal_hooks.py::test_an_allowed_value_passes_at_commit` |
+| AC 12 | done | `tests/test_dev_checks.py::test_a_pull_request_that_adds_a_shape_fails` |
+| AC 13 | done | `tests/test_dev_checks.py::test_the_tracked_files_hold_no_shape_beyond_the_allowed_ones` |
+| AC 14 | done | The criterion is about what the setup guide and `CLAUDE.md` say, which no command or call produces, so its tests only read those two documents. |
+| AC 15 | done | `tests/test_personal_hooks.py::test_the_check_of_a_commit_takes_under_two_seconds` |
+| AC 16 | done | The criterion is the result of `make check` itself, which a test that this command runs cannot call without running itself again. |
+
+## Verification
+
+The final run of the plan's commands comes after this report. These are the earlier runs, as each session saw them:
+
+- Phase 1: `tests/test_personal_details.py`, 121 passed (it failed first at collection, the package missing).
+- Phase 2: `tests/test_personal_hooks.py`, 43 passed (it failed first on the missing `__main__` module).
+- Phase 3: `tests/test_personal_hooks.py` and `tests/test_dev_checks.py` together, 87 passed. After a one-line format fix, only the `without_the_package` tests were run again, 2 passed.
+- Phase 4: `tests/test_dev_checks.py`, 27 passed.
+- Join, after the test changes below: `uv run pytest tests/test_personal_hooks.py tests/test_dev_checks.py`, 103 passed, with one warning from `pytest-socket` in the test that checks the network is blocked.
+- The new CI step has not run on GitHub.
+
+## Specs checked outside the plan's front matter
+
+`docs/specs/overview.spec.md` (its behaviours) and `docs/specs/settings.spec.md` (where a setting is read from). A search of the other specs for the new commands, files, variable and hooks found nothing. No spec is made false.
+
+## Deviations
+
+- Join: tests added to `tests/test_personal_hooks.py` that the plan's rows do not list, because AC 4, AC 6, AC 8, AC 9 and AC 10 were proved only by tests that call the package's functions. They go through `make text-check` or `git commit`. `test_an_allowed_value_passes_at_commit` also asserts now that an allow line cannot allow a listed word (the second half of AC 11).
+- Join: the test of the tracked files in `tests/test_dev_checks.py` (row 4.1) now checks them through the `text` mode, not through the function that finds shapes.
+- Phase 2: with `core.commentChar=auto` no comment line is dropped from a message, which only widens what is checked. The plan did not spell this out.
+- Phase 2: `scripts/install-hooks.sh` refuses a foreign hook before it runs `pre-commit install`. The plan did not give the order.
+- Phase 3: the function that reads a staged file became `file_at` in `changes.py`, which takes a revision and a path and serves the index, the pushed tips and the head of a range.
+- Phase 4: the tests of rows 4.2 and 4.3 search the text of the documents, as those rows require, although a test that only searches a document's text is otherwise not written.
+- Phase 4: the test of row 4.4 passed on its first run, because earlier phases had built what it checks.
+- Phase 4: the four values that row 4.1 reported were all made-up addresses in `tests/test_brain_web_addresses.py` and are allowed in `.allowed-shapes`.

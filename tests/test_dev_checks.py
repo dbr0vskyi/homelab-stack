@@ -18,7 +18,8 @@ import pytest
 import yaml
 from pytest_socket import SocketBlockedError
 
-from homespeaker.personal_details import shapes, words
+from homespeaker.personal_details import words
+from homespeaker.personal_details.__main__ import main
 from homespeaker.personal_details.words import entry_of
 from tests.conftest import REPO_ROOT
 
@@ -279,24 +280,30 @@ def test_dependabot_may_sign_off_with_its_address(pull_request: PullRequest) -> 
 
 
 # DEV-AC21, AC 13
-def test_the_tracked_files_hold_no_shape_beyond_the_allowed_ones() -> None:
+def test_the_tracked_files_hold_no_shape_beyond_the_allowed_ones(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     listing = subprocess.run(
         ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
     ).stdout
     paths = [path for path in listing.split("\0") if path]
-    allowed = (REPO_ROOT / ".allowed-shapes").read_text(encoding="utf-8")
+    names = tmp_path / "names.txt"
+    names.write_text("\n".join(paths), encoding="utf-8")
+    # No word list: the developer's own is not read.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("PRIVATE_WORDS_FILE", raising=False)
+    monkeypatch.chdir(REPO_ROOT)
 
-    found: list[str] = []
-    for number, path in enumerate(paths, start=1):
-        place = path
-        # A path that holds a value is not repeated: the output of CI is public.
-        if shapes.find(path, allowed):
-            place = f"tracked file {number}"
-            found.append(f"the name of {place}")
-        text = (REPO_ROOT / path).read_bytes().decode(errors="replace")
-        found += [f"{place}, line {line}" for _, line in shapes.find(text, allowed)]
-
+    # A path that holds a value is not repeated: the output of CI is public. In the
+    # text of the paths, the line of a finding is the number of the tracked file.
     assert paths
+    assert main(["text", str(names)]) == 0, capsys.readouterr().err
+    found: list[str] = []
+    for path in paths:
+        capsys.readouterr()
+        if main(["text", str(REPO_ROOT / path)]) != 0:
+            found.append(f"{path}: {capsys.readouterr().err}")
+
     assert found == []
 
 
