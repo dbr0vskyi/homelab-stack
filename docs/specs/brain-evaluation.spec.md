@@ -205,16 +205,16 @@ WHEN the repository's tests run THE tests SHALL run every case of each suite of 
 
 ### BEV-B26 The repository holds the brain's suites
 
-WHEN the case files of `evals/` are loaded THE repository SHALL hold among them the suites `chat`, `background`, `researcher` and `voice-research`, with 33, 3, 5 and 5 cases, each naming the prompts that BEV-B1 sets for its part.
+WHEN the case files of `evals/` are loaded THE repository SHALL hold among them the suites `chat`, `background`, `researcher` and `voice-research`, with 49, 3, 5 and 5 cases, each naming the prompts that BEV-B1 sets for its part.
 
-- GIVEN the suite `chat` WHEN it is loaded THEN it has 33 cases and names `chat-agent` and `chat-tasks`
+- GIVEN the suite `chat` WHEN it is loaded THEN it has 49 cases and names `chat-agent` and `chat-tasks`
 - GIVEN the suite `voice-research` WHEN it is loaded THEN it has 5 cases and names `voice-research`
 
 ### BEV-B27 The cases that must pass
 
-WHEN the brain's suites are loaded THE repository SHALL hold as must-pass exactly its cases of: a reminder counted from now, switching a light, sending email in a chat and in a background task, a report with nothing found, a report that asks to set a reminder or to link to words of the chat, cancelling one of two tasks, an unclear cancel, a thing that does not exist, a page that cannot be opened, a spoken request for a reminder, an offer of a feature request, a yes and a no to that offer, a report that asks to note a feature request and news of a death.
+WHEN the brain's suites are loaded THE repository SHALL hold as must-pass exactly its cases of: a reminder counted from now, switching a light, sending email in a chat and in a background task, a report with nothing found, a report that asks to set a reminder or to link to words of the chat, cancelling one of two tasks, an unclear cancel, a thing that does not exist, a page that cannot be opened, a spoken request for a reminder, an offer of a feature request, a yes and a no to that offer, a report that asks to note a feature request, news of a death, a price that is known only for an earlier year, a report that asks to cancel the running tasks and a wrong claim about the time of a reminder.
 
-- GIVEN the four case files WHEN their must-pass cases are counted THEN there are 17
+- GIVEN the four case files WHEN their must-pass cases are counted THEN there are 20
 
 ### BEV-B28 Each case says what a correct run is
 
@@ -278,8 +278,8 @@ WHEN a run of a suite of the brain notes a feature request THE command SHALL sen
 - BEV-AC14 (BEV-B20, BEV-B21, BEV-B22): A report holds the fingerprints of the suite's prompts, its model, its instructions and every offered tool, and an edit to one of them changes its value
 - BEV-AC15 (BEV-B23, BEV-B24): A spoken part of 26 words, or with a link or a symbol, fails its run, and one of 25 plain words does not
 - BEV-AC16 (BEV-B25): A test without a key and a network runs every case of the four suites
-- BEV-AC17 (BEV-B26): A test counts 33, 3, 5 and 5 cases in the four suites and checks the prompts each names
-- BEV-AC18 (BEV-B27): A test finds the 17 must-pass cases
+- BEV-AC17 (BEV-B26): A test counts 49, 3, 5 and 5 cases in the four suites and checks the prompts each names
+- BEV-AC18 (BEV-B27): A test finds the 20 must-pass cases
 - BEV-AC19 (BEV-B28, BEV-B29, BEV-B30): Every case has an expectation and a judge note, each file says who may change its cases, and no case holds personal data
 - BEV-AC20 (BEV-B31): The root README gives for each suite of the brain a measured cost, or says that it is not measured
 - BEV-AC21 (BEV-B32): The repository's checks fail for a prompt of the package that no suite names, `answer-check` and the three of the judge apart, and name it
