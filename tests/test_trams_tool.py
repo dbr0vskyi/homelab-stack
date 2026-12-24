@@ -19,7 +19,7 @@ import pytest
 
 from homespeaker import agent, cli
 from homespeaker.settings import Settings
-from homespeaker.trams.board import Departure, DepartureBoard
+from homespeaker.trams.board import Departure, DepartureBoard, LineNeverStops
 from homespeaker.trams.live import LIVE_URL
 from homespeaker.trams.stops import find_stop
 from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW
@@ -30,6 +30,9 @@ from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 NOW = datetime(2026, 12, 22, 10, 0, tzinfo=WARSAW)
 DOWN = Reply(error=urllib.error.URLError("down"))
 NO_TRAM = "No tram leaves in the next 60 minutes."
+# What a message ends with: with one to three directions, and with more.
+SAY_DIRECTIONS = "Say so for the directions given, which are where such trams run at other times."
+ANY_DIRECTION = "That holds for every direction, so say 'in any direction'."
 NO_SUCH_STOP = (
     "No tram stop in the current timetable has this name or a similar one. "
     "The timetable holds only stops that trams serve now, so do not try another name."
@@ -52,7 +55,8 @@ NEVER_STOPS_AT_MOGILSKIE = (
 )
 NEVER_STOPS_AT_WAWEL = (
     "Line 50 never stops at Wawel, and the line may have been misheard. "
-    "No tram leaves that stop in the next 60 minutes."
+    "No tram leaves that stop in the next 60 minutes. "
+    f"{SAY_DIRECTIONS}"
 )
 # What a result holds beside the departures only when another stop was taken.
 CLOSEST_STOP_FIELDS = {"name_asked_for", "stop_used", "instruction"}
@@ -324,7 +328,7 @@ def test_a_closest_stop_with_no_tram_is_named_and_logged_without_names(
 
     assert not failed
     assert result["departures"] == []
-    assert result["message"] == NO_TRAM
+    assert result["message"] == f"{NO_TRAM} {SAY_DIRECTIONS}"
     assert result["name_asked_for"] == "Vavel"
     assert result["stop_used"] == "Wawel"
     assert result["instruction"] == INSTRUCTION
@@ -465,33 +469,136 @@ def test_no_timetable_is_said_in_words(world: World) -> None:
 
 
 @pytest.mark.parametrize(
-    ("arguments", "said"),
+    ("arguments", "said", "directions"),
     [
-        ({"stop": "Wawel"}, NO_TRAM),
+        ({"stop": "Wawel"}, f"{NO_TRAM} {SAY_DIRECTIONS}", ["Bronowice"]),
         # Other lines may leave the stop, so the line is named.
         (
             {"stop": "Rondo Mogilskie", "line": "22"},
-            "No tram of line 22 leaves this stop in the next 60 minutes.",
+            f"No tram of line 22 leaves this stop in the next 60 minutes. {SAY_DIRECTIONS}",
+            ["Wawel"],
         ),
         (
             {"stop": "Rondo Mogilskie", "line": "24"},
-            "No tram of line 24 leaves this stop in the next 60 minutes.",
+            f"No tram of line 24 leaves this stop in the next 60 minutes. {SAY_DIRECTIONS}",
+            ["Wawel"],
         ),
         (
             {"stop": "Rondo Mogilskie", "line": "26"},
             "No tram of line 26 leaves this stop in the next 60 minutes.",
+            None,
         ),
     ],
     ids=["stop", "line on other dates", "line later", "line that ends there"],
 )
-def test_no_departure_is_said_in_words(world: World, arguments: dict[str, str], said: str) -> None:
-    # TTOOL-AC12, AGT-AC32, AC 2
+# TTOOL-AC12, AGT-AC32, AC 2, AC 6
+def test_no_departure_is_said_in_words(
+    world: World, arguments: dict[str, str], said: str, directions: list[str] | None
+) -> None:
     result, failed = ask_tool(**arguments)
 
     assert not failed
     assert result["departures"] == []
     assert result["message"] == said
+    assert result.get("directions") == directions
     assert not {"later_departures", "last_departure"} & set(result)
+
+
+def tool_with_directions(
+    directions: tuple[str, ...], never_stops: bool = False
+) -> Callable[..., dict[str, object]]:
+    """The tool over a board with no departure and these directions."""
+    board = DepartureBoard(
+        (),
+        False,
+        False,
+        line_never_stops=LineNeverStops("Wawel", ()) if never_stops else None,
+        directions=directions,
+    )
+    return tram_departures_tool(lambda stop, line: board)
+
+
+@pytest.mark.parametrize(
+    "directions",
+    [("Pleszów",), ("Pleszów", "Bronowice", "Kurdwanów")],
+    ids=["one", "three"],
+)
+@pytest.mark.parametrize(
+    ("line", "never_stops", "said"),
+    [
+        (None, False, NO_TRAM),
+        ("6", False, "No tram of line 6 leaves this stop in the next 60 minutes."),
+        (
+            "50",
+            True,
+            "Line 50 never stops at Wawel, and the line may have been misheard. "
+            "No tram leaves that stop in the next 60 minutes.",
+        ),
+    ],
+    ids=["no line", "a line that stops there", "a line that never does"],
+)
+# TTOOL-AC16, AC 6
+def test_up_to_three_directions_are_given(
+    directions: tuple[str, ...], line: str | None, never_stops: bool, said: str
+) -> None:
+    result = tool_with_directions(directions, never_stops)("Wawel", line)
+
+    assert result["directions"] == list(directions)
+    assert result["message"] == f"{said} {SAY_DIRECTIONS}"
+
+
+@pytest.mark.parametrize(
+    ("line", "never_stops", "said"),
+    [
+        (None, False, NO_TRAM),
+        (
+            "50",
+            True,
+            "Line 50 never stops at Wawel, and the line may have been misheard. "
+            "No tram leaves that stop in the next 60 minutes.",
+        ),
+    ],
+    ids=["no line", "a line that never stops there"],
+)
+# TTOOL-AC17, AC 7
+def test_more_than_three_directions_are_summed_up(
+    line: str | None, never_stops: bool, said: str
+) -> None:
+    four = ("Pleszów", "Bronowice", "Kurdwanów", "Łagiewniki")
+
+    result = tool_with_directions(four, never_stops)("Wawel", line)
+
+    assert "directions" not in result
+    assert result["message"] == f"{said} {ANY_DIRECTION}"
+
+
+# TTOOL-AC18, AC 7
+def test_with_no_direction_the_result_is_as_before(world: World) -> None:
+    ending, _ = ask_tool(stop="Rondo Mogilskie", line="26")
+    never = tool_with_directions((), never_stops=True)("Wawel", "50")
+
+    assert "directions" not in ending
+    assert ending["message"] == "No tram of line 26 leaves this stop in the next 60 minutes."
+    assert "directions" not in never
+    assert never["message"] == (
+        "Line 50 never stops at Wawel, and the line may have been misheard. "
+        "No tram leaves that stop in the next 60 minutes."
+    )
+
+
+@pytest.mark.parametrize("line", [None, "6", "50"], ids=["stop", "line", "other lines"])
+# TTOOL-AC19, AC 7
+def test_a_result_with_a_departure_holds_no_directions(world: World, line: str | None) -> None:
+    arguments = {"stop": "Rondo Mogilskie"} | ({} if line is None else {"line": line})
+
+    result, failed = ask_tool(**arguments)
+
+    assert not failed
+    assert result["departures"]
+    assert "directions" not in result
+    said = str(result.get("message", ""))
+    assert SAY_DIRECTIONS not in said
+    assert ANY_DIRECTION not in said
 
 
 def test_a_line_that_stops_there_gets_only_its_own_departures(world: World) -> None:
@@ -563,6 +670,42 @@ def test_a_closest_stop_that_the_line_never_stops_at_is_named(
 
 def test_the_offered_tool_tells_of_a_line_that_never_stops_there(world: World) -> None:
     # TTOOL-AC11, AC 1
+    assert (
+        "When a line never stops at the stop, the result's message says so and the "
+        "departures are those of the other lines." in offered_description()
+    )
+
+
+# TTOOL-AC15, AC 8
+def test_the_offered_description_is_its_five_texts_and_nothing_else(world: World) -> None:
+    texts = [
+        # TTOOL-B11
+        "Get the next trams that leave a Kraków stop in the next 60 minutes. Give the stop "
+        "as the person said it, and a line only when one was named.",
+        # TTOOL-B12
+        "Each departure holds its line, headsign, departure time, minutes from now until it "
+        "leaves and whether that time is live or scheduled. At a busy stop only the soonest "
+        "are in full: later_departures holds the minutes from now of all the others by line, "
+        "and last_departure the last of all.",
+        # TTOOL-B13
+        "A result with stop_used is for another stop, because no stop has the name asked "
+        "for: name the stop_used stop in the answer, or, when the name asked for is clearly "
+        "another place, say instead that no tram stop has it.",
+        # TTOOL-B14
+        "When a result holds stop_names instead of departures, ask which of them is meant, "
+        "and do not choose one yourself. When no stop has the name and it is clearly another "
+        "place, say only that no tram stop has it. When a result says that no tram stop has "
+        "the name or a similar one, do not call this tool with another name.",
+        # TTOOL-B8
+        "When a line never stops at the stop, the result's message says so and the "
+        "departures are those of the other lines.",
+    ]
+
+    assert offered_description() == " ".join(texts)
+
+
+def offered_description() -> str:
+    """The tram tool's description in a model call, with single spaces."""
     claude = FakeClaude(words())
 
     agent.run_turn(
@@ -573,7 +716,4 @@ def test_the_offered_tool_tells_of_a_line_that_never_stops_there(world: World) -
     )
 
     [tool] = [tool for tool in claude.requests[0]["tools"] if tool["name"] == "tram_departures"]
-    assert (
-        "When a line never stops at the stop, the result's message says so and the "
-        "departures are those of the other lines." in " ".join(tool["description"].split())
-    )
+    return " ".join(str(tool["description"]).split())
