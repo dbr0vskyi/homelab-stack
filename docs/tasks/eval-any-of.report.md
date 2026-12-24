@@ -36,4 +36,5 @@ The behaviours that a search for the changed files' outside names found in these
 
 ## For the pull request
 
-- The `homespeaker eval-check` step of CI fails until the scores of `voice-agent` and `misheard` are taken and accepted again, as the plan's hand-off says.
+- The scores of `voice-agent` and `misheard` were taken and accepted again after the run, so `homespeaker eval-check` passes.
+- `misheard-umbrella` passed 1 of 3 runs. In the other two the agent looked up the misheard words as a place, found none and asked which place was meant. The case refuses every lookup of a place other than Berlin.
