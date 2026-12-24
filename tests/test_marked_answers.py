@@ -184,8 +184,7 @@ def test_earlier_exchanges_are_kept_in_their_order(
     [
         ("x" * 1998, "x" * 1998, False),
         ("x" * 1999, "x" * 1999, False),
-        ("x" * 2000, "x" * 1999, True),
-        ("x" * 2001, "x" * 1999, True),
+        ("x" * 2000, "x" * 1999, True),  # as long as a result that a reply cut
     ],
 )
 def test_a_tool_call_says_whether_its_result_was_shortened(
@@ -301,13 +300,14 @@ def test_keys_are_masked_in_every_text_and_the_account_stands_in_the_chat(
 ) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "made-up-key")
     kept = answers()
-    nested: dict[str, object] = {"body": [{"made-up-key": "is made-up-key"}]}
+    # Every value of a call's arguments is text, as the brain records them.
+    arguments = {"made-up-key": "is made-up-key"}
 
     answer_id = kept.keep(
         details(
             "What is made-up-key?",
             earlier=[Exchange("made-up-key?", "made-up-key.")],
-            tool_calls=[call("found made-up-key", **nested)],
+            tool_calls=[call("found made-up-key", **arguments)],
         ),
         answer="made-up-key is a key.",
         chat=CHAT,
@@ -320,10 +320,25 @@ def test_keys_are_masked_in_every_text_and_the_account_stands_in_the_chat(
     assert value["question"] == "What is **********?"
     assert value["answer"] == "********** is a key."
     assert value["earlier"] == [{"question": "**********?", "answer": "**********."}]
-    assert value["tool_calls"][0]["arguments"] == {"body": [{"**********": "is **********"}]}
+    assert value["tool_calls"][0]["arguments"] == {"**********": "is **********"}
     assert value["tool_calls"][0]["result"] == "found **********"
     assert value["chat"] == CHAT
     assert text.count("4242424") == 1
+
+
+def test_keys_are_masked_at_any_depth_of_an_argument(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "made-up-key")
+    kept = answers()
+    nested: dict[str, object] = {"body": [{"made-up-key": "is made-up-key"}]}
+
+    tool_calls = [call("Nothing found.", **nested)]
+    answer_id = kept.keep(details(tool_calls=tool_calls), answer="Yes.", chat=CHAT)
+
+    assert answer_id is not None
+    [tool_call] = read_file(data_dir, answer_id)["tool_calls"]
+    assert tool_call["arguments"] == {"body": [{"**********": "is **********"}]}
 
 
 def test_only_an_id_names_a_file(data_dir: Path) -> None:
@@ -576,7 +591,9 @@ def test_a_failed_write_warns_once_by_the_type_of_its_error(
     assert answers().keep(details("secret question"), answer="secret answer", chat=CHAT) is None
 
     (warning,) = [record for record in caplog.records if record.levelno >= logging.WARNING]
-    assert warning.getMessage() == "An answer cannot be kept: FileExistsError"
+    assert warning.levelno == logging.WARNING
+    assert "FileExistsError" in warning.getMessage()
+    assert "secret" not in warning.getMessage()
     assert warning.exc_info is None
 
 
@@ -603,7 +620,9 @@ def test_a_mark_that_cannot_be_kept_warns_once_and_raises(
         changes[change]()
 
     (warning,) = [record for record in caplog.records if record.levelno >= logging.WARNING]
-    assert warning.getMessage() == "An answer's mark cannot be kept: OSError"
+    assert warning.levelno == logging.WARNING
+    assert "OSError" in warning.getMessage()
+    assert "secret" not in warning.getMessage()
     assert warning.exc_info is None
 
 

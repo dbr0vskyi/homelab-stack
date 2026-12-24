@@ -344,19 +344,13 @@ def test_presses_mark_an_answer_and_show_the_mark(
     assert kept is not None
     assert (kept.verdict, kept.reasons) == (verdict, reasons)
     assert labels(telegram.shown[9]) == shown
-    # Telegram takes 64 bytes of data for a button.
+    # Telegram refuses a message whose button holds more than 64 bytes of data.
+    # The longest data names a reason: the cases that end at `bad` show all four.
     datas = [data for rows in redraws(telegram) for row in rows for _, data in row]
     assert all(len(data.encode()) <= 64 for data in datas)
     assert notices(telegram) == [None] * len(actions)
     assert telegram.attempts == []
     assert claude.requests == []
-
-
-# Telegram refuses a message whose button holds more than 64 bytes.
-def test_the_longest_button_data_is_within_64_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
-    telegram = pressed(monkeypatch, FakeTelegram(*presses(keep(), "bad")))
-    lengths = [len(data.encode()) for row in telegram.shown[9] for _, data in row]
-    assert 0 < max(lengths) <= 64
 
 
 # BTN-AC6, BTN-AC7, AC 3
