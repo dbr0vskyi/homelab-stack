@@ -655,7 +655,6 @@ def test_a_line_that_quotes_nothing_waits_with_its_follow_up_turn(
                 capsys.readouterr()
                 scripted(engine, FIRST, second)
                 await turn(device, follow_up=True, pcm=ASKED_AGAIN)
-                logged.append(capsys.readouterr().err)
                 if second == "hang":
                     # The new process loads after the hearing that was given up.
                     async with asyncio.timeout(30):
@@ -666,5 +665,8 @@ def test_a_line_that_quotes_nothing_waits_with_its_follow_up_turn(
             await made.close()
 
     asyncio.run(run())
+    # A turn writes or drops its held lines as it settles, which may be after the
+    # device saw it end; closing the gateway waits for that.
+    logged.append(capsys.readouterr().err)
 
     assert ("a library that quotes nothing" in "".join(logged)) == meant
