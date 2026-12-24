@@ -6,6 +6,7 @@ fields are clock times in nanoseconds, as `time.time_ns()` returns them.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -66,6 +67,19 @@ class FailedModelCall:
     kind: CallKind = CallKind.ORDINARY
     task_id: str = ""
     carried: tuple[Carried, ...] = ()
+
+
+def prompts_of(calls: Sequence[ModelCall | FailedModelCall]) -> dict[str, str]:
+    """Each prompt that a request carried, with its version or versions (TRACE-B19)."""
+    versions: dict[str, list[str]] = {}
+    for call in calls:
+        for item in call.carried:
+            if item.added_line:  # a line that code adds is no prompt
+                continue
+            held = versions.setdefault(item.name, [])
+            if item.version not in held:
+                held.append(item.version)
+    return {name: ",".join(held) for name, held in versions.items()}
 
 
 @dataclass(frozen=True)

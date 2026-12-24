@@ -26,8 +26,10 @@ from homespeaker.brain.messages import Incoming, Reply, Request, Source
 from homespeaker.brain.service import NOT_FINISHED, BrainService
 from homespeaker.brain.tasks import Task, TaskStore
 from homespeaker.journal import Entry, Journal
+from homespeaker.marked.answers import Details
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
+from homespeaker.unanswered import WayIn
 from tests.fake_claude_brain import (
     Block,
     Body,
@@ -197,6 +199,80 @@ def left() -> list[tuple[str, str | None]]:
 def about(name: str, answer: str | None = None) -> str:
     """The message a chat gets about the task `name`."""
     return f"Your request: tell me about {name}\n\n{answer or f'All about {name}.'}"
+
+
+def details_left() -> list[Details | None]:
+    """The details that each message in the outbox holds."""
+    return [message.details for _, message in outbox.waiting(Settings())]
+
+
+# BTASK-AC22, AC 7
+def test_a_tasks_answer_waits_with_its_details(claude: FakeClaude, tmp_path: Path) -> None:
+    request = "tell me about boats,\n" + "and more " * 40
+
+    def script(body: Body) -> Body:
+        if role(body) == "background":
+            if not tool_results(body):
+                return reply(use("current_date_and_time"))
+            return reply("All about boats.")
+        if has_result(body["messages"][-1]):
+            return reply("I have started it.")
+        return reply(start("boats", request))
+
+    claude.script = script
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("start it"))
+            await settled()
+
+    before = datetime.now(UTC) - timedelta(seconds=1)
+    asyncio.run(scenario())
+
+    [(_, message)] = outbox.waiting(Settings())
+    details = message.details
+    assert details is not None
+    assert message.text.endswith("\n\nAll about boats.")
+    assert (details.question, details.way_in, details.spoken) == (request, WayIn.TELEGRAM, None)
+    assert details.earlier == []
+    assert details.tool_calls is not None
+    assert [call.name for call in details.tool_calls] == ["current_date_and_time"]
+    assert details.models
+    assert before <= details.asked_at <= datetime.now(UTC)
+
+
+@pytest.mark.parametrize("ending", ["failed", "cut by a stop", "no days"])
+# BTASK-AC22, AC 7
+def test_a_message_without_a_tasks_answer_to_mark_holds_no_details(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ending: str,
+) -> None:
+    if ending == "failed":
+        claude.script = lambda body: (
+            reply("half", stop="max_tokens") if role(body) == "background" else chat_and_tasks(body)
+        )
+    if ending == "no days":
+        monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+
+    async def scenario() -> None:
+        if ending == "cut by a stop":
+            gate.hold(of_task())
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            await running.handle(asked("start:boats"))
+            if ending == "cut by a stop":
+                await until(lambda: gate.of(of_task()))
+                await running.close(grace=0)
+            else:
+                await settled()
+                await running.close(grace=1)
+
+    asyncio.run(scenario())
+
+    assert details_left() == [None]
 
 
 # BTASK-AC1, AC 1
@@ -579,9 +655,15 @@ def test_a_task_that_is_not_an_open_one_of_the_chat_cannot_be_cancelled(
     written = threading.Event()
     send = outbox.send
 
-    def held_send(settings: Settings, text: str, *, conversation: str | None = None) -> None:
+    def held_send(
+        settings: Settings,
+        text: str,
+        *,
+        conversation: str | None = None,
+        details: Details | None = None,
+    ) -> None:
         written.wait(10)
-        send(settings, text, conversation=conversation)
+        send(settings, text, conversation=conversation, details=details)
 
     monkeypatch.setattr(outbox, "send", held_send)
 
@@ -819,9 +901,15 @@ def sending(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     tried: list[str] = []
     send = outbox.send
 
-    def counted(settings: Settings, text: str, *, conversation: str | None = None) -> None:
+    def counted(
+        settings: Settings,
+        text: str,
+        *,
+        conversation: str | None = None,
+        details: Details | None = None,
+    ) -> None:
         try:
-            send(settings, text, conversation=conversation)
+            send(settings, text, conversation=conversation, details=details)
         finally:
             tried.append(text)
 
@@ -1086,7 +1174,7 @@ def test_a_stop_tries_once_more_what_is_left_of_an_ended_task(
         assert tasks_kept() == []
 
 
-# BTASK-AC13, AC 6
+# BTASK-AC13, BTASK-AC23, AC 6, AC 7
 def test_a_start_sends_the_answer_that_a_stop_could_not_leave_in_the_outbox(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1110,6 +1198,14 @@ def test_a_start_sends_the_answer_that_a_stop_could_not_leave_in_the_outbox(
     assert left() == [(about("boats"), "chat-1")]
     assert about("boats") in said(claude.bodies[-1])
     assert NOT_FINISHED not in sent(claude.bodies[-1])
+    # What was held in memory alone is gone with the service that ran the task.
+    [details] = details_left()
+    assert details is not None
+    assert (details.question, details.tool_calls, details.prompts) == (
+        "tell me about boats",
+        None,
+        {},
+    )
 
 
 def add(store: TaskStore, conversation: str = "chat-a", name: str = "boats") -> int:

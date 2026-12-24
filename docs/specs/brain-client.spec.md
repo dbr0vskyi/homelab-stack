@@ -12,6 +12,7 @@ How other programs of the home, and the owner at a terminal, ask the brain and g
 - `brain-tasks.spec.md`: background tasks
 - `brain-records.spec.md`: the model and tool calls that a reply holds and who journals a run
 - `agent-traces.spec.md`: the trace context and the session name that a message may carry
+- `marked-answers.spec.md`: the details of an answer
 - Outside: Unix sockets of the host
 
 ## Does not own
@@ -68,6 +69,14 @@ WHEN a run whose caller was told `pending` ends THE brain SHALL leave the `text`
 - GIVEN a `telegram` message answered after `pending` WHEN its run ends THEN its conversation gets the answer
 - GIVEN a `voice` question WHEN its run ends THEN the owner gets the answer
 - GIVEN a run that fails after `pending` WHEN it ends THEN the sentence that says so is sent
+
+### BASK-B25 A late answer is left with its details
+
+WHEN the brain leaves in the outbox the answer of a run whose caller was told `pending`, while `SPEAKER_CASE_DAYS` is above 0, THE brain SHALL leave with it the details of that answer (MARK-B6 to MARK-B13).
+
+- GIVEN a `voice` question answered after `pending` WHEN its run ends THEN the message for the owner holds the details, with `way_in` `speaker`
+- GIVEN a run that fails or that a stop cuts short after `pending` WHEN its word is left THEN it holds no details
+- GIVEN `SPEAKER_CASE_DAYS=0` WHEN a pending run ends THEN its answer is left without details
 
 ### BASK-B5 Without an owner a voice question is never pending
 
@@ -218,3 +227,4 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 - BASK-AC20 (BASK-B23): With `wait_seconds` and a service that accepts the connection and never answers, does not take the request or sends only a part of a line, the client returns within `wait_seconds` and 15 seconds the text of a brain that cannot be reached, with a failure of stage `connection` and kind `TimeoutError` and no text of an error, and closes the connection
 - BASK-AC21 (BASK-B23): A reply that arrives after `wait_seconds` and within 15 seconds more is returned as it is
 - BASK-AC22 (BASK-B24): Without `wait_seconds`, and for `homespeaker think`, the client waits for the reply as long as the connection is open
+- BASK-AC23 (BASK-B25): A late answer waits in the outbox with its details, and the notice of a failed or cut run, and every late answer with `SPEAKER_CASE_DAYS=0`, wait without them

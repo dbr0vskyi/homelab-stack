@@ -19,6 +19,9 @@ from homespeaker.records import ModelCall, ToolCall
 NOT_REACHED = "Sorry, I can't be reached at the moment. Please try again in a minute."
 AT_LIMIT = "A limit was reached, so this answer may be incomplete."
 
+# The most of an argument, a result or a text of the memory that a reply holds.
+REPLY_TEXT_CHARS = 2000
+
 
 def with_limit_note(answer: str, at_limit: bool) -> str:
     """An answer as it is sent in text: it says so where a limit was reached (BLIM-B25)."""

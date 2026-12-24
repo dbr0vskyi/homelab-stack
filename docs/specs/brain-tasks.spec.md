@@ -12,6 +12,7 @@ A chat with the brain hands long work to the background and goes on talking: the
 - `brain-records.spec.md`: the journal entry of a task
 - `brain-web-addresses.spec.md`: text of the web, and which addresses the research of a task may open
 - `outbox.spec.md`: the outbox
+- `marked-answers.spec.md`: the details of an answer
 
 ## Does not own
 
@@ -241,6 +242,20 @@ WHEN the brain asks a model to work on a background task THE brain SHALL instruc
 
 - GIVEN a task about a purchase that names no budget WHEN its model is asked THEN its instructions say to choose one and to say which
 
+### BTASK-B32 A task's answer is left with its details
+
+WHEN the brain leaves in the outbox a message that holds a background task's answer, while `SPEAKER_CASE_DAYS` is above 0, THE brain SHALL leave with it the details of that answer (MARK-B6 to MARK-B13).
+
+- GIVEN a task with a request longer than 200 characters WHEN its answer is left THEN the details hold the whole request as the question and the whole message as the answer
+- GIVEN a task that could not be done WHEN its chat is told THEN the message holds no details
+- GIVEN `SPEAKER_CASE_DAYS=0` WHEN a task ends with an answer THEN its message holds no details
+
+### BTASK-B33 An answer left after a restart knows no tool call
+
+WHEN the brain leaves in the outbox the answer of a background task whose run ended before the service last started THE brain SHALL give its details with `tool_calls` null and no prompts.
+
+- GIVEN a task that ran a tool and a service killed after its run ended, before its answer was left, WHEN the service starts THEN the message's details hold null `tool_calls` and no prompt
+
 ## Acceptance criteria
 
 - BTASK-AC1 (BTASK-B3, BTASK-B15): A chat message whose model starts a task is replied to while the task is still at work, and the task's answer is then left in the outbox for that chat
@@ -264,3 +279,5 @@ WHEN the brain asks a model to work on a background task THE brain SHALL instruc
 - BTASK-AC19 (BTASK-B28): A task started from a chat that holds text of the web refuses the addresses of user messages in every research task that names no host of the person's, from the first, and one started from a chat without it does so only in those handed over after its first report
 - BTASK-AC20 (BTASK-B29): A research task of a background task keeps a host's pages open only where the person's messages in the task's chat held an address of it when the task was started
 - BTASK-AC21 (BTASK-B30, BTASK-B31): The instructions of a background task's model say to ask no question, as nobody can answer it, and to choose an unclear detail and say what was chosen
+- BTASK-AC22 (BTASK-B32): A task's answer waits in the outbox with its details, and a message that says a task could not be done, and every answer with `SPEAKER_CASE_DAYS=0`, wait without them
+- BTASK-AC23 (BTASK-B33): The details of a task's answer that is left after a restart of the service hold null `tool_calls` and no prompt
