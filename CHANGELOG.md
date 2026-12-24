@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Spoken answers about trams say where each tram goes; when no tram leaves, they name up to 3 directions or say "in any direction"
+- The tram tool's result holds `directions` when no departure can be given
 - The speaker is friendlier: it asks one short question back when a wish depends on taste, and says what a temperature is like for a person
 - The weather tool gives the feels-like temperature when it differs from the temperature by 3 degrees or more
 - The weather forecast sends the home's position exactly as `SPEAKER_HOME_POSITION` has it
