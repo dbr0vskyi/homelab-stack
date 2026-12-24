@@ -175,7 +175,14 @@ def test_every_answered_run_is_scored_and_nothing_else_changes(
     assert main(["prompts"]) == 0
     listed = capsys.readouterr().out
     for name, version in versions.items():
-        assert f"judge-{name}\n  version: {version}\n" in listed
+        facts = prompts.load(f"judge-{name}").metadata
+        assert (
+            f"judge-{name}\n"
+            f"  version: {version}\n"
+            f"  purpose: {facts.purpose}\n"
+            f"  used_by: {facts.used_by}\n"
+            "  model: claude-opus-5-6\n"
+        ) in listed
 
     fake(monkeypatch, *(said("fail") for _ in range(6)))
     assert main(["judge", str(path)]) == 0

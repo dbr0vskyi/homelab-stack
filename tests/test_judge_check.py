@@ -764,8 +764,19 @@ def test_the_page_explains_the_judge_and_its_example_of_ratings_is_accepted(
         "https://arxiv.org/abs/2510.11822",
     ):
         assert needed in section
-    # One term for each point that the page has to explain (JCHK-B33), and what is open.
+    # A few words from each explanation that JCHK-B33 lists, so that the test fails when one
+    # explanation is dropped and only its heading word or a number stays behind.
     words = " ".join(section.split()).lower()
-    points = ("code", "one quality", "pass or fail", "`unknown`", "two shares", "kept aside")
-    for point in (*points, "30", "measured"):
-        assert point in words
+    for explanation in (
+        "code is free",  # when code and when a model judges
+        "colour the rest",  # why each quality has its own call
+        "3 from a 4",  # why pass or fail
+        "makes a verdict up",  # why `unknown`
+        "passes everything",  # why two shares
+        "you accepted",  # what the first share means
+        "you rejected",  # what the second share means
+        "never saw",  # why some ratings are kept aside
+        "only a start",  # why 30 answers are not enough
+        "nothing is measured",  # what is still open
+    ):
+        assert explanation in words
