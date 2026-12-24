@@ -18,13 +18,15 @@ from typing import Any
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool
 
+from homespeaker.brain import messages as brain_messages
+
 # What the memory keeps of a message whose run did not end with an answer.
 UNFINISHED = "(This message was not finished.)"
 # What an unfinished run says of a feature request that it noted.
 REQUEST_NOTED = "A feature request was noted."
 # What a chat gets about a background task that gave no answer.
 TASK_FAILED = "Sorry, I could not do that task."
-NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
+NOT_FINISHED = brain_messages.NOT_FINISHED  # the bot knows the notice by it too
 
 # Our own tools, whose results hold nothing of the web. The researcher is not one.
 OWN_TOOLS = frozenset(

@@ -51,12 +51,13 @@ class ReadExchange:
     kept_id: str | None
 
 
-@dataclass(frozen=True)
+@dataclass
 class _UnderWay:
     """A turn or text whose answer is still awaited."""
 
     started: float
     question: str | None = field(repr=False)  # not known when a turn begins
+    late: bool = False  # its answer was pending, and comes by itself if at all
 
 
 @dataclass
@@ -120,6 +121,26 @@ class Readings:
         conversation.under_way.pop(token, None)
         if not conversation.exchanges and not conversation.under_way:
             del self._conversations[key]
+
+    def await_late(self, key: Hashable, token: int) -> None:
+        """Note that the answer of a text under way is pending: it comes by itself."""
+        conversation = self._conversations.get(key)
+        if conversation is not None and token in conversation.under_way:
+            conversation.under_way[token].late = True
+
+    def give_up(self, key: Hashable) -> None:
+        """Release a text whose late answer will not come (READ-B6).
+
+        The word of this does not name the question. The brain runs the questions of
+        one chat one after another, so it is the oldest whose answer is still pending.
+        """
+        conversation = self._conversations.get(key)
+        if conversation is None:
+            return
+        for token, under_way in conversation.under_way.items():  # in the order begun
+            if under_way.late:
+                self.release(key, token)
+                return
 
     def join(self, key: Hashable, exchange: ReadExchange, token: int | None = None) -> None:
         """Add an answered question to its conversation, or begin one with it (READ-B7).

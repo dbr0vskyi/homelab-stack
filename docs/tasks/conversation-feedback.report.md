@@ -13,14 +13,14 @@
 | AC 7 | done | `tests/test_gateway_reading.py::test_the_gateway_deletes_old_findings_and_no_other_answer` |
 | AC 8 | done | `tests/test_gateway_reading.py::test_a_question_is_answered_while_a_reading_waits_and_a_stop_does_not_wait` |
 | AC 9 | done | `tests/test_gateway_reading.py::test_only_the_answer_with_a_finding_is_kept` |
-| AC 10 | done | `tests/test_gateway_reading.py::test_only_the_answer_with_a_finding_is_kept` |
+| AC 10 | done | `tests/test_telegram_bot.py::test_answers_and_a_late_answer_are_read_and_their_findings_kept` |
 | AC 11 | done | `tests/test_gateway_reading.py::test_with_no_answers_kept_no_conversation_is_read` |
 | AC 12 | done | `tests/test_conversation_reading_evaluation.py::test_reading_eval_lists_wrong_and_missed_bad_verdicts_apart` |
 | AC 13 | done | `tests/test_conversation_reading.py::test_the_setup_guide_says_what_a_reading_sends_keeps_and_costs` |
 
 ## Verification
 
-The plan's commands are `uv run pytest` and `make check`. In the visit that built the rows, the first preview was stopped by the session's time limit and gave no result. The second failed both commands on the same two tests (2 failed, 3860 passed): `tests/test_gateway_sessions.py::test_the_turns_of_one_conversation_are_one_session` and `tests/test_gateway_hand_over.py::test_the_brain_is_told_the_conversations_session`. Both were fixed (see Deviations). The visit after the review changed tests and this report only. A preview runs after this report, and the gate runs both commands itself.
+The plan's commands are `uv run pytest` and `make check`. In the visit that built the rows, the first preview was stopped by the session's time limit and gave no result. The second failed both commands on the same two tests (2 failed, 3860 passed): `tests/test_gateway_sessions.py::test_the_turns_of_one_conversation_are_one_session` and `tests/test_gateway_hand_over.py::test_the_brain_is_told_the_conversations_session`. Both were fixed (see Deviations). The visit after the first review changed tests and this report only. The visit after the second review changed source and tests (see Deviations). A preview runs after this report, and the gate runs both commands itself.
 
 Plain runs:
 
@@ -36,8 +36,14 @@ Plain runs:
 - Last visit: `tests/test_conversation_reading_evaluation.py`: 14 passed; `tests/test_gateway_reading.py`: 10 passed; `uv run mypy` clean; ruff check and format check clean on those two files
 - After the second preview: `tests/test_gateway_sessions.py`, `tests/test_gateway_hand_over.py`: 59 passed; `uv run mypy` clean; ruff check and format check clean on those two files
 - After the review: `tests/test_telegram_bot.py`, `tests/test_conversation_reading.py`, `tests/test_conversation_reading_evaluation.py`, `tests/test_marked_answers.py`, `tests/test_answer_findings.py`: 238 passed; the new test of a chat's 30 minutes passed 10 times alone and 10 times beside other test files; `uv run mypy` clean; ruff check and format check clean on `tests/`
+- After the second review: the three cases of a late notice failed first (the conversation was never read); then `tests/test_telegram_bot.py`, `tests/test_conversation_reading.py`, `tests/test_brain_service.py`, `tests/test_brain_tasks.py`: 239 passed; the new and extended bot tests passed in three further runs; `uv run mypy` clean; ruff check and format check clean on `src/` and `tests/`
+- After the first preview of that visit: it failed `test_no_other_program_loads_the_agents_libraries` in both commands, because the bot imported from `brain/web_addresses.py` (fixed, see Deviations), and in `make check` also `test_a_service_that_cannot_answer_ends_in_time[silent]` (`tests/test_weather_tool.py`), a timing test of code that this change does not touch; then `tests/test_brain_client.py`, `tests/test_brain_web_addresses.py`, `tests/test_brain_tasks.py`, `tests/test_telegram_bot.py`, `tests/test_weather_tool.py`: 671 passed; `uv run mypy` clean; ruff check and format check clean on `src/` and `tests/`
 
 ## Deviations
+
+- The plan is wrong in section 0, "What joins a conversation": "A pending text that ends in a notice keeps its token" breaks the third scenario of READ-B6. The code follows the spec. The bot marks the token of a pending text (`Readings.await_late`, row 5.2 file) and releases the oldest such token of a chat when a notice reaches it (`Readings.give_up`; `telegram/bot.py`, row 7.5 file). The notice does not name its question; the brain runs the questions of one chat one after another, so the oldest is the one. A notice is known by how it starts, so `COULD_NOT_FINISH`, `COULD_NOT_ANSWER` and `NOT_FINISHED` are now defined in `brain/messages.py` (row 7.2 file), which the bot can import without the agent's libraries. `brain/service.py` (row 7.3 file) and `brain/web_addresses.py`, named by no row, take them from there. The sent texts are unchanged.
+- Left as before: a late answer whose details could not be kept or read (OUT-B16, OUT-B17) cannot be told from a reminder, so its text still holds the conversation off until 30 minutes after it arrived.
+- READ-AC14: the bot test of findings (row 7.1) now also asserts that the chat gets the answers only, that the day's run of the next morning opens no issue and says no word of the reading, and that no log line above DEBUG holds one.
 
 - `tests/test_gateway_sessions.py` and `tests/test_gateway_hand_over.py`, named by no row: one test in each moves the clock past the quiet time, so a reading took one of the fake model's scripted replies. Each now sets `SPEAKER_CASE_DAYS=0`, as section 0 of the plan says for such tests; what they assert is unchanged.
 

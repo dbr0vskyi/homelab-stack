@@ -20,6 +20,10 @@ NOT_REACHED = "Sorry, I can't be reached at the moment. Please try again in a mi
 AT_LIMIT = "A limit was reached, so this answer may be incomplete."
 # What a message about a background task starts with.
 TASK_LEAD = "Your request: "
+# What a chat gets later when the run of a pending question ended without an answer.
+COULD_NOT_FINISH = "Sorry, I could not finish that. Please try again."
+COULD_NOT_ANSWER = "Sorry, I could not answer that. Please try again."
+NOT_FINISHED = "Sorry, the work was not finished: I was stopped. Please ask again."
 
 # The most of an argument, a result or a text of the memory that a reply holds.
 REPLY_TEXT_CHARS = 2000

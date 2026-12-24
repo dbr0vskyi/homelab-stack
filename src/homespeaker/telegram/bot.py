@@ -33,7 +33,12 @@ from telegram.ext import (
 from homespeaker import agent, outbox
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.client import Incoming, Source, ask
-from homespeaker.brain.messages import TASK_LEAD
+from homespeaker.brain.messages import (
+    COULD_NOT_ANSWER,
+    COULD_NOT_FINISH,
+    NOT_FINISHED,
+    TASK_LEAD,
+)
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
 from homespeaker.logs import withheld
@@ -62,6 +67,9 @@ REJECTED = "Telegram rejected the token in TELEGRAM_BOT_TOKEN."
 WAIT_SECONDS = 60.0
 # How long after its last exchange a chat's conversation ends and is read (READ-B6).
 CONVERSATION_QUIET_SECONDS = 30 * 60.0
+# What the brain sends in place of a late answer that will not come. The changes that
+# the run made may follow on further lines.
+_NOTICES = (COULD_NOT_ANSWER, COULD_NOT_FINISH, NOT_FINISHED)
 
 # How long Telegram holds a request open while there is no message.
 _POLL_SECONDS = 50
@@ -198,6 +206,8 @@ class Chat:
                     )
                 # The late answer of a pending reply joins when the outbox delivers it.
                 settled = reply.pending
+                if reply.pending:
+                    self._readings.await_late(chat, token)
                 # Only an answer can be marked: the text of a failed or pending reply is none.
                 details = None
                 if reply.failure is None and not reply.pending:
@@ -384,9 +394,13 @@ async def deliver(
             # Only the late answer to a written question has these details and no
             # lead of a background task. A reminder or a notice has none (READ-B3).
             details = message.details
-            if (
+            if details is None:
+                # A notice says that a text of its chat gets no answer. One without a
+                # conversation is about a spoken question.
+                if message.conversation is not None and message.text.startswith(_NOTICES):
+                    readings.give_up(message.conversation)
+            elif (
                 parts
-                and details is not None
                 and details.way_in is WayIn.TELEGRAM
                 and not message.text.startswith(TASK_LEAD)
             ):
