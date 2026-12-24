@@ -253,7 +253,7 @@ def test_a_pull_request_that_adds_a_shape_fails(
     assert BAD_ADDRESS not in result.stdout + result.stderr
 
 
-# DEV-AC19, AC 12
+# DEV-AC19
 def test_a_pull_request_that_adds_no_shape_passes(pull_request: PullRequest) -> None:
     # A word of some household's list: CI has no list, so it cannot know it.
     pull_request.commit("new.txt", "zorvex\n", "about zorvex")
@@ -263,7 +263,7 @@ def test_a_pull_request_that_adds_no_shape_passes(pull_request: PullRequest) -> 
     assert result.returncode == 0, result.stderr
 
 
-# DEV-AC22, AC 12
+# DEV-AC22
 def test_dependabot_may_sign_off_with_its_address(pull_request: PullRequest) -> None:
     sign_off = address("support", "github", "com")
     allowed = (REPO_ROOT / ".allowed-shapes").read_text(encoding="utf-8")
@@ -347,7 +347,41 @@ def test_claude_md_has_the_rule_to_check_a_text_before_posting_it() -> None:
     )
 
 
+def make_check(folder: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    """`make check` in `folder`, with the tools of this project and no sync."""
+    return subprocess.run(
+        ["make", "check"],
+        cwd=folder,
+        env={**os.environ, "UV_PROJECT": str(REPO_ROOT), "UV_NO_SYNC": "1", **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 # DEV-AC1, AC 16
+def test_make_check_passes_and_fails_on_an_unused_import(tmp_path: Path) -> None:
+    # The tests are only collected: running them here would run this test inside itself.
+    # The run that holds this test is the one that runs them.
+    clean = make_check(REPO_ROOT, PYTEST_ADDOPTS="--collect-only -q")
+
+    assert clean.returncode == 0, clean.stdout + clean.stderr
+
+    for name in ("Makefile", "pyproject.toml"):
+        shutil.copy(REPO_ROOT / name, tmp_path / name)
+    shutil.copytree(
+        REPO_ROOT / "src", tmp_path / "src", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    (tmp_path / "src" / "homespeaker" / "unused.py").write_text("import os\n", encoding="utf-8")
+
+    # The linter runs first, so `make` stops before it reaches the tests.
+    broken = make_check(tmp_path)
+
+    assert broken.returncode != 0
+    assert "F401" in broken.stdout
+
+
+# DEV-B1: the new scripts and the new package are within what `make check` checks.
 def test_make_check_covers_the_check_for_personal_details() -> None:
     for script in ("personal-details-hook.sh", "install-hooks.sh"):
         assert (REPO_ROOT / "scripts" / script).is_file()

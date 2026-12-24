@@ -219,7 +219,6 @@ def test_a_list_in_the_clone_is_read_only_when_git_ignores_it(
         assert words.load_word_list().find("zorvex") == [1]
 
 
-# PERS-AC3, AC 4
 @pytest.mark.parametrize(
     ("entry", "written"),
     [
@@ -233,6 +232,7 @@ def test_a_list_in_the_clone_is_read_only_when_git_ignores_it(
         ("strasse", "Straße"),
     ],
 )
+# PERS-AC3, AC 4
 def test_case_and_diacritics_make_no_difference(home: Path, entry: str, written: str) -> None:
     assert listed(home, entry).find(f"one\n{written} two") == [2]
 
@@ -244,13 +244,12 @@ def test_a_phrase_is_found_across_its_separators(home: Path, entry: str, between
     assert listed(home, entry).find(f"one\nvelvet{between}otter") == [2]
 
 
-# PERS-AC4, AC 4
+# PERS-AC4
 @pytest.mark.parametrize("text", ["velvet, otter", "otter velvet", "velvetotter"])
 def test_a_phrase_is_not_found_otherwise(home: Path, text: str) -> None:
     assert listed(home, "velvet otter").find(text) == []
 
 
-# PERS-AC5, AC 4
 @pytest.mark.parametrize(
     ("entry", "text", "lines"),
     [
@@ -260,13 +259,13 @@ def test_a_phrase_is_not_found_otherwise(home: Path, text: str) -> None:
         ("zor", "(zor)\nzor", [1, 2]),
     ],
 )
+# PERS-AC5, AC 4
 def test_a_part_of_a_longer_word_needs_the_mark(
     home: Path, entry: str, text: str, lines: list[int]
 ) -> None:
     assert listed(home, entry).find(text) == lines
 
 
-# PERS-AC6, AC 6
 @pytest.mark.parametrize(
     "value",
     [
@@ -278,11 +277,11 @@ def test_a_part_of_a_longer_word_needs_the_mark(
         address("someone", "anthropic", "com"),
     ],
 )
+# PERS-AC6, AC 6
 def test_an_email_address_is_reported(value: str) -> None:
     assert shapes.find(f"one\nwrite to <{value}>.") == [(Shape.EMAIL, 2)]
 
 
-# PERS-AC6, AC 6
 @pytest.mark.parametrize(
     "text",
     [
@@ -295,11 +294,11 @@ def test_an_email_address_is_reported(value: str) -> None:
         "setup-python@v5.6.0",
     ],
 )
+# PERS-AC6, AC 6
 def test_an_allowed_or_unfinished_address_is_not_reported(text: str) -> None:
     assert shapes.find(text) == []
 
 
-# PERS-AC7, AC 6
 @pytest.mark.parametrize(
     "value",
     [
@@ -309,11 +308,11 @@ def test_an_allowed_or_unfinished_address_is_not_reported(text: str) -> None:
         host("box", "<tailnet-name>"),
     ],
 )
+# PERS-AC7, AC 6
 def test_a_written_out_tailscale_host_name_is_reported(value: str) -> None:
     assert shapes.find(f"https://{value}:8443/") == [(Shape.TAILSCALE, 1)]
 
 
-# PERS-AC7, AC 6
 @pytest.mark.parametrize(
     "text",
     [
@@ -326,6 +325,7 @@ def test_a_written_out_tailscale_host_name_is_reported(value: str) -> None:
         "box.ts.network",
     ],
 )
+# PERS-AC7, AC 6
 def test_a_placeholder_host_name_is_not_reported(text: str) -> None:
     assert shapes.find(text) == []
 
@@ -336,16 +336,15 @@ def test_a_hardware_address_is_reported(value: str) -> None:
     assert shapes.find(f"one\nMAC:{value}, seen") == [(Shape.HARDWARE, 2)]
 
 
-# PERS-AC8, AC 6
 @pytest.mark.parametrize(
     "text",
     [pairs(5), pairs(5, "-"), pairs(5) + "-a5", pairs(7), pairs(16), pairs(6, "."), "12:30:45"],
 )
+# PERS-AC8
 def test_another_run_of_pairs_is_not_a_hardware_address(text: str) -> None:
     assert shapes.find(text) == []
 
 
-# PERS-AC9, AC 6
 @pytest.mark.parametrize(
     "value",
     [
@@ -361,11 +360,11 @@ def test_another_run_of_pairs_is_not_a_hardware_address(text: str) -> None:
         "sftp://box" + home_path("home", "zed"),
     ],
 )
+# PERS-AC9, AC 6
 def test_a_home_folder_of_an_unknown_user_is_reported(value: str) -> None:
     assert shapes.find(f"cd {value}") == [(Shape.HOME, 1)]
 
 
-# PERS-AC9, AC 6
 @pytest.mark.parametrize(
     "text",
     [
@@ -387,6 +386,7 @@ def test_a_home_folder_of_an_unknown_user_is_reported(value: str) -> None:
         "-I" + home_path("home", "pi") + "/include",
     ],
 )
+# PERS-AC9, AC 6
 def test_a_listed_user_or_no_user_is_not_reported(text: str) -> None:
     assert shapes.find(text) == []
 
@@ -431,7 +431,6 @@ def test_a_value_is_found_whatever_stands_around_it(
     assert shapes.find(text, "\n".join(values)) == []
 
 
-# PERS-AC10, AC 11
 @pytest.mark.parametrize(
     ("allowed", "others"),
     [
@@ -444,6 +443,7 @@ def test_a_value_is_found_whatever_stands_around_it(
         (home_path("home", "zed"), [home_path("home", "Zed"), home_path("Users", "zed")]),
     ],
 )
+# PERS-AC10, AC 11
 def test_an_allow_line_removes_exactly_that_value(allowed: str, others: list[str]) -> None:
     allow_text = f"# made up\n\n{allowed}  # a reason\n"
 

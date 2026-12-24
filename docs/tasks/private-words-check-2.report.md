@@ -19,7 +19,7 @@
 | AC 13 | done | `tests/test_dev_checks.py::test_the_tracked_files_hold_no_shape_beyond_the_allowed_ones` |
 | AC 14 | done | `tests/test_personal_hooks.py::test_the_guides_command_has_commits_and_pushes_checked` |
 | AC 15 | done | `tests/test_personal_hooks.py::test_the_check_of_a_commit_takes_under_two_seconds` |
-| AC 16 | done | No test can carry this criterion, because one that `make check` runs cannot call it without running itself again. |
+| AC 16 | done | `tests/test_dev_checks.py::test_make_check_passes_and_fails_on_an_unused_import` |
 
 ## Verification
 
@@ -35,6 +35,7 @@ The final run of the plan's commands comes after this report. These are the earl
 - After the six faults of the send-back: the new tests failed first. Against the old patterns, the run of 100,000 letters broke the 10 second limit; a file marked `-diff` or `binary` was committed; without `ps` the check exited 2; an exported `FILE` let a listed word through; and the hook configuration did not name `make hooks`.
 - Then `uv run pytest tests/test_personal_details.py tests/test_personal_hooks.py tests/test_dev_checks.py`: 257 passed, 1 failed (the hook configuration's comment), with the same `pytest-socket` warning. `uv run ruff check` and `uv run ruff format --check` were clean. `uv run mypy` reported one unreachable line in `command.py`; after the fix it was clean, and the 18 hook tests that read the committing command or time it passed again.
 - After the operator's feedback: the new `a+` case of the timing test failed first, taking about 35 seconds against its 10 second limit. After the fix, `uv run pytest tests/test_personal_details.py` passed, 142 tests, and `uv run ruff check` and `uv run ruff format --check` were clean.
+- After the gate's finding on test ids: `uv run pytest tests/test_personal_details.py tests/test_personal_hooks.py tests/test_dev_checks.py`, 260 passed, with the same `pytest-socket` warning. The new test of `make check` passed on its first run, because the Makefile already did what it checks. `uv run ruff format --check` was clean.
 - The session ran on macOS. The Linux branch of `command.py` ran only against a made-up `/proc` in a test; CI is its first run on a real one.
 - The test of an unreadable list now puts a folder in the list's place. It was not run as root.
 - The new CI step has not run on GitHub.
@@ -45,6 +46,10 @@ The final run of the plan's commands comes after this report. These are the earl
 
 ## Deviations
 
+- Gate's finding on test ids: criterion ids came off tests that would still pass without the criterion's result, among them a commit that is only made and a push that only passes. Those tests keep a behaviour id, or the criterion id that states what they assert.
+- The finding asked to drop `DEV-AC1` and `AC 16` from the test of row 4.4 or to cite DEV-B1. Row 4.4 has to prove both in `tests/test_dev_checks.py`, so that test now cites DEV-B1 and a second test carries the two ids. It runs `make check` on the branch, with the tests collected and not run, and on a copy with an unused import.
+- In the same visit, the `AC` comments above multi-line `parametrize` decorators moved above `def` in `tests/test_personal_details.py` and `tests/test_personal_hooks.py`, so that each id is read with its own test.
+- The test of a remote that cannot be listed now names it with a listed word, so that it asserts what PERS-AC14 states.
 - Join: tests added to `tests/test_personal_hooks.py` that the plan's rows do not list, because AC 4, AC 6, AC 8, AC 9 and AC 10 were proved only by tests that call the package's functions. They go through `make text-check` or `git commit`. `test_an_allowed_value_passes_at_commit` also asserts now that an allow line cannot allow a listed word (the second half of AC 11).
 - After the first gate: in `tests/test_personal_hooks.py` and `tests/test_dev_checks.py`, the `AC` comments of seven tests with a multi-line `parametrize` moved from above the decorators to above `def`, because the gate did not read them as carried. No test code changed.
 - After the review: the advice for a refused address in `report.py` now says to turn on GitHub's private email address before it names `git config user.email` (DEV-B15), and `assert_address_refusal` checks that it does.

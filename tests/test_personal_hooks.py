@@ -177,7 +177,7 @@ def test_a_renamed_file_is_refused_for_its_new_name(clone: Clone) -> None:
     assert "name" in clone.assert_refused("git", "commit", "-m", "rename")
 
 
-# DEV-AC13, AC 1
+# DEV-AC13
 def test_a_word_in_a_removed_line_only_does_not_stop_the_commit(clone: Clone) -> None:
     clone.unchecked_commit("notes.txt", "one\nzorvex\nthree\n")
     clone.stage("notes.txt", "one\nthree\n")
@@ -185,7 +185,7 @@ def test_a_word_in_a_removed_line_only_does_not_stop_the_commit(clone: Clone) ->
     clone.assert_made("git", "commit", "-m", "remove it")
 
 
-# DEV-AC13, DEV-AC25
+# DEV-AC25
 def test_the_bytes_of_a_binary_file_are_not_searched(clone: Clone) -> None:
     (clone.folder / "picture.bin").write_bytes(b"\x00\x01 zorvex \x00\n")
     clone.git("add", "picture.bin")
@@ -204,7 +204,7 @@ def test_a_text_file_marked_as_binary_is_searched(clone: Clone, attribute: str) 
     assert "a private word in notes.txt, line 4" in refusal
 
 
-# DEV-AC13: a submodule's entry names a commit that the clone does not hold.
+# DEV-B13: a submodule's entry names a commit that the clone does not hold.
 def test_a_commit_that_adds_a_submodule_is_made(clone: Clone) -> None:
     clone.git("update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},library")
 
@@ -322,7 +322,7 @@ def test_on_linux_the_committing_command_is_read_without_ps(
     assert "new.txt, line 1" in capsys.readouterr().err
 
 
-# DEV-AC13, AC 1
+# DEV-B13
 def test_comment_lines_and_the_verbose_diff_are_not_read(clone: Clone) -> None:
     clone.unchecked_commit("notes.txt", "one\nzorvex\nthree\n")
     clone.stage("notes.txt", "one\nthree\n")
@@ -345,7 +345,6 @@ def test_comment_lines_that_git_keeps_are_read(clone: Clone) -> None:
     assert "commit message, line 3" in refusal
 
 
-# DEV-AC13, AC 1
 @pytest.mark.parametrize(
     "amend",
     [
@@ -356,6 +355,7 @@ def test_comment_lines_that_git_keeps_are_read(clone: Clone) -> None:
     ],
     ids=["plain", "reset author", "alias", "short form after the message"],
 )
+# DEV-AC13, AC 1
 def test_an_amend_checks_what_the_replaced_commit_added(
     clone: Clone, amend: tuple[str, ...]
 ) -> None:
@@ -369,7 +369,7 @@ def test_an_amend_checks_what_the_replaced_commit_added(
     assert "side.txt, line 1" in clone.assert_refused("git", *amend)
 
 
-# DEV-AC13, AC 1
+# DEV-B13
 def test_an_amend_does_not_report_what_the_parent_holds(clone: Clone) -> None:
     clone.unchecked_commit("old.txt", "zorvex\n")
     clone.unchecked_commit("new.txt", "clean\n")
@@ -394,12 +394,12 @@ def two_branches(clone: Clone, side: str, main_file: str = "other.txt") -> None:
     clone.unchecked_commit(main_file, "from main\n")
 
 
-# DEV-AC13, AC 1
 @pytest.mark.parametrize(
     "arguments",
     [("-m", "fix the --amend path"), ("-m", "--amend"), ("--message", "--amend")],
     ids=["inside the message", "the whole message", "long option"],
 )
+# DEV-B13
 def test_a_message_that_names_an_option_is_not_read_as_one(
     clone: Clone, arguments: tuple[str, str]
 ) -> None:
@@ -420,14 +420,14 @@ def test_a_line_put_back_is_checked_when_the_message_names_an_option(clone: Clon
     assert "notes.txt, line 1" in refusal
 
 
-# PERS-AC12, AC 1
+# PERS-AC12
 def test_a_merge_message_that_names_an_option_changes_nothing(clone: Clone) -> None:
     two_branches(clone, "zorvex\n")
 
     clone.assert_made("git", "merge", "-m", "fix the --amend path", "side")
 
 
-# PERS-AC12, AC 1
+# PERS-AC12
 def test_a_merge_does_not_report_what_a_parent_holds(clone: Clone) -> None:
     two_branches(clone, "one\ntwo\nthree\nzorvex\n")
     clone.git("switch", "--quiet", "side")
@@ -446,12 +446,12 @@ def test_a_merge_without_conflicts_is_checked(clone: Clone) -> None:
     assert "a private word in the commit message" in refusal
 
 
-# PERS-AC12, AC 1
 @pytest.mark.parametrize(
     ("resolved", "made"),
     [("zorvex\nfrom main\n", True), ("zorvex\nfrom main\nvelvet otter\n", False)],
     ids=["a parent holds it", "the resolution writes it"],
 )
+# PERS-AC12, AC 1
 def test_a_resolved_conflict_adds_only_what_no_parent_holds(
     clone: Clone, resolved: str, made: bool
 ) -> None:
@@ -609,7 +609,7 @@ def test_a_merge_under_a_refused_address_is_refused(clone: Clone) -> None:
     assert_address_refusal(clone.assert_refused("git", "merge", "--no-edit", "side"))
 
 
-# DEV-AC14
+# DEV-B14
 def test_a_commit_under_the_private_address_is_made(clone: Clone) -> None:
     clone.git("config", "user.email", PRIVATE_ADDRESS)
     clone.stage("notes.txt", "clean\n")
@@ -815,7 +815,7 @@ def test_a_push_checks_the_second_of_two_branches(clone: Clone, remote: Path) ->
     assert "zorvex" not in refusal
 
 
-# DEV-AC16, AC 2
+# DEV-AC16
 def test_a_commit_that_the_remote_has_is_not_checked(clone: Clone, remote: Path) -> None:
     clone.unchecked_commit("old.txt", "zorvex\n")
     clone.git("push", "--quiet", "--no-verify", "origin", "main")
@@ -846,7 +846,7 @@ def test_a_commit_of_a_branch_deleted_on_the_remote_is_new(clone: Clone, remote:
     assert "a private word" in assert_push_refused(clone, remote, "origin", "side")
 
 
-# DEV-AC16, AC 2
+# DEV-AC16
 def test_a_remote_ahead_of_the_clone_is_asked_without_changing_a_ref(
     clone: Clone, remote: Path
 ) -> None:
@@ -881,7 +881,7 @@ def test_all_history_is_new_to_an_empty_remote(clone: Clone) -> None:
     assert "old.txt, line 1" in refusal
 
 
-# DEV-AC16, AC 2
+# DEV-B16
 def test_a_published_name_can_be_deleted(clone: Clone, remote: Path) -> None:
     clone.git("push", "--quiet", "--no-verify", "origin", "main:zorvex")
 
@@ -898,16 +898,16 @@ def test_the_commits_that_a_tag_pushes_are_checked(clone: Clone, remote: Path) -
     assert "a private word" in assert_push_refused(clone, remote, "origin", "v1")
 
 
-# DEV-AC16, PERS-AC14, AC 2, AC 5
+# DEV-B16, PERS-AC14
 def test_a_remote_that_cannot_be_listed_exits_2(clone: Clone) -> None:
-    result = run_push_hook(clone, clone.folder.parent / "brindle.git", "main")
+    # git's own error would repeat the address, which here holds a listed word.
+    result = run_push_hook(clone, clone.folder.parent / "zorvex-brindle.git", "main")
 
     assert result.returncode == 2, output(result)
-    for part in ("brindle", "fatal", "Traceback"):
+    for part in ("zorvex", "brindle", "fatal", "Traceback"):
         assert part not in output(result)
 
 
-# DEV-AC17, PERS-AC13, PERS-AC14, AC 2, AC 5
 @pytest.mark.parametrize(
     ("name", "kind", "part"),
     [
@@ -917,6 +917,7 @@ def test_a_remote_that_cannot_be_listed_exits_2(clone: Clone) -> None:
     ids=["word", "shape"],
 )
 @pytest.mark.parametrize("with_commits", [True, False], ids=["new commits", "no new commit"])
+# DEV-AC17, PERS-AC13, PERS-AC14, AC 2, AC 5
 def test_a_branch_name_with_a_detail_is_refused(
     clone: Clone, remote: Path, name: str, kind: str, part: str, with_commits: bool
 ) -> None:
@@ -932,7 +933,7 @@ def test_a_branch_name_with_a_detail_is_refused(
     assert part not in refusal
 
 
-# DEV-AC17
+# DEV-B17
 def test_the_name_of_a_local_branch_is_not_checked(clone: Clone, remote: Path) -> None:
     clone.git("switch", "--quiet", "-c", "zorvex-work")
     clone.unchecked_commit("new.txt", "clean\n")
