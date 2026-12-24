@@ -13,6 +13,7 @@ A follow-up turn lets a person go on talking to the home speaker without saying 
 - `settings.spec.md`: the follow-up settings and their defaults
 - Outside: the device, which speaks ESPHome's native API
 - `voice-hand-over.spec.md`: a question handed to the brain and the brain that cannot be reached
+- `second-hearing.spec.md`: the second hearing, which fails no turn, and the two texts of a recording
 - Outside: Phoenix, which receives the traces
 
 ## Does not own
@@ -104,7 +105,7 @@ WHEN the device reports `barge_in` with the type `wake_word_in_follow_up` while 
 
 ### FUP-B11 A follow-up turn that fails early ends without a sound
 
-WHEN the agent or a speech model fails in a follow-up turn, or the time limit of TURN-B12 passes, before the model has answered or called a tool THE gateway SHALL end the turn without speaking anything.
+WHEN the agent or a speech model fails in a follow-up turn, a second hearing aside (HEAR-B8), or the time limit of TURN-B12 passes, before the model has answered or called a tool THE gateway SHALL end the turn without speaking anything.
 
 - GIVEN a follow-up turn WHEN its first model call fails THEN the turn ends with nothing spoken
 - GIVEN a follow-up turn WHEN the agent has neither answered nor called a tool 20 seconds after the question ended THEN nothing is spoken, also when the answer arrives later
@@ -125,9 +126,9 @@ WHEN a follow-up turn ends without a sound because it failed, ran out of time or
 
 ### FUP-B13 Speech not meant for the speaker is in no log
 
-WHEN a follow-up turn does not count as meant for the speaker THE program SHALL write no log line, at any level, that quotes its transcript or an answer to it, in whole or in part, a library's lines included.
+WHEN a follow-up turn does not count as meant for the speaker THE program SHALL write no log line, at any level, that quotes a text that speech-to-text wrote from its recording or an answer to it, in whole or in part, a library's lines included.
 
-- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a follow-up turn is answered with the word of silence THEN no line quotes its transcript
+- GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a follow-up turn heard twice (HEAR-B7) is answered with the word of silence THEN no line quotes either of its texts
 - GIVEN the same level WHEN a follow-up turn fails before the model has answered or called a tool THEN no line quotes its transcript
 - GIVEN the same level WHEN a follow-up turn gets a finished answer in words THEN DEBUG lines quote its transcript and the answer
 
@@ -167,7 +168,7 @@ WHEN the recording of a follow-up turn holds speech THE gateway SHALL log at DEB
 - FUP-AC10 (FUP-B10): What is said after the wake word is reported in a follow-up turn is recorded from its beginning, with the times of a turn of the wake word, and answered as one
 - FUP-AC11 (FUP-B11): A follow-up turn that fails or runs out of time before the model has answered or called a tool ends with nothing spoken, and one that has called a tool ends with the apology
 - FUP-AC12 (FUP-B12): A follow-up turn that fails without a sound logs a warning with the stage and the kind and no word that was said
-- FUP-AC13 (FUP-B13): With `SPEAKER_LOG_LEVEL=DEBUG`, a follow-up turn that does not count as meant for the speaker leaves no line that quotes its transcript, the lines of libraries included
+- FUP-AC13 (FUP-B13): With `SPEAKER_LOG_LEVEL=DEBUG`, a follow-up turn that does not count as meant for the speaker leaves no line that quotes its transcript or any other text that speech-to-text wrote from its recording, the lines of libraries included
 - FUP-AC14 (FUP-B14): With `PHOENIX_API_KEY` set, a follow-up turn that does not count as meant for the speaker sends nothing to Phoenix
 - FUP-AC16 (FUP-B16): A follow-up turn whose answer only says that the agent could not finish speaks nothing and logs a warning, and one that has called a tool speaks that answer
 - FUP-AC17 (FUP-B17): A follow-up turn that does not count as meant for the speaker leaves no case, no check and no line that says whether it was answered, and one that does is noted once

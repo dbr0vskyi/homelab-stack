@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The departure board tells when the next trams leave a Kraków stop, from ZTP Kraków's public tram timetable and live feed, with live times where the city publishes them and a notice where they cannot be had. A person asks it with the `homespeaker trams next` command, and a program with a typed Python function. A usable feed is a live feed that has arrived in full, can be read and carries a timestamp of its own; its age is judged after it is taken (TRAM-B18).
+The departure board tells when the next trams leave a Kraków stop, from ZTP Kraków's public tram timetable and live feed, with live times where the city publishes them and a notice where they cannot be had. A person asks it with the `homespeaker trams next` command, and a program with a typed Python function; a program can also ask it for the busiest stops. A usable feed is a live feed that has arrived in full, can be read and carries a timestamp of its own; its age is judged after it is taken (TRAM-B18).
 
 ## Depends on
 
@@ -17,6 +17,7 @@ The departure board tells when the next trams leave a Kraków stop, from ZTP Kra
 - Which stop a name selects, how alike two names are and which stop names are offered for a name that selects none: `stop-names.spec.md`
 - What the agent's tram tool answers when a name selects no stop: `tram-departures-tool.spec.md`
 - How many directions the agent's tram tool gives and what its result says about them: `tram-departures-tool.spec.md`
+- How many of the busiest stops a second hearing names in its hint: `second-hearing.spec.md`
 
 ## Behaviours
 
@@ -231,6 +232,21 @@ WHEN the Python function gives the directions of a stop THE function SHALL give 
 - GIVEN one trip to `Bronowice` that runs today and tomorrow and two trips to `Kurdwanów` that run only tomorrow WHEN the directions are given THEN `Kurdwanów` comes first
 - GIVEN `Łagiewniki` and `Mistrzejowice` with one trip each WHEN the directions are given THEN `Łagiewniki` comes first
 
+### TRAM-B50 The busiest stops have the most calls
+
+WHEN a program asks for the busiest stops THE departure board SHALL give the stop names of the cached timetable, ordered by the number of calls that trips make at the platforms of each name (TRAM-B1), whatever their dates, the most first and equal numbers in alphabetical order without regard to letter case or Polish diacritics.
+
+- GIVEN `Rondo Mogilskie` with 3 calls at one platform and 4 at another, and `Wawel` with 5 at its one platform WHEN the busiest stops are asked for THEN `Rondo Mogilskie` comes first
+- GIVEN calls of trips that run only on Sundays and calls that end a trip WHEN the busiest stops are asked for on a Tuesday THEN they count like any other
+- GIVEN `Łagiewniki` and `Mistrzejowice` with as many calls each WHEN they are asked for THEN `Łagiewniki` comes first
+
+### TRAM-B51 The function names the stop it answers for
+
+WHEN the Python function returns for a stop THE function SHALL give in its result the stop's name as the timetable writes it, with departures or without.
+
+- GIVEN a stop `Łagiewniki` with no departure in the next 60 minutes WHEN the function is called for `lagiewniki` THEN the result holds `Łagiewniki`
+- GIVEN `Rondo Mogilskie` as the only stop name that contains `mogil` WHEN the function is called for `mogil` THEN the result holds `Rondo Mogilskie`
+
 ### TRAM-B30 Without any timetable the command fails
 
 WHEN a timetable download fails, or brings a file that cannot be read as a timetable, and none is cached THE `homespeaker trams next` command SHALL say that the timetable is not available and exit with code 1.
@@ -329,3 +345,5 @@ WHEN a request for the live feed ends without a usable feed while no other reque
 - TRAM-AC63 (TRAM-B47, TRAM-B48): A line whose every trip at the stop ends there, and a stop whose trips run on no date that the timetable covers, give no directions
 - TRAM-AC64 (TRAM-B49): Each headsign is given once, the one of the most trips first, a trip that runs today and tomorrow counted once, and equally many in alphabetical order with `Ł` read as `l`
 - TRAM-AC65 (TRAM-B20, TRAM-B46): With no departure asked for in the next 60 minutes, `homespeaker trams next` prints the one line of TRAM-B20 and no headsign, also for a stop that has directions
+- TRAM-AC66 (TRAM-B50): The busiest stops are the timetable's stop names, ordered by the calls at all platforms of each name on every date, a trip's last call included, equal ones in alphabetical order with `Ł` read as `l`
+- TRAM-AC67 (TRAM-B51): The function's result holds the stop's name as the timetable writes it, with departures and without, for a whole name, a part of one and a line that never stops there

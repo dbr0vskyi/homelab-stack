@@ -96,11 +96,17 @@ WHEN the agent makes a model call THE agent SHALL send in its instructions, at t
 
 - GIVEN any question WHEN the turn calls the model THEN the instructions it sends hold a line that starts with that sentence, right after the line that ends with `never repeat a time from an earlier answer.`
 
-### AGT-B69 The model is told what to say when no tram leaves
+### AGT-B72 The model is told to name the stop
 
-WHEN the agent makes a model call THE agent SHALL send in its instructions, on the line of AGT-B68 and right after its sentence, the sentence `When no tram leaves, say in one sentence that none does towards the directions the result holds, such as "no tram leaves in the next hour towards Bronowice or Kombinat".`
+WHEN the agent makes a model call THE agent SHALL send in its instructions, on the line of AGT-B68 and right after its sentence, the sentence `Name the stop once in every answer about trams, by the name in the result.`
 
 - GIVEN any question WHEN the turn calls the model THEN the line that starts with the sentence of AGT-B68 holds that sentence right after it
+
+### AGT-B69 The model is told what to say when no tram leaves
+
+WHEN the agent makes a model call THE agent SHALL send in its instructions, on the line of AGT-B68 and right after the sentence of AGT-B72, the sentence `When no tram leaves, say in one sentence that none does towards the directions the result holds, such as "no tram leaves Wawel in the next hour towards Bronowice or Kombinat".`
+
+- GIVEN any question WHEN the turn calls the model THEN the line that starts with the sentence of AGT-B68 holds that sentence right after the sentence of AGT-B72
 
 ### AGT-B70 The model is told to name one tram for the next tram
 
@@ -192,6 +198,7 @@ WHEN the agent makes a model call THE agent SHALL send in its instructions, on t
 - AGT-AC65 (AGT-B66): The instructions hold the sentence of AGT-B66 word for word, at the start of the line after that of AGT-B65
 - AGT-AC66 (AGT-B67): The instructions hold the sentence of AGT-B67 word for word, right after that of AGT-B66 on the same line, which ends with it
 - AGT-AC67 (AGT-B68): The instructions hold the sentence of AGT-B68 word for word, at the start of the line after the one that holds the instruction of AGT-B42
-- AGT-AC68 (AGT-B69): The instructions hold the sentence of AGT-B69 word for word, right after that of AGT-B68 on the same line
+- AGT-AC71 (AGT-B72): The instructions hold the sentence of AGT-B72 word for word, right after that of AGT-B68 on the same line
+- AGT-AC68 (AGT-B69): The instructions hold the sentence of AGT-B69 word for word, right after that of AGT-B72 on the same line
 - AGT-AC69 (AGT-B70): The instructions hold the sentence of AGT-B70 word for word, right after that of AGT-B69 on the same line
 - AGT-AC70 (AGT-B71): The instructions hold the sentence of AGT-B71 word for word, right after that of AGT-B70 on the same line, which ends with it
