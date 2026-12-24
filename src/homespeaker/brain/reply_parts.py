@@ -15,15 +15,12 @@ import pydantic
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from homespeaker.brain.client import LINE_BYTES
-from homespeaker.brain.messages import Reply, reply_to_line
+from homespeaker.brain.messages import REPLY_TEXT_CHARS, Reply, reply_to_line
 from homespeaker.brain.web_addresses import UNFINISHED
 from homespeaker.conversation import Exchange
 from homespeaker.records import ToolCall
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
-
-# The most of an argument, a result or a text of the memory that a reply holds.
-REPLY_TEXT_CHARS = 2000
 
 # The time that the brain puts before a message's words (BRAIN-B34).
 _TIME = re.compile(r"^\[[^\]]*\] ")
