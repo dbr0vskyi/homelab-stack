@@ -2,9 +2,158 @@
 
 from __future__ import annotations
 
+import asyncio
+from pathlib import Path
+
 import pytest
 
 from homespeaker.brain.formatting_signs import without_formatting_signs
+from homespeaker.brain.messages import Incoming, Request, Source
+from homespeaker.brain.recorder import RunRecorder
+from homespeaker.brain.service import BrainService
+from homespeaker.brain.web_addresses import WebText
+from tests.fake_claude_brain import (
+    Body,
+    Brain,
+    FakeClaude,
+    brain,
+    reply,
+    role,
+    task,
+    tool_results,
+)
+
+SECRET = "sk-ant-fake-secret-0123456789"
+MASKED = "**********"
+
+
+@pytest.fixture
+def claude(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", SECRET)
+    return FakeClaude(monkeypatch)
+
+
+async def in_background(home: Brain, text: str) -> str:
+    deadline = asyncio.get_running_loop().time() + 300
+    recorder = RunRecorder(home.assistant.settings)
+    web = WebText(task_text=text)
+    return await home.assistant.run_task(text, recorder, deadline=deadline, web=web)
+
+
+async def researched(home: Brain, text: str) -> str:
+    deadline = asyncio.get_running_loop().time() + 300
+    recorder = RunRecorder(home.assistant.settings)
+    return await home.assistant.run_research(text, recorder, deadline=deadline)
+
+
+def given_reports(claude: FakeClaude, who: str) -> list[str]:
+    """What the research tasks of one kind of answering model were answered with."""
+    reports = []
+    for body in claude.of(who):
+        for block in tool_results(body):
+            content = block["content"]
+            if not isinstance(content, str):
+                content = "".join(part["text"] for part in content)
+            reports.append(content)
+    return reports
+
+
+# BSIGN-AC1, AC 1
+def test_a_report_reaches_its_reader_without_formatting_signs(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    address = "https://example.org/a_b/_c_"
+    # The turn is paused within a pair, so the signs pair only once it is joined.
+    first = "## Prices\nEntry is *free* and **op"
+    rest = f"en** today: {address}"
+    clean = f"Prices\nEntry is free and open today: {address}"
+
+    def script(body: Body) -> Body:
+        if role(body) == "research":
+            if len(body["messages"]) == 1:
+                return reply(first, stop="pause_turn")
+            return reply(rest)
+        return reply("Fine.") if tool_results(body) else reply(task())
+
+    claude.script = script
+
+    async def scenario() -> str:
+        async with brain(tmp_path) as home:
+            await home.text("Research this.")
+            await in_background(home, "Research this.")
+            return await researched(home, "Look up the prices.")
+
+    alone = asyncio.run(scenario())
+
+    assert given_reports(claude, "text") == [clean]
+    assert given_reports(claude, "background") == [clean]
+    assert alone == clean
+
+
+# BSIGN-AC2, AC 2
+def test_only_a_voice_answer_keeps_its_formatting_signs(claude: FakeClaude, tmp_path: Path) -> None:
+    claude.script = lambda body: reply("It is **Tuesday**.")
+
+    async def scenario() -> list[str]:
+        async with brain(tmp_path) as home:
+            return [
+                await home.text("Which day?"),
+                await home.text("Which day?", terminal=True),
+                await in_background(home, "Say which day it is."),
+                await home.voice("Which day?"),
+            ]
+
+    assert asyncio.run(scenario()) == [
+        "It is Tuesday.",
+        "It is Tuesday.",
+        "It is Tuesday.",
+        "It is **Tuesday**.",
+    ]
+
+
+# BRAIN-AC30
+def test_the_memory_keeps_the_answer_as_the_model_wrote_it(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    claude.script = lambda body: reply("It is **Tuesday**.")
+
+    async def scenario() -> None:
+        async with brain(tmp_path) as home:
+            assert await home.text("Which day?") == "It is Tuesday."
+            service = BrainService(home.assistant)
+            incoming = Incoming("Sure?", "chat-1", Source.TELEGRAM)
+            answered = await service.handle(Request(incoming, None, False))
+            await service.close(grace=1)
+            assert answered.earlier is not None
+            assert answered.earlier.answer == "It is **Tuesday**."
+
+    asyncio.run(scenario())
+
+    remembered = str(claude.bodies[-1]["messages"])
+    assert "It is **Tuesday**." in remembered
+
+
+# BPRV-AC3
+def test_a_key_is_masked_after_the_formatting_signs_are_taken_out(
+    claude: FakeClaude, tmp_path: Path
+) -> None:
+    split = SECRET.replace("fake", "**fake**")
+    claude.script = lambda body: reply(f"Keys: {split} and {SECRET}")
+
+    async def scenario() -> tuple[list[str], str]:
+        async with brain(tmp_path) as home:
+            written = [
+                await home.text("Which key?"),
+                await in_background(home, "Say the key."),
+                await researched(home, "Find the key."),
+            ]
+            claude.script = lambda body: reply(f"Key: {SECRET}")
+            return written, await home.voice("Which key?")
+
+    written, spoken = asyncio.run(scenario())
+
+    assert written == [f"Keys: {MASKED} and {MASKED}"] * 3
+    assert spoken == f"Key: {MASKED}"
 
 
 # BSIGN-AC3, AC 3

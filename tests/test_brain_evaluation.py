@@ -584,7 +584,7 @@ def test_the_stand_in_gives_the_cases_report_and_the_web_is_not_asked(
     write_suite(
         name,
         BRAIN_PROMPTS[name],
-        case("told", "Look up the made-up museum.", asked, report="It opens at ten."),
+        case("told", "Look up the made-up museum.", asked, report="## Hours\nIt opens at **ten**."),
         case("untold", "Look up the made-up garden.", asked),
         case("alone", "What is two and two?", asked),
         case("unasked", "What is two and two?", {"researcher_asked": False}),
@@ -604,7 +604,7 @@ def test_the_stand_in_gives_the_cases_report_and_the_web_is_not_asked(
         for body in claude.bodies
         if tool_results(body)
     ]
-    assert results[0] == ["It opens at ten."] * 2
+    assert results[0] == ["Hours\nIt opens at ten."] * 2
     assert len(results[1]) == 2
     assert all("nothing" in each for each in results[1])
     assert {role(body) for body in claude.bodies} == {"text" if name == "chat" else name}
