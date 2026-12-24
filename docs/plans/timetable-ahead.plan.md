@@ -91,25 +91,81 @@ specs: [docs/specs/background-timetable-download.spec.md, docs/specs/voice-gatew
 Goal: `load` reports the error of each failed download, and a caller can ask whether downloads are held back and whether a date's copy is cached, with the download, its limits, the pause and the database unchanged (R5, R9).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R9 | `tests/test_trams_timetable.py` | AHEAD-AC12 | A test, commented `# AHEAD-AC12, AC 7`: `load` calls `on_failure` once with the error of a failed download, with an earlier copy (which still answers) and with none (`TimetableUnavailableError` still raised); it does not call it after a success or a held-back call, and an error that `load` does not list passes through with no call | |
+| 1.2 | test | R5 | `tests/test_trams_timetable.py` | AHEAD-AC7 | A test, commented `# AHEAD-AC7, AC 4`: `held_back` is true 9 minutes after a failed download and false 10 minutes after it, with no failure recorded and with the clock set back; `is_cached` is true only for the date the copy was downloaded on, and false for the next date and an empty folder | |
+| 1.3 | code | R9 | `src/homespeaker/trams/timetable.py` | | `load` takes a keyword-only `on_failure: Callable[[Exception], None] \| None = None` and calls it with the error in its existing `except` branch; the list of errors, the answers and the pause file stay. Existing calls of `load` in the tests keep working, since the argument is optional | |
+| 1.4 | code | R5 | `src/homespeaker/trams/timetable.py` | | Replace the private `_held_back(failed, now)` by `held_back(data_dir: Path, now: datetime) -> bool`, which reads the file `FAILED_NAME` of `data_dir` with the same rules, and use it in `load`. No test names `_held_back` | |
+| 1.5 | code | R5 | `src/homespeaker/trams/timetable.py` | | Add `is_cached(data_dir: Path, day: date) -> bool`: whether `_downloaded_on` of the file `FILE_NAME` in `data_dir` is `day` | |
+
 ### Phase 2: The background loop
 
 Goal: `keep_timetable_ahead` downloads at its start and at 00:05, retries after failures, waits for the pause and for `busy`, and logs each outcome (R1 to R6, R8 to R10, R12).
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R1 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC1 | New file with `FakeWeb`, made-up feeds, the fake time object as the loop's `clock` and `sleep`, the helper that waits for two more `sleep` calls and the joining of the `timetable-ahead` threads. Test, commented `# AHEAD-AC1, AC 1`: the loop started with an empty folder, and with yesterday's copy, requests the timetable and keeps it in the folder it was given | |
+| 2.2 | test | R2 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC2 | Test, commented `# AHEAD-AC2, AC 2`: with a copy that another call of `load` downloaded today, the loop makes no request at its start, nor at 00:05 after departures at 00:01 downloaded the new date's timetable | |
+| 2.3 | test | R3 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC3 | Test, commented `# AHEAD-AC3, AC 3`: no request before 00:05 Europe/Warsaw and one at it, on an ordinary night and on the change date and the day after it for both 29 March and 25 October 2026 | |
+| 2.4 | test | R4 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC4 | Test, commented `# AHEAD-AC4, AC 4`: after the first failure of a date the next request comes 10 minutes later and not before, also when departures' own download failed earlier that date and when background downloads failed the day before | |
+| 2.5 | test | R4 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC5 | Test, commented `# AHEAD-AC5, AC 4`: after the second and the third failure of a date the next request comes an hour after the failure and not before; a retry pending at midnight is dropped and the next request is at 00:05 | |
+| 2.6 | test | R5 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC6 | Test, commented `# AHEAD-AC6, AC 4`: after a failed background download, a copy of today that another call of `load` downloads ends the requests of the loop for that date | |
+| 2.7 | test | R5 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC7 | Test, commented `# AHEAD-AC7, AC 4`: started 3 minutes after a failed download for departures, the loop requests 7 minutes later and not before; after one at 23:58 it requests at 00:08. A held-back download writes no WARNING line and counts as no failure | |
+| 2.8 | test | R6 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC8 | Test, commented `# AHEAD-AC8, AC 5`: while `busy` answers true a due download is not requested, and it is requested once `busy` answers false | |
+| 2.9 | test | R9 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC12 | Test, commented `# AHEAD-AC12, AC 7`: each failed download writes exactly one WARNING line with the error's type name, for a file cut short with yesterday's copy cached and for a `fetch` that fails with an empty folder | |
+| 2.10 | test | R8 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC10 | Test, commented `# AHEAD-AC10, AC 7`: an error raised by a check (`busy` raising) and one raised by starting the thread each write one WARNING line, the loop goes on, the next try waits for the retry time and no line is written at every tick | |
+| 2.11 | test | R10 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC13 | Test, commented `# AHEAD-AC13, AC 1`: a finished download writes one INFO line that a timetable is ready; a failed one and a copy that was already there write none | |
+| 2.12 | test | R12 | `tests/test_gateway_timetable_ahead.py` | TRAM-AC34 | Test, commented `# TRAM-AC34, AC 9`: after a background download, departures asked for on the same Warsaw date request no timetable | |
+| 2.13 | code | R1, R2, R3, R4, R5, R6, R8, R9, R10, R12 | `src/homespeaker/gateway/timetable_ahead.py` | | New module with `keep_timetable_ahead` and `TICK_SECONDS`, `FIRST_OF_DAY`, `LATER_RETRY`, exactly as section 0 describes it: the state, the order of the conditions of a due download, the daemon thread `timetable-ahead` that hands its first error to a future, every exception of a check or of starting the thread counted as a failure, and the WARNING and INFO lines; every function annotated and the module docstring saying why the thread is a daemon | |
 
 ### Phase 3: The gateway runs it
 
 Goal: the running gateway starts the loop once its models are loaded, holds it back while somebody is served, is never held up or harmed by it and stops without waiting for it, and the other whole-gateway tests download nothing (R1, R6 to R9, R11).
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | test | R6 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC8 | Test, commented `# AHEAD-AC8, AC 5`, with `gateway(claude, clock=...)` of `tests/fake_device.py`, `offer_listen` and the loop given `busy=lambda: rig.service.is_serving`: no request during a turn or a `say` turn, nor before 10 seconds have passed since a request to listen; a due one starts after 10 seconds with no follow-up turn, after a follow-up turn that ends with no further request to listen, and after a lost connection | |
+| 3.2 | test | R1 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC1 | Whole-gateway test, commented `# AHEAD-AC1, AC 1`, with `Fakes`, `running_gateway` and the real `keep_timetable_ahead` set back on `service`: with the speaker switched off and no question asked, the timetable is requested and kept in the `SPEAKER_DATA_DIR` folder | |
+| 3.3 | test | R7 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC9 | Whole-gateway test, commented `# AHEAD-AC9, AC 6`: with a download held by a `threading.Event`, the gateway connects, answers the health check and answers a turn that asks the time while the download is still under way | |
+| 3.4 | test | R8 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC10 | Whole-gateway test, commented `# AHEAD-AC10, AC 7`: after a file that is no zip, and after a `fetch` that raises `ZeroDivisionError`, the gateway runs on, stays connected, passes its health check and answers the next question | |
+| 3.5 | test | R8 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC11 | Whole-gateway test, commented `# AHEAD-AC11, AC 7`: after a failed background download with no turn under way, the speaker has been sent no audio and has started no turn | |
+| 3.6 | test | R11 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC14 | Whole-gateway test, commented `# AHEAD-AC14, AC 8`: SIGTERM with `fetch` held, and SIGINT with `_build` held, each end `cli.main(["gateway"])` with code 0 while the event is still unset; then release it and join the thread | |
+| 3.7 | test | R11 | `tests/test_gateway_timetable_ahead.py` | AHEAD-AC15 | Whole-gateway test, commented `# AHEAD-AC15, AC 8`: after a stop during a download, `cached` gives yesterday's whole copy where there was one and `None` where there was none, and after the held thread is released and joined every read is of a whole timetable | |
+| 3.8 | chore | R1 | `tests/test_gateway_command.py` | | `Fakes` replaces `service.keep_timetable_ahead` with a coroutine that returns at once (with `raising=False`, so that the guard tests of phase 4 also run where `service` has no such name), and `test_after_several_turns_each_speech_model_has_been_loaded_once`, which uses `gateway_env` without `Fakes`, does the same | |
+| 3.9 | code | R6 | `src/homespeaker/gateway/follow_up.py` | | `FollowUps.__init__` takes `clock: Callable[[], float] = time.monotonic`; add `LISTEN_SECONDS = 10.0`; `ask` notes the clock's time where it sets `_asked`; a property `listening` is true while `_asked` and less than `LISTEN_SECONDS` have passed. `take_asked` is unchanged. No test constructs `FollowUps` | |
+| 3.10 | code | R6 | `src/homespeaker/gateway/service.py` | | `GatewayService` hands its `clock` to `FollowUps` and gets a property `is_serving`: `_turn is not None or` the follow-ups are `listening`. The signature of `GatewayService` is unchanged | |
+| 3.11 | code | R1, R7, R8, R11 | `src/homespeaker/gateway/service.py` | | In `run`, after the models are loaded, make a task of `keep_timetable_ahead(settings.data_dir, busy=...)` beside the `connection` task, with `busy` reading `is_serving` from a local name that mypy knows is not `None`; add it to `tasks`, so that the `finally` cancels it after `stop_turn`, and not to the `asyncio.wait`; say so in the module docstring's sentence on `run` | |
+
 ### Phase 4: The stop rules of the gateway
 
 Goal: tests prove what a stop does with a turn, with what turns still do and with the exit code, with no change of code (R13).
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed | Guard |
+|---|---|---|---|---|---|---|---|
+| 4.1 | test | R13 | `tests/test_gateway_command.py` | GATE-AC30 | Test, commented `# GATE-AC30, AC 8`: SIGTERM, and SIGINT, while an answer is playing: the device is told that the turn has ended and is sent no more of the answer | | A stop ends the turn under way on the device (GATE-B30) |
+| 4.2 | test | R13 | `tests/test_gateway_command.py` | GATE-AC31 | Test, commented `# GATE-AC31, AC 8`, for SIGTERM and SIGINT: hold the model call of a turn until the control socket is gone, then release it; when the command has exited the journal holds the turn's entry and its trace has been sent, with the `phoenix` fixture of `tests/test_gateway_tracing.py` | | A stop waits for what the turns still do (GATE-B31) |
+| 4.3 | test | R13 | `tests/test_gateway_command.py` | GATE-AC32 | Comment `test_it_runs_until_sigterm_then_disconnects_and_removes_its_socket` with `# GATE-AC32, AC 8`, and add tests with the same comment for SIGINT while connected and for a stop while the models load (hold `load_gate` until the control socket is gone): exit code 0, and no connection in the second case | | A stop ends the command with code 0 (GATE-B32) |
+
 ## 3. Verification
 
 - `uv run pytest`
 - `make check`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_gateway_timetable_ahead.py` | `uv run pytest` |
+| AC 2 | `tests/test_gateway_timetable_ahead.py` | `uv run pytest` |
+| AC 3 | `tests/test_gateway_timetable_ahead.py` | `uv run pytest` |
+| AC 4 | `tests/test_gateway_timetable_ahead.py` | `uv run pytest` |
+| AC 5 | `tests/test_gateway_timetable_ahead.py` | `uv run pytest` |
+| AC 6 | `tests/test_gateway_timetable_ahead.py` | `uv run pytest` |
+| AC 7 | `tests/test_gateway_timetable_ahead.py` | `uv run pytest` |
+| AC 8 | `tests/test_gateway_timetable_ahead.py` | `uv run pytest` |
+| AC 9 | `tests/test_gateway_timetable_ahead.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
