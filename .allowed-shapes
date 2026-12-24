@@ -1,0 +1,5 @@
+# Values that look personal and are not (PERS-B10). Each line allows one exact value of
+# a personal shape, everywhere: in files, names, messages, addresses and branch names.
+# It never allows a word of the private list. Add a line only for a value that is made
+# up or belongs to a tool, with the reason after a `#`.
+support@github.com  # Dependabot signs off its commit messages with this address

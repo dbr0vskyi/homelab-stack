@@ -1,6 +1,7 @@
-"""What git says the commit being made adds: lines, names, message and addresses.
+"""What git says a commit adds: lines, names, message and addresses.
 
-Only git's plumbing commands are read, so the user's diff settings change nothing.
+The commit is the one being made, one that a push brings to a remote, or one of a
+range. Only git's plumbing commands are read, so the user's diff settings change nothing.
 git's output is captured and never passed on: it may hold what the check looks for.
 """
 
@@ -17,17 +18,17 @@ class CannotRunError(Exception):
     """The check could not run. The message is safe to print."""
 
 
-def _run(*arguments: str) -> subprocess.CompletedProcess[bytes]:
+def _run(*arguments: str, stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
     git = shutil.which("git")
     if git is None:
         msg = "git is not installed"
         raise CannotRunError(msg)
     # S603: no shell runs, and the output is captured and never passed on.
-    return subprocess.run([git, *arguments], input=b"", capture_output=True, check=False)  # noqa: S603
+    return subprocess.run([git, *arguments], input=stdin, capture_output=True, check=False)  # noqa: S603
 
 
-def _git(*arguments: str) -> bytes:
-    result = _run(*arguments)
+def _git(*arguments: str, stdin: bytes = b"") -> bytes:
+    result = _run(*arguments, stdin=stdin)
     if result.returncode != 0:
         msg = f"git {arguments[0]} failed, so the check for personal details could not run"
         raise CannotRunError(msg)
@@ -159,10 +160,115 @@ def staged(amend: bool) -> list[FileChange]:
     return _merged([_diff("diff-index", "--cached", parent) for parent in parents])
 
 
-def staged_file(path: str) -> str:
-    """What the index holds for a file at the repository's root, or an empty text."""
-    result = _run("cat-file", "blob", f":{path}")
+def file_at(revision: str, path: str) -> str:
+    """What a commit holds for a file at the repository's root, or an empty text.
+
+    With an empty `revision`, what the index holds.
+    """
+    result = _run("cat-file", "blob", f"{revision}:{path}")
     return result.stdout.decode(errors="replace") if result.returncode == 0 else ""
+
+
+@dataclass(frozen=True)
+class PushedRef:
+    """One ref that a push writes on the remote."""
+
+    number: int  # its place among all the refs of the push
+    object_id: str  # a commit, or an annotated tag
+    remote_ref: str
+
+
+def pushed_refs(lines: str) -> list[PushedRef]:
+    """Read git's `pre-push` lines. A deletion is left out: it publishes nothing."""
+    refs = []
+    for number, line in enumerate(lines.splitlines(), start=1):
+        # The local ref comes first and may hold spaces (`HEAD^{/some words}`).
+        fields = line.rsplit(" ", 3)
+        if len(fields) != 4:
+            msg = "git's lines of the push are not understood"
+            raise CannotRunError(msg)
+        _, object_id, remote_ref, _ = fields
+        if object_id.strip("0"):
+            refs.append(PushedRef(number, object_id, remote_ref))
+    return refs
+
+
+def _look_up(names: list[str]) -> list[list[str]]:
+    """What the clone knows of each object name: `<id> <type> <size>` or `<name> missing`."""
+    output = _git("cat-file", "--batch-check", stdin="".join(f"{n}\n" for n in names).encode())
+    return [line.split() for line in output.decode().splitlines()]
+
+
+def _commits_of(object_ids: list[str]) -> list[str]:
+    """The commits that the objects are or, for a tag, name. Others are left out."""
+    found = _look_up([f"{object_id}^{{commit}}" for object_id in object_ids])
+    return [fields[0] for fields in found if fields[1] == "commit"]
+
+
+def _remote_tips(url: str) -> list[str]:
+    """The commits at the remote's refs, asked now: a tracking ref may be stale."""
+    listing = _git("ls-remote", url).decode(errors="replace")
+    tips = list(dict.fromkeys(line.split("\t")[0] for line in listing.splitlines()))
+    lacking = [fields[0] for fields in _look_up(tips) if fields[-1] == "missing"]
+    if lacking:  # objects only: no ref of the clone changes
+        _git(
+            "fetch",
+            "--stdin",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--refmap=",
+            url,
+            stdin="".join(f"{object_id}\n" for object_id in lacking).encode(),
+        )
+    return _commits_of(tips)
+
+
+def commits_new_to(url: str, object_ids: list[str]) -> list[str]:
+    """The commits that pushing the objects brings to the remote at `url`, oldest first."""
+    pushed = _commits_of(object_ids)
+    if not pushed:
+        return []
+    revisions = [*pushed, *(f"^{tip}" for tip in _remote_tips(url))]
+    output = _git(
+        "rev-list",
+        "--reverse",
+        "--topo-order",
+        "--stdin",
+        stdin="".join(f"{revision}\n" for revision in revisions).encode(),
+    )
+    return output.decode().split()
+
+
+def commits_between(base: str, head: str) -> list[str]:
+    """The commits of `base..head`, oldest first."""
+    return _git("rev-list", "--reverse", "--topo-order", f"{base}..{head}", "--").decode().split()
+
+
+@dataclass(frozen=True)
+class Commit:
+    """What a commit that already exists adds, and what it records."""
+
+    id: str
+    files: list[FileChange]
+    message: str
+    author: str
+    committer: str
+
+
+def _email(ident: str) -> str:
+    """The address in `Name <address>`."""
+    return ident.rpartition("<")[2].partition(">")[0]
+
+
+def read_commit(commit_id: str) -> Commit:
+    """Read a commit and what it adds to its parents, a first commit to the empty tree."""
+    raw = _git("cat-file", "commit", commit_id).decode(errors="replace")
+    header, _, text = raw.partition("\n\n")
+    fields = [line.partition(" ") for line in header.split("\n")]
+    parents = [value for name, _, value in fields if name == "parent"] or [_empty_tree()]
+    who = {name: _email(value) for name, _, value in fields if name in ("author", "committer")}
+    files = _merged([_diff("diff-tree", "-r", parent, commit_id) for parent in parents])
+    return Commit(commit_id, files, text, who["author"], who["committer"])
 
 
 def _comment_prefix() -> str | None:
@@ -201,5 +307,4 @@ def message(path: Path, cleanup: str | None) -> str:
 
 def address(role: Literal["author", "committer"]) -> str:
     """The email address that the commit being made records."""
-    ident = _git("var", f"GIT_{role.upper()}_IDENT").decode(errors="replace")
-    return ident.rpartition("<")[2].partition(">")[0]
+    return _email(_git("var", f"GIT_{role.upper()}_IDENT").decode(errors="replace"))

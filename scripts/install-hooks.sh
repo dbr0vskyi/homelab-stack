@@ -5,7 +5,7 @@ set -euo pipefail
 
 source_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 marker="personal-details-hook"
-names=(commit-msg)
+names=(commit-msg pre-push)
 hooks=$(git rev-parse --git-path hooks)
 
 for name in "${names[@]}"; do

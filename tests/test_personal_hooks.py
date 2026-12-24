@@ -1,4 +1,4 @@
-"""The check for personal details at commit and on a text (dev-checks.spec.md).
+"""The check for personal details at commit, at push and on a text (dev-checks.spec.md).
 
 Real git runs in temporary repositories with the hooks that `scripts/install-hooks.sh`
 installs, a made-up home folder and word list, and none of the developer's git settings.
@@ -220,15 +220,16 @@ def test_a_work_tree_without_the_package_is_checked(clone: Clone) -> None:
 
 
 # AC 14
-def test_installing_keeps_a_hook_of_someone_else(clone: Clone) -> None:
-    hook = clone.folder / ".git" / "hooks" / "commit-msg"
+@pytest.mark.parametrize("name", ["commit-msg", "pre-push"])
+def test_installing_keeps_a_hook_of_someone_else(clone: Clone, name: str) -> None:
+    hook = clone.folder / ".git" / "hooks" / name
     own = "#!/bin/sh\nexit 0\n"
     hook.write_text(own, encoding="utf-8")
 
     result = clone.install()
 
     assert result.returncode != 0
-    assert "commit-msg" in output(result)
+    assert name in output(result)
     assert hook.read_text(encoding="utf-8") == own
 
 
@@ -528,3 +529,239 @@ def test_the_check_of_a_commit_takes_under_two_seconds(clone: Clone) -> None:
         assert result.returncode == 0, output(result)
 
     assert min(durations) < 2
+
+
+ZERO = "0" * 40
+
+
+@pytest.fixture
+def remote(clone: Clone) -> Path:
+    """A bare repository that holds `main` of the clone, as its remote `origin`."""
+    folder = clone.folder.parent / "remote.git"
+    clone.git("init", "--quiet", "--bare", str(folder))
+    clone.git("remote", "add", "origin", str(folder))
+    clone.git("push", "--quiet", "--no-verify", "origin", "main")
+    return folder
+
+
+def refs(clone: Clone, folder: Path) -> str:
+    return clone.git("--git-dir", str(folder), "for-each-ref")
+
+
+def assert_push_refused(clone: Clone, remote: Path, *arguments: str) -> str:
+    before = refs(clone, remote)
+    result = clone.run("git", "push", *arguments)
+    assert result.returncode != 0, output(result)
+    assert refs(clone, remote) == before
+    return output(result)
+
+
+def assert_pushed(clone: Clone, *arguments: str) -> str:
+    result = clone.run("git", "push", *arguments)
+    assert result.returncode == 0, output(result)
+    return output(result)
+
+
+def run_push_hook(clone: Clone, url: Path, branch: str) -> subprocess.CompletedProcess[str]:
+    """The installed hook with the line git gives it for a new branch."""
+    hook = str(clone.folder / ".git" / "hooks" / "pre-push")
+    line = f"refs/heads/{branch} {clone.git('rev-parse', branch)} refs/heads/{branch} {ZERO}\n"
+    return clone.run(hook, "origin", str(url), stdin=line)
+
+
+# DEV-AC16, AC 2
+@pytest.mark.parametrize(
+    ("name", "text", "message"),
+    [
+        ("notes.txt", "zorvex\n", "a change"),
+        ("zorvex.txt", "clean\n", "a change"),
+        ("notes.txt", "clean\n", "about zorvex"),
+    ],
+    ids=["line", "name", "message"],
+)
+def test_a_push_of_a_word_that_a_later_commit_removes_is_refused(
+    clone: Clone, remote: Path, name: str, text: str, message: str
+) -> None:
+    clone.stage(name, text)
+    clone.git("commit", "--quiet", "--no-verify", "-m", message)
+    clone.git("rm", "--quiet", "--", name)
+    clone.git("commit", "--quiet", "-m", "remove it")
+
+    assert "a private word" in assert_push_refused(clone, remote, "origin", "main")
+
+
+# DEV-AC16, AC 2
+def test_a_push_checks_the_second_of_two_branches(clone: Clone, remote: Path) -> None:
+    clone.git("switch", "--quiet", "-c", "source")
+    clone.unchecked_commit("side.txt", "zorvex\n")
+    clone.git("switch", "--quiet", "-c", "one", "main")
+    clone.unchecked_commit("one.txt", "clean\n")
+    clone.git("switch", "--quiet", "-c", "two", "main")
+    clone.git("cherry-pick", "source")
+
+    refusal = assert_push_refused(clone, remote, "origin", "one", "two")
+
+    assert "side.txt, line 1" in refusal
+    assert "zorvex" not in refusal
+
+
+# DEV-AC16, AC 2
+def test_a_commit_that_the_remote_has_is_not_checked(clone: Clone, remote: Path) -> None:
+    clone.unchecked_commit("old.txt", "zorvex\n")
+    clone.git("push", "--quiet", "--no-verify", "origin", "main")
+    clone.stage("new.txt", "clean\n")
+    clone.git("commit", "--quiet", "-m", "more")
+
+    assert_pushed(clone, "origin", "main")
+
+
+# DEV-AC16, AC 14
+def test_a_push_from_a_work_tree_without_the_package_is_checked(clone: Clone, remote: Path) -> None:
+    for folder in (PACKAGE, PACKAGE.parent, PACKAGE.parent.parent):
+        (clone.folder / folder).rmdir()
+    clone.unchecked_commit("notes.txt", "zorvex\n")
+
+    assert "a private word" in assert_push_refused(clone, remote, "origin", "main")
+
+
+# DEV-AC16, AC 2
+def test_a_commit_of_a_branch_deleted_on_the_remote_is_new(clone: Clone, remote: Path) -> None:
+    clone.git("switch", "--quiet", "-c", "side")
+    clone.unchecked_commit("side.txt", "zorvex\n")
+    clone.git("push", "--quiet", "--no-verify", "origin", "side")
+    # Deleted there, while the clone still has its tracking ref.
+    clone.git("--git-dir", str(remote), "update-ref", "-d", "refs/heads/side")
+
+    assert "a private word" in assert_push_refused(clone, remote, "origin", "side")
+
+
+# DEV-AC16, AC 2
+def test_a_remote_ahead_of_the_clone_is_asked_without_changing_a_ref(
+    clone: Clone, remote: Path
+) -> None:
+    clone.unchecked_commit("old.txt", "zorvex\n")
+    clone.git("push", "--quiet", "--no-verify", "origin", "main")
+    other = str(clone.folder.parent / "other")
+    clone.git("clone", "--quiet", "--branch", "main", str(remote), other)
+    identity = ("-c", "user.name=Other", "-c", "user.email=other@example.com")
+    clone.git("-C", other, *identity, "commit", "--quiet", "--allow-empty", "-m", "ahead")
+    clone.git("-C", other, "push", "--quiet", "origin", "main")
+    clone.git("switch", "--quiet", "-c", "side")
+    clone.unchecked_commit("new.txt", "clean\n")
+    before = clone.git("for-each-ref")
+
+    result = run_push_hook(clone, remote, "side")
+
+    # The word is in a commit that only the remote's newer `main` leads to there.
+    assert result.returncode == 0, output(result)
+    assert clone.git("for-each-ref") == before
+    assert not (clone.folder / ".git" / "FETCH_HEAD").exists()
+
+
+# DEV-AC16, AC 2
+def test_all_history_is_new_to_an_empty_remote(clone: Clone) -> None:
+    clone.unchecked_commit("old.txt", "zorvex\n")
+    clone.unchecked_commit("new.txt", "clean\n")
+    empty = clone.folder.parent / "empty.git"
+    clone.git("init", "--quiet", "--bare", str(empty))
+
+    refusal = assert_push_refused(clone, empty, str(empty), "main")
+
+    assert "old.txt, line 1" in refusal
+
+
+# DEV-AC16, AC 2
+def test_a_published_name_can_be_deleted(clone: Clone, remote: Path) -> None:
+    clone.git("push", "--quiet", "--no-verify", "origin", "main:zorvex")
+
+    assert_pushed(clone, "origin", "--delete", "zorvex")
+
+    assert "zorvex" not in refs(clone, remote)
+
+
+# DEV-AC16, AC 2
+def test_the_commits_that_a_tag_pushes_are_checked(clone: Clone, remote: Path) -> None:
+    clone.unchecked_commit("notes.txt", "zorvex\n")
+    clone.git("tag", "-a", "-m", "a release", "v1")
+
+    assert "a private word" in assert_push_refused(clone, remote, "origin", "v1")
+
+
+# DEV-AC16, PERS-AC14, AC 2, AC 5
+def test_a_remote_that_cannot_be_listed_exits_2(clone: Clone) -> None:
+    result = run_push_hook(clone, clone.folder.parent / "brindle.git", "main")
+
+    assert result.returncode == 2, output(result)
+    for part in ("brindle", "fatal", "Traceback"):
+        assert part not in output(result)
+
+
+# DEV-AC17, PERS-AC13, PERS-AC14, AC 2, AC 5
+@pytest.mark.parametrize(
+    ("name", "kind", "part"),
+    [
+        ("topic/zorvex", "a private word", "zorvex"),
+        (BAD_ADDRESS, "an email address", "somewhere"),
+    ],
+    ids=["word", "shape"],
+)
+@pytest.mark.parametrize("with_commits", [True, False], ids=["new commits", "no new commit"])
+def test_a_branch_name_with_a_detail_is_refused(
+    clone: Clone, remote: Path, name: str, kind: str, part: str, with_commits: bool
+) -> None:
+    if with_commits:
+        clone.unchecked_commit("new.txt", "clean\n")
+
+    refusal = assert_push_refused(clone, remote, "origin", f"main:refs/heads/{name}")
+
+    lines = refusal.splitlines()
+    place = f"commit {clone.head()[:10]}, the name of pushed branch 1"
+    assert any(kind in line and place in line for line in lines), refusal
+    # git itself does not repeat the name when a hook refuses.
+    assert part not in refusal
+
+
+# DEV-AC17
+def test_the_name_of_a_local_branch_is_not_checked(clone: Clone, remote: Path) -> None:
+    clone.git("switch", "--quiet", "-c", "zorvex-work")
+    clone.unchecked_commit("new.txt", "clean\n")
+
+    assert_pushed(clone, "origin", "zorvex-work:clean")
+
+
+# DEV-AC16, DEV-AC15, AC 7
+@pytest.mark.parametrize("role", ["author", "committer"])
+def test_a_push_of_a_commit_under_a_refused_address_is_refused(
+    clone: Clone, remote: Path, role: str
+) -> None:
+    clone.stage("notes.txt", "clean\n")
+    variable = f"GIT_{role.upper()}_EMAIL"
+    made = clone.run(
+        "git", "commit", "--quiet", "--no-verify", "-m", "a change", **{variable: BAD_ADDRESS}
+    )
+    assert made.returncode == 0, output(made)
+
+    refusal = assert_push_refused(clone, remote, "origin", "main")
+
+    assert_address_refusal(refusal)
+    assert f"commit {clone.head()[:10]}, the {role}'s address" in refusal
+
+
+# PERS-AC10, AC 11
+def test_an_allowed_value_passes_at_push(clone: Clone, remote: Path) -> None:
+    clone.stage(f"mail/{BAD_ADDRESS}", f"write to {BAD_ADDRESS}\n")
+    made = clone.run(
+        "git",
+        "commit",
+        "--quiet",
+        "--no-verify",
+        "-m",
+        f"ask {BAD_ADDRESS}",
+        GIT_AUTHOR_EMAIL=BAD_ADDRESS,
+        GIT_COMMITTER_EMAIL=BAD_ADDRESS,
+    )
+    assert made.returncode == 0, output(made)
+    # The line that allows it comes later: it is read from the pushed tip.
+    clone.unchecked_commit(".allowed-shapes", f"{BAD_ADDRESS}  # made up\n")
+
+    assert_pushed(clone, "origin", f"main:refs/heads/{BAD_ADDRESS}")
