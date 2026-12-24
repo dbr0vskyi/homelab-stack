@@ -186,7 +186,13 @@ def test_the_committed_chat_score_holds_every_case_and_no_failed_must_pass_run()
 
 
 # Prompts that are measured in a way of their own, not by a suite of `evals/`.
-MEASURED_ELSEWHERE = {"answer-check", "judge-helpful", "judge-grounded", "judge-tone"}
+MEASURED_ELSEWHERE = {
+    "answer-check",
+    "conversation-reading",
+    "judge-helpful",
+    "judge-grounded",
+    "judge-tone",
+}
 
 
 def unmeasured(root: Path, files: Mapping[str, str], suites: Mapping[str, CaseFile]) -> list[str]:

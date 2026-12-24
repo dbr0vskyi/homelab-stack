@@ -1,6 +1,6 @@
 """What a model is sent of each of the home's prompts (PRM-B5, PRM-B8).
 
-Each of the ten is asked for by the use that carries it, with the model
+Each of the eleven is asked for by the use that carries it, with the model
 replaced at HTTP level, so a test reads the system text of the real request.
 """
 
@@ -15,6 +15,7 @@ import pytest
 from homespeaker import agent, prompts
 from homespeaker.brain.service import BrainService
 from homespeaker.evaluation import judge
+from homespeaker.reading import call as reading
 from homespeaker.settings import Settings
 from homespeaker.tools import ToolRegistry
 from homespeaker.unanswered import check
@@ -22,8 +23,9 @@ from tests.fake_claude_brain import Body, FakeClaude, reply, role, system_text, 
 from tests.test_agent import API_KEY, words
 from tests.test_agent import FakeClaude as FakeTurnClaude
 from tests.test_brain_tasks import asked, chat_and_tasks, service, settled
+from tests.test_conversation_reading import Said
 
-TEN = (
+HOME = (
     "voice-agent",
     "chat-agent",
     "chat-tasks",
@@ -31,6 +33,7 @@ TEN = (
     "researcher",
     "voice-research",
     "answer-check",
+    "conversation-reading",
     "judge-helpful",
     "judge-grounded",
     "judge-tone",
@@ -40,7 +43,7 @@ TEN = (
 def bodies_of_files() -> dict[str, str]:
     """What follows the front matter in each prompt's file, read here and not by `load`."""
     texts = {}
-    for name in TEN:
+    for name in HOME:
         content = (prompts.ROOT / prompts.FILES[name]).read_text(encoding="utf-8")
         texts[name] = content.partition("\n---\n")[2]
     return texts
@@ -52,7 +55,7 @@ def front_matter_lines() -> list[str]:
     for file in prompts.FILES.values():
         block = (prompts.ROOT / file).read_text(encoding="utf-8").partition("\n---\n")[0]
         lines += block.splitlines()[1:]
-    assert len(lines) >= 4 * len(TEN)
+    assert len(lines) >= 4 * len(HOME)
     return lines
 
 
@@ -75,6 +78,8 @@ async def system_texts(running: BrainService, claude: FakeClaude) -> dict[str, s
     agent.run_turn("q", settings=Settings(), client=turn.client, tools=ToolRegistry([]))
     checking = FakeTurnClaude(words("{}"))
     check.call(checking.client, Settings(), "q", "a", [], None, spoken=False)
+    finished = FakeTurnClaude(words("{}"))
+    reading.call(finished.client, Settings(), [Said(), Said()])
     # The judge sends each request once; a reply of any words will do here.
     judging = FakeTurnClaude(*(words("{}") for _ in judge.QUALITIES))
     what = judge.ToJudge(question="q", answer="a", spoken=False)
@@ -91,6 +96,7 @@ async def system_texts(running: BrainService, claude: FakeClaude) -> dict[str, s
         "researcher": system_text(claude.of("research")[0]),
         "voice-research": system_text(claude.of("voice")[0]),
         "answer-check": checking.requests[0]["system"],
+        "conversation-reading": finished.requests[0]["system"],
     }
 
 
@@ -104,7 +110,7 @@ def assert_sent(systems: dict[str, str], texts: dict[str, str]) -> None:
     assert texts["chat-agent"] + texts["chat-tasks"] in systems["chat-agent"]
 
 
-# PRM-AC7, PRM-AC10, AC 2
+# PRM-AC7, PRM-AC10, AC 2, AC 4
 def test_each_request_carries_its_prompts_text_as_the_file_has_it_now(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -120,13 +126,13 @@ def test_each_request_carries_its_prompts_text_as_the_file_has_it_now(
         async with service(tmp_path) as running:
             assert_sent(await system_texts(running, claude), bodies_of_files())
 
-            for name in TEN:
+            for name in HOME:
                 path = copy / prompts.FILES[name]
                 path.write_text(
                     path.read_text(encoding="utf-8") + f"Edited {name}.\n", encoding="utf-8"
                 )
             edited = bodies_of_files()
-            assert all(f"Edited {name}." in edited[name] for name in TEN)
+            assert all(f"Edited {name}." in edited[name] for name in HOME)
             assert_sent(await system_texts(running, claude), edited)
 
     asyncio.run(scenario())

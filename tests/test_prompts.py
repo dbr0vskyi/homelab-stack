@@ -32,6 +32,7 @@ HOME_PROMPTS = {
     "researcher": "SPEAKER_RESEARCHER_MODEL",
     "voice-research": "SPEAKER_BRAIN_MODEL",
     "answer-check": "SPEAKER_LLM_MODEL",
+    "conversation-reading": "SPEAKER_LLM_MODEL",  # PRM-AC3, AC 4
     "judge-helpful": "SPEAKER_JUDGE_MODEL",
     "judge-grounded": "SPEAKER_JUDGE_MODEL",
     "judge-tone": "SPEAKER_JUDGE_MODEL",
