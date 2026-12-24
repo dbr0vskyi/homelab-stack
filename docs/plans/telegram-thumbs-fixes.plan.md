@@ -1,0 +1,118 @@
+---
+task: telegram-thumbs-fixes
+complexity: complex
+status: planned
+specs: [docs/specs/answer-buttons.spec.md, docs/specs/marked-answers.spec.md, docs/specs/outbox.spec.md, docs/specs/settings.spec.md, docs/specs/telegram-bot.spec.md]
+---
+
+# Plan: fixes to the thumbs under an answer
+
+## 0. Hand-off
+
+- Triage note: `docs/tasks/telegram-thumbs-fixes.triage.md`; discovery hand-off: `docs/tasks/telegram-thumbs-fixes.handoff.md`
+- Specs read: `docs/specs/answer-buttons.spec.md`, `docs/specs/marked-answers.spec.md`, `docs/specs/outbox.spec.md`, `docs/specs/settings.spec.md`; `docs/specs/telegram-bot.spec.md` (TGB-B21, TGB-B37, TGB-B39, TGB-B40)
+- Opened beyond the reading list: `tempergraph.commands.json` and `Makefile` (the commands), `src/homespeaker/marked/answers.py` and a search for `Carried` in `src/homespeaker/records.py` (what criterion 4 hands on), `docs/research/telegram-button-presses.rsrch.md` (the heading of F1 is true already), finding 7 of `docs/tasks/telegram-thumbs.review.md` (criterion 6), and searches of `tests/` for tests that list the requests to Telegram
+- Why this design: each fix stays where its rule lives today (`send_answer` and the presses in `telegram/buttons.py`, the start in `telegram/bot.py`, the files in `marked/store.py`), with the library's own polling unchanged. A wait that Telegram asks for moves into a task of its own, so that the common path without a wait behaves as now
+- Change in a `.claude/` file: none
+
+**Design: the deletion at a start (R1, R2)**
+
+- In `post_init`, before the library polls and so before anything is fetched, the bot asks `bot.get_webhook_info()` for `pending_update_count`, the number of updates that waited. It asks until it gets an answer: on a `TelegramError` it logs `Telegram: <type of the error>`, sleeps `_ASK_AGAIN_SECONDS` (a module constant of 5.0 in `bot.py`) and asks again; `InvalidToken` is raised on
+- A small class `Backlog` in `bot.py` holds the number still to come and an `asyncio.Event` `fetched`: `expect(count)` sets the event at once for 0, and its handler method counts one down for each update and sets the event at 0. `Chat` owns it and registers it with `TypeHandler(Update, ...)` in `group=-1`, so it sees every update before the handler that does the work. Updates come oldest first, so the first `count` of them are the ones that waited, also when there are more than 100
+- `Presses` gets a method that waits until the presses dispatched so far are done: it takes each chat's lock once and lets it go. An `asyncio.Lock` serves in the order of asking, and a press asks for its lock with nothing awaited before
+- A task in the list `background` of `build` waits for `fetched`, then for those presses, then runs `AnswerStore(settings).tidy` in `asyncio.to_thread`. `tidy` already deletes exactly what MARK-B35 names
+- The hour of MARK-B36 and the hourly pass are the thread of `tidied` in `store.py` as it is: it runs apart from the event loop, so it needs no Telegram. Only its docstring changes. With 0 days the deletion at once stays (MARK-B21)
+
+**Design: changing buttons (R3, R4, R5)**
+
+- A class `Redraws` in `buttons.py`, owned by `Presses`, replaces the function `_redraw`. Every place that changed buttons calls it with the message and the answer's id only; the markup is made from what the store holds at each try (`None` when it holds nothing, else `_keyboard`). A read that raises `OSError` leaves the buttons as they are
+- One try loop: `BadRequest` ends it quietly; `RetryAfter` returns the seconds to the caller; any other `TelegramError` takes the next of `iter(_REDRAW_WAITS)`, sleeps it and tries again, and with none left logs today's warning. `RetryAfter` neither uses up nor restarts these 1, 2 and 5 seconds: the iterator belongs to one change and is passed on across a wait
+- `show`: when a change of this message (chat and message number) already waits, it only notes that the message was pressed and returns. Otherwise it runs the try loop inline, under the chat's lock as now; when that returns seconds it starts one task for the message with `asyncio.create_task` (not the application's `create_task`, which a stop waits for), keeps it in a dict and returns, so the lock and the handler are free
+- That task sleeps the seconds, returns if the bot is stopping (`context.application.updater.running` is false), clears the note of a press just before each read, and runs the try loop. A new `RetryAfter` sleeps again. When a press was noted while a change was under way, it changes once more, with fresh 1, 2, 5 waits. It removes itself from the dict at its end, with nothing awaited between the last check and the removal
+- Each call of `edit_message_reply_markup` is inside `with withheld(*QUOTING_LOGGERS)`, in the try loop itself, so the task is covered too (BTN-B24)
+- `retry_after` is an `int`, `float` or `timedelta`, and reading it warns: read it inside `warnings.catch_warnings()` with `PTBDeprecationWarning` (`telegram.warnings`) ignored, and turn a `timedelta` into seconds. Comment why
+- All sleeps of the changes go through a module name `_sleep = asyncio.sleep`, which tests replace; `_REDRAW_WAITS` keeps its name
+- `Presses.close()` cancels the waiting tasks and gathers them; `stop` in `bot.py` calls it
+
+**Design: the send (R6, R7)**
+
+- `send_answer` discards only on a refusal: a tuple `_REFUSALS` of `BadRequest`, `ChatMigrated`, `Conflict`, `Forbidden`, `InvalidToken` and `RetryAfter`. Every other end, a time-out, another `NetworkError`, a cancel, keeps the answer and raises as now
+- One kept answer for each message of the outbox: `_deliver_always` keeps a dict from the file's name to an id (`new_case_id(utc_now())`) beside `held`, `deliver` takes it, passes the id to `send_answer(..., answer_id=...)` and drops the entry when it removes the file. A bot that restarts starts a new id
+- `AnswerStore.keep(..., answer_id: str | None = None)` writes under that id with `kept_at` now, so the 2 days start at the latest try; it leaves a marked answer of that id untouched and gives the id; it reads and writes under `_lock`
+- `send_answer` asks a new `AnswerStore.holds(answer_id)` before it keeps: an answer that an earlier try left is not discarded when this try is refused, as it may have arrived (BTN-B32)
+
+**Design: the texts and the documents (R8 to R11)**
+
+- Comment at `_message`: `(a `MessageHandler` gets a message, and `_UPDATES` asks for no edit)`. The listing's line says `Telegram gives at most 100 waiting updates, messages and presses of buttons together.` in place of `at most 100 waiting messages`, and keeps `may miss accounts`
+- CFG-B8: this step could not read git. The code step runs `git log -p -- docs/specs/settings.spec.md`, takes the sentence as it was before the first task added BTN-B24 to it, adds only `, or that would quote a pressed or changed message (BTN-B24),` in the list of the Telegram library's lines, and changes nothing else. Where the file holds that already, the row is marked and the code report says so
+- The warning of OUT-B18 and the `prompts` and `models` of MARK-B12 and MARK-B13 are built; only their tests are missing
+
+**Tests (for the rows)** Every wait and order is forced by an event, never by a short sleep; `FakeTelegram.done` says when the bot may stop.
+
+- Shared fake (`tests/test_telegram_bot.py`): answers `getWebhookInfo` with `url` empty, `has_custom_certificate` false and `pending_update_count` the number of waiting updates; a 429 of `edit_errors` carries `retry_after` (an attribute, 30); a way for a send to arrive and then raise `TimedOut`. The two sets of request names that a test allows (line 432 there, `LOOKING` in `tests/test_answer_buttons.py`) gain `getWebhookInfo`
+- Send (`tests/test_answer_buttons.py`): the two BTN-AC4 tests use a 500 as a refusal and must refuse with 400 and 429 instead; the cancelled send now keeps (BTN-AC16). Add: each class of `_REFUSALS` discards; time-out with arrival (a later press marks), lost connection, server error on the first of two parts; a late answer that times out and then succeeds, one kept answer and both messages' thumbs mark it; a refusal after a time-out keeps it
+- Waits (same file): a stand-in for `_sleep` records the seconds and lasts until the test ends it. The retry test records `[1.0, 2.0, 5.0]` and one warning (BTN-AC17), no warning for 400 (BTN-AC18), and 500, 429, 500, 500, 500 gives 5 tries and waits 1, 30, 2, 5. BTN-AC19: one change after the wait, two waits in a row, a take-back with 0 days, an unknown id, a press while the late change is under way. BTN-AC20: during the wait a press on the same answer, one of account 1002, a question and an outbox message all go through. BTN-AC21: SIGTERM during the wait; and a wait that ends while the stop still waits for a question, with no further change
+- Start (same file): MARK-AC22 with an old, a 47 hour old, a marked and a just taken-back answer, `done` waiting for the old one to go; a waiting press on a 50 hour old answer whose marking is held until a deletion ran or 0.5 seconds (BTN-AC12); 101 waiting presses, the second `getUpdates` held in the same way; a first `getWebhookInfo` that fails; MARK-AC23 with `TIDY_SECONDS` small and Telegram out of reach while the old file exists. With 0 days a waiting press is told that it is too old (MARK-AC14, guards behaviour that stays)
+- Criterion 4: a `FakeBrain` reply whose `model_calls` carry `Carried` prompts and two models; assert `prompts` and `models` of the kept answer (MARK-AC7; passes today, guards the hand-over)
+- Criterion 5: the listing's test also asserts that the line names presses of buttons. Criterion 6: a test in `tests/test_settings.py` reads CFG-B8 and pins its wording (CFG-AC8; guard). Criterion 7: the warning's test in `tests/test_outbox.py` gains `OUT-AC20` (guard)
+
+**Left to the plan and notes of the review**
+
+- U4 ("soon"): in the same run, right after the waiting presses; R1. U5: R10
+- CFG-B8 is longer than 500 characters: criterion 6 outranks that rule; R10
+- How a start learns that the presses are done: the count above, which waits neither for the questions under way nor for a long poll; R1
+- A bot that restarts more often than hourly while Telegram is out of reach deletes nothing: MARK-B35 and MARK-B36 state when each deletion happens; no code
+- `_redraw` under the lock, a change made from what is kept, `withheld` in a task, the count of retries, `retry_after`: R3 to R5 above
+- Buttons stay as they were after a crash or a kill during a wait: BTN-B31 covers SIGTERM; no code
+- Tries of an outbox message: one kept answer, R7. A discard that fails: the deletion of old answers takes it, as now; no code
+- The setup guide: R7, under Docs to update. Criterion 4 fakes: R8. Criterion 5: R9. The tests that pin old behaviour: listed above
+- BTN-B32 and MARK-B34 sit close: one mechanism serves both, no spec edit
+- Reach: `logs.py` and `marked/answers.py` are used as they are; `cli.py` needs no change, as `run` and `list_accounts` keep their signatures
+
+## 1. Requirements
+
+| Req | Criteria | Statement | Spec ids |
+|---|---|---|---|
+| R1 | AC 1 | At a start, unmarked answers past their time are deleted once the presses that waited are done; such a press marks its answer, a marked answer stays, and 0 days is as before | MARK-B35, MARK-B21, BTN-B19, MARK-AC22, MARK-AC14, BTN-AC12 |
+| R2 | AC 1 | An hour after a start, and hourly from then, the deletion runs also without Telegram | MARK-B36, MARK-B18, MARK-AC23, MARK-AC11 |
+| R3 | AC 2 | A failed change of buttons is retried after 1, 2 and 5 seconds and then warned about once; a bad request is let be | BTN-B25, BTN-B26, BTN-B27, BTN-AC17, BTN-AC18 |
+| R4 | AC 2 | A change of buttons waits as long as Telegram asks and then shows what is kept, once | BTN-B28, BTN-B29, BTN-B14, BTN-AC19 |
+| R5 | AC 2 | A wait holds up no press, question, message or stop, the kept mark is right, and no library line quotes the message | BTN-B30, BTN-B31, BTN-B24, BTN-AC20, BTN-AC21 |
+| R6 | AC 3 | An answer that Telegram refuses keeps nothing | BTN-B5, BTN-AC4 |
+| R7 | AC 3 | An answer that may have arrived stays kept, is deleted like any unmarked one, and the setup guide says so | BTN-B32, MARK-B34, MARK-B18, MARK-B33, BTN-AC16, MARK-AC21, MARK-AC20 |
+| R8 | AC 4 | A test through the bot proves the prompts and models of a kept answer | MARK-B12, MARK-B13, MARK-AC7 |
+| R9 | AC 5 | The comment and the listing's line in `bot.py` and the research heading are true | TGB-B37, TGB-AC39 |
+| R10 | AC 6 | CFG-B8 has its earlier wording with only the BTN-B24 lines added | CFG-B8, CFG-AC8 |
+| R11 | AC 7 | The warning for a message kept without its details has its behaviour and a test | OUT-B18, OUT-AC20 |
+
+## 2. Phases
+
+### Phase 1: An answer that may have arrived
+
+Goal: only a refusal discards a kept answer, each message of the outbox has one kept answer across its tries, and the setup guide says what is kept (R6, R7).
+Weight: light
+
+### Phase 2: The wait that Telegram asks for
+
+Goal: buttons change no sooner than Telegram allows and then show what is kept, while nothing else waits and a stop gives the change up (R3, R4, R5).
+Weight: heavy (many-tests)
+
+### Phase 3: The deletion at a start
+
+Goal: a start deletes old unmarked answers after the presses that waited, and an hour after it in any case (R1, R2).
+Weight: light
+
+### Phase 4: Proofs and true texts
+
+Goal: the prompts test, the listing's line and comment, the wording of CFG-B8 and the test of the outbox warning are in place (R8, R9, R10, R11).
+Weight: light
+
+## 3. Verification
+
+- `uv run pytest`
+- `make check`
+
+## 4. Docs to update
+
+- `docs/setup-guide.md`: its part on the buttons names sent answers only as kept, while an answer whose sending ended with no word whether it arrived is kept for the same 2 days (R7)
+- `docs/specs/settings.spec.md`: the CFG-B8 sentence is compared with its git history and restored where it differs (R10)
