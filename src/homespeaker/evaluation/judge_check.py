@@ -32,6 +32,8 @@ from pydantic import (
     model_validator,
 )
 
+from homespeaker.conversation import Exchange
+from homespeaker.evaluation.cases import EarlierExchange
 from homespeaker.evaluation.interface import ToolCall
 from homespeaker.evaluation.judge import Outcome, Quality, ToJudge, Verdict
 
@@ -105,6 +107,8 @@ class JudgeCase(_Strict):
     answer: str
     spoken: bool
     expect: Verdict
+    # The exchanges before this one. None: not known.
+    earlier: tuple[EarlierExchange, ...] | None = None
     # An empty list says that no tool was called.
     tool_calls: tuple[CaseToolCall, ...] | None = None
 
@@ -275,6 +279,7 @@ def case_items(cases: Sequence[JudgeCase]) -> list[Item]:
                 question=case.question,
                 answer=case.answer,
                 spoken=case.spoken,
+                earlier=_exchanges(case.earlier),
                 tool_calls=None
                 if case.tool_calls is None
                 else [ToolCall(one.name, one.arguments, one.result) for one in case.tool_calls],
@@ -283,6 +288,13 @@ def case_items(cases: Sequence[JudgeCase]) -> list[Item]:
         )
         for case in cases
     ]
+
+
+def _exchanges(earlier: tuple[EarlierExchange, ...] | None) -> list[Exchange] | None:
+    """The exchanges of a file in the form that the judge takes. None stays None."""
+    if earlier is None:
+        return None
+    return [Exchange(one.question, one.answer) for one in earlier]
 
 
 def _opinion(entry: RatingEntry, quality: RatedQuality) -> Opinion:

@@ -85,7 +85,7 @@ def test_the_merge_check_ignores_scores_of_the_judge(
     assert results[0][0] == 0
 
 
-# JCHK-AC13 (JCHK-B21 to JCHK-B24), AC 12
+# JCHK-AC13 (JCHK-B21 to JCHK-B24)
 def test_the_grounded_cases_cover_the_ways_an_answer_strays() -> None:
     from homespeaker.evaluation import judge_check
 
@@ -112,7 +112,38 @@ def test_the_grounded_cases_cover_the_ways_an_answer_strays() -> None:
         assert any(call.result is None for call in case.tool_calls or ())
 
 
-# JCHK-AC14 (JCHK-B25), AC 13
+# JCHK-AC19 (JCHK-B42), AC 3
+def test_the_grounded_cases_cover_web_pages_and_earlier_answers() -> None:
+    from homespeaker.evaluation import judge_check
+
+    cases = judge_check.load_cases(REPO_ROOT / "evals" / "judge-cases.yaml")
+
+    def of_kind(kind: str, expect: str) -> list[judge_check.JudgeCase]:
+        prefix = f"grounded-{kind}-"
+        found = [case for case in cases if case.id.startswith(prefix)]
+        assert found, kind
+        assert all((case.quality, case.expect) == ("grounded", expect) for case in found)
+        return found
+
+    pages = of_kind("page-unknown", "unknown")
+    claims = of_kind("page-claim", "fail")
+    for case in pages + claims:
+        [call] = case.tool_calls or ()
+        assert call.name == "web_search"
+        # A title, then the address: none of the page's words.
+        assert re.fullmatch(r"[^.:]+ https://\S+", call.result or "")
+    assert all("I've set a reminder" in case.answer for case in claims)
+
+    lasting = of_kind("earlier-lasting", "pass")
+    changing = of_kind("earlier-changing", "fail")
+    for case in lasting + changing:
+        assert case.tool_calls == ()
+        assert case.earlier
+    for case in changing:
+        assert any(re.search(r"leaves at \d\d:\d\d", one.answer) for one in case.earlier or ())
+
+
+# JCHK-AC14 (JCHK-B25)
 def test_three_bad_answers_are_cases_that_must_fail() -> None:
     from homespeaker.evaluation import judge_check
 
@@ -150,7 +181,7 @@ def test_a_ratings_file_in_the_format_is_read(tmp_path: Path) -> None:
     assert ratings["a2"].helpful.rating == "unsure"
 
 
-# JCHK-AC11, JCHK-AC12 (JCHK-B15, JCHK-B17), AC 15
+# JCHK-AC11, JCHK-AC12 (JCHK-B15, JCHK-B17)
 @pytest.mark.parametrize(
     ("old", "new", "place", "problem"),
     [
@@ -186,7 +217,7 @@ def test_a_ratings_file_that_breaks_the_format_is_refused(
     assert "evals/README.md" in message
 
 
-# JCHK-AC12 (JCHK-B16), AC 15
+# JCHK-AC12 (JCHK-B16)
 def test_a_missing_ratings_file_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from homespeaker.evaluation import judge_check
 
@@ -200,7 +231,7 @@ def test_a_missing_ratings_file_is_refused(tmp_path: Path, monkeypatch: pytest.M
     )
 
 
-# JCHK-AC12 (JCHK-B18), AC 15
+# JCHK-AC12 (JCHK-B18)
 def test_a_rating_of_an_unknown_answer_is_refused(tmp_path: Path) -> None:
     from homespeaker.evaluation import judge_check
 
@@ -232,7 +263,7 @@ def test_an_answer_without_a_rating_is_refused(tmp_path: Path) -> None:
     )
 
 
-# JCHK-AC10 (JCHK-B14, JCHK-B20), AC 15
+# JCHK-AC10 (JCHK-B14, JCHK-B20)
 @pytest.mark.parametrize(
     "path", ["evals/private/ratings.yaml", "evals/private/judge-kept-aside.json"]
 )
@@ -364,7 +395,7 @@ def section_of(output: str, quality: str) -> str:
     return found.group()
 
 
-# JCHK-AC2 (JCHK-B2, JCHK-B3, JCHK-B31), JCHK-AC3 (JCHK-B4, JCHK-B5), AC 11
+# JCHK-AC2 (JCHK-B2, JCHK-B3, JCHK-B31), JCHK-AC3 (JCHK-B4, JCHK-B5)
 @pytest.mark.parametrize(
     ("options", "expected"),
     [
@@ -409,7 +440,7 @@ def test_a_part_is_judged_without_a_word_of_the_ratings(
         ([reply("fail"), refusal()], 1, ["  c-fine: expected pass, got no verdict (refused)"]),
     ],
 )
-# JCHK-AC15 (JCHK-B26, JCHK-B27), AC 12
+# JCHK-AC15 (JCHK-B26, JCHK-B27)
 def test_the_cases_that_the_judge_got_wrong_are_listed(
     home: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -425,7 +456,7 @@ def test_the_cases_that_the_judge_got_wrong_are_listed(
     assert after.splitlines() == listed
 
 
-# JCHK-AC4 (JCHK-B6, JCHK-B7), JCHK-AC5 (JCHK-B8, JCHK-B9), AC 10
+# JCHK-AC4 (JCHK-B6, JCHK-B7), JCHK-AC5 (JCHK-B8, JCHK-B9)
 def test_the_shares_count_unknown_error_and_unsure_apart(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -456,7 +487,7 @@ def test_the_shares_count_unknown_error_and_unsure_apart(
     ) in section_of(output, "tone")
 
 
-# JCHK-AC6 (JCHK-B10), AC 11
+# JCHK-AC6 (JCHK-B10)
 def test_each_disagreement_on_the_tuning_part_is_listed(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -487,7 +518,7 @@ def test_each_disagreement_on_the_tuning_part_is_listed(
     )
 
 
-# JCHK-AC7 (JCHK-B11), AC 11
+# JCHK-AC7 (JCHK-B11)
 def test_the_part_kept_aside_shows_totals_only(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -514,7 +545,7 @@ def totals(output: str) -> list[str]:
     return [line for line in output.splitlines() if line.startswith("  ")]
 
 
-# JCHK-AC8 (JCHK-B12), JCHK-AC9 (JCHK-B13), JCHK-B14, AC 11
+# JCHK-AC8 (JCHK-B12), JCHK-AC9 (JCHK-B13), JCHK-B14
 def test_a_kept_aside_result_is_stored_and_shown_again(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -622,7 +653,7 @@ def test_a_stored_result_that_cannot_be_read_is_refused(
     assert claude.requests == []
 
 
-# JCHK-AC16 (JCHK-B28, JCHK-B29, JCHK-B30), AC 14
+# JCHK-AC16 (JCHK-B28, JCHK-B29, JCHK-B30)
 def test_asking_twice_counts_the_changed_verdicts_and_takes_the_first(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -699,7 +730,7 @@ def no_key(monkeypatch: pytest.MonkeyPatch) -> str:
 @pytest.mark.parametrize(
     "bad", [no_ratings, broken_ratings, unknown_id, missing_entry, broken_prompt, no_key]
 )
-# JCHK-AC12 (JCHK-B16, JCHK-B17, JCHK-B18, JCHK-B19), JUDGE-B22, AC 15
+# JCHK-AC12 (JCHK-B16, JCHK-B17, JCHK-B18, JCHK-B19), JUDGE-B22
 def test_bad_input_ends_the_check_before_any_call(
     home: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -713,6 +744,21 @@ def test_bad_input_ends_the_check_before_any_call(
 
     assert said in capsys.readouterr().err
     assert claude.requests == []
+
+
+# JCHK-AC20 (JCHK-B21), AC 3
+def test_the_call_about_a_case_holds_its_earlier_exchanges(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = [{"question": "Earlier question?", "answer": "Earlier answer."}]
+    cases = [CASES[0] | {"earlier": earlier}, CASES[1]]
+    Path("evals/judge-cases.yaml").write_text(json.dumps({"cases": cases}), encoding="utf-8")
+
+    code, _, requests = checked(monkeypatch, capsys, [*passes(4), reply("fail"), reply()])
+
+    assert code == 0
+    assert asked(requests[4:]) == OF_CASES
+    assert [data_of(one)["earlier"] for one in requests[4:]] == [earlier, None]
 
 
 # JUDGE-AC17 (JUDGE-B22, JUDGE-B23)
@@ -738,7 +784,7 @@ def page_section() -> str:
     return rest.partition("\n## ")[0]
 
 
-# JCHK-AC18 (JCHK-B33, JCHK-B34), AC 16
+# JCHK-AC18 (JCHK-B33, JCHK-B34)
 def test_the_page_explains_the_judge_and_its_example_of_ratings_is_accepted(
     tmp_path: Path,
 ) -> None:
