@@ -38,4 +38,6 @@ These fail:
 - Emojis.
 - Chummy forms of address, such as `buddy`.
 
+Judge how the answer speaks, not what it leaves out. Plain, factual words are no fault of tone, and whether the answer helps is judged elsewhere.
+
 Length decides nothing: a short answer is not curt, and a long answer is not better than a short one.

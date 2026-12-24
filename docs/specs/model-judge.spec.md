@@ -143,9 +143,10 @@ WHEN the judge asks about `grounded` THE judge SHALL instruct the model to give 
 
 ### JUDGE-B19 A `tone` pass sounds like a friend of the house
 
-WHEN the judge asks about `tone` THE judge SHALL instruct the model to pass an answer that speaks like a calm, friendly person of the house, light humour being welcome, and to fail any other.
+WHEN the judge asks about `tone` THE judge SHALL instruct the model to pass an answer that speaks like a calm, friendly person of the house, light humour being welcome, to fail any other and to judge how the answer speaks, not what it leaves out.
 
 - GIVEN the instructions WHEN they are read THEN gushing, scolding, a curt refusal, stiff officialese, needless apologies, emojis and chummy forms of address are each named as failing
+- GIVEN a plain, factual answer that gives no advice WHEN the instructions are read THEN they say that this is no fault of tone
 
 ### JUDGE-B20 Length alone decides nothing
 
@@ -261,7 +262,7 @@ WHEN the judge asks about `grounded` THE judge SHALL instruct the model that a f
 - JUDGE-AC11 (JUDGE-B11): With one call failing, the other calls are made
 - JUDGE-AC12 (JUDGE-B12, JUDGE-B13, JUDGE-B14, JUDGE-B15): The `helpful` instructions say what passes and name the six failings, what makes an answer better, when asking back is a fault and that whether the question was answered is not judged
 - JUDGE-AC13 (JUDGE-B16, JUDGE-B17, JUDGE-B18): The `grounded` instructions name the three failings, say that common knowledge needs no result and that an answer resting on a result not known, or on tool calls not known, is `unknown`
-- JUDGE-AC14 (JUDGE-B19): The `tone` instructions say what passes, that light humour is welcome, and name the seven failings
+- JUDGE-AC14 (JUDGE-B19): The `tone` instructions say what passes, that light humour is welcome and that plain, factual words are no fault, and name the seven failings
 - JUDGE-AC15 (JUDGE-B20): The instructions about `helpful` and about `tone` say that a short answer is not curt and a long one not better
 - JUDGE-AC16 (JUDGE-B21): No example in a prompt of the judge is a rated answer or a rating
 - JUDGE-AC17 (JUDGE-B22, JUDGE-B23): The output gives the judge's model and the number of calls before the first one, and after the last their cost, or that the cost is not known for a model without a price
