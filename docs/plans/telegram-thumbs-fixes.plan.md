@@ -1,7 +1,7 @@
 ---
 task: telegram-thumbs-fixes
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/answer-buttons.spec.md, docs/specs/marked-answers.spec.md, docs/specs/outbox.spec.md, docs/specs/settings.spec.md, docs/specs/telegram-bot.spec.md]
 ---
 

@@ -18,23 +18,29 @@ The plan's commands are `uv run pytest` and `make check`. Their one run comes af
 
 The phases' own runs, as their notes give them:
 
-- Phase 1: `tests/test_telegram_bot.py`, `tests/test_answer_buttons.py` and `tests/test_marked_answers.py`, 185 passed
-- Phase 2: `tests/test_answer_buttons.py` and `tests/test_telegram_bot.py`, 142 passed; mypy, `ruff check` and `ruff format --check` were run too
-- Phase 3: `tests/test_telegram_bot.py` and `tests/test_answer_buttons.py`, 148 passed; ruff check and format check clean on `tests/test_telegram_bot.py`
+- Phase 1: `tests/test_telegram_bot.py`, `tests/test_answer_buttons.py` and `tests/test_marked_answers.py`, 203 passed
+- Phase 2: `tests/test_answer_buttons.py` and `tests/test_telegram_bot.py`, 149 passed, and again while run concurrently under load (64 and 149 passed)
+- Phase 3: `tests/test_telegram_bot.py` and `tests/test_answer_buttons.py`, 149 passed
 - Phase 4: `tests/test_answer_buttons.py`, `tests/test_telegram_bot.py`, `tests/test_settings.py` and `tests/test_outbox.py`, 226 passed
 
 ## Deviations
 
-- Row 1.1: besides the change of the fake, one BTN-AC16 test was added to `tests/test_telegram_bot.py` (a two-part answer whose last part arrives and times out), so that the row's file carries the criterion. It was not seen failing, as the source was already changed; the earlier attempt's new tests were seen failing first.
-- Row 2.1: besides the change of the fake, one BTN-AC19 test was added to `tests/test_telegram_bot.py`, for the same reason. It passed at once, as the behaviour was built already.
-- Row 3.1: `test_strangers_and_groups_get_nothing` also keeps an old unmarked answer and asserts that the start deletes it, so that the row's file carries MARK-AC22. It was added after the code, so it was not seen failing.
+- Tests not seen failing first: the source of the rows of phases 1 to 3 was already built by earlier visits. This holds for the new assertion of row 1.2 and for the tests of phases 2 and 3. The test of row 4.4 is a guard and passed at once.
+- Phase 1 wrote its completion marks in two edits of the plan, not in one.
+- Row 1.1: besides the change of the fake, `tests/test_telegram_bot.py` holds a BTN-AC16 test (a two-part answer whose last part arrives and times out), so that the row's file carries the criterion.
+- Row 2.1: besides the change of the fake, the same file holds a BTN-AC19 test, for the same reason.
+- Row 3.1: `test_strangers_and_groups_get_nothing` also keeps an old unmarked answer and asserts that the start deletes it, so that the row's file carries MARK-AC22.
 - Row 3.9: `post_init` asks for the waiting count before it creates the background tasks, so a stop during the asking leaves no task, and alerts and the delivery of the outbox start only once Telegram answers. The `Telegram: <type>` line is logged as a warning.
 - Row 4.4: its test compares the text of a spec, as the plan asks.
 
+## A weak check
+
+The BTN-AC21 test of a wait that ends during a stop shows that no further change is made by sleeping 0.2 seconds. On a slow machine it can pass when it should fail, but it cannot fail when the code is right.
+
 ## Row 4.5
 
-`git log -p -- docs/specs/settings.spec.md` shows that the first task had reworded CFG-B8 beyond the BTN-B24 lines. The sentence in the file is now the one from before that task with only `, or that would quote a pressed or changed message (BTN-B24),` added, and it is the sentence that row 4.4 expects.
+The git history of `docs/specs/settings.spec.md` shows that the first task had reworded CFG-B8 beyond the BTN-B24 lines. The sentence in the file is now the one from before that task with only `, or that would quote a pressed or changed message (BTN-B24),` added, and it is the sentence that row 4.4 expects. CFG-AC8 keeps its wording, as AC 6 names CFG-B8 only.
 
 ## Specs read beyond the plan's
 
-Searched the other specs for what the changed source files give to someone outside (the start and stop of the bot, the outbox, the listing, sent answers and their buttons) and read what the search found in `owner-alerts.spec.md`, `question-cases.spec.md`, `case-store.spec.md`, `brain-client.spec.md`, `brain-tasks.spec.md`, `reminders.spec.md`, `brain-service.spec.md` and `ability-issues.spec.md`. None of their behaviours is made false by the change.
+Searched the specs outside the plan's front matter for what the changed source files give to someone outside (the start and stop of the bot, the outbox, the listing, sent answers and their buttons) and read the lines the search found in `brain-client.spec.md`, `brain-evaluation.spec.md`, `brain-limits.spec.md`, `brain-records.spec.md`, `brain-service.spec.md`, `brain-tasks.spec.md`, `overview.spec.md`, `owner-alerts.spec.md`, `question-cases.spec.md`, `reminders.spec.md` and `voice-turn.spec.md`. None of the behaviours found is made false by the change.
