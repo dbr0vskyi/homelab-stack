@@ -10,6 +10,8 @@ import re
 import shutil
 import tempfile
 from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx2
@@ -21,10 +23,12 @@ from homespeaker.agent import default_tools
 from homespeaker.brain.client import Incoming, Reply, Source, ask
 from homespeaker.brain.messages import Request
 from homespeaker.brain.recorder import RunRecorder
+from homespeaker.brain.reminders import ReminderStore, reminder_tools
 from homespeaker.brain.service import BrainService
 from homespeaker.brain.web_addresses import WebText
 from homespeaker.conversation import Exchange
 from homespeaker.settings import Settings
+from homespeaker.tools import ToolRegistry
 from tests.fake_claude_brain import (
     Body,
     FakeClaude,
@@ -221,12 +225,50 @@ def test_the_researcher_is_asked_the_way_the_answering_model_is(
         ]
 
 
-def shape(body: Body) -> tuple[object, ...]:
-    """What a request asks of the model: all of it but the words and the tools' schemas."""
-    thinking = body["thinking"]["type"]
-    effort = body["output_config"]["effort"]
-    declared = [tool for tool in body["tools"] if "type" in tool]  # those of the web
-    return (body["model"], body["max_tokens"], thinking, effort, set(tool_names(body)), declared)
+CACHE = {"type": "ephemeral", "ttl": "5m"}
+
+# The tool that hands work to the researcher, as Deep Agents declares it to the model.
+DELEGATE_TOOL = {
+    "name": "task",
+    "input_schema": {
+        "properties": {
+            "description": {
+                "description": "A detailed description of the task for the subagent to perform "
+                "autonomously. Include all necessary context and specify the expected output "
+                "format.",
+                "type": "string",
+            },
+            "subagent_type": {
+                "description": "The type of subagent to use. Must be one of the available agent "
+                "types listed in the tool description.",
+                "type": "string",
+            },
+        },
+        "required": ["description", "subagent_type"],
+        "type": "object",
+    },
+    "description": (
+        "Launch an ephemeral subagent to handle a complex, multi-step task.\n\n"
+        "Available agent types and the tools they have access to:\n"
+        "- researcher: Searches the web and reads pages, and reports what it found with links. "
+        "Give it one complete task, with today's date.\n\n"
+        "Specify subagent_type to select the agent. Usage notes:\n"
+        "- Launch multiple agents concurrently when their tasks are independent, using a single "
+        "message with multiple tool calls.\n"
+        "- Each invocation is stateless by default: the agent sees only the prompt you give it "
+        "and returns a single final report. Put full detail in the prompt and state exactly what "
+        "it should return — unless an agent type below says it inherits your conversation "
+        "instead.\n"
+        "- The agent's report is not shown to the user; relay a summary yourself.\n"
+        "- Tell the agent whether to create content, analyze, or only research, since it can't "
+        "necessarily see the user's intent unless it inherits your conversation, as noted per "
+        "agent type below.\n"
+        "- If an agent's description says to use it proactively, do so without waiting to be "
+        "asked.\n"
+        "- When only general-purpose is available, use it for any complex, context-heavy task; "
+        "it has the same capabilities as the main agent."
+    ),
+}
 
 
 def web(*, searches: int, pages: int, page_tokens: int) -> list[Body]:
@@ -248,13 +290,59 @@ def web(*, searches: int, pages: int, page_tokens: int) -> list[Body]:
     ]
 
 
-def told(tools: list[Body], names: set[str]) -> list[tuple[str, str, list[str]]]:
-    """The name, description and argument names of each of these tools."""
+def untitled(schema: object) -> object:
+    """A schema without the titles that are left out of a request."""
+    if isinstance(schema, dict):
+        return {
+            key: untitled(value)
+            for key, value in schema.items()
+            if not (key == "title" and isinstance(value, str))
+        }
+    if isinstance(schema, list):
+        return [untitled(item) for item in schema]
+    return schema
+
+
+def declared(registry: ToolRegistry) -> list[Body]:
+    """The tools of a registry as a request declares them."""
     return [
-        (tool["name"], tool["description"], list(tool["input_schema"]["properties"]))
-        for tool in tools
-        if tool["name"] in names
+        {
+            "name": definition["name"],
+            "description": definition["description"],
+            "input_schema": untitled(definition["input_schema"]),
+        }
+        for definition in registry.definitions()
     ]
+
+
+def marked(tools: list[Body]) -> list[Body]:
+    """The same tools, the last with the cache marker that ends a request's tools."""
+    return [*tools[:-1], {**tools[-1], "cache_control": CACHE}]
+
+
+def request_body(
+    prompt: str,
+    messages: list[Body],
+    tools: list[Body],
+    *,
+    model: str = "claude-sonnet-5-6",
+    max_tokens: int = 8_000,
+    effort: str = "medium",
+) -> Body:
+    """A whole request of the service: nothing in it besides what is named here."""
+    return {
+        "model": model,
+        "max_tokens": max_tokens,
+        "messages": messages,
+        "system": [{"type": "text", "text": prompts.load(prompt).text, "cache_control": CACHE}],
+        "tools": tools,
+        "thinking": {
+            "type": "adaptive",
+            "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+        },
+        "output_config": {"effort": effort},
+        "cache_control": CACHE,
+    }
 
 
 # AC 2
@@ -267,6 +355,8 @@ def test_the_requests_of_the_service_are_as_before_the_new_options(
 
     async def scenario() -> None:
         async with brain(tmp_path) as home:
+            noon = datetime(2026, 3, 10, 11, 0, tzinfo=UTC)  # 12:00 where the home is
+            home.assistant = replace(home.assistant, now=lambda: noon)
             await home.text("Research this.")
             recorder = RunRecorder(home.assistant.settings)
             deadline = asyncio.get_running_loop().time() + 300
@@ -278,51 +368,48 @@ def test_the_requests_of_the_service_are_as_before_the_new_options(
 
     asyncio.run(scenario())
 
-    answering = claude.of("text")[0]
-    [research] = claude.of("research")
-    [background] = claude.of("background")
-    [voice] = claude.of("voice")
-    model = "claude-sonnet-5-6"
-    own = {"current_date_and_time", "tram_departures", "weather"}
-    reminders = {"set_reminder", "list_reminders", "cancel_reminder"}
-    assert shape(answering) == (model, 8_000, "adaptive", "medium", own | reminders | {"task"}, [])
-    assert shape(background) == (model, 8_000, "adaptive", "medium", own | {"task"}, [])
-    assert shape(research) == (
-        "claude-haiku-5-5",  # the researcher's own model
-        8_000,
-        "adaptive",
-        "medium",
-        {"web_search", "web_fetch"},
-        web(searches=4, pages=3, page_tokens=25_000),
+    settings = Settings()
+    own = declared(default_tools(settings))
+    store = ReminderStore(tmp_path / "reminders.sqlite")
+    reminders = declared(
+        ToolRegistry(reminder_tools(store, "chat-1", settings.timezone, changed=lambda line: None))
     )
+    text_tools = [DELEGATE_TOOL, *marked([*own, *reminders])]
     [search_tool, fetch_tool] = web(searches=2, pages=2, page_tokens=2_500)
     # A voice question opens no address that only its own words hold.
     fetch_tool["url_sources"] = {"user_input": {"type": "none"}}
-    assert shape(voice) == (
-        model,
-        4_000,
-        "adaptive",
-        "low",
-        own | {"web_search", "web_fetch"},
-        [search_tool, fetch_tool],
-    )
-    for body in (answering, background):
-        [delegate] = [tool for tool in body["tools"] if tool["name"] == "task"]
-        assert "researcher" in delegate["description"]
-    # Each is told its own prompt and, last, the words it was given.
-    for body, prompt, given in (
-        (answering, "chat-agent", "Research this."),
-        (background, "background-task", "Look into boats."),
-        (research, "researcher", "Look it up."),
-        (voice, "voice-research", "What time is it?"),
-    ):
-        assert prompts.load(prompt).text.strip() in system_text(body), prompt
-        assert said(body["messages"][-1]).endswith(given), prompt
-    assert re.fullmatch(r"\[[^\]]+\] Research this\.", said(answering["messages"][-1]))
-    # Its own tools are declared as they are registered, with the same arguments.
-    registered = default_tools(Settings()).definitions()
-    for body in (answering, background, voice):
-        assert told(body["tools"], own) == told(registered, own)
+
+    def user(words: str) -> Body:
+        return {"role": "user", "content": words}
+
+    asked = user("[Tuesday, 10 March 2026, 12:00] Research this.")
+    handed = {"description": "Look it up.", "subagent_type": "researcher"}
+    call = {"type": "tool_use", "name": "task", "input": handed, "id": "toolu_1"}
+    result = {"type": "tool_result", "content": "Fine.", "tool_use_id": "toolu_1"}
+    reported = [
+        asked,
+        {"role": "assistant", "content": [call]},
+        {"role": "user", "content": [{**result, "is_error": False}]},
+    ]
+    # Every request of the three runs, in the order sent.
+    assert claude.bodies == [
+        request_body("chat-agent", [asked], text_tools),
+        request_body(
+            "researcher",
+            [user("Look it up.")],
+            web(searches=4, pages=3, page_tokens=25_000),
+            model="claude-haiku-5-5",  # the researcher's own model
+        ),
+        request_body("chat-agent", reported, text_tools),
+        request_body("background-task", [user("Look into boats.")], [DELEGATE_TOOL, *marked(own)]),
+        request_body(
+            "voice-research",
+            [user("[Tuesday, 10 March 2026, 12:00] What time is it?")],
+            [*own, search_tool, fetch_tool],
+            max_tokens=4_000,
+            effort="low",
+        ),
+    ]
 
 
 # BRAIN-AC25, AC 1, AC 4
