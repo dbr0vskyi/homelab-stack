@@ -1144,3 +1144,11 @@ def test_the_page_explains_the_judge_and_its_example_of_ratings_is_accepted(
         "comes from private ratings",  # why the page holds no figure of the agreement
     ):
         assert explanation in words
+
+
+# JCHK-AC28 (JCHK-B41), AC 13
+def test_the_page_says_why_the_judge_cannot_check_a_web_page() -> None:
+    words = " ".join(page_section().split()).lower()
+
+    for needed in ("judge cannot check what a web page said", "title", "address"):
+        assert needed in words
