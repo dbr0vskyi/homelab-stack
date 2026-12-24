@@ -18,7 +18,7 @@ import threading
 import time
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import nullcontext
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -33,11 +33,12 @@ from homespeaker.brain import server
 from homespeaker.brain.client import Reply, Source
 from homespeaker.brain.messages import NOT_REACHED, Request, failed
 from homespeaker.journal import FOLDER, Journal
-from homespeaker.marked.answers import Verdict
+from homespeaker.marked.answers import Verdict, details_of
 from homespeaker.marked.store import AnswerStore
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot, buttons
+from homespeaker.unanswered import WayIn
 from tests.conftest import REPO_ROOT
 from tests.test_agent import API_KEY, FakeClaude
 from tests.test_brain_client import serving
@@ -433,15 +434,32 @@ def test_an_approved_account_gets_the_whole_answer(monkeypatch: pytest.MonkeyPat
 
 
 # TGB-AC3, AC 2
+# MARK-AC22, AC 1: updates that the bot ignores count among those that waited too,
+# so the start still gets to delete the old answers.
 def test_strangers_and_groups_get_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     claude, brain = FakeClaude(), FakeBrain()
+    long_ago = datetime.now(UTC) - timedelta(hours=50)
+    details = details_of(
+        asked_at=long_ago,
+        way_in=WayIn.TELEGRAM,
+        question="Where is the Quagga?",
+        earlier=[],
+        tool_calls=[],
+        model_calls=[],
+    )
+    old = AnswerStore(Settings(), now=lambda: long_ago).keep(
+        details, answer="The Narwhal is near.", chat=f"telegram-{OWNER}"
+    )
+    assert old is not None
     telegram = FakeTelegram(
         update(1, STRANGER, text="Hello?"),
         update(2, STRANGER, **START),
         update(3, OWNER, chat="group", text="Hello?"),
         update(4, STRANGER, photo=[]),
     )
+    telegram.done = lambda: AnswerStore(Settings()).get(old) is None
     assert run(monkeypatch, telegram, claude, brain=brain) == 0
+    assert AnswerStore(Settings()).get(old) is None
     assert claude.requests == []
     assert brain.requests == []
     # No answer and no typing sign either.
