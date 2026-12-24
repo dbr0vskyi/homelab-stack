@@ -12,6 +12,16 @@ cases:
       - matches: '\d+ degrees'
       - max_words: 20
 
+  - id: "umbrella"
+    question: "Should I take an umbrella today?"
+    expect:
+      - every_call: "weather"         # no other city is looked up
+        args: {city: "Lodz"}
+      - any_of:                       # at least one of these must hold
+          - - tool_call: "weather"
+            - contains: "rain"
+          - - contains: "?"           # or it asks back
+
   - id: "greeting"
     question: "Good morning!"
     expect:
