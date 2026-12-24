@@ -560,6 +560,35 @@ def test_eval_gives_the_same_fixed_weather_everywhere(
     assert unknown == {"message": "No place of this name was found."}
 
 
+# AEV-AC47, AC 7
+def test_the_fixed_weather_feels_colder_than_it_is(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The fixed days are Warsaw days, so the tool must cut them in that zone.
+    monkeypatch.setenv("SPEAKER_TIMEZONE", "Europe/Warsaw")
+
+    results = evaluate_tools(
+        monkeypatch,
+        use("weather", {"when": "now"}, "toolu_1"),
+        use("weather", {"when": "week"}, "toolu_2"),
+        use("weather", {"when": "today"}, "toolu_3"),
+    )
+
+    present, week, today = (json.loads(result) for result in results)
+    assert (present["temperature"], present["feels_like"]) == (6, 2)
+    felt = {
+        day["day"]: {key: value for key, value in day.items() if key.startswith("feels")}
+        for day in week["days"]
+    }
+    assert {name: values for name, values in felt.items() if values} == {
+        "Saturday": {"feels_lowest": -14, "feels_highest": -7}
+    }
+    [saturday] = [day for day in week["days"] if day["day"] == "Saturday"]
+    assert (saturday["lowest"], saturday["highest"]) == (-8, -1)
+    assert today["blocks"]
+    assert not [key for block in today["blocks"] for key in block if key.startswith("feels")]
+
+
 # AEV-AC9, AEV-AC11, AC 7
 def test_compare_prints_what_changed_and_fails_on_a_newly_failing_case(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
