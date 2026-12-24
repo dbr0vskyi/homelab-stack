@@ -169,7 +169,7 @@ WHEN the brain sends the trace of a run THE brain SHALL put on the run's entry t
 
 - GIVEN an answered message WHEN its trace is read THEN the run's entry holds the message's words and the answer
 - GIVEN a run that failed WHEN its trace is read THEN the run's entry holds the question and no answer
-- GIVEN an answer given at a limit WHEN its trace is read THEN the run's entry holds the model's words without the sentence of BLIM-B25
+- GIVEN an answer given at a limit WHEN its trace is read THEN the run's entry holds the answer as the brain gives it, without the sentence of BLIM-B25
 
 ### BREC-B12 A run's trace is in the project homespeaker
 
