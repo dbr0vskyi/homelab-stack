@@ -187,9 +187,10 @@ def test_described_model_is_the_default_or_the_one_set(
     [
         ("SPEAKER_BRAIN_MODEL", "claude-sonnet-5-6", "answers"),
         ("SPEAKER_RESEARCHER_MODEL", "claude-haiku-5-5", "research"),
+        ("SPEAKER_JUDGE_MODEL", "claude-opus-5-6", "judge"),
     ],
 )
-# CFG-AC16, AC 1
+# CFG-AC16 (CFG-B17), AC 11
 def test_the_documents_say_what_each_model_of_the_smart_agent_does(
     variable: str, default: str, work: str
 ) -> None:
@@ -313,6 +314,23 @@ def test_data_dir_expands_the_home_folder(clean_env: Path, monkeypatch: pytest.M
 def test_relative_data_dir_stays_relative(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEAKER_DATA_DIR", "cache/trams")
     assert Settings().data_dir == Path("cache/trams")
+
+
+# AC 6: the rule keeps its wording; only the lines of BTN-B24 are added to it. This asserts the
+# words of the rule and nothing about which lines are written, which test_logs.py proves.
+def test_the_log_level_rule_keeps_its_wording() -> None:
+    expected = (
+        "WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly "
+        "those whose level is `SPEAKER_LOG_LEVEL` or higher, save that a DEBUG line logged in "
+        "the agent's turn on a follow-up question, whatever it holds, is not written when the "
+        "follow-up turn does not count as meant for the speaker (FUP-B13), and that no line the "
+        "Telegram library logs about the requests that send an alert, or about a message that "
+        "quotes or pins another, or that would quote a pressed or changed message (BTN-B24), "
+        "is written at any level (FREQ-B19)."
+    )
+    spec = (REPO_ROOT / "docs" / "specs" / "settings.spec.md").read_text(encoding="utf-8")
+    rule = spec.split("### CFG-B8 The log level picks the log lines\n\n")[1].splitlines()[0]
+    assert rule == expected
 
 
 # CFG-AC3

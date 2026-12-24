@@ -40,6 +40,7 @@ from homespeaker.records import (
     StageTime,
     ToolCall,
     TurnResult,
+    prompts_of,
 )
 from homespeaker.redaction import redact
 from homespeaker.settings import Settings
@@ -267,19 +268,6 @@ def _log_not_sent(reason: str) -> None:
     logger.debug("The trace was not sent: %s", reason)
 
 
-def _prompts_of(calls: Sequence[ModelCall | FailedModelCall]) -> dict[str, str]:
-    """Each prompt that a request carried, with its version or versions (TRACE-B19)."""
-    versions: dict[str, list[str]] = {}
-    for call in calls:
-        for item in call.carried:
-            if item.added_line:  # a line that code adds is no prompt
-                continue
-            held = versions.setdefault(item.name, [])
-            if item.version not in held:
-                held.append(item.version)
-    return {name: ",".join(held) for name, held in versions.items()}
-
-
 def _build_spans(
     question: str,
     settings: Settings,
@@ -327,7 +315,7 @@ def _build_spans(
     replied = [call for call in model_calls if isinstance(call, ModelCall)]
     # Phoenix shows each key of `metadata`, a JSON object, and filters by it.
     metadata: dict[str, object] = {"source": source, "cost_usd": calls_cost(replied)}
-    metadata["prompts"] = _prompts_of(model_calls)
+    metadata["prompts"] = prompts_of(model_calls)
     if of_run:
         metadata["web_searches"] = sum(call.web_searches for call in replied)
     if answered_at_limit:

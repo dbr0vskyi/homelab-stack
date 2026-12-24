@@ -41,6 +41,7 @@ from homespeaker import prompts
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.formatting_signs import without_formatting_signs
 from homespeaker.brain.recorder import CARRIED, RunRecorder
+from homespeaker.brain.report_sentences import joined_blocks
 from homespeaker.brain.web_addresses import OPEN, REFUSED, Reading, WebText, with_reading
 from homespeaker.costs import calls_cost
 from homespeaker.evaluation.report import DOLLARS_PER_SEARCH, Price
@@ -578,6 +579,19 @@ def _result_tokens(result: ToolMessage | Command[Any]) -> int:
     return count_tokens_approximately(messages)
 
 
+def _text_blocks(message: AIMessage) -> list[str]:
+    """The words of a reply block by block, without its searches, pages and thinking."""
+    if isinstance(message.content, str):
+        return [message.content]
+    blocks = []
+    for item in message.content:
+        if isinstance(item, str):
+            blocks.append(item)
+        elif item.get("type") == "text":
+            blocks.append(item["text"])
+    return blocks
+
+
 class ReportWords(AgentMiddleware):
     """Keeps of the researcher's final reply its words only (BRAIN-B11).
 
@@ -600,7 +614,8 @@ class ReportWords(AgentMiddleware):
         if last.tool_calls:
             return response
         # Joined first: a pair of signs can be split over the replies of a paused turn.
-        whole = "".join(message.text for message in replies)
+        # A sentence that is set inside another one is kept apart (BRES-B2).
+        whole = joined_blocks([block for message in replies for block in _text_blocks(message)])
         words = without_formatting_signs(whole, self._settings)
         task = _TASK.get()
         if task and task.no_report:

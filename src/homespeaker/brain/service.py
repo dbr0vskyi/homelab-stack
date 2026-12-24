@@ -19,7 +19,7 @@ import signal
 import sqlite3
 import time
 from collections import defaultdict
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -57,7 +57,7 @@ from homespeaker.brain.messages import (
 )
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
-from homespeaker.brain.reply_parts import previous_exchange, with_basis
+from homespeaker.brain.reply_parts import previous_exchange, sent_calls, with_basis
 from homespeaker.brain.tasks import (
     REMEMBERED_CHARS,
     REQUEST_CHARS,
@@ -69,6 +69,7 @@ from homespeaker.clock import utc_now
 from homespeaker.conversation import Exchange
 from homespeaker.journal import Journal
 from homespeaker.logs import contents_hidden
+from homespeaker.marked.answers import Details, details_of
 from homespeaker.records import AskedFrom, ModelCall, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes, WayIn, note_late_result
@@ -171,6 +172,7 @@ class _Ending:
     failed: str | None  # the kind of failure, where it ended with one
     calls: list[ModelCall]
     request: str
+    answered: bool = False  # the message holds the task's answer, which can be marked
     begun: datetime | None = None  # when its turn came, by which its journal entry is found
     kept: bool = False  # the store has the end
     journalled: bool = False  # the entry is written, or none is due
@@ -508,6 +510,7 @@ class BrainService:
             failed=None if run.cancelled else kind or None,
             calls=list(run.recorder.model_calls),
             request=request,
+            answered=answer is not None and not run.cancelled,
             begun=run.begun,
             kept=run.cancelled,  # the cancel has already changed the store
             journalled=not recorded,
@@ -545,8 +548,9 @@ class BrainService:
         """Finish what a stop or a crash left of the kept tasks. None is begun again."""
         for task in self._store.all():
             message, kept = task.message, True
+            unfinished = _task_message(task.request, NOT_FINISHED)
             if task.state in ("waiting", "running"):
-                message, kept = _task_message(task.request, NOT_FINISHED), False
+                message, kept = unfinished, False
             # A task that could not begin may have no start, but it has the kind of its failure.
             due = task.started is not None or task.failed is not None
             ending = _Ending(
@@ -556,6 +560,8 @@ class BrainService:
                 task.failed,
                 calls=self._store.calls(task.number),
                 request=task.request,
+                # A kept end with no failure holds an answer, unless a stop cut the work.
+                answered=kept and task.failed is None and message != unfinished,
                 begun=task.started,
                 kept=kept,
                 journalled=task.journalled or not due,
@@ -634,6 +640,7 @@ class BrainService:
                         self._settings,
                         ending.message,
                         conversation=ending.conversation,
+                        details=self._task_details(ending),
                     )
                     try:
                         await asyncio.to_thread(send)
@@ -663,6 +670,20 @@ class BrainService:
                 else:
                     del self._endings[ending.number]  # only once the row is gone
                     self._note_ending(ending)  # where the store never took the end
+
+    def _task_details(self, ending: _Ending) -> Details | None:
+        """What is left with a task's answer, so that it can be marked (BTASK-B32)."""
+        if not ending.answered or ending.begun is None or self._settings.case_days == 0:
+            return None
+        tools = ending.tools
+        return details_of(
+            asked_at=ending.begun,
+            way_in=WayIn.TELEGRAM,
+            question=ending.request,
+            earlier=(),
+            tool_calls=None if tools is None else sent_calls(tools, self._settings),
+            model_calls=ending.calls,
+        )
 
     def settle_ended_tasks(self) -> None:
         """Try again, in the background, what is left of each ended task."""
@@ -705,8 +726,26 @@ class BrainService:
         if pending:
             cut_short = run.stopped and answer is None and not kind
             notice = _with_changes(NOT_FINISHED, run) if cut_short else reply.text
-            await self._send_late(run, notice)
+            details = None  # of an answer alone: a notice cannot be marked (BASK-B25)
+            if answer is not None and self._settings.case_days > 0:
+                details = self._late_details(run, calls)
+            await self._send_late(run, notice, details)
         return reply
+
+    def _late_details(self, run: _Run, calls: Sequence[ToolCall]) -> Details:
+        """What is left with a late answer, so that it can be marked."""
+        voice = run.incoming.source is Source.VOICE
+        # A spoken question brings its exchanges; a written one has the chat's memory.
+        earlier = run.incoming.earlier if voice else (run.earlier,) if run.earlier else ()
+        return details_of(
+            asked_at=datetime.fromtimestamp(run.started_ns / 1e9, UTC),
+            way_in=WayIn.SPEAKER if voice else WayIn.TELEGRAM,
+            question=run.incoming.text,
+            earlier=earlier,
+            # All of them: the outbox has no line that they must fit in.
+            tool_calls=sent_calls(calls, self._settings),
+            model_calls=run.recorder.model_calls,
+        )
 
     def _note_run(self, run: _Run, reply: Reply, kind: str) -> None:
         """Note a late result in the background, so that its check holds nothing up."""
@@ -747,13 +786,16 @@ class BrainService:
         spoken, text = voice_parts(answer, at_limit)
         return Reply(text=text, spoken=spoken, model_calls=calls)
 
-    async def _send_late(self, run: _Run, text: str) -> None:
+    async def _send_late(self, run: _Run, text: str, details: Details | None) -> None:
         """Send the result of a run that nobody waits for any more."""
         incoming = run.incoming
         # Nobody knows who spoke to the speaker, so its results go to the owner.
         conversation = None if incoming.source is Source.VOICE else incoming.conversation
+        send = partial(
+            outbox.send, self._settings, text, conversation=conversation, details=details
+        )
         try:
-            await asyncio.to_thread(outbox.send, self._settings, text, conversation=conversation)
+            await asyncio.to_thread(send)
         except OSError as error:
             logger.warning("A result cannot be sent: %s", type(error).__name__)
 

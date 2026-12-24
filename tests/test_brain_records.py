@@ -893,8 +893,9 @@ def test_summary_closing_and_other_requests_have_names_of_their_own(
     async def scenario() -> None:
         async with service(tmp_path) as running:
             claude.script = lambda body: reply("Fine.")
+            # Sized so that the chat, instructions included, is summarized once in the run.
             for number in range(6):
-                await running.handle(asked(f"note-{number} " + "word " * 3_800))
+                await running.handle(asked(f"note-{number} " + "word " * 3_400))
             claude.script = summarized
             await running.handle(asked("Go on."))
             claude.script = one_task

@@ -18,13 +18,13 @@ import threading
 import time
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import nullcontext
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from telegram.error import NetworkError
+from telegram.error import NetworkError, TimedOut
 from telegram.ext import ApplicationBuilder
 from telegram.request import BaseRequest, RequestData
 
@@ -33,9 +33,12 @@ from homespeaker.brain import server
 from homespeaker.brain.client import Reply, Source
 from homespeaker.brain.messages import NOT_REACHED, Request, failed
 from homespeaker.journal import FOLDER, Journal
+from homespeaker.marked.answers import Verdict, details_of
+from homespeaker.marked.store import AnswerStore
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
-from homespeaker.telegram import bot
+from homespeaker.telegram import bot, buttons
+from homespeaker.unanswered import WayIn
 from tests.conftest import REPO_ROOT
 from tests.test_agent import API_KEY, FakeClaude
 from tests.test_brain_client import serving
@@ -71,6 +74,55 @@ def update(
     }
 
 
+def press(
+    number: int,
+    data: str | None,
+    account: int = OWNER,
+    chat: str = "private",
+    *,
+    chat_id: int | None = None,
+    message_id: int = 9,
+    text: str = "An answer.",
+    with_message: bool = True,
+) -> dict[str, Any]:
+    """A press of a button under a message of the bot, as Telegram gives it."""
+    if chat_id is None:
+        chat_id = account if chat == "private" else -5
+    query: dict[str, Any] = {
+        "id": str(number),
+        "from": {"id": account, "is_bot": False, "first_name": NAME},
+        "chat_instance": "1",
+    }
+    if data is None:
+        query["game_short_name"] = "game"
+    else:
+        query["data"] = data
+    if with_message:
+        query["message"] = {
+            "message_id": message_id,
+            "date": 1_797_000_000,
+            "chat": {"id": chat_id, "type": chat, "title": "Group"},
+            "from": {"id": 1, "is_bot": True, "first_name": "Bot"},
+            "text": text,
+        }
+    else:
+        query["inline_message_id"] = "inline"
+    return {"update_id": number, "callback_query": query}
+
+
+# The buttons under a message: rows of (label, data).
+type Rows = list[list[tuple[str, str]]]
+
+
+def rows_of(data: dict[str, Any]) -> Rows:
+    """The buttons that a request holds, none where it names none."""
+    markup = json.loads(data.get("reply_markup", '{"inline_keyboard": []}'))
+    return [
+        [(button["text"], button["callback_data"]) for button in row]
+        for row in markup["inline_keyboard"]
+    ]
+
+
 class FakeTelegram(BaseRequest):
     """Keeps the updates as Telegram does and what is sent, then stops the bot with SIGTERM."""
 
@@ -80,6 +132,9 @@ class FakeTelegram(BaseRequest):
         self.send_failures = 0
         self.failing_sends: set[int] = set()  # the sends to refuse, counted from 1
         self.send_attempts = 0
+        # The sends that are taken and then time out, counted from 1: the message
+        # arrives, but the bot does not learn that it did.
+        self.timing_out: set[int] = set()
         # Answer a send with no JSON, quoting its text, as an error page might.
         self.unreadable_sends = False
         # The chat and text of each send, whether Telegram took it or not.
@@ -94,6 +149,17 @@ class FakeTelegram(BaseRequest):
         self.deadline = time.monotonic() + 10
         self.idle = 0  # requests for updates when there was none left
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        # The text and buttons of each send that was taken.
+        self.sent_buttons: list[tuple[str, Rows]] = []
+        # The buttons under each message that this fake sent or was told to change.
+        self.shown: dict[int, Rows] = {}
+        self.last_message = 100
+        self.replies_to_presses_work = True
+        # The error code of each next change of buttons, 0 for no connection.
+        self.edit_errors: list[int] = []
+        self.retry_after = 30  # the wait that a 429 of `edit_errors` asks for
+        # The text of the message that a change of buttons gives back.
+        self.edited_text = "x"
 
     @property
     def sent(self) -> list[tuple[int, str]]:
@@ -130,6 +196,12 @@ class FakeTelegram(BaseRequest):
         result: object = True
         if name == "getMe":
             result = {"id": 1, "is_bot": True, "first_name": "Bot", "username": "test_bot"}
+        elif name == "getWebhookInfo":
+            result = {
+                "url": "",
+                "has_custom_certificate": False,
+                "pending_update_count": len(self.updates),
+            }
         elif name == "getUpdates":
             # An update waits until an offset drops it.
             offset = int(data.get("offset", 0))
@@ -167,8 +239,36 @@ class FakeTelegram(BaseRequest):
             if not data["text"].strip():  # as Telegram does
                 self.calls.pop()
                 return 400, b'{"ok": false, "error_code": 400, "description": "text is empty"}'
-            result = {"message_id": 9, "date": 0, "chat": {"id": 1, "type": "private"}, "text": "x"}
+            self.last_message += 1
+            self.shown[self.last_message] = rows_of(data)
+            self.sent_buttons.append((data["text"], rows_of(data)))
+            result = {
+                "message_id": self.last_message,
+                "date": 0,
+                "chat": {"id": 1, "type": "private"},
+                "text": "x",
+            }
             self.on_send(int(data["chat_id"]))
+            if self.send_attempts in self.timing_out:
+                raise TimedOut
+        elif name == "answerCallbackQuery" and not self.replies_to_presses_work:
+            return 400, b'{"ok": false, "error_code": 400, "description": "query is too old"}'
+        elif name == "editMessageReplyMarkup":
+            if self.edit_errors:
+                code = self.edit_errors.pop(0)
+                if code == 0:
+                    raise NetworkError("Telegram cannot be reached")
+                refusal: dict[str, object] = {"ok": False, "error_code": code, "description": "no"}
+                if code == 429:
+                    refusal["parameters"] = {"retry_after": self.retry_after}
+                return code, json.dumps(refusal).encode()
+            self.shown[int(data["message_id"])] = rows_of(data)
+            result = {
+                "message_id": int(data["message_id"]),
+                "date": 0,
+                "chat": {"id": int(data["chat_id"]), "type": "private"},
+                "text": self.edited_text,
+            }
         elif name == "sendChatAction" and not self.typing_works:
             return 500, b'{"ok": false, "error_code": 500, "description": "no"}'
         return 200, json.dumps({"ok": True, "result": result}).encode()
@@ -330,23 +430,41 @@ def test_an_approved_account_gets_the_whole_answer(monkeypatch: pytest.MonkeyPat
     assert "".join(part for _, part in telegram.sent[1:]) == long
     assert all(len(part) <= 4096 and part.strip() for _, part in telegram.sent[1:])
     asked = next(data for name, data in telegram.calls if name == "getUpdates" and data)
-    assert json.loads(asked["allowed_updates"]) == ["message"]
+    assert json.loads(asked["allowed_updates"]) == ["message", "callback_query"]
 
 
 # TGB-AC3, AC 2
+# MARK-AC22, AC 1: updates that the bot ignores count among those that waited too,
+# so the start still gets to delete the old answers.
 def test_strangers_and_groups_get_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     claude, brain = FakeClaude(), FakeBrain()
+    long_ago = datetime.now(UTC) - timedelta(hours=50)
+    details = details_of(
+        asked_at=long_ago,
+        way_in=WayIn.TELEGRAM,
+        question="Where is the Quagga?",
+        earlier=[],
+        tool_calls=[],
+        model_calls=[],
+    )
+    old = AnswerStore(Settings(), now=lambda: long_ago).keep(
+        details, answer="The Narwhal is near.", chat=f"telegram-{OWNER}"
+    )
+    assert old is not None
     telegram = FakeTelegram(
         update(1, STRANGER, text="Hello?"),
         update(2, STRANGER, **START),
         update(3, OWNER, chat="group", text="Hello?"),
         update(4, STRANGER, photo=[]),
     )
+    telegram.done = lambda: AnswerStore(Settings()).get(old) is None
     assert run(monkeypatch, telegram, claude, brain=brain) == 0
+    assert AnswerStore(Settings()).get(old) is None
     assert claude.requests == []
     assert brain.requests == []
     # No answer and no typing sign either.
-    assert {name for name, _ in telegram.calls} <= {"getMe", "getUpdates", "deleteWebhook"}
+    looking = {"getMe", "getUpdates", "deleteWebhook", "getWebhookInfo"}
+    assert {name for name, _ in telegram.calls} <= looking
     assert not (Settings().data_dir / FOLDER).exists()
 
 
@@ -523,12 +641,15 @@ def test_the_accounts_that_wrote_are_listed(
     assert {name for name, _ in telegram.calls} <= {"getMe", "getUpdates"}
 
 
-# TGB-AC32
+# TGB-AC32, AC 14
 def test_each_account_that_wrote_is_listed_once(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     telegram = FakeTelegram(
-        update(1, STRANGER, text="Hi"), update(2, STRANGER, text="Hi"), update(3, text="Hi")
+        update(1, STRANGER, text="Hi"),
+        update(2, STRANGER, text="Hi"),
+        update(3, text="Hi"),
+        press(4, "mark:good:x", 3003),  # a press is not a message: 3003 wrote nothing
     )
     assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
     assert capsys.readouterr().out == f"{OWNER}  {NAME}\n{STRANGER}  {NAME}\n"
@@ -549,28 +670,55 @@ def test_only_the_accounts_of_the_100_oldest_messages_are_listed(
     assert "3003" not in shown
 
 
-# TGB-AC39, AC 7
+# TGB-AC39, AC 5, AC 7, AC 14
 def test_listing_says_when_accounts_may_be_missing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     shown = []
-    for waiting in (100, 99):
-        telegram = FakeTelegram(*(update(number, text="Hi") for number in range(1, waiting + 1)))
-        assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
+    for messages, presses in ((100, 0), (99, 1), (99, 0)):
+        waiting = [update(number, text="Hi") for number in range(1, messages + 1)]
+        waiting += [press(messages + 1, "mark:good:x")] * presses
+        assert run(monkeypatch, FakeTelegram(*waiting), FakeClaude(), "--list-accounts") == 0
         shown.append(capsys.readouterr().out)
-    full, short = shown
-    assert f"{OWNER}  {NAME}\n" in full
-    assert f"{OWNER}  {NAME}\n" in short
+    full, with_a_press, short = shown
+    assert all(f"{OWNER}  {NAME}\n" in each for each in shown)
     assert "may miss accounts" in full
+    assert "messages and presses of buttons" in full  # both count towards the 100
+    assert "may miss accounts" in with_a_press
     assert "may miss accounts" not in short
 
 
-# TGB-AC40
+# TGB-AC51, AC 14
+def test_a_waiting_press_alone_lists_no_account(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    telegram = FakeTelegram(press(1, "mark:good:x"))
+    assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
+    out = capsys.readouterr().out
+    assert str(OWNER) not in out
+    assert "Nobody wrote to the bot in the last day" in out
+
+
+# TGB-AC40, AC 14
 def test_listing_takes_no_message_away(monkeypatch: pytest.MonkeyPatch) -> None:
     waiting = [update(number, text="Hi") for number in range(1, 102)]
+    waiting.append(press(102, "mark:good:x"))
     telegram = FakeTelegram(*waiting)
     assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
     assert telegram.updates == waiting
+
+
+# TGB-AC52, AC 14
+def test_listing_keeps_presses_coming(monkeypatch: pytest.MonkeyPatch) -> None:
+    before, after = press(1, "mark:good:x"), press(2, "mark:bad:x")
+    telegram = FakeTelegram(before)
+    assert run(monkeypatch, telegram, FakeClaude(), "--list-accounts") == 0
+    telegram.updates.append(after)
+
+    # Telegram queues a later press only if the last request asked for presses.
+    asked = [data for name, data in telegram.calls if name == "getUpdates"]
+    assert json.loads(asked[-1]["allowed_updates"]) == ["message", "callback_query"]
+    assert telegram.updates == [before, after]
 
 
 # TGB-AC40, AC 7
@@ -770,6 +918,22 @@ def test_a_long_outbox_message_arrives_whole(monkeypatch: pytest.MonkeyPatch) ->
     assert run(monkeypatch, telegram, FakeClaude()) == 0
     assert len(telegram.sent) == 2
     assert "".join(part for _, part in telegram.sent) == long
+
+
+# BTN-AC16, AC 3
+def test_the_thumbs_of_a_last_part_that_timed_out_mark_the_whole_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    long = "a" * 4096 + "b"
+    asked = FakeTelegram(update(1, text="One?"))
+    asked.timing_out = {2}  # the last part, which carries the thumbs
+    assert run(monkeypatch, asked, FakeClaude(), brain=FakeBrain(long)) == 0
+    _, (_, [[(_, thumb_up), _]]) = asked.sent_buttons
+
+    assert run(monkeypatch, FakeTelegram(press(2, thumb_up)), FakeClaude()) == 0
+
+    [answer] = AnswerStore(Settings()).marked()
+    assert (answer.answer, answer.verdict) == (long, Verdict.GOOD)
 
 
 # OUT-AC7
@@ -1093,7 +1257,7 @@ def test_an_edited_message_is_not_answered(monkeypatch: pytest.MonkeyPatch) -> N
     assert claude.requests == []
     assert brain.requests == []
     asked = next(data for name, data in telegram.calls if name == "getUpdates" and data)
-    assert json.loads(asked["allowed_updates"]) == ["message"]
+    assert json.loads(asked["allowed_updates"]) == ["message", "callback_query"]
 
 
 # TGB-B4, AC 3
@@ -1286,3 +1450,30 @@ def test_dropped_and_unsent_messages_are_not_logged(
     assert logged
     for private in ("Quagga", "Narwhal", "Okapi", str(OWNER), str(STRANGER)):
         assert private not in logged
+
+
+# BTN-AC19, AC 2
+def test_a_change_of_buttons_waits_for_the_time_that_telegram_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    telegram = FakeTelegram(press(1, "mark:good:20260101-000000-deadbeef"))  # not kept
+    telegram.edit_errors = [429]
+    telegram.retry_after = 7
+
+    def changes() -> int:
+        return sum(name == "editMessageReplyMarkup" for name, _ in telegram.calls)
+
+    # Each wait that began: its seconds, and the changes asked for before it.
+    waits: list[tuple[float, int]] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append((seconds, changes()))
+
+    monkeypatch.setattr(buttons, "_sleep", sleep)
+    telegram.done = lambda: changes() == 2
+
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+
+    assert waits == [(7.0, 1)]
+    assert changes() == 2
+    assert telegram.shown[9] == []

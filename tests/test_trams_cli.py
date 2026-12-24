@@ -207,6 +207,19 @@ def test_the_notices_that_apply_are_printed(
         assert lines[2:] == notices
 
 
+# TRAM-AC65, AC 5: the stop has directions, and the command does not print them.
+def test_no_departure_is_one_line_without_directions(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.now = NOW - timedelta(hours=2)  # the trams of 10:00 are more than 60 minutes away
+    world.live()
+
+    code, lines, _ = run(capsys, "Rondo Mogilskie")
+
+    assert code == EXIT_OK
+    assert lines == [NO_DEPARTURE]
+
+
 # TRAM-AC36, AC 15: without a cached timetable, then with one.
 def test_a_failed_download_without_and_with_a_cached_timetable(
     world: World, capsys: pytest.CaptureFixture[str]

@@ -16,6 +16,7 @@ The departure board tells when the next trams leave a Kraków stop, from ZTP Kra
 - How the timetable is downloaded, kept and replaced, and when a copy may be out of date: `tram-timetable.spec.md`
 - Which stop a name selects, how alike two names are and which stop names are offered for a name that selects none: `stop-names.spec.md`
 - What the agent's tram tool answers when a name selects no stop: `tram-departures-tool.spec.md`
+- How many directions the agent's tram tool gives and what its result says about them: `tram-departures-tool.spec.md`
 
 ## Behaviours
 
@@ -198,6 +199,38 @@ WHEN the Python function says that a line never stops at a stop (TRAM-B44) THE f
 - GIVEN departures of lines `1` and `2` from a stop, one of them live, WHEN the function is called for the stop and line `9`, which never stops there, THEN it gives both, the soonest first, each live or scheduled as without a line
 - GIVEN a stop with no departure in the next 60 minutes WHEN the function is called for it and a line that never stops there THEN it gives no departure of any line and says that the line never stops there
 
+### TRAM-B46 A result with no departure holds the stop's directions
+
+WHEN the Python function's result holds no departure at all, the other lines' departures of TRAM-B45 counted, THE function SHALL give in it, and in no other result, the directions of the stop, as headsigns.
+
+- GIVEN a stop with no departure in the next 60 minutes WHEN the function is called for it THEN the result holds its directions
+- GIVEN a line that stops at a stop and has no departure in that time while another line leaves it in 5 minutes WHEN the function is called for the stop and the line THEN the result holds directions
+- GIVEN a line that never stops at a stop while another line leaves it in 5 minutes WHEN the function is called for them THEN the result holds no directions
+
+### TRAM-B47 Directions are those of the trips that leave the stop
+
+WHEN the Python function gives the directions of a stop THE function SHALL take them only from the timetable's trips that call at the stop and end elsewhere (TRAM-B11), of the line asked for (TRAM-B43) when it stops there (TRAM-B44) and of every line otherwise, whatever the live feed holds.
+
+- GIVEN a stop that lines `1` and `2` leave, and no departure of line `1` in the next 60 minutes WHEN the function is called for the stop and line `1` THEN no headsign that only line `2` has is given
+- GIVEN a stop that lines `1` and `2` leave, neither in the next 60 minutes, and a line `9` that never stops there WHEN the function is called for the stop and line `9` THEN the directions hold headsigns of lines `1` and `2`
+- GIVEN a line whose every trip at a stop ends there WHEN the function is called for them THEN it gives no directions
+
+### TRAM-B48 Trips of today and tomorrow give the directions before others
+
+WHEN the Python function gives the directions of a stop THE function SHALL draw them from those trips of TRAM-B47 that run (TRAM-B8) on the current Europe/Warsaw date or the next and, only when none does, from those that run on any date that the timetable covers.
+
+- GIVEN trips to one headsign that run tomorrow but not today WHEN the directions are given THEN that headsign is among them
+- GIVEN a headsign whose trips run only on Saturdays and another whose trips run every day WHEN the directions are given on a Tuesday THEN only the other is given
+- GIVEN a line that runs only at weekends WHEN it is asked for on a Tuesday THEN the headsigns of its weekend trips are given
+
+### TRAM-B49 Each direction once, the one of the most trips first
+
+WHEN the Python function gives the directions of a stop THE function SHALL give each headsign once, ordered by how many of the trips they are drawn from (TRAM-B48) have it, the most first, a trip counted once however many dates it runs on, and equal numbers in alphabetical order without regard to letter case or Polish diacritics.
+
+- GIVEN three trips to one headsign and one trip to another WHEN the directions are given THEN the headsign of the three comes first
+- GIVEN one trip to `Bronowice` that runs today and tomorrow and two trips to `Kurdwanów` that run only tomorrow WHEN the directions are given THEN `Kurdwanów` comes first
+- GIVEN `Łagiewniki` and `Mistrzejowice` with one trip each WHEN the directions are given THEN `Łagiewniki` comes first
+
 ### TRAM-B30 Without any timetable the command fails
 
 WHEN a timetable download fails, or brings a file that cannot be read as a timetable, and none is cached THE `homespeaker trams next` command SHALL say that the timetable is not available and exit with code 1.
@@ -289,3 +322,10 @@ WHEN a request for the live feed ends without a usable feed while no other reque
 - TRAM-AC56 (TRAM-B43): A line given in another letter case or with spaces around it lists that line's departures, and one that differs from a line number by a leading zero lists none of that line's
 - TRAM-AC57 (TRAM-B44): The function says that a line never stops at the stop, with the stop's name from the timetable, for a number no trip has and for a line no trip of which calls there, and not for one that calls there only on other dates, only later than 60 minutes from now or only as a trip's last call
 - TRAM-AC58 (TRAM-B45): For a line that never stops at the stop, the function's result holds, separately from that line's own departures, the same departures as a call for the stop with no line
+- TRAM-AC59 (TRAM-B46): The function's result holds directions when it holds no departure, for a stop with no line, for a line that stops there while other lines leave and for a line that never stops there when none leaves, and no directions when it holds a departure of any line
+- TRAM-AC60 (TRAM-B47): The directions are headsigns of trips that leave the stop, of the line asked for if it stops there and of every line otherwise, and hold none that only trips ending there have
+- TRAM-AC61 (TRAM-B47): A live feed that cancels trips or marks the stop's platform as skipped changes no direction
+- TRAM-AC62 (TRAM-B48): A headsign of trips that run tomorrow is given, one whose trips run only on other dates, yesterday's included, is not given while a trip of today or tomorrow leaves the stop, and with no such trip the headsigns of other dates are given
+- TRAM-AC63 (TRAM-B47, TRAM-B48): A line whose every trip at the stop ends there, and a stop whose trips run on no date that the timetable covers, give no directions
+- TRAM-AC64 (TRAM-B49): Each headsign is given once, the one of the most trips first, a trip that runs today and tomorrow counted once, and equally many in alphabetical order with `Ł` read as `l`
+- TRAM-AC65 (TRAM-B20, TRAM-B46): With no departure asked for in the next 60 minutes, `homespeaker trams next` prints the one line of TRAM-B20 and no headsign, also for a stop that has directions

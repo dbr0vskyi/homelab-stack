@@ -92,23 +92,27 @@ def check_judge(
 
     The tuning part, the default, is judged with the made-up cases and shows each
     disagreement. The part kept aside shows totals only, and they are stored, so
-    that one rubric is measured on it once.
+    that one rubric is measured on it once. A stored result belongs to the answers,
+    the model and the rubric it was measured with.
     """
     model = settings.judge_model
     part: judge_check.Part = "kept aside" if kept_aside else "tuning"
     # Everything is read before the first call, so that a mistake costs nothing.
     try:
-        answers = judge_check.load_answers()
+        answers = judge_check.load_all_answers()
         cases = judge_check.load_cases()
         ratings = judge_check.load_ratings(answers)
         rubrics = judge.load_prompts()
         stored = judge_check.read_stored() if kept_aside else ()
+        of_part = [answer for answer in answers if answer.part == part]
+        fingerprint = judge_check.fingerprint(of_part)
         found = {
-            quality: judge_check.stored_for(stored, quality, model, rubrics[quality].version)
+            quality: judge_check.stored_for(
+                stored, quality, model, rubrics[quality].version, fingerprint
+            )
             for quality in judge_check.RATED_QUALITIES
         }
         to_be_judged = [quality for quality, result in found.items() if result is None]
-        of_part = [answer for answer in answers if answer.part == part]
         # Not needed when all is stored: nothing is compared with the ratings then.
         if to_be_judged:
             judge_check.require_ratings(of_part, ratings)
@@ -139,6 +143,7 @@ def check_judge(
                 quality,
                 model,
                 rubrics[quality].version,
+                fingerprint,
                 [ratings[answer.id] for answer in of_part],
                 judged,
             )
@@ -165,8 +170,9 @@ def check_judge(
         path = judge_check.KEPT_ASIDE_PATH
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            replace_file(path, judge_check.store_text(stored, added))
-        except OSError as error:
+            # Read again: another run may have stored its result during the calls.
+            replace_file(path, judge_check.store_text(judge_check.read_stored(), added))
+        except (OSError, judge_check.CheckFileError) as error:
             print(f"Cannot store the result {path}: {error}", file=sys.stderr)
             exit_code = EXIT_FAILED
     return exit_code
@@ -198,7 +204,8 @@ def _print_disagreements(listed: Sequence[judge_check.Judged]) -> None:
             continue
         item = one.item
         print(f"  {item.id} {item.quality}: got {one.first.verdict}, rated {opinion.rating}")
-        print(f"    your reason: {opinion.reason}")
+        if opinion.reason is not None:
+            print(f"    your reason: {opinion.reason}")
         print(f"    the judge: {one.first.explanation}")
     if not listed:
         print("  none")
