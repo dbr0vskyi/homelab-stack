@@ -8,6 +8,7 @@ replaced at its socket.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import logging
 import os
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx2
 import pytest
 from telegram.error import NetworkError, TimedOut
 from telegram.ext import ApplicationBuilder
@@ -35,6 +37,7 @@ from homespeaker.brain.messages import NOT_REACHED, Request, failed
 from homespeaker.journal import FOLDER, Journal
 from homespeaker.marked.answers import Verdict, details_of
 from homespeaker.marked.store import AnswerStore
+from homespeaker.reading import held
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot, buttons
@@ -42,6 +45,7 @@ from homespeaker.unanswered import WayIn
 from tests.conftest import REPO_ROOT
 from tests.test_agent import API_KEY, FakeClaude
 from tests.test_brain_client import serving
+from tests.test_conversation_reading import found, reading_reply
 from tests.test_unanswered_notes import verdict
 
 TOKEN = "123456:fake-token-for-tests"  # gitleaks:allow (fake value for tests)
@@ -1145,23 +1149,210 @@ def test_the_typing_sign_is_shown_while_an_answer_is_made(
     assert "sendChatAction" not in [name for name, _ in names[answered:]]
 
 
+# How long a test's chat stays quiet before its conversation ends. The answers of a
+# test follow each other within a small part of it.
+SHORT_QUIET = 1.0
+
+
+def short_quiet_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bot, "CONVERSATION_QUIET_SECONDS", SHORT_QUIET)
+    monkeypatch.setattr(held, "TICK_SECONDS", 0.01)
+
+
+def is_reading(request: dict[str, Any]) -> bool:
+    return str(request["messages"][0]["content"]).startswith('{"exchanges"')
+
+
+class ClaudeOfTheBot(FakeClaude):
+    """Answers each check and each reading, in whatever order they come."""
+
+    def __init__(self, *findings: dict[str, Any]) -> None:
+        super().__init__()
+        self.findings = findings
+
+    def _handle(self, request: httpx2.Request) -> httpx2.Response:
+        reading = is_reading(json.loads(request.content))
+        self.replies.insert(0, reading_reply(*self.findings) if reading else verdict())
+        return super()._handle(request)
+
+    @property
+    def readings(self) -> list[list[tuple[str, str, bool, bool]]]:
+        """Of each reading, its exchanges: question, answer, spoken and interrupted."""
+        return [
+            [
+                (one["question"], one["answer"], one["spoken"], one["interrupted"])
+                for one in json.loads(request["messages"][0]["content"])["exchanges"]
+            ]
+            for request in self.requests
+            if is_reading(request)
+        ]
+
+
+def after_the_quiet_time(telegram: FakeTelegram, sends: int) -> Callable[[], bool]:
+    """Done once this many messages were sent and a conversation would have ended since."""
+    since: list[float] = []
+
+    def done() -> bool:
+        if len(telegram.sent) < sends:
+            return False
+        since.append(time.monotonic())
+        return since[-1] - since[0] > SHORT_QUIET + 0.5
+
+    return done
+
+
 @pytest.mark.usefixtures("noting")
-@pytest.mark.parametrize(("days", "checks"), [("30", 1), ("0", 0)], ids=["cases", "no cases"])
+@pytest.mark.parametrize(
+    ("days", "checks", "readings"), [("30", 2, 1), ("0", 0, 0)], ids=["cases", "no cases"]
+)
 # TGB-AC45, AC 5
-def test_the_bot_asks_claude_for_the_check_only(
-    monkeypatch: pytest.MonkeyPatch, days: str, checks: int
+def test_the_bot_asks_claude_for_checks_and_readings_only(
+    monkeypatch: pytest.MonkeyPatch, days: str, checks: int, readings: int
 ) -> None:
     monkeypatch.setenv("SPEAKER_CASE_DAYS", days)
-    claude = FakeClaude(verdict())
+    short_quiet_time(monkeypatch)
+    claude = ClaudeOfTheBot()
+    telegram = FakeTelegram(update(1, text="What time is it?"), update(2, text="And trams?"))
+    # The stop drops what has not ended, so wait until everything was asked.
+    telegram.done = (
+        (lambda: len(claude.requests) >= checks + readings)
+        if readings
+        else after_the_quiet_time(telegram, 2)
+    )
+
+    assert run(monkeypatch, telegram, claude, brain=FakeBrain("Noon.", "Soon.")) == 0
+
+    assert telegram.sent == [(OWNER, "Noon."), (OWNER, "Soon.")]
+    assert len(claude.requests) == checks + readings
+    assert len(claude.readings) == readings
+    assert all("output_config" in request for request in claude.requests)
+
+
+# READ-AC1, AC 1: a chat's conversation ends after 30 quiet minutes.
+def test_a_chats_quiet_time_is_30_minutes() -> None:
+    assert bot.CONVERSATION_QUIET_SECONDS == 30 * 60
+
+
+# READ-AC4, AC 2
+def test_one_question_is_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    short_quiet_time(monkeypatch)
+    claude = ClaudeOfTheBot()
     telegram = FakeTelegram(update(1, text="What time is it?"))
-    # The stop drops a check that has not ended, so wait until it was asked.
-    telegram.done = lambda: len(claude.requests) >= checks
+    telegram.done = after_the_quiet_time(telegram, 1)
 
     assert run(monkeypatch, telegram, claude, brain=FakeBrain("Noon.")) == 0
 
-    assert telegram.sent == [(OWNER, "Noon.")]
-    assert len(claude.requests) == checks
-    assert all("output_config" in request for request in claude.requests)
+    assert claude.requests == []
+
+
+# READ-AC2, AC 1
+def test_answers_and_a_late_answer_are_read_and_their_findings_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    short_quiet_time(monkeypatch)
+    quick_tries(monkeypatch)
+    ticks = itertools.count()
+
+    def now() -> datetime:
+        """A time that goes on, so that the questions have the order they were asked in."""
+        return BEFORE_NINE + timedelta(seconds=next(ticks))
+
+    monkeypatch.setattr(bot, "utc_now", now)
+    claude = ClaudeOfTheBot(found(1, 2), found(2, 3, kind="thanked", verdict="good"))
+    telegram = FakeTelegram(
+        update(1, text="One?"), update(2, text="Two?"), update(3, text="Three?")
+    )
+
+    def leave_the_late_answer(_: int) -> None:
+        """As the brain does when the run of a pending question has ended."""
+        if telegram.sent[-1] != (OWNER, "Wait."):
+            return
+        details = details_of(
+            asked_at=now(),
+            way_in=WayIn.TELEGRAM,
+            question="Two?",
+            earlier=[],
+            tool_calls=[],
+            model_calls=[],
+        )
+        outbox.send(Settings(), "Late.", conversation=f"telegram-{OWNER}", details=details)
+
+    telegram.on_send = leave_the_late_answer
+    telegram.done = lambda: len(AnswerStore(Settings()).with_findings()) == 2
+    brain = FakeBrain("Noon.", Reply("Wait.", pending=True), "Soon.")
+
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
+
+    assert claude.readings == [
+        [
+            ("One?", "Noon.", False, False),
+            ("Two?", "Late.", False, False),
+            ("Three?", "Soon.", False, False),
+        ]
+    ]
+    kept = {
+        answer.answer: (answer.finding.verdict, answer.finding.kind)
+        for answer in AnswerStore(Settings()).with_findings()
+        if answer.finding
+    }
+    assert kept == {"Noon.": ("bad", "corrected"), "Late.": ("good", "thanked")}
+
+
+# READ-AC2, READ-AC3, AC 2
+def test_only_answered_texts_join_the_conversation(monkeypatch: pytest.MonkeyPatch) -> None:
+    short_quiet_time(monkeypatch)
+    quick_tries(monkeypatch)
+    for text, way_in in (
+        ("Your request: boats\n\nRed boats.", WayIn.TELEGRAM),  # a background task's answer
+        ("A late spoken answer.", WayIn.SPEAKER),
+    ):
+        details = details_of(
+            asked_at=BEFORE_NINE,
+            way_in=way_in,
+            question="Boats?",
+            earlier=[],
+            tool_calls=[],
+            model_calls=[],
+        )
+        outbox.send(Settings(), text, details=details)
+    outbox.send(Settings(), "Reminder: water the Quagga")
+    alerting(monkeypatch, "An alert.")
+    claude = ClaudeOfTheBot()
+    telegram = FakeTelegram(
+        *(update(number, text=f"{number}?") for number in range(1, 6)),
+    )
+    telegram.answer_for = lambda chat, text: 500 if text == "Unsent." else None
+    telegram.done = lambda: bool(claude.readings)
+    brain = FakeBrain("First.", failure(), "Unsent.", Reply("Wait.", pending=True), "Last.")
+
+    assert run(monkeypatch, telegram, claude, brain=brain) == 0
+
+    assert list(outbox.waiting(Settings())) == []
+    assert claude.readings == [[("1?", "First.", False, False), ("5?", "Last.", False, False)]]
+
+
+# READ-AC11, AC 2
+def test_a_reading_holds_up_no_answer_and_no_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    short_quiet_time(monkeypatch)
+    release = threading.Event()
+    returned: list[bool] = []
+    claude = ClaudeOfTheBot(found(1, 2))
+    claude.on_call = lambda: returned.append(release.wait(10))
+    telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"))
+
+    def done() -> bool:
+        if claude.requests and telegram.send_attempts == 2:
+            telegram.updates.append(update(3, text="Three?"))
+        return len(telegram.sent) == 3
+
+    telegram.done = done
+    try:
+        assert run(monkeypatch, telegram, claude, brain=FakeBrain("A.", "B.", "C.")) == 0
+        assert returned == []  # the call of the reading has still not returned
+    finally:
+        release.set()
+    assert telegram.sent[-1] == (OWNER, "C.")
+    assert AnswerStore(Settings()).with_findings() == []
 
 
 # AC 9

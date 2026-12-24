@@ -18,6 +18,8 @@ from homespeaker.records import ModelCall, ToolCall
 
 NOT_REACHED = "Sorry, I can't be reached at the moment. Please try again in a minute."
 AT_LIMIT = "A limit was reached, so this answer may be incomplete."
+# What a message about a background task starts with.
+TASK_LEAD = "Your request: "
 
 # The most of an argument, a result or a text of the memory that a reply holds.
 REPLY_TEXT_CHARS = 2000

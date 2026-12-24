@@ -46,6 +46,7 @@ from homespeaker.brain.assistant import (
 from homespeaker.brain.client import socket_path
 from homespeaker.brain.messages import (
     NOT_REACHED,
+    TASK_LEAD,
     Failure,
     Incoming,
     Reply,
@@ -215,7 +216,7 @@ def _request_line(request: str) -> str:
 
 def _task_message(request: str, body: str) -> str:
     """What a chat gets about a background task: its request, then what became of it."""
-    return f"Your request: {_request_line(request)}\n\n{body}"
+    return f"{TASK_LEAD}{_request_line(request)}\n\n{body}"
 
 
 def _carry_on() -> None:

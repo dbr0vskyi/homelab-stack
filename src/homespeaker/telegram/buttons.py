@@ -121,8 +121,11 @@ async def send_answer(
     chat: str,
     *,
     answer_id: str | None = None,
-) -> None:
+) -> str | None:
     """Send the parts of a message, with the thumbs under the last one of an answer.
+
+    Returns the id under which the answer is kept, `None` when it is not kept, once
+    Telegram has taken every part.
 
     The answer is kept first, so that it is known whether it can have buttons. One
     that Telegram refuses is discarded, unless an earlier try under the same
@@ -145,6 +148,7 @@ async def send_answer(
         if kept_id and not left_before:
             store.discard(kept_id)
         raise
+    return kept_id
 
 
 def _read_press(data: str | None) -> tuple[Action, str] | None:
