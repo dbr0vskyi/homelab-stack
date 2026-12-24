@@ -152,7 +152,7 @@ def test_every_prompt_is_measured_by_a_suite(tmp_path: Path) -> None:
     assert unmeasured(tmp_path, prompts.FILES, repository_suites()) == ["further"]
 
 
-# BEV-B31, BEV-AC20, AC 10 (the place for the cost: the cost itself is not measured yet)
+# BEV-B31, BEV-AC20
 @pytest.mark.parametrize("name", SUITES)
 def test_the_readme_gives_the_cost_of_a_full_run_or_says_it_is_not_measured(name: str) -> None:
     lines = (REPO_ROOT / "README.md").read_text(encoding="utf-8").split("\n")

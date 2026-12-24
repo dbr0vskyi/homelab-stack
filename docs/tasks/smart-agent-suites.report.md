@@ -25,9 +25,8 @@ AC 10 is open in one part. The cost in the report counts web searches and cached
 
 The results of `uv run pytest` and `make check` in full are not in this report: the gate and its preview run them.
 
-- `uv run pytest`: the phases' runs showed: phase 1, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_cases.py` and `test_eval_sample.py`, 202 passed; phase 2, `test_eval_run.py`, `test_eval_report.py`, `test_eval_scores.py` and `test_agent_evaluation.py`, 186 passed; phase 3, `test_brain_agent.py` and `test_brain_evaluation.py`, 32 passed; phase 4, `test_brain_evaluation.py` and `test_brain_client.py`, 52 passed; phase 5, `test_brain_suites.py` and `test_eval_suites.py`, 34 passed. No phase ran `test_costs.py` or `test_brain_limits.py`, which cover the moved pricing code.
-- After the last change to the tests, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_sample.py`, `test_eval_report.py`, `test_agent_evaluation.py`, `test_eval_suites.py`, `test_brain_evaluation.py`, `test_brain_client.py` and `test_brain_suites.py` were run: 349 passed and 1 failed, the moved test in `test_eval_state.py`, on a name clash in that file. With the clash fixed, `test_eval_state.py` gave 62 passed.
-- `make check`: of its parts, `ruff check tests`, `ruff format --check tests` and `mypy` were clean after the last change.
+- `uv run pytest`: the phases' own runs showed: phase 1, `test_eval_state.py`, `test_eval_checks.py`, `test_eval_cases.py` and `test_eval_sample.py`, 197 passed; phase 2, `test_eval_run.py`, `test_eval_report.py`, `test_eval_scores.py` and `test_agent_evaluation.py`, 185 passed; phase 3, `test_brain_agent.py` and `test_brain_evaluation.py`, 57 passed; phase 4, `test_brain_evaluation.py` and `test_brain_client.py`, 53 passed; phase 5, `test_brain_suites.py` and `test_eval_suites.py`, 26 passed. After the last change, to two test comments, `test_brain_suites.py` and `test_eval_suites.py` gave 26 passed.
+- `make check`: phase 4 found `ruff` and `mypy` clean; the last change touched comments only.
 
 ## Deviations
 
@@ -37,18 +36,18 @@ The results of `uv run pytest` and `make check` in full are not in this report: 
 - Row 4.8: the time-out test moves the event loop's clock once the request is under way.
 - Row 4.15: `cli.py` renames `_unreadable_voice_prompt` to `_unreadable_prompt`.
 - Row 5.12: step 3 of the prompts guide no longer names `voice-agent` as the only measured prompt.
-- Each id that a row names under `Proves` is on a test in the row's file. A test with a task criterion may assert only the part of it that its row describes:
-  - `test_eval_checks.py` (AC 8): the spoken part and the answer are checked apart, not the length or the links of the spoken part.
-  - `test_eval_report.py` (AC 8, AC 13): the report keeps and checks the spoken part, and marks a run whose model could not be asked. The refusal to accept such a report is asserted in `test_eval_scores.py`, `test_agent_evaluation.py` and `test_brain_evaluation.py`.
-  - `test_agent_evaluation.py` (AC 10): a failed run's calls are in the cost. Searches and cached input are not in this test.
-  - `test_brain_suites.py` (AC 10): the README says that the cost is not measured. No test can show a measured cost that does not exist.
-  - `test_brain_evaluation.py` (AC 11): a wrong set of brain prompts is refused. That a new prompt has no suite is asserted in `test_brain_suites.py`.
-  - `test_brain_evaluation.py` and `test_brain_client.py` (AC 14): the merge check measures made-up suites with no key, and other programs load no agent library. The run of every case of the four suites is in `test_brain_suites.py`.
-  - `test_eval_suites.py` (AC 12): the number of cases and their prompts, not what each case holds.
+- Row 1.6: the row names `AC 4` under `Proves`, but the comment of its one-item-of-each-kind test in `test_eval_cases.py` does not name this task's `AC 4`. The test holds no time range, so under the hand-off's rule for criterion tags it may not. The `AC 4` comments in that file are an earlier task's. This task's `AC 4` is carried in `test_eval_state.py` and `test_brain_evaluation.py`.
+- Rows 5.4 and 5.5: their tests still named `AC 10` and `AC 12`, which the rows forbid. The join removed the two tags; no assertion changed.
+- Row 5.2: its test does not compare the case questions with the wording of the task file.
+- Rows 1.7 and 1.10: their marks were written in two edits of the plan, not one, as the rows are not adjacent.
+- Phases 2 to 5 found rows already built by earlier visits and marked them without seeing their tests fail first. Phase 3 did not repeat the search of the specs, as it changed no source file.
+- Phase 4: the shell denied a Python script that edited the tests, so the same edits were made with the Edit tool.
+- The preview, `tempergraph self-check`, did not run: the shell said that the engine is not installed. In its place `make check`, which also runs `uv run pytest`, was started once as a plain command after this report was written.
 - Row 1.4: the test of EVST-AC7 moved from `tests/test_brain_evaluation.py` to `tests/test_eval_state.py`, where it runs the brain, because only the brain decides that a refused task does not reach the researcher.
 - Rows 5.2 and 5.5 both name BEV-AC17, so `test_brain_suites.py` and `test_eval_suites.py` both count the cases of the four suites.
 - The test of AC 2 compares each request with literal values, the current prompt files and the registered tools. It does not compare with requests recorded at the base commit, and it does not require the system text to hold nothing but the prompt.
 - Where no single test asserted a criterion, one was extended or two were joined, in rows 1.1 to 1.4, 2.1, 2.2, 2.3, 3.1, 4.2 to 4.5, 4.7, 4.8, 5.2 and 5.3.
+
 ## Known limit
 
 - In an evaluation a task started in a run stays `waiting`, as no task is worked on. A later list of tasks in the same run shows it as waiting also where the service would have it running.
