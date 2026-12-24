@@ -475,7 +475,7 @@ def test_a_second_text_of_words_of_ending_ends_a_follow_up_turn(engine: FakeWhis
 
 
 @pytest.mark.parametrize("second", [SECOND, "die"], ids=["heard twice", "given up"])
-# HEAR-AC14, AC 6
+# HEAR-AC14, HEAR-AC6, AC 2, AC 6
 def test_the_gateway_and_voice_check_hear_a_tram_question_twice(
     engine: FakeWhisper,
     speech_models: Path,
@@ -502,7 +502,9 @@ def test_the_gateway_and_voice_check_hear_a_tram_question_twice(
 
     assert [asked(claude, 0), asked(claude, 1)] == [counts, counts]
     assert len(engine.calls) == 4
-    assert "Stara Olszyna" in engine.calls[1]["hint"]
+    # After the first names come the timetable's stops, the most calls first.
+    first_hint = engine.calls[0]["hint"]
+    assert engine.calls[1]["hint"] == f"{first_hint.removesuffix('.')}, Stara Olszyna, Lipowa."
     capsys.readouterr()
 
     assert cli.main(["voice-check", "question.wav"]) == cli.EXIT_OK

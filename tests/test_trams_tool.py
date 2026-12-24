@@ -722,6 +722,15 @@ def test_a_result_without_departures_names_no_stop(world: World, asked: str) -> 
     assert not {"departures", "stop"} & set(result)
 
 
+# STOP-AC5, AC 10
+def test_a_text_that_stands_inside_a_word_is_compared_by_likeness(world: World) -> None:
+    # "ondo" stands inside `Rondo Mogilskie` and in no other name. A stop taken for
+    # its likeness is named as another stop than the one asked for.
+    result, _ = ask_tool(stop="ondo")
+
+    assert (result["name_asked_for"], result["stop_used"]) == ("ondo", "Rondo Mogilskie")
+
+
 # TTOOL-AC11, AC 1
 def test_the_offered_tool_tells_of_a_line_that_never_stops_there(world: World) -> None:
     assert (
