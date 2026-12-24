@@ -128,9 +128,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 2.1 | test | R11, R13 | `tests/test_marked_answers.py` | MARK-AC1, MARK-AC16, MARK-AC17, MARK-AC18, MARK-AC19, AC 12 | Through `cli.main(["marked", …])`: the listing's lines with id, local time, verdict and reasons and no word; `No marked answers.`; `show <id>`, `show <id> --json`, `show --all`, `show --all --json` (also `[]`) without unmarked answers; `delete <id>` and `delete --all` leave unmarked ones; an unknown or unmarked id prints the message on stderr, exits 2 and changes nothing; no form of `unanswered` lists a marked answer. Tag `AC 12` | |
-| 2.2 | code | R13 | `src/homespeaker/marked/text.py` | | New: the listing line and the `name: value` form of `shown()` (lists and objects as JSON, an empty line between answers), times in the given zone | |
-| 2.3 | code | R13 | `src/homespeaker/cli.py` | | Add the `marked` command with `show (<id> \| --all) [--json]` and `delete (<id> \| --all)`, `EXIT_UNKNOWN_ANSWER = 2`, lazy imports and no tidying first | |
+| 2.1 | test | R11, R13 | `tests/test_marked_answers.py` | MARK-AC1, MARK-AC16, MARK-AC17, MARK-AC18, MARK-AC19, AC 12 | Through `cli.main(["marked", …])`: the listing's lines with id, local time, verdict and reasons and no word; `No marked answers.`; `show <id>`, `show <id> --json`, `show --all`, `show --all --json` (also `[]`) without unmarked answers; `delete <id>` and `delete --all` leave unmarked ones; an unknown or unmarked id prints the message on stderr, exits 2 and changes nothing; no form of `unanswered` lists a marked answer. Tag `AC 12` | ✓ 2026-12-24 |
+| 2.2 | code | R13 | `src/homespeaker/marked/text.py` | | New: the listing line and the `name: value` form of `shown()` (lists and objects as JSON, an empty line between answers), times in the given zone | ✓ 2026-12-24 |
+| 2.3 | code | R13 | `src/homespeaker/cli.py` | | Add the `marked` command with `show (<id> \| --all) [--json]` and `delete (<id> \| --all)`, `EXIT_UNKNOWN_ANSWER = 2`, lazy imports and no tidying first | ✓ 2026-12-24 |
 
 ### Phase 3: Details travel with late answers
 

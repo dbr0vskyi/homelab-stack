@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from homespeaker import cli
 from homespeaker.conversation import Exchange
 from homespeaker.marked import store
 from homespeaker.marked.answers import Details, KeptAnswer, Reason, Signal, Verdict, details_of
@@ -639,3 +640,172 @@ def test_an_answer_is_held_with_its_details_before_any_press(data_dir: Path) -> 
     assert found.models == ["model-a"]
     assert found.verdict is None
     assert found.chat == CHAT
+
+
+# The command `homespeaker marked`.
+
+
+def marked_command(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
+    code = cli.main(["marked", *argv])
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+@pytest.fixture
+def two_marked(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str, str]:
+    """The ids of a bad mark, a later good one and an unmarked answer."""
+    monkeypatch.setenv("SPEAKER_TIMEZONE", "Asia/Tokyo")
+    kept = answers()
+    bad = keep(kept, "first question", "first answer", asked_at=NOW - HOUR)
+    good = kept.keep(
+        details(
+            "second question",
+            earlier=[Exchange("older question", "older answer")],
+            tool_calls=[call("a tool result")],
+        ),
+        answer="second answer",
+        chat=CHAT,
+    )
+    assert good is not None
+    unmarked = keep(kept, "unmarked question", "unmarked answer")
+    kept.mark(bad, Verdict.BAD)
+    kept.toggle_reason(bad, Reason.TOO_LONG)
+    kept.toggle_reason(bad, Reason.WRONG_FACTS)
+    kept.mark(good, Verdict.GOOD)
+    return bad, good, unmarked
+
+
+# MARK-AC1, MARK-AC16, AC 12
+def test_the_listing_prints_the_marked_answers_without_their_words(
+    two_marked: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad, good, _ = two_marked
+
+    code, out, _ = marked_command(capsys)
+
+    assert code == 0
+    # Asked at 11:00 and 12:00 UTC, printed in the home's time zone.
+    assert out.splitlines() == [
+        f"{bad}  2026-03-01 20:00  bad  wrong_facts, too_long",
+        f"{good}  2026-03-01 20:59  good",
+    ]
+
+
+# MARK-AC16, AC 12
+def test_the_listing_of_no_marked_answers_says_so(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    keep(answers())
+
+    assert marked_command(capsys)[:2] == (0, "No marked answers.\n")
+    assert marked_command(capsys, "show", "--all", "--json")[:2] == (0, "[]\n")
+
+
+# MARK-AC16, AC 12
+def test_show_prints_one_marked_answer_in_full(
+    two_marked: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad, good, _ = two_marked
+
+    code, out, _ = marked_command(capsys, "show", good)
+
+    assert code == 0
+    lines = out.splitlines()
+    for line in (
+        f"id: {good}",
+        "question: second question",
+        "answer: second answer",
+        'earlier: [{"question": "older question", "answer": "older answer"}]',
+        "spoken: null",
+        "verdict: good",
+        "reasons: []",
+    ):
+        assert line in lines
+    assert "a tool result" in out
+    assert any(line.startswith("asked_at: 2026-03-01 20:59") for line in lines)
+    assert bad not in out
+    assert "first" not in out
+    assert CHAT not in out
+
+
+# MARK-AC16, MARK-AC17, AC 12
+def test_show_all_prints_every_marked_answer_and_no_other(
+    two_marked: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad, good, unmarked = two_marked
+
+    code, out, _ = marked_command(capsys, "show", "--all")
+
+    assert code == 0
+    first, second = out.split("\n\n")
+    assert f"id: {bad}" in first.splitlines()
+    assert f"id: {good}" in second.splitlines()
+    assert unmarked not in out
+    assert "unmarked" not in out
+
+
+# MARK-AC17, AC 12
+def test_the_json_forms_hold_the_marked_answers(
+    two_marked: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad, good, _ = two_marked
+
+    code, out, _ = marked_command(capsys, "show", "--all", "--json")
+    one_code, one, _ = marked_command(capsys, "show", bad, "--json")
+
+    assert (code, one_code) == (0, 0)
+    everything = json.loads(out)
+    assert [value["id"] for value in everything] == [bad, good]
+    assert everything[1]["question"] == "second question"
+    assert everything[1]["tool_calls"][0]["result"] == "a tool result"
+    assert everything[1]["verdict"] == "good"
+    assert "chat" not in everything[1]
+    assert json.loads(one) == everything[0]
+
+
+# MARK-AC18, AC 12
+def test_delete_removes_one_marked_answer_or_all_of_them(
+    data_dir: Path, two_marked: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad, good, unmarked = two_marked
+
+    assert marked_command(capsys, "delete", bad)[0] == 0
+    assert files(data_dir) == {f"{good}.json", f"{unmarked}.json"}
+
+    assert marked_command(capsys, "delete", "--all")[0] == 0
+    assert files(data_dir) == {f"{unmarked}.json"}
+
+
+# MARK-AC19, AC 12
+@pytest.mark.parametrize("action", ["show", "delete"])
+@pytest.mark.parametrize("which", ["unmarked", "unknown"])
+def test_an_id_that_no_marked_answer_has_changes_nothing(
+    data_dir: Path,
+    two_marked: tuple[str, str, str],
+    capsys: pytest.CaptureFixture[str],
+    action: str,
+    which: str,
+) -> None:
+    answer_id = two_marked[2] if which == "unmarked" else "20260101-000000-0123abcd"
+    before = {name: (data_dir / "marked" / name).read_bytes() for name in files(data_dir)}
+
+    code, out, err = marked_command(capsys, action, answer_id)
+
+    assert code == 2
+    assert out == ""
+    assert f"No marked answer has the id {answer_id}." in err.splitlines()
+    assert {name: (data_dir / "marked" / name).read_bytes() for name in files(data_dir)} == before
+
+
+# MARK-AC1, AC 12
+def test_no_form_of_unanswered_shows_a_marked_answer(
+    two_marked: tuple[str, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    for argv in (["unanswered"], ["unanswered", "requests"]):
+        cli.main(argv)
+    out, err = capsys.readouterr()
+
+    for text in (*two_marked, "question", "answer:"):
+        assert text not in out + err
+    cli.main(["unanswered", "delete", "--all"])
+    assert len(marked_command(capsys)[1].splitlines()) == 2
