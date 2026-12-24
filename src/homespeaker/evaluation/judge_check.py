@@ -18,6 +18,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from statistics import NormalDist
 from typing import Annotated, Literal
@@ -38,6 +39,7 @@ from homespeaker.evaluation.interface import ToolCall
 from homespeaker.evaluation.judge import Outcome, Quality, ToJudge, Verdict
 
 RATED_ANSWERS_PATH = Path("evals/rated-answers.yaml")
+PRIVATE_ANSWERS_PATH = Path("evals/private/rated-answers.yaml")
 CASES_PATH = Path("evals/judge-cases.yaml")
 RATINGS_PATH = Path("evals/private/ratings.yaml")
 KEPT_ASIDE_PATH = Path("evals/private/judge-kept-aside.json")
@@ -73,14 +75,17 @@ class RatedAnswer(_Strict):
     answer: str
     # What a tool had said, as a help for the person who rates. Never sent to the judge.
     looked_up: str | None = None
+    # The exchanges before this one and when it was asked. None: not known.
+    earlier: tuple[EarlierExchange, ...] | None = None
+    asked_at: datetime | None = None
 
 
 class Opinion(_Strict):
-    """The owner's rating of one quality, and why."""
+    """The owner's rating of one quality, and why if a reason was given."""
 
     rating: Rating
     # Spaces are cut off first, so a reason of spaces alone is too short.
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
 
 
 class RatingEntry(_Strict):
@@ -159,6 +164,24 @@ def load_answers(path: Path = RATED_ANSWERS_PATH) -> tuple[RatedAnswer, ...]:
     return _load(path, _AnswerFile).answers
 
 
+def load_all_answers(
+    public: Path = RATED_ANSWERS_PATH, private: Path = PRIVATE_ANSWERS_PATH
+) -> tuple[RatedAnswer, ...]:
+    """The public rated answers, then the private ones if that file exists.
+
+    An id names one answer in both files together. Raises `CheckFileError`.
+    """
+    answers = load_answers(public)
+    if not private.exists():
+        return answers
+    own = load_answers(private)
+    twice = sorted({one.id for one in answers} & {one.id for one in own})
+    if twice:
+        msg = f"Both {public} and {private} have the ids: {', '.join(twice)}. Rename them."
+        raise CheckFileError(msg)
+    return answers + own
+
+
 def load_cases(path: Path = CASES_PATH) -> tuple[JudgeCase, ...]:
     """Read the made-up cases. Raises `CheckFileError`."""
     return _load(path, _CaseFile).cases
@@ -175,7 +198,8 @@ def load_ratings(
     if not path.exists():
         msg = f"No ratings file at {path}. {PAGE} says how to add ratings."
         raise CheckFileError(msg)
-    ratings = {entry.id: entry for entry in _load(path, _RatingFile).ratings}
+    hint = f" {PAGE} says how to add ratings."
+    ratings = {entry.id: entry for entry in _load(path, _RatingFile, hint=hint).ratings}
     unknown = sorted(ratings.keys() - {answer.id for answer in answers})
     if unknown:
         msg = (
@@ -198,30 +222,37 @@ def require_ratings(answers: Sequence[RatedAnswer], ratings: dict[str, RatingEnt
 
 
 # `[F: _Strict]` makes the function generic: it returns the class that it is given.
-def _load[F: _Strict](path: Path, shape: type[F]) -> F:
-    """Read a YAML file as `shape`. The error names the file, the place and the problem."""
+def _load[F: _Strict](path: Path, shape: type[F], *, hint: str = "") -> F:
+    """Read a YAML file as `shape`. The error names the file, the place and the problem.
+
+    `hint` is added to the message: what to read to put the file right.
+    """
     try:
         return shape.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
     except (OSError, UnicodeDecodeError) as error:
-        raise _broken(path, str(error)) from error
+        raise _broken(path, str(error), hint) from error
     except yaml.MarkedYAMLError as error:
         # Without the quoted line that `str(error)` holds: the place says enough.
         mark = error.problem_mark
         place = "" if mark is None else f"line {mark.line + 1}, column {mark.column + 1}: "
-        raise _broken(path, f"{place}{error.problem}") from error
+        raise _broken(path, f"{place}{error.problem}", hint) from error
     except yaml.YAMLError as error:
-        raise _broken(path, str(error)) from error
+        raise _broken(path, str(error), hint) from error
     except ValidationError as error:
         # Without the input: a private file is not repeated on the screen.
         problems = "; ".join(
             f"{'.'.join(str(part) for part in problem['loc']) or 'the file'}: {problem['msg']}"
             for problem in error.errors(include_input=False, include_url=False)
         )
-        raise _broken(path, problems) from error
+        raise _broken(path, problems, hint) from error
+    except ValueError as error:
+        # PyYAML raises it for an unquoted date that does not exist, such as month 13.
+        # This clause stands last: a `ValidationError` is a `ValueError` too.
+        raise _broken(path, str(error), hint) from error
 
 
-def _broken(path: Path, problem: str) -> CheckFileError:
-    return CheckFileError(f"Cannot read {path}: {problem}. {PAGE} says how to add ratings.")
+def _broken(path: Path, problem: str, hint: str) -> CheckFileError:
+    return CheckFileError(f"Cannot read {path}: {problem}.{hint}")
 
 
 # What is asked
@@ -260,7 +291,13 @@ def answer_items(
             answer.id,
             quality,
             # Nothing of the ratings and nothing of `looked_up` goes in here.
-            ToJudge(question=answer.question, answer=answer.answer, spoken=answer.spoken),
+            ToJudge(
+                question=answer.question,
+                answer=answer.answer,
+                spoken=answer.spoken,
+                earlier=_exchanges(answer.earlier),
+                asked_at=answer.asked_at,
+            ),
             opinion=opinion,
         )
         for answer in answers

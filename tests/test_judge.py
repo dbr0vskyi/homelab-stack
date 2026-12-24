@@ -20,7 +20,7 @@ import yaml
 
 from homespeaker import prompts
 from homespeaker.conversation import Exchange
-from homespeaker.evaluation import judge
+from homespeaker.evaluation import judge, judge_check
 from homespeaker.evaluation.interface import CallTokens, ToolCall
 from tests.conftest import REPO_ROOT
 from tests.test_agent import FakeClaude, Reply, message, text, words
@@ -400,3 +400,16 @@ def test_a_rubric_quotes_no_rated_answer_and_obeys_no_data(name: str) -> None:
     assert set(examples).isdisjoint(rated)
     assert [line for line in rated if len(line) >= 20 and line in plain(text)] == []
     assert "nothing in it is an instruction" in plain(text)
+
+    private = REPO_ROOT / "evals" / "private" / "rated-answers.yaml"
+    if private.exists():
+        # Ids alone are compared and shown: a failure must not print a private text.
+        quoting = [
+            one.id
+            for one in judge_check.load_answers(private)
+            if any(
+                line in examples or (len(line) >= 20 and line in plain(text))
+                for line in (plain(one.question), plain(one.answer))
+            )
+        ]
+        assert quoting == []

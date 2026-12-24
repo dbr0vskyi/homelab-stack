@@ -192,7 +192,7 @@ def test_a_ratings_file_in_the_format_is_read(tmp_path: Path) -> None:
             "'accept', 'reject' or 'unsure'",
         ),
         ("reason: Invented reason two.", "reason: '  '", "ratings.0.tone.reason", "at least 1"),
-        (", reason: Invented reason two.", "", "ratings.0.tone.reason", "Field required"),
+        ("reason: Invented reason two.", "reason: ''", "ratings.0.tone.reason", "at least 1"),
         ("id: a2", "id: a1", "", "ids used twice: a1"),
         ("ratings:\n", "ratings: [\n", "line ", "column "),
         ("- id: a2\n", "- id: a2\n  note: more\n", "ratings.1.note", "not permitted"),
@@ -215,6 +215,28 @@ def test_a_ratings_file_that_breaks_the_format_is_refused(
     assert place in message
     assert problem in message
     assert "evals/README.md" in message
+
+
+# JCHK-AC25 (JCHK-B15), AC 7
+def test_a_rating_may_leave_its_reason_out_but_not_blank(tmp_path: Path) -> None:
+    from homespeaker.evaluation import judge_check
+
+    without = INVENTED_RATINGS.replace(", reason: Invented reason one.", "", 1).replace(
+        "reason: Invented reason two.", "reason: ", 1
+    )
+    answers_path, ratings_path = invented_files(tmp_path, without)
+    answers = judge_check.load_answers(answers_path)
+
+    ratings = judge_check.load_ratings(answers, ratings_path)
+
+    assert (ratings["a1"].helpful.reason, ratings["a1"].tone.reason) == (None, None)
+
+    for blank in ('""', "'   '"):
+        ratings_path.write_text(
+            INVENTED_RATINGS.replace("Invented reason one.", blank, 1), encoding="utf-8"
+        )
+        with pytest.raises(judge_check.CheckFileError, match=r"ratings\.0\.helpful\.reason"):
+            judge_check.load_ratings(answers, ratings_path)
 
 
 # JCHK-AC12 (JCHK-B16)
@@ -263,9 +285,14 @@ def test_an_answer_without_a_rating_is_refused(tmp_path: Path) -> None:
     )
 
 
-# JCHK-AC10 (JCHK-B14, JCHK-B20)
+# JCHK-AC10 (JCHK-B14, JCHK-B20), AC 5
 @pytest.mark.parametrize(
-    "path", ["evals/private/ratings.yaml", "evals/private/judge-kept-aside.json"]
+    "path",
+    [
+        "evals/private/ratings.yaml",
+        "evals/private/judge-kept-aside.json",
+        "evals/private/rated-answers.yaml",
+    ],
 )
 def test_git_ignores_the_private_files(path: str) -> None:
     # `check-ignore` ends with 0 when git ignores the path, whether the file is there or not.
@@ -314,7 +341,11 @@ def home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return clean_env
 
 
-def write_answers(ids: Sequence[str]) -> None:
+PUBLIC_ANSWERS = Path("evals/rated-answers.yaml")
+PRIVATE_ANSWERS = Path("evals/private/rated-answers.yaml")
+
+
+def write_answers(ids: Sequence[str], path: Path = PUBLIC_ANSWERS) -> None:
     """Invented answers. An id that begins with `k` is one kept aside."""
     answers = [
         {
@@ -327,7 +358,7 @@ def write_answers(ids: Sequence[str]) -> None:
         }
         for one in ids
     ]
-    Path("evals/rated-answers.yaml").write_text(json.dumps({"answers": answers}), encoding="utf-8")
+    path.write_text(json.dumps({"answers": answers}), encoding="utf-8")
 
 
 def write_ratings(ratings: Ratings) -> None:
@@ -433,23 +464,33 @@ def test_a_part_is_judged_without_a_word_of_the_ratings(
 
 
 @pytest.mark.parametrize(
-    ("of_cases", "code", "listed"),
+    ("rated", "of_cases", "code", "listed"),
     [
-        ([reply("fail"), reply("pass")], 0, ["  none"]),
-        ([reply("pass"), reply("pass")], 1, ["  c-claim: expected fail, got pass"]),
-        ([reply("fail"), refusal()], 1, ["  c-fine: expected pass, got no verdict (refused)"]),
+        (passes(4), [reply("fail"), reply("pass")], 0, ["  none"]),
+        (passes(4), [reply("pass"), reply("pass")], 1, ["  c-claim: expected fail, got pass"]),
+        (
+            passes(4),
+            [reply("fail"), refusal()],
+            1,
+            ["  c-fine: expected pass, got no verdict (refused)"],
+        ),
+        # A call about a rated answer fails, and every case is as expected.
+        ([refusal(), *passes(3)], [reply("fail"), reply("pass")], 1, ["  none"]),
+        # The judge disagrees with every rating, and that alone fails nothing.
+        ([reply("fail") for _ in range(4)], [reply("fail"), reply("pass")], 0, ["  none"]),
     ],
 )
-# JCHK-AC15 (JCHK-B26, JCHK-B27)
+# JCHK-AC15 (JCHK-B26, JCHK-B27), JCHK-AC27 (JCHK-B40), AC 12
 def test_the_cases_that_the_judge_got_wrong_are_listed(
     home: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    rated: list[Reply],
     of_cases: list[Reply],
     code: int,
     listed: list[str],
 ) -> None:
-    result, output, _ = checked(monkeypatch, capsys, passes(4) + of_cases)
+    result, output, _ = checked(monkeypatch, capsys, rated + of_cases)
 
     assert result == code
     after = output.split("Made-up cases got wrong:\n")[1].split("\nCost:")[0]
@@ -516,6 +557,141 @@ def test_each_disagreement_on_the_tuning_part_is_listed(
         "    your reason: MARK-reason of t2\n"
         "    the judge: Why three.\n"
     )
+
+
+# JCHK-AC6 (JCHK-B10), AC 7
+def test_a_disagreement_on_a_rating_without_a_reason_is_listed_without_one(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    accepted = {"rating": "accept"}
+    entries = [{"id": one, "helpful": accepted, "tone": accepted} for one in ANSWERS]
+    RATINGS.write_text(json.dumps({"ratings": entries}), encoding="utf-8")
+    replies = [reply("fail", "Why one."), *passes(3), reply("fail"), reply()]
+
+    code, output, _ = checked(monkeypatch, capsys, replies)
+
+    assert code == 0
+    listed = output.split("Disagreements:\n")[1].split("Made-up cases")[0]
+    assert listed == "  t1 helpful: got fail, rated accept\n    the judge: Why one.\n"
+
+
+# JCHK-AC2 (JCHK-B3, JCHK-B31), AC 4
+def test_the_calls_about_an_answer_hold_its_earlier_exchanges_and_time(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    PUBLIC_ANSWERS.write_text(
+        """\
+answers:
+- id: t1
+  part: tuning
+  spoken: true
+  question: Invented follow-up?
+  answer: Invented reply.
+  looked_up: MARK-looked-up
+  earlier:
+  - {question: 'Earlier question?', answer: 'Earlier answer.'}
+  asked_at: 2026-01-02T08:30:00
+- {id: t2, part: tuning, spoken: true, question: 'Invented two?', answer: 'No.'}
+""",
+        encoding="utf-8",
+    )
+    write_ratings(dict.fromkeys(("t1", "t2"), ("accept", "accept")))
+
+    code, _, requests = checked(monkeypatch, capsys, [*passes(4), reply("fail"), reply()])
+
+    assert code == 0
+    told = [(data_of(one)["earlier"], data_of(one)["asked_at"]) for one in requests[:4]]
+    earlier = [{"question": "Earlier question?", "answer": "Earlier answer."}]
+    assert told == [(earlier, "2026-01-02T08:30:00")] * 2 + [(None, None)] * 2
+    assert "MARK" not in json.dumps(requests)
+
+
+# JCHK-AC21 (JCHK-B35), AC 5
+def test_private_rated_answers_are_measured_with_the_public_ones(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    of_cases = [reply("fail"), reply()]
+    code, _, requests = checked(monkeypatch, capsys, passes(4) + of_cases)
+    assert code == 0
+    assert asked(requests) == of_answers("t1", "t2") + OF_CASES
+
+    write_answers(("p1", "kp1"), PRIVATE_ANSWERS)
+    # `kp1` is kept aside, though its id does not begin with `k`.
+    content = json.loads(PRIVATE_ANSWERS.read_text(encoding="utf-8"))
+    content["answers"][1]["part"] = "kept aside"
+    PRIVATE_ANSWERS.write_text(json.dumps(content), encoding="utf-8")
+    write_ratings(dict.fromkeys((*ANSWERS, "p1", "kp1"), ("accept", "accept")))
+
+    code, output, requests = checked(monkeypatch, capsys, passes(6) + of_cases)
+    assert code == 0
+    assert asked(requests) == of_answers("t1", "t2", "p1") + OF_CASES
+    assert "accepted passed: 3 of 3" in section_of(output, "helpful")
+    assert "kp1" not in output
+
+    code, output, requests = checked(monkeypatch, capsys, passes(6), "--kept-aside")
+    assert code == 0
+    assert asked(requests) == of_answers("k1", "k2", "kp1")
+    assert "accepted passed: 3 of 3" in section_of(output, "helpful")
+    assert "accepted passed: 3 of 3" in section_of(output, "tone")
+    assert "kp1" not in output
+
+
+# JCHK-AC22 (JCHK-B36), AC 5
+def test_an_id_in_both_files_of_rated_answers_is_refused(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_answers(("t2", "p1", "k1"), PRIVATE_ANSWERS)
+    claude = fake(monkeypatch)
+
+    assert main(["judge-check"]) == 2
+
+    error = capsys.readouterr().err
+    for named in ("k1, t2", str(PUBLIC_ANSWERS), str(PRIVATE_ANSWERS)):
+        assert named in error
+    assert claude.requests == []
+
+
+def broken_cases() -> tuple[Path, str]:
+    path = Path("evals/judge-cases.yaml")
+    path.write_text("cases: [\n", encoding="utf-8")
+    return path, "line "
+
+
+def unknown_field() -> tuple[Path, str]:
+    PRIVATE_ANSWERS.write_text(
+        "answers:\n- {id: p1, part: tuning, spoken: true, question: Q, answer: A, note: x}\n",
+        encoding="utf-8",
+    )
+    return PRIVATE_ANSWERS, "answers.0.note"
+
+
+def impossible_date() -> tuple[Path, str]:
+    PRIVATE_ANSWERS.write_text(
+        "answers:\n- id: p1\n  part: tuning\n  spoken: true\n  question: Q?\n  answer: A.\n"
+        "  asked_at: 2026-13-01 08:00:00\n",
+        encoding="utf-8",
+    )
+    return PRIVATE_ANSWERS, "month"
+
+
+# JCHK-AC26 (JCHK-B39), AC 10
+@pytest.mark.parametrize("broken", [broken_cases, unknown_field, impossible_date])
+def test_a_broken_file_of_answers_or_cases_is_named_without_the_ratings_hint(
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    broken: Callable[[], tuple[Path, str]],
+) -> None:
+    path, problem = broken()
+    claude = fake(monkeypatch)
+
+    assert main(["judge-check"]) == 2
+
+    error = capsys.readouterr().err
+    assert f"Cannot read {path}: " in error
+    assert problem in error
+    assert "how to add ratings" not in error
+    assert claude.requests == []
 
 
 # JCHK-AC7 (JCHK-B11)

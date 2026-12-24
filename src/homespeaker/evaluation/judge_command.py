@@ -98,7 +98,7 @@ def check_judge(
     part: judge_check.Part = "kept aside" if kept_aside else "tuning"
     # Everything is read before the first call, so that a mistake costs nothing.
     try:
-        answers = judge_check.load_answers()
+        answers = judge_check.load_all_answers()
         cases = judge_check.load_cases()
         ratings = judge_check.load_ratings(answers)
         rubrics = judge.load_prompts()
@@ -198,7 +198,8 @@ def _print_disagreements(listed: Sequence[judge_check.Judged]) -> None:
             continue
         item = one.item
         print(f"  {item.id} {item.quality}: got {one.first.verdict}, rated {opinion.rating}")
-        print(f"    your reason: {opinion.reason}")
+        if opinion.reason is not None:
+            print(f"    your reason: {opinion.reason}")
         print(f"    the judge: {one.first.explanation}")
     if not listed:
         print("  none")
