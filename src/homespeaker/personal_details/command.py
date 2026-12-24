@@ -4,6 +4,9 @@ git gives a hook no sign of `--amend` or `--cleanup`, so they are read from the
 arguments of the nearest `git` among the parent processes. The arguments come from
 the system as a list: `ps` would join them with spaces, and then the words of a
 `-m` message could not be told from options.
+
+Linux shows each process under `/proc`, so nothing else is needed there: a slim
+container may have no `ps`. macOS has no `/proc` and is asked through `ps` and `sysctl`.
 """
 
 import ctypes
@@ -40,6 +43,8 @@ _SHORT_WITH_JOINED_VALUE = frozenset("Su")
 # macOS's names for "the arguments of a process", for its `sysctl` call.
 _CTL_KERN = 1
 _KERN_PROCARGS2 = 49
+# Where Linux shows its processes.
+PROC = Path("/proc")
 
 _UNREADABLE = "the arguments of the committing command cannot be read"
 
@@ -85,23 +90,43 @@ def _arguments_on_macos(pid: int) -> list[bytes]:
     return rest.lstrip(b"\0").split(b"\0")[:count]
 
 
+def _read_proc(pid: int, name: str) -> bytes:
+    try:
+        return (PROC / str(pid) / name).read_bytes()
+    except OSError:
+        raise CannotRunError(_UNREADABLE) from None
+
+
 def _arguments(pid: int) -> list[str]:
     """The arguments of a process, each as it was given."""
     if sys.platform == "darwin":
         words = _arguments_on_macos(pid)
     else:
-        words = Path(f"/proc/{pid}/cmdline").read_bytes().removesuffix(b"\0").split(b"\0")
+        words = _read_proc(pid, "cmdline").removesuffix(b"\0").split(b"\0")
     return [word.decode(errors="replace") for word in words]
+
+
+def _parent_and_program(pid: int) -> tuple[int, str]:
+    """The id of a process's parent, and the name of the process's own program."""
+    if sys.platform == "darwin":
+        parent, _, path = _ps(pid, "ppid", "comm").partition(" ")
+        program = Path(path.strip()).name
+    else:
+        # One `Key:<tab>value` on each line.
+        lines = _read_proc(pid, "status").decode(errors="replace").splitlines()
+        fields = dict(line.partition(":")[::2] for line in lines)
+        parent, program = fields["PPid"], fields["Name"].strip()
+    return int(parent), program
 
 
 def _git_words() -> list[str]:
     """The words after `git` in the nearest parent that is git, or none."""
     pid = os.getppid()
     while pid > 1:
-        parent, _, program = _ps(pid, "ppid", "comm").partition(" ")
-        if Path(program.strip()).name == "git":
+        parent, program = _parent_and_program(pid)
+        if program == "git":
             return _arguments(pid)[1:]
-        pid = int(parent)
+        pid = parent
     return []
 
 

@@ -9,7 +9,7 @@ import os
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -68,9 +68,12 @@ def _added_lines(part: list[bytes]) -> dict[int, str]:
     return added
 
 
-def _parse(output: bytes) -> dict[str, FileChange]:
-    """Read `--raw --patch -z`: NUL-ended entries, an empty field, then the patch."""
-    entries: list[tuple[str, str]] = []  # the status letter and the new path
+def _parse(output: bytes) -> list[tuple[FileChange, str]]:
+    """Read `--raw --patch -z`: NUL-ended entries, an empty field, then the patch.
+
+    Each change comes with the id of the file's new content.
+    """
+    entries: list[tuple[str, str, str]] = []  # the status letter, the new path and its content
     position = 0
 
     def field() -> bytes:
@@ -81,11 +84,13 @@ def _parse(output: bytes) -> dict[str, FileChange]:
         return value
 
     while output.startswith(b":", position):
-        status = field().split()[-1][:1].decode()
+        # `:<old mode> <new mode> <old id> <new id> <status>`
+        _, _, _, object_id, letters = field().decode().split()
+        status = letters[:1]
         name = field()
         if status in "RC":  # the old path came first
             name = field()
-        entries.append((status, name.decode(errors="replace")))
+        entries.append((status, name.decode(errors="replace"), object_id))
 
     parts: list[list[bytes]] = []
     for line in output[position:].removeprefix(b"\0").split(b"\n"):
@@ -94,22 +99,51 @@ def _parse(output: bytes) -> dict[str, FileChange]:
         elif parts:
             parts[-1].append(line)
 
-    changes: dict[str, FileChange] = {}
+    changes: list[tuple[FileChange, str]] = []
     remaining = iter(parts)
-    for status, path in entries:
+    for status, path, object_id in entries:
         if status == "D":
             next(remaining)
             continue
         lines = _added_lines(next(remaining))
         if status == "T":  # a change of type is two patches: the removal and the addition
             lines = _added_lines(next(remaining))
-        changes[path] = FileChange(path, status in "ARC", lines)
+        changes.append((FileChange(path, status in "ARC", lines), object_id))
     return changes
 
 
+def _binary(object_ids: list[str]) -> set[str]:
+    """Those of the objects that are binary: their content holds a NUL byte."""
+    if not object_ids:
+        return set()
+    # For each name in turn: `<id> <type> <size>`, a line break, the content, a line break.
+    output = _git("cat-file", "--batch", stdin="".join(f"{i}\n" for i in object_ids).encode())
+    binary = set()
+    position = 0
+    for object_id in object_ids:
+        end = output.index(b"\n", position)
+        header = output[position:end].split()
+        position = end + 1
+        if header[-1] == b"missing":  # a submodule's commit, which the clone need not hold
+            continue
+        size = int(header[-1])
+        if b"\0" in output[position : position + size]:
+            binary.add(object_id)
+        position += size + 1
+    return binary
+
+
 def _diff(command: str, *revisions: str) -> dict[str, FileChange]:
-    options = ("--raw", "--patch", "-z", "-M", "--unified=0", "--no-ext-diff", "--no-textconv")
-    return _parse(_git(command, *options, *revisions, "--"))
+    # `--text`: without it, a file that `.gitattributes` marks `-diff` or `binary` has
+    # no lines in the patch. Which file is binary is decided here, by its content.
+    options = ("--raw", "--patch", "-z", "-M", "--unified=0", "--text")
+    output = _git(command, *options, "--no-ext-diff", "--no-textconv", *revisions, "--")
+    changes = _parse(output)
+    binary = _binary([object_id for change, object_id in changes if change.lines])
+    return {
+        change.path: replace(change, lines={}) if object_id in binary else change
+        for change, object_id in changes
+    }
 
 
 def _merged(diffs: list[dict[str, FileChange]]) -> list[FileChange]:

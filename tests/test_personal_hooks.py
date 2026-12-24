@@ -9,14 +9,16 @@ while the test runs, so no tracked file holds one (DEV-B19).
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
-from homespeaker.personal_details import words
+from homespeaker.personal_details import command, words
 from homespeaker.personal_details.__main__ import main
 from tests.conftest import REPO_ROOT
 
@@ -183,12 +185,30 @@ def test_a_word_in_a_removed_line_only_does_not_stop_the_commit(clone: Clone) ->
     clone.assert_made("git", "commit", "-m", "remove it")
 
 
-# DEV-AC13
+# DEV-AC13, DEV-AC25
 def test_the_bytes_of_a_binary_file_are_not_searched(clone: Clone) -> None:
     (clone.folder / "picture.bin").write_bytes(b"\x00\x01 zorvex \x00\n")
     clone.git("add", "picture.bin")
 
     clone.assert_made("git", "commit", "-m", "a picture")
+
+
+# DEV-AC25, AC 1
+@pytest.mark.parametrize("attribute", ["-diff", "binary"])
+def test_a_text_file_marked_as_binary_is_searched(clone: Clone, attribute: str) -> None:
+    clone.unchecked_commit(".gitattributes", f"*.txt {attribute}\n")
+    clone.stage("notes.txt", "one\ntwo\nthree\nzorvex\n")
+
+    refusal = clone.assert_refused("git", "commit", "-m", "a change")
+
+    assert "a private word in notes.txt, line 4" in refusal
+
+
+# DEV-AC13: a submodule's entry names a commit that the clone does not hold.
+def test_a_commit_that_adds_a_submodule_is_made(clone: Clone) -> None:
+    clone.git("update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},library")
+
+    clone.assert_made("git", "commit", "-m", "a submodule")
 
 
 # DEV-AC13, AC 1
@@ -261,6 +281,45 @@ def test_a_second_install_refreshes_the_copies(clone: Clone) -> None:
     assert (hooks / "commit-msg").read_bytes() == script.read_bytes()
     words_source = REPO_ROOT / PACKAGE / "words.py"
     assert (hooks / "personal_details" / "words.py").read_bytes() == words_source.read_bytes()
+
+
+# DEV-AC13: a slim Linux container has no `ps`.
+def test_on_linux_the_committing_command_is_read_without_ps(
+    clone: Clone,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    clone.unchecked_commit("new.txt", "zorvex\n")
+    message = clone.write(".git/MESSAGE", "reworded\n")
+    # `/proc` as the kernel shows it: the hook's shell, started by `git commit --amend`.
+    proc = tmp_path / "proc"
+    for pid, parent, name, arguments in (
+        (30, 20, "sh", ["sh", "commit-msg"]),
+        (20, 1, "git", ["git", "commit", "--amend", "-m", "reworded"]),
+    ):
+        (proc / str(pid)).mkdir(parents=True)
+        status = f"Name:\t{name}\nState:\tS (sleeping)\nPPid:\t{parent}\n"
+        (proc / str(pid) / "status").write_text(status, encoding="utf-8")
+        (proc / str(pid) / "cmdline").write_bytes("".join(f"{a}\0" for a in arguments).encode())
+    tools = tmp_path / "tools"  # a `PATH` with git and no `ps`
+    tools.mkdir()
+    git = shutil.which("git")
+    assert git is not None
+    (tools / "git").symlink_to(git)
+    for variable in [v for v in os.environ if v.startswith(("GIT_", "XDG_", "PRIVATE_WORDS"))]:
+        monkeypatch.delenv(variable)
+    monkeypatch.setenv("HOME", str(clone.home))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.chdir(clone.folder)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(os, "getppid", lambda: 30)
+    monkeypatch.setattr(command, "PROC", proc)
+
+    # Only an amend adds `new.txt` again: the index holds nothing that `HEAD` does not.
+    assert main(["commit", str(message)]) == 1
+    assert "new.txt, line 1" in capsys.readouterr().err
 
 
 # DEV-AC13, AC 1
@@ -638,6 +697,17 @@ def test_make_text_check_reads_the_named_list_and_none_that_git_would_take(clone
 
     assert result.returncode != 0
     assert "inside the repository" in output(result)
+
+
+# DEV-AC18, AC 3
+def test_make_text_check_takes_no_file_name_from_the_environment(clone: Clone) -> None:
+    clone.write("other.md", "clean\n")
+    clone.env["FILE"] = "other.md"
+
+    result = text_check(clone, stdin="the zorvex\n")
+
+    assert result.returncode != 0, output(result)
+    assert "a private word in line 1 of the text" in output(result)
 
 
 # DEV-AC18, AC 3

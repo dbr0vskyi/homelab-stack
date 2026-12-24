@@ -143,11 +143,11 @@ WHEN `git push` runs with the hooks installed and the name under which a branch 
 
 ### DEV-B18 One command checks a text
 
-WHEN `make text-check` reads a text that holds a personal detail, from the file that `FILE` names or else from standard input, THE command SHALL exit with a non-zero code.
+WHEN `make text-check` reads a text that holds a personal detail, from the file that `FILE` names on the command line of `make` or else from standard input, THE command SHALL exit with a non-zero code.
 
 - GIVEN a file `body.md` that holds a listed word WHEN `make text-check FILE=body.md` runs THEN it exits non-zero
 - GIVEN a text without a personal detail on standard input WHEN `make text-check` runs THEN it exits 0
-- GIVEN no word list and a text with an email address at a domain that is not allowed (PERS-B6) WHEN `make text-check` runs THEN it exits non-zero
+- GIVEN `FILE` is set only in the environment, to a file without a personal detail, WHEN `make text-check` reads a listed word from standard input THEN it exits non-zero
 
 ### DEV-B19 CI fails a pull request whose commits hold a personal shape
 
@@ -181,6 +181,13 @@ WHEN `CLAUDE.md` is read THE repository SHALL name `make text-check` in it and s
 
 - GIVEN `CLAUDE.md` WHEN its rules are read THEN one of them names `make text-check` for such texts
 
+### DEV-B24 A file's attributes hide no added line
+
+WHEN a commit that is checked adds lines to a file that holds no NUL byte THE check for personal details SHALL search those lines, whatever `.gitattributes` says of the file.
+
+- GIVEN `.gitattributes` marks a file of text as `binary` WHEN `git commit` adds a listed word to it THEN the commit is refused
+- GIVEN an added file that holds a NUL byte, with a listed word among its bytes and none in its name, WHEN `git commit` runs THEN the commit is made
+
 ## Acceptance criteria
 
 - DEV-AC1 (DEV-B1): `make check` exits 0 on the branch, and exits non-zero after an unused import is added to a file in `src/`
@@ -207,3 +214,4 @@ WHEN `CLAUDE.md` is read THE repository SHALL name `make text-check` in it and s
 - DEV-AC22 (DEV-B19): `.allowed-shapes` holds the address of the sign-off that Dependabot writes into its commit messages, and CI's shape check passes a message that holds that sign-off (PERS-B10)
 - DEV-AC23 (DEV-B22): The setup guide gives the commands that install the commit and push hooks, the form of the word list and the rule to check the text of a pull request, an issue or a comment with `make text-check` first
 - DEV-AC24 (DEV-B23): `CLAUDE.md` names `make text-check` and that rule
+- DEV-AC25 (DEV-B24): `git commit` is refused for a listed word added to a file that `.gitattributes` marks `-diff` or `binary`, and is made when the word stands only among the bytes of a file that holds a NUL byte

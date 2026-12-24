@@ -327,6 +327,16 @@ def test_the_setup_guide_says_how_to_use_the_check_for_personal_details() -> Non
         assert part in rule
 
 
+# DEV-B22: the comment at the top of the hook configuration is followed too.
+def test_the_hook_configuration_says_to_install_with_make_hooks() -> None:
+    text = (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    header = text.partition("repos:")[0]
+
+    assert "make hooks" in header
+    # On its own it leaves out the commit-message and push checks.
+    assert "pre-commit install" not in header
+
+
 # DEV-AC24, AC 14
 def test_claude_md_has_the_rule_to_check_a_text_before_posting_it() -> None:
     lines = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8").splitlines()

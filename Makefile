@@ -29,9 +29,11 @@ hooks:
 	bash scripts/install-hooks.sh
 
 # Check a text for personal details before it is posted (DEV-B18): `FILE=body.md`,
-# or standard input. The shell reads the name from the environment, never as code.
+# or standard input. Only a `FILE` given to make counts: one that the shell happens to
+# export would be checked in place of the text. The recipe's shell takes the name from
+# the environment, so that it is not read as shell code.
 text-check:
-	@uv run python -m homespeaker.personal_details text "$$FILE"
+	@uv run python -m homespeaker.personal_details text "$(if $(filter command line,$(origin FILE)),$$FILE)"
 
 # Helpers that change files: not part of `check`.
 format:

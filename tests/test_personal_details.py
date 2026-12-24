@@ -7,6 +7,7 @@ while the test runs, so no tracked file holds one (DEV-B19).
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -135,9 +136,10 @@ def test_a_named_list_that_is_missing_fails(
 
 
 # PERS-AC17, AC 10
-def test_a_list_with_no_read_right_fails(home: Path) -> None:
-    path = write(home / DEFAULT_LIST, "zorvex\n")
-    path.chmod(0)
+def test_a_list_that_cannot_be_read_fails(home: Path) -> None:
+    # A folder in the list's place. Taking away the read right would not stop root,
+    # which is the user in many containers.
+    (home / DEFAULT_LIST).mkdir(parents=True)
 
     with pytest.raises(words.ListError) as failure:
         words.load_word_list()
@@ -387,6 +389,45 @@ def test_a_home_folder_of_an_unknown_user_is_reported(value: str) -> None:
 )
 def test_a_listed_user_or_no_user_is_not_reported(text: str) -> None:
     assert shapes.find(text) == []
+
+
+# DEV-B20: one long token, such as a minified line, must not stall the commit check.
+@pytest.mark.parametrize("unit", ["a", "ab."], ids=["letters", "dotted names"])
+def test_a_long_run_of_characters_is_searched_in_time(unit: str) -> None:
+    run = (unit * 100_000)[:100_000]
+    text = "\n".join((run, f"{run}@{'.'.join(('somewhere', 'dev'))}", host(run)))
+
+    start = time.perf_counter()
+    found = shapes.find(text)
+
+    # A generous limit: a search whose time grows with the square of the run takes a minute.
+    assert time.perf_counter() - start < 10
+    assert found == [(Shape.EMAIL, 2), (Shape.TAILSCALE, 3)]
+
+
+# PERS-AC6, PERS-AC7, PERS-AC10: where each value starts and ends, which an allow line
+# has to write out.
+@pytest.mark.parametrize(
+    ("text", "shape", "values"),
+    [
+        (f"see <https://{host('box', 'tail1234')}/>.", Shape.TAILSCALE, [host("box", "tail1234")]),
+        (f"<{host('box')}>.", Shape.TAILSCALE, [host("box")]),
+        (f"cube.<{host('box')}>.{host()}", Shape.TAILSCALE, [f"cube.<{host('box')}>.{host()}"]),
+        (f"=>.{host('box')}", Shape.TAILSCALE, [host("box")]),
+        (f"{host('box')}.{host('cube')}", Shape.TAILSCALE, [f"{host('box')}.{host('cube')}"]),
+        (
+            f"{address('one', 'somewhere', 'dev')}%{address('two', 'else', 'dev')}",
+            Shape.EMAIL,
+            [address("one", "somewhere", "dev"), "%" + address("two", "else", "dev")],
+        ),
+    ],
+    ids=["a link", "in brackets", "brackets in a name", "a stray >", "two endings", "glued"],
+)
+def test_a_value_is_found_whatever_stands_around_it(
+    text: str, shape: Shape, values: list[str]
+) -> None:
+    assert shapes.find(text) == [(shape, 1)] * len(values)
+    assert shapes.find(text, "\n".join(values)) == []
 
 
 # PERS-AC10, AC 11
