@@ -670,7 +670,7 @@ def test_only_the_accounts_of_the_100_oldest_messages_are_listed(
     assert "3003" not in shown
 
 
-# TGB-AC39, AC 7, AC 14
+# TGB-AC39, AC 5, AC 7, AC 14
 def test_listing_says_when_accounts_may_be_missing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -683,6 +683,7 @@ def test_listing_says_when_accounts_may_be_missing(
     full, with_a_press, short = shown
     assert all(f"{OWNER}  {NAME}\n" in each for each in shown)
     assert "may miss accounts" in full
+    assert "messages and presses of buttons" in full  # both count towards the 100
     assert "may miss accounts" in with_a_press
     assert "may miss accounts" not in short
 

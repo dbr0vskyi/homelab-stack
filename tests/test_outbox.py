@@ -86,7 +86,7 @@ def test_details_that_cannot_be_read_do_not_hold_a_message_back(
 
 
 @pytest.mark.parametrize("room", [1_000, 0], ids=["for the text alone", "for nothing"])
-# OUT-AC19, AC 10
+# OUT-AC19, AC 10, OUT-AC20, AC 7
 def test_a_message_is_kept_without_details_that_do_not_fit(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, room: int
 ) -> None:

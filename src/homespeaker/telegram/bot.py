@@ -359,7 +359,8 @@ async def _waiting_updates(bot: Bot) -> int:
 
 
 def _message(update: Update) -> Message:
-    assert update.message is not None  # noqa: S101 (`_UPDATES` asks for nothing else)
+    # (a `MessageHandler` gets a message, and `_UPDATES` asks for no edit)
+    assert update.message is not None  # noqa: S101
     return update.message
 
 
@@ -492,8 +493,9 @@ def list_accounts(settings: Settings) -> int:
     if len(updates) == PollingLimit.MAX_LIMIT:  # as many as one request gives
         print(
             "The list may miss accounts that wrote later: Telegram gives at most 100 waiting "
-            "messages. They leave it once the bot has fetched them, or after a day; then have "
-            "the missing account write again and, with the bot stopped, list again."
+            "updates, messages and presses of buttons together. They leave it once the bot has "
+            "fetched them, or after a day; then have the missing account write again and, with "
+            "the bot stopped, list again."
         )
     if not users:
         print("Nobody wrote to the bot in the last day. Send it a message and try again.")

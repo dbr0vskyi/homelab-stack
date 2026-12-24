@@ -69,7 +69,7 @@ WHEN `SPEAKER_LANGUAGE` holds a value other than `en` THE settings SHALL count t
 
 ### CFG-B8 The log level picks the log lines
 
-WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher, save that a DEBUG line logged in the agent's turn on a follow-up question, whatever it holds, is not written when that turn does not count as meant for the speaker (FUP-B13), and that no line the Telegram library logs about the requests that send an alert, about a message that quotes or pins another (FREQ-B19), or that would quote a pressed or changed message (BTN-B24), is written at any level.
+WHEN `homespeaker` or a library it uses logs lines THE program SHALL write exactly those whose level is `SPEAKER_LOG_LEVEL` or higher, save that a DEBUG line logged in the agent's turn on a follow-up question, whatever it holds, is not written when the follow-up turn does not count as meant for the speaker (FUP-B13), and that no line the Telegram library logs about the requests that send an alert, or about a message that quotes or pins another, or that would quote a pressed or changed message (BTN-B24), is written at any level (FREQ-B19).
 
 - GIVEN `SPEAKER_LOG_LEVEL=WARNING` WHEN the program logs an info line and a warning THEN only the warning is written
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN a follow-up question gets a finished answer in words THEN a debug line that a library logged in the agent's turn on it is written

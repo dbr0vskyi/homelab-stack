@@ -25,7 +25,7 @@ from homespeaker.conversation import Exchange
 from homespeaker.marked import store as marked_store
 from homespeaker.marked.answers import Details, KeptAnswer, Reason, Verdict, details_of
 from homespeaker.marked.store import AnswerStore
-from homespeaker.records import ToolCall
+from homespeaker.records import Carried, ModelCall, ToolCall
 from homespeaker.settings import Settings
 from homespeaker.telegram import bot, buttons
 from homespeaker.unanswered import WayIn
@@ -171,6 +171,26 @@ def test_an_answer_has_thumbs_under_its_last_part_and_is_kept(
     # Still kept after another start of the bot, with no press.
     pressed(monkeypatch, FakeTelegram())
     assert all(held(answer_id) is not None for answer_id in ids)
+
+
+# MARK-AC7, AC 4
+def test_a_kept_answer_holds_the_prompts_and_models_of_its_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = (
+        ModelCall("claude-test-one", 10, 5, 0, 0, carried=(Carried("brain", "aaa"),)),
+        ModelCall("claude-test-two", 10, 5, 0, 0, carried=(Carried("researcher", "bbb"),)),
+    )
+    brain = FakeBrain(Reply(ANSWER, model_calls=calls))
+    telegram = FakeTelegram(update(1, text=QUESTION))
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+
+    [(_, rows)] = telegram.sent_buttons
+    kept = held(id_under(rows))
+    assert kept is not None
+    assert kept.prompts == {"brain": "aaa", "researcher": "bbb"}
+    assert kept.models == ["claude-test-one", "claude-test-two"]
 
 
 # MARK-AC5, AC 7: the real brain remembers both earlier questions of the chat.
