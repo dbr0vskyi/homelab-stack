@@ -1,7 +1,7 @@
 ---
 task: tram-hearing-2
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/second-hearing.spec.md, docs/specs/voice-turn.spec.md, docs/specs/follow-up-turn.spec.md, docs/specs/tram-departures.spec.md, docs/specs/tram-timetable.spec.md, docs/specs/stop-names.spec.md, docs/specs/tram-departures-tool.spec.md, docs/specs/text-agent-instructions.spec.md, docs/specs/agent-evaluation.spec.md]
 ---
 
@@ -87,9 +87,9 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R13 | `tests/test_trams_stops.py` | STOP-AC5 | New test, labelled `# STOP-AC5, AC 10`: of invented stops, a text that stands at the start of a word of one name (after a space and after a sign) selects that stop though it stands inside a word of another, and `szyna` over `Stara Olszyna` selects none and is compared by likeness (`UnknownStopError` with `by_spelling` filled). A search of the tests found none that asks for a part inside a word; the test of an empty text stays as it is | |
-| 1.2 | test | R13 | `tests/test_trams_stops.py` | STOP-AC6 | New test, labelled `# STOP-AC6, AC 10`: for a text that several invented names hold at the start of a word and one more holds only inside a word, the offered names are the former only | |
-| 1.3 | code | R13 | `src/homespeaker/trams/stops.py` | | In `find_stop`, a name contains the asked text when `re.search(r"(?<![^\W_])" + re.escape(wanted), key)` finds it; the docstrings of `find_stop` and `UnknownStopError` say "holds it from the start of a word" | |
+| 1.1 | test | R13 | `tests/test_trams_stops.py` | STOP-AC5 | New test, labelled `# STOP-AC5, AC 10`: of invented stops, a text that stands at the start of a word of one name (after a space and after a sign) selects that stop though it stands inside a word of another, and `szyna` over `Stara Olszyna` selects none and is compared by likeness (`UnknownStopError` with `by_spelling` filled). A search of the tests found none that asks for a part inside a word; the test of an empty text stays as it is | ✓ 2026-12-24 |
+| 1.2 | test | R13 | `tests/test_trams_stops.py` | STOP-AC6 | New test, labelled `# STOP-AC6, AC 10`: for a text that several invented names hold at the start of a word and one more holds only inside a word, the offered names are the former only | ✓ 2026-12-24 |
+| 1.3 | code | R13 | `src/homespeaker/trams/stops.py` | | In `find_stop`, a name contains the asked text when `re.search(r"(?<![^\W_])" + re.escape(wanted), key)` finds it; the docstrings of `find_stop` and `UnknownStopError` say "holds it from the start of a word" | ✓ 2026-12-24 |
 
 ### Phase 2: The departure board names its stop and ranks the busiest
 
