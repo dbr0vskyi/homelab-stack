@@ -594,7 +594,9 @@ def test_what_an_unfinished_write_left_is_deleted_by_the_bot_and_by_delete_all(
         answers().tidy()
     assert files(data_dir) == set()
 
-    left("minute.tmp", timedelta(minutes=1))
+    # The command runs on the real clock, so the age of this one counts from it.
+    (folder / "minute.tmp").write_text("cut short")
+    age(folder / "minute.tmp", datetime.now(UTC) - timedelta(minutes=1))
     assert cli.main(["marked", "delete", "--all"]) == 0
     assert files(data_dir) == set()
 
