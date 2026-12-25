@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The smart agent has Claude judge some real answers in the background, 1 in 10 at random and each with a bad sign, at most 10 a day and 7.50 US dollars a month; `SPEAKER_CASE_DAYS=0` turns the judging off
+- Scores, thumbs and findings are recorded on the answer's trace in Phoenix and, without words, in a history that is kept for a year. `homespeaker feedback` prints the history, and `homespeaker rejudge` judges the answers that Phoenix still holds
+- Messages of one Telegram conversation share a random session name in Phoenix
+- The smart agent, the Telegram bot and the gateway have to be updated together
 - A finished conversation of two or more questions is sent to Claude once more as a whole, to find signs that an answer was good or bad; what it finds stays on the Pi for 30 days. `homespeaker findings` lists, shows and deletes it, and `SPEAKER_CASE_DAYS=0` turns the reading off
 - `homespeaker reading-eval` measures the reading on made-up conversations
 - Spoken answers about trams say where each tram goes; when no tram leaves, they name up to 3 directions or say "in any direction"
