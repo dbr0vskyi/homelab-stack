@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from homespeaker.judging import waiting
 from homespeaker.settings import Settings
 from homespeaker.unanswered import Notes
 from homespeaker.weather.forecast import KeptAnswers
@@ -81,6 +82,21 @@ def no_noting(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(Notes, "note_message", nothing)
     # The brain notes late results with a client of its own, which would call the API.
     monkeypatch.setattr(Notes, "note_late", nothing)
+
+
+@pytest.fixture
+def picking() -> None:
+    """Request this to have every sent answer picked for judging (see `no_pick`)."""
+
+
+@pytest.fixture(autouse=True)
+def no_pick(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pick no answer for judging, unless the test requests `picking`.
+
+    A real pick is 1 in 10, so a test would depend on chance.
+    """
+    wanted = "picking" in request.fixturenames
+    monkeypatch.setattr(waiting, "picked", lambda: wanted)
 
 
 @pytest.fixture(autouse=True)

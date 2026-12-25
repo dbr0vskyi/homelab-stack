@@ -172,6 +172,10 @@ class AnswerStore:
         """The answers with a finding that can be read, the one asked first at the top."""
         return self._listed(lambda answer: answer.finding is not None)
 
+    def all(self) -> list[KeptAnswer]:
+        """Every kept answer that can be read, the one asked first at the top."""
+        return self._listed(lambda answer: True)
+
     def delete_marked(self, answer_id: str) -> bool:
         """Delete one marked answer, and say whether there was one with this id.
 
@@ -282,7 +286,7 @@ class AnswerStore:
         texts = {**details.model_dump(mode="json"), "answer": answer}
         return KeptAnswer.model_validate(
             {
-                **{name: _masked(value, self._settings) for name, value in texts.items()},
+                **{name: masked(value, self._settings) for name, value in texts.items()},
                 "id": answer_id or new_case_id(at),
                 "chat": chat,
                 "kept_at": at,
@@ -375,17 +379,15 @@ def _without_mark(answer: KeptAnswer, *, taken_back_at: datetime | None) -> Kept
     )
 
 
-def _masked(value: object, settings: Settings) -> object:
+def masked(value: object, settings: Settings) -> object:
     """The JSON value with every key of a setting masked, in names and values alike."""
     match value:
         case str():
             return redact(value, settings)
         case list():
-            return [_masked(item, settings) for item in value]
+            return [masked(item, settings) for item in value]
         case dict():
-            return {
-                _masked(name, settings): _masked(item, settings) for name, item in value.items()
-            }
+            return {masked(name, settings): masked(item, settings) for name, item in value.items()}
         case _:
             return value
 

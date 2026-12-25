@@ -10,7 +10,7 @@ import asyncio
 import logging
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 
@@ -45,6 +45,8 @@ class Question:
     at_limit: bool = False  # the run stopped at a limit and answered all the same
     case_id: str | None = None  # the id of its case, chosen in advance
     every_tool_call: bool = True  # `tool_calls` holds all that were made
+    # Run in a thread once a case of an answer that arrived has been kept.
+    on_case: Callable[[], None] | None = field(default=None, repr=False, compare=False)
 
 
 class Notes:
@@ -242,6 +244,8 @@ class Notes:
                 kind=kind,
                 case_id=question.case_id,
             )
+            if cause is not Cause.NOT_DELIVERED:
+                await self._tell_of_case(question)
 
     async def _keep_verdict(self, question: Question, verdict: check.Verdict) -> None:
         if verdict.answered or verdict.cause is None:
@@ -256,6 +260,11 @@ class Notes:
             explanation=verdict.explanation,
             case_id=question.case_id,
         )
+        await self._tell_of_case(question)
+
+    async def _tell_of_case(self, question: Question) -> None:
+        if question.on_case is not None:
+            await asyncio.to_thread(question.on_case)
 
     def _line(self, answered: str, question: Question | None, cause: Cause | None = None) -> None:
         """The one line of a question (CASE-B22): no word anybody said."""
@@ -292,6 +301,7 @@ async def note_late_result(
     at_limit: bool = False,
     case_id: str | None = None,
     every_tool_call: bool = True,
+    on_case: Callable[[], None] | None = None,
 ) -> None:
     """Note the result of a question that was `pending` when it was asked (CASE-B20).
 
@@ -308,5 +318,6 @@ async def note_late_result(
             at_limit=at_limit,
             case_id=case_id,
             every_tool_call=every_tool_call,
+            on_case=on_case,
         )
     )

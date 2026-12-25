@@ -74,6 +74,7 @@ from homespeaker.brain.tasks import (
 from homespeaker.clock import utc_now
 from homespeaker.conversation import Exchange
 from homespeaker.journal import Journal
+from homespeaker.judging import waiting
 from homespeaker.logs import contents_hidden
 from homespeaker.marked.answers import Details, details_of
 from homespeaker.records import AskedFrom, ModelCall, ToolCall
@@ -631,6 +632,9 @@ class BrainService:
                 at_limit=note.at_limit,
                 case_id=note.case_id,
                 every_tool_call=tools is not None,
+                on_case=None
+                if note.began is None
+                else partial(waiting.mark_case, self._settings, note.began, WayIn.TELEGRAM),
             )
             # Not in a `finally`: a kill or a cancel must leave the note for the next start.
             self._store.delete_note(number)
@@ -755,14 +759,14 @@ class BrainService:
             )
         # A reply that was waited for is noted by the one who waited (CASE-B33). Work
         # that was cut short has neither an answer nor a kind of failure (CASE-B32).
+        details = None  # of a late answer alone: a notice cannot be marked (BASK-B25)
+        if pending and answer is not None and self._settings.case_days > 0:
+            details = self._late_details(run, calls)
         if pending and not run.terminal and (answer is not None or kind):
-            self._note_run(run, reply, kind)
+            self._note_run(run, reply, kind, details)
         if pending:
             cut_short = run.stopped and answer is None and not kind
             notice = _with_changes(NOT_FINISHED, run) if cut_short else reply.text
-            details = None  # of an answer alone: a notice cannot be marked (BASK-B25)
-            if answer is not None and self._settings.case_days > 0:
-                details = self._late_details(run, calls)
             await self._send_late(run, notice, details)
         return reply
 
@@ -783,7 +787,7 @@ class BrainService:
             earlier_cut=run.earlier_cut,
         )
 
-    def _note_run(self, run: _Run, reply: Reply, kind: str) -> None:
+    def _note_run(self, run: _Run, reply: Reply, kind: str, details: Details | None) -> None:
         """Note a late result in the background, so that its check holds nothing up."""
         voice = run.incoming.source is Source.VOICE
         # A spoken question brings its exchanges; a written one has the chat's memory.
@@ -799,6 +803,10 @@ class BrainService:
                 failure=(STAGE, kind) if kind else None,
                 at_limit=run.recorder.answered_at_limit,
                 every_tool_call=True,
+                # The bot sends the answer, so a case of it is marked for the bot.
+                on_case=None
+                if details is None
+                else partial(waiting.mark_case, self._settings, details.asked_at, details.way_in),
             )
         )
 

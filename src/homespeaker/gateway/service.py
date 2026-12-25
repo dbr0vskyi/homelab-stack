@@ -53,6 +53,7 @@ from homespeaker.gateway.turn import (
     TurnParts,
 )
 from homespeaker.journal import Journal
+from homespeaker.judging import waiting
 from homespeaker.marked.answers import Finding
 from homespeaker.marked.store import AnswerStore, findings_tidied
 from homespeaker.reading.held import ReadExchange, Readings
@@ -387,7 +388,7 @@ async def run(settings: Settings) -> int:
         return 1
 
     # Old cases and findings are deleted while the gateway runs, with or without a question.
-    with tidied(settings), findings_tidied(settings):
+    with tidied(settings), findings_tidied(settings), waiting.tidied(settings):
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for number in _STOP_SIGNALS:

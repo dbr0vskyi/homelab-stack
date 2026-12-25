@@ -1,0 +1,491 @@
+"""Judging real answers in the background (docs/specs/answer-judging.spec.md).
+
+Chance is off (`no_pick` in conftest) unless a test requests `picking`. The bot, the
+gateway and the brain run with the fakes of their own tests.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import re
+import secrets
+import shutil
+import stat
+import tempfile
+import time
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from telegram.ext import ApplicationBuilder
+
+from homespeaker import agent, outbox, tracing
+from homespeaker.brain.client import Reply
+from homespeaker.journal import Journal
+from homespeaker.judging import waiting
+from homespeaker.marked.answers import Details, details_of
+from homespeaker.marked.store import AnswerStore
+from homespeaker.reading.held import Readings
+from homespeaker.settings import Settings
+from homespeaker.telegram import bot, sessions
+from homespeaker.unanswered import WayIn
+from homespeaker.unanswered.store import ID_PATTERN, CaseStore
+from tests.fake_claude_brain import FakeClaude as BrainClaude
+from tests.fake_device import LabelledVoice, gateway, tone, wait_until
+from tests.test_agent import API_KEY, FakeClaude, asks, use, words
+from tests.test_brain_client import Recording, serving
+from tests.test_brain_noting import pending, service
+from tests.test_brain_service import outbox_holds
+from tests.test_brain_tasks import asked, chat_and_tasks, until
+from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
+from tests.test_gateway_follow_up import follow_up, talking, turn
+from tests.test_gateway_memory import SENTENCES, answer_started, finish, wake_word
+from tests.test_gateway_reading import LongerAfterTheFirst
+from tests.test_telegram_bot import (
+    OWNER,
+    START,
+    TOKEN,
+    FakeBrain,
+    FakeTelegram,
+    failure,
+    journalled,
+    quick_tries,
+    run,
+    update,
+)
+from tests.test_tracing import PHOENIX_KEY, refused
+from tests.test_unanswered_notes import Held, verdict
+
+__all__ = ["fakes", "gateway_env"]  # fixtures
+
+HAND_OVER = asks(use("ask_smart_agent", {}))
+NOT_ANSWERED = verdict(False, "could not help", "weather", "No data.")
+# Taken before any test replaces it.
+REAL_PICKED = waiting.picked
+HOUR = 3600
+
+
+@pytest.fixture(autouse=True)
+def home(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The keys, and a home folder whose path is short enough for a Unix socket."""
+    folder = Path(tempfile.mkdtemp(prefix="hs-", dir="/tmp"))
+    monkeypatch.setenv("HOME", str(folder))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", str(OWNER))
+    yield
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def waiting_files() -> list[dict[str, Any]]:
+    folder = Settings().data_dir / "waiting"
+    return [json.loads(file.read_text()) for file in sorted(folder.glob("*.json"))]
+
+
+def name_of(asked_at: str) -> str:
+    """The file name of a written question's answer: its key's digest."""
+    at = datetime.fromisoformat(asked_at).astimezone(UTC).isoformat()
+    return hashlib.sha256(f"{at}|Telegram".encode()).hexdigest()[:32]
+
+
+def details(question: str = "A question?") -> Details:
+    return details_of(
+        asked_at=datetime(2026, 12, 22, 6, 0, tzinfo=UTC),
+        way_in=WayIn.TELEGRAM,
+        question=question,
+        earlier=(),
+        tool_calls=(),
+        model_calls=(),
+    )
+
+
+def put_old(relative: str, hours: float) -> Path:
+    """A file of the data folder that was last written this many hours ago."""
+    file = Settings().data_dir / relative
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("{}")
+    then = time.time() - hours * HOUR
+    os.utime(file, (then, then))
+    return file
+
+
+# AJUD-AC11
+def test_a_left_answer_is_a_private_file_with_the_keys_masked() -> None:
+    kept = details(f"Is {API_KEY} a key?")
+
+    waiting.leave(Settings(), kept, f"It is {API_KEY}.", waiting.ChosenFor.RANDOM)
+    # A second wish to judge it changes nothing: a random pick stays `random`.
+    waiting.leave(Settings(), kept, "Other.", waiting.ChosenFor.BAD_SIGN)
+
+    [file] = (Settings().data_dir / "waiting").iterdir()
+    assert file.name == f"{name_of('2026-12-22T06:00:00+00:00')}.json"
+    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    [left] = waiting_files()
+    assert API_KEY not in file.read_text()
+    assert left["question"] == "Is ********** a key?"
+    assert left["answer"] == "It is **********."
+    assert left["chosen_for"] == "random"
+    assert ID_PATTERN.fullmatch(left["id"])
+    assert set(left) == {*Details.model_fields, "id", "answer", "chosen_for"}
+
+
+# AJUD-AC13
+def test_with_keeping_off_nothing_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+
+    waiting.leave(Settings(), details(), "An answer.", waiting.ChosenFor.RANDOM)
+
+    assert waiting_files() == []
+
+
+# AJUD-AC11
+def test_a_failed_write_is_warned_about_by_its_type(caplog: pytest.LogCaptureFixture) -> None:
+    Settings().data_dir.mkdir(parents=True)
+    (Settings().data_dir / "waiting").write_text("a file where the folder belongs")
+
+    waiting.leave(Settings(), details("Narwhal?"), "Quokka.", waiting.ChosenFor.RANDOM)
+
+    [record] = [one for one in caplog.records if one.levelno >= logging.WARNING]
+    assert re.search(r"\w+Error$", record.getMessage())
+    for private in ("Narwhal", "Quokka", str(Settings().data_dir)):
+        assert private not in record.getMessage()
+
+
+OLD_FILES = ["waiting/a.json", "waiting/a.tmp", "judging/cases/a", "judging/sent/a"]
+
+
+# AJUD-AC12
+def test_what_waited_for_48_hours_is_deleted_and_no_younger_file() -> None:
+    old = [put_old(name, 49) for name in OLD_FILES]
+    young = [put_old(name.replace("/a", "/b"), 47) for name in OLD_FILES]
+
+    waiting.tidy(Settings())
+
+    assert [file.exists() for file in old] == [False] * len(old)
+    assert [file.exists() for file in young] == [True] * len(young)
+
+
+# AJUD-AC12
+def test_the_bot_deletes_old_files_without_the_brain(monkeypatch: pytest.MonkeyPatch) -> None:
+    old = put_old("waiting/a.json", 49)
+
+    assert run(monkeypatch, FakeTelegram(), FakeClaude()) == 0
+
+    assert not old.exists()
+
+
+# AJUD-AC12
+def test_the_gateway_deletes_old_files_without_the_brain(fakes: Fakes) -> None:
+    old = put_old("waiting/a.json", 49)
+
+    async def scenario() -> None:
+        async with running_gateway(fakes):
+            assert not old.exists()
+
+    asyncio.run(scenario())
+
+
+# AJUD-AC2
+def test_one_answer_in_ten_is_picked(monkeypatch: pytest.MonkeyPatch) -> None:
+    drawn = iter(range(10))
+
+    def draw(bound: int) -> int:
+        assert bound == 10
+        return next(drawn)
+
+    monkeypatch.setattr(secrets, "randbelow", draw)
+
+    assert sum(REAL_PICKED() for _ in range(10)) == 1
+
+
+# AJUD-AC2, AJUD-AC11
+@pytest.mark.usefixtures("picking")
+def test_a_sent_answer_that_is_picked_waits_as_random(monkeypatch: pytest.MonkeyPatch) -> None:
+    brain = FakeBrain(Reply("Noon.", trace_id="ab" * 16))
+    telegram = FakeTelegram(update(1, text="When?"))
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+
+    [left] = waiting_files()
+    assert (left["question"], left["answer"], left["chosen_for"]) == ("When?", "Noon.", "random")
+    assert (left["way_in"], left["trace_id"]) == ("Telegram", "ab" * 16)
+
+
+# AJUD-AC2
+@pytest.mark.usefixtures("noting")
+@pytest.mark.parametrize("chance", ["picked", "not picked"])
+@pytest.mark.parametrize("case", ["by the check", "by rule"])
+def test_a_case_of_a_sent_answer_leaves_it_as_bad_sign_unless_picked(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, chance: str, case: str
+) -> None:
+    if chance == "picked":
+        monkeypatch.setattr(waiting, "picked", lambda: True)
+    by_check = case == "by the check"
+    answer = "No idea." if by_check else agent.COULD_NOT_FINISH
+    claude = FakeClaude(*([NOT_ANSWERED] if by_check else []))
+    telegram = FakeTelegram(update(1, text="Rain?"))
+    telegram.done = lambda: CaseStore(Settings()).kept() and waiting_files()
+
+    assert run(monkeypatch, telegram, claude, brain=FakeBrain(answer)) == 0
+
+    [left] = waiting_files()
+    assert left["answer"] == answer
+    assert left["chosen_for"] == ("random" if chance == "picked" else "bad_sign")
+
+
+# AJUD-AC4, AJUD-AC2
+@pytest.mark.usefixtures("noting", "picking")
+def test_no_failed_pending_undelivered_or_unasked_message_waits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    quick_tries(monkeypatch)
+    outbox.send(Settings(), "Reminder: water the Quagga")
+    brain = FakeBrain(failure(), Reply("Wait.", pending=True), "Unsent.")
+    telegram = FakeTelegram(
+        update(1, **START),
+        update(2, text="Fails?"),
+        update(3, text="Slow?"),
+        update(4, text="Lost?"),
+    )
+    telegram.answer_for = lambda chat, text: 400 if text == "Unsent." else None
+    telegram.done = lambda: len(journalled()) == 2 and not list(outbox.waiting(Settings()))
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+
+    assert waiting_files() == []
+
+
+# AJUD-AC13
+@pytest.mark.usefixtures("picking")
+def test_with_keeping_off_no_sent_answer_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    outbox.send(Settings(), "Late.", conversation=f"telegram-{OWNER}", details=details())
+    telegram = FakeTelegram(update(1, text="When?"))
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain("Noon.")) == 0
+
+    assert waiting_files() == []
+    assert not (Settings().data_dir / "judging").exists()
+
+
+# AJUD-AC1, AJUD-AC2
+@pytest.mark.usefixtures("picking")
+@pytest.mark.parametrize("traced", [True, False], ids=["traced", "not traced"])
+def test_a_spoken_answer_waits_once_it_was_sent_whole(
+    traced: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exporter = InMemorySpanExporter()
+    if traced:
+        monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+        monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+
+    async def scenario() -> None:
+        # Long enough that the turn cannot end before the look at the folder.
+        voice = LabelledVoice(seconds=2.0)
+        async with gateway(FakeClaude(words("Noon.")), voice=voice) as rig:
+            await answer_started(rig, "When?")
+            assert waiting_files() == []  # it is still being played
+            await rig.device.turns_ended(1)
+            await wait_until(waiting_files)
+
+    asyncio.run(scenario())
+
+    [left] = waiting_files()
+    assert (left["question"], left["answer"], left["spoken"]) == ("When?", "Noon.", "Noon.")
+    assert (left["way_in"], left["chosen_for"]) == ("speaker", "random")
+    turns = [
+        f"{span.context.trace_id:032x}"
+        for span in exporter.get_finished_spans()
+        if span.name == "turn" and span.context
+    ]
+    assert [left["trace_id"]] == (turns if traced else [None])
+
+
+# AJUD-AC2
+@pytest.mark.usefixtures("noting")
+def test_a_spoken_answer_whose_question_is_a_case_waits_as_bad_sign() -> None:
+    async def scenario() -> None:
+        async with gateway(FakeClaude(words("No idea."), NOT_ANSWERED)) as rig:
+            await turn(rig, "Rain?")
+            await wait_until(waiting_files)
+
+    asyncio.run(scenario())
+
+    [left] = waiting_files()
+    assert (left["answer"], left["chosen_for"]) == ("No idea.", "bad_sign")
+
+
+# AJUD-AC1, AJUD-AC2
+@pytest.mark.usefixtures("picking")
+def test_an_answer_cut_by_a_wake_word_waits_with_the_sentences_sent_whole() -> None:
+    async def scenario() -> None:
+        voice = LongerAfterTheFirst()
+        claude = FakeClaude(words(SENTENCES), words("Short."))
+        async with gateway(claude, voice=voice) as rig:
+            voice.seconds = 0.1
+            before = len(rig.device.sent_audio)
+            await answer_started(rig, "Second?")
+            await wait_until(lambda: len(rig.device.sent_audio) > before + len(tone("", 0.1)))
+            await wake_word(rig, "reported")
+            await finish(rig, rig.device.events.count("RUN_END"))
+
+    asyncio.run(scenario())
+
+    spoken = {left["answer"]: left["spoken"] for left in waiting_files()}
+    assert spoken == {SENTENCES: "The first sentence.", "Short.": "Short."}
+
+
+# AJUD-AC4, AJUD-AC1
+@pytest.mark.usefixtures("picking")
+@pytest.mark.parametrize("kind", ["failed", "pending", "not meant", "not sent"])
+def test_a_spoken_turn_without_a_sent_answer_leaves_nothing(kind: str) -> None:
+    later = Reply(text="A longer text", spoken="I will send it by Telegram", pending=True)
+    scripts: dict[str, list[Any]] = {
+        "failed": [refused("no")],
+        "pending": [HAND_OVER],
+        "not meant": [words("Noon."), words("SILENT")],
+        "not sent": [words("Noon.")],
+    }
+
+    async def scenario() -> None:
+        voice = LabelledVoice(seconds=3.0 if kind == "not sent" else 0.1)
+        async with talking(FakeClaude(*scripts[kind]), voice=voice) as rig:
+            if kind == "not sent":
+                await answer_started(rig, "When?")
+                await rig.device.stop_request()
+            else:
+                await turn(rig, "When?")
+            if kind == "not meant":
+                await follow_up(rig, "Talk that was not for the speaker")
+
+    with serving(Recording(later)):
+        asyncio.run(scenario())
+
+    expected = ["Noon."] if kind == "not meant" else []
+    assert [left["answer"] for left in waiting_files()] == expected
+
+
+# AJUD-AC2
+@pytest.mark.usefixtures("picking")
+def test_an_answer_given_without_the_brain_waits() -> None:
+    async def scenario() -> None:
+        async with gateway(FakeClaude(HAND_OVER, words("My own answer."))) as rig:
+            await turn(rig, "When?")
+
+    asyncio.run(scenario())  # no brain serves: the reply fails at the connection
+
+    assert [left["answer"] for left in waiting_files()] == ["My own answer."]
+
+
+def brain_claude(monkeypatch: pytest.MonkeyPatch) -> BrainClaude:
+    fake = BrainClaude(monkeypatch)
+    fake.script = chat_and_tasks
+    return fake
+
+
+async def deliver_now(telegram: FakeTelegram) -> None:
+    """One round of the bot's delivery, while the brain of the test still runs."""
+    app = ApplicationBuilder().token(TOKEN).request(telegram).get_updates_request(telegram)
+    readings = Readings(
+        Settings(),
+        FakeClaude().client,
+        Journal(Settings()),
+        WayIn.TELEGRAM,
+        60.0,
+        lambda exchange, finding: None,
+    )
+    async with app.build().bot as sender:
+        await bot.deliver(
+            Settings(),
+            sender,
+            {},
+            {},
+            readings,
+            sessions.ChatSessions(bot.CONVERSATION_QUIET_SECONDS),
+        )
+
+
+def marks(kind: str) -> list[str]:
+    return [file.name for file in (Settings().data_dir / "judging" / kind).glob("*")]
+
+
+# AJUD-AC2, AJUD-AC11
+@pytest.mark.usefixtures("noting")
+@pytest.mark.parametrize("first", ["the case mark", "the sent mark"])
+def test_a_late_answer_that_is_a_case_is_left_as_bad_sign_by_the_bot(
+    first: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    brain_claude(monkeypatch)
+    check = FakeClaude(NOT_ANSWERED)
+    gate = Held(check)
+
+    async def scenario() -> None:
+        async with service(tmp_path, check) as running:
+            await running.handle(pending("late question", f"telegram-{OWNER}"))
+            await outbox_holds(1)
+            await until(lambda: gate.gates)
+            if first == "the sent mark":
+                await deliver_now(FakeTelegram())
+                assert marks("sent")
+                assert marks("cases") == []
+                assert waiting_files() == []
+            gate.release(0)
+            await until(lambda: marks("cases"))
+
+    asyncio.run(scenario())
+
+    telegram = FakeTelegram()
+    telegram.done = waiting_files
+    assert run(monkeypatch, telegram, FakeClaude()) == 0  # a bot that starts only now
+
+    [left] = waiting_files()
+    assert (left["question"], left["answer"]) == ("late question", "An answer.")
+    assert left["chosen_for"] == "bad_sign"
+    assert marks("cases") == []
+
+
+# AJUD-AC2, AJUD-AC11
+@pytest.mark.usefixtures("noting")
+def test_a_tasks_answer_that_is_a_case_is_left_as_bad_sign_by_the_bot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    brain_claude(monkeypatch)
+    check = FakeClaude(NOT_ANSWERED)
+
+    async def scenario() -> None:
+        async with service(tmp_path, check) as running:
+            await running.handle(asked("start:boats", f"telegram-{OWNER}"))
+            await until(lambda: marks("cases"))
+            await outbox_holds(1)
+
+    asyncio.run(scenario())
+
+    telegram = FakeTelegram()
+    telegram.done = waiting_files
+    assert run(monkeypatch, telegram, FakeClaude()) == 0
+
+    [left] = waiting_files()
+    assert (left["question"], left["chosen_for"]) == ("tell me about boats", "bad_sign")
+    assert "All about boats." in left["answer"]
+
+
+# AJUD-AC2
+@pytest.mark.usefixtures("picking")
+def test_a_delivered_late_answer_that_is_picked_waits_as_random(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outbox.send(Settings(), "Late.", conversation=f"telegram-{OWNER}", details=details())
+
+    assert run(monkeypatch, FakeTelegram(), FakeClaude()) == 0
+
+    [left] = waiting_files()
+    assert (left["answer"], left["chosen_for"]) == ("Late.", "random")
+    assert marks("sent") == [name_of(left["asked_at"])]
+    assert AnswerStore(Settings()).all()
