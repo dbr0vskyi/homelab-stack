@@ -10,6 +10,7 @@ What holds for every trace of the home's agents, of a turn of the text agent and
 - `brain-records.spec.md`: a run, its trace, the run's own entry and how a run's outcome shows
 - `question-journal.spec.md`: how the cost of model calls is added up and what is recorded of a call
 - `voice-turn.spec.md`: a spoken turn and the earlier exchanges that it is given
+- `conversation-memory.spec.md`: what an earlier exchange is
 - `voice-hand-over.spec.md`: what the gateway gives the brain with a handed-over question
 - `follow-up-turn.spec.md`: the follow-up turns that count as meant for the speaker
 - `text-agent-instructions.spec.md`: the follow-up instruction
@@ -31,6 +32,7 @@ What holds for every trace of the home's agents, of a turn of the text agent and
 - How a message carries a trace context and a session name to the brain: `brain-client.spec.md`
 - What the brain does with a trace context or a session name that it cannot use: `brain-records.spec.md`
 - Which exchanges a spoken turn is given, and when they are forgotten: `voice-turn.spec.md`
+- Which earlier exchange the brain gives its model with a message of a chat: `brain.spec.md`
 - That speech not meant for the speaker is not traced: `follow-up-turn.spec.md`
 - What a prompt is, its name and how its version is made: `prompts.spec.md`
 - What ends a chat's conversation: `conversation-reading.spec.md`
@@ -188,6 +190,14 @@ WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or r
 - GIVEN a follow-up question WHEN its turn is traced THEN `prompts` holds `voice-agent` and no `follow-up`, which is no prompt
 - GIVEN a handed-over turn whose prompt was edited between its two askings (HAND-B15) WHEN it is traced THEN `prompts` holds both versions of `voice-agent`
 
+### TRACE-B22 A trace says how many earlier exchanges the assistant was given
+
+WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or the run's own entry (BREC-B28), in `metadata`, how many earlier exchanges (CONV-B1) the assistant was given with the question, as a number, 0 where it was given none, and with no word of them.
+
+- GIVEN a handed-over spoken question that was given two earlier exchanges (TURN-B30) WHEN its trace is read THEN the turn's own entry and the run's own entry both say 2
+- GIVEN a spoken question asked 6 minutes after the last remembered turn WHEN its trace is read THEN the turn's own entry says 0
+- GIVEN the second message of a chat WHEN the trace of its run is read THEN the run's own entry says 1
+
 ## Acceptance criteria
 
 - TRACE-AC1 (TRACE-B1): The traces of a spoken question, of a question asked of the bot and of questions of `homespeaker ask`, `homespeaker think`, `homespeaker voice-check` and `homespeaker eval` say voice, Telegram, terminal, terminal, terminal and evaluation
@@ -211,3 +221,4 @@ WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or r
 - TRACE-AC18 (TRACE-B18): After a prompt's file is edited between a model call and the sending of the trace, the call's entry holds the version of the text that was sent
 - TRACE-AC19 (TRACE-B19): The own entry of a traced turn and of a traced run holds in `metadata` under `prompts` the name and version of each prompt that a request carried, the researcher's included, and of no other
 - TRACE-AC20 (TRACE-B19): A turn that sent two texts of one prompt holds both versions under that prompt's name
+- TRACE-AC22 (TRACE-B22): The own entry of a traced turn and of a traced run holds the number of earlier exchanges that the assistant was given, 0 where it was given none, and no word of them

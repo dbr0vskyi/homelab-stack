@@ -8,11 +8,13 @@ The conversation reading evaluation measures the reading of a conversation on ma
 
 - `conversation-reading.spec.md`: what a reading is given, asks for and drops
 - `settings.spec.md`: `SPEAKER_LLM_MODEL`
+- `question-journal.spec.md`: the held prices of the models and the cost of a call
 - Outside: the Claude API, which answers the readings
 
 ## Does not own
 
 - What a reading is given and which findings it drops: `conversation-reading.spec.md`
+- What a call costs and which models have a held price: `question-journal.spec.md`
 - What becomes of the findings of a conversation of the home: `answer-findings.spec.md`
 - The measurement of the check of unanswered questions: `case-check-evaluation.spec.md`
 
@@ -55,6 +57,13 @@ WHEN the checks of the repository or a service of the home run THE program SHALL
 
 - GIVEN the checks of the repository WHEN they run THEN no conversation case is sent to a model
 
+### RDEV-B7 The command prints what the readings cost
+
+WHEN the command that evaluates the reading has read every conversation case THE command SHALL print what the replies' token counts cost, in US dollars, at the held prices (JRN-B9) of the model of `SPEAKER_LLM_MODEL`, or say that the cost is not known where that model has no held price (JRN-B10).
+
+- GIVEN a model with held prices and replies that state their tokens WHEN the command ends THEN it prints their cost in US dollars
+- GIVEN `SPEAKER_LLM_MODEL` naming a model with no held price WHEN the command runs THEN every case is read and it says that the cost is not known
+
 ## Acceptance criteria
 
 - RDEV-AC1 (RDEV-B1): The repository holds at least 40 made-up conversation cases, each with expected verdicts
@@ -63,3 +72,4 @@ WHEN the checks of the repository or a service of the home run THE program SHALL
 - RDEV-AC4 (RDEV-B4): The report lists the wrong `bad` verdicts and the missed ones apart, each by its case
 - RDEV-AC5 (RDEV-B5): A run of the command keeps no answer, adds no journal entry and makes no issue
 - RDEV-AC6 (RDEV-B6): Neither the checks of the repository nor a service of the home sends a conversation case to a model
+- RDEV-AC7 (RDEV-B7): The command prints what the readings cost in US dollars for a model with a held price, and says that the cost is not known for one without

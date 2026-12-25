@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The conversation reading reads each finished conversation of the home once, for signs that an answer in it was good or bad, such as a correction, a question asked once more or thanks. It judges how the person took an answer, not whether the answer was right. A conversation is a series of exchanges (CONV-B1) that the gateway holds for the speaker, or the bot for one chat, until it ends. It is held only to be read, not to come with a question, and is apart from the memory that a question's earlier exchanges come from (`conversation-memory.spec.md`, `brain.spec.md`). It ends as READ-B5 and READ-B6 say, not when that memory forgets. Here an answer is a reply that is neither a pending reply nor one that names a failure. A finding is what a reading says about one answer: `good` or `bad`, the kind of sign, the reasons of a bad one and the exchange that holds the sign.
+The conversation reading reads each finished conversation of the home once, for signs that an answer in it was good or bad, such as a correction, a question asked once more or thanks. It judges how the person took an answer, not whether the answer was right. A conversation is a series of exchanges (CONV-B1) that the gateway holds for the speaker, or the bot for one chat, until it ends. At the speaker it can also hold a remark: words of ending that hold thanks (READ-B32), which have no answer. A conversation is held only to be read, not to come with a question, and is apart from the memory that a question's earlier exchanges come from (`conversation-memory.spec.md`, `brain.spec.md`). It ends as READ-B5 and READ-B6 say, not when that memory forgets. Here an answer is a reply that is neither a pending reply nor one that names a failure. A finding is what a reading says about one answer: `good` or `bad`, the kind of sign, the reasons of a bad one and the exchange or remark that holds the sign.
 
 ## Depends on
 
@@ -39,7 +39,7 @@ WHEN the gateway remembers a turn for the speaker (TURN-B31, TURN-B32) whose ans
 
 - GIVEN a question whose answer was spoken to its end WHEN the turn ends THEN the speaker's conversation holds its transcript and answer
 - GIVEN a handed-over question whose reply is pending, or a turn whose model call failed WHEN the turn ends THEN nothing of it joins the conversation
-- GIVEN a follow-up turn whose words are `Thank you.` (FUP-B7) WHEN it ends THEN nothing of it joins the conversation
+- GIVEN a follow-up turn whose words are `Never mind.` (FUP-B7) WHEN it ends THEN nothing of it joins the conversation
 
 ### READ-B2 An answered text joins its chat's conversation
 
@@ -74,6 +74,14 @@ WHEN a wake word ends a turn after part of its finished answer has been sent to 
 - GIVEN an answer of two sentences of which the first is playing WHEN the wake word is heard THEN the exchange holds both sentences and is interrupted
 - GIVEN an answer that was sent to its end WHEN the next question is asked THEN its exchange is not interrupted
 
+### READ-B32 Words of ending that hold thanks join as a remark
+
+WHEN a follow-up turn ends on words of ending (FUP-B7) that hold `thanks` or `thank you`, `no thanks` not counting as thanks, and the turn before it added an exchange to the speaker's conversation THE gateway SHALL add those words to that conversation as the person's last remark, with no answer.
+
+- GIVEN a question answered to its end and a follow-up turn whose words are `Okay, thanks, that's all.` WHEN the turn ends THEN the speaker's conversation holds the exchange and, after it, the remark
+- GIVEN the same question and a follow-up turn whose words are `No thanks.` or `Stop.` WHEN the turn ends THEN nothing of it joins the conversation
+- GIVEN a question whose reply is pending (HAND-B14) and a follow-up turn whose words are `Thank you.` WHEN the turn ends THEN nothing of it joins the conversation
+
 ### READ-B5 The speaker's conversation ends after 5 quiet minutes
 
 WHEN 5 minutes have passed since an exchange last joined the speaker's conversation and since a turn at the speaker last started, whether or not that turn adds an exchange, THE gateway SHALL end that conversation.
@@ -96,38 +104,40 @@ WHEN an exchange comes after the conversation of the speaker, or of its chat, ha
 
 - GIVEN a chat's conversation that ended at 9:30 WHEN a question is answered at 9:40 THEN that exchange is the first of a new conversation
 
-### READ-B8 A conversation of one question is not read
+### READ-B8 A conversation of one question and no remark is not read
 
-WHEN a conversation that holds fewer than two exchanges ends THE program SHALL not read it.
+WHEN a conversation that holds fewer than two exchanges and no remark ends THE program SHALL not read it.
 
-- GIVEN a conversation of one question WHEN it ends THEN no model is asked about it
+- GIVEN a conversation of one question and no remark WHEN it ends THEN no model is asked about it
 - GIVEN a conversation of two questions WHEN it ends THEN it is read
+- GIVEN a conversation of one question and a remark WHEN it ends THEN it is read
 
 ### READ-B9 A conversation is read with one model call
 
-WHEN a conversation that holds two or more exchanges ends THE program SHALL read it with exactly one model call, which names the model of `SPEAKER_LLM_MODEL` (CFG-B2).
+WHEN a conversation that holds two or more exchanges, or an exchange and a remark, ends THE program SHALL read it with exactly one model call, which names the model of `SPEAKER_LLM_MODEL` (CFG-B2).
 
 - GIVEN a conversation of three exchanges WHEN it ends THEN the model is asked once about it
 - GIVEN a reading whose model call failed WHEN time passes THEN that conversation is not read a second time
 
-### READ-B10 The model gets the exchanges in order
+### READ-B10 The model gets the exchanges and remarks in order
 
-WHEN the program reads a conversation THE program SHALL give the model its exchanges in the order their questions were asked, numbered from 1, each with its question, its answer, whether the question was spoken or written and whether the person interrupted the answer.
+WHEN the program reads a conversation THE program SHALL give the model its exchanges and remarks in the order they were asked or said, numbered from 1, each exchange with its question, its answer, whether the question was spoken or written and whether the person interrupted the answer, and each remark with its words and marked as one without an answer.
 
 - GIVEN a speaker's conversation whose second answer was interrupted WHEN it is read THEN the call holds both exchanges as spoken and the second as interrupted
-- GIVEN a chat's conversation WHEN it is read THEN each exchange is given as written and none as interrupted
-- GIVEN a chat where a slow question's answer arrives after the answer to the next question WHEN it is read THEN the slow question comes first
+- GIVEN a chat where a slow question's answer arrives after the answer to the next question WHEN it is read THEN the slow question comes first and each exchange is given as written and none as interrupted
+- GIVEN a speaker's conversation of one exchange and a remark WHEN it is read THEN the call holds the exchange and then the remark, marked as one without an answer
 
-### READ-B11 A long conversation is read from its latest 20 exchanges
+### READ-B11 A long conversation is read from its latest 20 exchanges and remarks
 
-WHEN a conversation that is read holds more than 20 exchanges THE program SHALL give the model its latest 20 only.
+WHEN a conversation that is read holds more than 20 exchanges and remarks together THE program SHALL give the model the latest 20 of them only.
 
 - GIVEN a conversation of 21 exchanges WHEN it is read THEN the call holds the second to the last, numbered from 1 to 20
 - GIVEN a conversation of 20 exchanges WHEN it is read THEN the call holds all of them
+- GIVEN a conversation of 20 exchanges and a remark WHEN it is read THEN the call holds the second exchange to the remark, numbered from 1 to 20
 
 ### READ-B12 The model is asked for findings and one sentence
 
-WHEN the program reads a conversation THE program SHALL ask the model, for each answer that got a sign, for its exchange's number, `good` or `bad`, the kind of sign from `corrected`, `asked_again`, `interrupted`, `praised`, `complained` and `thanked`, the reasons of a bad one from those of MARK-B15 and the number of the exchange that holds the sign, and for one sentence on how the conversation went.
+WHEN the program reads a conversation THE program SHALL ask the model, for each answer that got a sign, for its exchange's number, `good` or `bad`, the kind of sign from `corrected`, `asked_again`, `interrupted`, `praised`, `complained` and `thanked`, the reasons of a bad one from those of MARK-B15 and the number of the exchange or remark that holds the sign, and for one sentence on how the conversation went.
 
 - GIVEN a conversation of two exchanges WHEN it is read THEN the call asks for these parts of each finding and for the sentence
 
@@ -142,6 +152,19 @@ WHEN the program reads a conversation THE program SHALL tell the model to judge 
 WHEN the program reads a conversation THE program SHALL tell the model that silence and a change of topic are no sign.
 
 - GIVEN a conversation to be read WHEN the model is called THEN its instructions say that neither silence nor a change of topic is a sign
+
+### READ-B33 The model is told that a remark has no answer
+
+WHEN the program reads a conversation THE program SHALL tell the model that a remark has no answer, that it can be the sign for the answer before it and that it never gets a finding itself.
+
+- GIVEN a conversation to be read WHEN the model is called THEN its instructions say that a remark has no answer, can be the sign for the answer before it and gets no finding of its own
+
+### READ-B35 The model is told when a cut-off answer is bad
+
+WHEN the program reads a conversation THE program SHALL tell the model that an answer cut off while it played is `bad` when the person next asks for the same thing again, for less of it or for something it did not give, and that it is no sign when nothing follows or when the person had heard enough.
+
+- GIVEN a conversation to be read WHEN the model is called THEN its instructions say that a cut-off answer is `bad` when the same question, a request for less of it or a request for what it did not give comes next
+- GIVEN a conversation to be read WHEN the model is called THEN its instructions say that a cut-off answer is no sign when nothing follows it or when the person had heard enough
 
 ### READ-B15 A finding with a word on no list is dropped
 
@@ -159,10 +182,11 @@ WHEN a finding names as its answer or as its sign an exchange that the model was
 
 ### READ-B17 A sign comes after the answer it judges
 
-WHEN a finding of a kind other than `interrupted` names as its sign an exchange that does not come after the exchange of its answer THE program SHALL drop that finding.
+WHEN a finding of a kind other than `interrupted` names as its sign an exchange or a remark that does not come after the exchange of its answer THE program SHALL drop that finding.
 
 - GIVEN a finding of the kind `corrected` with its answer and its sign in exchange 2 WHEN it is taken THEN it is dropped
 - GIVEN one with its answer in exchange 2 and its sign in exchange 3 WHEN it is taken THEN it is kept
+- GIVEN a remark numbered 2 and a finding of the kind `thanked` with its answer in exchange 3 and its sign in that remark WHEN it is taken THEN it is dropped
 
 ### READ-B18 An interruption is the answer's own
 
@@ -170,6 +194,13 @@ WHEN a finding of the kind `interrupted` names as its sign another exchange than
 
 - GIVEN an interrupted answer in exchange 2 WHEN a finding of the kind `interrupted` names 2 as its answer and its sign THEN it is kept
 - GIVEN an answer in exchange 2 that was not interrupted WHEN such a finding names it THEN it is dropped
+
+### READ-B34 A finding about a remark is dropped
+
+WHEN a finding names a remark as its answer THE program SHALL drop that finding.
+
+- GIVEN a conversation of one exchange and a remark WHEN a finding names the remark as its answer THEN it is dropped
+- GIVEN that conversation WHEN a finding of the kind `thanked` names the exchange as its answer and the remark as its sign THEN it is kept
 
 ### READ-B19 A good finding holds no reason
 
@@ -179,7 +210,7 @@ WHEN a finding says `good` and names reasons from the list THE program SHALL kee
 
 ### READ-B20 An answer gets one finding at most
 
-WHEN several findings that are not dropped are about one answer THE program SHALL keep only one of them, whose sign is in the latest exchange among theirs.
+WHEN several findings that are not dropped are about one answer THE program SHALL keep only one of them, whose sign comes latest among theirs.
 
 - GIVEN two findings about the answer of exchange 1, with their signs in exchanges 2 and 3, WHEN they are taken THEN only the one with its sign in exchange 3 is kept
 
@@ -246,10 +277,10 @@ WHEN the setup guide is read THE repository SHALL say there that a finished conv
 - READ-AC1 (READ-B5, READ-B6, READ-B7): A conversation at the speaker ends after 5 minutes without a further turn and one in a chat after 30 minutes without a further message or answer, and an exchange that comes later begins a new conversation
 - READ-AC2 (READ-B1, READ-B2): An answered question joins the conversation of the speaker or of its chat, a late answer with its details in a chat included, and a pending reply, a failure and an apology do not
 - READ-AC3 (READ-B3): A background task's answer, a reminder, an alert and the late answer to a spoken question join no conversation
-- READ-AC4 (READ-B8): A conversation of a single question is not read
-- READ-AC5 (READ-B9, READ-B10, READ-B11): A finished conversation is read with one model call that gets its latest 20 exchanges at most, in the order of their questions, each with whether it was spoken and whether its answer was interrupted
+- READ-AC4 (READ-B8): A conversation of a single question and no remark is not read, and one of a single question and a remark is read
+- READ-AC5 (READ-B9, READ-B10, READ-B11): A finished conversation is read with one model call that gets its latest 20 exchanges and remarks at most, in the order they were asked or said, each exchange with whether it was spoken and whether its answer was interrupted and each remark marked as one without an answer
 - READ-AC6 (READ-B4): An answer that a wake word cut short after part of it was sent is given to the model as interrupted, and an answer sent to its end is not
-- READ-AC7 (READ-B12): The call asks for, of each answer that got a sign, `good` or `bad`, a kind of sign of the closed list, the reasons of a bad one and the number of the exchange that holds the sign, and for one sentence on how the conversation went
+- READ-AC7 (READ-B12): The call asks for, of each answer that got a sign, `good` or `bad`, a kind of sign of the closed list, the reasons of a bad one and the number of the exchange or remark that holds the sign, and for one sentence on how the conversation went
 - READ-AC8 (READ-B13, READ-B14): The instructions of the call tell the model to judge how the person reacted, not whether the answer was right, and that silence and a change of topic are no sign
 - READ-AC9 (READ-B15, READ-B16, READ-B17, READ-B18): A finding is dropped that names a verdict, kind or reason on no list or an exchange that was not given, or whose sign does not come after its answer; one of the kind `interrupted` names the answer's own exchange and is dropped where that answer was not interrupted
 - READ-AC10 (READ-B19, READ-B20): Of several findings about one answer only the one with the latest sign is kept, and a `good` finding holds no reason
@@ -260,3 +291,7 @@ WHEN the setup guide is read THE repository SHALL say there that a finished conv
 - READ-AC15 (READ-B28): With `SPEAKER_CASE_DAYS=0` no conversation is held and nothing is read
 - READ-AC16 (READ-B29): The setup guide says that a finished conversation is sent to Claude once more as a whole, guests' words included, what is kept of it and for how long, and how to turn it off
 - READ-AC17 (READ-B30, READ-B31): A late answer that arrives without its details joins no conversation, and its chat's conversation ends 30 minutes after the text that it answers
+- READ-AC18 (READ-B32): Words of ending that hold thanks and end a follow-up turn after an answered question join the speaker's conversation as a remark with no answer, and words of ending without thanks, `no thanks` among them, and thanks after a pending reply join nothing
+- READ-AC19 (READ-B33): The instructions of the call tell the model that a remark has no answer, can be the sign for the answer before it and never gets a finding itself
+- READ-AC20 (READ-B34): A finding that names a remark as its answer is dropped, and one that names it as its sign is kept when it comes after its answer
+- READ-AC21 (READ-B35): The instructions of the call say that an answer cut off while it played is `bad` when the person next asks for the same thing again, for less of it or for something it did not give, and that it is no sign when nothing follows or when the person had heard enough
