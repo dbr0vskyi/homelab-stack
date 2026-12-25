@@ -8,6 +8,7 @@ The Telegram bot shows a thumbs-up and a thumbs-down button under each answer of
 
 - `telegram-bot.spec.md`: the approved accounts, a long message's parts, the typing sign, the requests that the bot sends to the Claude API and the stop grace period of its service
 - `marked-answers.spec.md`: what is kept of an answer and of its mark, and when one that is not marked is deleted
+- `answer-findings.spec.md`: when an answer that holds a finding is deleted
 - `outbox.spec.md`: a late answer that cannot be sent for the moment
 - `brain-client.spec.md`: a reply that is pending or names a failure
 - `brain-limits.spec.md`: the sentence of an answer at a limit
@@ -108,7 +109,7 @@ WHEN an approved account takes back the mark of an answer in its chat while `SPE
 
 WHEN an approved account takes back the mark of an answer in its chat while `SPEAKER_CASE_DAYS` is 0 THE bot SHALL remove the buttons under the answer.
 
-- GIVEN `SPEAKER_CASE_DAYS=0` and a marked answer WHEN the mark is taken back THEN the answer has no button and nothing of it is kept (MARK-B23)
+- GIVEN `SPEAKER_CASE_DAYS=0` and a marked answer without a finding WHEN the mark is taken back THEN the answer has no button and nothing of it is kept (MARK-B23)
 
 ### BTN-B12 Marking sends no new message
 
@@ -157,7 +158,7 @@ WHEN a button under an answer sent before the bot last started is pressed THE bo
 
 ### BTN-B19 A press made while the bot was stopped is done
 
-WHEN the bot starts while Telegram still holds a press of an approved account under a kept answer of its chat THE bot SHALL do what the press asks, also where the answer is more than 48 hours old by then and where Telegram takes no reply to that press, unless MARK-B21 or MARK-B36 has deleted the answer first.
+WHEN the bot starts while Telegram still holds a press of an approved account under a kept answer of its chat THE bot SHALL do what the press asks, also where the answer is more than 48 hours old by then and where Telegram takes no reply to that press, unless MARK-B21, MARK-B36, FIND-B8 or FIND-B10 has deleted the answer first.
 
 - GIVEN a thumbs-down pressed while the bot was stopped, under an unmarked answer kept 3 days before the start WHEN the bot starts and reaches Telegram THEN the answer is marked bad and shows the reasons
 - GIVEN a press so old that Telegram takes no reply to it WHEN the bot starts THEN the mark is kept all the same
@@ -260,7 +261,7 @@ WHEN the bot gets SIGTERM while a change of buttons waits for a time that Telegr
 - BTN-AC9 (BTN-B14): After several presses made before the buttons change, what is kept and what the chat shows agree with the last
 - BTN-AC10 (BTN-B15): A press while an answer is being made in the chat is shown before that answer arrives
 - BTN-AC11 (BTN-B16, BTN-B17): A press of an account that is not approved, from a group, on another chat's answer or with unknown data changes nothing, sends nothing and is logged without words or numbers
-- BTN-AC12 (BTN-B18, BTN-B19): A button under an answer sent ahead of a restart of the bot marks that answer, and with `SPEAKER_CASE_DAYS` above 0 a press made while the bot was stopped is done once it runs, also under an unmarked answer more than 48 hours old by then and where Telegram takes no reply to it, as long as the bot reaches Telegram within an hour of its start
+- BTN-AC12 (BTN-B18, BTN-B19): A button under an answer sent ahead of a restart of the bot marks that answer, and with `SPEAKER_CASE_DAYS` above 0 a press made while the bot was stopped is done once it runs, also under an unmarked answer without a finding more than 48 hours old by then and where Telegram takes no reply to it, as long as the bot reaches Telegram within an hour of its start
 - BTN-AC13 (BTN-B20, BTN-B21): A press under an answer that is not kept gets the notice that it is too old to mark, and its buttons go away
 - BTN-AC14 (BTN-B22, BTN-B23): With a store that cannot be written a press is told that it was not kept, and the buttons show what is kept
 - BTN-AC15 (BTN-B24): With `SPEAKER_LOG_LEVEL=DEBUG`, presses and the changes of buttons leave no log line that holds a word of the question or of the answer

@@ -11,6 +11,7 @@ The Telegram bot, `homespeaker telegram`, carries text between approved people a
 - `outbox.spec.md`: a message's way to its chat, and which failures to send one are tried again
 - `question-journal.spec.md`: the entry that a question adds
 - `question-cases.spec.md`: the check of an answered question
+- `conversation-reading.spec.md`: the reading of a chat's finished conversation
 - Outside: Telegram's Bot API
 - Outside: Docker with Compose v2
 
@@ -23,6 +24,7 @@ The Telegram bot, `homespeaker telegram`, carries text between approved people a
 - How a program of the home writes first: `outbox.spec.md`
 - Which questions the journal holds and what an entry says: `question-journal.spec.md`
 - When a question is checked and what a check finds: `question-cases.spec.md`
+- The conversation that the bot holds of a chat for its reading, and what a reading finds: `conversation-reading.spec.md`
 - The buttons under an answer, and what a press of one does: `answer-buttons.spec.md`
 - The list of the services the stack defines and how setup starts the bot: `overview.spec.md`
 
@@ -100,7 +102,7 @@ WHEN the brain's reply also holds its model calls, or the stage and kind of a fa
 
 - GIVEN a reply that holds an apology, the stage `brain` and a kind of failure WHEN the bot answers THEN the chat gets the apology only
 
-### TGB-B26 The bot keeps no memory of a chat
+### TGB-B26 The bot gives the brain no memory of a chat
 
 WHEN an approved account sends a text THE bot SHALL give the brain nothing of the chat's earlier messages.
 
@@ -114,12 +116,13 @@ WHEN the bot is waiting for the brain's reply to a question THE bot SHALL show T
 - GIVEN a command or a photo WHEN the bot answers it THEN it shows no sign
 - GIVEN a Telegram that does not take the sign WHEN the answer arrives THEN it is sent all the same
 
-### TGB-B43 The bot asks Claude only to check a question
+### TGB-B43 The bot asks Claude only to check a question and to read a conversation
 
-WHEN the bot handles a message of an approved account THE bot SHALL send the Claude API no request but the call of a check (CASE-B6).
+WHEN the bot runs THE bot SHALL send the Claude API no request but the calls of checks (CASE-B6) and of readings (READ-B9).
 
-- GIVEN `SPEAKER_CASE_DAYS` above 0 WHEN the brain answers a question THEN the one request that the bot sends to the Claude API is the check's
-- GIVEN `SPEAKER_CASE_DAYS=0` WHEN the brain answers a question THEN the bot sends the Claude API nothing
+- GIVEN `SPEAKER_CASE_DAYS` above 0 WHEN the brain answers one question and 30 minutes pass THEN the one request that the bot sends to the Claude API is the check's
+- GIVEN `SPEAKER_CASE_DAYS` above 0 WHEN the brain answers two questions of a chat and 30 minutes pass THEN the bot sends their two checks and one reading
+- GIVEN `SPEAKER_CASE_DAYS=0` WHEN the brain answers two questions and 30 minutes pass THEN the bot sends the Claude API nothing
 
 ### TGB-B30 A reply that did not arrive is not sent later
 
@@ -332,7 +335,7 @@ WHEN the Compose file is read THE `telegram` service SHALL have a stop grace per
 - TGB-AC41 (TGB-B39): With SIGTERM sent while a question is being answered, the chat gets the reply's text, that of a pending reply included, and the command then exits with code 0
 - TGB-AC42 (TGB-B41): With SIGTERM sent while a question is being answered, the journal holds, when the command has exited, the entry that JRN-B3 gives that question
 - TGB-AC43 (TGB-B40): The stop grace period of the `telegram` service is longer than the wait that the bot gives the brain and the client's margin together
-- TGB-AC45 (TGB-B43): With cases kept, the only request that the bot sends to the Claude API for a question is its check, and with `SPEAKER_CASE_DAYS=0` it sends none
+- TGB-AC45 (TGB-B43): With cases kept, the only requests that the bot sends to the Claude API are the check of each answered question and the reading of each finished conversation, and with `SPEAKER_CASE_DAYS=0` it sends none
 - TGB-AC46 (TGB-B44): The `telegram` and `brain` services of `docker-compose.yml` mount the same host folder at the place where the client looks for the brain's socket
 - TGB-AC47 (TGB-B45): The setup guide says that the bot needs the smart agent to answer and leads to the steps that start both, and nowhere says that the bot does not ask it
 - TGB-AC48 (TGB-B2, TGB-B18): A question that the brain does not answer within 60 seconds gets the pending reply's text in its chat, and its result arrives in that chat through the outbox, also when the bot was restarted in between

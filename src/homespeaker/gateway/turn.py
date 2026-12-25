@@ -33,6 +33,7 @@ from aioesphomeapi.core import APIConnectionError
 
 from homespeaker import agent, tracing
 from homespeaker.brain.client import Reply
+from homespeaker.clock import utc_now
 from homespeaker.conversation import Conversation, Exchange
 from homespeaker.gateway import hand_over
 from homespeaker.gateway.device import DeviceClient
@@ -41,6 +42,8 @@ from homespeaker.gateway.pacing import Pacer
 from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.journal import Journal
 from homespeaker.logs import HeldLines, forward_loguru
+from homespeaker.marked.answers import details_of
+from homespeaker.reading.held import ReadExchange, Readings
 from homespeaker.records import AskedFrom, FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
 from homespeaker.spoken_lines import SPOKEN_LINES
@@ -49,7 +52,7 @@ from homespeaker.voice import stages
 from homespeaker.voice.audio import RATE, rms
 from homespeaker.voice.detector import NO_SPEECH_SECONDS, Recorder, SpeechDetector
 from homespeaker.voice.speech_to_text import Transcriber
-from homespeaker.voice.text_to_speech import Synthesizer
+from homespeaker.voice.text_to_speech import Synthesizer, split_sentences
 from homespeaker.voice.words import is_ending
 
 # Pipecat logs with loguru, already while it is imported.
@@ -77,6 +80,8 @@ _TTS_TEXT = "answer"
 _TTS_URL = "http://homespeaker.invalid/answer"
 # What the journal calls a spoken question.
 _SOURCE = "speaker"
+# The one conversation that is held for reading here (conversation-reading.spec.md).
+CONVERSATION_KEY = "speaker"
 # How many chunks of microphone audio wait for the recorder at most: about 30 s.
 _INPUT_CHUNKS = 1024
 
@@ -115,6 +120,7 @@ class TurnParts:
     conversation: Conversation  # what the earlier turns said (TURN-B30)
     notes: Notes  # where the turn's question is noted (question-cases.spec.md)
     follow_ups: FollowUps
+    readings: Readings  # holds the conversation until it ends, to read it
     answer_seconds: float = ANSWER_SECONDS
     sessions: SpokenSessions = field(default_factory=SpokenSessions)
 
@@ -188,6 +194,11 @@ class Turn:
         # What `remember` needs: the finished answer, and that some of it was sent.
         self._answer: str | None = None
         self._audio_sent = False
+        self._sentences_sent = 0  # how many of the answer's sentences were sent whole
+        # For the reading: this turn joins the conversation with what was remembered
+        # and whether a wake word cut that.
+        self.asked_at = utc_now()  # set again when the agent is asked
+        self._remembered: tuple[Exchange, bool] | None = None
         # Whether the whole answer reached the device, and whether a part was lost.
         self.answer_sent = False
         self._audio_lost = False
@@ -269,7 +280,7 @@ class Turn:
         if not self.over and not self._failed.is_set():
             self.answer_sent = not self._audio_lost
 
-    def remember(self) -> None:
+    def remember(self, *, wake_word: bool = False) -> None:
         """Add the question and its whole answer to the conversation, at most once.
 
         Nothing is added for a failed turn, or when no part of a finished answer
@@ -277,7 +288,9 @@ class Turn:
         """
         if self._answer is None or not self._audio_sent or self._failed.is_set():
             return
-        self.parts.conversation.add(Exchange(self.question, self._answer))
+        exchange = Exchange(self.question, self._answer)
+        self.parts.conversation.add(exchange)
+        self._remembered = (exchange, wake_word)
         self._answer = None
 
     async def settle(self) -> None:
@@ -302,6 +315,8 @@ class Turn:
                     logger.debug("Answer: %s", done.answer)
             else:
                 self.held.drop()
+        # Before the noting and the trace, which may wait.
+        self._join_conversation(done, reply, meant=meant)
         if done is not None or self.failure is not None:
             await self._note(done, reply, meant=meant)
         if done is None or not meant:
@@ -318,6 +333,51 @@ class Turn:
             session=self.session,
             context=self.trace_context,
         )
+
+    def _join_conversation(
+        self, done: TurnResult | FailedTurn | None, reply: Reply | None, *, meant: bool
+    ) -> None:
+        """Add what was remembered to the conversation that will be read (READ-B1).
+
+        Nothing is added when nothing was remembered, or for a pending reply.
+        """
+        pending = reply is not None and reply.pending
+        if self._remembered is None or done is None or not meant or pending:
+            return
+        exchange, interrupted = self._remembered
+        read_aloud = self._sent_sentences(exchange.answer) if interrupted else exchange.answer
+        _, tool_calls = hand_over.given(done, reply)
+        model_calls = done.model_calls + (() if reply is None else reply.model_calls)
+        details = details_of(
+            asked_at=self.asked_at,
+            way_in=WayIn.SPEAKER,
+            question=exchange.question,
+            earlier=self.earlier,
+            tool_calls=tool_calls if hand_over.every_call_known(done, reply) else None,
+            model_calls=model_calls,
+            spoken=read_aloud,
+        )
+        self.parts.readings.join(
+            CONVERSATION_KEY,
+            ReadExchange(
+                question=exchange.question,
+                answer=exchange.answer,
+                spoken=True,
+                interrupted=interrupted,
+                asked_at=self.asked_at,
+                details=details,
+                kept_id=None,  # kept only once it has a finding (FIND-B2)
+            ),
+        )
+
+    def _sent_sentences(self, answer: str) -> str:
+        """The sentences of an answer cut short that were sent whole (MARK-B44).
+
+        Whole sentences, because the gateway cannot know at which word the speaker
+        stopped. The audio comes in one piece for each sentence, so the pieces sent
+        whole are counted.
+        """
+        return " ".join(split_sentences(answer)[: self._sentences_sent])
 
     async def _note(
         self, done: TurnResult | FailedTurn | None, reply: Reply | None, *, meant: bool
@@ -402,7 +462,7 @@ class Turn:
         self._words = asyncio.create_task(self.pacer.send(audio, allowed=lambda: not self.over))
 
     async def play(self, audio: bytes) -> None:
-        """Send a piece of the answer, at the pace the device plays it."""
+        """Send a piece of the answer, one sentence, at the pace the device plays it."""
         await self._words_sent()
         if self.answer_closed or (self._deadline is not None and self._deadline.expired()):
             return
@@ -411,6 +471,8 @@ class Turn:
             self._deadline.reschedule(None)
         self._open_stream()
         await self.pacer.send(audio, allowed=lambda: not self.answer_closed)
+        if not self.answer_closed:  # else the sending may have stopped within it
+            self._sentences_sent += 1
 
     def fail(self, stage: str, cause: str) -> None:
         """Give up on the answer: the apology follows."""
@@ -618,6 +680,7 @@ class _AgentStage(_Stage):
         if turn.over:
             return
         turn.question = frame.text
+        turn.asked_at = utc_now()
         # The agent's task and its thread take the holding over from here.
         with turn.held.holding() if turn.follow_up else nullcontext():
             turn.agent = stages.answer(

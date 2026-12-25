@@ -481,6 +481,27 @@ def _case_eval(_: argparse.Namespace) -> int:
     return EXIT_OK if report.passed else EXIT_EVALUATION_FAILED
 
 
+def _reading_eval(_: argparse.Namespace) -> int:
+    """`homespeaker reading-eval`: measure the reading of finished conversations."""
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent import make_client
+    from homespeaker.reading.evaluation import CASES_PATH, CaseFileError, evaluate, load_cases
+
+    settings = _load_settings()
+    if settings is None or _missing(ANTHROPIC_API_KEY=settings.anthropic_api_key):
+        return EXIT_BAD_SETTINGS
+    try:
+        cases = load_cases(CASES_PATH)
+    except CaseFileError as error:
+        print(f"Cannot load the case file {CASES_PATH}: {error}", file=sys.stderr)
+        return EXIT_BAD_SETTINGS
+    with redacted_logs(settings):
+        report = evaluate(make_client(settings), settings, cases)
+    for line in report.lines():
+        print(line)
+    return EXIT_OK if report.passed else EXIT_EVALUATION_FAILED
+
+
 def _judge(args: argparse.Namespace) -> int:
     """`homespeaker judge`: add a model's scores to a saved report."""
     settings = _load_settings()
@@ -741,6 +762,40 @@ def _marked(args: argparse.Namespace) -> int:
     return EXIT_UNKNOWN_ANSWER
 
 
+def _findings(args: argparse.Namespace) -> int:
+    """`homespeaker findings`: list, show and delete the findings."""
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from zoneinfo import ZoneInfo
+
+    from homespeaker.marked.store import AnswerStore
+    from homespeaker.marked.text import findings_in_full, findings_listing
+
+    store = AnswerStore(settings)
+    zone = ZoneInfo(settings.timezone)
+    action: str | None = args.action
+    if action is None:
+        for line in findings_listing(store.with_findings(), zone) or ["No findings."]:
+            print(line)
+        return EXIT_OK
+    if action == "delete":
+        if args.all:
+            store.delete_all_findings()
+            return EXIT_OK
+        if store.delete_finding(args.id):
+            return EXIT_OK
+    else:
+        answer = store.get(args.id)
+        if answer is not None and answer.finding is not None:
+            for line in findings_in_full(answer, zone):
+                print(line)
+            return EXIT_OK
+    print(f"No finding has the id {args.id}.", file=sys.stderr)
+    return EXIT_UNKNOWN_ANSWER
+
+
 def _trams_next(args: argparse.Namespace) -> int:
     # Report a bad setting here, before the function reads the settings itself.
     if _load_settings() is None:
@@ -863,6 +918,10 @@ def build_parser() -> argparse.ArgumentParser:
         "case-eval", help="measure the check of unanswered questions on the check cases"
     )
     case_eval.set_defaults(handler=_case_eval)
+    reading_eval = commands.add_parser(
+        "reading-eval", help="measure the reading of finished conversations on made-up ones"
+    )
+    reading_eval.set_defaults(handler=_reading_eval)
     judging = commands.add_parser("judge", help="add a model's scores to a saved report")
     judging.add_argument("report", type=Path, help="the JSON report; it is written back")
     judging.set_defaults(handler=_judge)
@@ -930,6 +989,18 @@ def build_parser() -> argparse.ArgumentParser:
     which_deleted = delete_marked.add_mutually_exclusive_group(required=True)
     which_deleted.add_argument("id", nargs="?", help="the id of one answer, as listed")
     which_deleted.add_argument("--all", action="store_true", help="delete every marked answer")
+
+    findings = commands.add_parser(
+        "findings", help="list, show and delete what readings of conversations found"
+    )
+    findings.set_defaults(handler=_findings, action=None)
+    finding_actions = findings.add_subparsers(dest="action")
+    show_finding = finding_actions.add_parser("show", help="print one answer and its finding")
+    show_finding.add_argument("id", help="the id of one answer, as listed")
+    delete_finding = finding_actions.add_parser("delete", help="delete one finding or all")
+    which_finding = delete_finding.add_mutually_exclusive_group(required=True)
+    which_finding.add_argument("id", nargs="?", help="the id of one answer, as listed")
+    which_finding.add_argument("--all", action="store_true", help="delete every finding")
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)

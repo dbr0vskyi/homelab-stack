@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A prompt is a text of the repository that one of the home's agents, its check of unanswered questions or its judge of answers gives a model as instructions: a Markdown file inside the `homespeaker` package with YAML front matter that says what it is. This capability gives a prompt a name, a version made from its text and the facts about it, so that a trace or a report can say which words a model was given and the owner can compare two wordings. The text that a library adds to a request and the descriptions of tools are not prompts and have no version.
+A prompt is a text of the repository that one of the home's agents, its check of unanswered questions, its reading of conversations or its judge of answers gives a model as instructions: a Markdown file inside the `homespeaker` package with YAML front matter that says what it is. This capability gives a prompt a name, a version made from its text and the facts about it, so that a trace or a report can say which words a model was given and the owner can compare two wordings. The text that a library adds to a request and the descriptions of tools are not prompts and have no version.
 
 ## Depends on
 
@@ -19,6 +19,7 @@ A prompt is a text of the repository that one of the home's agents, its check of
 - What the brain's prompts ask of its models: `brain.spec.md`
 - What the prompts ask about background tasks: `brain-tasks.spec.md`
 - What the check's prompt asks of the model: `question-cases.spec.md`
+- What the reading's prompt asks of the model: `conversation-reading.spec.md`
 - What the judge's prompts ask of the model: `model-judge.spec.md`
 - What a trace says of the prompts that a request carried: `agent-traces.spec.md`
 - The report of `homespeaker eval` and the fingerprint that it holds: `agent-evaluation.spec.md`
@@ -33,7 +34,7 @@ WHEN the file of a prompt of the repository is read THE repository SHALL hold at
 
 ### PRM-B2 The home's prompts have fixed names
 
-WHEN a prompt of the home is listed or traced THE program SHALL name it by its use: `voice-agent` for the text agent's, `chat-agent` the brain's for a text message, `chat-tasks` what a chat adds to that, on background tasks and feature requests, `background-task` a background task's, `researcher` the researcher's, `voice-research` the brain's for a voice question, `answer-check` that of the check of unanswered questions and `judge-helpful`, `judge-grounded` and `judge-tone` those of the judge.
+WHEN a prompt of the home is listed or traced THE program SHALL name it by its use: `voice-agent` for the text agent's; for the brain's `chat-agent` (a text message), `chat-tasks` (what a chat adds on tasks and feature requests), `background-task`, `researcher` and `voice-research` (a voice question); `answer-check` for the check of unanswered questions; `conversation-reading` for the reading of a conversation; and `judge-helpful`, `judge-grounded` and `judge-tone` for the judge.
 
 - GIVEN a spoken question that the text agent answers WHEN its prompt is named THEN the name is `voice-agent`
 - GIVEN a voice question that the brain works on WHEN its prompt is named THEN the name is `voice-research`
@@ -76,14 +77,14 @@ WHEN a prompt is given THE prompts SHALL give as its fingerprint all 64 lower ca
 
 ### PRM-B8 An edit takes effect without a restart
 
-WHEN the text in a prompt's file changes while a program runs THE program SHALL send the new text in every request that carries the prompt in a turn, run or check that begins afterwards.
+WHEN the text in a prompt's file changes while a program runs THE program SHALL send the new text in every request that carries the prompt in a turn, run, check or reading that begins afterwards.
 
 - GIVEN a running gateway WHEN the voice agent's prompt file is edited and a question is then spoken THEN the model is sent the edited text
 - GIVEN a running brain WHEN the researcher's prompt is edited THEN the next run that asks the researcher sends the edited text
 
 ### PRM-B9 A prompt that cannot be read fails what can carry it
 
-WHEN a turn, run, check or evaluation whose requests can carry a prompt begins while that prompt's file cannot be read THE program SHALL fail it before it asks a model, also where none of its requests would have carried the prompt.
+WHEN a turn, run, check, reading or evaluation whose requests can carry a prompt begins while that prompt's file cannot be read THE program SHALL fail it before it asks a model, also where none of its requests would have carried the prompt.
 
 - GIVEN the voice agent's prompt missing WHEN a question is spoken THEN the turn fails and the speaker says that it cannot answer (TURN-B12)
 - GIVEN the researcher's prompt missing WHEN the brain works on a text message or a background task that asks only for the time THEN it fails, and no model is asked
@@ -153,18 +154,19 @@ WHEN the guide to prompts is read THE repository SHALL give in it what a trace s
 ## Acceptance criteria
 
 - PRM-AC1 (PRM-B1): The file of each of the home's prompts begins with a closed front matter block holding `name`, `purpose`, `used_by` and `model_setting`
-- PRM-AC2 (PRM-B1): `model_setting` is `SPEAKER_LLM_MODEL` for `voice-agent` and `answer-check`, `SPEAKER_BRAIN_MODEL` for `chat-agent`, `chat-tasks`, `background-task` and `voice-research`, `SPEAKER_RESEARCHER_MODEL` for `researcher` and `SPEAKER_JUDGE_MODEL` for `judge-helpful`, `judge-grounded` and `judge-tone`
-- PRM-AC3 (PRM-B2): Asked for by each of `voice-agent`, `chat-agent`, `chat-tasks`, `background-task`, `researcher`, `voice-research`, `answer-check`, `judge-helpful`, `judge-grounded` and `judge-tone`, the prompt of that use is given
+- PRM-AC2 (PRM-B1): `model_setting` is `SPEAKER_LLM_MODEL` for `voice-agent`, `answer-check` and `conversation-reading`, `SPEAKER_BRAIN_MODEL` for `chat-agent`, `chat-tasks`, `background-task` and `voice-research`, `SPEAKER_RESEARCHER_MODEL` for `researcher` and `SPEAKER_JUDGE_MODEL` for `judge-helpful`, `judge-grounded` and `judge-tone`
+- PRM-AC3 (PRM-B2): Asked for by each of `voice-agent`, `chat-agent`, `chat-tasks`, `background-task`, `researcher`, `voice-research`, `answer-check`, `conversation-reading`, `judge-helpful`, `judge-grounded` and `judge-tone`, the prompt of that use is given
 - PRM-AC4 (PRM-B3): A prompt asked for by name comes with its text, version, fingerprint and the four fields of its front matter
 - PRM-AC5 (PRM-B3): A prompt added in a folder of the package that holds none of the home's prompts is given by its name and listed by `homespeaker prompts`
 - PRM-AC6 (PRM-B4): The text of a prompt is everything after the line that closes its front matter, and the whole file where its first line is not `---`
 - PRM-AC7 (PRM-B5): For each of the home's prompts, the system text of a request that carries it holds the prompt's whole text unchanged, and not the front matter
 - PRM-AC8 (PRM-B6): The version is the first 12 hexadecimal digits of the SHA-256 of the text, changes with one character of the text and not with a change to the front matter alone
 - PRM-AC9 (PRM-B7): The fingerprint is all 64 hexadecimal digits of the SHA-256 of the text and begins with the version
-- PRM-AC10 (PRM-B8): After an edit to a prompt's text, a turn, run or check that begins afterwards sends the new text wherever it sends that prompt, with no restart
+- PRM-AC10 (PRM-B8): After an edit to a prompt's text, a turn, run, check or reading that begins afterwards sends the new text wherever it sends that prompt, with no restart
 - PRM-AC11 (PRM-B9): With the voice agent's prompt missing, a spoken question ends in the apology
 - PRM-AC12 (PRM-B9): With the voice agent's prompt missing, `homespeaker ask` ends with a code other than 0 and prints no answer
 - PRM-AC13 (PRM-B9): With the check's prompt missing, no case is kept of a checked question and a warning is logged
+- PRM-AC25 (PRM-B9): With the reading's prompt missing, no model is asked about a finished conversation, no finding is kept and a warning is logged
 - PRM-AC23 (PRM-B9): With the researcher's prompt missing, a text message and a background task that ask only for the time fail, and no model is asked
 - PRM-AC24 (PRM-B9): With the researcher's prompt missing, a voice question that the brain works on is answered
 - PRM-AC14 (PRM-B10): With a front matter block that nothing closes in the voice agent's prompt, a spoken question fails and no model is asked

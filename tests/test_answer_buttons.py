@@ -23,7 +23,15 @@ from homespeaker.brain.client import Reply
 from homespeaker.brain.messages import Request
 from homespeaker.conversation import Exchange
 from homespeaker.marked import store as marked_store
-from homespeaker.marked.answers import Details, KeptAnswer, Reason, Verdict, details_of
+from homespeaker.marked.answers import (
+    Details,
+    Finding,
+    KeptAnswer,
+    Reason,
+    SignKind,
+    Verdict,
+    details_of,
+)
 from homespeaker.marked.store import AnswerStore
 from homespeaker.records import Carried, ModelCall, ToolCall
 from homespeaker.settings import Settings
@@ -1193,6 +1201,35 @@ def test_a_start_of_the_bot_deletes_by_the_days_and_keeps_marks(
     assert (held(unmarked) is not None) is unmarked_stays
 
 
+# FIND-AC6, AC 11
+def test_with_zero_days_a_start_of_the_bot_deletes_the_unmarked_findings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    unmarked, marked = keep(), keep()
+    store = AnswerStore(Settings())
+    for answer_id in (unmarked, marked):
+        store.add_finding(
+            answer_id,
+            Finding(
+                verdict=Verdict.BAD,
+                kind=SignKind.CORRECTED,
+                reasons=[],
+                sentence="The person corrected the answer.",
+                read_at=datetime.now(UTC),
+            ),
+        )
+    store.mark(marked, Verdict.GOOD)
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+
+    pressed(monkeypatch, FakeTelegram())
+
+    assert held(unmarked) is None
+    kept = held(marked)
+    assert kept is not None
+    assert kept.verdict is Verdict.GOOD
+    assert kept.finding is not None
+
+
 class FirstAskFails(FakeTelegram):
     """Does not take the first question about how many updates wait."""
 
@@ -1239,8 +1276,8 @@ def watch_deletion(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
     ran = threading.Event()
     tidy = AnswerStore.tidy
 
-    def tidy_and_tell(store: AnswerStore) -> None:
-        tidy(store)
+    def tidy_and_tell(store: AnswerStore, *args: bool, **kwargs: bool) -> None:
+        tidy(store, *args, **kwargs)
         ran.set()
 
     monkeypatch.setattr(AnswerStore, "tidy", tidy_and_tell)

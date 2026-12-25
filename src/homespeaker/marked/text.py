@@ -36,5 +36,29 @@ def in_full(answers: Sequence[KeptAnswer], zone: ZoneInfo) -> list[str]:
     return lines
 
 
+def findings_listing(answers: Sequence[KeptAnswer], zone: ZoneInfo) -> list[str]:
+    """One line per answer with a finding, with no words."""
+    return [
+        f"{answer.id}  {_local(answer.asked_at, zone)}  {answer.way_in}"
+        f"  {answer.finding.verdict}  {answer.finding.kind}"
+        for answer in answers
+        if answer.finding is not None
+    ]
+
+
+def findings_in_full(answer: KeptAnswer, zone: ZoneInfo) -> list[str]:
+    """The answer as `in_full` prints it, its mark only where it has one, and its finding."""
+    lines = in_full([answer], zone)
+    if answer.verdict is None:
+        # Each item is one whole field, also where its text has several lines.
+        mark = ("verdict: ", "marked_at: ", "signal: ", "reasons: ")
+        lines = [line for line in lines if not line.startswith(mark)]
+    if answer.finding is not None:
+        finding = answer.finding.model_dump(mode="json")
+        finding["read_at"] = _local(answer.finding.read_at, zone)
+        lines.append(f"finding: {json.dumps(finding, ensure_ascii=False)}")
+    return lines
+
+
 def _local(at: datetime, zone: ZoneInfo) -> str:
     return at.astimezone(zone).strftime("%Y-%m-%d %H:%M")

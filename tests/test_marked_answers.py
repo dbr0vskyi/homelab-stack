@@ -17,7 +17,16 @@ import pytest
 from homespeaker import cli
 from homespeaker.conversation import Exchange
 from homespeaker.marked import store
-from homespeaker.marked.answers import Details, KeptAnswer, Reason, Signal, Verdict, details_of
+from homespeaker.marked.answers import (
+    Details,
+    Finding,
+    KeptAnswer,
+    Reason,
+    Signal,
+    SignKind,
+    Verdict,
+    details_of,
+)
 from homespeaker.marked.store import AnswerStore
 from homespeaker.records import Carried, ModelCall, ToolCall
 from homespeaker.settings import Settings
@@ -563,6 +572,64 @@ def test_tidy_deletes_old_leftovers_and_leaves_unreadable_files(data_dir: Path) 
     assert files(data_dir) == {"young.tmp", "broken.json"}
 
 
+# MARK-AC25, AC 7
+def test_what_an_unfinished_write_left_is_deleted_by_the_bot_and_by_delete_all(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = data_dir / "marked"
+    folder.mkdir(parents=True)
+
+    def left(name: str, age_of_it: timedelta) -> None:
+        (folder / name).write_text("cut short")
+        age(folder / name, NOW - age_of_it)
+
+    left("old.tmp", 49 * HOUR)
+    left("young.tmp", 47 * HOUR)
+    answers().tidy()
+    assert files(data_dir) == {"young.tmp"}
+
+    with monkeypatch.context() as off:
+        off.setenv("SPEAKER_CASE_DAYS", "0")
+        left("new.tmp", timedelta())
+        answers().tidy()
+    assert files(data_dir) == set()
+
+    # The command runs on the real clock, so the age of this one counts from it.
+    (folder / "minute.tmp").write_text("cut short")
+    age(folder / "minute.tmp", datetime.now(UTC) - timedelta(minutes=1))
+    assert cli.main(["marked", "delete", "--all"]) == 0
+    assert files(data_dir) == set()
+
+
+# MARK-AC26, AC 6
+def test_a_later_try_counts_the_48_hours_anew_and_leaves_a_marked_answer(data_dir: Path) -> None:
+    clock = Clock()
+    kept = answers(clock)
+    answer_id = "20260301-120000-deadbeef"
+
+    def try_to_send() -> None:
+        assert kept.keep(details(), answer="Yes.", chat=CHAT, answer_id=answer_id) == answer_id
+
+    try_to_send()
+    clock.at = later = NOW + 24 * HOUR
+    try_to_send()
+    assert files(data_dir) == {f"{answer_id}.json"}
+
+    clock.at = later + 47 * HOUR
+    kept.tidy()
+    assert files(data_dir) == {f"{answer_id}.json"}
+    clock.at = later + 49 * HOUR
+    kept.tidy()
+    assert files(data_dir) == set()
+
+    try_to_send()
+    kept.mark(answer_id, Verdict.GOOD)
+    before = file_of(data_dir, answer_id).read_bytes()
+    clock.at += 24 * HOUR
+    try_to_send()
+    assert file_of(data_dir, answer_id).read_bytes() == before
+
+
 # MARK-AC11, AC 9
 def test_the_running_program_tidies_after_a_while_and_again(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
@@ -618,6 +685,106 @@ def test_marked_lists_and_deletes_marked_answers_only(data_dir: Path) -> None:
     kept.delete_all_marked()
 
     assert files(data_dir) == {f"{unmarked}.json"}
+
+
+def a_finding() -> Finding:
+    return Finding(
+        verdict=Verdict.BAD,
+        kind=SignKind.ASKED_AGAIN,
+        reasons=[],
+        sentence="The person asked twice.",
+        read_at=NOW,
+    )
+
+
+# AC 6: a file without a finding is what an older program wrote and can still read.
+def test_a_file_without_a_finding_is_read_and_written_without_one(data_dir: Path) -> None:
+    kept = answers()
+    answer_id = keep(kept)
+    assert "finding" not in read_file(data_dir, answer_id)
+
+    assert held(kept, answer_id).finding is None
+    kept.mark(answer_id, Verdict.GOOD)
+
+    assert "finding" not in read_file(data_dir, answer_id)
+
+
+# MARK-AC24, AC 7
+def test_a_damaged_file_is_listed_by_neither_listing_and_stays(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = Clock()
+    kept = answers(clock)
+    whole, damaged = keep(kept), keep(kept)
+    for answer_id in (whole, damaged):
+        kept.mark(answer_id, Verdict.GOOD)
+        kept.add_finding(answer_id, a_finding())
+    file = file_of(data_dir, damaged)
+    file.write_text(file.read_text(encoding="utf-8")[:40])
+    age(file, NOW - 400 * 24 * HOUR)
+
+    assert [answer.id for answer in kept.marked()] == [whole]
+    assert [answer.id for answer in kept.with_findings()] == [whole]
+
+    clock.at = NOW + timedelta(days=400)
+    kept.tidy()
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    answers(clock).tidy(at_start=True)
+    answers(clock).tidy_findings(at_start=True)
+
+    assert file.exists()
+
+
+# MARK-AC27, MARK-AC18, AC 7
+@pytest.mark.parametrize("everything", [False, True])
+def test_deleting_a_marked_answer_with_a_finding_removes_the_mark_only(
+    data_dir: Path, everything: bool
+) -> None:
+    clock = Clock()
+    kept = answers(clock)
+    plain, found = keep(kept), keep(kept)
+    kept.add_finding(found, a_finding())
+    for answer_id in (plain, found):
+        kept.mark(answer_id, Verdict.BAD)
+        kept.toggle_reason(answer_id, Reason.TOO_LONG)
+    assert "finding" not in held(kept, found).shown()
+    clock.at = NOW + HOUR
+
+    if everything:
+        assert kept.delete_all_marked() == 2
+    else:
+        assert kept.delete_marked(plain)
+        assert kept.delete_marked(found)
+
+    assert files(data_dir) == {f"{found}.json"}
+    left = held(kept, found)
+    assert (left.verdict, left.marked_at, left.signal, left.reasons) == (None, None, None, [])
+    assert left.taken_back_at is None
+    assert left.finding == a_finding()
+    assert kept.marked() == []
+
+
+# MARK-AC11, MARK-AC14, AC 7, AC 11
+def test_the_rules_for_answers_without_a_finding_leave_one_with_it(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = Clock()
+    kept = answers(clock)
+    plain, found = keep(kept), keep(kept)
+    kept.add_finding(found, a_finding())
+
+    clock.at = NOW + 72 * HOUR
+    kept.tidy()  # the 48 hours, as at and after a start
+
+    assert files(data_dir) == {f"{found}.json"}
+    assert not file_of(data_dir, plain).exists()
+
+    young = keep(kept, asked_at=clock.at)  # kept while answers were still kept
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    assert file_of(data_dir, young).exists()
+    answers(clock).tidy()
+
+    assert files(data_dir) == {f"{found}.json"}
 
 
 # MARK-AC15, AC 9
@@ -894,6 +1061,10 @@ def test_the_setup_guide_says_what_is_kept_and_how_to_delete_it() -> None:
         f"{command} delete --all",
         "`SPEAKER_CASE_DAYS=0`",
         "whether it arrived",
+        "30 days",  # MARK-AC20, AC 13: an answer with a finding stays that long
     ):
         assert needed in part
     assert any(line.split("#")[0].rstrip().endswith(command) for line in part.splitlines())
+    # MARK-AC20, AC 13: a start with no days also takes the unmarked answers with a finding.
+    [off] = [line for line in part.splitlines() if "`SPEAKER_CASE_DAYS=0`" in line]
+    assert "unmarked answers with a finding" in off

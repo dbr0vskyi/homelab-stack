@@ -6,6 +6,8 @@ import asyncio
 import re
 import time
 
+import pytest
+
 from homespeaker.gateway.service import CONVERSATION_QUIET_SECONDS
 from tests.fake_device import SPOKEN, gateway, wait_until
 from tests.test_agent import FakeClaude, words
@@ -25,7 +27,11 @@ def sessions(phoenix: Phoenix) -> list[str]:
 
 
 # TRACE-AC8, AC 5, AC 11
-def test_the_turns_of_one_conversation_are_one_session(phoenix: Phoenix) -> None:
+def test_the_turns_of_one_conversation_are_one_session(
+    phoenix: Phoenix, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No reading, which would take one of the scripted replies after the quiet time.
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
     now = time.monotonic()
 
     def clock() -> float:

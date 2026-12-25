@@ -48,3 +48,14 @@ def test_the_guide_says_what_a_trace_shows_and_how_to_compare_and_change() -> No
         "--force-recreate brain",
     ):
         assert words in guide
+
+
+# PRM-AC22
+def test_the_guide_says_how_the_reading_prompt_is_seen_and_measured() -> None:
+    guide = _guide()
+
+    for words in (
+        "`conversation-reading` shows in no trace",
+        "`homespeaker reading-eval` measures `conversation-reading`",
+    ):
+        assert words in guide

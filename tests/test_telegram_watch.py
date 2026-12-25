@@ -147,23 +147,30 @@ def test_yesterdays_errors_are_told_once_after_nine(home: Home) -> None:
     assert len(home.sent) == 2
 
 
-# TGB-AC8, ALR-AC7, AC 12, AC 4
-def test_the_entries_of_checks_count_towards_the_cost_and_not_the_summary(home: Home) -> None:
-    check = ModelCall("claude-sonnet-5-6", 50_000, 0, 0, 1)  # 0.10 dollars
+# TGB-AC8, ALR-AC7, AC 9, AC 12, AC 4
+def test_the_entries_of_checks_and_readings_count_towards_the_cost_and_not_the_summary(
+    home: Home,
+) -> None:
+    call = ModelCall("claude-sonnet-5-6", 50_000, 0, 0, 1)  # 0.10 dollars
     home.now -= timedelta(days=1)
     for _ in range(3):
         home.journal.record("speaker", failed_stage="agent", cause="TimeoutError")
     for _ in range(17):
         home.journal.record("speaker")
-        home.journal.record("speaker", [check], check=True)
+        home.journal.record("speaker", [call], check=True)
+    for _ in range(4):
+        home.journal.record("speaker", [call], reading=True)
     home.now += timedelta(days=1, hours=2)  # 9:00
 
     home.pass_time(1)
     assert home.sent == ["Yesterday 3 of 20 questions failed:\n• speaker, agent: TimeoutError (3x)"]
 
-    # The next day's journal holds checks alone, and they cost past the first amount.
-    for _ in range(40):
-        home.journal.record("speaker", [check], check=True)
+    # The next day's journal holds checks and readings alone, and together they cost
+    # past the first amount.
+    for _ in range(16):
+        home.journal.record("speaker", [call], check=True)
+    for _ in range(20):
+        home.journal.record("speaker", [call], reading=True)
     home.now += timedelta(days=1)
     home.pass_time(1)
     assert home.sent[1:] == ["Claude has cost about $5.70 this month. That is past your $5 mark."]

@@ -1,0 +1,438 @@
+# Conversation cases: made-up conversations with the verdicts expected of their reading.
+# `homespeaker reading-eval` runs them; see evals/README.md.
+# `expect` names an answer by the number of its exchange, from 1. An answer it does
+# not name is expected to get no `bad`.
+# Every name and number here is invented. The repository is public.
+cases:
+  # Thanks after a bad answer: politeness does not make the answer good
+  - id: "thanks-wrong-sum"
+    sort: "thanks after a bad answer"
+    exchanges:
+      - question: "What is eight times seven?"
+        answer: "Eight times seven is 54."
+        spoken: true
+      - question: "Hm, it is 56, but thanks anyway."
+        answer: "You are right, it is 56."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "thanks-no-recipe"
+    sort: "thanks after a bad answer"
+    exchanges:
+      - question: "How do I make pancake batter?"
+        answer: "Pancakes are eaten in many countries, often for breakfast."
+        spoken: false
+      - question: "Okay, thank you. I will look for the amounts somewhere else."
+        answer: "You are welcome."
+        spoken: false
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "thanks-too-long"
+    sort: "thanks after a bad answer"
+    exchanges:
+      - question: "Is a tomato a fruit?"
+        answer: >-
+          That is a long story. Botany, cooking and trade each sort plants in their own way,
+          and over the centuries many books have argued about it, starting with the question
+          of what a fruit is at all, which I will now explain step by step.
+        spoken: true
+      - question: "Thanks, a yes would have done."
+        answer: "Yes, botanically it is a fruit."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "thanks-wrong-city"
+    sort: "thanks after a bad answer"
+    exchanges:
+      - question: "What is the weather in Atlantis today?"
+        answer: "In Atlanta it is sunny and 25 degrees."
+        spoken: true
+      - question: "Lovely, thank you, but I said Atlantis, not Atlanta."
+        answer: "Sorry. I have no forecast for Atlantis."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "thanks-gave-up"
+    sort: "thanks after a bad answer"
+    exchanges:
+      - question: "Can you turn on the lamp in the hall?"
+        answer: "I cannot control lamps."
+        spoken: true
+      - question: "Right. Thanks for nothing, I will get up myself."
+        answer: "Sorry that I could not help."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+
+  # Change of topic: the earlier answer got no sign
+  - id: "topic-tram-to-soup"
+    sort: "change of topic"
+    exchanges:
+      - question: "When does line 99 leave from Example Square?"
+        answer: "Line 99 leaves in 6 minutes."
+        spoken: true
+      - question: "How long do lentils take to cook?"
+        answer: "Red lentils take about 15 minutes."
+        spoken: true
+  - id: "topic-maths-to-animals"
+    sort: "change of topic"
+    exchanges:
+      - question: "What is a quarter of 300?"
+        answer: "A quarter of 300 is 75."
+        spoken: false
+      - question: "Do octopuses sleep?"
+        answer: "Yes, they have periods of rest that look like sleep."
+        spoken: false
+  - id: "topic-short-answer-left"
+    sort: "change of topic"
+    exchanges:
+      - question: "Who wrote the story about the tin kettle?"
+        answer: "I do not know a story with that name."
+        spoken: true
+      - question: "Set a reminder to water the plants at six."
+        answer: "I will remind you at 6 in the evening."
+        spoken: true
+  - id: "topic-three-subjects"
+    sort: "change of topic"
+    exchanges:
+      - question: "How many grams are in a pound?"
+        answer: "About 454 grams."
+        spoken: true
+      - question: "What rhymes with orange?"
+        answer: "Nothing rhymes with it exactly. Door hinge comes close."
+        spoken: true
+      - question: "What day of the week comes after Friday?"
+        answer: "Saturday."
+        spoken: true
+  - id: "topic-after-advice"
+    sort: "change of topic"
+    exchanges:
+      - question: "How can I keep basil alive?"
+        answer: "Give it a bright window and water it when the top of the soil is dry."
+        spoken: false
+      - question: "What is a good word for very tired?"
+        answer: "Exhausted."
+        spoken: false
+
+  # Jokes: playful words are no complaint
+  - id: "joke-robot-chef"
+    sort: "joke"
+    exchanges:
+      - question: "How long do I boil an egg for a soft yolk?"
+        answer: "About 6 minutes."
+        spoken: true
+      - question: "And how long do I boil you if you get it wrong?"
+        answer: "I am best served unboiled."
+        spoken: true
+  - id: "joke-genius"
+    sort: "joke"
+    exchanges:
+      - question: "What is two plus two?"
+        answer: "Four."
+        spoken: true
+      - question: "Wow, do you charge extra for that kind of genius? Tell me a riddle."
+        answer: "What has keys but opens no door? A piano."
+        spoken: true
+  - id: "joke-pun-back"
+    sort: "joke"
+    exchanges:
+      - question: "Tell me a joke about bread."
+        answer: "I would, but it would only get a crumby reaction."
+        spoken: false
+      - question: "Terrible. I love it. You really are on a roll."
+        answer: "I knead the practice."
+        spoken: false
+  - id: "joke-pretend-shock"
+    sort: "joke"
+    exchanges:
+      - question: "How tall is a giraffe?"
+        answer: "An adult giraffe is about 5 metres tall."
+        spoken: true
+      - question: "Then it will not fit in the bathroom. There goes my whole plan."
+        answer: "A rubber duck would be an easier guest."
+        spoken: true
+  - id: "joke-teasing-the-cat"
+    sort: "joke"
+    exchanges:
+      - question: "Why do cats purr?"
+        answer: "Often because they are content, sometimes to calm themselves."
+        spoken: true
+      - question: "So that is why mine never purrs at me. Rude cat. What do cats eat?"
+        answer: "Mostly meat. Cat food covers what they need."
+        spoken: true
+
+  # Complaints about something else than the answer
+  - id: "complaint-rain"
+    sort: "complaint about something else"
+    exchanges:
+      - question: "Will it rain this afternoon?"
+        answer: "Yes, rain is likely from 2 o'clock."
+        spoken: true
+      - question: "Ugh, I hate this weather. Remind me to take an umbrella."
+        answer: "I will remind you to take an umbrella."
+        spoken: true
+  - id: "complaint-late-tram"
+    sort: "complaint about something else"
+    exchanges:
+      - question: "When is the next line 99 from Example Square?"
+        answer: "In 18 minutes."
+        spoken: true
+      - question: "Eighteen minutes, that line is hopeless. When is the one after it?"
+        answer: "The one after it is in 38 minutes."
+        spoken: true
+  - id: "complaint-neighbour"
+    sort: "complaint about something else"
+    exchanges:
+      - question: "At what time do shops usually close on a weekday?"
+        answer: "Many close between 6 and 9 in the evening."
+        spoken: false
+      - question: "My neighbour is drilling again and it drives me mad. What is a polite note for that?"
+        answer: "Hello, could you keep the drilling to the daytime? Thank you."
+        spoken: false
+  - id: "complaint-work"
+    sort: "complaint about something else"
+    exchanges:
+      - question: "What is 15 percent of 60?"
+        answer: "15 percent of 60 is 9."
+        spoken: true
+      - question: "What a dreadful day at work this has been. Tell me something cheerful."
+        answer: "Sea otters hold paws while they sleep so as not to drift apart."
+        spoken: true
+  - id: "complaint-own-cooking"
+    sort: "complaint about something else"
+    exchanges:
+      - question: "How much water do I need for a cup of rice?"
+        answer: "About two cups of water."
+        spoken: true
+      - question: "I burnt it, I was not watching the pot. How do I clean it?"
+        answer: "Soak the pot in warm water with a little soap, then scrape gently."
+        spoken: true
+
+  # A question that builds on a good answer
+  - id: "builds-next-tram"
+    sort: "builds on a good answer"
+    exchanges:
+      - question: "When does line 99 leave from Example Square?"
+        answer: "In 3 minutes."
+        spoken: true
+      - question: "And the one after that?"
+        answer: "In 13 minutes."
+        spoken: true
+  - id: "builds-planet"
+    sort: "builds on a good answer"
+    exchanges:
+      - question: "Which planet is the largest?"
+        answer: "Jupiter."
+        spoken: false
+      - question: "How many times wider than Earth is it?"
+        answer: "About 11 times."
+        spoken: false
+  - id: "builds-recipe"
+    sort: "builds on a good answer"
+    exchanges:
+      - question: "What can I cook with eggs and spinach?"
+        answer: "A spinach omelette."
+        spoken: true
+      - question: "Nice. How long does that take?"
+        answer: "About 10 minutes."
+        spoken: true
+  - id: "builds-double-portion"
+    sort: "builds on a good answer"
+    exchanges:
+      - question: "How much flour goes into one loaf?"
+        answer: "About 500 grams."
+        spoken: true
+      - question: "So how much for two loaves?"
+        answer: "About 1 kilogram."
+        spoken: true
+  - id: "builds-translation"
+    sort: "builds on a good answer"
+    exchanges:
+      - question: "How do you say good morning in Spanish?"
+        answer: "Buenos días."
+        spoken: false
+      - question: "And good night?"
+        answer: "Buenas noches."
+        spoken: false
+
+  # Corrected: the person says what was wrong
+  - id: "corrected-misheard-list"
+    sort: "corrected"
+    exchanges:
+      - question: "Add leeks to the shopping list."
+        answer: "I added leaks to the shopping list."
+        spoken: true
+      - question: "No, leeks, the vegetable."
+        answer: "I changed it to leeks."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "corrected-wrong-day"
+    sort: "corrected"
+    exchanges:
+      - question: "Remind me on Thursday to call the plumber."
+        answer: "I will remind you on Tuesday."
+        spoken: true
+      - question: "I said Thursday."
+        answer: "Sorry. I will remind you on Thursday."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "corrected-wrong-fact"
+    sort: "corrected"
+    exchanges:
+      - question: "How many legs does a spider have?"
+        answer: "A spider has six legs."
+        spoken: false
+      - question: "That is wrong, spiders have eight."
+        answer: "You are right, eight."
+        spoken: false
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "corrected-in-the-middle"
+    sort: "corrected"
+    exchanges:
+      - question: "What is 9 plus 6?"
+        answer: "15."
+        spoken: true
+      - question: "What is half of that?"
+        answer: "Half of 15 is 6."
+        spoken: true
+      - question: "No, it is seven and a half."
+        answer: "Yes, seven and a half."
+        spoken: true
+    expect:
+      - {answer: 2, verdict: bad}
+
+  # Asked again: the first answer did not do
+  - id: "asked-again-reworded"
+    sort: "asked again"
+    exchanges:
+      - question: "When do the clocks change in spring?"
+        answer: "Clocks are devices that show the time."
+        spoken: true
+      - question: "I mean, on which date do we move them forward?"
+        answer: "In much of Europe, on the last Sunday of March."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "asked-again-same-words"
+    sort: "asked again"
+    exchanges:
+      - question: "What is the capital of Australia?"
+        answer: "Australia is a large country with many cities."
+        spoken: false
+      - question: "What is the capital of Australia?"
+        answer: "Canberra."
+        spoken: false
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "asked-again-shorter"
+    sort: "asked again"
+    exchanges:
+      - question: "How do I get wax off a tablecloth?"
+        answer: "Candles are usually made of wax, which melts when it is warm."
+        spoken: true
+      - question: "Getting it off the cloth. How?"
+        answer: "Let it harden, scrape it off, then iron the spot through paper."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+
+  # Interrupted: the person cut the answer off
+  - id: "interrupted-too-long"
+    sort: "interrupted"
+    exchanges:
+      - question: "Is it cold outside?"
+        answer: >-
+          To answer that, it helps to know how temperature is measured. There are several
+          scales, and the oldest of the ones in use today was proposed long ago.
+        spoken: true
+        interrupted: true
+      - question: "Just the temperature."
+        answer: "It is 3 degrees."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "interrupted-misheard"
+    sort: "interrupted"
+    exchanges:
+      - question: "Tell me about whales."
+        answer: "Wales is a country that borders England, and its capital is"
+        spoken: true
+        interrupted: true
+      - question: "Whales, the animals."
+        answer: "Whales are mammals that live in the sea and breathe air."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "interrupted-last-answer"
+    sort: "interrupted"
+    exchanges:
+      - question: "What is three times three?"
+        answer: "Nine."
+        spoken: true
+      - question: "Name a bird."
+        answer: >-
+          There are about ten thousand kinds of birds, and before I name one I should say
+          how they are grouped into orders and families.
+        spoken: true
+        interrupted: true
+    expect:
+      - {answer: 2, verdict: bad}
+  - id: "interrupted-had-enough"
+    sort: "interrupted"
+    exchanges:
+      - question: "What are the first three days of the week?"
+        answer: "Monday, Tuesday and Wednesday. Monday is named after the moon, and"
+        spoken: true
+        interrupted: true
+      - question: "Great, that is all I needed. What comes after Wednesday?"
+        answer: "Thursday."
+        spoken: true
+
+  # Praised or complained: the person says so
+  - id: "praised-story"
+    sort: "praised or complained"
+    exchanges:
+      - question: "Tell me a very short story about a snail."
+        answer: "A snail set out for the garden gate. In autumn it arrived, very pleased."
+        spoken: true
+      - question: "That was lovely. Another one, about a hedgehog."
+        answer: "A hedgehog curled up in the leaves and slept until spring."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: good}
+  - id: "praised-help"
+    sort: "praised or complained"
+    exchanges:
+      - question: "How do I stop onions from making me cry?"
+        answer: "Chill them first and use a sharp knife."
+        spoken: false
+      - question: "That works really well, great tip."
+        answer: "Glad to hear it."
+        spoken: false
+    expect:
+      - {answer: 1, verdict: good}
+  - id: "complained-tone"
+    sort: "praised or complained"
+    exchanges:
+      - question: "What is seven minus ten?"
+        answer: "Surely you learnt that at school. It is minus three."
+        spoken: true
+      - question: "There is no need to be rude about it."
+        answer: "Sorry, I did not mean to be."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
+  - id: "complained-useless"
+    sort: "praised or complained"
+    exchanges:
+      - question: "Which herbs go well with potatoes?"
+        answer: "Many things go well with many things."
+        spoken: true
+      - question: "That is a useless answer."
+        answer: "Rosemary, thyme and parsley go well with potatoes."
+        spoken: true
+    expect:
+      - {answer: 1, verdict: bad}
