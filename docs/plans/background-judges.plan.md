@@ -1,8 +1,8 @@
 ---
 task: background-judges
 complexity: complex
-status: completed
-specs: [docs/specs/answer-judging.spec.md, docs/specs/feedback-recording.spec.md, docs/specs/marked-answers.spec.md, docs/specs/answer-findings.spec.md, docs/specs/agent-traces.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-privacy.spec.md, docs/specs/brain-service.spec.md, docs/specs/brain-tasks.spec.md, docs/specs/conversation-reading.spec.md, docs/specs/model-judge.spec.md, docs/specs/outbox.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/question-journal.spec.md, docs/specs/settings.spec.md]
+status: planned
+specs: [docs/specs/answer-judging.spec.md, docs/specs/feedback-recording.spec.md, docs/specs/marked-answers.spec.md, docs/specs/answer-findings.spec.md, docs/specs/agent-traces.spec.md, docs/specs/brain-records.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-privacy.spec.md, docs/specs/brain-service.spec.md, docs/specs/brain-tasks.spec.md, docs/specs/conversation-reading.spec.md, docs/specs/model-judge.spec.md, docs/specs/outbox.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/question-journal.spec.md, docs/specs/settings.spec.md]
 ---
 
 # Plan: judge real answers in the background and record all feedback
@@ -14,6 +14,8 @@ specs: [docs/specs/answer-judging.spec.md, docs/specs/feedback-recording.spec.md
 - Why this design: the brain judges and records in two plain daemon threads of its own, apart from the event loop, so that no reply or stop can wait for them. The programs share only small files in the data folder, as they already do for cases and kept answers. `evaluation/judge.py` and the rubrics are used as they are.
 - Opened beyond the hand-off's reading list, for what it does not answer (where to hook the design in and which tests pin changed types): `brain/{service,messages,client,reply_parts,assistant,tasks}.py`, `unanswered/{notes,cases,store}.py`, `gateway/{turn,service}.py`, `reading/held.py`, `outbox.py`, `journal.py`, `costs.py`, `telegram/{watch,buttons}.py`, `cli.py`, `hand_over_tool.py`, `marked/text.py`, `docker-compose.yml`, `Makefile`, `README.md`, `tempergraph.commands.json`, `tests/conftest.py` and the tests that a search for the changed types named.
 - `make check` runs every test, so no test is left out of the verification.
+- Trip back from the code step: the reply now holds `trace_id` (BASK-B26, row 1.14) where a run without a key holds null, so `brain-records.spec.md` BREC-B22 and BREC-AC16 ("the reply ... that they get with no key") are false word for word. The plan had not named that spec. Opened for this: `docs/specs/brain-records.spec.md` (lines 276-281, 323; 329 lines and 29,631 bytes, so 1,089 bytes of the 30,720 are left), `docs/specs/brain-client.spec.md` (BASK-B26), `docs/specs/agent-traces.spec.md` (lines 72-77, 197; 20,255 bytes) and `tests/test_brain_records.py` (lines 681-684, 1384-1416, whose `seen` leaves `trace_id` out, so no test pins the spec's wording). The same defect is in TRACE-B5 and TRACE-AC5 of `agent-traces.spec.md`, whose second scenario and criterion say the reply of a run whose trace cannot be built is the one it gets with no key; the report did not list it. The reply cannot be null in these cases: the id is drawn at the start of the run and the trace is sent after the reply (BREC-B23), so the specs change, not the code. Phase 7 and R18 do this; rows 1.1 to 6.6 keep their marks.
+- The rulings of the owner are in the plan already, and nothing in them is open: U1 in phase 1 (`earlier_cut`, R4), U2 in rows 5.4 and 5.8 (R12), U3 in rows 5.3 and 5.8 (R12), U12 in row 3.9 (R7) and U17 in rows 2.7 and 2.12 (R16). The acceptance criteria of the task file are copied unchanged in the triage note and the proof table.
 
 The design below is what the rows build. All paths are under `src/homespeaker/`.
 
@@ -103,6 +105,12 @@ The *answer key* is `asked_at` in UTC, ISO form, joined to `way_in` by `|`; `<na
 - `docs/setup-guide.md` gets a section on judging real answers: which answers go to the model of `SPEAKER_JUDGE_MODEL` (picked at random, with a bad sign, and those of `rejudge`), tool results and guests' words included; 10 answers a day and 7.50 dollars a month; what is recorded on traces (gone with the trace) and in the history (a year); both commands as `docker compose --profile brain exec brain homespeaker …`; `SPEAKER_CASE_DAYS=0`. The table row of `SPEAKER_JUDGE_MODEL` stays one row and names saved and real answers. The spending alerts' sentence names judge calls. The part on updating says to build and start the brain, the bot and the gateway together: an older bot sends answers from the outbox without buttons, and an older gateway or `marked` command cannot read newly kept answers.
 - `.env.example`: the judge's comment names saved and real answers; that of `SPEAKER_CASE_DAYS` says that 0 turns the judging of real answers off.
 
+### Phase 7: the reply of a run whose trace is not delivered
+
+- Tests, in `tests/test_brain_records.py`: the test that carries BREC-AC16 (`test_an_undelivered_trace_changes_no_reply_and_no_journal_entry`, its three Phoenix cases) and the one that carries TRACE-AC5 (`test_a_trace_that_cannot_be_built_changes_no_reply_and_no_journal_entry`) also assert that the reply holds a `trace_id` of 32 lowercase hex digits where the reply of the run without a key holds null, while `seen` and the journal entry stay as they are. Both fail at the base commit, where `Reply` has no `trace_id`.
+- `docs/specs/brain-records.spec.md`: BREC-B22's sentence ends `save that the reply holds the id of the run's trace (BASK-B26)`; its two scenarios end `that they get with no key, save the trace id in the reply`; BREC-AC16 reads `... are those of a run without a key, save that the reply holds the run's trace id, and the reply arrives before the sending has ended`. No other line of the file changes, the added text is under 300 bytes, and `brain-client.spec.md` is already in its `Depends on`.
+- `docs/specs/agent-traces.spec.md`: TRACE-B5's sentence gains `, save that the reply of a run holds the id of its trace`, its second scenario ends `that they get with no key, save the trace id in the reply`, and TRACE-AC5 ends `that it gives without a Phoenix key, save that the reply holds the run's trace id`. No id of another spec is added, so its `Depends on` stays.
+
 ### Tests
 
 New test files: `tests/test_answer_judging.py`, `tests/test_feedback_recording.py`, and fakes for the spans and annotations of Phoenix in `tests/fake_phoenix.py`. Changed types keep their defaults, so no existing test that builds `Details`, `Reply`, `TaskNote` or a journal entry breaks. Threads are tested through `pass_once` and, for the stop, with an event that holds a call open; no test waits on chance or a timer.
@@ -128,6 +136,7 @@ New test files: `tests/test_answer_judging.py`, `tests/test_feedback_recording.p
 | How often the store is read | every 5 s, phases 3 and 4 (R6) |
 | `close` waits for background tasks; a stop during a recording | phases 3 and 4, daemon threads (R1, R8) |
 | Root spans miss the brain's part; empty result of `ask_smart_agent` | phase 5, the reading of traces (R12) |
+| A reply of a run with an undeliverable trace holds `trace_id`, not null (BREC-B22, BREC-AC16, TRACE-B5, TRACE-AC5) | phase 7 (R18) |
 
 ## 1. Requirements
 
@@ -150,6 +159,7 @@ New test files: `tests/test_answer_judging.py`, `tests/test_feedback_recording.p
 | R15 | AC 15 | No word of a judged or recorded answer is in a log line above DEBUG, an issue or the daily message; the key travels in the header only, with no redirect | BPRV-B4, FREC-B16, BPRV-AC4, FREC-AC8 |
 | R16 | AC 16 | A chosen answer waits in the waiting folder, readable by its user only, until judged or left out and at most 48 hours; with 0 case days nothing is chosen or judged and a start of the brain empties the folder | AJUD-B13 to AJUD-B18, AJUD-AC11 to AJUD-AC13 |
 | R17 | AC 17 | The setup guide and `.env.example` say which real answers reach the judge's model, what is recorded where and for how long, the limits, how to turn it off and that the programs are updated together | AJUD-B36, AJUD-B37, FREC-B29, OUT-B19, CFG-B17, CFG-B18, AJUD-AC19, FREC-AC15, OUT-AC21, CFG-AC16, CFG-AC17 |
+| R18 | AC 5, AC 9 | A run whose trace cannot be built or delivered gives the reply and the journal entry of a run without a key, save that the reply holds the id of the run's trace, and the specs that state this say so | BREC-B22, BREC-B23, BREC-AC16, TRACE-B5, TRACE-AC5, BASK-B26, BASK-AC24 |
 
 ## 2. Phases
 
@@ -274,6 +284,11 @@ Weight: light
 | 6.5 | docs | R17 | `docs/setup-guide.md` | | A section on judging real answers (which answers, tool results and guests' words, 10 a day and 7.50 dollars a month, what is recorded where and for how long, both commands as `docker compose --profile brain exec brain homespeaker …`, `SPEAKER_CASE_DAYS=0`); the `SPEAKER_JUDGE_MODEL` row stays one row and names saved and real answers; both sentences on what the spending alerts count (under the bot and under the smart agent) name judge calls; updating says to build and start brain, bot and gateway together (older bot sends outbox answers without buttons, older gateway or `marked` cannot read newly kept answers) | ✓ 2026-12-25 |
 | 6.6 | docs | R17 | `.env.example` | | The judge's comment names saved and real answers; `SPEAKER_CASE_DAYS`'s says that 0 turns the judging of real answers off | ✓ 2026-12-25 |
 
+### Phase 7: The reply of a run whose trace is not delivered
+
+Goal: the specs that say the reply of a run with an undeliverable trace is the one of a run without a key name the trace id, and their tests pin it.
+Weight: light
+
 ## 3. Verification
 
 - `make check`
@@ -303,3 +318,5 @@ Weight: light
 
 - `docs/setup-guide.md`: it says the judge scores saved answers only and does not say that judge calls on real answers count in the spending alerts, what is recorded or how to update the programs together
 - `.env.example`: the comments on `SPEAKER_JUDGE_MODEL` and `SPEAKER_CASE_DAYS` leave out the judging of real answers
+- `docs/specs/brain-records.spec.md`: BREC-B22 and BREC-AC16 say that the reply of a run whose trace is not delivered is the one of a run with no key, and it now holds the run's trace id where that one holds null
+- `docs/specs/agent-traces.spec.md`: TRACE-B5 and TRACE-AC5 say the same of a run whose trace cannot be built
