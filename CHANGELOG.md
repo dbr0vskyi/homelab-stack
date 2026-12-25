@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A finished conversation of two or more questions is sent to Claude once more as a whole, to find signs that an answer was good or bad; what it finds stays on the Pi for 30 days. `homespeaker findings` lists, shows and deletes it, and `SPEAKER_CASE_DAYS=0` turns the reading off
+- `homespeaker reading-eval` measures the reading on made-up conversations
 - Spoken answers about trams say where each tram goes; when no tram leaves, they name up to 3 directions or say "in any direction"
 - A spoken question that sounds like one about trams is heard a second time, with the busiest stops of the cached timetable as hints
 - A part of a stop name counts only from the start of a word
