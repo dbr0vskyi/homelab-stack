@@ -341,7 +341,8 @@ def test_a_conversation_ends_after_its_quiet_time(clean_env: Path) -> None:
         rig.join(5)  # ends what is due before it joins, so this begins a new one
         await rig.calls(1)
         rig.join(6)
-        rig.end()
+        rig.now += QUIET
+        rig.readings.heard(CHAT)  # ends what is due too, though it adds nothing
         await rig.calls(2)
         await rig.readings.close()
 
