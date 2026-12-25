@@ -4,7 +4,7 @@ Test cases check the assistant before a change goes live. This task looks at rea
 
 ## Builds on
 
-- `src/homespeaker/marked/`, the store of sent and marked answers, and the findings that `docs/tasks/conversation-feedback.task.md` adds to it. **Start only when that task is merged.**
+- `src/homespeaker/marked/`, the store of sent and marked answers, and the findings that `docs/tasks/conversation-feedback.task.md` adds to it. An answer of the speaker is there only when it got a finding.
 - `src/homespeaker/evaluation/judge.py`: `ask`, `ToJudge`, `score_of`, `load_prompts` and `QUALITIES`. Use them as they are; the rubrics belong to the judge. `ask` blocks for up to 120 seconds and does not try again.
 - `src/homespeaker/tracing.py`: `new_trace_context`, `new_session_name` and the rules for sending to Phoenix. The new sender is a module of its own that keeps those rules.
 - Phoenix 23.2.0, tried by hand: `POST /v1/trace_annotations` takes a label, a score, an explanation and metadata. The same trace, name and identifier overwrites. With `sync=true` a trace that has not arrived gives 404; without it the answer is 200 and the annotation can be lost. An annotation is deleted with its trace.
@@ -13,6 +13,7 @@ Test cases check the assistant before a change goes live. This task looks at rea
 
 - **The brain does the judging and the recording.** It has the Phoenix key already and shares the data folder. The bot gets no new secret (TGB-B16), so the brain finds thumbs by reading the store.
 - **Which answers are judged:** each with a bad sign (a thumbs-down, a finding `bad`, or a case of an answered question), and of the others 1 in 10 at random. At most 10 answers a day and 7.50 dollars a calendar month. Each score says why its answer was chosen, and a share of good answers is computed from the random ones only, because the others were chosen for being bad.
+- **An answer reaches the brain in one of two ways.** A thumbs-down and a finding are read from the store. For a random choice or a case, the program that sent the answer, the bot or the gateway, leaves it in a waiting folder of the data folder with what a kept answer holds of it (MARK-B6 to MARK-B13). The brain deletes it there once it is judged or left out, and nothing stays there longer than 48 hours. The files have the rights and the masking of a kept answer.
 - **The judge is not told how the person reacted**, so that the two stay independent.
 - **A judge's score is never a rating.** Only a person's button press is.
 - **The trace id comes from the brain**, as an optional field of `Reply` and of an outbox message, null when tracing is off. `Details` in `src/homespeaker/marked/answers.py` refuses unknown fields, so an older bot sends an answer with the new field without buttons: the setup guide says to update the brain and the bot together. For a handed-over spoken question it is that of the turn. The bot sends no trace context.
@@ -39,5 +40,5 @@ The repository is public: tests, examples and commits use made-up words, and no 
 13. The messages of a Telegram conversation share a random session name in Phoenix, and a new one begins after 30 quiet minutes. No trace or annotation holds an account or chat number.
 14. Each judge call adds an entry to the journal that is marked as a judge's, so that it counts in the owner's cost alerts, and has no trace among those of the questions.
 15. No word of a question, an answer or an explanation is in a log line above DEBUG, an issue or the daily message. The Phoenix key is sent in the header only and redirects are not followed.
-16. With `SPEAKER_CASE_DAYS=0` no answer is chosen or judged.
+16. With `SPEAKER_CASE_DAYS=0` no answer is chosen or judged, and a start of the brain deletes what waits. A file in the waiting folder is gone within a day after its 48 hours, also when the brain was stopped meanwhile and runs again, and it is readable by its user only.
 17. The setup guide says which real answers go to the judge's model, tool results and guests' words included, what is recorded where and for how long, the limits, and how to turn it off.
