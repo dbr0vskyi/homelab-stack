@@ -262,6 +262,7 @@ def test_no_line_and_a_line_with_a_departure_are_not_said_to_never_stop(world: W
         ("7", True),
         ("6", True),
         ("9", False),
+        (" l5 ", False),
         ("8", False),
         ("4", False),
         (None, False),
@@ -271,6 +272,7 @@ def test_no_line_and_a_line_with_a_departure_are_not_said_to_never_stop(world: W
         "no date",
         "only date removed",
         "other stops only",
+        "other stops only, other spelling",
         "one added date elsewhere",
         "stops there",
         "no line",
@@ -284,6 +286,7 @@ def test_a_line_that_runs_nowhere_is_absent(world: World, line: str | None, abse
         Run("t3", [("b", "10:05:00"), ("d", "10:20:00")], line="8", service="added"),
         to_wawel("t4", "10:05:00", line="7", service="never"),
         to_wawel("t5", "10:05:00", line="6", service="once"),
+        Run("t6", [("b", "10:05:00"), ("d", "10:20:00")], line="L5"),
         calendar=[*CALENDAR, ("once", "0100000", "20261222", "20261222")],
         calendar_dates=[("once", "20261222", 2), ("added", "20270105", 1)],
     )

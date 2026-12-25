@@ -288,14 +288,16 @@ def test_a_line_with_no_fixed_departure_at_a_stop_never_stops_there() -> None:
     others = tool("Rondo Mogilskie", "6")
     nothing = tool("Kopiec Wandy", "6")
     its_own = tool("Rondo Mogilskie", " 10 ")
-    # Line 50 has a fixed departure of another stop.
-    elsewhere = tool("Rondo Mogilskie", "50")
+    # Line 50 has a fixed departure of another stop. The outer spaces do not make it
+    # another line, and the message names it as asked for, spaces and all.
+    elsewhere = tool("Rondo Mogilskie", " 50 ")
 
     assert lines(elsewhere) == ["4", "10", "4"]
     assert elsewhere["message"] == (
-        "Line 50 never stops at Rondo Mogilskie, and the line may have been misheard. These are "
-        "the next trams of the other lines there. Say in one short sentence that line 50 does not "
-        "stop there, and in another which tram leaves next, with its line, headsign and minutes."
+        "Line  50  never stops at Rondo Mogilskie, and the line may have been misheard. These are "
+        "the next trams of the other lines there. Say in one short sentence that line  50  does "
+        "not stop there, and in another which tram leaves next, with its line, headsign and "
+        "minutes."
     )
     assert lines(others) == ["4", "10", "4"]
     assert others["message"] == (

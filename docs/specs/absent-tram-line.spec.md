@@ -21,11 +21,11 @@ A tram line that is in no part of the current timetable is told apart from a lin
 
 ### ABSENT-B1 A line that runs nowhere is said to be absent
 
-WHEN the Python function is called for a stop and a line (TRAM-B43) of which no trip runs (TRAM-B8) on any date that the timetable covers, at any stop, THE function SHALL say in its result, and in no other, that the line is absent from the timetable.
+WHEN the Python function is called for a stop and a line (TRAM-B43) of which no trip runs (TRAM-B8) on any date that the timetable covers, at any stop, and the service calendar holds a start date, an end date or an added date to give (ABSENT-B2), THE function SHALL say in its result, and in no other, that the line is absent from the timetable.
 
-- GIVEN a line number that no trip has WHEN the function is called for a stop and that line THEN it says that the line is absent, beside saying that it never stops there (TRAM-B44)
-- GIVEN a line whose trips run on no date that the timetable covers WHEN the function is called for a stop that they call at and that line THEN it says that the line is absent
+- GIVEN a line number that no trip has, or a line whose trips run on no date that the timetable covers, WHEN the function is called for that line and a stop, also one that its trips call at, THEN it says that the line is absent, beside saying that it never stops there (TRAM-B44)
 - GIVEN a line that runs on one date at another stop and never at the stop asked for WHEN the function is called for them THEN it does not say that the line is absent
+- GIVEN a service calendar with no start date, end date or added date, so with no date to give, WHEN the function is called for a stop and a line THEN it does not say that the line is absent, and its result is that of a line that never stops at the stop (TRAM-B44)
 
 ### ABSENT-B2 The function gives the dates that the timetable covers
 
@@ -60,7 +60,7 @@ WHEN the tram departures tool answers for an absent line THE agent SHALL give in
 
 ## Acceptance criteria
 
-- ABSENT-AC1 (ABSENT-B1): The Python function says that a line is absent from the timetable for a number that no trip has and for a line whose trips run on no date that the timetable covers, and not for a line that runs only at other stops, nor for one that stops at the stop asked for
+- ABSENT-AC1 (ABSENT-B1): With a service calendar that holds a start date, an end date or an added date, the Python function says that a line is absent from the timetable for a number that no trip has and for a line whose trips run on no date that the timetable covers, and not for a line that runs only at other stops, nor for one that stops at the stop asked for
 - ABSENT-AC2 (ABSENT-B2): For an absent line the function gives, as the first and the last date, the earliest and the latest of all start dates, end dates and added dates of the calendar, and a removed date counts for neither
 - ABSENT-AC3 (ABSENT-B3, ABSENT-B4): For an absent line the tool's message is, word for word, that of ABSENT-B3 when a tram of another line leaves the stop in the next 60 minutes and that of ABSENT-B4 when none does, with the line asked for, the stop's name as the timetable writes it and the two dates written like `5 April 2027`
 - ABSENT-AC4 (ABSENT-B3, ABSENT-B4): The messages of ABSENT-B3 and ABSENT-B4 are not given for a line that runs only at other stops, nor for one that stops at the stop only on other dates or only later than 60 minutes from now
