@@ -7,7 +7,6 @@ reading runs in a task of its own and holds up no question (READ-B21).
 from __future__ import annotations
 
 import asyncio
-import itertools
 import logging
 import math
 import threading
@@ -52,19 +51,10 @@ class ReadExchange:
 
 
 @dataclass
-class _UnderWay:
-    """A turn or text whose answer is still awaited."""
-
-    started: float
-    question: str | None = field(repr=False)  # not known when a turn begins
-    late: bool = False  # its answer was pending, and comes by itself if at all
-
-
-@dataclass
 class _Conversation:
     exchanges: list[ReadExchange] = field(default_factory=list)
-    joined: float = -math.inf  # when an exchange last joined
-    under_way: dict[int, _UnderWay] = field(default_factory=dict)
+    # When an exchange last joined, or a turn or message last came.
+    quiet_since: float = -math.inf
 
 
 class Readings:
@@ -92,7 +82,6 @@ class Readings:
         self._keep = keep
         self._clock = clock
         self._conversations: dict[Hashable, _Conversation] = {}
-        self._tokens = itertools.count()
         # One reading at a time, apart from the checks of answers.
         self._lock = asyncio.Lock()
         self._ticker: asyncio.Task[None] | None = None
@@ -101,78 +90,31 @@ class Readings:
         self._waiting: set[asyncio.Task[None]] = set()
         self._closed = False
 
-    def begin(self, key: Hashable, question: str | None) -> int:
-        """Note a turn or text under way, which holds its conversation off from ending.
+    def heard(self, key: Hashable) -> None:
+        """Note a turn or message: the quiet time of its conversation starts anew.
 
-        The token returned is given to `join` or `release` when it is done.
+        It does so whether or not it adds an exchange (READ-B5, READ-B6). One that
+        comes after the quiet time ends the conversation first (READ-B7).
         """
         self.check()
-        token = next(self._tokens)
-        if self._holding():
-            conversation = self._conversations.setdefault(key, _Conversation())
-            conversation.under_way[token] = _UnderWay(self._clock(), question)
-        return token
-
-    def release(self, key: Hashable, token: int) -> None:
-        """Note that a turn or text under way added nothing."""
         conversation = self._conversations.get(key)
-        if conversation is None:
-            return
-        conversation.under_way.pop(token, None)
-        if not conversation.exchanges and not conversation.under_way:
-            del self._conversations[key]
+        if conversation is not None:
+            conversation.quiet_since = self._clock()
 
-    def await_late(self, key: Hashable, token: int) -> None:
-        """Note that the answer of a text under way is pending: it comes by itself."""
-        conversation = self._conversations.get(key)
-        if conversation is not None and token in conversation.under_way:
-            conversation.under_way[token].late = True
-
-    def give_up(self, key: Hashable) -> None:
-        """Release a text whose late answer will not come (READ-B6).
-
-        The word of this does not name the question. The brain runs the questions of
-        one chat one after another, so it is the oldest whose answer is still pending.
-        """
-        conversation = self._conversations.get(key)
-        if conversation is None:
-            return
-        for token, under_way in conversation.under_way.items():  # in the order begun
-            if under_way.late:
-                self.release(key, token)
-                return
-
-    def join(self, key: Hashable, exchange: ReadExchange, token: int | None = None) -> None:
-        """Add an answered question to its conversation, or begin one with it (READ-B7).
-
-        Without a token, as for a late answer, the one of the same question is dropped.
-        """
+    def join(self, key: Hashable, exchange: ReadExchange) -> None:
+        """Add an answered question to its conversation, or begin one with it (READ-B7)."""
         self.check()
         if not self._holding():
             return
         conversation = self._conversations.setdefault(key, _Conversation())
-        if token is None:
-            token = next(
-                (
-                    held
-                    for held, under_way in conversation.under_way.items()
-                    if under_way.question == exchange.question
-                ),
-                None,
-            )
-        if token is not None:
-            conversation.under_way.pop(token, None)
         conversation.exchanges.append(exchange)
-        conversation.joined = self._clock()
+        conversation.quiet_since = self._clock()
 
     def check(self) -> None:
         """End each conversation whose quiet time has passed, and read it (READ-B5, B6)."""
         now = self._clock()
         for key, conversation in list(self._conversations.items()):
-            latest = max(
-                [conversation.joined, *(one.started for one in conversation.under_way.values())]
-            )
-            if now - latest < self._quiet_seconds:
+            if now - conversation.quiet_since < self._quiet_seconds:
                 continue
             del self._conversations[key]
             if len(conversation.exchanges) >= 2:  # READ-B8

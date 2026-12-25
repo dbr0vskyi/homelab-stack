@@ -52,9 +52,9 @@ WHEN the bot sends a chat a late answer whose message holds no details that can 
 
 - GIVEN a chat's conversation with two exchanges and a third text whose late answer arrives without details WHEN the conversation is read THEN it holds the two exchanges only
 
-### READ-B31 A late answer without its details leaves its text awaited
+### READ-B31 A late answer without its details restarts no quiet time
 
-WHEN the bot sends a chat a late answer whose message holds no details that can be read (OUT-B16, OUT-B17) THE bot SHALL count the text that it answers as one whose answer is still awaited (READ-B6).
+WHEN the bot sends a chat a late answer whose message holds no details that can be read (OUT-B16, OUT-B17) THE bot SHALL not start the quiet time of that chat's conversation (READ-B6) anew.
 
 - GIVEN a last exchange that joined at 9:00, a text sent at 9:29 and its late answer sent without details at 9:31 WHEN it is 9:59 THEN the conversation has ended, which at 9:58 it had not
 
@@ -74,19 +74,19 @@ WHEN a wake word ends a turn after part of its finished answer has been sent to 
 
 ### READ-B5 The speaker's conversation ends after 5 quiet minutes
 
-WHEN 5 minutes have passed since an exchange last joined the speaker's conversation, and since the start of every turn at the speaker that is still under way, THE gateway SHALL end that conversation.
+WHEN 5 minutes have passed since an exchange last joined the speaker's conversation and since a turn at the speaker last started, whether or not that turn adds an exchange, THE gateway SHALL end that conversation.
 
-- GIVEN a last exchange that joined at 9:00 and no turn under way WHEN it is 9:05 THEN the conversation has ended, which at 9:04 it had not
+- GIVEN a last exchange that joined at 9:00 and no later turn WHEN it is 9:05 THEN the conversation has ended, which at 9:04 it had not
 - GIVEN that conversation and a turn begun at 9:04 whose answer is sent to its end at 9:06 WHEN the turn ends THEN its exchange joins the conversation
-- GIVEN that conversation and a turn begun at 9:04 that ends within that minute and is not remembered WHEN it is 9:05 THEN the conversation has ended
+- GIVEN that conversation and a turn begun at 9:04 that is not remembered WHEN it is 9:09 THEN the conversation has ended, which at 9:08 it had not
 
 ### READ-B6 A chat's conversation ends after 30 quiet minutes
 
-WHEN 30 minutes have passed since an exchange last joined a chat's conversation, and since the arrival of every text of that chat whose answer is still awaited, THE bot SHALL end that conversation.
+WHEN 30 minutes have passed since an exchange last joined a chat's conversation and since an approved account last sent that chat a message, a command or a photo included, THE bot SHALL end that conversation.
 
-- GIVEN a last exchange that joined at 9:00 and no text awaiting its answer WHEN it is 9:30 THEN the conversation has ended, which at 9:29 it had not
+- GIVEN a last exchange that joined at 9:00 and no later message WHEN it is 9:30 THEN the conversation has ended, which at 9:29 it had not
 - GIVEN that conversation and a text sent at 9:29 whose answer arrives at 9:31 WHEN it arrives THEN its exchange joins the conversation
-- GIVEN that conversation and a text sent at 9:29 that fails within that minute WHEN it is 9:30 THEN the conversation has ended
+- GIVEN that conversation and a text sent at 9:29 that fails WHEN it is 9:59 THEN the conversation has ended, which at 9:58 it had not
 
 ### READ-B7 A later exchange begins a new conversation
 

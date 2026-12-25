@@ -106,6 +106,37 @@ def test_answered_turns_are_read_after_the_quiet_time_and_a_turn_under_way_holds
     asyncio.run(run())
 
 
+# READ-AC1, AC 1
+@pytest.mark.parametrize("kind", ["a failed turn", "a say turn"])
+def test_a_turn_that_adds_nothing_starts_the_quiet_time_anew(kind: str) -> None:
+    async def run() -> None:
+        clock = SteppingClock()
+        failed = [refused("no")] if kind == "a failed turn" else []
+        claude = FakeClaude(
+            words("Noon."), words("Still noon."), *failed, words("One."), reading_reply()
+        )
+        async with talking(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await turn(rig, "Second?")
+            await noted(2)
+
+            clock.advance(240)
+            if failed:
+                await turn(rig, "Failing?")
+            else:
+                assert await rig.service.say("Dinner is ready.") is None
+            clock.advance(120)  # 6 minutes after the last exchange
+            await turn(rig, "Third?")
+            await noted(3 + len(failed))
+
+            await quiet_time_passes(rig, clock)
+            exchanges = await reading(claude, 3 + len(failed))
+
+        assert [said["question"] for said in exchanges] == ["First?", "Second?", "Third?"]
+
+    asyncio.run(run())
+
+
 # READ-AC2, AC 1
 def test_only_answered_turns_join_the_conversation() -> None:
     pending = Reply(text="A longer text", spoken="I will send it by Telegram", pending=True)

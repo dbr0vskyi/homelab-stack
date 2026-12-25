@@ -33,12 +33,7 @@ from telegram.ext import (
 from homespeaker import agent, outbox
 from homespeaker.agent_evaluation import PRICES
 from homespeaker.brain.client import Incoming, Source, ask
-from homespeaker.brain.messages import (
-    COULD_NOT_ANSWER,
-    COULD_NOT_FINISH,
-    NOT_FINISHED,
-    TASK_LEAD,
-)
+from homespeaker.brain.messages import TASK_LEAD
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
 from homespeaker.logs import withheld
@@ -65,11 +60,8 @@ REJECTED = "Telegram rejected the token in TELEGRAM_BOT_TOKEN."
 
 # How long the bot waits for the brain before the answer comes as `pending` (TGB-B24).
 WAIT_SECONDS = 60.0
-# How long after its last exchange a chat's conversation ends and is read (READ-B6).
+# How long a chat stays quiet before its conversation ends and is read (READ-B6).
 CONVERSATION_QUIET_SECONDS = 30 * 60.0
-# What the brain sends in place of a late answer that will not come. The changes that
-# the run made may follow on further lines.
-_NOTICES = (COULD_NOT_ANSWER, COULD_NOT_FINISH, NOT_FINISHED)
 
 # How long Telegram holds a request open while there is no message.
 _POLL_SECONDS = 50
@@ -169,7 +161,9 @@ class Chat:
         await self._presses.dispatched_done()
 
     async def greet(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
-        await _message(update).reply_text(GREETING)
+        message = _message(update)
+        self._readings.heard(conversation(message.chat_id))  # a message too (READ-B6)
+        await message.reply_text(GREETING)
 
     async def hint(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         """Answer a service message: nobody asked anything, so it is no case."""
@@ -177,6 +171,7 @@ class Chat:
 
     async def refuse(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         message = _message(update)
+        self._readings.heard(conversation(message.chat_id))  # a message too (READ-B6)
         try:
             await message.reply_text(TEXT_ONLY)
         finally:  # a case also when the hint cannot be sent
@@ -190,83 +185,73 @@ class Chat:
         message = _message(update)
         question = message.text or ""
         chat = conversation(message.chat_id)
-        # From its arrival the text holds its conversation off from ending (READ-B6).
-        token = self._readings.begin(chat, question)
-        # Set once the token has its end: joined, or kept for a late answer.
-        settled = False
-        try:
-            # In a private chat the chat's number is the account's.
-            async with self._turns[message.chat_id]:
-                asked_at = utc_now()
-                async with _typing(message):
-                    # It never raises for a failure: `reply.text` then says so to the person.
-                    reply = await ask(
-                        Incoming(question, chat, Source.TELEGRAM),
-                        wait_seconds=WAIT_SECONDS,
+        # On its arrival, before the chat's lock: a text starts the quiet time of its
+        # conversation anew, whatever becomes of it (READ-B6).
+        self._readings.heard(chat)
+        # In a private chat the chat's number is the account's.
+        async with self._turns[message.chat_id]:
+            asked_at = utc_now()
+            async with _typing(message):
+                # It never raises for a failure: `reply.text` then says so to the person.
+                reply = await ask(
+                    Incoming(question, chat, Source.TELEGRAM),
+                    wait_seconds=WAIT_SECONDS,
+                )
+            # Only an answer can be marked: the text of a failed or pending reply is none.
+            details = None
+            if reply.failure is None and not reply.pending:
+                details = details_of(
+                    asked_at=asked_at,
+                    way_in=WayIn.TELEGRAM,
+                    question=question,
+                    earlier=[reply.earlier] if reply.earlier else [],
+                    tool_calls=reply.tool_calls if reply.every_tool_call else None,
+                    model_calls=reply.model_calls,
+                )
+            sent = False
+            undelivered: str | None = None
+            try:
+                parts = _parts(reply.text)
+                kept_id = await send_answer(
+                    lambda part, markup: message.reply_text(part, reply_markup=markup),
+                    parts,
+                    self._answers,
+                    details,
+                    chat,
+                )
+                sent = True
+                # Telegram took an answer (READ-B2). A late one joins from the outbox.
+                if details is not None and parts:
+                    self._readings.join(chat, _written(question, reply.text, asked_at, kept_id))
+            except TelegramError as error:
+                undelivered = type(error).__name__
+                raise
+            finally:
+                failure = reply.failure
+                # The brain writes the entry of a pending question when its run ends.
+                if not reply.pending:
+                    await asyncio.to_thread(
+                        self._journal.record,
+                        SOURCE,
+                        reply.model_calls,
+                        failed_stage=failure.stage if failure else None,
+                        cause=failure.kind if failure else None,
                     )
-                # The late answer of a pending reply joins when the outbox delivers it.
-                settled = reply.pending
-                if reply.pending:
-                    self._readings.await_late(chat, token)
-                # Only an answer can be marked: the text of a failed or pending reply is none.
-                details = None
-                if reply.failure is None and not reply.pending:
-                    details = details_of(
-                        asked_at=asked_at,
+                await self._notes.note(
+                    Question(
                         way_in=WayIn.TELEGRAM,
-                        question=question,
-                        earlier=[reply.earlier] if reply.earlier else [],
-                        tool_calls=reply.tool_calls if reply.every_tool_call else None,
-                        model_calls=reply.model_calls,
+                        question=message.text,
+                        # The text of a failed or pending reply is not an answer.
+                        answer=None if failure or reply.pending else reply.text,
+                        tool_calls=reply.tool_calls,
+                        every_tool_call=reply.every_tool_call,
+                        earlier=reply.earlier,
+                        failure=(failure.stage, failure.kind) if failure else None,
+                        undelivered=undelivered,
+                        sent=sent,
+                        pending=reply.pending,
                     )
-                sent = False
-                undelivered: str | None = None
-                try:
-                    parts = _parts(reply.text)
-                    kept_id = await send_answer(
-                        lambda part, markup: message.reply_text(part, reply_markup=markup),
-                        parts,
-                        self._answers,
-                        details,
-                        chat,
-                    )
-                    sent = True
-                    if details is not None and parts:  # Telegram took an answer (READ-B2)
-                        said = _written(question, reply.text, asked_at, kept_id)
-                        self._readings.join(chat, said, token)
-                        settled = True
-                except TelegramError as error:
-                    undelivered = type(error).__name__
-                    raise
-                finally:
-                    failure = reply.failure
-                    # The brain writes the entry of a pending question when its run ends.
-                    if not reply.pending:
-                        await asyncio.to_thread(
-                            self._journal.record,
-                            SOURCE,
-                            reply.model_calls,
-                            failed_stage=failure.stage if failure else None,
-                            cause=failure.kind if failure else None,
-                        )
-                    await self._notes.note(
-                        Question(
-                            way_in=WayIn.TELEGRAM,
-                            question=message.text,
-                            # The text of a failed or pending reply is not an answer.
-                            answer=None if failure or reply.pending else reply.text,
-                            tool_calls=reply.tool_calls,
-                            every_tool_call=reply.every_tool_call,
-                            earlier=reply.earlier,
-                            failure=(failure.stage, failure.kind) if failure else None,
-                            undelivered=undelivered,
-                            sent=sent,
-                            pending=reply.pending,
-                        )
-                    )
-        finally:
-            if not settled:  # a failure, a send that failed or a stop: nothing to read
-                self._readings.release(chat, token)
+                )
 
     async def log_error(self, _: object, context: ContextTypes.DEFAULT_TYPE) -> None:
         # The type only: a message could quote what was written (TGB-B12).
@@ -394,13 +379,9 @@ async def deliver(
             # Only the late answer to a written question has these details and no
             # lead of a background task. A reminder or a notice has none (READ-B3).
             details = message.details
-            if details is None:
-                # A notice says that a text of its chat gets no answer. One without a
-                # conversation is about a spoken question.
-                if message.conversation is not None and message.text.startswith(_NOTICES):
-                    readings.give_up(message.conversation)
-            elif (
-                parts
+            if (
+                details is not None
+                and parts
                 and details.way_in is WayIn.TELEGRAM
                 and not message.text.startswith(TASK_LEAD)
             ):

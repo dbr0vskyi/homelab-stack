@@ -81,7 +81,7 @@ _TTS_URL = "http://homespeaker.invalid/answer"
 # What the journal calls a spoken question.
 _SOURCE = "speaker"
 # The one conversation that is held for reading here (conversation-reading.spec.md).
-_CONVERSATION_KEY = "speaker"
+CONVERSATION_KEY = "speaker"
 # How many chunks of microphone audio wait for the recorder at most: about 30 s.
 _INPUT_CHUNKS = 1024
 
@@ -195,9 +195,8 @@ class Turn:
         self._answer: str | None = None
         self._audio_sent = False
         self._sentences_sent = 0  # how many of the answer's sentences were sent whole
-        # For the reading: this turn holds the conversation off from ending, and
-        # joins it with what was remembered and whether a wake word cut that.
-        self._token = parts.readings.begin(_CONVERSATION_KEY, None)
+        # For the reading: this turn joins the conversation with what was remembered
+        # and whether a wake word cut that.
         self.asked_at = utc_now()  # set again when the agent is asked
         self._remembered: tuple[Exchange, bool] | None = None
         # Whether the whole answer reached the device, and whether a part was lost.
@@ -344,7 +343,6 @@ class Turn:
         """
         pending = reply is not None and reply.pending
         if self._remembered is None or done is None or not meant or pending:
-            self.parts.readings.release(_CONVERSATION_KEY, self._token)
             return
         exchange, interrupted = self._remembered
         read_aloud = self._sent_sentences(exchange.answer) if interrupted else exchange.answer
@@ -360,7 +358,7 @@ class Turn:
             spoken=read_aloud,
         )
         self.parts.readings.join(
-            _CONVERSATION_KEY,
+            CONVERSATION_KEY,
             ReadExchange(
                 question=exchange.question,
                 answer=exchange.answer,
@@ -370,7 +368,6 @@ class Turn:
                 details=details,
                 kept_id=None,  # kept only once it has a finding (FIND-B2)
             ),
-            self._token,
         )
 
     def _sent_sentences(self, answer: str) -> str:

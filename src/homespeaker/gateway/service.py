@@ -45,7 +45,13 @@ from homespeaker.gateway.connection import keep_connected
 from homespeaker.gateway.device import DeviceClient, make_device
 from homespeaker.gateway.follow_up import FOLLOW_UP_PHRASE, FollowUps
 from homespeaker.gateway.timetable_ahead import keep_timetable_ahead
-from homespeaker.gateway.turn import ANSWER_SECONDS, APOLOGY, Turn, TurnParts
+from homespeaker.gateway.turn import (
+    ANSWER_SECONDS,
+    APOLOGY,
+    CONVERSATION_KEY,
+    Turn,
+    TurnParts,
+)
 from homespeaker.journal import Journal
 from homespeaker.marked.answers import Finding
 from homespeaker.marked.store import AnswerStore, findings_tidied
@@ -168,6 +174,9 @@ class GatewayService:
         follow_up = wake_word_phrase == FOLLOW_UP_PHRASE
         # Neither a `say` turn nor a follow-up turn starts on a wake word.
         self._end_turn(close=False, wake_word=not say and not follow_up)
+        # Every turn starts the quiet time of the speaker's conversation anew, also one
+        # that adds nothing to it (READ-B5).
+        self.readings.heard(CONVERSATION_KEY)
         # Whatever starts, no follow-up turn is expected after it.
         asked = self._parts.follow_ups.take_asked()
         request, self._request = self._request, None

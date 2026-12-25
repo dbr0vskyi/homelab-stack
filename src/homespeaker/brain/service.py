@@ -45,8 +45,6 @@ from homespeaker.brain.assistant import (
 )
 from homespeaker.brain.client import socket_path
 from homespeaker.brain.messages import (
-    COULD_NOT_ANSWER,
-    COULD_NOT_FINISH,
     NOT_REACHED,
     TASK_LEAD,
     Failure,
@@ -87,6 +85,8 @@ STOP_SECONDS = 10.0  # what a stop gives the runs under way
 REMINDER_CHECK_SECONDS = 5.0
 TASK_CHECK_SECONDS = 5.0  # between two tries of what is left of an ended task
 
+COULD_NOT_FINISH = "Sorry, I could not finish that. Please try again."
+COULD_NOT_ANSWER = "Sorry, I could not answer that. Please try again."
 TOO_LATE = "Sorry, I could not finish that in time."
 NOT_FINISHED = web_addresses.NOT_FINISHED
 WORKING_ON_IT = "I'm looking into it. I'll send you the answer on Telegram."

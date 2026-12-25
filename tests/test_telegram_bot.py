@@ -1349,49 +1349,55 @@ def test_answers_and_a_late_answer_are_read_and_their_findings_kept(
 
 
 @pytest.mark.parametrize(
-    "notice",
+    ("sent", "asked_at", "read"),
     [
-        "Sorry, I could not answer that. Please try again.",
-        "Sorry, I could not finish that. Please try again.\nA feature request was noted.",
-        "Sorry, the work was not finished: I was stopped. Please ask again.",
+        ({"text": "Three?"}, 59 * 60 - 1, ["One?", "Two?", "Four?"]),
+        ({"text": "Three?"}, 59 * 60, ["One?", "Two?"]),
+        (START, 59 * 60 - 1, ["One?", "Two?", "Four?"]),
+        (
+            {"photo": [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]},
+            59 * 60 - 1,
+            ["One?", "Two?", "Four?"],
+        ),
     ],
-    ids=["failed", "cut off at a limit", "stopped"],
+    ids=["a failed text", "a failed text, at the end", "a command", "a photo"],
 )
 # READ-AC1, AC 1
-def test_a_text_whose_answer_will_not_come_holds_its_conversation_off_no_more(
-    monkeypatch: pytest.MonkeyPatch, notice: str
+def test_a_message_that_adds_nothing_starts_the_quiet_time_anew(
+    monkeypatch: pytest.MonkeyPatch, sent: dict[str, Any], asked_at: int, read: list[str]
 ) -> None:
     monkeypatch.setattr(held, "TICK_SECONDS", 0.01)
-    quick_tries(monkeypatch)
     clock = [0.0]  # the time that the readings see, moved by the test
     monkeypatch.setattr(bot, "Readings", functools.partial(held.Readings, clock=lambda: clock[0]))
     claude = ClaudeOfTheBot()
     telegram = FakeTelegram(update(1, text="One?"), update(2, text="Two?"))
-
-    def leave_the_notice(_: int) -> None:
-        """As the brain does when the run of a pending question ends without an answer."""
-        if telegram.sent[-1] == (OWNER, "Wait."):
-            outbox.send(Settings(), notice, conversation=f"telegram-{OWNER}")
-        elif telegram.sent[-1] == (OWNER, notice):
-            clock[0] = 30 * 60  # the quiet time after the last exchange has passed
+    # Only a text is asked of the brain, and only a question has a journal entry.
+    failed: list[Reply] = [failure()] if sent == {"text": "Three?"} else []
+    entries = 2 + len(failed)
 
     def done() -> bool:
         if clock[0] == 0 and len(journalled()) == 2:
             clock[0] = 29 * 60
-            telegram.updates.append(update(3, text="Three?"))
+            telegram.updates.append(update(3, **sent))
+        elif clock[0] == 29 * 60 and len(telegram.sent) == 3 and len(journalled()) == entries:
+            clock[0] = asked_at
+            # Its arrival ends what is due, so the reading shows whether this was.
+            telegram.updates.append(update(4, text="Four?"))
+        elif clock[0] == asked_at and len(journalled()) == entries + 1:
+            clock[0] = asked_at + 30 * 60
         return len(claude.readings) == 1
 
-    telegram.on_send = leave_the_notice
     telegram.done = done
-    brain = FakeBrain("Noon.", "Soon.", Reply("Wait.", pending=True))
+    brain = FakeBrain("Noon.", "Soon.", *failed, "Then.")
 
     assert run(monkeypatch, telegram, claude, brain=brain) == 0
 
-    assert claude.readings == [[("One?", "Noon.", False, False), ("Two?", "Soon.", False, False)]]
+    [exchanges] = claude.readings
+    assert [question for question, *_ in exchanges] == read
 
 
-# READ-AC1, AC 1
-def test_a_reminder_leaves_a_text_awaiting_its_late_answer(
+# READ-AC1, READ-AC3, AC 1
+def test_a_late_answer_within_the_quiet_time_of_its_text_joins(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(held, "TICK_SECONDS", 0.01)

@@ -351,53 +351,29 @@ def test_a_conversation_ends_after_its_quiet_time(clean_env: Path) -> None:
 
 
 # READ-AC1, AC 1
-def test_a_turn_under_way_holds_its_conversation_off(clean_env: Path) -> None:
+@pytest.mark.parametrize(
+    ("next_at", "read"),
+    [(240 + QUIET - 1, [[1, 2, 3]]), (240 + QUIET, [[1, 2]])],
+    ids=["one second before the end", "at the end"],
+)
+def test_a_turn_or_message_starts_the_quiet_time_anew(
+    clean_env: Path, next_at: float, read: list[list[int]]
+) -> None:
     rig = Rig(reading_reply())
 
     async def go() -> None:
         rig.join(1, 2)
         rig.now = 240
-        token = rig.readings.begin(CHAT, None)
-        rig.now = 360  # more than the quiet time after the last exchange
-        rig.readings.check()
-        rig.readings.join(CHAT, exchange(3), token)
+        rig.readings.heard(CHAT)  # it adds nothing yet, and may never
+        rig.now = next_at
+        rig.join(3)  # ends what is due before it joins
         rig.end()
         await rig.calls(1)
         await rig.readings.close()
 
     asyncio.run(go())
 
-    assert rig.asked() == [[1, 2, 3]]
-
-
-# READ-AC1, AC 1
-@pytest.mark.parametrize(
-    ("released", "ended_at"),
-    [
-        (True, QUIET),  # a released token holds nothing off
-        (False, 240 + QUIET),  # one that is never ended holds off for the quiet time only
-    ],
-)
-def test_a_turn_that_adds_nothing(clean_env: Path, released: bool, ended_at: float) -> None:
-    rig = Rig(reading_reply(), reading_reply())
-
-    async def go() -> None:
-        rig.join(1, 2)
-        rig.now = 240
-        token = rig.readings.begin(CHAT, "slow")
-        if released:
-            rig.readings.release(CHAT, token)
-        rig.now = ended_at
-        rig.readings.begin(CHAT, "next")  # ends what is due
-        await rig.calls(1)
-        rig.join(3, 4)
-        rig.end()
-        await rig.calls(2)
-        await rig.readings.close()
-
-    asyncio.run(go())
-
-    assert rig.asked() == [[1, 2], [3, 4]]
+    assert rig.asked() == read
 
 
 # READ-AC4, AC 2
@@ -453,8 +429,8 @@ def test_readings_run_one_after_another_and_hold_nothing_up(clean_env: Path) -> 
         rig.end()
         await held.call(0)
         # While a call has not returned, exchanges are taken as ever.
-        token = rig.readings.begin(3, None)
-        rig.readings.join(3, exchange(5), token)
+        rig.readings.heard(3)
+        rig.join(5, key=3)
         rig.join(6, key=3)
         rig.end()
         await asyncio.sleep(0.05)  # time for a second call to begin, if one could
@@ -655,9 +631,8 @@ def test_with_no_answers_kept_nothing_is_held(
     rig = Rig()
 
     async def go() -> None:
-        token = rig.readings.begin(CHAT, "q")
-        rig.readings.join(CHAT, exchange(1), token)
-        rig.join(2)
+        rig.readings.heard(CHAT)
+        rig.join(1, 2)
         rig.end()
         await asyncio.sleep(0.05)
         await rig.readings.close()
