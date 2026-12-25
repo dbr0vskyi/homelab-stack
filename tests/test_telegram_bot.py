@@ -1359,8 +1359,16 @@ def test_answers_and_a_late_answer_are_read_and_their_findings_kept(
             59 * 60 - 1,
             ["One?", "Two?", "Four?"],
         ),
+        # What Telegram writes about something the account did, such as a pin.
+        ({"new_chat_title": "Home"}, 59 * 60 - 1, ["One?", "Two?", "Four?"]),
     ],
-    ids=["a failed text", "a failed text, at the end", "a command", "a photo"],
+    ids=[
+        "a failed text",
+        "a failed text, at the end",
+        "a command",
+        "a photo",
+        "a service message",
+    ],
 )
 # READ-AC1, AC 1
 def test_a_message_that_adds_nothing_starts_the_quiet_time_anew(

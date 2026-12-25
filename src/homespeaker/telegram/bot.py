@@ -167,7 +167,9 @@ class Chat:
 
     async def hint(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         """Answer a service message: nobody asked anything, so it is no case."""
-        await _message(update).reply_text(TEXT_ONLY)
+        message = _message(update)
+        self._readings.heard(conversation(message.chat_id))  # a message too (READ-B6)
+        await message.reply_text(TEXT_ONLY)
 
     async def refuse(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         message = _message(update)
