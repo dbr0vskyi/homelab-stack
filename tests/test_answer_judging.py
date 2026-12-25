@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,7 +41,7 @@ from homespeaker.evaluation.report import ReportedExchange
 from homespeaker.feedback import history
 from homespeaker.journal import Journal
 from homespeaker.judging import brain as brain_judging
-from homespeaker.judging import traces, waiting
+from homespeaker.judging import ledger, traces, waiting
 from homespeaker.marked.answers import (
     Details,
     Finding,
@@ -664,6 +665,90 @@ def test_an_answer_read_aloud_is_judged_by_the_words_read(
     helpful, grounded, _ = sent_data(claude)
     assert (helpful["answer"], helpful["spoken"], helpful["earlier"]) == (answer, as_spoken, [])
     assert grounded["tool_calls"] is None
+
+
+def gone_entry() -> ledger.Entry:
+    """An unfinished ledger entry whose words are gone: no waiting file, no kept answer."""
+    entry = ledger.Entry(asked_at=ASKED, way_in=WayIn.SPEAKER, brain_started_at=ASKED, done=False)
+    with ledger.locked(Settings()):
+        ledger.write(Settings(), entry)
+    return entry
+
+
+# AJUD-AC22
+def test_an_entry_whose_words_are_gone_is_finished_from_what_is_read_under_the_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    judge_pass(judge_claude())  # the first pass notes the baseline
+    entry = gone_entry()
+    rejudged = entry.model_copy(
+        update={
+            "results": [
+                ledger.Result(
+                    quality=judge.QUALITIES[0],
+                    model="judge-model",
+                    prompt_version="v1",
+                    verdict=None,
+                    cost=0.5,
+                    at=ASKED,
+                )
+            ]
+        }
+    )
+    real_read_all = ledger.read_all
+    reads: list[int] = []
+
+    def read_then_get_rejudged(settings: Settings) -> dict[str, ledger.Entry]:
+        found = real_read_all(settings)
+        reads.append(1)
+        if len(reads) == 1:  # the rejudging command writes after the pass's first read
+            with ledger.locked(settings):
+                ledger.write(settings, rejudged)
+        return found
+
+    monkeypatch.setattr(ledger, "read_all", read_then_get_rejudged)
+
+    judge_pass(judge_claude())
+
+    [after] = real_read_all(Settings()).values()
+    assert after.done
+    assert [result.cost for result in after.results] == [0.5]
+
+
+# AJUD-AC22
+def test_the_brain_writes_the_ledger_only_under_its_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    judge_pass(judge_claude())
+    gone_entry()
+    wait_for_judge("Q?")
+    held = []
+    outside: list[str] = []
+    real_locked = ledger.locked
+    real_write = ledger.write
+
+    @contextmanager
+    def locked(settings: Settings) -> Iterator[None]:
+        with real_locked(settings):
+            held.append(1)
+            try:
+                yield
+            finally:
+                held.pop()
+
+    def write(settings: Settings, entry: ledger.Entry) -> None:
+        if not held:
+            outside.append(entry.name)
+        real_write(settings, entry)
+
+    monkeypatch.setattr(ledger, "locked", locked)
+    monkeypatch.setattr(ledger, "write", write)
+
+    judge_pass(judge_claude(3))
+
+    assert outside == []
+    assert all(entry.done for entry in ledger.read_all(Settings()).values())
+    assert len(ledger.read_all(Settings())) == 2
 
 
 def left_out_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
