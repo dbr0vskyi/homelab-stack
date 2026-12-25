@@ -15,7 +15,10 @@ import anthropic
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from homespeaker.agent_evaluation import PRICES
 from homespeaker.clock import utc_now
+from homespeaker.costs import calls_cost
+from homespeaker.journal import Usage
 from homespeaker.marked.answers import Verdict
 from homespeaker.reading import call
 from homespeaker.reading.held import MAX_EXCHANGES
@@ -122,6 +125,9 @@ class Report:
     wrong_bad: list[str] = field(default_factory=list)
     missed_bad: list[str] = field(default_factory=list)
     no_result: list[str] = field(default_factory=list)
+    # The model of the calls and what each reply that came back was billed for (RDEV-B7).
+    model: str = ""
+    usage: list[Usage] = field(default_factory=list)
 
     @property
     def passed(self) -> bool:
@@ -136,14 +142,20 @@ class Report:
         return [
             f"Read: {self.read}",
             *(f"{heading}: {', '.join(entries) or 'none'}" for heading, entries in listed),
+            self._cost_line(),
         ]
+
+    def _cost_line(self) -> str:
+        if self.model not in PRICES:
+            return f"Cost: not known (no price is held for {self.model})"
+        return f"Cost: ${calls_cost(self.usage):.4f}"
 
 
 def evaluate(
     client: anthropic.Anthropic, settings: Settings, cases: Sequence[ReadingCase]
 ) -> Report:
     """Read each case as a conversation of the home is read, one after another."""
-    report = Report()
+    report = Report(model=settings.llm_model)
     for case in cases:
         report.read += 1
         expected = {one.answer for one in case.expect if one.verdict is Verdict.BAD}
@@ -152,6 +164,14 @@ def evaluate(
         left_out = len(case.exchanges) - len(given)
         try:
             reply = call.call(client, settings, given)
+            # Counted before the reply is read: a reply with no result was billed too.
+            report.usage.append(
+                Usage(
+                    model=settings.llm_model,
+                    input_tokens=reply.usage.input_tokens,
+                    output_tokens=reply.usage.output_tokens,
+                )
+            )
             findings = call.findings_of(reply, given, utc_now())
         except Exception:  # as in the home, any failure means there is no result
             report.no_result.append(case.id)

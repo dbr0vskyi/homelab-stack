@@ -22,7 +22,9 @@ from homespeaker.reading.evaluation import load_cases
 from tests.conftest import REPO_ROOT
 from tests.test_agent import API_KEY, FakeClaude, Reply, message, text, words
 
-MODEL = "claude-test-model"
+MODEL = "claude-haiku-5-5"  # a model with a held price
+UNPRICED = "claude-test-model"
+CALL_TOKENS = (100_000, 0)  # $0.0100 at the held price of MODEL, with no long-prompt price
 CASE_FILE = Path("evals/conversation-readings.yaml")
 THANKS = "thanks after a bad answer"
 NO_BAD_SORTS = (
@@ -95,7 +97,9 @@ def reading_case(case_id: str, *bad: int, exchanges: int = 3) -> dict[str, Any]:
     }
 
 
-def reading(*bad: int, good: tuple[int, ...] = ()) -> dict[str, Any]:
+def reading(
+    *bad: int, good: tuple[int, ...] = (), tokens: tuple[int, int] = CALL_TOKENS
+) -> dict[str, Any]:
     """A reply that judges these answers, each by the exchange after it."""
     findings: list[dict[str, Any]] = [
         {
@@ -108,7 +112,7 @@ def reading(*bad: int, good: tuple[int, ...] = ()) -> dict[str, Any]:
         for verdict, answers in (("bad", bad), ("good", good))
         for answer in answers
     ]
-    return words(json.dumps({"findings": findings, "conversation": "It went so."}))
+    return words(json.dumps({"findings": findings, "conversation": "It went so."}), tokens)
 
 
 @pytest.fixture
@@ -149,6 +153,7 @@ def test_reading_eval_reads_each_case_as_the_home_does_and_leaves_nothing(
         "Wrong bad: none",
         "Missed bad: none",
         "No result: none",
+        "Cost: $0.0200",
     ]
     assert [request["model"] for request in claude.requests] == [MODEL, MODEL]
     first, second = (json.loads(one["messages"][0]["content"]) for one in claude.requests)
@@ -183,7 +188,7 @@ def test_reading_eval_lists_wrong_and_missed_bad_verdicts_apart(
         reading(2),
         reading(1, good=(2,)),
         reading(1),
-        message([text("{")], "max_tokens"),
+        message([text("{")], "max_tokens", CALL_TOKENS),
         httpx.ConnectError("no connection"),
     )
 
@@ -194,7 +199,35 @@ def test_reading_eval_lists_wrong_and_missed_bad_verdicts_apart(
         "Wrong bad: wrong (answer 2), good-expected (answer 1)",
         "Missed bad: missed (answer 2), cut-off (answer 2)",
         "No result: cut-off, unreachable",
+        # Four replies state tokens (the cut-off one too); the unreachable call adds nothing.
+        "Cost: $0.0400",
     ]
+
+
+# RDEV-AC7
+def test_reading_eval_says_that_the_cost_is_not_known_for_a_model_with_no_price(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("SPEAKER_LLM_MODEL", UNPRICED)
+    write_cases(folder, reading_case("plain"))
+    use_model(monkeypatch, reading())
+
+    assert cli.main(["reading-eval"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-1] == f"Cost: not known (no price is held for {UNPRICED})"
+
+
+# RDEV-AC7
+def test_reading_eval_counts_no_cost_for_a_failed_call(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_cases(folder, reading_case("unreachable"))
+    use_model(monkeypatch, httpx.ConnectError("no connection"))
+
+    assert cli.main(["reading-eval"]) == 1
+
+    assert capsys.readouterr().out.splitlines()[-1] == "Cost: $0.0000"
 
 
 # RDEV-AC3: a long case is read from its latest exchanges, as in the home.

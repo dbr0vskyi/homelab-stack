@@ -227,6 +227,7 @@ It asks the real model once for each case, which costs tokens, and keeps nothing
 - `Wrong bad`: answers judged `bad` that were not expected to be
 - `Missed bad`: answers expected `bad` that were not judged so
 - `No result`: cases where the call failed or the reply held no result; their expected `bad` answers count as missed too
+- `Cost`: what the calls cost in US dollars at the held prices, or that the cost is not known for a model with no held price
 
 It exits 0 when the last three say `none`, otherwise 1, and 2 when the key is missing or the file cannot be loaded. A missed or wrong `good` is not reported.
 
