@@ -158,35 +158,146 @@ New test files: `tests/test_answer_judging.py`, `tests/test_feedback_recording.p
 Goal: every sent answer's details name its trace and say whether the assistant had more earlier exchanges, and Telegram conversations have sessions.
 Weight: heavy (large-context)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 1.1 | test | R4, R5 | `tests/test_marked_answers.py` | MARK-AC29, MARK-AC30 | `details_of` takes `trace_id` and `earlier_cut`, a kept file holds and shows both, and a file without them reads as null and false | |
+| 1.2 | test | R5 | `tests/test_brain_client.py` | BASK-AC24 | A reply's `trace_id` and `earlier_cut` arrive as given, and a reply line without them reads as null and false | |
+| 1.3 | test | R4, R5 | `tests/test_brain_service.py` | BASK-AC24, MARK-AC30, BASK-AC23 | With the Phoenix key a reply and a late answer's details name the trace that was sent (the caller's for a handed-over question), without the key null; `earlier_cut` is true only for a written question whose chat memory held more questions than `earlier` carries, never for a spoken one | |
+| 1.4 | test | R5 | `tests/test_brain_tasks.py` | BTASK-AC22 | A task's details name the trace of its run, also when the message is left after a restart of the service; a tasks file without the columns `tasks.trace_id` and `notes.began` is taken over and a kept note gives back `began` | |
+| 1.5 | test | R5 | `tests/test_tracing.py` | FREC-AC1 | `send_run_trace` with `context` sends a trace with that trace id | |
+| 1.6 | test | R13 | `tests/test_telegram_bot.py` | TRACE-AC21, TRACE-AC11, TRACE-AC12 | Messages of one chat arrive at the brain with one session name of 32 hex digits; two chats differ; after 30 quiet minutes (moved clock) or a restart a new one, also with `SPEAKER_CASE_DAYS=0`; a command, service or non-text message restarts a running quiet time but begins no conversation; no INFO log line holds a name | |
+| 1.7 | test | R4, R5 | `tests/test_telegram_bot.py` | MARK-AC29, MARK-AC30 | The kept answer of a direct reply holds the reply's `trace_id` and `earlier_cut` | |
+| 1.8 | test | R5 | `tests/test_gateway_reading.py` | MARK-AC29 | A spoken answer kept for a finding holds the trace id of its turn, the same one for a handed-over question, and null without the Phoenix key | |
+| 1.9 | code | R4, R5 | `src/homespeaker/marked/answers.py` | | `Details` and `details_of` gain `trace_id: str \| None = None` and `earlier_cut: bool = False` | |
+| 1.10 | code | R4, R5 | `src/homespeaker/brain/messages.py` | | `Reply` gains `trace_id: str \| None = None` and `earlier_cut: bool = False` | |
+| 1.11 | code | R4 | `src/homespeaker/brain/reply_parts.py` | | Add `earlier_was_cut(messages, earlier)`: true where the memory before the run holds more `HumanMessage`s than 1 if `earlier` is set, else 0 | |
+| 1.12 | code | R5 | `src/homespeaker/tracing.py` | | `send_run_trace` gains `context: TraceContext \| None = None` and hands it to `_build_spans`, so the defaults keep existing callers | |
+| 1.13 | code | R5 | `src/homespeaker/brain/tasks.py` | | Add column `tasks.trace_id` (`TaskStore.begin(number, now, trace_id=None)`, read into `Task.trace_id: str \| None = None`) and column `notes.began` (`TaskNote.began: datetime \| None = None`), each added with `ALTER TABLE` to a file that lacks it; `_VERSION` stays 1. Existing tests call `begin` and `TaskNote` with the old arguments, which the defaults keep | |
+| 1.14 | code | R4, R5 | `src/homespeaker/brain/service.py` | | With `PHOENIX_API_KEY` set, draw a trace context at the start of each run that has no usable caller context, and hand it to `send_run_trace`; `_Run` and `_Ending` hold `trace_id` (32 hex digits, null without a key) and `_Run` holds `earlier_cut` (from the memory before a text run; false for voice and tasks); `_finish` puts both in a reply that holds an answer, before `with_basis`; `_late_details` and `_task_details` put them in the details; `_carry_task` passes the id to `begin`, `recover_tasks` reads it back, and `_end_task` sets `TaskNote.began` | |
+| 1.15 | code | R13 | `src/homespeaker/telegram/sessions.py` | | New `ChatSessions(clock=time.monotonic)` holding per chat, in memory, a name from `tracing.new_session_name` and the start of its quiet time: `message(chat)` returns the name, new where none or 30 minutes (given `CONVERSATION_QUIET_SECONDS`) have passed, and restarts the time; `heard(chat)` restarts it only if it has not run out; `joined(chat)` restarts it. Nothing of it is logged | |
+| 1.16 | code | R4, R5, R13 | `src/homespeaker/telegram/bot.py` | | `Chat` holds a `ChatSessions`; `answer` calls `message` beside `readings.heard`, before the chat's lock, and passes `Incoming.session_name`; `greet`, `hint` and `refuse` call `heard`; `joined` is called where an exchange joins the reading (in `answer` and in `deliver`, which gets the object as a parameter through `_deliver_always`); a direct answer's details take `reply.trace_id` and `reply.earlier_cut` | |
+| 1.17 | code | R5 | `src/homespeaker/gateway/turn.py` | | `settle` draws `trace_context` before `_join_conversation` if the Phoenix key is set and no hand-over drew one, and `_join_conversation` puts its trace id, as 32 hex digits, in the details | |
+
 ### Phase 2: Choosing answers and the waiting folder
 
 Goal: the bot and the gateway leave each answer that is picked at random or whose question is a case in the waiting folder, and old files go.
 Weight: heavy (large-context)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 2.1 | test | R16 | `tests/test_answer_judging.py` | AJUD-AC11, AJUD-AC12, AJUD-AC13 | New file. A left answer is a file of its user only, keys masked, holding what a kept answer holds plus `id`, `answer`, `chosen_for`; `tidy` removes files, `.tmp` rests and marks older than 48 hours and keeps those of 47; with `SPEAKER_CASE_DAYS=0` nothing is left; a failed write logs one warning by type only; the bot's and gateway's tidying runs without the brain | |
+| 2.2 | test | R2, R16 | `tests/test_answer_judging.py` | AJUD-AC2, AJUD-AC4, AJUD-AC11 | Bot: a sent direct answer with a forced pick waits as `random`, a case of its question leaves `bad_sign`, a random pick stays `random`, `NOT_DELIVERED` cases, failed and pending replies, reminders, notices and greetings leave nothing; `picked` draws 1 in 10 (`secrets.randbelow(10)`) | |
+| 2.3 | test | R1, R2, R16 | `tests/test_answer_judging.py` | AJUD-AC1, AJUD-AC2, AJUD-AC4 | Gateway: a spoken answer waits only once sent to its end or up to a wake word, `spoken` holding the sentences sent whole; a failed, pending, unmeant or unsent turn leaves nothing; a connection-stage reply failure does not stop it | |
+| 2.4 | test | R2, R16 | `tests/test_answer_judging.py` | AJUD-AC2, AJUD-AC11 | A late answer and a task's answer whose question the brain finds a case are left as `bad_sign` by the bot, whether the case mark or the sent mark comes first, also across a restart; a delivered one with a forced pick is `random` | |
+| 2.5 | code | R16 | `src/homespeaker/judging/__init__.py` | | New package with a docstring only | |
+| 2.6 | code | R2, R16 | `src/homespeaker/marked/store.py` | | Make `_masked` public as `masked`, and add `AnswerStore.all()`, every kept answer that can be read | |
+| 2.7 | code | R2, R16 | `src/homespeaker/judging/waiting.py` | | New module, importing no model library: the answer key (`asked_at` in UTC ISO joined to `way_in` by `\|`; name = first 32 hex of its SHA-256); `picked()` as `secrets.randbelow(10) == 0`; `Waiting(Details)` with `id` (`new_case_id`), `answer`, `chosen_for`; `leave(settings, details, answer, chosen_for)` (nothing with 0 case days or where the key's file exists; masked; written with `write_whole`; a failed write warns once with the type); the empty marks `judging/cases/<name>` and `judging/sent/<name>`; `take_cases(settings, store)` leaving `bad_sign` from the kept answer for each key with both marks and removing the case mark; `tidy` by modification time over 48 hours; the context manager `tidied(settings)` with an hourly thread | |
+| 2.8 | chore | R2 | `tests/conftest.py` | | Autouse fixture that makes `waiting.picked` return false unless a test requests a pick, so that no test depends on chance | |
+| 2.9 | code | R2 | `src/homespeaker/unanswered/notes.py` | | `Question` gains `on_case: Callable[[], None] \| None = None` (`repr=False`, `compare=False`); `Notes` runs it in a thread after it has kept a case by rule or by the check, except `NOT_DELIVERED`; `note_late_result` takes and passes it. Existing tests build `Question` without it | |
+| 2.10 | code | R2, R16 | `src/homespeaker/telegram/bot.py` | | After Telegram took a direct answer, `picked()` and `leave` as `random` in a thread, before noting; the `Question` gets an `on_case` that leaves `bad_sign`, neither for a failed or pending reply. `deliver`, once Telegram took a message with details and `case_days` is above 0, picks and leaves `random` and writes the sent mark; `_deliver_always` calls `take_cases` after each round; `run` holds `waiting.tidied` | |
+| 2.11 | code | R1, R2, R16 | `src/homespeaker/gateway/turn.py` | | In `settle`, before `_note`: for a real answer (meant, no `self.failure`, no pending reply, no reply failure but stage `connection`, an answer from `hand_over.given`, `answer_sent` or `_remembered` with a wake word) build details with `spoken` as the answer, or the sentences sent whole after a wake word, pick and leave `random` in a thread, and give the `Question` an `on_case` that leaves `bad_sign` | |
+| 2.12 | code | R16 | `src/homespeaker/gateway/service.py` | | `run` holds `waiting.tidied(settings)` beside `tidied` and `findings_tidied` | |
+| 2.13 | code | R2 | `src/homespeaker/brain/service.py` | | `_finish` computes the late details before `_note_run` and passes them; `_note_run`, where there are details, and `_note_held`, where `note.began` is set, give `note_late_result` an `on_case` that writes the case mark of that key (way in Telegram and `began` for a task) | |
 
 ### Phase 3: Recording thumbs and findings
 
 Goal: thumbs and findings reach the history and, with a key, their traces, through retries and removals.
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 3.1 | chore | R6, R7, R8 | `tests/fake_phoenix.py` | | Add a fake of the annotations: `POST /v1/trace_annotations?sync=true` (overwrite by trace, name and identifier; 404 for a trace not yet arrived) and `DELETE /v1/projects/homespeaker/trace_annotations`, with faults and recorded requests, standing in for `send_once` of `feedback.annotations`; the existing dataset fake is unchanged | |
+| 3.2 | test | R10 | `tests/test_feedback_recording.py` | FREC-AC10, FREC-AC11, FREC-AC12 | New file. A history line holds the listed fields and no word, account number or trace id; `prune` drops a line of 366 days and keeps one of 364; a failed write warns once by type | |
+| 3.3 | test | R8, R9, R15 | `tests/test_feedback_recording.py` | FREC-AC6, FREC-AC7, FREC-AC8, FREC-AC9 | Pending annotations: without key or trace id nothing is written or sent; the newest wish replaces an older one; key in the `Authorization` header only, no redirect followed, 5-second timeout; an outage pauses all (10 s doubling to 1 h) with one warning, again after a second outage; a 404 pauses that item only; a restart retries; an item over 37 days is dropped; a file changed while being sent is kept; no chat or account number in a body | |
+| 3.4 | test | R6, R7, R10 | `tests/test_feedback_recording.py` | FREC-AC4, FREC-AC5, FREC-AC10, FREC-AC16 | `pass_once`: what was there at the first pass is left out; a new or changed mark records `thumb` with verdict and reasons and adds a line; a mark taken back or deleted removes `thumb` only; a finding records `reaction` with verdict, kind and redacted sentence; the owner's `findings delete` (id and `--all`) removes it, ageing out and a start with 0 days do not; lines stay; an unreadable file changes nothing | |
+| 3.5 | test | R1, R8 | `tests/test_feedback_recording.py` | FREC-AC17, FREC-AC6 | With a request held open by an event, the brain still answers and `recording` exits without waiting for it, leaving the item pending; recording also runs with `SPEAKER_CASE_DAYS=0` | |
+| 3.6 | code | R10 | `src/homespeaker/feedback/__init__.py` | | New package with a docstring only | |
+| 3.7 | code | R10, R15 | `src/homespeaker/feedback/history.py` | | New: `Line` (`asked_at`, `way_in`, `name`, `verdict` or null, `reasons`, `kind`, `chosen_for`, `judge_model`, `prompt_version`, `prompts`, `models`, `fewer_earlier`); append and `prune` (older than 365 days by `asked_at`) on `feedback/history.jsonl` under `flock`, mode 0600; reading the lines; a failed write warns once with the type | |
+| 3.8 | code | R6, R7, R8, R9, R15 | `src/homespeaker/feedback/annotations.py` | | New: `record` and `remove` write one pending file per (name, identifier), nothing without key or trace id; bodies for `thumb` (`<trace id>:thumb`, `HUMAN`, `good` 1 or `bad` 0, `metadata.reasons`), `reaction` (`<trace id>:reaction`, `LLM`, redacted sentence, `metadata.kind` and `reasons`) and a result (`<trace id>:<model>:<prompt version>`, `LLM`, `judge.score_of`, redacted explanation, `metadata` of `model`, `prompt_version`, `error`, `chosen_for`, `fewer_earlier_exchanges`); sending with `phoenix_http.send_once` (POST `?sync=true`, DELETE with `name`, `identifier`, `delete_all=true`); delete the pending file only if unchanged, under `feedback/lock`; outage pauses, `feedback/outage`, `failure_reason` warning and the 37-day drop as the hand-off says | |
+| 3.9 | code | R7 | `src/homespeaker/marked/store.py` | | `delete_finding` writes the empty `feedback/deleted-findings/<answer id>` before it deletes; tidying by age writes none | |
+| 3.10 | code | R1, R6, R7, R8, R10 | `src/homespeaker/feedback/recorder.py` | | New: `pass_once` comparing `AnswerStore.all()` with `feedback/seen.json` (ids, key, trace id, prompts, models, verdict, reasons, finding's verdict, kind and `read_at`, no words), first run only writing the state; `chosen_for` of a line from a lookup by key that `pass_once` and `recording` take as a parameter (null where it has none); prune deletion marks over 40 days; `recording(settings)` as a daemon thread that prunes the history at start and hourly, runs the pass and the sending every 5 s, logs errors by type only and on exit sets its stop event and joins for at most 0.1 s | |
+| 3.11 | code | R1, R6, R7 | `src/homespeaker/brain/service.py` | | `_serve` runs `recorder.recording(settings)` around its wait, whatever `SPEAKER_CASE_DAYS` is | |
+
 ### Phase 4: Judging in the brain
 
 Goal: the brain judges chosen answers within the limits and records and journals each result.
 Weight: heavy (many-tests)
+
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 4.1 | test | R14 | `tests/test_journal.py` | JRN-AC24 | `record(..., judge=True)` writes one entry marked `judge` with time, way in, model and billing and no words; without it the line has no `judge` key | |
+| 4.2 | test | R14 | `tests/test_telegram_watch.py` | TGB-AC8, TGB-AC9 | A judge entry is not counted among yesterday's questions and its cost counts towards the spending amounts | |
+| 4.3 | test | R3 | `tests/test_brain_compose.py` | BSVC-AC10 | The brain service passes `SPEAKER_JUDGE_MODEL` and `SPEAKER_TIMEZONE` | |
+| 4.4 | test | R4 | `tests/test_answer_judging.py` | AJUD-AC8, AJUD-AC9 | The calls about a real answer hold question, earlier exchanges (an empty list where none), time, spoken, answer and tool calls (null where unknown, cut result not known), nothing of a mark, finding, case or `chosen_for`; a read-aloud answer is judged by the words read, or whole where none were | |
+| 4.5 | test | R3 | `tests/test_answer_judging.py` | AJUD-AC5, AJUD-AC6, AJUD-AC7, AJUD-AC14 | 10 answers a day and 7.50 dollars a month across restarts, counted left-out lines at INFO, no later judging of a left-out one without a new sign; an unpriced model judges nothing and one warning names it; a full journal loses no cost; an unreadable ledger entry means nothing is judged | |
+| 4.6 | test | R2, R16 | `tests/test_answer_judging.py` | AJUD-AC2, AJUD-AC3, AJUD-AC10, AJUD-AC11, AJUD-AC13, AJUD-AC15 | Bad signs choose kept and waiting answers, bad first; one judged answer is not judged again; a cut-short judging asks only the missing qualities; marks held at the first start are left out; the waiting file is deleted once judged or left out; with 0 case days the folder and marks are emptied and nothing judged; a verdict changes no answer and sends nothing | |
+| 4.7 | test | R1, R15 | `tests/test_answer_judging.py` | AJUD-AC1, BPRV-AC4 | With a judge call held open by an event a question is answered and the brain's judging exits without waiting; a failing pass logs the type only and no line above DEBUG holds a word of the answer | |
+| 4.8 | test | R4, R5 | `tests/test_feedback_recording.py` | FREC-AC1, FREC-AC2, FREC-AC3 | Each quality's result reaches the trace and the history with verdict, explanation, model, prompt version and `chosen_for`; a failed call is `error` without score; another judge's results stay; `fewer_earlier` follows `earlier_cut` | |
+| 4.9 | code | R14 | `src/homespeaker/journal.py` | | `Entry` and `record` gain `judge` (None, so left out of the line, when false) | |
+| 4.10 | code | R14 | `src/homespeaker/telegram/watch.py` | | `summary` leaves out entries marked `judge` | |
+| 4.11 | code | R2, R3 | `src/homespeaker/judging/ledger.py` | | New: one entry per answer key in `judging/answers/<name>.json` (`asked_at`, `way_in`, `trace_id`, `chosen_for`, `brain_started_at`, `done`, `results`, `left_out`, `seen`), no words, found by key or trace id; day count by `brain_started_at`, month cost from results; `judging/baseline.json`; the `flock` of `judging/lock`; removal once all times are over 40 days and no kept answer has the key; an unreadable entry means nothing is judged, one warning | |
+| 4.12 | code | R2, R4, R5, R10, R14, R15 | `src/homespeaker/judging/answer.py` | | New: `to_judge(details, answer)` as the hand-off says (`spoken or answer` where `details.spoken` is not None); `judge_one(...)` writes the ledger entry before the first call (none if it cannot), calls `judge.ask` for each asked quality, then writes result and `costs.calls_cost`, `Journal.record(way_in, calls, judge=True)` where a reply came, the history line (`error` without verdict) and `annotations.record`, with `fewer_earlier` as given | |
+| 4.13 | code | R1, R2, R3, R16 | `src/homespeaker/judging/brain.py` | | New: `pass_once` collecting unfinished entries, kept answers with a new `bad` mark or finding not in `seen` or the baseline, and waiting files (file's `chosen_for` wins), bad signs before random, oldest first; under the lock apply 10 a day then 7.50 dollars a month, record left out, delete the waiting file and log at INFO; `judging(settings, client)`: with 0 case days delete waiting files and both marks and start no thread, with an unpriced model warn once and judge nothing, else a daemon thread that writes the baseline at first start, loads prompts, passes every 5 s, prunes and tidies hourly, logs errors by type, and joins for at most 0.1 s | |
+| 4.14 | code | R6, R10 | `src/homespeaker/feedback/recorder.py` | | The `chosen_for` lookup of the history lines reads the ledger by key | |
+| 4.15 | code | R1, R2 | `src/homespeaker/brain/service.py` | | `_serve` runs `judging.brain.judging(settings, agent.make_client(settings))` around its wait, apart from `BrainService._background` | |
+| 4.16 | code | R3 | `docker-compose.yml` | | The brain's environment gains `SPEAKER_JUDGE_MODEL=${SPEAKER_JUDGE_MODEL:-}` | |
 
 ### Phase 5: The commands
 
 Goal: `homespeaker rejudge` judges held traces again and `homespeaker feedback` prints the history.
 Weight: heavy (many-tests)
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 5.1 | chore | R12 | `tests/fake_phoenix.py` | | Add a fake of `GET /v1/projects/homespeaker/spans` (time range, `parent_id=null`, `trace_id` lists, `limit` and `cursor` paging, ids in `context` or on the span, flat dotted attributes), standing in for `send_once` of `judging.traces` | |
+| 5.2 | test | R12 | `tests/test_answer_judging.py` | AJUD-AC16, AJUD-AC13, AJUD-AC14 | `rejudge` chooses the real answers of the time's traces (no `ask`, failed or deleted ones), prints number and most cost before any call, judges nothing on no or no input, `--yes` goes on; missing keys, 0 case days, unpriced model, unreadable Phoenix or no answers make no call | |
+| 5.3 | test | R12 | `tests/test_answer_judging.py` | AJUD-AC17, AJUD-AC20, AJUD-AC21, AJUD-AC3 | Keeps the earlier `chosen_for`, else `rejudged`; no earlier exchanges; tool calls of a whole trace, unknown without the brain's run; spoken true, false or unknown as the trace shows; `Background task: ` stripped; a quality with a verdict of the present judge is not asked again, an `error` is | |
+| 5.4 | test | R12 | `tests/test_answer_judging.py` | AJUD-AC18 | Its cost counts towards the month, it stops at 7.50 dollars and says so with the number left, and its answers count towards no day | |
+| 5.5 | test | R4, R12 | `tests/test_feedback_recording.py` | FREC-AC3, FREC-AC1 | A rejudged result says fewer earlier exchanges except for a background task, and lands on the trace it was read from | |
+| 5.6 | test | R11 | `tests/test_feedback_recording.py` | FREC-AC13, FREC-AC14 | `homespeaker feedback` prints per prompt version the share of passes of `random` answers with count and fewer-earlier count, `not enough yet` under 20, `unknown` and `error` apart, the latest thumb per answer and the findings, for the chosen days of `SPEAKER_TIMEZONE` | |
+| 5.7 | code | R12, R15 | `src/homespeaker/judging/traces.py` | | New: `answers(settings, start, end)` reads root spans then all spans of those traces (50 ids a request, paged) with `phoenix_http.send_once`, key in the header; builds each real answer (source `voice` or `telegram`, handed-over answer from the second `turn` span, spoken, tool calls, time, prompts, models, trace id) as the hand-off says | |
+| 5.8 | code | R3, R4, R12 | `src/homespeaker/judging/rejudge.py` | | New: the command: checks keys, case days, price; reads traces (`failure_reason`, non-zero exit); drops done qualities; prints model, number of answers and calls and the most cost (bytes of prompt, data and schema plus 1,000 input tokens and `judge.MAX_TOKENS` output at held prices); asks `Go on? [y/N]` unless `--yes` (`EOFError` is no); judges oldest first under the lock with `brain_started_at` unset, stops at 7.50 dollars; `fewer_earlier` false for a background task only; history `asked_at` from the entry or kept answer with that trace id, else the trace; sends pending annotations once, prints cost and failed calls, exits as `homespeaker judge` does | |
+| 5.9 | code | R11 | `src/homespeaker/feedback/report.py` | | New: `lines(history lines, first, last)` as the hand-off says | |
+| 5.10 | code | R11, R12 | `src/homespeaker/cli.py` | | Add `rejudge --since YYYY-MM-DD [--until] [--yes]` and `feedback [--since] [--until]` (days of `SPEAKER_TIMEZONE`, both included; `--until` today, `feedback`'s `--since` 29 days before), with imports inside the handlers and `redacted_logs` | |
+
 ### Phase 6: The documents
 
 Goal: the setup guide and `.env.example` say what is judged, recorded and limited, and how to turn it off.
 Weight: light
 
+| Row | Kind | Req | File | Proves | Change | Completed |
+|---|---|---|---|---|---|---|
+| 6.1 | test | R17 | `tests/test_answer_judging.py` | AJUD-AC19 | The setup guide names the answers that go to the model of `SPEAKER_JUDGE_MODEL` (random, bad sign, `rejudge`), tool results and guests' words, and both limits | |
+| 6.2 | test | R17 | `tests/test_feedback_recording.py` | FREC-AC15 | The setup guide says what is recorded on traces and in the history and that annotations go with the trace and lines after a year | |
+| 6.3 | test | R17 | `tests/test_outbox.py` | OUT-AC21 | The setup guide says to build and start the brain and the bot together, because until both are updated answers from the outbox can arrive without buttons | |
+| 6.4 | test | R17 | `tests/test_settings.py` | CFG-AC17, CFG-AC16 | `.env.example` and the setup guide say that `SPEAKER_CASE_DAYS=0` turns the judging of real answers off, and the judge's comment and table row name saved and real answers | |
+| 6.5 | docs | R17 | `docs/setup-guide.md` | | A section on judging real answers (which answers, tool results and guests' words, 10 a day and 7.50 dollars a month, what is recorded where and for how long, both commands as `docker compose --profile brain exec brain homespeaker …`, `SPEAKER_CASE_DAYS=0`); the `SPEAKER_JUDGE_MODEL` row stays one row and names saved and real answers; both sentences on what the spending alerts count (under the bot and under the smart agent) name judge calls; updating says to build and start brain, bot and gateway together (older bot sends outbox answers without buttons, older gateway or `marked` cannot read newly kept answers) | |
+| 6.6 | docs | R17 | `.env.example` | | The judge's comment names saved and real answers; `SPEAKER_CASE_DAYS`'s says that 0 turns the judging of real answers off | |
+
 ## 3. Verification
 
 - `make check`
 - `uv run pytest`
+
+| Criterion | Test | Command |
+|---|---|---|
+| AC 1 | `tests/test_answer_judging.py` | `uv run pytest` |
+| AC 2 | `tests/test_answer_judging.py` | `uv run pytest` |
+| AC 3 | `tests/test_answer_judging.py` | `uv run pytest` |
+| AC 4 | `tests/test_answer_judging.py` | `uv run pytest` |
+| AC 5 | `tests/test_feedback_recording.py` | `uv run pytest` |
+| AC 6 | `tests/test_feedback_recording.py` | `uv run pytest` |
+| AC 7 | `tests/test_feedback_recording.py` | `uv run pytest` |
+| AC 8 | `tests/test_feedback_recording.py` | `uv run pytest` |
+| AC 9 | `tests/test_feedback_recording.py` | `uv run pytest` |
+| AC 10 | `tests/test_feedback_recording.py` | `uv run pytest` |
+| AC 11 | `tests/test_feedback_recording.py` | `uv run pytest` |
+| AC 12 | `tests/test_answer_judging.py` | `uv run pytest` |
+| AC 13 | `tests/test_telegram_bot.py` | `uv run pytest` |
+| AC 14 | `tests/test_journal.py` | `uv run pytest` |
+| AC 15 | `tests/test_answer_judging.py` | `uv run pytest` |
+| AC 16 | `tests/test_answer_judging.py` | `uv run pytest` |
+| AC 17 | `tests/test_answer_judging.py` | `uv run pytest` |
 
 ## 4. Docs to update
 
