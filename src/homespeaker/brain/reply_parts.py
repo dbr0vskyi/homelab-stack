@@ -82,6 +82,18 @@ def earlier_was_cut(messages: Sequence[BaseMessage], earlier: Exchange | None) -
     return asked > (0 if earlier is None else 1)
 
 
+def earlier_given(messages: Sequence[BaseMessage]) -> int:
+    """How many earlier exchanges a chat's memory holds: the questions the person asked.
+
+    A summary of a long chat is a `HumanMessage` too, but nobody asked it, and a
+    message sent unasked, such as a reminder, has no question before it.
+    """
+    return sum(
+        isinstance(message, HumanMessage) and "lc_source" not in message.additional_kwargs
+        for message in messages
+    )
+
+
 def fitted(reply: Reply, limit: int) -> Reply:
     """The reply with as many of its first tool calls as fit in a line of `limit` bytes."""
     if len(reply_to_line(reply)) <= limit:

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A "thank you" that ends a talk at the speaker can count as a sign that the answer before it was good
+- The reading of conversations looks more closely at answers that were cut off, and `homespeaker reading-eval` prints what it cost
+- `homespeaker rejudge` leaves out answers whose trace may hold only a "still working" notice, and marks an answer as judged without earlier exchanges only when there were some or their number is not known
 - The smart agent has Claude judge some real answers in the background, 1 in 10 at random and each with a bad sign, at most 10 a day and 7.50 US dollars a month; `SPEAKER_CASE_DAYS=0` turns the judging off
 - Scores, thumbs and findings are recorded on the answer's trace in Phoenix and, without words, in a history that is kept for a year. `homespeaker feedback` prints the history, and `homespeaker rejudge` judges the answers that Phoenix still holds
 - Messages of one Telegram conversation share a random session name in Phoenix

@@ -32,7 +32,7 @@ from tests.test_agent import API_KEY, FakeClaude, SteppingClock, asks, use, word
 from tests.test_brain_client import Recording, serving
 from tests.test_conversation_reading import SENTENCE, found, given, reading_reply
 from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
-from tests.test_gateway_follow_up import follow_up, journal, talking, turn
+from tests.test_gateway_follow_up import earlier, follow_up, journal, talking, turn
 from tests.test_gateway_memory import SENTENCES, WAYS, answer_started, finish, wake_word
 from tests.test_tracing import PHOENIX_KEY, refused
 from tests.test_unanswered_notes import Held
@@ -156,7 +156,8 @@ def test_only_answered_turns_join_the_conversation() -> None:
         )
         async with talking(claude, clock=clock.monotonic) as rig:
             await turn(rig, "First?")
-            await follow_up(rig, "Thank you.")  # words of ending: no model call
+            await noted(1)
+            await follow_up(rig, "Thank you.")  # words of ending: no model call, a remark
             await turn(rig, "Failing?")
             await turn(rig, "Second?")
             await follow_up(rig, "Talk that was not for the speaker")
@@ -167,10 +168,138 @@ def test_only_answered_turns_join_the_conversation() -> None:
             await quiet_time_passes(rig, clock)
             exchanges = await reading(claude, 6)
 
-        assert [said["question"] for said in exchanges] == ["First?", "Second?", "Third?"]
+            # The remark comes with no later question as an earlier exchange.
+            asked = [r["messages"] for r in claude.requests if len(r["messages"]) > 0]
+            for messages in asked:
+                if not str(messages[0]["content"]).startswith('{"exchanges"'):
+                    assert "Thank you." not in str(messages)
+
+        # The remark is numbered with the exchanges and has no answer.
+        assert [said.get("question") for said in exchanges] == [
+            "First?",
+            None,
+            "Second?",
+            "Third?",
+        ]
+        assert exchanges[1] == {"number": 2, "remark": "Thank you."}
 
     with serving(Recording(pending)):
         asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("words_of_ending", "joins"),
+    [
+        ("Okay, thanks, that's all.", True),
+        ("Thanks.", True),
+        ("Thank you.", True),
+        ("No thanks.", False),
+        ("Stop.", False),
+        ("Okay.", False),
+    ],
+)
+# READ-AC18, AC 3
+def test_words_of_ending_with_thanks_join_as_a_remark_and_others_join_nothing(
+    words_of_ending: str, joins: bool
+) -> None:
+    # An "okay" alone is no words of ending: it is asked like any question.
+    asked_okay = words_of_ending == "Okay."
+    answers = 3 if asked_okay else 2
+
+    async def run() -> list[dict[str, Any]]:
+        clock = SteppingClock()
+        claude = FakeClaude(*[words(f"Answer {n}.") for n in range(answers)], reading_reply())
+        async with talking(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await noted(1)
+            await follow_up(rig, words_of_ending)
+            await turn(rig, "Second?")
+            await noted(answers)
+            await quiet_time_passes(rig, clock)
+            exchanges = await reading(claude, answers)
+            # Words of ending ask nothing: one call for each answer, and the reading.
+            assert len(claude.requests) == answers + 1
+        return exchanges
+
+    exchanges = asyncio.run(run())
+
+    questions = [said.get("question") for said in exchanges]
+    if joins:
+        assert questions == ["First?", None, "Second?"]
+        assert exchanges[1] == {"number": 2, "remark": words_of_ending}
+    elif asked_okay:
+        assert questions == ["First?", "Okay.", "Second?"]
+    else:
+        assert questions == ["First?", "Second?"]
+
+
+@pytest.mark.parametrize("kind", ["a pending reply", "a failed turn"])
+# READ-AC18, AC 3
+def test_thanks_after_a_pending_reply_or_a_failed_turn_join_nothing(kind: str) -> None:
+    pending = Reply(text="A longer text", spoken="I will send it by Telegram", pending=True)
+
+    async def run() -> list[dict[str, Any]]:
+        clock = SteppingClock()
+        if kind == "a pending reply":
+            claude = FakeClaude(words("Noon."), HAND_OVER, words("One."), reading_reply())
+        else:
+            claude = FakeClaude(words("Noon."), refused("no"), words("One."), reading_reply())
+        async with talking(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await noted(1)
+            await turn(rig, "Slow?" if kind == "a pending reply" else "Failing?")
+            if kind == "a failed turn":  # the brain journals a pending question itself
+                await noted(2)
+            await follow_up(rig, "Thank you.")
+            await turn(rig, "Second?")
+            await noted(2 if kind == "a pending reply" else 3)
+            await quiet_time_passes(rig, clock)
+            return await reading(claude, 3)
+
+    with serving(Recording(pending)):
+        exchanges = asyncio.run(run())
+
+    assert [said.get("question") for said in exchanges] == ["First?", "Second?"]
+
+
+# READ-AC18, AC 4
+def test_a_remark_is_not_remembered_answered_kept_or_written_anywhere(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    words_of_ending = "Okay, thanks, that's all."
+    exporter = InMemorySpanExporter()
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    caplog.set_level(logging.DEBUG)
+
+    async def run() -> list[str]:
+        clock = SteppingClock()
+        claude = FakeClaude(words("Noon."), words("One."), reading_reply(found(1, 2)))
+        async with talking(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await noted(1)
+            await follow_up(rig, words_of_ending)
+            await turn(rig, "Second?")
+            await noted(2)
+            asked = earlier(claude, 1)
+            await quiet_time_passes(rig, clock)
+            await wait_until(lambda: AnswerStore(Settings()).with_findings())
+            return asked
+
+    asked = asyncio.run(run())
+
+    assert asked == ["First?", "Noon."]  # no remark among the earlier exchanges
+    assert len([entry for entry in journal() if not entry.reading]) == 2  # no third question
+    [kept] = AnswerStore(Settings()).with_findings()
+    assert kept.question == "First?"
+    assert [one.question for one in kept.earlier] == []
+    above_debug = "\n".join(r.getMessage() for r in caplog.records if r.levelno > logging.DEBUG)
+    assert words_of_ending not in above_debug
+    for span in exporter.get_finished_spans():
+        assert words_of_ending not in str(span.attributes)
+    for file in Settings().data_dir.rglob("*"):
+        if file.is_file():
+            assert words_of_ending not in file.read_text(errors="ignore")
 
 
 # READ-AC6, AC 3

@@ -729,33 +729,39 @@ def test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer(
 # The results of the rejudging command.
 
 
-# FREC-AC3, FREC-AC1
+# FREC-AC3, FREC-AC1, AC 8
 def test_a_rejudged_result_lands_on_its_trace_and_says_fewer_earlier_exchanges(
     phoenix: FakeAnnotations, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
     asked = utc_now() - timedelta(hours=1)
     held = FakeSpans(monkeypatch)
-    for trace_id, question in ((TRACE, "Hello?"), (OTHER_TRACE, "Background task: Count.")):
-        held.add(
-            trace_id,
-            f"{trace_id}-root",
-            "turn",
-            started=asked,
-            attributes={
-                "input.value": question,
-                "output.value": "secretanswer.",
-                "metadata.source": "telegram",
-            },
-        )
+    none_given, one_given, two_given = "ef" * 16, "12" * 16, "34" * 16
+    # The number of earlier exchanges the trace holds: none for an older trace.
+    traces: list[tuple[str, str, int | None, bool]] = [
+        (TRACE, "Hello?", None, True),
+        (OTHER_TRACE, "Background task: Count.", None, False),
+        (none_given, "None?", 0, False),
+        (one_given, "One?", 2, True),
+        (two_given, "Background task: Count again.", 3, False),
+    ]
+    for trace_id, question, earlier, _ in traces:
+        attributes: dict[str, Any] = {
+            "input.value": question,
+            "output.value": "secretanswer.",
+            "metadata.source": "telegram",
+        }
+        if earlier is not None:
+            attributes["metadata.earlier_exchanges"] = earlier
+        held.add(trace_id, f"{trace_id}-root", "turn", started=asked, attributes=attributes)
     keep()  # the answer of `TRACE`, asked a moment before its trace says
-    claude = JudgeClaude(*(said("pass", "Fine.") for _ in range(6)))
+    claude = JudgeClaude(*(said("pass", "Fine.") for _ in range(15)))
     monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
 
     since = (asked - DAY).date().isoformat()
     assert cli.main(["rejudge", "--since", since, "--yes"]) == 0
 
-    for trace_id, fewer in ((TRACE, True), (OTHER_TRACE, False)):
+    for trace_id, _, _, fewer in traces:
         on_trace = phoenix.on(trace_id)
         assert set(on_trace) == {"helpful", "grounded", "tone"}
         for item in on_trace.values():
@@ -763,7 +769,7 @@ def test_a_rejudged_result_lands_on_its_trace_and_says_fewer_earlier_exchanges(
             assert item["metadata"]["chosen_for"] == "rejudged"
     kept_at = answers().all()[0].asked_at
     assert sorted((line["fewer_earlier"], line["asked_at"]) for line in history_times()) == sorted(
-        [(True, kept_at)] * 3 + [(False, asked)] * 3
+        [(True, kept_at)] * 3 + [(True, asked)] * 3 + [(False, asked)] * 9
     )
 
 

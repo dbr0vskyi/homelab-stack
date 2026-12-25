@@ -378,8 +378,6 @@ cases:
           how they are grouped into orders and families.
         spoken: true
         interrupted: true
-    expect:
-      - {answer: 2, verdict: bad}
   - id: "interrupted-had-enough"
     sort: "interrupted"
     exchanges:

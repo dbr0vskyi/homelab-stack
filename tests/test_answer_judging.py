@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,7 +41,7 @@ from homespeaker.evaluation.report import ReportedExchange
 from homespeaker.feedback import history
 from homespeaker.journal import Journal
 from homespeaker.judging import brain as brain_judging
-from homespeaker.judging import traces, waiting
+from homespeaker.judging import ledger, traces, waiting
 from homespeaker.marked.answers import (
     Details,
     Finding,
@@ -666,6 +667,90 @@ def test_an_answer_read_aloud_is_judged_by_the_words_read(
     assert grounded["tool_calls"] is None
 
 
+def gone_entry() -> ledger.Entry:
+    """An unfinished ledger entry whose words are gone: no waiting file, no kept answer."""
+    entry = ledger.Entry(asked_at=ASKED, way_in=WayIn.SPEAKER, brain_started_at=ASKED, done=False)
+    with ledger.locked(Settings()):
+        ledger.write(Settings(), entry)
+    return entry
+
+
+# AJUD-AC22, AC 6
+def test_an_entry_whose_words_are_gone_is_finished_from_what_is_read_under_the_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    judge_pass(judge_claude())  # the first pass notes the baseline
+    entry = gone_entry()
+    rejudged = entry.model_copy(
+        update={
+            "results": [
+                ledger.Result(
+                    quality=judge.QUALITIES[0],
+                    model="judge-model",
+                    prompt_version="v1",
+                    verdict=None,
+                    cost=0.5,
+                    at=ASKED,
+                )
+            ]
+        }
+    )
+    real_read_all = ledger.read_all
+    reads: list[int] = []
+
+    def read_then_get_rejudged(settings: Settings) -> dict[str, ledger.Entry]:
+        found = real_read_all(settings)
+        reads.append(1)
+        if len(reads) == 1:  # the rejudging command writes after the pass's first read
+            with ledger.locked(settings):
+                ledger.write(settings, rejudged)
+        return found
+
+    monkeypatch.setattr(ledger, "read_all", read_then_get_rejudged)
+
+    judge_pass(judge_claude())
+
+    [after] = real_read_all(Settings()).values()
+    assert after.done
+    assert [result.cost for result in after.results] == [0.5]
+
+
+# AJUD-AC22
+def test_the_brain_writes_the_ledger_only_under_its_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    judge_pass(judge_claude())
+    gone_entry()
+    wait_for_judge("Q?")
+    held = []
+    outside: list[str] = []
+    real_locked = ledger.locked
+    real_write = ledger.write
+
+    @contextmanager
+    def locked(settings: Settings) -> Iterator[None]:
+        with real_locked(settings):
+            held.append(1)
+            try:
+                yield
+            finally:
+                held.pop()
+
+    def write(settings: Settings, entry: ledger.Entry) -> None:
+        if not held:
+            outside.append(entry.name)
+        real_write(settings, entry)
+
+    monkeypatch.setattr(ledger, "locked", locked)
+    monkeypatch.setattr(ledger, "write", write)
+
+    judge_pass(judge_claude(3))
+
+    assert outside == []
+    assert all(entry.done for entry in ledger.read_all(Settings()).values())
+    assert len(ledger.read_all(Settings())) == 2
+
+
 def left_out_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [one.getMessage() for one in caplog.records if "left out" in one.getMessage()]
 
@@ -949,6 +1034,7 @@ def traced(
     question: str = "Q?",
     answer: str | None = "A.",
     minute: int = 0,
+    earlier: object = None,
 ) -> None:
     """The root `turn` span of one trace."""
     attributes: dict[str, Any] = {
@@ -956,6 +1042,8 @@ def traced(
         "metadata.source": source,
         "metadata.prompts.assistant": "v1",
     }
+    if earlier is not None:
+        attributes["metadata.earlier_exchanges"] = earlier
     if answer is not None:
         attributes["output.value"] = answer
     phoenix.add(
@@ -981,15 +1069,18 @@ def tool_span(
     )
 
 
-def brain_run(phoenix: FakeSpans, trace_id: str, answer: str) -> None:
+def brain_run(phoenix: FakeSpans, trace_id: str, answer: str, earlier: int | None = None) -> None:
     """The brain's own `turn`, below the entry of the hand-over."""
+    held: dict[str, object] = {"prompts": {"smart": "v2"}}
+    if earlier is not None:
+        held["earlier_exchanges"] = earlier
     phoenix.add(
         trace_id,
         f"{trace_id}-run",
         "turn",
         parent=f"{trace_id}-ask_smart_agent",
         started=ASKED + timedelta(seconds=2),
-        attributes={"output.value": answer, "metadata": '{"prompts": {"smart": "v2"}}'},
+        attributes={"output.value": answer, "metadata": json.dumps(held)},
     )
     phoenix.add(
         trace_id,
@@ -1008,29 +1099,31 @@ def read_traces() -> dict[str, traces.Answer]:
 
 
 @pytest.mark.parametrize("in_context", [True, False], ids=["ids in context", "ids on the span"])
+# TRACE-AC22
 def test_the_real_answers_of_the_traces_are_read(
     in_context: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     phoenix = FakeSpans(monkeypatch)
     phoenix.ids_in_context = in_context
-    traced(phoenix, "plain", question="Background task: Count them.")
+    traced(phoenix, "plain", question="Background task: Count them.", earlier=2)
     tool_span(phoenix, "plain", "clock", 1)
     traced(phoenix, "spoken", "voice", minute=1)
     traced(phoenix, "handed", "voice", answer="One moment.", minute=2)
     tool_span(phoenix, "handed", "forecast", 1)
     tool_span(phoenix, "handed", "ask_smart_agent", 2)
-    brain_run(phoenix, "handed", "Rain.")
+    brain_run(phoenix, "handed", "Rain.", earlier=1)
     tool_span(phoenix, "handed", "search", 3, parent="run")
     traced(phoenix, "no run", "voice", minute=3)
     tool_span(phoenix, "no run", "ask_smart_agent", 1)
+    traced(phoenix, "odd", earlier="many", minute=4)
     traced(phoenix, "from the terminal", "terminal")
     traced(phoenix, "failed", answer=None)
     traced(phoenix, "too late", minute=60 * 48)
 
     found = read_traces()
 
-    assert set(found) == {"plain", "spoken", "handed", "no run"}
+    assert set(found) == {"plain", "spoken", "handed", "odd"}
     plain = found["plain"]
     assert (plain.way_in, plain.question, plain.answer) == (WayIn.TELEGRAM, "Count them.", "A.")
     assert (plain.background, plain.spoken, plain.asked_at) == (True, False, ASKED)
@@ -1046,7 +1139,10 @@ def test_the_real_answers_of_the_traces_are_read(
         ("search", "search said"),
     ]
     assert (handed.prompts, handed.models) == ({"assistant": "v1", "smart": "v2"}, ["model-a"])
-    assert (found["no run"].spoken, found["no run"].tool_calls) == (None, None)
+    # TRACE-AC22: the number of earlier exchanges is the root's, else the run's,
+    # and none for an older trace or a value that is no whole number.
+    assert (plain.earlier, found["spoken"].earlier, handed.earlier) == (2, None, 1)
+    assert found["odd"].earlier is None
     assert {sent.authorization for sent in phoenix.requests} == {f"Bearer {PHOENIX_KEY}"}
     assert all(PHOENIX_KEY not in sent.url for sent in phoenix.requests)
 
@@ -1212,9 +1308,9 @@ def test_rejudge_asks_no_quality_again_that_has_a_verdict_of_this_judge(
     assert "No answer to judge" in capsys.readouterr().out
 
 
-# AJUD-AC17, AJUD-AC20, AJUD-AC21
+# AJUD-AC17, AJUD-AC20, AJUD-AC21, AJUD-AC23, AC 7
 def test_rejudge_gives_the_judge_what_the_trace_holds(
-    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     keep("Count them.", trace_id="plain", earlier=[ReportedExchange(question="E?", answer="E.")])
     traced(spans, "plain", question="Background task: Count them.")
@@ -1225,21 +1321,41 @@ def test_rejudge_gives_the_judge_what_the_trace_holds(
     brain_run(spans, "handed", "Rain.")
     traced(spans, "no run", "voice", question="Lost?", minute=3)
     tool_span(spans, "no run", "ask_smart_agent", 1)
-    claude = use_judge(monkeypatch, judge_claude(12))
+    claude = use_judge(monkeypatch, judge_claude(9))
 
     assert rejudge("--yes") == 0
 
+    assert "Answers to judge: 3." in capsys.readouterr().out
     held = sent_data(claude)
     helpful, grounded = held[0::3], held[1::3]
-    assert [one["question"] for one in helpful] == ["Count them.", "Spoken?", "Handed?", "Lost?"]
-    assert [one["answer"] for one in helpful] == ["A.", "A.", "Rain.", "A."]
-    assert [one["earlier"] for one in held] == [None] * 12
+    assert [one["question"] for one in helpful] == ["Count them.", "Spoken?", "Handed?"]
+    assert [one["answer"] for one in helpful] == ["A.", "A.", "Rain."]
+    assert [one["earlier"] for one in held] == [None] * 9
     assert datetime.fromisoformat(helpful[0]["asked_at"]) == ASKED
-    assert [one["spoken"] for one in helpful] == [False, True, None, None]
+    assert [one["spoken"] for one in helpful] == [False, True, None]
     assert [
         None if one["tool_calls"] is None else [call["name"] for call in one["tool_calls"]]
         for one in grounded
-    ] == [["clock"], [], ["ask_smart_agent"], None]
+    ] == [["clock"], [], ["ask_smart_agent"]]
+
+
+# AJUD-AC23
+def test_rejudge_judges_the_handed_over_answer_once_the_run_has_joined(
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    traced(spans, "late", "voice", question="Lost?", answer="One moment.", minute=3)
+    tool_span(spans, "late", "ask_smart_agent", 1)
+    claude = use_judge(monkeypatch, judge_claude(3))
+
+    assert rejudge("--yes") == 0
+    assert "No answer to judge" in capsys.readouterr().out
+    assert claude.requests == []
+
+    brain_run(spans, "late", "Rain.")
+
+    assert rejudge("--yes") == 0
+    assert "Answers to judge: 1." in capsys.readouterr().out
+    assert [one["answer"] for one in sent_data(claude)[0::3]] == ["Rain."]
 
 
 # AJUD-AC18

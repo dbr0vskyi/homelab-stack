@@ -11,6 +11,7 @@ Feedback recording keeps what the judge and the person say about real answers: o
 - `marked-answers.spec.md`: the kept answer, its trace id, its mark and the command `homespeaker marked`
 - `answer-findings.spec.md`: a finding, how one goes and the command `homespeaker findings`
 - `brain-tasks.spec.md`: what a background task's model is sent
+- `agent-traces.spec.md`: the number of earlier exchanges that a trace gives
 - `trace-store.spec.md`: how long Phoenix keeps a trace
 - `text-agent.spec.md`: what is sent to Phoenix goes to it alone and follows no redirect
 - `settings.spec.md`: the data folder and `PHOENIX_API_KEY`
@@ -55,10 +56,11 @@ WHEN the brain records a result of an answer for which the assistant was given m
 
 ### FREC-B5 A result of the rejudging command says when the judge had fewer
 
-WHEN the rejudging command records a result THE command SHALL record with it, on the trace and in the history, that the judge had fewer earlier exchanges than the assistant, wherever it cannot tell that the assistant was given none.
+WHEN the rejudging command records a result THE command SHALL record with it, on the trace and in the history, that the judge had fewer earlier exchanges than the assistant, where the number of earlier exchanges that the answer's trace gives (TRACE-B22) is above 0 or is missing, a background task's answer (BTASK-B7) apart.
 
 - GIVEN an answer of a background task, whose model is given no earlier exchange (BTASK-B7), WHEN the command judges it THEN its results do not say so
-- GIVEN an answer of which the command cannot tell WHEN it judges it THEN its results say that the judge had fewer
+- GIVEN a trace that gives 0 earlier exchanges WHEN the command judges its answer THEN its results do not say so
+- GIVEN a trace that gives 2 and a trace that gives no number WHEN the command judges their answers THEN the results of both say that the judge had fewer
 
 ### FREC-B6 A thumb is recorded on the trace
 
@@ -234,7 +236,7 @@ WHEN the brain is recording or removing something on a trace THE programs SHALL 
 
 - FREC-AC1 (FREC-B1, FREC-B3): Each of the three qualities is on the answer's trace, of kind `LLM`, with verdict, explanation, judge model, prompt version and `chosen_for`, and the results of another judge or prompt version stay beside it
 - FREC-AC2 (FREC-B2): A call that failed or ran out of time is recorded as `error` and never as a pass
-- FREC-AC3 (FREC-B4, FREC-B5): Where the assistant was given more earlier exchanges than the judge, the annotation and the history line of each result say so without words
+- FREC-AC3 (FREC-B4, FREC-B5): Where the assistant was given more earlier exchanges than the judge, the annotation and the history line of each result say so without words, and for a result of the rejudging command wherever its trace gives a number of earlier exchanges above 0 or none, and not where it gives 0
 - FREC-AC4 (FREC-B6, FREC-B7, FREC-B8): A thumb is on the trace as `thumb`, of kind `HUMAN`, with its verdict and reasons, a changed one replaces it and a mark that is taken back or deleted takes its annotation with it
 - FREC-AC5 (FREC-B9, FREC-B10, FREC-B11): A finding is on the trace as `reaction`, of kind `LLM`, with its verdict, kind of sign and sentence, which goes when the owner deletes the finding and stays when the finding only ages out
 - FREC-AC6 (FREC-B12, FREC-B13, FREC-B14): While Phoenix cannot be reached or lacks a trace, recording and removing are retried with growing pauses, also after a restart, until they succeed or the trace would be deleted by age, with one warning without words for each outage

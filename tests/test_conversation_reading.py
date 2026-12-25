@@ -26,6 +26,7 @@ from homespeaker.journal import Journal
 from homespeaker.marked.answers import Finding, Reason, SignKind, Verdict
 from homespeaker.reading import call
 from homespeaker.reading import held as held_module
+from homespeaker.reading.evaluation import load_cases
 from homespeaker.reading.held import ReadExchange, Readings
 from homespeaker.settings import Settings
 from homespeaker.telegram.watch import Watch
@@ -72,7 +73,8 @@ def replied(*findings: dict[str, Any], stop_reason: str = "end_turn") -> Message
 
 
 def taken(
-    *findings: dict[str, Any], exchanges: Sequence[Said] = (Said(), Said(), Said())
+    *findings: dict[str, Any],
+    exchanges: Sequence[Said | call.Remark] = (Said(), Said(), Said()),
 ) -> dict[int, Finding]:
     return call.findings_of(replied(*findings), exchanges, READ_AT)
 
@@ -138,6 +140,53 @@ def test_the_instructions_ask_how_the_person_reacted(clean_env: Path) -> None:
     assert "not by whether the answer was right" in system
     assert "silence is no sign" in system
     assert "a change of topic is no sign" in system
+
+
+# READ-AC21, AC 2
+def test_the_instructions_say_when_a_cut_off_answer_is_bad(clean_env: Path) -> None:
+    claude = FakeClaude(words("{}"))
+
+    call.call(claude.client, Settings(), [Said(), Said()])
+
+    system = " ".join(claude.requests[0]["system"].split()).lower()
+    assert "cut off while it played is `bad` when the person next asks" in system
+    assert "for the same thing again, for less of it or for something it did not give" in system
+    assert "no sign when nothing follows or when the person had heard enough" in system
+    for case in load_cases(REPO_ROOT / "evals/conversation-readings.yaml"):
+        for one in case.exchanges:
+            assert one.question.strip().lower() not in system
+
+
+# READ-AC5, AC 3
+def test_a_remark_is_given_numbered_with_the_exchanges_and_with_no_answer(
+    clean_env: Path,
+) -> None:
+    claude = FakeClaude(words("{}"), words("{}"))
+    remark = call.Remark("Thanks, that is all.", ASKED_AT)
+
+    call.call(claude.client, Settings(), [Said("q1", "a1"), Said("q2", "a2"), remark])
+    call.call(claude.client, Settings(), [Said("q1", "a1"), remark])
+
+    sent = [json.loads(request["messages"][0]["content"]) for request in claude.requests]
+    [two_and_remark, one_and_remark] = [item["exchanges"] for item in sent]
+    assert [item["number"] for item in two_and_remark] == [1, 2, 3]
+    assert two_and_remark[0]["question"] == "q1"
+    assert two_and_remark[1]["answer"] == "a2"
+    assert two_and_remark[2] == {"number": 3, "remark": "Thanks, that is all."}
+    assert [item["number"] for item in one_and_remark] == [1, 2]
+    assert one_and_remark[1] == {"number": 2, "remark": "Thanks, that is all."}
+
+
+# READ-AC19, AC 3
+def test_the_instructions_say_what_a_remark_is(clean_env: Path) -> None:
+    claude = FakeClaude(words("{}"))
+
+    call.call(claude.client, Settings(), [Said(), call.Remark("Thanks.", ASKED_AT)])
+
+    system = " ".join(claude.requests[0]["system"].split()).lower()
+    assert "a remark has no answer" in system
+    assert "can be the sign for the answer before it" in system
+    assert "gets no finding of its own" in system
 
 
 def test_the_call_is_tried_once_within_its_time_limit(clean_env: Path) -> None:
@@ -237,6 +286,23 @@ def test_a_reply_without_a_result_raises(reply: Message) -> None:
         call.findings_of(reply, [Said(), Said()], READ_AT)
 
 
+# READ-AC20, AC 3
+def test_a_remark_is_a_sign_and_never_an_answer() -> None:
+    exchanges: list[Said | call.Remark] = [Said(), Said(), call.Remark("Thanks.", READ_AT)]
+
+    # Named as the answer: dropped, whatever the sign is.
+    assert taken(found(3, 3, kind="thanked"), exchanges=exchanges) == {}
+    # Named as the sign of the exchange before it: kept.
+    kept = taken(found(2, 3, kind="thanked", verdict="good"), exchanges=exchanges)
+    assert list(kept) == [2]
+    assert kept[2].kind is SignKind.THANKED
+    # A sign that comes before its answer is dropped, a remark or not (READ-B17).
+    assert taken(found(3, 2, kind="thanked"), exchanges=exchanges) == {}
+    # A remark in the middle is numbered with the rest.
+    middle: list[Said | call.Remark] = [Said(), call.Remark("Thanks.", READ_AT), Said()]
+    assert taken(found(1, 2, kind="thanked"), found(2, 3), exchanges=middle).keys() == {1}
+
+
 # Holding and reading conversations (reading/held.py). The clock is a fake one, so
 # a conversation's quiet time passes only when a test moves it.
 
@@ -296,6 +362,24 @@ class Rig:
     def join(self, *numbers: int, key: int = CHAT) -> None:
         for number in numbers:
             self.readings.join(key, exchange(number))
+
+    def turn(self, key: int = CHAT) -> None:
+        """A turn of the speaker begins: the turn before it is now the previous one."""
+        self.readings.heard(key)
+
+    def say(self, words: str, key: int = CHAT, seconds: int = 100) -> None:
+        """Words of ending with thanks that end a turn, said at `seconds` after `ASKED_AT`."""
+        self.readings.say(key, words, ASKED_AT + timedelta(seconds=seconds))
+
+    def items(self) -> list[list[int | str]]:
+        """For each call, the numbers of its exchanges, and `remark` for a remark."""
+        return [
+            [
+                "remark" if "remark" in said else int(said["question"].split(":")[0])
+                for said in given(request)
+            ]
+            for request in self.claude.requests
+        ]
 
     def end(self) -> None:
         """Let the quiet time of every conversation pass."""
@@ -392,6 +476,98 @@ def test_a_conversation_of_one_exchange_is_not_read(clean_env: Path) -> None:
     asyncio.run(go())
 
     assert rig.asked() == [[2, 3]]
+
+
+# READ-AC4, AC 4
+def test_a_remark_after_an_exchange_is_read_with_it_and_a_lone_one_is_not(
+    clean_env: Path,
+) -> None:
+    rig = Rig(reading_reply(found(1, 2, kind="thanked", verdict="good")))
+
+    async def go() -> None:
+        # Key 1: one exchange, then a remark: read.
+        rig.join(1, key=1)
+        rig.turn(1)
+        rig.say("Thanks.", key=1)
+        # Key 2: one exchange alone: not read. Key 3: a remark with no exchange before it.
+        rig.join(2, key=2)
+        rig.turn(3)
+        rig.say("Thanks.", key=3)
+        rig.end()
+        await wait_until(lambda: rig.kept)
+        rig.end()
+        await rig.readings.close()
+
+    asyncio.run(go())
+
+    assert rig.items() == [[1, "remark"]]
+    [sent] = given(rig.claude.requests[0])[1:]
+    assert sent == {"number": 2, "remark": "Thanks."}
+    # The finding is kept with the exchange, never with the remark.
+    assert [said for said, _ in rig.kept] == [exchange(1)]
+
+
+# READ-AC4, AC 4
+def test_a_remark_joins_only_after_a_turn_that_added_an_exchange(clean_env: Path) -> None:
+    rig = Rig(reading_reply())
+
+    async def go() -> None:
+        rig.join(1, 2)
+        rig.turn()  # this turn added nothing: a pending reply, or a failed turn
+        rig.turn()
+        rig.say("Thanks.")  # so the turn before it added nothing
+        rig.end()
+        await rig.calls(1)
+        await rig.readings.close()
+
+    asyncio.run(go())
+
+    assert rig.items() == [[1, 2]]
+
+
+# READ-AC5, AC 4, AC 3
+def test_a_remark_counts_towards_the_latest_twenty_and_sorts_by_its_time(
+    clean_env: Path,
+) -> None:
+    rig = Rig(reading_reply())
+
+    async def go() -> None:
+        rig.join(1, *range(3, 21))
+        rig.turn()
+        rig.say("Thanks.", seconds=100)
+        # A slow exchange (number 2) joins after the remark, though it was asked before it.
+        rig.join(2)
+        rig.end()
+        await rig.calls(1)
+        await rig.readings.close()
+
+    asyncio.run(go())
+
+    # 20 exchanges and a remark: the first exchange drops out, the remark is last.
+    assert rig.items() == [[*range(2, 21), "remark"]]
+    assert [said["number"] for said in given(rig.claude.requests[0])] == list(range(1, 21))
+
+
+# READ-AC18, AC 4
+def test_a_remark_is_not_remembered_judged_or_logged(
+    clean_env: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    rig = Rig(reading_reply(found(1, 2, kind="thanked", verdict="good")))
+
+    async def go() -> None:
+        rig.join(1)
+        rig.turn()
+        rig.say("Thanks, Zanzibar!")
+        rig.end()
+        await wait_until(lambda: rig.kept)
+        await rig.readings.close()
+
+    asyncio.run(go())
+
+    assert [said for said, _ in rig.kept] == [exchange(1)]  # `keep` never gets a remark
+    logged = "\n".join(r.getMessage() for r in caplog.records if r.levelno > logging.DEBUG)
+    assert "Zanzibar" not in logged
 
 
 # READ-AC5, AC 3

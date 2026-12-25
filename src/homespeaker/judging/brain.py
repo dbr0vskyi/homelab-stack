@@ -62,7 +62,9 @@ def pass_once(
     if baseline is None:
         baseline = {marker for answer in kept.values() for marker in ledger.markers(answer)}
         ledger.write_baseline(settings, baseline)
-    candidates = _collect(settings, kept, baseline)
+    candidates, gone = _collect(settings, kept, baseline)
+    for name in gone:
+        _finish_gone(settings, name)
     if not candidates:
         return
     rubrics = judge.load_prompts()
@@ -91,7 +93,8 @@ def _waiting(settings: Settings) -> dict[str, Waiting]:
 
 def _collect(
     settings: Settings, kept: Mapping[str, KeptAnswer], baseline: set[str]
-) -> list[_Candidate]:
+) -> tuple[list[_Candidate], list[str]]:
+    """The answers to judge, and the names of unfinished entries whose words are gone."""
     entries = ledger.read_all(settings)
     files = _waiting(settings)
 
@@ -109,14 +112,14 @@ def _collect(
         )
 
     found: dict[str, _Candidate] = {}
+    gone: list[str] = []
     for name, entry in entries.items():
         if not entry.unfinished:
             continue
         if one := candidate(name, entry.chosen_for or ChosenFor.BAD_SIGN):
             found[name] = one
         else:  # its words are gone, so it cannot be finished
-            entry.done = True
-            ledger.write(settings, entry)
+            gone.append(name)
 
     judged = {name for name, entry in entries.items() if entry.results and not entry.unfinished}
     for name in judged & files.keys():
@@ -134,7 +137,18 @@ def _collect(
     for name, file in files.items():
         if name not in found and name not in judged and (one := candidate(name, file.chosen_for)):
             found[name] = one
-    return list(found.values())
+    return list(found.values()), gone
+
+
+def _finish_gone(settings: Settings, name: str) -> None:
+    """End an entry whose words are gone, from the entry read under the lock."""
+    with ledger.locked(settings):
+        # Read again: the rejudging command may have written a result meanwhile.
+        entry = ledger.read_all(settings).get(name)
+        if entry is None or not entry.unfinished:
+            return
+        entry.done = True
+        ledger.write(settings, entry)
 
 
 def _take(

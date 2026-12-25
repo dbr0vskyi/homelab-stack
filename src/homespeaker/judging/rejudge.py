@@ -140,9 +140,11 @@ def _judge(
                     rubrics,
                     qualities,
                     chosen_for=chosen_for,
-                    # A trace holds no earlier exchange. Only a background task
-                    # is known to have had none.
-                    fewer_earlier=not answer.background,
+                    # Fewer than all earlier exchanges unless the trace says that the
+                    # assistant was given none: a background task never had any, and
+                    # an older trace holds no number.
+                    fewer_earlier=not answer.background
+                    and (answer.earlier is None or answer.earlier > 0),
                     given=_to_judge(answer),
                 )
                 results += entry.results[before:]

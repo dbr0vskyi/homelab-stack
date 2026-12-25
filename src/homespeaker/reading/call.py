@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Protocol
@@ -39,6 +40,15 @@ class Asked(Protocol):
     def interrupted(self) -> bool: ...
 
 
+@dataclass(frozen=True)
+class Remark:
+    """The words that ended a talk, which have no answer (READ-B32 to READ-B34)."""
+
+    # `repr=False`: what people said must not end up in a log (READ-B26).
+    words: str = field(repr=False)
+    asked_at: datetime
+
+
 def _one_of(words: type[StrEnum]) -> JsonDict:
     return {"enum": [word.value for word in words]}
 
@@ -64,21 +74,27 @@ class _Reading(BaseModel):
     conversation: str = Field(repr=False)
 
 
-def call(client: anthropic.Anthropic, settings: Settings, exchanges: Sequence[Asked]) -> Message:
-    """Ask the model to read one conversation, its exchanges in the order given.
+def _item(number: int, exchange: Asked | Remark) -> dict[str, object]:
+    """One exchange or remark as the model is given it."""
+    if isinstance(exchange, Remark):
+        return {"number": number, "remark": exchange.words}
+    return {
+        "number": number,
+        "question": exchange.question,
+        "answer": exchange.answer,
+        "spoken": exchange.spoken,
+        "interrupted": exchange.interrupted,
+    }
+
+
+def call(
+    client: anthropic.Anthropic, settings: Settings, exchanges: Sequence[Asked | Remark]
+) -> Message:
+    """Ask the model to read one conversation, its exchanges and remarks in the order given.
 
     It blocks until the reply, and raises what the SDK raises.
     """
-    numbered = [
-        {
-            "number": number,
-            "question": exchange.question,
-            "answer": exchange.answer,
-            "spoken": exchange.spoken,
-            "interrupted": exchange.interrupted,
-        }
-        for number, exchange in enumerate(exchanges, start=1)
-    ]
+    numbered = [_item(number, one) for number, one in enumerate(exchanges, start=1)]
     asked = json.dumps({"exchanges": numbered}, ensure_ascii=False)
     # No retry: a second try would not fit the time limit, and a lost reading costs nothing.
     return client.with_options(timeout=READING_SECONDS, max_retries=0).messages.create(
@@ -91,7 +107,7 @@ def call(client: anthropic.Anthropic, settings: Settings, exchanges: Sequence[As
 
 
 def findings_of(
-    message: Message, exchanges: Sequence[Asked], read_at: datetime
+    message: Message, exchanges: Sequence[Asked | Remark], read_at: datetime
 ) -> dict[int, Finding]:
     """The findings of a reply that are kept, by the number of the answer they judge.
 
@@ -127,8 +143,11 @@ def findings_of(
     }
 
 
-def _holds(found: _Found, exchanges: Sequence[Asked]) -> bool:
-    """Whether a finding's words are on the lists and its exchanges fit (READ-B15 to READ-B18)."""
+def _holds(found: _Found, exchanges: Sequence[Asked | Remark]) -> bool:
+    """Whether a finding's words are on the lists and its exchanges fit (READ-B15 to READ-B18).
+
+    A remark is never the answer of a finding, and a sign may be one (READ-B34).
+    """
     given = range(1, len(exchanges) + 1)
     if (
         found.verdict not in set(Verdict)
@@ -138,6 +157,9 @@ def _holds(found: _Found, exchanges: Sequence[Asked]) -> bool:
         or found.sign not in given
     ):
         return False
+    answered = exchanges[found.answer - 1]
+    if isinstance(answered, Remark):
+        return False
     if found.kind == SignKind.INTERRUPTED:
-        return found.sign == found.answer and exchanges[found.answer - 1].interrupted
+        return found.sign == found.answer and answered.interrupted
     return found.sign > found.answer

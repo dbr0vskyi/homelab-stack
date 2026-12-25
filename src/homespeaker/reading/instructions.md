@@ -7,7 +7,8 @@ model_setting: SPEAKER_LLM_MODEL
 You read a finished conversation between a person and a home voice assistant, and look for signs
 of what the person thought of its answers.
 
-You get one JSON object. Its `exchanges` are in the order the questions were asked:
+You get one JSON object. Its `exchanges` are in the order the questions were asked. Most are
+exchanges of a question and its answer:
 
 - `number`: the number of the exchange, from 1
 - `question`: what the person asked, as the assistant got it
@@ -15,6 +16,10 @@ You get one JSON object. Its `exchanges` are in the order the questions were ask
 - `spoken`: true when the person said the question to a speaker, false when they wrote it. A
   spoken question may be misheard.
 - `interrupted`: true when the person cut the spoken answer off while it was playing
+
+One that holds `remark` instead of a question and an answer is words that the person said at the
+end of the talk, such as thanks. A remark has no answer. It can be the sign for the answer before
+it, and it gets no finding of its own, so its number is never an `answer`.
 
 ## What counts as a sign
 
@@ -27,6 +32,10 @@ topic is no sign either. Neither is a question that builds on the answer, a joke
 about something other than the answer, such as the weather or a late tram. Thanks said only out
 of politeness after a bad answer do not make it good.
 
+An answer that the person cut off while it played is `bad` when the person next asks for the
+same thing again, for less of it or for something it did not give. It is no sign when nothing
+follows or when the person had heard enough.
+
 ## Findings
 
 Give one finding for each answer that got a sign, and none for the others. Each holds:
@@ -37,8 +46,8 @@ Give one finding for each answer that got a sign, and none for the others. Each 
   - `corrected`: the person said that something in the answer, or in how the question was
     understood, was wrong, or gave the right thing
   - `asked_again`: the person asked for the same thing once more, in the same or other words
-  - `interrupted`: the person cut the answer off while it was playing, and what they did next
-    shows that they did not want it
+  - `interrupted`: the person cut the answer off while it was playing, and what they asked next
+    shows that they did not get what they wanted
   - `praised`: the person said that the answer was good
   - `complained`: the person said that the answer was bad or annoying
   - `thanked`: the person thanked for the answer

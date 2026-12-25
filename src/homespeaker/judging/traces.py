@@ -2,7 +2,7 @@
 
 The traces of a time are found by their root spans, and all their spans are then
 read by trace id (`phoenix-reading-traces-and-annotations.rsrch.md`). A trace
-holds no earlier exchange, so none is given here. The functions block on the
+holds no earlier exchange, only their number, so none is given here. The functions block on the
 network and raise where Phoenix cannot be read.
 """
 
@@ -52,6 +52,8 @@ class Answer:
     prompts: dict[str, str]
     models: list[str]
     background: bool  # the answer of a background task
+    # How many earlier exchanges the assistant was given; `None` for an older trace.
+    earlier: int | None = None
 
 
 def answers(settings: Settings, start: datetime, end: datetime) -> list[Answer]:
@@ -131,6 +133,13 @@ def _prompts(span: Span) -> dict[str, str]:
     return _read(_metadata(span).get("prompts"))
 
 
+def _earlier(span: Span) -> int | None:
+    """The number of earlier exchanges of a span, if it holds a whole number."""
+    value = _metadata(span).get("earlier_exchanges")
+    # `bool` is a kind of `int` in Python, and a true is no count.
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def _is_real(root: Span) -> bool:
     """Whether the root is that of a question a person asked the speaker or the bot."""
     return root["name"] == "turn" and _metadata(root).get("source") in _WAYS_IN
@@ -149,6 +158,8 @@ def _answer(trace_id: str, spans: list[Span]) -> Answer | None:
         (span for span in spans if span["name"] == "turn" and span.get("parent_id") in hand_overs),
         None,
     )
+    if hand_overs and run is None:  # the brain's run has not joined the trace yet
+        return None
     answer = (run or root)["attributes"].get("output.value")
     if not answer:
         return None
@@ -159,18 +170,20 @@ def _answer(trace_id: str, spans: list[Span]) -> Answer | None:
         spoken = False
     elif not hand_overs:
         spoken = True  # a handed-over answer may have gone out as text
-    calls = None
-    if run is not None or not hand_overs:
-        calls = [
-            ToolCall(
-                span["name"],
-                _read(span["attributes"].get("input.value")),
-                answer
-                if run is not None and _id(span, "span_id") == run["parent_id"]
-                else span["attributes"].get("output.value", ""),
-            )
-            for span in tools
-        ]
+    calls = [
+        ToolCall(
+            span["name"],
+            _read(span["attributes"].get("input.value")),
+            answer
+            if run is not None and _id(span, "span_id") == run["parent_id"]
+            else span["attributes"].get("output.value", ""),
+        )
+        for span in tools
+    ]
+    # The root's number, else the brain's run's.
+    earlier = _earlier(root)
+    if earlier is None and run is not None:
+        earlier = _earlier(run)
     models = (span["attributes"].get("llm.model_name") for span in spans)
     return Answer(
         trace_id=trace_id,
@@ -183,4 +196,5 @@ def _answer(trace_id: str, spans: list[Span]) -> Answer | None:
         prompts=_prompts(root) | (_prompts(run) if run is not None else {}),
         models=list(dict.fromkeys(model for model in models if model)),
         background=question.startswith(_BACKGROUND),
+        earlier=earlier,
     )
