@@ -572,6 +572,62 @@ def test_tidy_deletes_old_leftovers_and_leaves_unreadable_files(data_dir: Path) 
     assert files(data_dir) == {"young.tmp", "broken.json"}
 
 
+# MARK-AC25, AC 7
+def test_what_an_unfinished_write_left_is_deleted_by_the_bot_and_by_delete_all(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = data_dir / "marked"
+    folder.mkdir(parents=True)
+
+    def left(name: str, age_of_it: timedelta) -> None:
+        (folder / name).write_text("cut short")
+        age(folder / name, NOW - age_of_it)
+
+    left("old.tmp", 49 * HOUR)
+    left("young.tmp", 47 * HOUR)
+    answers().tidy()
+    assert files(data_dir) == {"young.tmp"}
+
+    with monkeypatch.context() as off:
+        off.setenv("SPEAKER_CASE_DAYS", "0")
+        left("new.tmp", timedelta())
+        answers().tidy()
+    assert files(data_dir) == set()
+
+    left("minute.tmp", timedelta(minutes=1))
+    assert cli.main(["marked", "delete", "--all"]) == 0
+    assert files(data_dir) == set()
+
+
+# MARK-AC26, AC 6
+def test_a_later_try_counts_the_48_hours_anew_and_leaves_a_marked_answer(data_dir: Path) -> None:
+    clock = Clock()
+    kept = answers(clock)
+    answer_id = "20260301-120000-deadbeef"
+
+    def try_to_send() -> None:
+        assert kept.keep(details(), answer="Yes.", chat=CHAT, answer_id=answer_id) == answer_id
+
+    try_to_send()
+    clock.at = later = NOW + 24 * HOUR
+    try_to_send()
+    assert files(data_dir) == {f"{answer_id}.json"}
+
+    clock.at = later + 47 * HOUR
+    kept.tidy()
+    assert files(data_dir) == {f"{answer_id}.json"}
+    clock.at = later + 49 * HOUR
+    kept.tidy()
+    assert files(data_dir) == set()
+
+    try_to_send()
+    kept.mark(answer_id, Verdict.GOOD)
+    before = file_of(data_dir, answer_id).read_bytes()
+    clock.at += 24 * HOUR
+    try_to_send()
+    assert file_of(data_dir, answer_id).read_bytes() == before
+
+
 # MARK-AC11, AC 9
 def test_the_running_program_tidies_after_a_while_and_again(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
