@@ -156,6 +156,31 @@ class Timetable:
         )
         return [(row[0], row[1]) for row in rows]
 
+    def all_lines(self) -> list[tuple[str, str]]:
+        """`(line, service_id)` of every trip, at whatever stop it calls."""
+        rows = self._rows("SELECT DISTINCT line, service_id FROM trips")
+        return [(row[0], row[1]) for row in rows]
+
+    def dates_covered(self) -> tuple[date, date] | None:
+        """The first and the last date of the service calendar.
+
+        Start dates, end dates and added dates count; removed dates do not.
+        `None` when the calendar has none of those.
+        """
+        # An aggregate with no rows still answers one row, of two NULLs.
+        first, last = self._rows(
+            """
+            SELECT min(day), max(day) FROM (
+                SELECT start_date AS day FROM calendar
+                UNION ALL SELECT end_date FROM calendar
+                UNION ALL SELECT date FROM calendar_dates WHERE exception_type = 1
+            )
+            """
+        )[0]
+        if first is None:
+            return None
+        return date.fromisoformat(first), date.fromisoformat(last)
+
     def runs_on_some_date(self, service_ids: Iterable[str]) -> bool:
         """Whether any of the services runs on any date that the timetable covers."""
         services = json.dumps(list(service_ids))
