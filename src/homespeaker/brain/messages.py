@@ -103,6 +103,10 @@ class Reply:
     every_tool_call: bool = False
     # For text: the question and answer that the chat's memory ended with.
     earlier: Exchange | None = field(default=None, repr=False)
+    # With an answer: the trace that holds the run, none where it is not traced.
+    trace_id: str | None = None
+    # With an answer: whether the model had more earlier exchanges than the answer is kept with.
+    earlier_cut: bool = False
 
 
 @dataclass(frozen=True)

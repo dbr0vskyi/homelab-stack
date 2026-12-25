@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What of its runs the brain never writes or sends: the name of a conversation, which can hold the number of an account, the values of the secret settings in a reply, the words of a feature request in a reply's tool calls, in a trace of its call and in a log line, and anything for LangSmith.
+What of its runs the brain never writes or sends: the name of a conversation, which can hold the number of an account, the values of the secret settings in a reply, the words of a feature request in a reply's tool calls, in a trace of its call and in a log line, the words of a judged or recorded answer where the home reports on itself, and anything for LangSmith.
 
 ## Depends on
 
@@ -11,12 +11,14 @@ What of its runs the brain never writes or sends: the name of a conversation, wh
 - `brain-evaluation.spec.md`: a researcher that is asked alone
 - `brain-formatting-signs.spec.md`: the signs taken out of an answer
 - `settings.spec.md`: how a secret's value is masked
+- `answer-judging.spec.md`: a real answer and its judging
+- `feedback-recording.spec.md`: what is recorded of an answer
 - Outside: the log lines that libraries write
 
 ## Does not own
 
 - That the journal holds no words of a message or an answer: `question-journal.spec.md`
-- That no log line above DEBUG holds them: `telegram-bot.spec.md`
+- That no log line above DEBUG holds the words of a message or an answer that the bot handles: `telegram-bot.spec.md`
 - That keeping and listing a feature request write no word of it elsewhere: `feature-requests.spec.md`
 - That a voice question is given nothing private and that the home's position stays out of a run (BRAIN-B16, BRAIN-B26): `brain.spec.md`
 - What a reply, a trace and the journal hold of a run: `brain-records.spec.md`
@@ -66,6 +68,13 @@ WHEN the model calls the tool that notes a feature request THE brain SHALL put n
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN the request that follows such a call is sent to the Claude API THEN no log line holds a word of the call's title or text
 - GIVEN a run that fails after such a call WHEN it is logged THEN no line holds a word of them
 
+### BPRV-B4 The words of judged answers stay out of logs and messages
+
+WHEN the home judges a real answer or records what is said about it (`answer-judging.spec.md`, `feedback-recording.spec.md`) THE program SHALL put no word of its question, the answer or the judge's explanation into a log line above DEBUG, an issue or the daily message.
+
+- GIVEN `SPEAKER_LOG_LEVEL=INFO` and an answer judged `fail` WHEN the log, the issues and the daily message are read THEN none holds a word of the question, the answer or the explanation
+- GIVEN a Phoenix that refuses a record with a message that quotes it WHEN the warning is written THEN it holds no word of the answer
+
 ## Acceptance criteria
 
 - BREC-AC6 (BREC-B7): With every LangSmith switch set in the environment, no request goes to LangSmith
@@ -74,3 +83,4 @@ WHEN the model calls the tool that notes a feature request THE brain SHALL put n
 - BPRV-AC3 (BPRV-B3): With a key set, the answer to a text message, a voice question and a background task and the report of a researcher asked alone hold `**********` where the model wrote the key, also where taking out formatting signs completes it
 - BPRV-AC1 (BPRV-B1): The reply's `tool_calls` and the trace of a run that called the tool, a refused call included, hold the call's name and its result and none of its arguments
 - BPRV-AC2 (BPRV-B2): With `SPEAKER_LOG_LEVEL` at `DEBUG`, a run that noted a feature request puts no word of its title or text into a log line, those of the libraries included
+- BPRV-AC4 (BPRV-B4): No word of a question, an answer or a judge's explanation of a judged or recorded answer is in a log line above DEBUG, an issue or the daily message

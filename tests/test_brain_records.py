@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -703,6 +704,9 @@ def test_a_trace_that_cannot_be_built_changes_no_reply_and_no_journal_entry(
     (broken,) = handled(tmp_path, asked("a thought", terminal=True))
 
     assert seen(broken) == seen(without)
+    assert without.trace_id is None
+    assert broken.trace_id is not None
+    assert re.fullmatch(r"[0-9a-f]{32}", broken.trace_id)
     first, second = [entry.model_dump(exclude={"at"}) for entry in journal()]
     assert second == first
 
@@ -1412,6 +1416,9 @@ def test_an_undelivered_trace_changes_no_reply_and_no_journal_entry(
             phoenix.release.set()
 
     assert seen(undelivered) == seen(without)
+    assert without.trace_id is None
+    assert undelivered.trace_id is not None
+    assert re.fullmatch(r"[0-9a-f]{32}", undelivered.trace_id)
     first, second = [entry.model_dump(exclude={"at"}) for entry in journal()]
     assert second == first
 
@@ -1730,7 +1737,7 @@ def test_a_start_adds_the_entry_that_a_stop_could_not_write(
     folder = blocked("journal")
     if run_ == "could not begin":
 
-        def full(store: TaskStore, number: int, now: datetime) -> bool:
+        def full(store: TaskStore, number: int, now: datetime, trace_id: str | None) -> bool:
             msg = "database or disk is full"
             raise sqlite3.OperationalError(msg)
 

@@ -24,6 +24,9 @@ from homespeaker.settings import Settings
 from homespeaker.unanswered.store import ID_PATTERN, new_case_id, write_whole
 
 FOLDER = "marked"
+# An empty file for each finding that the owner deleted, named by the answer's id:
+# the brain's recording then takes its annotation away (FREC-B10).
+DELETED_FINDINGS = "feedback/deleted-findings"
 # How often a running program looks for answers that are too old (MARK-B18).
 TIDY_SECONDS = 3600.0
 # How long an answer that is not marked stays, from its keeping and from a take-back.
@@ -172,6 +175,10 @@ class AnswerStore:
         """The answers with a finding that can be read, the one asked first at the top."""
         return self._listed(lambda answer: answer.finding is not None)
 
+    def all(self) -> list[KeptAnswer]:
+        """Every kept answer that can be read, the one asked first at the top."""
+        return self._listed(lambda answer: True)
+
     def delete_marked(self, answer_id: str) -> bool:
         """Delete one marked answer, and say whether there was one with this id.
 
@@ -215,6 +222,8 @@ class AnswerStore:
             if answer.finding is None:
                 return answer
             found = True
+            # Before the deletion, so that a finding is never gone without it.
+            write_whole(self._settings.data_dir / DELETED_FINDINGS / answer_id, "")
             if answer.verdict is None:
                 return None
             return answer.model_copy(update={"finding": None})
@@ -282,7 +291,7 @@ class AnswerStore:
         texts = {**details.model_dump(mode="json"), "answer": answer}
         return KeptAnswer.model_validate(
             {
-                **{name: _masked(value, self._settings) for name, value in texts.items()},
+                **{name: masked(value, self._settings) for name, value in texts.items()},
                 "id": answer_id or new_case_id(at),
                 "chat": chat,
                 "kept_at": at,
@@ -375,17 +384,15 @@ def _without_mark(answer: KeptAnswer, *, taken_back_at: datetime | None) -> Kept
     )
 
 
-def _masked(value: object, settings: Settings) -> object:
+def masked(value: object, settings: Settings) -> object:
     """The JSON value with every key of a setting masked, in names and values alike."""
     match value:
         case str():
             return redact(value, settings)
         case list():
-            return [_masked(item, settings) for item in value]
+            return [masked(item, settings) for item in value]
         case dict():
-            return {
-                _masked(name, settings): _masked(item, settings) for name, item in value.items()
-            }
+            return {masked(name, settings): masked(item, settings) for name, item in value.items()}
         case _:
             return value
 

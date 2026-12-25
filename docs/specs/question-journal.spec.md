@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The journal is the record of the questions asked of the voice gateway, of the Telegram bot and of the brain: when each was asked and where, what its model calls are billed for and, for a failed one, at which stage and in which way it failed. A background task of the brain counts as a question of its own (BREC-B4). Apart from those entries it keeps one for each model call that checks whether a question was answered, and one for each that reads a finished conversation. It lies in the data folder that these programs share. The kind of a failure is a short cause, such as an error's type name, with no message of a provider.
+The journal is the record of the questions asked of the voice gateway, of the Telegram bot and of the brain: when each was asked and where, what its model calls are billed for and, for a failed one, at which stage and in which way it failed. A background task of the brain counts as a question of its own (BREC-B4). Apart from those entries it keeps one for each model call that checks whether a question was answered, one for each that reads a finished conversation and one for each that judges a real answer. It lies in the data folder that these programs share. The kind of a failure is a short cause, such as an error's type name, with no message of a provider.
 
 ## Depends on
 
@@ -15,6 +15,7 @@ The journal is the record of the questions asked of the voice gateway, of the Te
 - `settings.spec.md`: the data folder and the time zone
 - `brain-records.spec.md`: which runs the brain adds, and as asked where
 - `conversation-reading.spec.md`: the model call that reads a finished conversation
+- `answer-judging.spec.md`: a real answer and the judge calls about it
 - Outside: the system clock
 
 ## Does not own
@@ -23,6 +24,7 @@ The journal is the record of the questions asked of the voice gateway, of the Te
 - Keeping message texts and account numbers out of the log: `telegram-bot.spec.md`
 - When a question is checked and what a check finds: `question-cases.spec.md`
 - When a conversation is read and what a reading finds: `conversation-reading.spec.md`
+- Which answers are judged and the limits of judging: `answer-judging.spec.md`
 
 ## Behaviours
 
@@ -183,6 +185,13 @@ WHEN the model call of a reading (READ-B9) gets a reply THE program SHALL add to
 - GIVEN a reading whose reply holds no result WHEN it has arrived THEN the same entry is added
 - GIVEN a reading whose call gets no reply WHEN it has failed THEN no entry is added
 
+### JRN-B21 A judge call on a real answer adds an entry of its own
+
+WHEN a judge call about a real answer (`answer-judging.spec.md`) has ended THE program SHALL add to the journal an entry marked as a judge's, that holds only the time, the way in of the answer, and the model of the call with what it is billed for (JRN-B8), nothing where no reply came.
+
+- GIVEN an answer judged on all three qualities WHEN the calls have ended THEN the journal holds three entries marked as a judge's, each with its tokens and no word of anybody
+- GIVEN a judge call that gets no reply WHEN it has failed THEN one entry is added, with nothing billed
+
 ## Acceptance criteria
 
 - TGB-AC12 (TGB-B13): With a journal that cannot be written, questions are answered and one warning is logged
@@ -211,3 +220,4 @@ WHEN the model call of a reading (READ-B9) gets a reply THE program SHALL add to
 - JRN-AC19 (JRN-B16, JRN-B17): A `claude-haiku-5-5` call of 100,001 input tokens has every token counted at its prices for a long prompt, while one of 100,000, and two of 60,000 added up together, are counted at its other prices
 - JRN-AC22 (JRN-B19, JRN-B1): A background task's entry that is to be added again, also in a later month than the one that holds it, adds nothing, and only the line of a background task's entry holds `task_began`
 - JRN-AC23 (JRN-B20): A reading whose call gets a reply, also one without a result, adds one entry marked as a reading's, with the model and tokens and no word of anybody, and a call without a reply adds none
+- JRN-AC24 (JRN-B21): Each judge call about a real answer adds one entry marked as a judge's, with the time, way in, model and what is billed, nothing for a call without a reply, and no word of anybody

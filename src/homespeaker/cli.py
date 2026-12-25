@@ -7,6 +7,7 @@ import math
 import sys
 from collections.abc import Callable, Collection, Sequence
 from contextlib import AbstractContextManager, nullcontext
+from datetime import date, datetime, time, timedelta
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -796,6 +797,54 @@ def _findings(args: argparse.Namespace) -> int:
     return EXIT_UNKNOWN_ANSWER
 
 
+def _feedback(args: argparse.Namespace) -> int:
+    """`homespeaker feedback`: print what the history holds for a time."""
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.feedback import history, report
+
+    first, end = _days(settings, args.since, args.until)
+    with redacted_logs(settings):
+        for line in report.lines(history.read(settings), first, end):
+            print(line)
+    return EXIT_OK
+
+
+def _rejudge(args: argparse.Namespace) -> int:
+    """`homespeaker rejudge`: judge the answers of a time that Phoenix holds."""
+    settings = _load_settings()
+    if settings is None or _missing(
+        ANTHROPIC_API_KEY=settings.anthropic_api_key, PHOENIX_API_KEY=settings.phoenix_api_key
+    ):
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from homespeaker.agent import make_client
+    from homespeaker.judging import rejudge
+
+    first, end = _days(settings, args.since, args.until)
+    with redacted_logs(settings):
+        return rejudge.run(settings, make_client(settings), first, end, yes=args.yes)
+
+
+def _days(settings: Settings, since: date | None, until: date | None) -> tuple[datetime, datetime]:
+    """Where the days from `since` to `until`, both included, begin and end.
+
+    `until` is today unless given, and `since` 29 days before it.
+    """
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo(settings.timezone)
+    last = until or datetime.now(zone).date()
+    first = since or last - timedelta(days=29)
+    return (
+        datetime.combine(first, time(), zone),
+        datetime.combine(last + timedelta(days=1), time(), zone),
+    )
+
+
 def _trams_next(args: argparse.Namespace) -> int:
     # Report a bad setting here, before the function reads the settings itself.
     if _load_settings() is None:
@@ -1001,6 +1050,42 @@ def build_parser() -> argparse.ArgumentParser:
     which_finding = delete_finding.add_mutually_exclusive_group(required=True)
     which_finding.add_argument("id", nargs="?", help="the id of one answer, as listed")
     which_finding.add_argument("--all", action="store_true", help="delete every finding")
+
+    feedback = commands.add_parser(
+        "feedback", help="print the verdicts, thumbs and findings of real answers"
+    )
+    feedback.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="the first day (default: 29 days before the last)",
+    )
+    feedback.add_argument(
+        "--until",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="the last day (default: today)",
+    )
+    feedback.set_defaults(handler=_feedback)
+
+    rejudging = commands.add_parser(
+        "rejudge", help="judge the real answers that Phoenix holds, after saying the cost"
+    )
+    rejudging.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        required=True,
+        metavar="YYYY-MM-DD",
+        help="the first day",
+    )
+    rejudging.add_argument(
+        "--until",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="the last day (default: today)",
+    )
+    rejudging.add_argument("--yes", action="store_true", help="do not ask before judging")
+    rejudging.set_defaults(handler=_rejudge)
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)

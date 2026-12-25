@@ -207,6 +207,23 @@ def test_the_documents_say_what_each_model_of_the_smart_agent_does(
     [row] = [line for line in guide.splitlines() if line.strip().startswith(f"| `{variable}` |")]
     assert work in row
     assert f"`{default}`" in row
+    if variable == "SPEAKER_JUDGE_MODEL":
+        for text in (" ".join(comment), row):
+            assert "saved" in text
+            assert "real answers" in text
+
+
+# CFG-AC17 (CFG-B18)
+def test_the_documents_say_how_to_turn_the_judging_of_real_answers_off() -> None:
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+    block = example.split("\nSPEAKER_CASE_DAYS=")[0].split("\n# How many days")[1]
+    comment = " ".join(line.removeprefix("# ") for line in block.splitlines())
+    assert "0 turns" in comment
+    assert "judging of real answers off" in comment
+
+    guide = (REPO_ROOT / "docs" / "setup-guide.md").read_text(encoding="utf-8")
+    part = guide.split("\n## Judging real answers\n")[1].split("\n## ")[0]
+    assert "`SPEAKER_CASE_DAYS=0`" in part
 
 
 # CFG-B2: an empty value, as .env.example has it, counts as not set

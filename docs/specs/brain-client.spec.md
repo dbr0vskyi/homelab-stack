@@ -72,11 +72,19 @@ WHEN a run whose caller was told `pending` ends THE brain SHALL leave the `text`
 
 ### BASK-B25 A late answer is left with its details
 
-WHEN the brain leaves in the outbox the answer of a run whose caller was told `pending`, while `SPEAKER_CASE_DAYS` is above 0, THE brain SHALL leave with it the details of that answer (MARK-B6 to MARK-B13).
+WHEN the brain leaves in the outbox the answer of a run whose caller was told `pending`, while `SPEAKER_CASE_DAYS` is above 0, THE brain SHALL leave with it the details of that answer (MARK-B6 to MARK-B13, MARK-B45, MARK-B46).
 
 - GIVEN a `voice` question answered after `pending` WHEN its run ends THEN the message for the owner holds the details, with `way_in` `speaker`
 - GIVEN a run that fails or that a stop cuts short after `pending` WHEN its word is left THEN it holds no details
 - GIVEN `SPEAKER_CASE_DAYS=0` WHEN a pending run ends THEN its answer is left without details
+
+### BASK-B26 A reply says which trace holds its run
+
+WHEN the brain replies to a message with an answer THE brain SHALL give in the reply, as `trace_id`, the id of the trace that holds the run, and null where the run is not traced.
+
+- GIVEN `PHOENIX_API_KEY` set WHEN a `telegram` message is answered THEN `trace_id` is that of the trace that Phoenix gets for its run
+- GIVEN a `voice` message that carries a trace context WHEN it is answered THEN `trace_id` is that of the context's trace
+- GIVEN no `PHOENIX_API_KEY` WHEN a message is answered THEN `trace_id` is null
 
 ### BASK-B5 Without an owner a voice question is never pending
 
@@ -228,3 +236,4 @@ WHEN `homespeaker think` asks a question THE brain SHALL answer it in a conversa
 - BASK-AC21 (BASK-B23): A reply that arrives after `wait_seconds` and within 15 seconds more is returned as it is
 - BASK-AC22 (BASK-B24): Without `wait_seconds`, and for `homespeaker think`, the client waits for the reply as long as the connection is open
 - BASK-AC23 (BASK-B25): A late answer waits in the outbox with its details, and the notice of a failed or cut run, and every late answer with `SPEAKER_CASE_DAYS=0`, wait without them
+- BASK-AC24 (BASK-B26): The reply with an answer holds the trace id of its run, that of the turn for a handed-over spoken question, and null where nothing is traced

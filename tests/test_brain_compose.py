@@ -124,6 +124,14 @@ def test_the_brain_service_passes_both_models_from_env() -> None:
         assert environment[name] == f"${{{name}:-}}"
 
 
+# BSVC-AC10
+def test_the_brain_service_passes_the_judge_model_and_the_time_zone() -> None:
+    environment = dict(str(item).split("=", 1) for item in brain()["environment"])
+
+    for name in ("SPEAKER_JUDGE_MODEL", "SPEAKER_TIMEZONE"):
+        assert environment[name] == f"${{{name}:-}}"
+
+
 @pytest.mark.parametrize(
     ("in_env_file", "in_environment", "wanted"),
     [("true", None, True), (None, "true", True), (None, None, False), ("false", None, False)],

@@ -25,6 +25,7 @@ import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing, nullcontext
 from dataclasses import dataclass, field
+from functools import partial
 from typing import ClassVar, cast
 
 import anthropic
@@ -41,8 +42,9 @@ from homespeaker.gateway.follow_up import FollowUps, is_silence
 from homespeaker.gateway.pacing import Pacer
 from homespeaker.hand_over_tool import ask_smart_agent
 from homespeaker.journal import Journal
+from homespeaker.judging import waiting
 from homespeaker.logs import HeldLines, forward_loguru
-from homespeaker.marked.answers import details_of
+from homespeaker.marked.answers import Details, details_of
 from homespeaker.reading.held import ReadExchange, Readings
 from homespeaker.records import AskedFrom, FailedTurn, StageTime, TurnResult
 from homespeaker.settings import Settings
@@ -315,10 +317,15 @@ class Turn:
                     logger.debug("Answer: %s", done.answer)
             else:
                 self.held.drop()
+        # The trace's id is chosen before the answer joins the conversation, so that a
+        # finding's kept answer names it. A hand-over has chosen it already.
+        if self.trace_context is None and self.parts.settings.phoenix_api_key is not None:
+            self.trace_context = tracing.new_trace_context()
         # Before the noting and the trace, which may wait.
         self._join_conversation(done, reply, meant=meant)
+        on_case = await self._choose_for_judging(done, reply, meant=meant)
         if done is not None or self.failure is not None:
-            await self._note(done, reply, meant=meant)
+            await self._note(done, reply, meant=meant, on_case=on_case)
         if done is None or not meant:
             return
         times = [self.heard, *agent_times, *self.speech_times]
@@ -346,17 +353,7 @@ class Turn:
             return
         exchange, interrupted = self._remembered
         read_aloud = self._sent_sentences(exchange.answer) if interrupted else exchange.answer
-        _, tool_calls = hand_over.given(done, reply)
-        model_calls = done.model_calls + (() if reply is None else reply.model_calls)
-        details = details_of(
-            asked_at=self.asked_at,
-            way_in=WayIn.SPEAKER,
-            question=exchange.question,
-            earlier=self.earlier,
-            tool_calls=tool_calls if hand_over.every_call_known(done, reply) else None,
-            model_calls=model_calls,
-            spoken=read_aloud,
-        )
+        details = self._details(done, reply, spoken=read_aloud)
         self.parts.readings.join(
             CONVERSATION_KEY,
             ReadExchange(
@@ -370,6 +367,50 @@ class Turn:
             ),
         )
 
+    def _details(
+        self, done: TurnResult | FailedTurn, reply: Reply | None, *, spoken: str
+    ) -> Details:
+        """What is kept of the turn's answer, `spoken` being what was read aloud."""
+        _, tool_calls = hand_over.given(done, reply)
+        model_calls = done.model_calls + (() if reply is None else reply.model_calls)
+        return details_of(
+            asked_at=self.asked_at,
+            way_in=WayIn.SPEAKER,
+            question=self.question,
+            earlier=self.earlier,
+            tool_calls=tool_calls if hand_over.every_call_known(done, reply) else None,
+            model_calls=model_calls,
+            spoken=spoken,
+            trace_id=None if self.trace_context is None else f"{self.trace_context.trace_id:032x}",
+        )
+
+    async def _choose_for_judging(
+        self, done: TurnResult | FailedTurn | None, reply: Reply | None, *, meant: bool
+    ) -> Callable[[], None] | None:
+        """Leave a real answer to be judged when chance picks it (AJUD-B5).
+
+        Returns what a case of the question does with it, or `None` when the turn
+        sent no answer: not to its end and not up to a wake word.
+        """
+        if done is None or isinstance(done, FailedTurn) or not meant or self.failure is not None:
+            return None
+        # A brain that is not there is no failure: the agent answered.
+        if reply is not None and (
+            reply.pending or (reply.failure and reply.failure.stage != "connection")
+        ):
+            return None
+        cut = self._remembered is not None and self._remembered[1]  # by a wake word
+        answer, _ = hand_over.given(done, reply)
+        if answer is None or not (self.answer_sent or cut):
+            return None
+        spoken = self._sent_sentences(answer) if cut else answer
+        details = self._details(done, reply, spoken=spoken)
+        leave = partial(waiting.leave, self.parts.settings, details, answer)
+        if waiting.picked():
+            # In a thread: a slow disk must not hold up the next turn's audio.
+            await asyncio.to_thread(leave, waiting.ChosenFor.RANDOM)
+        return partial(leave, waiting.ChosenFor.BAD_SIGN)
+
     def _sent_sentences(self, answer: str) -> str:
         """The sentences of an answer cut short that were sent whole (MARK-B44).
 
@@ -380,7 +421,12 @@ class Turn:
         return " ".join(split_sentences(answer)[: self._sentences_sent])
 
     async def _note(
-        self, done: TurnResult | FailedTurn | None, reply: Reply | None, *, meant: bool
+        self,
+        done: TurnResult | FailedTurn | None,
+        reply: Reply | None,
+        *,
+        meant: bool,
+        on_case: Callable[[], None] | None,
     ) -> None:
         """Add the ended turn to the journal and note its question, each at most once.
 
@@ -421,6 +467,7 @@ class Turn:
                 sent=self.answer_sent,
                 pending=reply is not None and reply.pending,
                 every_tool_call=hand_over.every_call_known(done, reply),
+                on_case=on_case,
             )
         )
 

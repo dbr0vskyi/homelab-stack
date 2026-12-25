@@ -440,6 +440,26 @@ def test_a_run_is_one_trace_with_answered_failed_and_no_calls(
     assert only.status.description is None  # no failure was named
 
 
+@pytest.mark.usefixtures("phoenix_key")
+# FREC-AC1: the answer's trace has the id that was chosen before it was sent.
+def test_a_run_trace_takes_the_id_it_is_given(exported: InMemorySpanExporter) -> None:
+    context = tracing.new_trace_context()
+
+    tracing.send_run_trace(
+        "What is new?",
+        Settings(),
+        started_ns=1_000,
+        ended_ns=2_000,
+        model_calls=[ModelCall("claude-sonnet-5-6", 10, 5, 1_000, 2_000)],
+        tool_calls=[],
+        answer="Nothing.",
+        source=AskedFrom.TELEGRAM,
+        context=context,
+    )
+
+    assert trace_ids(exported.get_finished_spans()) == {context.trace_id}
+
+
 # BREC-AC4
 def test_a_run_trace_needs_the_key_and_never_raises(
     clean_env: Path, monkeypatch: pytest.MonkeyPatch

@@ -84,6 +84,22 @@ def test_only_the_entry_of_a_reading_is_marked_as_one() -> None:
     assert [entry.reading for entry in journal().read(TODAY, TODAY)] == [True, None]
 
 
+# JRN-AC24
+@pytest.mark.usefixtures("clean_env")
+def test_only_the_entry_of_a_judge_call_is_marked_as_one() -> None:
+    journal().record("Telegram", [CALL], judge=True)
+    journal().record("Telegram", judge=True)  # a call that got no reply
+    journal().record("Telegram", [CALL])
+
+    marked, unbilled, plain = (json.loads(line) for line in files()[0].read_text().splitlines())
+    assert marked["judge"] is True
+    assert set(marked) == {"at", "source", "usage", "judge"}  # no word of anybody
+    assert marked["usage"] == plain["usage"]
+    assert unbilled["usage"] == []
+    assert "judge" not in plain
+    assert [entry.judge for entry in journal().read(TODAY, TODAY)] == [True, True, None]
+
+
 @pytest.mark.usefixtures("clean_env")
 def test_a_damaged_line_is_skipped() -> None:
     journal().record("speaker", [CALL])

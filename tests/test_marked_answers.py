@@ -249,6 +249,38 @@ def test_prompts_and_models_come_from_the_known_requests(data_dir: Path) -> None
     assert held(kept, unknown).shown()["models"] == []
 
 
+@pytest.mark.parametrize(("trace_id", "earlier_cut"), [("ab" * 16, True), (None, False)])
+# MARK-AC29, MARK-AC30
+def test_a_kept_answer_holds_its_trace_and_whether_earlier_exchanges_were_cut(
+    data_dir: Path, trace_id: str | None, earlier_cut: bool
+) -> None:
+    kept = answers()
+    given = details_of(
+        asked_at=ASKED,
+        way_in=WayIn.TELEGRAM,
+        question="Will it rain tomorrow?",
+        earlier=[],
+        tool_calls=[],
+        model_calls=[],
+        trace_id=trace_id,
+        earlier_cut=earlier_cut,
+    )
+
+    answer_id = kept.keep(given, answer="Yes.", chat=CHAT)
+
+    assert answer_id is not None
+    shown = held(kept, answer_id).shown()
+    assert (shown["trace_id"], shown["earlier_cut"]) == (trace_id, earlier_cut)
+    value = read_file(data_dir, answer_id)
+    assert (value["trace_id"], value["earlier_cut"]) == (trace_id, earlier_cut)
+
+    # A file of an older program holds neither.
+    del value["trace_id"], value["earlier_cut"]
+    file_of(data_dir, answer_id).write_text(json.dumps(value), encoding="utf-8")
+    older = held(kept, answer_id)
+    assert (older.trace_id, older.earlier_cut) == (None, False)
+
+
 # MARK-AC10, AC 7
 def test_a_file_takes_the_names_and_kinds_of_a_report(data_dir: Path) -> None:
     answer_id = keep(answers())

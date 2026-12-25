@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The model judge is a second model that scores answers on what code cannot check: whether an answer is helpful, keeps to what was looked up and has the right tone. `homespeaker judge` adds its scores to a saved evaluation report. A quality is one of the three things scored, `helpful`, `grounded` and `tone`; a verdict is what the judge finds for one answer and one quality, `pass`, `fail` or `unknown`; a call that gives no verdict has failed. A score is trusted only as far as the judge check (`judge-check.spec.md`) has shown the judge to be right.
+The model judge is a second model that scores answers on what code cannot check: whether an answer is helpful, keeps to what was looked up and has the right tone. `homespeaker judge` adds its scores to a saved evaluation report. A quality is one of the three things scored, `helpful`, `grounded` and `tone`; a verdict is what the judge finds for one answer and one quality, `pass`, `fail` or `unknown`; a call that gives no verdict has failed. A score is trusted only as far as the judge check (`judge-check.spec.md`) has shown the judge to be right. The same judge scores real answers (`answer-judging.spec.md`).
 
 ## Depends on
 
@@ -23,6 +23,7 @@ The model judge is a second model that scores answers on what code cannot check:
 - What a report holds, and that others' scores change no result of code: `evaluation-report.spec.md`
 - Whether a question got what was asked: `case-check.spec.md`
 - A prompt's names, front matter and version: `prompts.spec.md`
+- Which real answers are judged, what the judge gets of them and the limits: `answer-judging.spec.md`
 
 ## Behaviours
 
@@ -205,9 +206,10 @@ WHEN the judge asks a model THE judge SHALL send no trace of the call.
 
 ### JUDGE-B25 Judging adds nothing to the journal
 
-WHEN the judge asks a model THE judge SHALL add no entry to the journal (`question-journal.spec.md`).
+WHEN `homespeaker judge` or `homespeaker judge-check` asks a model THE judge SHALL add no entry to the journal (`question-journal.spec.md`).
 
 - GIVEN a journal WHEN a report is judged THEN it holds what it held before
+- GIVEN a journal WHEN the judge is measured against the rated answers THEN it holds what it held before
 
 ### JUDGE-B26 The command scores every answered run
 
@@ -317,7 +319,7 @@ WHEN the judge asks about `grounded` THE judge SHALL instruct the model that a f
 - JUDGE-AC15 (JUDGE-B20): The instructions about `helpful` and about `tone` say that a short answer is not curt and a long one not better
 - JUDGE-AC16 (JUDGE-B21): No example in a prompt of the judge is a rated answer or a rating
 - JUDGE-AC17 (JUDGE-B22, JUDGE-B23): The output gives the judge's model and the number of calls before the first one, and after the last their cost, or that the cost is not known for a model without a price
-- JUDGE-AC18 (JUDGE-B24, JUDGE-B25): Judging sends no trace and leaves the journal as it was
+- JUDGE-AC18 (JUDGE-B24, JUDGE-B25): Judging sends no trace, and judging a report and measuring the judge leave the journal as it was
 - JUDGE-AC19 (JUDGE-B26, JUDGE-B27): Every run with an answer gets one score of each quality, and a run with a null, empty or blank answer gets none
 - JUDGE-AC20 (JUDGE-B28): Each score of the judge holds the quality, `LLM`, the model and the prompt version, and that of a verdict also the verdict as label and score and the explanation
 - JUDGE-AC21 (JUDGE-B29): A judged report equals the one before in everything but the scores of the judge

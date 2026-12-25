@@ -70,6 +70,9 @@ class Entry(BaseModel):
     # True for the model call that reads a finished conversation: like a check, it
     # costs money and is not a question of its own.
     reading: bool | None = None
+    # True for a call of the judge about a real answer: it costs money and is not a
+    # question of its own.
+    judge: bool | None = None
     # Of a background task only: when its turn came. With the source it tells
     # whether the task's entry is there already.
     task_began: AwareDatetime | None = None
@@ -93,9 +96,10 @@ class Journal:
         cause: str | None = None,
         check: bool = False,
         reading: bool = False,
+        judge: bool = False,
         task_began: datetime | None = None,
     ) -> bool:
-        """Add one question, check of an answer or reading of a conversation. It never raises.
+        """Add one question, check, reading or judge call. It never raises.
 
         It blocks on the disk, and on the file's lock while another writer holds it.
 
@@ -126,6 +130,7 @@ class Journal:
             cause=cause,
             check=True if check else None,  # None is left out of the line
             reading=True if reading else None,
+            judge=True if judge else None,
             task_began=task_began,
         )
         try:

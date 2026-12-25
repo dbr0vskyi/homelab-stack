@@ -14,6 +14,7 @@ import re
 import sys
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from telegram import Bot, LinkPreviewOptions, Message, Update
@@ -36,6 +37,7 @@ from homespeaker.brain.client import Incoming, Source, ask
 from homespeaker.brain.messages import TASK_LEAD
 from homespeaker.clock import utc_now
 from homespeaker.journal import Journal
+from homespeaker.judging import waiting
 from homespeaker.logs import withheld
 from homespeaker.marked.answers import Finding, details_of
 from homespeaker.marked.store import AnswerStore
@@ -49,6 +51,7 @@ from homespeaker.telegram.buttons import (
     conversation,
     send_answer,
 )
+from homespeaker.telegram.sessions import ChatSessions
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.unanswered.store import new_case_id, tidied
@@ -127,6 +130,7 @@ class Chat:
     def __init__(
         self, settings: Settings, journal: Journal, notes: Notes, readings: Readings
     ) -> None:
+        self._settings = settings
         self._accounts = settings.telegram_accounts
         self._answers = AnswerStore(settings)
         self._presses = Presses(settings)
@@ -134,6 +138,7 @@ class Chat:
         self._journal = journal
         self._notes = notes
         self._readings = readings
+        self.sessions = ChatSessions(CONVERSATION_QUIET_SECONDS)
         # One question at a time in each chat, so that answers come in order.
         self._turns = {account: asyncio.Lock() for account in self._accounts}
 
@@ -162,22 +167,27 @@ class Chat:
 
     async def greet(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         message = _message(update)
-        self._readings.heard(conversation(message.chat_id))  # a message too (READ-B6)
+        self._heard(conversation(message.chat_id))  # a message too (READ-B6)
         await message.reply_text(GREETING)
 
     async def hint(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         """Answer a service message: nobody asked anything, so it is no case."""
         message = _message(update)
-        self._readings.heard(conversation(message.chat_id))  # a message too (READ-B6)
+        self._heard(conversation(message.chat_id))  # a message too (READ-B6)
         await message.reply_text(TEXT_ONLY)
 
     async def refuse(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         message = _message(update)
-        self._readings.heard(conversation(message.chat_id))  # a message too (READ-B6)
+        self._heard(conversation(message.chat_id))  # a message too (READ-B6)
         try:
             await message.reply_text(TEXT_ONLY)
         finally:  # a case also when the hint cannot be sent
             await self._notes.note_message(_kind(message))
+
+    def _heard(self, chat: str) -> None:
+        """A message that asks nothing: the quiet time of its conversation starts anew."""
+        self._readings.heard(chat)
+        self.sessions.heard(chat)
 
     async def ignore(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         """Say nothing, so that a stranger does not learn whether anybody is there."""
@@ -190,13 +200,14 @@ class Chat:
         # On its arrival, before the chat's lock: a text starts the quiet time of its
         # conversation anew, whatever becomes of it (READ-B6).
         self._readings.heard(chat)
+        session = self.sessions.message(chat)  # on arrival too, for the same reason
         # In a private chat the chat's number is the account's.
         async with self._turns[message.chat_id]:
             asked_at = utc_now()
             async with _typing(message):
                 # It never raises for a failure: `reply.text` then says so to the person.
                 reply = await ask(
-                    Incoming(question, chat, Source.TELEGRAM),
+                    Incoming(question, chat, Source.TELEGRAM, session_name=session),
                     wait_seconds=WAIT_SECONDS,
                 )
             # Only an answer can be marked: the text of a failed or pending reply is none.
@@ -209,9 +220,13 @@ class Chat:
                     earlier=[reply.earlier] if reply.earlier else [],
                     tool_calls=reply.tool_calls if reply.every_tool_call else None,
                     model_calls=reply.model_calls,
+                    trace_id=reply.trace_id,
+                    earlier_cut=reply.earlier_cut,
                 )
             sent = False
             undelivered: str | None = None
+            # What a case of this question does with the answer, once it was sent.
+            on_case: Callable[[], None] | None = None
             try:
                 parts = _parts(reply.text)
                 kept_id = await send_answer(
@@ -225,6 +240,11 @@ class Chat:
                 # Telegram took an answer (READ-B2). A late one joins from the outbox.
                 if details is not None and parts:
                     self._readings.join(chat, _written(question, reply.text, asked_at, kept_id))
+                    self.sessions.joined(chat)
+                    leave = partial(waiting.leave, self._settings, details, "".join(parts))
+                    on_case = partial(leave, waiting.ChosenFor.BAD_SIGN)
+                    if waiting.picked():
+                        await asyncio.to_thread(leave, waiting.ChosenFor.RANDOM)
             except TelegramError as error:
                 undelivered = type(error).__name__
                 raise
@@ -252,6 +272,7 @@ class Chat:
                         undelivered=undelivered,
                         sent=sent,
                         pending=reply.pending,
+                        on_case=on_case,
                     )
                 )
 
@@ -325,6 +346,7 @@ async def deliver(
     held: dict[int, float],
     answer_ids: dict[str, str],
     readings: Readings,
+    sessions: ChatSessions,
 ) -> None:
     """Send what waits in the outbox (TGB-B18).
 
@@ -378,9 +400,19 @@ async def deliver(
         else:
             file.unlink(missing_ok=True)
             answer_ids.pop(file.name, None)
-            # Only the late answer to a written question has these details and no
-            # lead of a background task. A reminder or a notice has none (READ-B3).
+            # A late answer and a task's answer have details; a reminder or a
+            # notice has none (READ-B3).
             details = message.details
+            if details is not None and parts and settings.case_days > 0:
+                if waiting.picked():
+                    await asyncio.to_thread(
+                        waiting.leave, settings, details, "".join(parts), waiting.ChosenFor.RANDOM
+                    )
+                await asyncio.to_thread(
+                    waiting.mark_sent, settings, details.asked_at, details.way_in
+                )
+            # Only the late answer to a written question has these details and no
+            # lead of a background task.
             if (
                 details is not None
                 and parts
@@ -389,6 +421,7 @@ async def deliver(
             ):
                 said = _written(details.question, message.text, details.asked_at, kept_id)
                 readings.join(conversation(account), said)
+                sessions.joined(conversation(account))
 
 
 def _sender(bot: Bot, account: int) -> Send:
@@ -396,14 +429,18 @@ def _sender(bot: Bot, account: int) -> Send:
     return lambda part, markup: bot.send_message(account, part, reply_markup=markup)
 
 
-async def _deliver_always(settings: Settings, bot: Bot, readings: Readings) -> None:
+async def _deliver_always(
+    settings: Settings, bot: Bot, readings: Readings, sessions: ChatSessions
+) -> None:
     """Look into the outbox again and again, keeping which chats wait for a next try."""
     held: dict[int, float] = {}
     answer_ids: dict[str, str] = {}
     while True:
         wait = _OUTBOX_SECONDS
         try:
-            await deliver(settings, bot, held, answer_ids, readings)
+            await deliver(settings, bot, held, answer_ids, readings, sessions)
+            # The brain may have found a case of an answer sent in this round or before.
+            await asyncio.to_thread(waiting.take_cases, settings, AnswerStore(settings))
         except OSError as error:  # a file of the outbox cannot be read or removed
             logger.warning("A message is not delivered yet: %s", type(error).__name__)
             wait = _RETRY_SECONDS
@@ -485,7 +522,8 @@ def build(settings: Settings) -> App:
                     await app.bot.send_message(settings.telegram_accounts[0], part)
 
         background.append(asyncio.create_task(Watch(settings, journal, send, now=utc_now).run()))
-        background.append(asyncio.create_task(_deliver_always(settings, app.bot, readings)))
+        delivering = _deliver_always(settings, app.bot, readings, chat.sessions)
+        background.append(asyncio.create_task(delivering))
         background.append(asyncio.create_task(tidy_after_waiting_presses()))
         readings.start()
 
@@ -528,7 +566,7 @@ def run(settings: Settings) -> int:
     try:
         # -1: at the start, too, a network that is away is waited for.
         # Old cases and answers that nobody marked are deleted while the bot runs.
-        with tidied(settings), answers_tidied(settings):
+        with tidied(settings), answers_tidied(settings), waiting.tidied(settings):
             build(settings).run_polling(
                 timeout=_POLL_SECONDS, bootstrap_retries=-1, allowed_updates=_UPDATES
             )

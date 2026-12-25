@@ -57,8 +57,12 @@ CREATE TABLE IF NOT EXISTS notes (
 PRAGMA user_version = {_VERSION};
 COMMIT;
 """
+# Columns that came later, as (table, column, type). A file that lacks one gains it
+# when it is opened. An older service can still read the file, so the version stays.
+_ADDED_COLUMNS = (("tasks", "trace_id", "TEXT"), ("notes", "began", "REAL"))
 _COLUMNS = (
-    "number, conversation, name, request, text, state, started, message, failed, journalled, sent"
+    "number, conversation, name, request, text, state, started, message, failed, journalled, sent,"
+    " trace_id"
 )
 _OPEN = "state IN ('waiting', 'running')"
 # Not one of the numbers that are passed as a JSON list.
@@ -82,6 +86,7 @@ class Task:
     failed: str | None  # the kind of failure, where it ended with one
     journalled: bool
     sent: bool
+    trace_id: str | None = None  # of the trace of its run, where it is traced
 
 
 @dataclass(frozen=True)
@@ -94,6 +99,7 @@ class TaskNote:
     answer: str | None = field(repr=False)
     failed: str | None  # the kind of failure, where it ended with one
     at_limit: bool
+    began: datetime | None = None  # when the task's turn came
 
 
 def _task(row: sqlite3.Row) -> Task:
@@ -111,6 +117,7 @@ def _task(row: sqlite3.Row) -> Task:
         failed=row["failed"],
         journalled=bool(row["journalled"]),
         sent=bool(row["sent"]),
+        trace_id=row["trace_id"],
     )
 
 
@@ -158,6 +165,12 @@ class TaskStore:
             _set_aside(path)
         with closing(self._connect()) as db:
             db.executescript(_TABLES)
+            for table, column, kind in _ADDED_COLUMNS:
+                found = db.execute(
+                    "SELECT 1 FROM pragma_table_info(?) WHERE name = ?", (table, column)
+                ).fetchone()
+                if found is None:  # the names are those above, never anything from outside
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self._path)
@@ -202,12 +215,15 @@ class TaskStore:
         where = f"WHERE {_OPEN} AND conversation = ? AND {_NOT_OVER}"
         return self._select(where, conversation, self._over_json())
 
-    def begin(self, number: int, now: datetime) -> bool:
-        """Mark a waiting task as running. Say whether it was waiting."""
+    def begin(self, number: int, now: datetime, trace_id: str | None = None) -> bool:
+        """Mark a waiting task as running. Say whether it was waiting.
+
+        `trace_id` is that of the trace which will hold its run.
+        """
         return self._change(
-            "UPDATE tasks SET state = 'running', started = ?"
+            "UPDATE tasks SET state = 'running', started = ?, trace_id = ?"
             " WHERE number = ? AND state = 'waiting'",
-            (now.timestamp(), number),
+            (now.timestamp(), trace_id, number),
         )
 
     def add_call(self, number: int, call: ModelCall) -> None:
@@ -250,8 +266,8 @@ class TaskStore:
             )
             if ended and note is not None:
                 db.execute(
-                    "INSERT INTO notes (task, case_id, question, answer, failed, at_limit)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO notes (task, case_id, question, answer, failed, at_limit, began)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         number,
                         note.case_id,
@@ -259,6 +275,7 @@ class TaskStore:
                         note.answer,
                         note.failed,
                         note.at_limit,
+                        None if note.began is None else note.began.timestamp(),
                     ),
                 )
         return ended
@@ -267,12 +284,15 @@ class TaskStore:
         """The note held for a task, or `None`."""
         with closing(self._connect()) as db:
             row = db.execute(
-                "SELECT case_id, question, answer, failed, at_limit FROM notes WHERE task = ?",
+                "SELECT case_id, question, answer, failed, at_limit, began"
+                " FROM notes WHERE task = ?",
                 (number,),
             ).fetchone()
         if row is None:
             return None
+        began = row["began"]
         return TaskNote(
+            began=None if began is None else datetime.fromtimestamp(began, UTC),
             case_id=row["case_id"],
             question=row["question"],
             answer=row["answer"],

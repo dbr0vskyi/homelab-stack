@@ -133,6 +133,7 @@ WHEN the bot sends a message of the outbox that holds no details of an answer TH
 WHEN the bot reads a message of the outbox whose details of an answer it cannot read THE bot SHALL send its text without buttons.
 
 - GIVEN a waiting message whose text and conversation can be read and whose details cannot WHEN the bot looks into the outbox THEN its text arrives, with no button
+- GIVEN a waiting message whose details hold a part that the bot does not know, as from a newer brain, WHEN the bot looks into the outbox THEN its text arrives, with no button
 
 ### OUT-B17 A message is kept without details that do not fit
 
@@ -146,6 +147,12 @@ WHEN the function keeps a message without its details (OUT-B17) THE function SHA
 
 - GIVEN a disk with room for a short file only WHEN a program leaves a message with long details THEN one warning names `OSError` and holds no word of the message and no path
 - GIVEN a disk that takes no file WHEN a program leaves a message with details THEN the call raises and no such warning is logged
+
+### OUT-B19 The setup guide says to update the two together
+
+WHEN the owner reads the setup guide THE guide SHALL say to update the brain and the bot together.
+
+- GIVEN a newer brain and an older bot WHEN the guide's part on updating is read THEN it says that answers from the outbox can arrive without buttons until both are updated (OUT-B16)
 
 ## Acceptance criteria
 
@@ -170,3 +177,4 @@ WHEN the function keeps a message without its details (OUT-B17) THE function SHA
 - OUT-AC18 (OUT-B16): A waiting message whose details cannot be read arrives with its text and no button and is not dropped as damaged
 - OUT-AC19 (OUT-B17): Where the data folder takes a message without its details and not with them, the call returns and the message waits without them
 - OUT-AC20 (OUT-B18): A message kept without its details logs one warning that names the type of the error and holds no word of the message
+- OUT-AC21 (OUT-B19): The setup guide says to update the brain and the bot together
