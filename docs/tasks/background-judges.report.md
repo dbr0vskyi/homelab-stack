@@ -35,7 +35,8 @@ What the test runs before it showed:
 - Phase 5: `tests/test_answer_judging.py` and `tests/test_feedback_recording.py` passed (103 tests); ruff and mypy were clean.
 - Phase 6: the four test files of its rows passed (185 tests); ruff was clean on them.
 - Join: `uv run pytest tests/test_feedback_recording.py tests/test_answer_judging.py` passed (105 tests).
-- Join: the first preview that finished had one failing test in each command (1 failed, 4396 passed), in `tests/test_brain_records.py`. After the fix listed below, `uv run pytest tests/test_brain_records.py` passed (53 tests), and `mypy` and the format check of the tests were clean. An earlier preview was stopped by the session's own time limit for a command and reported nothing.
+- Join: the first preview that finished had one failing test in each command (1 failed, 4396 passed), in `tests/test_brain_records.py`. After the fix listed below, `uv run pytest tests/test_brain_records.py` passed (53 tests), and `mypy` and the format check of the tests were clean. An earlier preview was stopped by the session's own time limit for a command and reported nothing. The next preview passed both commands.
+- After the gate asked for them: the tests named in the Rows table carried spec ids only, so comments with the task's `AC <n>` ids were added to them and to the other tests that prove the same criteria. No test logic changed.
 
 ## Deviations
 

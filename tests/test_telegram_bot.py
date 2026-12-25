@@ -1460,7 +1460,7 @@ def session_names(brain: FakeBrain) -> dict[str, str | None]:
 
 
 @pytest.mark.parametrize("days", ["30", "0"], ids=["cases", "no cases"])
-# TRACE-AC21, TRACE-AC11, TRACE-AC12
+# AC 13, TRACE-AC21, TRACE-AC11, TRACE-AC12
 def test_the_messages_of_a_chat_conversation_share_one_session_name(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, days: str
 ) -> None:

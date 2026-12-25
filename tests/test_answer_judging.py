@@ -241,7 +241,7 @@ def test_a_sent_answer_that_is_picked_waits_as_random(monkeypatch: pytest.Monkey
     assert (left["way_in"], left["trace_id"]) == ("Telegram", "ab" * 16)
 
 
-# AJUD-AC2
+# AC 2, AJUD-AC2
 @pytest.mark.usefixtures("noting")
 @pytest.mark.parametrize("chance", ["picked", "not picked"])
 @pytest.mark.parametrize("case", ["by the check", "by rule"])
@@ -605,7 +605,7 @@ def until_warned(claude: FakeClaude, caplog: pytest.LogCaptureFixture) -> None:
         asyncio.run(wait_until(lambda: brain_warnings(caplog)))
 
 
-# AJUD-AC8
+# AC 4, AJUD-AC8
 def test_a_judge_call_holds_what_a_kept_answer_holds_and_no_reaction() -> None:
     judge_pass(judge_claude())  # judging begins before the answer is marked
     calls = [
@@ -670,7 +670,7 @@ def left_out_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [one.getMessage() for one in caplog.records if "left out" in one.getMessage()]
 
 
-# AJUD-AC5, AJUD-AC7
+# AC 3, AJUD-AC5, AJUD-AC7
 def test_ten_answers_are_judged_a_day_and_the_left_out_ones_are_counted(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -705,7 +705,7 @@ def test_ten_answers_are_judged_a_day_and_the_left_out_ones_are_counted(
     assert judged_questions(claude)[-1] == "Q10?"
 
 
-# AJUD-AC6, AJUD-AC7
+# AC 3, AJUD-AC6, AJUD-AC7
 @pytest.mark.parametrize("journal_full", [False, True], ids=["journal", "full journal"])
 def test_judging_stops_for_the_month_once_it_cost_7_50_dollars(
     journal_full: bool, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
@@ -850,7 +850,7 @@ def test_what_was_marked_before_judging_began_is_not_judged() -> None:
     assert judged_questions(claude) == ["later?"]
 
 
-# AJUD-AC13
+# AC 16, AJUD-AC13
 def test_a_start_with_keeping_off_empties_the_folder_and_judges_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -882,7 +882,7 @@ def test_a_verdict_changes_nothing() -> None:
     assert list(outbox.waiting(Settings())) == []
 
 
-# AJUD-AC1
+# AC 1, AJUD-AC1
 def test_the_brain_answers_and_stops_while_a_judge_call_is_under_way(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1080,7 +1080,7 @@ def quality_lines() -> list[tuple[str, str, str | None]]:
     ]
 
 
-# AJUD-AC16
+# AC 12, AJUD-AC16
 def test_rejudge_says_how_many_and_what_at_most_before_it_asks(
     spans: FakeSpans, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

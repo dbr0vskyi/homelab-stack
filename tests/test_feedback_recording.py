@@ -298,7 +298,7 @@ def test_a_redirect_is_not_followed(key: None, monkeypatch: pytest.MonkeyPatch) 
     assert len(pending()) == 1
 
 
-# FREC-AC6
+# AC 8, FREC-AC6
 @pytest.mark.parametrize(
     "fault",
     [401, 403, 429, 503, urllib.error.URLError("refused"), TimeoutError()],
@@ -446,7 +446,7 @@ def test_what_was_there_at_the_first_pass_is_left_out(phoenix: FakeAnnotations) 
     assert told() == [("thumb", "bad")]
 
 
-# FREC-AC4, FREC-AC10
+# AC 6, FREC-AC4, FREC-AC10
 def test_a_thumb_follows_its_mark(phoenix: FakeAnnotations) -> None:
     recorder.pass_once(Settings())
     answer_id = keep()
@@ -507,7 +507,7 @@ def test_an_answer_without_a_trace_gets_its_line_only(phoenix: FakeAnnotations) 
     assert told() == [("thumb", "bad")]
 
 
-# FREC-AC5, FREC-AC10
+# AC 7, AC 10, FREC-AC5, FREC-AC10
 def test_a_finding_is_recorded_as_a_reaction(phoenix: FakeAnnotations) -> None:
     recorder.pass_once(Settings())
     answer_id = keep()
@@ -533,7 +533,7 @@ def test_a_finding_is_recorded_as_a_reaction(phoenix: FakeAnnotations) -> None:
         assert word not in json.dumps(line)
 
 
-# FREC-AC5, FREC-AC10
+# AC 7, FREC-AC5, FREC-AC10
 @pytest.mark.parametrize("which", ["id", "--all"])
 def test_a_finding_the_owner_deletes_takes_its_annotation(
     phoenix: FakeAnnotations, which: str
@@ -630,7 +630,7 @@ def leave_to_judge(*, earlier_cut: bool = False) -> None:
     waiting.leave(Settings(), details, "secretanswer.", ChosenFor.RANDOM)
 
 
-# FREC-AC1, FREC-AC2, FREC-AC3, JRN-AC24
+# AC 4, AC 5, AC 14, FREC-AC1, FREC-AC2, FREC-AC3, JRN-AC24
 @pytest.mark.parametrize("fewer", [False, True], ids=["all earlier", "fewer earlier"])
 def test_each_result_of_the_judge_reaches_the_trace_and_the_history(
     phoenix: FakeAnnotations, fewer: bool
@@ -694,10 +694,11 @@ def test_the_results_of_another_judge_stay_beside_the_new_ones(
     assert len(phoenix.held) == 6
 
 
+# AC 9, FREC-AC7
 def test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # FREC-AC7: with no Phoenix key, judging and the history work and nothing is sent.
+    # With no Phoenix key, judging and the history work and nothing is sent.
     phoenix = FakeAnnotations(monkeypatch)
     recorder.pass_once(Settings())
     answer_id = keep()
@@ -811,7 +812,7 @@ def printed(capsys: pytest.CaptureFixture[str], *options: str) -> str:
     return capsys.readouterr().out
 
 
-# FREC-AC13
+# AC 11, FREC-AC13
 def test_the_history_command_prints_the_share_of_passes_of_random_answers(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
