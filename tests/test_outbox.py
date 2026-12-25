@@ -15,6 +15,7 @@ from homespeaker import outbox
 from homespeaker.marked.answers import Details, details_of
 from homespeaker.settings import Settings
 from homespeaker.unanswered import WayIn
+from tests.conftest import REPO_ROOT
 
 pytestmark = pytest.mark.usefixtures("clean_env")
 
@@ -168,3 +169,13 @@ def test_only_its_owner_can_read_a_waiting_message() -> None:
     outbox.send(settings, "One.")
     ((file, _),) = outbox.waiting(settings)
     assert stat.S_IMODE(file.stat().st_mode) == 0o600
+
+
+# OUT-AC21
+def test_the_setup_guide_says_to_update_the_brain_and_the_bot_together() -> None:
+    guide = (REPO_ROOT / "docs" / "setup-guide.md").read_text(encoding="utf-8")
+
+    [part] = [text for text in guide.split("\n\n") if "without buttons" in text]
+
+    for needed in ("build and start", "brain", "bot", "together", "outbox"):
+        assert needed in part

@@ -56,6 +56,7 @@ from homespeaker.settings import Settings
 from homespeaker.telegram import bot, sessions
 from homespeaker.unanswered import WayIn
 from homespeaker.unanswered.store import ID_PATTERN, CaseStore
+from tests.conftest import REPO_ROOT
 from tests.fake_claude_brain import FakeClaude as BrainClaude
 from tests.fake_claude_brain import reply as brain_reply
 from tests.fake_claude_brain import service_on_socket
@@ -1278,3 +1279,21 @@ def test_the_answers_of_rejudge_count_towards_no_day(
     judge_pass(claude)
 
     assert len(claude.requests) == 30
+
+
+# AJUD-AC19
+def test_the_setup_guide_says_what_reaches_the_judge_and_its_limits() -> None:
+    guide = (REPO_ROOT / "docs" / "setup-guide.md").read_text(encoding="utf-8")
+    part = guide.split("\n## Judging real answers\n")[1].split("\n## ")[0]
+
+    for needed in (
+        "`SPEAKER_JUDGE_MODEL`",
+        "at random",
+        "bad sign",
+        "`rejudge`",
+        "tool results",
+        "guests",
+        "10 answers a day",
+        "7.50 US dollars",
+    ):
+        assert needed in part

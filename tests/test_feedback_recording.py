@@ -38,6 +38,7 @@ from homespeaker.marked.answers import Finding, Reason, SignKind, Verdict, detai
 from homespeaker.records import Carried, ModelCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered import WayIn
+from tests.conftest import REPO_ROOT
 from tests.fake_claude_brain import FakeClaude, reply, service_on_socket
 from tests.fake_phoenix import FakeAnnotations, FakeSpans
 from tests.test_agent import FakeClaude as JudgeClaude
@@ -862,6 +863,21 @@ def test_the_history_command_takes_the_days_of_the_time_zone(
     by_default = printed(capsys, "--until", today.date().isoformat())
     assert "assistant@before" not in by_default
     assert "No feedback" in printed(capsys, "--since", "2020-01-01", "--until", "2020-01-02")
+
+
+# FREC-AC15
+def test_the_setup_guide_says_what_is_recorded_and_for_how_long() -> None:
+    guide = (REPO_ROOT / "docs" / "setup-guide.md").read_text(encoding="utf-8")
+    part = guide.split("\n## Judging real answers\n")[1].split("\n## ")[0]
+
+    for needed in (
+        "`thumb`",
+        "`reaction`",
+        "`feedback/history.jsonl`",
+        "deleted with its trace",
+        "a year",
+    ):
+        assert needed in part
 
 
 # The recording thread.

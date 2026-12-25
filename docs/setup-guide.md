@@ -94,7 +94,7 @@ A second model can score the answers of a saved evaluation report: [the page on 
 
 | Variable | Value |
 | --- | --- |
-| `SPEAKER_JUDGE_MODEL` | the Claude model that is the judge, which scores saved answers, `claude-opus-5-6` by default |
+| `SPEAKER_JUDGE_MODEL` | the Claude model that is the judge, which scores saved answers and [real answers](#judging-real-answers), `claude-opus-5-6` by default |
 | `ANTHROPIC_API_KEY` | as for `ask` |
 
 ## The voice gateway
@@ -202,7 +202,7 @@ uv run pytest -m real_models
    docker compose --profile telegram up -d telegram
    ```
 
-`SPEAKER_SPEND_ALERTS` holds the amounts of the spending alerts in US dollars, `5,10,20` by default. The cost counts every model call in the journal: those of the speaker, the bot, the smart agent, the checks and the readings. It counts web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval`, `case-eval` and `reading-eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
+`SPEAKER_SPEND_ALERTS` holds the amounts of the spending alerts in US dollars, `5,10,20` by default. The cost counts every model call in the journal: those of the speaker, the bot, the smart agent, the checks, the readings and the judge calls on [real answers](#judging-real-answers). It counts web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval`, `case-eval` and `reading-eval` are not counted, so the Claude Console has the exact figure. The bot runs on the Pi, so it cannot tell when the whole Pi or its internet connection is down.
 
 After an update of the code, run `./scripts/setup.sh volumes`: it adds the names of new secrets to `.env`, and Compose does not start a service while one has no line there.
 
@@ -351,7 +351,52 @@ A home without the bot is told of no feature request and gets no issue for one. 
 
 `think` needs no key, keeps a conversation of its own and cannot set reminders. Reminders and late answers reach Telegram through the bot, so they are sent only while the bot runs.
 
-The spending alerts count every model call in the journal: those of the speaker, the bot, this service, the checks and the readings. They count web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval`, `case-eval` and `reading-eval` are not counted, so the Claude Console has the exact figure.
+The spending alerts count every model call in the journal: those of the speaker, the bot, this service, the checks, the readings and the judge calls on [real answers](#judging-real-answers). They count web searches, cached tokens at the prompt cache's prices and a long prompt at its higher prices. `homespeaker ask`, `eval`, `case-eval` and `reading-eval` are not counted, so the Claude Console has the exact figure.
+
+## Judging real answers
+
+The [smart agent](#the-smart-agent) has the judge, the model of `SPEAKER_JUDGE_MODEL`, score some real answers in the background: those that the bot or the speaker sent a person, and the results of background tasks. It scores whether an answer was helpful, grounded in what the tools returned, and right in tone. A score changes nothing: no answer is held back, changed or sent again.
+
+### Which answers go to the judge's model
+
+- 1 answer in 10, picked at random.
+- Each answer with a bad sign: a 👎, a [finding](#reading-finished-conversations) that says it was bad, or a [case of its question](#unanswered-questions) (not one that only says that Telegram did not take the answer).
+- The answers that you have the command `rejudge` judge, as below: every real answer of the chosen days whose trace Phoenix holds.
+
+The judge gets the question, the answer, the earlier exchanges kept with it, when it was asked, whether it was spoken, and the tool calls with their tool results. That includes **what people at home said, guests' words too**. It is not told how the person reacted. An answer read back from its trace comes without earlier exchanges.
+
+Until it is judged, a chosen answer waits in the data folder, under `waiting/`, in a file that only the services' user can read, for 48 hours at most (a file that old is deleted within the following day).
+
+### Limits
+
+The smart agent judges at most 10 answers a day. All judging of real answers stops for the calendar month once its calls cost 7.50 US dollars, those of `rejudge` included; its answers do not count towards the 10 a day. Days and months are those of `SPEAKER_TIMEZONE`. An answer that a limit leaves out is not judged later, unless a new bad sign reaches it, and the log counts how many were left out. A judge model without a price in the code judges nothing.
+
+### What is recorded
+
+- **On the answer's trace** in [Phoenix](#traces), with `PHOENIX_API_KEY` set: each score (`helpful`, `grounded`, `tone`) with its verdict, explanation, judge model, prompt version and why the answer was chosen; your mark as `thumb`, with its reasons; a finding as `reaction`, with its kind of sign and the sentence on the conversation. Each annotation is deleted with its trace, [after 30 to 37 days](#how-long-traces-are-kept). A mark that you take back or delete removes its `thumb`, and a finding that you delete removes its `reaction`.
+- **In the history**, `feedback/history.jsonl` in the data folder, with or without Phoenix: a line for each score, mark and finding, with the time, way in, verdict, reasons or kind of sign, why it was chosen, the judge and the prompt versions and models of the answer. It holds no words. A line is kept for a year.
+
+Marks and findings that were there before the smart agent first ran with this are neither judged nor recorded.
+
+### The commands
+
+Both run in the smart agent's container:
+
+```bash
+docker compose --profile brain exec brain homespeaker feedback                              # shares, thumbs and findings of the last 30 days
+docker compose --profile brain exec brain homespeaker feedback --since YYYY-MM-DD --until YYYY-MM-DD
+docker compose --profile brain exec brain homespeaker rejudge --since YYYY-MM-DD            # judge again, up to today or --until
+```
+
+`feedback` gives the share of passes of the answers picked at random only, and says `not enough yet` under 20. `rejudge` needs `PHOENIX_API_KEY` and `ANTHROPIC_API_KEY`. It first says how many answers it would judge and what they cost at most, and asks before it makes a call; `--yes` skips the question.
+
+### Turning it off
+
+Set `SPEAKER_CASE_DAYS=0` in `.env`, then start the services you run again with their `up -d` commands. No real answer is chosen or judged, `rejudge` makes no call, and what waits is deleted when the smart agent starts. Marks and findings that still exist are recorded all the same.
+
+### Updating
+
+After an update of the code, build and start the smart agent (the brain), the bot and the gateway together. Until both the brain and the bot are updated, an answer that reaches the bot through the outbox, such as a late answer, can arrive without buttons. An older gateway or `marked` command cannot read newly kept answers.
 
 ## Traces
 
