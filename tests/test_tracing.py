@@ -934,10 +934,10 @@ def test_the_own_entry_holds_the_cost_of_the_calls_with_a_reply(
 
 
 @pytest.mark.usefixtures("phoenix_key")
+# TRACE-AC22
 def test_the_own_entry_holds_the_number_of_earlier_exchanges(
     exported: InMemorySpanExporter,
 ) -> None:
-    # TRACE-AC22
     call = ModelCall("claude-sonnet-5-6", 10, 5, 1, 2)
     turn = TurnResult("It is noon.", (), (call,), 1.0)
 

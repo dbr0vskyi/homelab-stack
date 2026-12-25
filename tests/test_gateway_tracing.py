@@ -193,8 +193,8 @@ def test_the_next_turn_does_not_wait_for_a_trace_to_be_sent(
     assert len(phoenix.named("turn")) == 2
 
 
+# TRACE-AC22
 def test_a_turn_says_how_many_earlier_exchanges_the_agent_was_given(phoenix: Phoenix) -> None:
-    # TRACE-AC22
     async def run() -> None:
         async with gateway(FakeClaude(words("One."), words("Two."))) as rig:
             await rig.ask()

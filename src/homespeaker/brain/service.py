@@ -59,6 +59,7 @@ from homespeaker.brain.messages import (
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
 from homespeaker.brain.reply_parts import (
+    earlier_given,
     earlier_was_cut,
     previous_exchange,
     sent_calls,
@@ -126,6 +127,7 @@ class _Run:
     number: int | None = None  # of a background task; a message has none
     earlier: Exchange | None = None  # of a text message: what its chat's memory ended with
     earlier_cut: bool = False  # of a text message: its chat's memory held more than that
+    earlier_given: int = 0  # of a text message: the exchanges its chat's memory held
     # The place in a trace drawn for the run, where its caller named none, and the
     # id of the trace that holds it. Both are none where nothing is traced.
     context: tracing.TraceContext | None = None
@@ -365,6 +367,7 @@ class BrainService:
                 messages = before.values.get("messages", [])
                 run.earlier = previous_exchange(messages, self._settings)
                 run.earlier_cut = earlier_was_cut(messages, run.earlier)
+                run.earlier_given = earlier_given(messages)
                 answer, kind = await self._work(run)
             # Under the conversation's lock: the next message must find the note.
             if answer is None and before is not None:
@@ -859,11 +862,12 @@ class BrainService:
             failure = f"{STAGE}: {kind}"
         ended_ns = time.time_ns()
         # The exchanges the assistant was given: a spoken question brings its own,
-        # a written one has at most the chat memory's last exchange (no summary).
+        # a written one is given the memory of its chat, so every question in it counts.
+        # A summary of a long chat is no exchange.
         if run.incoming.source is Source.VOICE:
             earlier_exchanges = len(run.incoming.earlier)
         else:
-            earlier_exchanges = 1 if run.earlier is not None else 0
+            earlier_exchanges = run.earlier_given
         send = partial(
             tracing.send_run_trace,
             run.traced,

@@ -697,6 +697,7 @@ def test_the_trace_of_a_run_says_how_many_earlier_exchanges_the_assistant_was_gi
             await running.handle(asked("first message"))
             await running.handle(asked("second message"))
             await running.handle(asked("third message"))
+            await running.handle(asked("fourth message"))
             alone = Incoming("spoken alone", CHAT, Source.VOICE)
             await running.handle(Request(alone, 30, False))
             two = Incoming("spoken after two", CHAT, Source.VOICE, earlier=spoken_before)
@@ -709,11 +710,12 @@ def test_the_trace_of_a_run_says_how_many_earlier_exchanges_the_assistant_was_gi
         str(held["input.value"]): json.loads(str(held["metadata"]))["earlier_exchanges"]
         for held in (span.attributes or {} for span in spans if span.name == "turn")
     }
-    # The chat's memory counts as one exchange however much it holds.
+    # A written question was given the whole memory of its chat: every earlier question.
     assert given == {
         "first message": 0,
         "second message": 1,
-        "third message": 1,
+        "third message": 2,
+        "fourth message": 3,
         "spoken alone": 0,
         "spoken after two": 2,
     }
