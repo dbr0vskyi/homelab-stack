@@ -1115,7 +1115,7 @@ def test_the_real_answers_of_the_traces_are_read(
 
     found = read_traces()
 
-    assert set(found) == {"plain", "spoken", "handed", "no run"}
+    assert set(found) == {"plain", "spoken", "handed"}
     plain = found["plain"]
     assert (plain.way_in, plain.question, plain.answer) == (WayIn.TELEGRAM, "Count them.", "A.")
     assert (plain.background, plain.spoken, plain.asked_at) == (True, False, ASKED)
@@ -1131,7 +1131,6 @@ def test_the_real_answers_of_the_traces_are_read(
         ("search", "search said"),
     ]
     assert (handed.prompts, handed.models) == ({"assistant": "v1", "smart": "v2"}, ["model-a"])
-    assert (found["no run"].spoken, found["no run"].tool_calls) == (None, None)
     assert {sent.authorization for sent in phoenix.requests} == {f"Bearer {PHOENIX_KEY}"}
     assert all(PHOENIX_KEY not in sent.url for sent in phoenix.requests)
 
@@ -1297,9 +1296,9 @@ def test_rejudge_asks_no_quality_again_that_has_a_verdict_of_this_judge(
     assert "No answer to judge" in capsys.readouterr().out
 
 
-# AJUD-AC17, AJUD-AC20, AJUD-AC21
+# AJUD-AC17, AJUD-AC20, AJUD-AC21, AJUD-AC23
 def test_rejudge_gives_the_judge_what_the_trace_holds(
-    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     keep("Count them.", trace_id="plain", earlier=[ReportedExchange(question="E?", answer="E.")])
     traced(spans, "plain", question="Background task: Count them.")
@@ -1310,21 +1309,41 @@ def test_rejudge_gives_the_judge_what_the_trace_holds(
     brain_run(spans, "handed", "Rain.")
     traced(spans, "no run", "voice", question="Lost?", minute=3)
     tool_span(spans, "no run", "ask_smart_agent", 1)
-    claude = use_judge(monkeypatch, judge_claude(12))
+    claude = use_judge(monkeypatch, judge_claude(9))
 
     assert rejudge("--yes") == 0
 
+    assert "Answers to judge: 3." in capsys.readouterr().out
     held = sent_data(claude)
     helpful, grounded = held[0::3], held[1::3]
-    assert [one["question"] for one in helpful] == ["Count them.", "Spoken?", "Handed?", "Lost?"]
-    assert [one["answer"] for one in helpful] == ["A.", "A.", "Rain.", "A."]
-    assert [one["earlier"] for one in held] == [None] * 12
+    assert [one["question"] for one in helpful] == ["Count them.", "Spoken?", "Handed?"]
+    assert [one["answer"] for one in helpful] == ["A.", "A.", "Rain."]
+    assert [one["earlier"] for one in held] == [None] * 9
     assert datetime.fromisoformat(helpful[0]["asked_at"]) == ASKED
-    assert [one["spoken"] for one in helpful] == [False, True, None, None]
+    assert [one["spoken"] for one in helpful] == [False, True, None]
     assert [
         None if one["tool_calls"] is None else [call["name"] for call in one["tool_calls"]]
         for one in grounded
-    ] == [["clock"], [], ["ask_smart_agent"], None]
+    ] == [["clock"], [], ["ask_smart_agent"]]
+
+
+# AJUD-AC23
+def test_rejudge_judges_the_handed_over_answer_once_the_run_has_joined(
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    traced(spans, "late", "voice", question="Lost?", answer="One moment.", minute=3)
+    tool_span(spans, "late", "ask_smart_agent", 1)
+    claude = use_judge(monkeypatch, judge_claude(3))
+
+    assert rejudge("--yes") == 0
+    assert "No answer to judge" in capsys.readouterr().out
+    assert claude.requests == []
+
+    brain_run(spans, "late", "Rain.")
+
+    assert rejudge("--yes") == 0
+    assert "Answers to judge: 1." in capsys.readouterr().out
+    assert [one["answer"] for one in sent_data(claude)[0::3]] == ["Rain."]
 
 
 # AJUD-AC18

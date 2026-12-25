@@ -361,7 +361,7 @@ The [smart agent](#the-smart-agent) has the judge, the model of `SPEAKER_JUDGE_M
 
 - 1 answer in 10, picked at random.
 - Each answer with a bad sign: a 👎, a [finding](#reading-finished-conversations) that says it was bad, or a [case of its question](#unanswered-questions) (not one that only says that Telegram did not take the answer).
-- The answers that you have the command `rejudge` judge, as below: every real answer of the chosen days whose trace Phoenix holds.
+- The answers that you have the command `rejudge` judge, as below: every real answer of the chosen days whose trace Phoenix holds, except a handed-over answer whose trace holds no run of the brain. Such an answer is neither judged nor counted in what `rejudge` says it costs.
 
 The judge gets the question, the answer, the earlier exchanges kept with it, when it was asked, whether it was spoken, and the tool calls with their tool results. That includes **what people at home said, guests' words too**. It is not told how the person reacted. An answer read back from its trace comes without earlier exchanges.
 

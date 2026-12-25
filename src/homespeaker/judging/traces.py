@@ -149,6 +149,8 @@ def _answer(trace_id: str, spans: list[Span]) -> Answer | None:
         (span for span in spans if span["name"] == "turn" and span.get("parent_id") in hand_overs),
         None,
     )
+    if hand_overs and run is None:  # the brain's run has not joined the trace yet
+        return None
     answer = (run or root)["attributes"].get("output.value")
     if not answer:
         return None
@@ -159,18 +161,16 @@ def _answer(trace_id: str, spans: list[Span]) -> Answer | None:
         spoken = False
     elif not hand_overs:
         spoken = True  # a handed-over answer may have gone out as text
-    calls = None
-    if run is not None or not hand_overs:
-        calls = [
-            ToolCall(
-                span["name"],
-                _read(span["attributes"].get("input.value")),
-                answer
-                if run is not None and _id(span, "span_id") == run["parent_id"]
-                else span["attributes"].get("output.value", ""),
-            )
-            for span in tools
-        ]
+    calls = [
+        ToolCall(
+            span["name"],
+            _read(span["attributes"].get("input.value")),
+            answer
+            if run is not None and _id(span, "span_id") == run["parent_id"]
+            else span["attributes"].get("output.value", ""),
+        )
+        for span in tools
+    ]
     models = (span["attributes"].get("llm.model_name") for span in spans)
     return Answer(
         trace_id=trace_id,
