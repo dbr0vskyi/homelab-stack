@@ -26,6 +26,7 @@ from homespeaker.journal import Journal
 from homespeaker.marked.answers import Finding, Reason, SignKind, Verdict
 from homespeaker.reading import call
 from homespeaker.reading import held as held_module
+from homespeaker.reading.evaluation import load_cases
 from homespeaker.reading.held import ReadExchange, Readings
 from homespeaker.settings import Settings
 from homespeaker.telegram.watch import Watch
@@ -138,6 +139,21 @@ def test_the_instructions_ask_how_the_person_reacted(clean_env: Path) -> None:
     assert "not by whether the answer was right" in system
     assert "silence is no sign" in system
     assert "a change of topic is no sign" in system
+
+
+# READ-AC21
+def test_the_instructions_say_when_a_cut_off_answer_is_bad(clean_env: Path) -> None:
+    claude = FakeClaude(words("{}"))
+
+    call.call(claude.client, Settings(), [Said(), Said()])
+
+    system = " ".join(claude.requests[0]["system"].split()).lower()
+    assert "cut off while it played is `bad` when the person next asks" in system
+    assert "for the same thing again, for less of it or for something it did not give" in system
+    assert "no sign when nothing follows or when the person had heard enough" in system
+    for case in load_cases(REPO_ROOT / "evals/conversation-readings.yaml"):
+        for one in case.exchanges:
+            assert one.question.strip().lower() not in system
 
 
 def test_the_call_is_tried_once_within_its_time_limit(clean_env: Path) -> None:

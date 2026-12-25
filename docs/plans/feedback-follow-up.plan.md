@@ -1,7 +1,7 @@
 ---
 task: feedback-follow-up
 complexity: complex
-status: planned
+status: in-progress
 specs: [docs/specs/conversation-reading.spec.md, docs/specs/conversation-reading-evaluation.spec.md, docs/specs/answer-judging.spec.md, docs/specs/agent-traces.spec.md, docs/specs/feedback-recording.spec.md, docs/specs/follow-up-turn.spec.md, docs/specs/question-journal.spec.md]
 ---
 
@@ -55,10 +55,10 @@ Weight: light
 
 | Row | Kind | Req | File | Proves | Change | Completed |
 |---|---|---|---|---|---|---|
-| 1.1 | test | R1 | `tests/test_conversation_reading_evaluation.py` | RDEV-AC1 | A test loads `evals/conversation-readings.yaml` and asserts that the case `interrupted-last-answer` has no `expect` entry with the verdict `bad`, so it fails at the base commit where answer 2 is expected `bad`. The other cases are left to the existing tests of this file, which stay as they are | |
-| 1.2 | test | R2 | `tests/test_conversation_reading.py` | READ-AC21 | A test next to `test_the_instructions_ask_how_the_person_reacted` reads the system prompt of a call, folds its white space and lower-cases it, and asserts that it says that an answer cut off while it played is `bad` when the person next asks for the same thing again, for less of it or for something it did not give, and that it is no sign when nothing follows or when the person had heard enough; it also asserts that no text of a case of the case file appears in the prompt | |
-| 1.3 | code | R2 | `src/homespeaker/reading/instructions.md` | | In the list of kinds, rewrite the `interrupted` entry and add a short passage under "What counts as a sign" with the rule of READ-B35 in general words: a cut-off answer is `bad` when the person next asks for the same thing again, for less of it or for something it did not give; it is no sign when nothing follows or when the person had heard enough. Kinds and reasons stay left to the model. No test or document pins the prompt's version | |
-| 1.4 | code | R1 | `evals/conversation-readings.yaml` | | In the case `interrupted-last-answer` remove the `expect` entry `{answer: 2, verdict: bad}` (the whole `expect` key, as the cases that expect no `bad` have none). No other case changes | |
+| 1.1 | test | R1 | `tests/test_conversation_reading_evaluation.py` | RDEV-AC1 | A test loads `evals/conversation-readings.yaml` and asserts that the case `interrupted-last-answer` has no `expect` entry with the verdict `bad`, so it fails at the base commit where answer 2 is expected `bad`. The other cases are left to the existing tests of this file, which stay as they are | ✓ 2026-12-25 |
+| 1.2 | test | R2 | `tests/test_conversation_reading.py` | READ-AC21 | A test next to `test_the_instructions_ask_how_the_person_reacted` reads the system prompt of a call, folds its white space and lower-cases it, and asserts that it says that an answer cut off while it played is `bad` when the person next asks for the same thing again, for less of it or for something it did not give, and that it is no sign when nothing follows or when the person had heard enough; it also asserts that no text of a case of the case file appears in the prompt | ✓ 2026-12-25 |
+| 1.3 | code | R2 | `src/homespeaker/reading/instructions.md` | | In the list of kinds, rewrite the `interrupted` entry and add a short passage under "What counts as a sign" with the rule of READ-B35 in general words: a cut-off answer is `bad` when the person next asks for the same thing again, for less of it or for something it did not give; it is no sign when nothing follows or when the person had heard enough. Kinds and reasons stay left to the model. No test or document pins the prompt's version | ✓ 2026-12-25 |
+| 1.4 | code | R1 | `evals/conversation-readings.yaml` | | In the case `interrupted-last-answer` remove the `expect` entry `{answer: 2, verdict: bad}` (the whole `expect` key, as the cases that expect no `bad` have none). No other case changes | ✓ 2026-12-25 |
 
 ### Phase 2: Thanks that end a talk as a remark
 

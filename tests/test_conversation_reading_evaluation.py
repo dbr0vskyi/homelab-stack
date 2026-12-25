@@ -55,6 +55,13 @@ def test_the_repository_holds_enough_conversation_cases() -> None:
     assert all(one.spoken for one in exchanges if one.interrupted)
 
 
+# RDEV-AC1
+def test_a_cut_off_last_answer_with_nothing_after_it_expects_no_bad_verdict() -> None:
+    cases = {case.id: case for case in load_cases(REPO_ROOT / CASE_FILE)}
+
+    assert all(expected.verdict != "bad" for expected in cases["interrupted-last-answer"].expect)
+
+
 # RDEV-AC2, AC 12
 def test_the_cases_hold_the_hard_conversations() -> None:
     cases = load_cases(REPO_ROOT / CASE_FILE)
