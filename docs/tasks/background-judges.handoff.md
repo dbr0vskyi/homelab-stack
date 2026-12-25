@@ -8,14 +8,14 @@ The owner wants to see how good the assistant's real answers are. The brain is t
 
 - G1: `docs/specs/answer-judging.spec.md` (AJUD-B2, AJUD-B5 to AJUD-B18, AJUD-B23 to AJUD-B28)
 - G2: `docs/specs/answer-judging.spec.md` (AJUD-B1, AJUD-B3, AJUD-B4, AJUD-B19 to AJUD-B22, AJUD-B29); `docs/specs/marked-answers.spec.md` (MARK-B46) and `docs/specs/feedback-recording.spec.md` (FREC-B4) for fewer earlier exchanges
-- G3: `docs/specs/feedback-recording.spec.md` (FREC-B1 to FREC-B17, FREC-B30)
+- G3: `docs/specs/feedback-recording.spec.md` (FREC-B1 to FREC-B17, FREC-B30, FREC-B31)
 - G4: `docs/specs/feedback-recording.spec.md` (FREC-B18 to FREC-B29)
-- G5: `docs/specs/answer-judging.spec.md` (AJUD-B30 to AJUD-B35); `docs/specs/feedback-recording.spec.md` (FREC-B3, FREC-B5)
+- G5: `docs/specs/answer-judging.spec.md` (AJUD-B30 to AJUD-B35, AJUD-B38 to AJUD-B40); `docs/specs/feedback-recording.spec.md` (FREC-B1, FREC-B3, FREC-B5)
 - G6: `docs/research/phoenix-reading-traces-and-annotations.rsrch.md`
 - G7: `docs/specs/brain-client.spec.md` (BASK-B25, BASK-B26; BASK-B1 passes a session name as it stands) and `docs/specs/agent-traces.spec.md` (TRACE-B20, TRACE-B21)
 - G8: `docs/specs/outbox.spec.md` (OUT-B16, OUT-B19); the trace id travels in the details of a message (MARK-B45, BASK-B25, BTASK-B32)
 - G9: `docs/specs/marked-answers.spec.md` (MARK-B45, MARK-B46) and `docs/specs/answer-findings.spec.md` (FIND-B2)
-- G10: `docs/specs/agent-traces.spec.md` (TRACE-B11, TRACE-B12, TRACE-B13, TRACE-B20, TRACE-B21); the quiet time is stated there in messages and answers, so it holds with `SPEAKER_CASE_DAYS=0` too
+- G10: `docs/specs/agent-traces.spec.md` (TRACE-B11, TRACE-B12, TRACE-B13, TRACE-B20, TRACE-B21); a chat conversation ends there as a chat's conversation does for the reading (READ-B6), also with `SPEAKER_CASE_DAYS=0`
 - G11: `docs/specs/question-journal.spec.md` (JRN-B21) and `docs/specs/model-judge.spec.md` (JUDGE-B25); JUDGE-B24 as it stands keeps judge calls out of the traces
 - G12: `docs/specs/owner-alerts.spec.md` (TGB-B9, TGB-B10)
 - G13: `docs/specs/brain-service.spec.md` (BSVC-B12); the address of Phoenix (TRC-B12) and its key (BSVC-B6) are given already
@@ -37,7 +37,7 @@ The owner wants to see how good the assistant's real answers are. The brain is t
 - `docs/specs/answer-judging.spec.md`: new
 - `docs/specs/feedback-recording.spec.md`: new
 - `docs/research/phoenix-reading-traces-and-annotations.rsrch.md`: new
-- `docs/specs/agent-traces.spec.md`: TRACE-B11, B12 and B13 changed, TRACE-B20 and B21 new
+- `docs/specs/agent-traces.spec.md`: TRACE-B11, B12 and B13 changed, TRACE-B20 and B21 new, and the Purpose ends a chat conversation by READ-B6
 - `docs/specs/answer-findings.spec.md`: FIND-B2
 - `docs/specs/brain-client.spec.md`: BASK-B25 changed, BASK-B26 new
 - `docs/specs/brain-privacy.spec.md`: BPRV-B4 new
@@ -64,8 +64,11 @@ The owner wants to see how good the assistant's real answers are. The brain is t
 - AJUD-B13, AJUD-B14, AJUD-B15: the task's `Decided` on the waiting folder; `docs/specs/marked-answers.spec.md` (MARK-B2 to MARK-B4)
 - AJUD-B21: JUDGE-B38, MARK-B8 and MARK-B44 (U5)
 - AJUD-B29: the task's `Decided` (a judge's score is never a rating) and what the task leaves out
-- AJUD-B35: research note, finding F8, on what a trace does not hold
-- FREC-B5: the same finding F8 (no trace holds the earlier exchanges) with criterion 4
+- AJUD-B19, `asked_at`: JUDGE-B4 gives it to the judge, which the task uses as it is; criterion 4 does not list it
+- AJUD-B30, with the Purpose's "counts a traced answer as sent": research note, finding F8, no trace says whether its answer arrived
+- AJUD-B35, AJUD-B40: the same finding F8, on what a trace does not hold
+- AJUD-B38, AJUD-B39: AGT-B17, BREC-B6 and finding F9: each part of a trace holds every call it made, so calls are missing only with the brain's part of a handed-over question
+- FREC-B5: finding F8 (no trace holds the earlier exchanges) with criterion 4
 - FREC-B11, the start with `SPEAKER_CASE_DAYS=0`: FIND-B10; criterion 7 names ageing only
 - FREC-B19, the line's time being the answer's `asked_at`: the task says time; chosen so that the history command selects answers by their time
 - TRACE-B21, the restart of the bot: READ-B25 ends conversations at a restart, as TRACE-B9 does for the gateway
@@ -99,6 +102,8 @@ The owner wants to see how good the assistant's real answers are. The brain is t
 - How often the brain reads the store for marks and findings, and so how late an annotation appears
 - `close` of the brain waits for its background tasks without a timeout (`src/homespeaker/brain/service.py`, lines 910-912), so judging must not be among them (AJUD-B4); checks run in daemon threads (`src/homespeaker/unanswered/notes.py`, lines 162-185)
 - Reading only root spans misses the brain's part of a handed-over question (research note, finding F9)
+- The `ask_smart_agent` entry of a handed-over question holds an empty result on a trace (`src/homespeaker/hand_over_tool.py`, lines 18-26), where a kept answer holds the brain's reply as that call's result (`src/homespeaker/gateway/hand_over.py`, lines 157-165); how the rejudging command gives that call to the judge
+- What the brain does with a recording or removal that is under way when it is stopped, beside retrying it after the start (FREC-B13)
 
 ## Reach
 
@@ -120,12 +125,14 @@ The owner wants to see how good the assistant's real answers are. The brain is t
 
 ## Reading list
 
-- `docs/specs/answer-judging.spec.md` (AJUD-B1 to AJUD-B37): choosing, waiting, judging, limits and the rejudging command
-- `docs/specs/feedback-recording.spec.md` (FREC-B1 to FREC-B30): annotations, retries, the history and its command
+- `docs/specs/answer-judging.spec.md` (AJUD-B1 to AJUD-B40): choosing, waiting, judging, limits and the rejudging command
+- `docs/specs/feedback-recording.spec.md` (FREC-B1 to FREC-B31): annotations, retries, the history and its command
 - `docs/research/phoenix-reading-traces-and-annotations.rsrch.md` (F1 to F9): how traces and annotations are read and removed in Phoenix 23.2.0, and what a trace does not hold
 - `docs/specs/marked-answers.spec.md` (MARK-B6 to MARK-B13, MARK-B45, MARK-B46): what a kept answer and a waiting file hold
 - `docs/specs/model-judge.spec.md` (JUDGE-B3 to JUDGE-B11, JUDGE-B22, JUDGE-B23, JUDGE-B38): the judge's call as it is used
 - `docs/specs/agent-traces.spec.md` (TRACE-B11 to TRACE-B13, TRACE-B20, TRACE-B21): sessions
+- `docs/specs/conversation-reading.spec.md` (READ-B6, READ-B28, READ-B30, READ-B31): when a chat's conversation ends, which the sessions follow
+- `src/homespeaker/gateway/hand_over.py` (lines 144-176): the calls that a kept answer holds for a handed-over question, which a trace holds apart
 - `docs/specs/question-journal.spec.md` (JRN-B6, JRN-B21): the journal's cap and the judge's entry
 - `src/homespeaker/evaluation/judge.py` (lines 58-143, 161-189): `ToJudge` and `ask`, used as they are
 - `src/homespeaker/evaluation/judge_report.py` (lines 26-58): how a report's answers come to be spoken or written

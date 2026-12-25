@@ -15,6 +15,8 @@ The files of Phoenix are at the tag `arize-phoenix-v23.2.0` under `https://raw.g
 | Listing and deleting trace annotations | code | `src/phoenix/server/api/routers/v1/annotations.py` |
 | Storing a span's attributes | code | `src/phoenix/trace/otel.py`, `src/phoenix/trace/attributes.py` |
 | What the home puts on a trace | code | `src/homespeaker/tracing.py` |
+| When the home sends a trace | code | `src/homespeaker/gateway/turn.py`, `src/homespeaker/brain/service.py` |
+| That a trace holds every tool call | docs | AGT-B17 in `docs/specs/text-agent.spec.md`, BREC-B6 in `docs/specs/brain-records.spec.md` |
 | The key of the home's programs | code | `config/phoenix/start.py` |
 | Posting an annotation, tried by hand | other | `docs/tasks/background-judges.task.md` |
 
@@ -50,7 +52,7 @@ The start script of the trace store takes the value of `PHOENIX_API_KEY` as `PHO
 
 ### F8 What a trace of the home holds, and what it does not `confirmed`
 
-A turn's or run's root span holds the question, the answer unless it failed, `metadata.source` and `metadata.prompts`. Each model call has `llm.model_name` and the versions of its prompts, each tool call its name, arguments as JSON, whole result and an error status where it failed, keys masked (`src/homespeaker/tracing.py`). Not held: the earlier exchanges or their number, whether or what was read aloud, whether the tool calls are all that were made, and whether a result was cut. `session.id` stands on traces of spoken turns only.
+A turn's or run's root span holds the question, the answer unless it failed, `metadata.source` and `metadata.prompts`. Each model call has `llm.model_name` and the versions of its prompts, each tool call its name, arguments as JSON, whole result and an error status where it failed, keys masked (`src/homespeaker/tracing.py`). A turn's and a run's part each hold an entry for every tool call that it made (AGT-B17, BREC-B6), so a trace lacks calls only where a part of it is missing: a handed-over question without the brain's run below it. Not held: the earlier exchanges or their number, whether or what was read aloud, whether the answer reached the person (a turn's trace is sent after the turn ends and a run's when the run ends, before its late message is delivered, in `src/homespeaker/gateway/turn.py` and `src/homespeaker/brain/service.py`), and whether a result was cut. `session.id` stands on traces of spoken turns only.
 
 ### F9 A handed-over question is one trace with two question spans `confirmed`
 
@@ -59,7 +61,7 @@ The gateway's `turn` span is the root, and the brain's own `turn` span lies belo
 ## Conclusions
 
 1. The traces of a chosen time in the project `homespeaker` are found by paging through the root spans of that time, and their other spans by their trace ids (F1, F2, F9).
-2. A trace gives a judge the question, the answer, the tool calls, the time, the way in and the prompts, and no earlier exchange, no spoken part and no word on whether the calls are all (F3, F8).
+2. A trace gives a judge the question, the answer, the tool calls, the time, the way in and the prompts, and no earlier exchange, no spoken part and no word on whether the answer reached the person (F3, F8). Its tool calls are all of them unless a handed-over question lacks the brain's run (F8, F9).
 3. Earlier verdicts, with what their `metadata` holds, are read by trace id (F4).
 4. One annotation is removed with `delete_all=true`, its name and an identifier that no other trace's annotation has, since no request names a trace (F5). The home's key has the right to do so (F6).
 5. A sender learns that a trace has not arrived only with `sync=true` (F7).

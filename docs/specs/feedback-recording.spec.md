@@ -28,10 +28,11 @@ Feedback recording keeps what the judge and the person say about real answers: o
 
 ### FREC-B1 A result is recorded on the answer's trace
 
-WHEN a quality of a real answer whose trace id is held (MARK-B45) gets a result THE program SHALL record it on that trace as an annotation of kind `LLM` named for the quality, with the verdict's label and score (JUDGE-B28), the explanation, the judge model, the prompt version and the `chosen_for` of the judging (`answer-judging.spec.md`).
+WHEN a quality of a real answer gets a result and the answer has a trace, the one that its kept answer names (MARK-B45) or that the rejudging command read it from, THE program SHALL record it on that trace as an annotation of kind `LLM` named for the quality, with the label and score (JUDGE-B28), any explanation, the judge model, the prompt version and the `chosen_for` of the judging (`answer-judging.spec.md`).
 
 - GIVEN a judged answer with a trace WHEN its results are recorded THEN the trace holds `helpful`, `grounded` and `tone`, each of kind `LLM`
-- GIVEN a judged answer whose trace id is null WHEN its results come THEN nothing of them is sent to Phoenix
+- GIVEN an answer whose kept trace id is null WHEN its results come THEN nothing of them is sent to Phoenix
+- GIVEN an answer that the rejudging command read from its trace WHEN its results come THEN they are on that trace
 
 ### FREC-B2 A failed call is recorded as an error
 
@@ -139,7 +140,7 @@ WHEN the program records on a trace THE program SHALL put no account number and 
 
 ### FREC-B18 The history gets a line for each result, thumb and finding
 
-WHEN a quality of a real answer gets a result, or a mark or a finding of a real answer is kept, THE program SHALL add one line to the history in the data folder (CFG-B2).
+WHEN a quality of a real answer gets a result, a finding about a real answer is kept, or a real answer that has no mark is marked, THE program SHALL add one line to the history in the data folder (CFG-B2).
 
 - GIVEN a judged answer WHEN its three results come THEN the history holds three lines for them
 - GIVEN an answer without a trace id WHEN its thumbs-down is pressed THEN the history gets a line
@@ -223,6 +224,12 @@ WHEN the brain starts to record on a data folder for the first time THE brain SH
 - GIVEN a kept thumbs-up from before the brain first recorded WHEN the brain starts THEN neither Phoenix nor the history gets it
 - GIVEN that answer WHEN its mark is changed afterwards THEN the change is recorded
 
+### FREC-B31 Recording holds nothing up
+
+WHEN the brain is recording or removing something on a trace THE programs SHALL answer questions, take spoken turns and handle button presses without waiting for Phoenix.
+
+- GIVEN a Phoenix that answers no request WHEN the brain records a thumb and meanwhile a question is sent, a spoken turn is taken and a button is pressed THEN each is handled without waiting for Phoenix
+
 ## Acceptance criteria
 
 - FREC-AC1 (FREC-B1, FREC-B3): Each of the three qualities is on the answer's trace, of kind `LLM`, with verdict, explanation, judge model, prompt version and `chosen_for`, and the results of another judge or prompt version stay beside it
@@ -241,3 +248,4 @@ WHEN the brain starts to record on a data folder for the first time THE brain SH
 - FREC-AC14 (FREC-B28): The history command prints the thumbs and the findings of the chosen time for each prompt version
 - FREC-AC15 (FREC-B29): The setup guide says what is recorded where and for how long
 - FREC-AC16 (FREC-B30): Marks and findings that the data folder held before the brain first recorded are neither sent to Phoenix nor written to the history
+- FREC-AC17 (FREC-B31): No answer, spoken turn or button press waits for Phoenix while the brain records or removes

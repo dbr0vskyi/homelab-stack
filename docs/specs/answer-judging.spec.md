@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Answer judging has the model judge (`model-judge.spec.md`) score real answers in the background, so that the owner sees how good they are. A *real answer* is one that the bot or the gateway sent a person as the answer to a question or as the result of a background task: none of `homespeaker ask`, `think`, `voice-check` or `eval`, no failed or pending reply, and no reminder, alert, greeting or notice. An answer has a *bad sign* when it has a thumbs-down (MARK-B14), a finding with the verdict `bad` (FIND-B1) or a case of its question (`question-cases.spec.md`) other than one that only says that Telegram did not take it (CASE-B3). Why an answer was chosen for judging is its `chosen_for`: `random`, `bad_sign` or `rejudged`. The *rejudging command* judges answers of a chosen time from the traces that Phoenix holds. The *waiting folder* is where, in the data folder, answers wait for the brain to judge them. A day and a month are those of `SPEAKER_TIMEZONE`.
+Answer judging has the model judge (`model-judge.spec.md`) score real answers in the background, so that the owner sees how good they are. A *real answer* is one that the bot or the gateway sent a person as the answer to a question or as the result of a background task: none of `homespeaker ask`, `think`, `voice-check` or `eval`, no failed or pending reply, and no reminder, alert, greeting or notice. An answer has a *bad sign* when it has a thumbs-down (MARK-B14), a finding with the verdict `bad` (FIND-B1) or a case of its question (`question-cases.spec.md`) other than one that only says that Telegram did not take it (CASE-B3). Why an answer was chosen for judging is its `chosen_for`: `random`, `bad_sign` or `rejudged`. The *rejudging command* judges answers of a chosen time from the traces that Phoenix holds; a trace does not say whether its answer arrived, so the command counts a traced answer as sent. A trace is *whole* unless its question was handed to the brain and it holds no run of the brain. The *waiting folder* is where, in the data folder, answers wait for the brain to judge them. A day and a month are those of `SPEAKER_TIMEZONE`.
 
 ## Depends on
 
@@ -12,6 +12,8 @@ Answer judging has the model judge (`model-judge.spec.md`) score real answers in
 - `question-cases.spec.md`: a case and when a question is answered
 - `question-journal.spec.md`: the held prices
 - `trace-store.spec.md`: the traces that Phoenix holds and how long
+- `voice-hand-over.spec.md`: a question handed to the brain
+- `agent-traces.spec.md`: how the run of a handed-over question joins the turn's trace
 - `settings.spec.md`: the data folder, `SPEAKER_CASE_DAYS`, `SPEAKER_JUDGE_MODEL` and `SPEAKER_TIMEZONE`
 - Outside: the Claude API, which answers the judge's calls
 - Outside: Phoenix, which holds the traces
@@ -29,7 +31,7 @@ Answer judging has the model judge (`model-judge.spec.md`) score real answers in
 
 ### AJUD-B1 Only an answer that was sent is judged
 
-WHEN an answer is chosen for judging THE program SHALL ask the judge about it only after it was sent to the person: Telegram took it or a button under it was pressed, or the speaker got its audio to the end or up to a wake word.
+WHEN an answer is chosen for judging THE brain SHALL ask the judge about it only after it was sent to the person: Telegram took it or a button under it was pressed, or the speaker got its audio to the end or up to a wake word.
 
 - GIVEN a chosen spoken answer that is being played WHEN the brain runs THEN no judge call is made about it
 - GIVEN a chosen answer that Telegram has not taken WHEN the brain runs THEN no judge call is made about it
@@ -59,7 +61,7 @@ WHEN the brain is stopped while a judge call is under way THE brain SHALL end wi
 WHEN the bot or the gateway sends a real answer while `SPEAKER_CASE_DAYS` (CFG-B14) is above 0 THE program SHALL choose it at random for judging with a chance of 1 in 10, whatever signs it has, with `chosen_for` `random`.
 
 - GIVEN an answer that chance does not pick and that has no bad sign WHEN it is sent THEN it is not judged
-- GIVEN an answer chosen at random WHEN its thumbs-down is pressed later THEN its `chosen_for` stays `random`
+- GIVEN an answer chosen at random and judged WHEN its thumbs-down is pressed later THEN its `chosen_for` stays `random`
 
 ### AJUD-B6 A thumbs-down or a bad finding chooses an answer
 
@@ -263,10 +265,32 @@ WHEN the month's limit keeps the rejudging command from judging an answer THE co
 
 ### AJUD-B35 The rejudging command judges what the trace holds
 
-WHEN the rejudging command asks the judge about an answer THE command SHALL give it what the answer's trace holds of what JUDGE-B4 and JUDGE-B5 name, and the rest as not known.
+WHEN the rejudging command asks the judge about an answer THE command SHALL give it the question, the answer and the time of asking that the answer's trace holds, and the earlier exchanges as not known.
 
-- GIVEN a trace that holds no earlier exchange WHEN its answer is judged THEN each call says that the earlier exchanges are not known
-- GIVEN a trace with two tool calls WHEN `grounded` is asked THEN the call holds both
+- GIVEN the trace of an answered message WHEN it is judged THEN each call holds the message, its answer and when it was asked
+- GIVEN an answer whose assistant was given an earlier exchange WHEN it is judged from its trace THEN each call says that the earlier exchanges are not known
+
+### AJUD-B38 A whole trace's tool calls are all of them
+
+WHEN the rejudging command asks the judge about an answer whose trace is whole THE command SHALL give it the trace's tool calls as all that were made for the answer, none where the trace holds none.
+
+- GIVEN a whole trace with two tool calls WHEN `grounded` is asked THEN the call holds both
+- GIVEN the whole trace of a message of Telegram with no tool call WHEN `grounded` is asked THEN the call says that no tool was called
+
+### AJUD-B39 Without the brain's run the tool calls are not known
+
+WHEN the rejudging command asks the judge about an answer whose trace is not whole THE command SHALL give it the tool calls as not known.
+
+- GIVEN a trace that holds the call of `ask_smart_agent` (HAND-B1) and no run of the brain WHEN `grounded` is asked THEN the call says that the tool calls are not known
+- GIVEN the same trace once the run has joined it (TRACE-B6) WHEN `grounded` is asked THEN the call holds the calls of the turn and of the run
+
+### AJUD-B40 A trace says spoken only where it can tell
+
+WHEN the rejudging command cannot tell from an answer's trace whether the answer was read aloud THE command SHALL tell the judge that it is not known whether the answer is spoken.
+
+- GIVEN the trace of a handed-over spoken question, whose answer may have gone out as text, WHEN it is judged THEN each call says that this is not known
+- GIVEN the trace of a message of Telegram WHEN it is judged THEN each call says that the answer is written
+- GIVEN the trace of a spoken turn that was not handed over WHEN it is judged THEN each call says that the answer is spoken
 
 ### AJUD-B36 The setup guide says which answers reach the judge's model
 
@@ -298,6 +322,8 @@ WHEN the owner reads the setup guide THE guide SHALL say that the brain judges a
 - AJUD-AC14 (AJUD-B27, AJUD-B28): A judge model with no held price judges nothing and is named in one warning
 - AJUD-AC15 (AJUD-B29): A verdict changes no answer, mark, finding or case and sends no message
 - AJUD-AC16 (AJUD-B30, AJUD-B31, AJUD-B32): The rejudging command judges the answers of the traces that Phoenix holds for a chosen time, after it said how many they are and what they cost at most and was confirmed
-- AJUD-AC17 (AJUD-B33, AJUD-B35): The rejudging command judges also answers never judged, keeps the `chosen_for` of those judged before and gives the judge what their trace holds
+- AJUD-AC17 (AJUD-B33, AJUD-B35): The rejudging command judges also answers never judged, keeps the `chosen_for` of those judged before and gives the judge the question and answer that their trace holds, and no earlier exchange
 - AJUD-AC18 (AJUD-B23, AJUD-B24, AJUD-B34): The calls of the rejudging command count towards the 7.50 dollars of the month, it judges nothing beyond them and says so, and its answers do not count towards the 10 a day
 - AJUD-AC19 (AJUD-B36, AJUD-B37): The setup guide says which real answers go to the judge's model, tool results and guests' words included, and the limits
+- AJUD-AC20 (AJUD-B38, AJUD-B39): The rejudging command gives the judge the tool calls of a whole trace as all that were made, none where it holds none, and those of a trace without the brain's run of a handed-over question as not known
+- AJUD-AC21 (AJUD-B40): The rejudging command says that an answer was spoken or written only where its trace shows which

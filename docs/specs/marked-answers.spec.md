@@ -140,9 +140,9 @@ WHEN the store keeps an answer THE store SHALL hold as `models` the models that 
 
 ### MARK-B45 A kept answer holds its trace id
 
-WHEN the store keeps an answer THE store SHALL hold as `trace_id` the id of the trace of the question that it answers, and null where that question was not traced.
+WHEN the store keeps an answer THE store SHALL hold as `trace_id` the id of the trace that holds the turn or run that gave the answer, and null where that was not traced.
 
-- GIVEN `PHOENIX_API_KEY` set WHEN an answer on Telegram is kept THEN `trace_id` is the id of the trace of its run
+- GIVEN `PHOENIX_API_KEY` set WHEN a task's answer is kept THEN `trace_id` is that of the task's run, not of the message that started it
 - GIVEN a handed-over spoken question answered late WHEN its answer is kept THEN `trace_id` is that of the turn's trace
 - GIVEN no `PHOENIX_API_KEY` WHEN an answer is kept THEN `trace_id` is null
 
@@ -377,5 +377,5 @@ WHEN the bot tries a message of the outbox once more (OUT-B12) THE store SHALL k
 - MARK-AC26 (MARK-B41): A later try of an outbox message keeps its answer under the same id, its 48 hours counted from that try, and leaves a marked answer unchanged
 - MARK-AC27 (MARK-B42, MARK-B43): No form of `homespeaker marked` prints a finding, and its `delete` removes only the mark of an answer that holds one
 - MARK-AC28 (MARK-B8, MARK-B44): The kept answer of a spoken question holds as `spoken` the whole answer where it was sent to its end, and where a wake word cut it short only the sentences that had been sent whole, an empty text where there was none
-- MARK-AC29 (MARK-B45): A kept answer holds as `trace_id` the id of the trace of its question, that of the turn for a handed-over spoken question, and null where nothing was traced
+- MARK-AC29 (MARK-B45): A kept answer holds as `trace_id` the trace of the turn or run that gave it, the turn's for a handed-over question, and null where nothing was traced
 - MARK-AC30 (MARK-B46): `earlier_cut` is true where the assistant was given more earlier exchanges than the kept answer holds, and false otherwise

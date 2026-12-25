@@ -70,7 +70,7 @@ WHEN the model calls the tool that notes a feature request THE brain SHALL put n
 
 ### BPRV-B4 The words of judged answers stay out of logs and messages
 
-WHEN the home judges a real answer or records what is said about it (`answer-judging.spec.md`, `feedback-recording.spec.md`) THE program SHALL put no word of its question, the answer or an explanation into a log line above DEBUG, an issue or the daily message.
+WHEN the home judges a real answer or records what is said about it (`answer-judging.spec.md`, `feedback-recording.spec.md`) THE program SHALL put no word of its question, the answer or the judge's explanation into a log line above DEBUG, an issue or the daily message.
 
 - GIVEN `SPEAKER_LOG_LEVEL=INFO` and an answer judged `fail` WHEN the log, the issues and the daily message are read THEN none holds a word of the question, the answer or the explanation
 - GIVEN a Phoenix that refuses a record with a message that quotes it WHEN the warning is written THEN it holds no word of the answer
@@ -83,4 +83,4 @@ WHEN the home judges a real answer or records what is said about it (`answer-jud
 - BPRV-AC3 (BPRV-B3): With a key set, the answer to a text message, a voice question and a background task and the report of a researcher asked alone hold `**********` where the model wrote the key, also where taking out formatting signs completes it
 - BPRV-AC1 (BPRV-B1): The reply's `tool_calls` and the trace of a run that called the tool, a refused call included, hold the call's name and its result and none of its arguments
 - BPRV-AC2 (BPRV-B2): With `SPEAKER_LOG_LEVEL` at `DEBUG`, a run that noted a feature request puts no word of its title or text into a log line, those of the libraries included
-- BPRV-AC4 (BPRV-B4): No word of a question, an answer or an explanation of a judged or recorded answer is in a log line above DEBUG, an issue or the daily message
+- BPRV-AC4 (BPRV-B4): No word of a question, an answer or a judge's explanation of a judged or recorded answer is in a log line above DEBUG, an issue or the daily message
