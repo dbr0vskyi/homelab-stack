@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from homespeaker import tracing
 from homespeaker.brain.client import Reply
 from homespeaker.clock import utc_now
 from homespeaker.marked.answers import Finding, Reason, SignKind, Verdict, details_of
@@ -32,7 +34,7 @@ from tests.test_conversation_reading import SENTENCE, found, given, reading_repl
 from tests.test_gateway_command import Fakes, fakes, gateway_env, running_gateway
 from tests.test_gateway_follow_up import follow_up, journal, talking, turn
 from tests.test_gateway_memory import SENTENCES, WAYS, answer_started, finish, wake_word
-from tests.test_tracing import refused
+from tests.test_tracing import PHOENIX_KEY, refused
 from tests.test_unanswered_notes import Held
 
 __all__ = ["fakes", "gateway_env"]  # fixtures
@@ -315,6 +317,47 @@ def test_only_the_answer_with_a_finding_is_kept(
     above_debug = "\n".join(r.getMessage() for r in caplog.records if r.levelno > logging.DEBUG)
     for said in ("When does it open?", "Thanks, and the time?", SAID, SENTENCE):
         assert said not in above_debug
+
+
+@pytest.mark.parametrize("traced", [True, False], ids=["with the key", "without"])
+# MARK-AC29
+def test_a_spoken_answer_with_a_finding_holds_the_trace_of_its_turn(
+    traced: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exporter = InMemorySpanExporter()
+    if traced:
+        monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+        monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    brain = Recording(Reply(text="At nine.", spoken=SAID))
+
+    async def run() -> None:
+        clock = SteppingClock()
+        claude = FakeClaude(
+            words("Noon."),
+            HAND_OVER,
+            words("One."),
+            reading_reply(found(1, 2), found(2, 3, kind="thanked", verdict="good")),
+        )
+        async with gateway(claude, clock=clock.monotonic) as rig:
+            await turn(rig, "First?")
+            await turn(rig, "When does it open?")
+            await turn(rig, "Thanks, and the time?")
+            await noted(3)
+
+            await quiet_time_passes(rig, clock)
+            await wait_until(lambda: len(AnswerStore(Settings()).with_findings()) == 2)
+
+    with serving(brain):
+        asyncio.run(run())
+
+    turns = {
+        span.attributes["input.value"]: f"{span.context.trace_id:032x}"
+        for span in exporter.get_finished_spans()
+        if span.name == "turn" and span.context and span.attributes
+    }
+    kept = {one.question: one.trace_id for one in AnswerStore(Settings()).with_findings()}
+    asked = ("First?", "When does it open?")
+    assert kept == {question: turns[question] if traced else None for question in asked}
 
 
 # READ-AC11, AC 8

@@ -17,8 +17,9 @@ from pathlib import Path
 
 import httpx2
 import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import outbox
+from homespeaker import outbox, tracing
 from homespeaker.brain import service as brain_service
 from homespeaker.brain.assistant import Assistant
 from homespeaker.brain.client import ask
@@ -206,8 +207,30 @@ def details_left() -> list[Details | None]:
     return [message.details for _, message in outbox.waiting(Settings())]
 
 
+def traced(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
+    """Set the Phoenix key and keep what is sent."""
+    exporter = InMemorySpanExporter()
+    monkeypatch.setenv("PHOENIX_API_KEY", "phoenix-fake-key")
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    return exporter
+
+
+def task_traces(exporter: InMemorySpanExporter) -> list[str]:
+    """The trace ids of the runs of background tasks."""
+    return [
+        f"{span.context.trace_id:032x}"
+        for span in exporter.get_finished_spans()
+        if span.name == "turn"
+        and span.context
+        and str((span.attributes or {}).get("input.value")).startswith("Background task: ")
+    ]
+
+
 # BTASK-AC22, AC 7
-def test_a_tasks_answer_waits_with_its_details(claude: FakeClaude, tmp_path: Path) -> None:
+def test_a_tasks_answer_waits_with_its_details(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exporter = traced(monkeypatch)
     request = "tell me about boats,\n" + "and more " * 40
 
     def script(body: Body) -> Body:
@@ -239,6 +262,43 @@ def test_a_tasks_answer_waits_with_its_details(claude: FakeClaude, tmp_path: Pat
     assert [call.name for call in details.tool_calls] == ["current_date_and_time"]
     assert details.models
     assert before <= details.asked_at <= datetime.now(UTC)
+    assert [details.trace_id] == task_traces(exporter)
+    assert not details.earlier_cut
+
+
+# BTASK-AC22
+def test_a_tasks_file_of_an_older_service_is_taken_over(tmp_path: Path) -> None:
+    path = tmp_path / "tasks.sqlite"
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript(
+            "CREATE TABLE tasks (number INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " conversation TEXT NOT NULL, name TEXT NOT NULL, request TEXT NOT NULL,"
+            " text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', started REAL,"
+            " message TEXT, failed TEXT, journalled INTEGER NOT NULL DEFAULT 0,"
+            " sent INTEGER NOT NULL DEFAULT 0);"
+            "CREATE TABLE calls (task INTEGER NOT NULL, call TEXT NOT NULL);"
+            "CREATE TABLE notes (task INTEGER PRIMARY KEY, case_id TEXT NOT NULL,"
+            " question TEXT NOT NULL, answer TEXT, failed TEXT,"
+            " at_limit INTEGER NOT NULL DEFAULT 0);"
+            "INSERT INTO tasks (conversation, name, request, text)"
+            " VALUES ('chat-a', 'boats', 'request', 'text');"
+            "INSERT INTO notes VALUES (9, 'a-case', 'question', 'answer', NULL, 0);"
+            "PRAGMA user_version = 1;"
+        )
+
+    store = TaskStore(path)
+
+    assert kept(store, 1).trace_id is None
+    note = store.note_of(9)
+    assert note is not None
+    assert note.began is None
+    began = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
+    assert store.begin(1, began, "ab" * 16)
+    assert kept(store, 1).trace_id == "ab" * 16
+    assert store.end(1, "message", None, note=replace(note, began=began))
+    noted = store.note_of(1)
+    assert noted is not None
+    assert noted.began == began
 
 
 @pytest.mark.parametrize("ending", ["failed", "cut by a stop", "no days"])
@@ -1178,6 +1238,7 @@ def test_a_stop_tries_once_more_what_is_left_of_an_ended_task(
 def test_a_start_sends_the_answer_that_a_stop_could_not_leave_in_the_outbox(
     claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    exporter = traced(monkeypatch)
     tried = sending(monkeypatch)
     folder = blocked("outbox")
 
@@ -1206,6 +1267,8 @@ def test_a_start_sends_the_answer_that_a_stop_could_not_leave_in_the_outbox(
         None,
         {},
     )
+    # The trace's id is kept in the file of tasks, so the restart keeps it.
+    assert [details.trace_id] == task_traces(exporter)
 
 
 def add(store: TaskStore, conversation: str = "chat-a", name: str = "boats") -> int:

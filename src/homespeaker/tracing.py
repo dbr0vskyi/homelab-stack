@@ -211,13 +211,15 @@ def send_run_trace(
     answered_at_limit: bool = False,
     session: str | None = None,
     below: TraceContext | None = None,
+    context: TraceContext | None = None,
 ) -> None:
     """Send the trace of one run of the brain, if the Phoenix key is set.
 
     A run may have failed, been cancelled or sent no request at all, so its times
     are given, and `answer` is `None` when it has none; `failure` then says at
     which stage and in which way it ended (BREC-B9). With `below`, the run is
-    part of that trace, below that entry (TRACE-B6). Never raises.
+    part of that trace, below that entry (TRACE-B6). Without it, `context` holds
+    the trace id that was chosen for the run's own trace. Never raises.
     """
     _send(
         settings,
@@ -235,6 +237,7 @@ def send_run_trace(
             answered_at_limit=answered_at_limit,
             session=session,
             below=below,
+            context=context,
         ),
     )
 

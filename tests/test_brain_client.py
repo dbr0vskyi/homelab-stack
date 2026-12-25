@@ -27,7 +27,7 @@ from homespeaker.brain.client import (
     ask_from_terminal,
     socket_path,
 )
-from homespeaker.brain.messages import Request
+from homespeaker.brain.messages import Request, reply_from_line
 from homespeaker.conversation import Exchange
 from tests.fake_claude_brain import moving_clock
 
@@ -103,6 +103,19 @@ def test_a_trace_context_and_a_session_name_arrive_as_given_and_stay_out_of_repr
     assert (received.trace_context, received.session_name) == (context, name)
     assert context not in repr(received)
     assert name not in repr(received)
+
+
+# BASK-AC24
+def test_a_reply_brings_its_trace_and_whether_earlier_exchanges_were_cut() -> None:
+    handler = Recording(Reply(text="Hello.", trace_id="ab" * 16, earlier_cut=True))
+
+    with serving(handler):
+        reply = asyncio.run(ask(HELLO))
+
+    assert (reply.trace_id, reply.earlier_cut) == ("ab" * 16, True)
+    # A service from before these fields sends neither.
+    older = reply_from_line(b'{"text": "Hello."}\n')
+    assert (older.trace_id, older.earlier_cut) == (None, False)
 
 
 def answered_to_line(line: bytes) -> tuple[bytes, list[Request]]:

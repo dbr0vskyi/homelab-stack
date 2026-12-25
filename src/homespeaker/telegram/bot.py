@@ -49,6 +49,7 @@ from homespeaker.telegram.buttons import (
     conversation,
     send_answer,
 )
+from homespeaker.telegram.sessions import ChatSessions
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import Notes, Question, WayIn
 from homespeaker.unanswered.store import new_case_id, tidied
@@ -134,6 +135,7 @@ class Chat:
         self._journal = journal
         self._notes = notes
         self._readings = readings
+        self.sessions = ChatSessions(CONVERSATION_QUIET_SECONDS)
         # One question at a time in each chat, so that answers come in order.
         self._turns = {account: asyncio.Lock() for account in self._accounts}
 
@@ -162,22 +164,27 @@ class Chat:
 
     async def greet(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         message = _message(update)
-        self._readings.heard(conversation(message.chat_id))  # a message too (READ-B6)
+        self._heard(conversation(message.chat_id))  # a message too (READ-B6)
         await message.reply_text(GREETING)
 
     async def hint(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         """Answer a service message: nobody asked anything, so it is no case."""
         message = _message(update)
-        self._readings.heard(conversation(message.chat_id))  # a message too (READ-B6)
+        self._heard(conversation(message.chat_id))  # a message too (READ-B6)
         await message.reply_text(TEXT_ONLY)
 
     async def refuse(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         message = _message(update)
-        self._readings.heard(conversation(message.chat_id))  # a message too (READ-B6)
+        self._heard(conversation(message.chat_id))  # a message too (READ-B6)
         try:
             await message.reply_text(TEXT_ONLY)
         finally:  # a case also when the hint cannot be sent
             await self._notes.note_message(_kind(message))
+
+    def _heard(self, chat: str) -> None:
+        """A message that asks nothing: the quiet time of its conversation starts anew."""
+        self._readings.heard(chat)
+        self.sessions.heard(chat)
 
     async def ignore(self, update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
         """Say nothing, so that a stranger does not learn whether anybody is there."""
@@ -190,13 +197,14 @@ class Chat:
         # On its arrival, before the chat's lock: a text starts the quiet time of its
         # conversation anew, whatever becomes of it (READ-B6).
         self._readings.heard(chat)
+        session = self.sessions.message(chat)  # on arrival too, for the same reason
         # In a private chat the chat's number is the account's.
         async with self._turns[message.chat_id]:
             asked_at = utc_now()
             async with _typing(message):
                 # It never raises for a failure: `reply.text` then says so to the person.
                 reply = await ask(
-                    Incoming(question, chat, Source.TELEGRAM),
+                    Incoming(question, chat, Source.TELEGRAM, session_name=session),
                     wait_seconds=WAIT_SECONDS,
                 )
             # Only an answer can be marked: the text of a failed or pending reply is none.
@@ -209,6 +217,8 @@ class Chat:
                     earlier=[reply.earlier] if reply.earlier else [],
                     tool_calls=reply.tool_calls if reply.every_tool_call else None,
                     model_calls=reply.model_calls,
+                    trace_id=reply.trace_id,
+                    earlier_cut=reply.earlier_cut,
                 )
             sent = False
             undelivered: str | None = None
@@ -225,6 +235,7 @@ class Chat:
                 # Telegram took an answer (READ-B2). A late one joins from the outbox.
                 if details is not None and parts:
                     self._readings.join(chat, _written(question, reply.text, asked_at, kept_id))
+                    self.sessions.joined(chat)
             except TelegramError as error:
                 undelivered = type(error).__name__
                 raise
@@ -325,6 +336,7 @@ async def deliver(
     held: dict[int, float],
     answer_ids: dict[str, str],
     readings: Readings,
+    sessions: ChatSessions,
 ) -> None:
     """Send what waits in the outbox (TGB-B18).
 
@@ -389,6 +401,7 @@ async def deliver(
             ):
                 said = _written(details.question, message.text, details.asked_at, kept_id)
                 readings.join(conversation(account), said)
+                sessions.joined(conversation(account))
 
 
 def _sender(bot: Bot, account: int) -> Send:
@@ -396,14 +409,16 @@ def _sender(bot: Bot, account: int) -> Send:
     return lambda part, markup: bot.send_message(account, part, reply_markup=markup)
 
 
-async def _deliver_always(settings: Settings, bot: Bot, readings: Readings) -> None:
+async def _deliver_always(
+    settings: Settings, bot: Bot, readings: Readings, sessions: ChatSessions
+) -> None:
     """Look into the outbox again and again, keeping which chats wait for a next try."""
     held: dict[int, float] = {}
     answer_ids: dict[str, str] = {}
     while True:
         wait = _OUTBOX_SECONDS
         try:
-            await deliver(settings, bot, held, answer_ids, readings)
+            await deliver(settings, bot, held, answer_ids, readings, sessions)
         except OSError as error:  # a file of the outbox cannot be read or removed
             logger.warning("A message is not delivered yet: %s", type(error).__name__)
             wait = _RETRY_SECONDS
@@ -485,7 +500,8 @@ def build(settings: Settings) -> App:
                     await app.bot.send_message(settings.telegram_accounts[0], part)
 
         background.append(asyncio.create_task(Watch(settings, journal, send, now=utc_now).run()))
-        background.append(asyncio.create_task(_deliver_always(settings, app.bot, readings)))
+        delivering = _deliver_always(settings, app.bot, readings, chat.sessions)
+        background.append(asyncio.create_task(delivering))
         background.append(asyncio.create_task(tidy_after_waiting_presses()))
         readings.start()
 

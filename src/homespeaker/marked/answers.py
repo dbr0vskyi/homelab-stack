@@ -89,6 +89,10 @@ class Details(BaseModel):
     tool_calls: list[KeptToolCall] | None = Field(repr=False)
     prompts: dict[str, str]
     models: list[str]
+    # The trace that holds the turn or run: none where it was not traced.
+    trace_id: str | None = None
+    # Whether the assistant was given more earlier exchanges than `earlier` holds.
+    earlier_cut: bool = False
 
 
 class KeptAnswer(Details):
@@ -123,6 +127,8 @@ def details_of(
     tool_calls: Sequence[ToolCall] | None,
     model_calls: Sequence[ModelCall],
     spoken: str | None = None,
+    trace_id: str | None = None,
+    earlier_cut: bool = False,
 ) -> Details:
     """The details of an answer. `tool_calls` come in the form that a reply holds.
 
@@ -140,6 +146,8 @@ def details_of(
         tool_calls=None if tool_calls is None else [_kept_call(call) for call in tool_calls],
         prompts=prompts_of(model_calls),
         models=list(dict.fromkeys(call.model for call in model_calls)),  # each once, in order
+        trace_id=trace_id,
+        earlier_cut=earlier_cut,
     )
 
 

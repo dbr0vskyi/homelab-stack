@@ -73,6 +73,15 @@ def previous_exchange(messages: Sequence[BaseMessage], settings: Settings) -> Ex
     return Exchange(_masked_and_cut(question, settings), _masked_and_cut(answer, settings))
 
 
+def earlier_was_cut(messages: Sequence[BaseMessage], earlier: Exchange | None) -> bool:
+    """Whether a chat's memory holds more questions than the answer is kept with.
+
+    An answer is kept with `earlier` alone, while its model was given the whole memory.
+    """
+    asked = sum(isinstance(message, HumanMessage) for message in messages)
+    return asked > (0 if earlier is None else 1)
+
+
 def fitted(reply: Reply, limit: int) -> Reply:
     """The reply with as many of its first tool calls as fit in a line of `limit` bytes."""
     if len(reply_to_line(reply)) <= limit:

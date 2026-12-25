@@ -315,6 +315,10 @@ class Turn:
                     logger.debug("Answer: %s", done.answer)
             else:
                 self.held.drop()
+        # The trace's id is chosen before the answer joins the conversation, so that a
+        # finding's kept answer names it. A hand-over has chosen it already.
+        if self.trace_context is None and self.parts.settings.phoenix_api_key is not None:
+            self.trace_context = tracing.new_trace_context()
         # Before the noting and the trace, which may wait.
         self._join_conversation(done, reply, meant=meant)
         if done is not None or self.failure is not None:
@@ -356,6 +360,7 @@ class Turn:
             tool_calls=tool_calls if hand_over.every_call_known(done, reply) else None,
             model_calls=model_calls,
             spoken=read_aloud,
+            trace_id=None if self.trace_context is None else f"{self.trace_context.trace_id:032x}",
         )
         self.parts.readings.join(
             CONVERSATION_KEY,

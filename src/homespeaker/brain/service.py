@@ -21,7 +21,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable, Coroutine, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -58,7 +58,12 @@ from homespeaker.brain.messages import (
 )
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.reminders import Reminder, ReminderStore
-from homespeaker.brain.reply_parts import previous_exchange, sent_calls, with_basis
+from homespeaker.brain.reply_parts import (
+    earlier_was_cut,
+    previous_exchange,
+    sent_calls,
+    with_basis,
+)
 from homespeaker.brain.tasks import (
     REMEMBERED_CHARS,
     REQUEST_CHARS,
@@ -117,6 +122,11 @@ class _Run:
     recorder: RunRecorder
     number: int | None = None  # of a background task; a message has none
     earlier: Exchange | None = None  # of a text message: what its chat's memory ended with
+    earlier_cut: bool = False  # of a text message: its chat's memory held more than that
+    # The place in a trace drawn for the run, where its caller named none, and the
+    # id of the trace that holds it. Both are none where nothing is traced.
+    context: tracing.TraceContext | None = None
+    trace_id: str | None = None
     # What a background task took over from its chat. Closed where nothing was
     # read, and `repr=False`: the person's hosts must not end up in a log.
     web: web_addresses.WebText = field(default_factory=web_addresses.WebText, repr=False)
@@ -175,6 +185,7 @@ class _Ending:
     request: str
     answered: bool = False  # the message holds the task's answer, which can be marked
     begun: datetime | None = None  # when its turn came, by which its journal entry is found
+    trace_id: str | None = None  # of the trace of its run
     kept: bool = False  # the store has the end
     journalled: bool = False  # the entry is written, or none is due
     sent: bool = False  # the message is in the outbox
@@ -267,6 +278,7 @@ class BrainService:
         if voice and self._voice_runs() >= MAX_VOICE_RUNS:
             return failed(VOICE_BUSY, STAGE, "busy")
         run = _Run(incoming, request.terminal, RunRecorder(self._settings))
+        self._place_in_trace(run)
         task = asyncio.create_task(self._carry(run))
         run.task = task
         self._runs.add(run)
@@ -292,6 +304,18 @@ class BrainService:
             run.left_to_caller = server.CLIENT_GAVE_UP in error.args
             run.give_up()
             raise
+
+    def _place_in_trace(self, run: _Run) -> None:
+        """Choose at the start of a run which trace will hold it.
+
+        So its answer can name the trace before the trace is sent.
+        """
+        if self._settings.phoenix_api_key is None:
+            return
+        place = tracing.read_trace_context(run.incoming.trace_context)
+        if place is None:
+            place = run.context = tracing.new_trace_context()
+        run.trace_id = f"{place.trace_id:032x}"
 
     async def _too_late(self, run: _Run, task: asyncio.Task[Reply]) -> Reply:
         working = run.working
@@ -337,6 +361,7 @@ class BrainService:
                 # Before the run adds its own message to the memory.
                 messages = before.values.get("messages", [])
                 run.earlier = previous_exchange(messages, self._settings)
+                run.earlier_cut = earlier_was_cut(messages, run.earlier)
                 answer, kind = await self._work(run)
             # Under the conversation's lock: the next message must find the note.
             if answer is None and before is not None:
@@ -419,6 +444,7 @@ class BrainService:
         recorder = RunRecorder(self._settings)
         recorder.on_call = partial(self._keep_call, number)
         run = _Run(incoming, terminal=False, recorder=recorder, number=number, web=web)
+        self._place_in_trace(run)
         # An empty context: no callback or limit of the starting message reaches the task.
         run.task = asyncio.create_task(
             self._carry_task(run, number, request), context=contextvars.Context()
@@ -456,7 +482,7 @@ class BrainService:
                 # of the service finds the task's journal entry by the very same time.
                 run.begun = datetime.fromtimestamp(now.timestamp(), UTC)
                 try:
-                    waiting = self._store.begin(number, now)
+                    waiting = self._store.begin(number, now, run.trace_id)
                 except sqlite3.Error as error:  # it cannot begin, so it has failed
                     ending = self._end_task(run, number, request, None, type(error).__name__)
                 else:
@@ -503,6 +529,7 @@ class BrainService:
                     answer=None if kind else body,
                     failed=kind or None,
                     at_limit=run.recorder.answered_at_limit,
+                    began=run.begun,
                 )
         ending = _Ending(
             number,
@@ -513,6 +540,7 @@ class BrainService:
             request=request,
             answered=answer is not None and not run.cancelled,
             begun=run.begun,
+            trace_id=run.trace_id,
             kept=run.cancelled,  # the cancel has already changed the store
             journalled=not recorded,
             note=note,
@@ -564,6 +592,7 @@ class BrainService:
                 # A kept end with no failure holds an answer, unless a stop cut the work.
                 answered=kept and task.failed is None and message != unfinished,
                 begun=task.started,
+                trace_id=task.trace_id,
                 kept=kept,
                 journalled=task.journalled or not due,
                 sent=task.sent,
@@ -684,6 +713,7 @@ class BrainService:
             earlier=(),
             tool_calls=None if tools is None else sent_calls(tools, self._settings),
             model_calls=ending.calls,
+            trace_id=ending.trace_id,
         )
 
     def settle_ended_tasks(self) -> None:
@@ -700,7 +730,10 @@ class BrainService:
     async def _finish(self, run: _Run, answer: str | None, kind: str) -> Reply:
         """The one place where every run ends: its reply, trace, journal entry and late message."""
         calls = run.recorder.all_tool_calls(time.time_ns())
-        reply = with_basis(self._reply(run, answer, kind), calls, run.earlier, self._settings)
+        reply = self._reply(run, answer, kind)
+        if answer is not None:  # before `with_basis`, which fits the whole into a line
+            reply = replace(reply, trace_id=run.trace_id, earlier_cut=run.earlier_cut)
+        reply = with_basis(reply, calls, run.earlier, self._settings)
         # From here to the first `await` nothing else runs, so the caller cannot
         # be told `pending` after this has been decided.
         run.settled = True
@@ -746,6 +779,8 @@ class BrainService:
             # All of them: the outbox has no line that they must fit in.
             tool_calls=sent_calls(calls, self._settings),
             model_calls=run.recorder.model_calls,
+            trace_id=run.trace_id,
+            earlier_cut=run.earlier_cut,
         )
 
     def _note_run(self, run: _Run, reply: Reply, kind: str) -> None:
@@ -828,6 +863,7 @@ class BrainService:
             # What the caller sent is checked here; an unusable value is left out.
             below=tracing.read_trace_context(run.incoming.trace_context),
             session=tracing.read_session_name(run.incoming.session_name),
+            context=run.context,
         )
         # In a thread: sending waits for Phoenix for some seconds at worst.
         await asyncio.get_running_loop().run_in_executor(_TRACE_THREADS, send)

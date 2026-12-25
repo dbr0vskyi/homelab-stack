@@ -23,9 +23,10 @@ from typing import Any
 
 import httpx2
 import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from telegram.request import RequestData
 
-from homespeaker import cli, outbox
+from homespeaker import cli, outbox, tracing
 from homespeaker.brain import client, server
 from homespeaker.brain.client import ask, socket_path
 from homespeaker.brain.messages import (
@@ -1117,6 +1118,65 @@ def test_what_is_no_late_answer_to_mark_waits_without_details(
     asyncio.run(scenario())
 
     assert [message.details for _, message in outbox.waiting(Settings())] == [None, None]
+
+
+@pytest.mark.parametrize("traced", [True, False], ids=["with the key", "without"])
+# BASK-AC24, MARK-AC30, BASK-AC23
+def test_a_reply_and_a_late_answer_name_their_trace_and_what_was_cut(
+    claude: FakeClaude,
+    gate: Gate,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    traced: bool,
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ACCOUNTS", "1001")
+    exporter = InMemorySpanExporter()
+    if traced:
+        monkeypatch.setenv("PHOENIX_API_KEY", "phoenix-fake-key")
+        monkeypatch.setattr(tracing, "make_exporter", lambda settings: exporter)
+    claude.script = lambda body: reply("Fine.")
+    spoken = (Exchange("Before?", "Yes."), Exchange("And?", "No."))
+    of_caller = "ab" * 16
+    context = f"00-{of_caller}-{'cd' * 8}-01"
+
+    async def scenario() -> list[Reply]:
+        async with brain(tmp_path) as home:
+            running = BrainService(home.assistant)
+            replies = [await running.handle(asked(text)) for text in ("One", "Two", "Three")]
+            handed_over = Incoming("Spoken", "speaker", Source.VOICE, spoken, trace_context=context)
+            replies.append(await running.handle(Request(handed_over)))
+            gate.hold = holding("slow")
+            replies.append(await running.handle(asked("slow typed", wait=0.05)))
+            said = asked("slow said", voice=True, wait=0.05, earlier=spoken)
+            replies.append(await running.handle(said))
+            gate.open()
+            await outbox_holds(2)
+            await running.close(grace=1)
+            return replies
+
+    one, two, three, handed, *pending = asyncio.run(scenario())
+
+    traces = {
+        span.attributes["input.value"]: f"{span.context.trace_id:032x}"
+        for span in exporter.get_finished_spans()
+        if span.name == "turn" and span.context and span.attributes
+    }
+    assert [each.trace_id for each in (one, two, three)] == (
+        [traces["One"], traces["Two"], traces["Three"]] if traced else [None] * 3
+    )
+    assert handed.trace_id == (of_caller if traced else None)
+    assert [each.earlier_cut for each in (one, two, three, handed)] == [False, False, True, False]
+    assert [(each.pending, each.trace_id) for each in pending] == [(True, None)] * 2
+    late = {
+        message.details.question: (message.details.trace_id, message.details.earlier_cut)
+        for _, message in outbox.waiting(Settings())
+        if message.details
+    }
+    assert late == {
+        "slow typed": (traces.get("slow typed"), True),
+        "slow said": (traces.get("slow said"), False),
+    }
+    assert bool(traces) is traced
 
 
 # The service is killed while a caller was told `pending`.

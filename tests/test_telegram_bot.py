@@ -13,6 +13,7 @@ import itertools
 import json
 import logging
 import os
+import re
 import shutil
 import signal
 import tempfile
@@ -42,7 +43,7 @@ from homespeaker.marked.store import AnswerStore
 from homespeaker.reading import held
 from homespeaker.records import ModelCall
 from homespeaker.settings import Settings
-from homespeaker.telegram import bot, buttons
+from homespeaker.telegram import bot, buttons, sessions
 from homespeaker.telegram.watch import Watch
 from homespeaker.unanswered import WayIn
 from tests.conftest import REPO_ROOT
@@ -1447,6 +1448,122 @@ def test_a_late_answer_within_the_quiet_time_of_its_text_joins(
 
     [read] = claude.readings
     assert [question for question, *_ in read] == ["One?", "Two?", "Three?"]
+
+
+def session_names(brain: FakeBrain) -> dict[str, str | None]:
+    """The session name with which each text reached the brain."""
+    return {
+        request.incoming.text: request.incoming.session_name
+        for request in brain.requests
+        if request.incoming
+    }
+
+
+@pytest.mark.parametrize("days", ["30", "0"], ids=["cases", "no cases"])
+# TRACE-AC21, TRACE-AC11, TRACE-AC12
+def test_the_messages_of_a_chat_conversation_share_one_session_name(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, days: str
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", days)
+    quick_tries(monkeypatch)
+    clock = [0.0]  # the time that the sessions see, moved by the test
+    monkeypatch.setattr(
+        bot, "ChatSessions", functools.partial(sessions.ChatSessions, clock=lambda: clock[0])
+    )
+    photo = [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}]
+
+    def late_answer() -> None:
+        """As the brain does when the run of a pending question has ended."""
+        details = details_of(
+            asked_at=BEFORE_NINE,
+            way_in=WayIn.TELEGRAM,
+            question="Slow",
+            earlier=[],
+            tool_calls=[],
+            model_calls=[],
+        )
+        outbox.send(Settings(), "Late.", conversation=f"telegram-{OWNER}", details=details)
+
+    # Each step: the minutes that pass, then what happens. A step begins once
+    # everything before it is answered, journalled and sent.
+    steps: list[tuple[int, dict[str, Any] | Callable[[], None]]] = [
+        # What is no text restarts a running quiet time.
+        (29, START),
+        (29, {"photo": photo}),
+        (29, {"new_chat_title": "Home"}),
+        (29, {"text": "Three"}),
+        (30, {"text": "Four"}),
+        # What is no text begins no conversation: the ended one does not come back.
+        (31, START),
+        (1, {"text": "Five"}),
+        # A late answer joins its conversation and restarts the quiet time.
+        (0, {"text": "Slow"}),
+        (29, late_answer),
+        (29, {"text": "Six"}),
+    ]
+    telegram = FakeTelegram(
+        update(1, text="One"), update(2, text="Two"), update(3, 1002, text="Other")
+    )
+    replies: list[str | Reply] = ["Yes."] * 6
+    brain = FakeBrain(*replies, Reply("Wait.", pending=True), "Yes.")
+    # How many sends and journal entries show that all so far is handled.
+    due = [3, 3]
+    number = itertools.count(4)
+
+    def done() -> bool:
+        if len(telegram.sent) != due[0] or len(journalled()) != due[1]:
+            return False
+        if list(outbox.waiting(Settings())):
+            return False
+        if not steps:
+            return True
+        minutes, step = steps.pop(0)
+        clock[0] += minutes * 60
+        due[0] += 1
+        if callable(step):
+            step()
+        else:
+            # A pending question is journalled by the brain.
+            due[1] += step.get("text", "").startswith(("T", "F", "Si"))
+            telegram.updates.append(update(next(number), **step))
+        return False
+
+    telegram.done = done
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=brain) == 0
+
+    assert steps == []
+    names = session_names(brain)
+    first = names["One"]
+    assert first is not None
+    assert re.fullmatch(r"[0-9a-f]{32}", first)
+    assert [names["Two"], names["Three"]] == [first] * 2
+    assert len({first, names["Other"], names["Four"], names["Five"]}) == 4
+    assert [names["Slow"], names["Six"]] == [names["Five"]] * 2
+
+    # A restarted bot begins another.
+    again = FakeBrain("Yes.")
+    assert run(monkeypatch, FakeTelegram(update(20, text="Again")), FakeClaude(), brain=again) == 0
+    assert session_names(again)["Again"] not in {None, *names.values()}
+
+    above_debug = "\n".join(r.getMessage() for r in caplog.records if r.levelno > logging.DEBUG)
+    for name in {*names.values(), *session_names(again).values()}:
+        assert str(name) not in above_debug
+
+
+# MARK-AC29, MARK-AC30
+def test_a_kept_answer_holds_the_trace_and_cut_of_its_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reply = Reply("Noon.", trace_id="ab" * 16, earlier_cut=True)
+    telegram = FakeTelegram(update(1, text="What time is it?"))
+
+    assert run(monkeypatch, telegram, FakeClaude(), brain=FakeBrain(reply)) == 0
+
+    [file] = (Settings().data_dir / "marked").glob("*.json")
+    kept = json.loads(file.read_text(encoding="utf-8"))
+    assert (kept["trace_id"], kept["earlier_cut"]) == ("ab" * 16, True)
 
 
 @pytest.mark.parametrize(
