@@ -244,7 +244,7 @@ WHEN the brain asks a model to work on a background task THE brain SHALL instruc
 
 ### BTASK-B32 A task's answer is left with its details
 
-WHEN the brain leaves in the outbox a message that holds a background task's answer, while `SPEAKER_CASE_DAYS` is above 0, THE brain SHALL leave with it the details of that answer (MARK-B6 to MARK-B13).
+WHEN the brain leaves in the outbox a message that holds a background task's answer, while `SPEAKER_CASE_DAYS` is above 0, THE brain SHALL leave with it the details of that answer (MARK-B6 to MARK-B13, MARK-B45, MARK-B46).
 
 - GIVEN a task with a request longer than 200 characters WHEN its answer is left THEN the details hold the whole request as the question and the whole message as the answer
 - GIVEN a task that could not be done WHEN its chat is told THEN the message holds no details

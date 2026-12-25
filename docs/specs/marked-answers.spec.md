@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A marked answer is an answer of the brain that a person marked as good or bad. The home keeps it on the home server, in the data folder, with the question and what the answer rests on, so that it can later serve as a test case or be compared with a judge's verdict. What a mark needs is kept when the answer is sent, so that a mark can come days later and after a restart, and is deleted after 2 days where nobody marks it and it holds no finding. A kept answer can also hold a finding, which is not a mark (`answer-findings.spec.md`). `homespeaker marked` reads and deletes the marked answers, and the setup guide tells what is kept. A *kept answer* is one that the store holds, marked or not. Its *details* are what it holds of the question and of the answer (MARK-B6 to MARK-B13), and its *mark* is what MARK-B14 to MARK-B16 say. The store knows nothing of Telegram.
+A marked answer is an answer of the brain that a person marked as good or bad. The home keeps it on the home server, in the data folder, with the question and what the answer rests on, so that it can later serve as a test case or be compared with a judge's verdict. What a mark needs is kept when the answer is sent, so that a mark can come days later and after a restart, and is deleted after 2 days where nobody marks it and it holds no finding. A kept answer can also hold a finding, which is not a mark (`answer-findings.spec.md`). `homespeaker marked` reads and deletes the marked answers, and the setup guide tells what is kept. A *kept answer* is one that the store holds, marked or not. Its *details* are what it holds of the question and of the answer (MARK-B6 to MARK-B13 and MARK-B44 to MARK-B46), and its *mark* is what MARK-B14 to MARK-B16 say. The store knows nothing of Telegram.
 
 ## Depends on
 
@@ -28,6 +28,7 @@ A marked answer is an answer of the brain that a person marked as good or bad. T
 - How the details of a late answer travel to the bot: `outbox.spec.md`
 - The cases of questions that got no useful answer: `case-store.spec.md`
 - A finding, how long an answer that holds one stays and the command `homespeaker findings`: `answer-findings.spec.md`
+- What is recorded of a mark on the answer's trace and in the history: `feedback-recording.spec.md`
 
 ## Behaviours
 
@@ -137,6 +138,21 @@ WHEN the store keeps an answer THE store SHALL hold as `models` the models that 
 - GIVEN an answer whose run asked one model three times and another once WHEN it is kept THEN `models` holds the two
 - GIVEN an answer whose run's requests are not known WHEN it is kept THEN `models` is empty
 
+### MARK-B45 A kept answer holds its trace id
+
+WHEN the store keeps an answer THE store SHALL hold as `trace_id` the id of the trace of the question that it answers, and null where that question was not traced.
+
+- GIVEN `PHOENIX_API_KEY` set WHEN an answer on Telegram is kept THEN `trace_id` is the id of the trace of its run
+- GIVEN a handed-over spoken question answered late WHEN its answer is kept THEN `trace_id` is that of the turn's trace
+- GIVEN no `PHOENIX_API_KEY` WHEN an answer is kept THEN `trace_id` is null
+
+### MARK-B46 A kept answer says that there were more earlier exchanges
+
+WHEN the store keeps an answer THE store SHALL hold `earlier_cut` true where the assistant was given more earlier exchanges than `earlier` holds, and false otherwise.
+
+- GIVEN a written question for which the assistant was given two earlier exchanges WHEN its answer is kept THEN `earlier` holds one and `earlier_cut` is true
+- GIVEN a spoken question whose two earlier exchanges are both in `earlier` WHEN its answer is kept THEN `earlier_cut` is false
+
 ### MARK-B14 A mark says how an answer was marked
 
 WHEN a person marks a kept answer THE store SHALL hold with it the `verdict` `good` or `bad`, the time of the mark with its time zone as `marked_at`, and as `signal` the kind of signal that made the mark, `button` for a press of a button.
@@ -219,7 +235,7 @@ WHEN the store cannot write a kept answer or a change to it THE store SHALL log 
 WHEN an answer is kept or marked THE store SHALL put no word of it into a log line of any level, the journal, a trace, an issue or a message.
 
 - GIVEN `SPEAKER_LOG_LEVEL=DEBUG` WHEN an answer is kept and then marked THEN no line that this writes holds a word of it
-- GIVEN an answer marked bad with a reason WHEN the bot's alerts and issues of the next day are made THEN none comes of the mark or holds a word of the answer
+- GIVEN an answer marked bad with a reason WHEN the bot's alerts and issues of the next day are made THEN none is about the mark or holds a word of the answer
 
 ### MARK-B26 The command lists the marked answers
 
@@ -237,7 +253,7 @@ WHEN `homespeaker marked show` is given the id of a marked answer THE command SH
 
 ### MARK-B28 The command prints all marked answers as JSON
 
-WHEN `homespeaker marked show --all --json` runs THE command SHALL print one JSON list with an object for each marked answer that holds its `id`, details and mark under their names (MARK-B6 to MARK-B15).
+WHEN `homespeaker marked show --all --json` runs THE command SHALL print one JSON list with an object for each marked answer that holds its `id`, details and mark under their names (MARK-B6 to MARK-B15, MARK-B45, MARK-B46).
 
 - GIVEN two marked answers WHEN the command runs THEN its output reads as a JSON list of two objects, each with its `id`, `question`, `tool_calls` and `verdict`
 
@@ -349,7 +365,7 @@ WHEN the bot tries a message of the outbox once more (OUT-B12) THE store SHALL k
 - MARK-AC14 (MARK-B21, MARK-B22, MARK-B23): With `SPEAKER_CASE_DAYS=0` a start of the bot deletes the unmarked answers without a finding, so that a press that waited on one is told that it is too old, and keeps the marked, no new answer is kept and a take-back deletes an answer without a finding
 - MARK-AC22 (MARK-B35): After a start that reaches Telegram, an unmarked answer without a finding, older than 48 hours and with no take-back in the last 24, is gone before the bot has run for an hour, one that a waiting press marked is kept with its mark, and a younger one stays
 - MARK-AC23 (MARK-B36): With Telegram out of reach for more than an hour after a start, unmarked answers without a finding older than 48 hours are deleted all the same, and a press that waited on one is told that it is too old to mark
-- MARK-AC15 (MARK-B24, MARK-B25): A write that fails logs one warning with the type of the error and no word of the answer, and no line, journal entry, trace, issue or message comes of keeping or marking
+- MARK-AC15 (MARK-B24, MARK-B25): A write that fails logs one warning with the type of the error and no word of the answer, and keeping or marking puts no word of the answer into a log line, the journal, a trace, an issue or a message
 - MARK-AC16 (MARK-B26, MARK-B27): `homespeaker marked` prints each marked answer's id, time, verdict and reasons without its words, also for a file that holds no `finding`, and `show` with an id prints that answer in full and no other
 - MARK-AC17 (MARK-B28, MARK-B32): `homespeaker marked show --all --json` prints a JSON list with every marked answer in full and none that is not marked
 - MARK-AC18 (MARK-B29, MARK-B30): `delete` with an id removes that answer only and `delete --all` every marked one, where they hold no finding
@@ -361,3 +377,5 @@ WHEN the bot tries a message of the outbox once more (OUT-B12) THE store SHALL k
 - MARK-AC26 (MARK-B41): A later try of an outbox message keeps its answer under the same id, its 48 hours counted from that try, and leaves a marked answer unchanged
 - MARK-AC27 (MARK-B42, MARK-B43): No form of `homespeaker marked` prints a finding, and its `delete` removes only the mark of an answer that holds one
 - MARK-AC28 (MARK-B8, MARK-B44): The kept answer of a spoken question holds as `spoken` the whole answer where it was sent to its end, and where a wake word cut it short only the sentences that had been sent whole, an empty text where there was none
+- MARK-AC29 (MARK-B45): A kept answer holds as `trace_id` the id of the trace of its question, that of the turn for a handed-over spoken question, and null where nothing was traced
+- MARK-AC30 (MARK-B46): `earlier_cut` is true where the assistant was given more earlier exchanges than the kept answer holds, and false otherwise

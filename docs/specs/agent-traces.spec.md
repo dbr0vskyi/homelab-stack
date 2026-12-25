@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What holds for every trace of the home's agents, of a turn of the text agent and of a run of the brain alike: where the question was asked, which prompts the model calls were asked with, what they used and what answering cost, how what two programs send makes one trace and a spoken conversation one session, and that a trace which cannot be built harms no question. The own entry of a turn or a run is the one above all its other entries. A trace context names a trace and one of its entries, below which another program adds to that trace: a version `00` `traceparent` of W3C Trace Context, which is `00`, a trace id of 32 and an entry id of 16 lower case hexadecimal digits, neither all zeros, and 2 such digits of flags, joined by `-`. A session name, the value of `session.id` by which Phoenix groups traces into a session, is 32 lower case hexadecimal digits. A spoken conversation is a spoken turn that is given no earlier exchange (TURN-B30) with the spoken turns after it, up to the next that is given none.
+What holds for every trace of the home's agents, of a turn of the text agent and of a run of the brain alike: where the question was asked, which prompts the model calls were asked with, what they used and what answering cost, how what two programs send makes one trace and a conversation one session, and that a trace which cannot be built harms no question. The own entry of a turn or a run is the one above all its other entries. A trace context names a trace and one of its entries, below which another program adds to that trace: a version `00` `traceparent` of W3C Trace Context, which is `00`, a trace id of 32 and an entry id of 16 lower case hexadecimal digits, neither all zeros, and 2 such digits of flags, joined by `-`. A session name, the value of `session.id` by which Phoenix groups traces into a session, is 32 lower case hexadecimal digits. A spoken conversation is a spoken turn that is given no earlier exchange (TURN-B30) with the spoken turns after it, up to the next that is given none. A chat conversation is the messages of one chat to one running bot with less than 30 quiet minutes between them: minutes with no message, command or photo of an approved account to that chat and no answer to such a message sent to it, a background task's answer not counted.
 
 ## Depends on
 
@@ -110,23 +110,37 @@ WHEN the brain traces the run of a message that came with a session name THE bra
 - GIVEN a spoken question that is handed over (HAND-B26) WHEN both parts have been sent THEN Phoenix shows their one trace in the conversation's session
 - GIVEN a turn's part that Phoenix refuses WHEN the run's part arrives THEN Phoenix shows the run in the conversation's session
 
-### TRACE-B11 Only a spoken conversation has a session
+### TRACE-B11 Only a conversation has a session
 
-WHEN a message of the Telegram bot, a question of `homespeaker ask`, `think`, `voice-check` or `eval`, or a background task is traced THE trace SHALL hold no `session.id`.
+WHEN a question of `homespeaker ask`, `think`, `voice-check` or `eval`, or a background task, is traced THE trace SHALL hold no `session.id`.
 
 - GIVEN a question typed for `homespeaker ask` WHEN its trace is read THEN it is in no session
 
 ### TRACE-B12 A session name is drawn at random
 
-WHEN the gateway makes a session name THE gateway SHALL make it at random, from no name, chat, account, device or time.
+WHEN the gateway or the bot makes a session name THE program SHALL make it at random, from no name, chat, account, device or time.
 
 - GIVEN two gateways whose devices have the same name WHEN each begins a conversation in the same second THEN the two session names differ
 
 ### TRACE-B13 A session name stays out of the log
 
-WHEN the gateway or the brain writes a log line above the DEBUG level THE program SHALL leave every session name out of that line, in the lines of its libraries too.
+WHEN the gateway, the bot or the brain writes a log line above the DEBUG level THE program SHALL leave every session name out of that line, in the lines of its libraries too.
 
 - GIVEN `SPEAKER_LOG_LEVEL=INFO` WHEN a spoken question is handed over and answered THEN no line of either program holds the session name
+
+### TRACE-B20 A chat conversation is one session
+
+WHEN a message of the Telegram bot that belongs to a chat conversation begun by an earlier message is traced THE trace SHALL give on the run's own entry, as `session.id`, the session name of that conversation.
+
+- GIVEN a message answered 29 quiet minutes ago WHEN the chat sends the next THEN both runs are in one session
+- GIVEN `SPEAKER_CASE_DAYS=0` and two messages a minute apart WHEN they are traced THEN both runs are in one session
+
+### TRACE-B21 A new chat conversation begins a session
+
+WHEN a message of the Telegram bot that begins a chat conversation is traced THE trace SHALL give on the run's own entry a `session.id` that no trace before it had.
+
+- GIVEN a message answered 31 quiet minutes ago WHEN the chat sends the next THEN its run is in a new session
+- GIVEN a bot restarted a minute after an answered message WHEN the chat sends the next THEN its run is in a new session
 
 ### TRACE-B14 A model call's entry names its prompts
 
@@ -182,9 +196,10 @@ WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or r
 - TRACE-AC7 (TRACE-B7): In a trace that holds a turn and a run, the cost on the turn's own entry is that of the turn's model calls and the cost on the run's own entry that of the run's
 - TRACE-AC8 (TRACE-B8, TRACE-B9): The turns of one spoken conversation, the follow-ups meant for the speaker included, hold one `session.id`, and a turn after the quiet time, after a first turn that failed or after a restart of the gateway holds another
 - TRACE-AC9 (TRACE-B10): The run's own entry of a handed-over question holds the `session.id` of the turn that asked, also when the turn's part is not stored
-- TRACE-AC10 (TRACE-B11): The traces of a message of the Telegram bot, of `homespeaker ask`, `think`, `voice-check` and `eval` and of a background task hold no `session.id`
-- TRACE-AC11 (TRACE-B12): Two conversations that begin at the same time on devices of the same name have different session names of 32 lower case hexadecimal digits, and no name is made from a name, a chat, an account, a device or a time
-- TRACE-AC12 (TRACE-B13): With `SPEAKER_LOG_LEVEL=INFO`, no log line of the gateway or the brain holds a session name, after answered and handed-over questions
+- TRACE-AC10 (TRACE-B11): The traces of `homespeaker ask`, `think`, `voice-check` and `eval` and of a background task hold no `session.id`
+- TRACE-AC11 (TRACE-B12): Two conversations that begin at the same time on devices of the same name have different session names of 32 lower case hexadecimal digits, and no name of a spoken or chat conversation is made from a name, a chat, an account, a device or a time
+- TRACE-AC12 (TRACE-B13): With `SPEAKER_LOG_LEVEL=INFO`, no log line of the gateway, the bot or the brain holds a session name, after answered and handed-over questions
+- TRACE-AC21 (TRACE-B20, TRACE-B21): The messages of one chat conversation share one session name, and a message after 30 quiet minutes or a restart of the bot begins another, also with `SPEAKER_CASE_DAYS=0`
 - TRACE-AC13 (TRACE-B14): The entry of a model call holds the names of the prompts and added lines that its request carried as `prompt.id` and their versions as `llm.prompt_template.version`, comma-joined in the request's order
 - TRACE-AC14 (TRACE-B14): Two calls whose requests carried different sets of prompts and added lines differ in `prompt.id` or `llm.prompt_template.version`
 - TRACE-AC15 (TRACE-B15): The line on speech recognition, the line on handing a question over, the follow-up instruction and the two closing lines are named `speech-recognition`, `hand-over`, `follow-up`, `closing-answer` and `closing-report`

@@ -9,6 +9,7 @@ The settings are the values `homespeaker` needs from its environment: provider k
 - `follow-up-turn.spec.md`: when a follow-up turn counts as meant for the speaker
 - `feature-requests.spec.md`: the lines of the Telegram library that are not written, so that none quotes a feature request
 - `answer-buttons.spec.md`: the lines of the Telegram library that are not written, so that none quotes a pressed message
+- `answer-judging.spec.md`: the judging of real answers
 
 ## Behaviours
 
@@ -137,7 +138,13 @@ WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in
 
 - GIVEN `.env.example` WHEN it is read THEN it has a line `SPEAKER_RESEARCHER_MODEL=claude-haiku-5-5` under a comment that says the smart agent's researcher uses that model
 - GIVEN the setup guide WHEN its part on the smart agent is read THEN it says that the researcher uses the model of `SPEAKER_RESEARCHER_MODEL`, `claude-haiku-5-5` by default
-- GIVEN `.env.example` and the setup guide WHEN they are read THEN each says that the model of `SPEAKER_JUDGE_MODEL`, `claude-opus-5-6` by default, is the judge that scores saved answers
+- GIVEN `.env.example` and the setup guide WHEN they are read THEN each says that the model of `SPEAKER_JUDGE_MODEL`, `claude-opus-5-6` by default, is the judge that scores saved answers and real ones
+
+### CFG-B18 The documents say how to turn the judging off
+
+WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in it that `SPEAKER_CASE_DAYS=0` turns off the judging of real answers (AJUD-B18).
+
+- GIVEN `.env.example` WHEN the comment on `SPEAKER_CASE_DAYS` is read THEN it says that 0 turns the judging of real answers off
 
 ## Acceptance criteria
 
@@ -157,3 +164,4 @@ WHEN `.env.example` or `docs/setup-guide.md` is read THE repository SHALL say in
 - CFG-AC14 (CFG-B13): A `homespeaker` command that reads the settings exits 2 and names `SPEAKER_CASE_DAYS` for a negative number and for a number that is not whole, and accepts 0
 - CFG-AC15 (CFG-B16): A `homespeaker` command that reads the settings exits 2 and names the variable for a follow-up setting outside its range or not a whole number, and takes each end of its range
 - CFG-AC16 (CFG-B17): `.env.example` and the setup guide each say what the models of `SPEAKER_BRAIN_MODEL`, `SPEAKER_RESEARCHER_MODEL` and `SPEAKER_JUDGE_MODEL` are used for, with their defaults
+- CFG-AC17 (CFG-B18): `.env.example` and the setup guide each say that `SPEAKER_CASE_DAYS=0` turns the judging of real answers off

@@ -16,6 +16,7 @@ The conversation reading reads each finished conversation of the home once, for 
 - `marked-answers.spec.md`: the reasons of a bad answer
 - `prompts.spec.md`: a prompt that cannot be read
 - `settings.spec.md`: `SPEAKER_LLM_MODEL` and `SPEAKER_CASE_DAYS`
+- `feedback-recording.spec.md`: the record of a finding on its answer's trace
 - Outside: the Claude API, which answers the readings
 - Outside: the system clock
 - Outside: Telegram's Bot API, which takes the answers of a chat
@@ -28,6 +29,7 @@ The conversation reading reads each finished conversation of the home once, for 
 - The journal entry of a reading: `question-journal.spec.md`
 - The measurement of the reading on made-up conversations: `conversation-reading-evaluation.spec.md`
 - The name and the model setting of the reading's prompt: `prompts.spec.md`
+- What of a finding is recorded on the trace of its answer: `feedback-recording.spec.md`
 
 ## Behaviours
 
@@ -221,9 +223,10 @@ WHEN the program reads a conversation or keeps a finding THE program SHALL put n
 
 ### READ-B27 A reading is not traced
 
-WHEN the program reads a conversation THE program SHALL send nothing about the reading to Phoenix.
+WHEN the program reads a conversation THE program SHALL send Phoenix no trace of the reading or of its model call.
 
-- GIVEN Phoenix is set WHEN a conversation is read THEN Phoenix gets nothing of that reading
+- GIVEN Phoenix is set WHEN a conversation is read THEN Phoenix gets no trace of that reading
+- GIVEN a finding that the reading kept WHEN it is recorded (FREC-B9) THEN the answer's trace holds it, and no other trace gets anything of the reading
 
 ### READ-B28 No conversation is held while keeping answers is off
 
@@ -253,7 +256,7 @@ WHEN the setup guide is read THE repository SHALL say there that a finished conv
 - READ-AC11 (READ-B21, READ-B22): While a reading is under way a question is answered without waiting for it, and a stop of the program ends it without waiting
 - READ-AC12 (READ-B9, READ-B23, READ-B24): A reading that fails or exceeds its time limit keeps nothing, logs one warning without words and is not tried a second time
 - READ-AC13 (READ-B25): A conversation that a restart cuts off is not read after it
-- READ-AC14 (READ-B26, READ-B27): No word of a conversation or a finding is in a log line above DEBUG, an issue or a message, and Phoenix gets nothing of a reading
+- READ-AC14 (READ-B26, READ-B27): No word of a conversation or a finding is in a log line above DEBUG, an issue or a message, and Phoenix gets no trace of a reading
 - READ-AC15 (READ-B28): With `SPEAKER_CASE_DAYS=0` no conversation is held and nothing is read
 - READ-AC16 (READ-B29): The setup guide says that a finished conversation is sent to Claude once more as a whole, guests' words included, what is kept of it and for how long, and how to turn it off
 - READ-AC17 (READ-B30, READ-B31): A late answer that arrives without its details joins no conversation, and its chat's conversation ends 30 minutes after the text that it answers
