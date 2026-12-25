@@ -57,7 +57,7 @@ def test_the_repository_holds_enough_conversation_cases() -> None:
     assert all(one.spoken for one in exchanges if one.interrupted)
 
 
-# RDEV-AC1
+# RDEV-AC1, AC 1
 def test_a_cut_off_last_answer_with_nothing_after_it_expects_no_bad_verdict() -> None:
     cases = {case.id: case for case in load_cases(REPO_ROOT / CASE_FILE)}
 
@@ -134,7 +134,7 @@ def use_model(monkeypatch: pytest.MonkeyPatch, *replies: Reply) -> FakeClaude:
     return claude
 
 
-# RDEV-AC3, RDEV-AC5, AC 12
+# RDEV-AC3, RDEV-AC5, RDEV-AC7, AC 5, AC 12
 def test_reading_eval_reads_each_case_as_the_home_does_and_leaves_nothing(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -204,7 +204,7 @@ def test_reading_eval_lists_wrong_and_missed_bad_verdicts_apart(
     ]
 
 
-# RDEV-AC7
+# RDEV-AC7, AC 5
 def test_reading_eval_says_that_the_cost_is_not_known_for_a_model_with_no_price(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

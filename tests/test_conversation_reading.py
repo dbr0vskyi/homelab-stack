@@ -142,7 +142,7 @@ def test_the_instructions_ask_how_the_person_reacted(clean_env: Path) -> None:
     assert "a change of topic is no sign" in system
 
 
-# READ-AC21
+# READ-AC21, AC 2
 def test_the_instructions_say_when_a_cut_off_answer_is_bad(clean_env: Path) -> None:
     claude = FakeClaude(words("{}"))
 

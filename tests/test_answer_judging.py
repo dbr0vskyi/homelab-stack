@@ -675,7 +675,7 @@ def gone_entry() -> ledger.Entry:
     return entry
 
 
-# AJUD-AC22
+# AJUD-AC22, AC 6
 def test_an_entry_whose_words_are_gone_is_finished_from_what_is_read_under_the_lock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1308,7 +1308,7 @@ def test_rejudge_asks_no_quality_again_that_has_a_verdict_of_this_judge(
     assert "No answer to judge" in capsys.readouterr().out
 
 
-# AJUD-AC17, AJUD-AC20, AJUD-AC21, AJUD-AC23
+# AJUD-AC17, AJUD-AC20, AJUD-AC21, AJUD-AC23, AC 7
 def test_rejudge_gives_the_judge_what_the_trace_holds(
     spans: FakeSpans, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

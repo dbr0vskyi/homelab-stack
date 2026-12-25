@@ -729,7 +729,7 @@ def test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer(
 # The results of the rejudging command.
 
 
-# FREC-AC3, FREC-AC1
+# FREC-AC3, FREC-AC1, AC 8
 def test_a_rejudged_result_lands_on_its_trace_and_says_fewer_earlier_exchanges(
     phoenix: FakeAnnotations, monkeypatch: pytest.MonkeyPatch
 ) -> None:
