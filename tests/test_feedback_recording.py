@@ -24,7 +24,7 @@ import httpx2
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from homespeaker import cli, tracing
+from homespeaker import agent, cli, tracing
 from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.clock import utc_now
@@ -39,7 +39,7 @@ from homespeaker.records import Carried, ModelCall
 from homespeaker.settings import Settings
 from homespeaker.unanswered import WayIn
 from tests.fake_claude_brain import FakeClaude, reply, service_on_socket
-from tests.fake_phoenix import FakeAnnotations
+from tests.fake_phoenix import FakeAnnotations, FakeSpans
 from tests.test_agent import FakeClaude as JudgeClaude
 from tests.test_agent import words
 from tests.test_evaluation_in_phoenix import _connect_with, _reply
@@ -705,6 +705,54 @@ def test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer() -> None:
 
     [line] = [line for line in lines() if line["name"] == "thumb"]
     assert line["chosen_for"] == "random"
+
+
+# The results of the rejudging command.
+
+
+# FREC-AC3, FREC-AC1
+def test_a_rejudged_result_lands_on_its_trace_and_says_fewer_earlier_exchanges(
+    phoenix: FakeAnnotations, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    asked = utc_now() - timedelta(hours=1)
+    held = FakeSpans(monkeypatch)
+    for trace_id, question in ((TRACE, "Hello?"), (OTHER_TRACE, "Background task: Count.")):
+        held.add(
+            trace_id,
+            f"{trace_id}-root",
+            "turn",
+            started=asked,
+            attributes={
+                "input.value": question,
+                "output.value": "secretanswer.",
+                "metadata.source": "telegram",
+            },
+        )
+    keep()  # the answer of `TRACE`, asked a moment before its trace says
+    claude = JudgeClaude(*(said("pass", "Fine.") for _ in range(6)))
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+
+    since = (asked - DAY).date().isoformat()
+    assert cli.main(["rejudge", "--since", since, "--yes"]) == 0
+
+    for trace_id, fewer in ((TRACE, True), (OTHER_TRACE, False)):
+        on_trace = phoenix.on(trace_id)
+        assert set(on_trace) == {"helpful", "grounded", "tone"}
+        for item in on_trace.values():
+            assert item["metadata"]["fewer_earlier_exchanges"] is fewer
+            assert item["metadata"]["chosen_for"] == "rejudged"
+    kept_at = answers().all()[0].asked_at
+    assert sorted((line["fewer_earlier"], line["asked_at"]) for line in history_times()) == sorted(
+        [(True, kept_at)] * 3 + [(False, asked)] * 3
+    )
+
+
+def history_times() -> list[dict[str, Any]]:
+    return [
+        {"fewer_earlier": line.fewer_earlier, "asked_at": line.asked_at}
+        for line in history.read(Settings())
+    ]
 
 
 # The history command.

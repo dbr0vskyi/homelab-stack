@@ -61,15 +61,18 @@ def judge_one(
     chosen_for: ChosenFor,
     fewer_earlier: bool,
     stopped: threading.Event | None = None,
+    given: judge.ToJudge | None = None,
 ) -> None:
     """Ask the judge about each of `qualities` and record what it gives.
 
-    The entry is written before the first call: where it cannot be (`OSError`), no
-    call is made, so that nothing is paid for that is not counted.
+    The judge gets what `to_judge` makes of the details, or `given` in its place:
+    a trace knows less of an answer than its details say. The entry is written
+    before the first call: where it cannot be (`OSError`), no call is made, so
+    that nothing is paid for that is not counted.
     """
     entry.chosen_for = chosen_for
     ledger.write(settings, entry)
-    what = to_judge(details, answer)
+    what = to_judge(details, answer) if given is None else given
     journal = Journal(settings)
     for quality in qualities:
         if stopped is not None and stopped.is_set():

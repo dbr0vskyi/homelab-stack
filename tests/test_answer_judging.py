@@ -25,17 +25,19 @@ from types import SimpleNamespace
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx2
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from telegram.ext import ApplicationBuilder
 
-from homespeaker import agent, journal, outbox, tracing
+from homespeaker import agent, cli, journal, outbox, tracing
 from homespeaker.brain.client import Reply, ask
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.clock import utc_now
 from homespeaker.evaluation import judge
 from homespeaker.evaluation.interface import ToolCall
 from homespeaker.evaluation.report import ReportedExchange
+from homespeaker.feedback import history
 from homespeaker.journal import Journal
 from homespeaker.judging import brain as brain_judging
 from homespeaker.judging import traces, waiting
@@ -58,7 +60,7 @@ from tests.fake_claude_brain import FakeClaude as BrainClaude
 from tests.fake_claude_brain import reply as brain_reply
 from tests.fake_claude_brain import service_on_socket
 from tests.fake_device import LabelledVoice, gateway, tone, wait_until
-from tests.fake_phoenix import FakeSpans
+from tests.fake_phoenix import FakeAnnotations, FakeSpans
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 from tests.test_brain_client import Recording, serving
 from tests.test_brain_noting import pending, service
@@ -1046,3 +1048,233 @@ def test_the_real_answers_of_the_traces_are_read(
     assert (found["no run"].spoken, found["no run"].tool_calls) == (None, None)
     assert {sent.authorization for sent in phoenix.requests} == {f"Bearer {PHOENIX_KEY}"}
     assert all(PHOENIX_KEY not in sent.url for sent in phoenix.requests)
+
+
+# The rejudging command.
+
+
+@pytest.fixture
+def spans(monkeypatch: pytest.MonkeyPatch) -> FakeSpans:
+    """A Phoenix that holds the spans a test adds and takes the annotations."""
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    FakeAnnotations(monkeypatch)
+    return FakeSpans(monkeypatch)
+
+
+def use_judge(monkeypatch: pytest.MonkeyPatch, claude: FakeClaude) -> FakeClaude:
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+    return claude
+
+
+def rejudge(*options: str) -> int:
+    day = ASKED.date().isoformat()
+    return cli.main(["rejudge", "--since", day, "--until", day, *options])
+
+
+def quality_lines() -> list[tuple[str, str, str | None]]:
+    """The name, verdict and `chosen_for` of each result of the history."""
+    return [
+        (line.name, str(line.verdict), None if line.chosen_for is None else line.chosen_for.value)
+        for line in history.read(Settings())
+    ]
+
+
+# AJUD-AC16
+def test_rejudge_says_how_many_and_what_at_most_before_it_asks(
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    traced(spans, "one", question="One?")
+    traced(spans, "two", question="Two?", minute=1)
+    traced(spans, "from the terminal", "terminal")
+    traced(spans, "failed", answer=None)
+    traced(spans, "too late", minute=60 * 48)
+    claude = use_judge(monkeypatch, judge_claude(6))
+    before: list[str] = []
+
+    def agree(prompt: str) -> str:
+        assert claude.requests == []
+        before.append(capsys.readouterr().out + prompt)
+        return "y"
+
+    monkeypatch.setattr("builtins.input", agree)
+
+    assert rejudge() == 0
+
+    [said_before] = before
+    assert "Answers to judge: 2" in said_before
+    assert "Calls to make: 6" in said_before
+    # 8000 output tokens a call at 20 dollars a million are 0.96 dollars for 6 calls,
+    # and the input of each comes on top.
+    most = re.search(r"At most \$(\d+\.\d\d)", said_before)
+    assert most is not None
+    assert 0.96 < float(most[1]) < 2
+    assert judged_questions(claude) == ["One?", "Two?"]
+
+
+# AJUD-AC16
+@pytest.mark.parametrize("reply", ["n", "", None], ids=["no", "nothing typed", "no input"])
+def test_rejudge_judges_nothing_without_a_yes(
+    reply: str | None, spans: FakeSpans, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    traced(spans, "one")
+    claude = use_judge(monkeypatch, judge_claude())
+
+    def answer(prompt: str) -> str:
+        if reply is None:
+            raise EOFError
+        return reply
+
+    monkeypatch.setattr("builtins.input", answer)
+
+    assert rejudge() == 0
+
+    assert claude.requests == []
+
+
+# AJUD-AC16, AJUD-AC13, AJUD-AC14
+@pytest.mark.parametrize(
+    ("kind", "named", "code"),
+    [
+        ("no judge key", "ANTHROPIC_API_KEY", 2),
+        ("no Phoenix key", "PHOENIX_API_KEY", 2),
+        ("keeping off", "SPEAKER_CASE_DAYS", 2),
+        ("no price", "claude-without-a-price", 2),
+        ("Phoenix cannot be read", "Phoenix refused the key", 1),
+        ("no answer", "No answer to judge", 0),
+    ],
+)
+def test_rejudge_says_why_it_makes_no_call(
+    kind: str,
+    named: str,
+    code: int,
+    spans: FakeSpans,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if kind != "no answer":
+        traced(spans, "one")
+    if kind == "no judge key":
+        monkeypatch.delenv("ANTHROPIC_API_KEY")
+    elif kind == "no Phoenix key":
+        monkeypatch.delenv("PHOENIX_API_KEY")
+    elif kind == "keeping off":
+        monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    elif kind == "no price":
+        monkeypatch.setenv("SPEAKER_JUDGE_MODEL", "claude-without-a-price")
+    elif kind == "Phoenix cannot be read":
+        spans.fault = 401
+    claude = use_judge(monkeypatch, judge_claude())
+
+    assert rejudge("--yes") == code
+
+    said_now = capsys.readouterr()
+    assert named in said_now.out + said_now.err
+    assert claude.requests == []
+
+
+# AJUD-AC17
+def test_rejudge_keeps_why_an_answer_was_chosen(
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    judge_pass(judge_claude())
+    wait_for_judge("chosen?", trace_id="chosen")
+    judge_pass(judge_claude(3))
+    thumbs_down(keep("marked?", 1, trace_id="marked"))
+    traced(spans, "chosen", question="chosen?")
+    traced(spans, "marked", question="marked?", minute=1)
+    monkeypatch.setenv("SPEAKER_JUDGE_MODEL", "claude-sonnet-5-6")
+    use_judge(monkeypatch, judge_claude(6))
+
+    assert rejudge("--yes") == 0
+
+    again = quality_lines()[3:]
+    assert [chosen for _, _, chosen in again] == ["random"] * 3 + ["rejudged"] * 3
+
+
+# AJUD-AC3, AJUD-AC17
+def test_rejudge_asks_no_quality_again_that_has_a_verdict_of_this_judge(
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    traced(spans, "one")
+    failed = httpx2.Response(500, json={"type": "error"})
+    use_judge(monkeypatch, FakeClaude(said(), failed, said()))
+    assert rejudge("--yes") == 1
+    assert "1 of 3 calls failed." in capsys.readouterr().out
+
+    again = use_judge(monkeypatch, judge_claude(1))
+    assert rejudge("--yes") == 0
+    assert len(again.requests) == 1
+    assert quality_lines()[-1] == ("grounded", "pass", "rejudged")
+
+    assert rejudge("--yes") == 0
+    assert len(again.requests) == 1
+    assert "No answer to judge" in capsys.readouterr().out
+
+
+# AJUD-AC17, AJUD-AC20, AJUD-AC21
+def test_rejudge_gives_the_judge_what_the_trace_holds(
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep("Count them.", trace_id="plain", earlier=[ReportedExchange(question="E?", answer="E.")])
+    traced(spans, "plain", question="Background task: Count them.")
+    tool_span(spans, "plain", "clock", 1)
+    traced(spans, "spoken", "voice", question="Spoken?", minute=1)
+    traced(spans, "handed", "voice", question="Handed?", answer="One moment.", minute=2)
+    tool_span(spans, "handed", "ask_smart_agent", 1)
+    brain_run(spans, "handed", "Rain.")
+    traced(spans, "no run", "voice", question="Lost?", minute=3)
+    tool_span(spans, "no run", "ask_smart_agent", 1)
+    claude = use_judge(monkeypatch, judge_claude(12))
+
+    assert rejudge("--yes") == 0
+
+    held = sent_data(claude)
+    helpful, grounded = held[0::3], held[1::3]
+    assert [one["question"] for one in helpful] == ["Count them.", "Spoken?", "Handed?", "Lost?"]
+    assert [one["answer"] for one in helpful] == ["A.", "A.", "Rain.", "A."]
+    assert [one["earlier"] for one in held] == [None] * 12
+    assert datetime.fromisoformat(helpful[0]["asked_at"]) == ASKED
+    assert [one["spoken"] for one in helpful] == [False, True, None, None]
+    assert [
+        None if one["tool_calls"] is None else [call["name"] for call in one["tool_calls"]]
+        for one in grounded
+    ] == [["clock"], [], ["ask_smart_agent"], None]
+
+
+# AJUD-AC18
+def test_rejudge_stops_at_the_months_limit_and_says_how_many_are_left(
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    noon(monkeypatch)
+    for number in range(5):
+        traced(spans, f"t{number}", question=f"Q{number}?", minute=number)
+    # An answer costs 3.696 dollars: the fourth would start at 11.09.
+    claude = use_judge(monkeypatch, judge_claude(15, tokens=(308_000, 0)))
+
+    assert rejudge("--yes") == 0
+
+    assert len(claude.requests) == 9
+    out = capsys.readouterr().out
+    assert "month's limit is reached" in out
+    assert "Answers left: 2" in out
+    wait_for_judge("Later?")
+    judge_pass(claude)  # the brain counts the same month
+    assert len(claude.requests) == 9
+
+
+# AJUD-AC18
+def test_the_answers_of_rejudge_count_towards_no_day(
+    spans: FakeSpans, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    noon(monkeypatch)
+    judge_pass(judge_claude())
+    traced(spans, "one")
+    use_judge(monkeypatch, judge_claude(3))
+    assert rejudge("--yes") == 0
+
+    for number in range(10):
+        wait_for_judge(f"Q{number}?", number + 1)
+    claude = judge_claude(30)
+    judge_pass(claude)
+
+    assert len(claude.requests) == 30
