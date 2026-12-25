@@ -71,10 +71,10 @@ WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or t
 
 ### TRACE-B5 A trace that cannot be built harms no question
 
-WHEN the trace of a turn or a run cannot be built THE program SHALL answer and record the question as it does with no `PHOENIX_API_KEY` set.
+WHEN the trace of a turn or a run cannot be built THE program SHALL answer and record the question as it does with no `PHOENIX_API_KEY` set, save that the reply of a run holds the id of its trace.
 
 - GIVEN a trace that cannot be built WHEN `homespeaker ask` has its turn traced THEN the command has printed the answer and exits 0
-- GIVEN a run of the brain whose trace cannot be built WHEN it ends THEN its caller gets the reply, and the journal the entry, that they get with no key
+- GIVEN a run of the brain whose trace cannot be built WHEN it ends THEN its caller gets the reply, and the journal the entry, that they get with no key, save the trace id in the reply
 
 ### TRACE-B6 A run joins the trace that its message names
 
@@ -194,7 +194,7 @@ WHEN a turn or a run is traced THE trace SHALL give on the turn's (AGT-B15) or r
 - TRACE-AC2 (TRACE-B2): The entry of a call with cache reads and with cache writes of both lifetimes carries the whole input as `llm.token_count.prompt`, the tokens read as `llm.token_count.prompt_details.cache_read` and those written as `llm.token_count.prompt_details.cache_write`, and the entry of a call without one of the two does not carry its name
 - TRACE-AC3 (TRACE-B3): The entry of a model call with 2 web searches holds the number 2, and that of a call without one holds no number of searches
 - TRACE-AC4 (TRACE-B4): The own entry of a traced turn and of a traced run holds the cost in US dollars that JRN-B9 gives for its model calls, with searches and cache writes of both lifetimes at the repository's prices, and a call without a reply and the tokens of a model with no held price add nothing
-- TRACE-AC5 (TRACE-B5): With a trace that cannot be built, `homespeaker ask` prints the answer and exits 0, and a run of the brain gives the reply and the journal entry that it gives without a Phoenix key
+- TRACE-AC5 (TRACE-B5): With a trace that cannot be built, `homespeaker ask` prints the answer and exits 0, and a run of the brain gives the reply and the journal entry that it gives without a Phoenix key, save that the reply holds the run's trace id
 - TRACE-AC6 (TRACE-B6): The trace of a handed-over question holds the run's own entry, with all below it, below the entry of the call of `ask_smart_agent`, for an answered, a pending, a failed and a cancelled run, whether the run's part or the turn's is sent first
 - TRACE-AC7 (TRACE-B7): In a trace that holds a turn and a run, the cost on the turn's own entry is that of the turn's model calls and the cost on the run's own entry that of the run's
 - TRACE-AC8 (TRACE-B8, TRACE-B9): The turns of one spoken conversation, the follow-ups meant for the speaker included, hold one `session.id`, and a turn after the quiet time, after a first turn that failed or after a restart of the gateway holds another

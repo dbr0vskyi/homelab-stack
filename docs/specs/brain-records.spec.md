@@ -275,10 +275,10 @@ WHEN the brain sends the trace of a run THE brain SHALL give the entries of requ
 
 ### BREC-B22 An undelivered trace changes nothing of the run
 
-WHEN the trace of a run cannot be delivered to Phoenix THE brain SHALL answer and record the question as it does with no `PHOENIX_API_KEY` set.
+WHEN the trace of a run cannot be delivered to Phoenix THE brain SHALL answer and record the question as it does with no `PHOENIX_API_KEY` set, save that the reply holds the id of the run's trace (BASK-B26).
 
-- GIVEN nothing answering at `PHOENIX_URL` WHEN a run ends THEN its caller gets the reply, and the journal the entry, that they get with no key
-- GIVEN a Phoenix that refuses the key WHEN a run ends THEN its caller gets the reply, and the journal the entry, that they get with no key
+- GIVEN nothing answering at `PHOENIX_URL` WHEN a run ends THEN its caller gets the reply, and the journal the entry, that they get with no key, save the trace id in the reply
+- GIVEN a Phoenix that refuses the key WHEN a run ends THEN its caller gets the reply, and the journal the entry, that they get with no key, save the trace id in the reply
 
 ### BREC-B23 No reply waits for its trace
 
@@ -320,7 +320,7 @@ WHEN what a message gives as its trace context or session name is not text of th
 - BREC-AC13 (BREC-B19): The run's entry of a researched message with 2 searches holds 2, and that of a run without a search holds 0
 - BREC-AC14 (BREC-B20): The run's entry of an answer by a closing request carries the limit mark and no error status, and that of an answer before any limit, also after a researcher's closing request, carries no mark
 - BREC-AC15 (BREC-B21): In the trace of a run with a summary, ordinary requests and a closing request, the entries of the three kinds have three different names, and a researcher's closing request has the name of a closing request
-- BREC-AC16 (BREC-B22, BREC-B23): With a Phoenix that cannot be reached, refuses the key or never answers, a run's reply and journal entry are those of a run without a key, and the reply arrives before the sending has ended
+- BREC-AC16 (BREC-B22, BREC-B23): With a Phoenix that cannot be reached, refuses the key or never answers, a run's reply and journal entry are those of a run without a key, save that the reply holds the run's trace id, and the reply arrives before the sending has ended
 - BREC-AC17 (BREC-B14): In the trace of a run, a failed model request and a request under way at a cancel are error entries with the model's name and a kind of failure, and no text of an error's message
 - BREC-AC18 (BREC-B15): In the trace of a run, a failed tool call, a refused one and one without a result are error entries
 - BREC-AC19 (BREC-B25): In the trace of a run, each entry below the run's entry, other than a search's or a page read's, begins and ends when what it shows did, and that of a tool call without a result ends when the run does
