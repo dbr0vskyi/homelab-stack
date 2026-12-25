@@ -34,7 +34,7 @@
   - A2: (confirmed by the owner) `SPEAKER_CASE_DAYS=0` stops choosing and judging only; a mark or finding that still exists is recorded on its trace and in the history. If wrong: the recording behaviours also stop at 0 days
   - A3: (confirmed by the owner) a day and a calendar month of the limits are those of `SPEAKER_TIMEZONE`, as for the spending alerts. If wrong: the limits reset at another moment
   - A4: (confirmed by the owner) a background task's trace stays without a session, since it is no message of the conversation. If wrong: the task keeps the chat's session name and TRACE-B11 changes further
-  - A5: criterion 2 also holds for the command of criterion 12: among all answers of the chosen time it does not judge again one that the present judge model and prompt versions have already scored. If wrong: such answers are paid again and their scores overwritten
+  - A5: "all answers" of the command of criterion 12 is read within criterion 2: an answer that the present judge model and prompt versions have already scored is not judged again. If wrong: such answers are paid again, their scores are overwritten and criterion 2 needs an exception for the command
   - A6: (confirmed by the owner) an answer keeps the `chosen_for` it was chosen with: a random draw stays `random` whatever bad sign comes later. If wrong: the share of good answers from random ones is biased
   - A7: (confirmed by the owner) the command of criterion 11 groups by the prompt versions of the answer and shows the judge's model and prompt versions, so that different judges are not mixed. If wrong: the command's output is rewritten
   - A8: (confirmed by the owner) `unknown` and `error` verdicts are left out of the share of passes and of its 20 answers, and counted apart. If wrong: the share means something else than the owner expects
@@ -52,7 +52,7 @@
 - `docs/specs/answer-findings.spec.md`: findings, spoken answers kept only with one, their deletion by command and by age
 - `docs/specs/answer-buttons.spec.md`: thumbs and presses
 - `docs/specs/conversation-memory.spec.md`: the latest exchanges a conversation gives (CONV-B2)
-- `docs/specs/conversation-reading.spec.md`: when a conversation ends (30 quiet minutes in a chat) and that a reading is not traced
+- `docs/specs/conversation-reading.spec.md`: when a conversation ends (30 quiet minutes in a chat), and that Phoenix gets nothing of a reading (READ-B27, READ-AC14)
 - `docs/specs/agent-traces.spec.md`: session names for spoken conversations only (TRACE-B11, TRACE-B12), trace contexts of a hand-over
 - `docs/specs/brain-client.spec.md`: what a message and a reply hold, late answers
 - `docs/specs/brain-records.spec.md`: the calls a reply holds, the trace of a run and its journal entry
@@ -84,6 +84,7 @@
 - U24 data: how does the brain pass on that the assistant was given more earlier exchanges than the judge gets (the owner left this to the plan)? Detail of the data passed. Route: plan
 - U25 data: what ties the history lines of one answer together, for "the latest of each answer" (A9), when a line holds no trace id and no account number? Detail of the history's format. Route: plan
 - U26 side effects: how does the brain tell a finding that the owner deleted from one that aged out, since it finds changes by reading the store? Detail of the mechanism for criterion 7. Route: plan
+- U27 scope: does "each judge call" of criterion 14 include the calls of `homespeaker judge` on a saved report, which add nothing to the journal today (JUDGE-B25), or only the calls that judge real answers? Shapes whether report judging changes. Route: owner
 
 ## Gaps
 
@@ -97,12 +98,13 @@
 - G8 spec update: an outbox message holds the trace id, and an older bot sends it without buttons, owned by `outbox.spec.md`. OUT-B16 and OUT-B17 cover unreadable details, not a trace id. Findable
 - G9 spec update: a kept answer holds the trace id and the facts that the judging and recording need (such as that the assistant was given more earlier exchanges than it holds), also a spoken one kept for a finding, owned by `marked-answers.spec.md`. MARK-B6 to MARK-B13 name no trace id. Findable
 - G10 spec update: Telegram conversations get a random session name, a new one after 30 quiet minutes, never made from a number and never logged, owned by `agent-traces.spec.md`. TRACE-B11, TRACE-AC10, TRACE-B12 and TRACE-B13 say otherwise or name only the gateway. To read with it: whether the quiet time is the one that ends a conversation for a reading (READ-B6), also with `SPEAKER_CASE_DAYS=0`, where none is held (READ-B28). Findable
-- G11 spec update: a judging in the service adds a journal entry marked as a judge's and sends no trace, owned by `question-journal.spec.md` for the entry and `model-judge.spec.md` for JUDGE-B25, which says judging adds nothing. Findable
+- G11 spec update: each call that judges a real answer, in the service and in the command of criterion 12, adds a journal entry marked as a judge's and sends no trace, owned by `question-journal.spec.md` for the entry and `model-judge.spec.md` for JUDGE-B25, which says judging adds nothing. Findable
 - G12 spec update: the judge's calls count towards the cost alerts, owned by `owner-alerts.spec.md`. TGB-B10 names the journal calls of questions, checks and readings only. Findable
 - G13 spec update: the brain's service gets the settings that judging and recording use (such as `SPEAKER_JUDGE_MODEL`, `PHOENIX_URL`, the time zone), owned by `brain-service.spec.md`. BSVC-B10 and BSVC-B11 name other settings. Findable
 - G14 spec update: what `.env.example` and the setup guide say the judge's model does, and that 0 case days turns judging off, owned by `settings.spec.md`. CFG-B17 says it scores saved answers. Findable
 - G15 spec update: the setup guide on real answers sent to the judge, what is recorded and for how long, the limits, turning it off, and updating brain and bot together, owned by the new judging capability. Searched `docs/specs/` for "setup guide" with "judge": only CFG-B17. Findable
 - G16 spec update: no word of a judged or recorded question, answer or explanation in a log line above DEBUG, an issue or the daily message, owned by `brain-privacy.spec.md`, which the judging and recording capabilities link. Searched `docs/specs/` for "above DEBUG", "daily message": `telegram-bot.spec.md` covers the bot or gateway handling a question or press, `question-cases.spec.md` the check and note of a question, `conversation-reading.spec.md` a reading; none covers judging or recording. The redirects of criterion 15 are stated by AGT-B50, the key in the header is in G3. Findable
+- G17 spec update: a finding and its sentence on the conversation, which a reading yields, are recorded on the answer's trace, owned by `conversation-reading.spec.md`. READ-B27 says nothing about the reading is sent to Phoenix and READ-AC14 that Phoenix gets nothing of a reading; both must allow this record of a finding (criterion 7). Findable
 
 ## Owner decisions
 
@@ -110,6 +112,10 @@
   - Options: a) yes, its history line stays and is counted; only the annotation on the trace goes; b) no, the deletion adds a line to the history and the command leaves the finding out
   - Default: a
   - If wrong: findings that the owner threw away as wrong are counted for up to a year
+- U27: Should the calls of `homespeaker judge` on a saved report also be written to the journal and count in your cost alerts?
+  - Options: a) no, only the calls that judge real answers, in the brain and in the command that judges held traces; b) yes, every judge call, those on saved reports included
+  - Default: a
+  - If wrong: what report judging costs is missing from your cost alerts
 
 ## Route
 
