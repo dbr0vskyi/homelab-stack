@@ -365,7 +365,7 @@ The [smart agent](#the-smart-agent) has the judge, the model of `SPEAKER_JUDGE_M
 
 The judge gets the question, the answer, the earlier exchanges kept with it, when it was asked, whether it was spoken, and the tool calls with their tool results. That includes **what people at home said, guests' words too**. It is not told how the person reacted. An answer read back from its trace comes without earlier exchanges.
 
-Until it is judged, a chosen answer waits in the data folder, under `waiting/`, in a file that only the services' user can read, for 48 hours at most (a file that old is deleted within the following day).
+Until it is judged, a chosen answer waits in the data folder, under `waiting/`, in a file that only the services' user can read, until it is judged or left out. A file that is still there after 48 hours is deleted within the following day, also while the smart agent does not run, as long as the bot or the gateway does.
 
 ### Limits
 

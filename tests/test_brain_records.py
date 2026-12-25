@@ -1730,7 +1730,7 @@ def test_a_start_adds_the_entry_that_a_stop_could_not_write(
     folder = blocked("journal")
     if run_ == "could not begin":
 
-        def full(store: TaskStore, number: int, now: datetime) -> bool:
+        def full(store: TaskStore, number: int, now: datetime, trace_id: str | None) -> bool:
             msg = "database or disk is full"
             raise sqlite3.OperationalError(msg)
 

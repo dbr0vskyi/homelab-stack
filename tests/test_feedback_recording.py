@@ -44,6 +44,7 @@ from tests.fake_phoenix import FakeAnnotations, FakeSpans
 from tests.test_agent import FakeClaude as JudgeClaude
 from tests.test_agent import words
 from tests.test_evaluation_in_phoenix import _connect_with, _reply
+from tests.test_telegram_bot import journalled
 
 KEY = "phoenix-fake-key-0123456789"  # gitleaks:allow
 API_KEY = "sk-ant-fake"
@@ -629,7 +630,7 @@ def leave_to_judge(*, earlier_cut: bool = False) -> None:
     waiting.leave(Settings(), details, "secretanswer.", ChosenFor.RANDOM)
 
 
-# FREC-AC1, FREC-AC2, FREC-AC3
+# FREC-AC1, FREC-AC2, FREC-AC3, JRN-AC24
 @pytest.mark.parametrize("fewer", [False, True], ids=["all earlier", "fewer earlier"])
 def test_each_result_of_the_judge_reaches_the_trace_and_the_history(
     phoenix: FakeAnnotations, fewer: bool
@@ -668,6 +669,14 @@ def test_each_result_of_the_judge_reaches_the_trace_and_the_history(
         assert line["fewer_earlier"] is fewer
         for word in ("secret", "answers", TRACE):
             assert word not in json.dumps(line)
+    # One entry of the journal for each call, the failed one with nothing billed.
+    entries = journalled()
+    assert [(one["source"], one["judge"], len(one["usage"])) for one in entries] == [
+        ("Telegram", True, 1),
+        ("Telegram", True, 1),
+        ("Telegram", True, 0),
+    ]
+    assert all(set(one) == {"at", "source", "usage", "judge"} for one in entries)
 
 
 # FREC-AC1
@@ -685,7 +694,11 @@ def test_the_results_of_another_judge_stay_beside_the_new_ones(
     assert len(phoenix.held) == 6
 
 
-def test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer() -> None:
+def test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # FREC-AC7: with no Phoenix key, judging and the history work and nothing is sent.
+    phoenix = FakeAnnotations(monkeypatch)
     recorder.pass_once(Settings())
     answer_id = keep()
     asked_at = answers().all()[0].asked_at
@@ -696,16 +709,20 @@ def test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer() -> None:
         earlier=(),
         tool_calls=(),
         model_calls=(),
+        trace_id=TRACE,
     )
     waiting.leave(Settings(), details, "secretanswer.", ChosenFor.RANDOM)
     claude = JudgeClaude(*(said("pass", "Fine.") for _ in range(3)))
     brain_judging.pass_once(Settings(), claude.client)
 
     answers().mark(answer_id, Verdict.BAD)
-    recorder.pass_once(Settings())
+    record_and_send(phoenix)
 
+    assert [name for name, _ in told()] == ["helpful", "grounded", "tone", "thumb"]
     [line] = [line for line in lines() if line["name"] == "thumb"]
     assert line["chosen_for"] == "random"
+    assert pending() == []
+    assert phoenix.requests == []
 
 
 # The results of the rejudging command.
