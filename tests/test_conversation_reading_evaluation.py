@@ -247,7 +247,7 @@ def test_reading_eval_with_a_file_it_cannot_load_exits_2_and_names_it(
     assert claude.requests == []
 
 
-# The page on evaluations is where the cases and the report are read about.
+# RDEV-AC4: the page on evaluations is where the cases and the report are read about.
 def test_the_page_on_evaluations_describes_the_cases_and_the_report() -> None:
     page = (REPO_ROOT / "evals" / "README.md").read_text(encoding="utf-8")
     # The page has check cases too, with fields of the same names.

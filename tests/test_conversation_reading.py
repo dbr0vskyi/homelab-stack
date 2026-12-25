@@ -662,7 +662,7 @@ def test_a_started_reading_ends_conversations_by_itself(
     assert rig.asked() == [[1, 2]]
 
 
-# READ-AC16, AC 13: the guide is what the owner reads, so what it says is the behaviour.
+# READ-AC16, ALR-AC7, AC 13: the guide is what the owner reads, so what it says is the behaviour.
 def test_the_setup_guide_says_what_a_reading_sends_keeps_and_costs() -> None:
     guide = (REPO_ROOT / "docs/setup-guide.md").read_text(encoding="utf-8")
 
