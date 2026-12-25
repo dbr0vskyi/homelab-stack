@@ -176,6 +176,23 @@ def test_the_entries_of_checks_and_readings_count_towards_the_cost_and_not_the_s
     assert home.sent[1:] == ["Claude has cost about $5.70 this month. That is past your $5 mark."]
 
 
+# TGB-AC8, TGB-AC9
+def test_a_judge_call_counts_towards_the_cost_and_is_no_question(home: Home) -> None:
+    call = ModelCall("claude-sonnet-5-6", 1_000_000, 0, 0, 1)  # 2 dollars
+    home.now -= timedelta(days=1)
+    home.journal.record("speaker", failed_stage="agent", cause="TimeoutError")
+    for _ in range(3):
+        home.journal.record("speaker", [call], judge=True)
+    home.now += timedelta(days=1, hours=2)  # 9:00
+
+    home.pass_time(1)
+
+    assert sorted(home.sent) == [
+        "Claude has cost about $6.00 this month. That is past your $5 mark.",
+        "Yesterday 1 of 1 questions failed:\n• speaker, agent: TimeoutError (1x)",
+    ]
+
+
 # TGB-AC9, AC 8, AC 4
 def test_each_amount_is_told_once_a_month_and_only_the_highest_passed(home: Home) -> None:
     home.spend(4)

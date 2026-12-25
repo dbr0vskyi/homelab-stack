@@ -424,6 +424,8 @@ services:
       - SPEAKER_CASE_DAYS=${SPEAKER_CASE_DAYS:-}
       - SPEAKER_TIMEZONE=${SPEAKER_TIMEZONE:-}
       - SPEAKER_LOG_LEVEL=${SPEAKER_LOG_LEVEL:-}
+      # The model that judges real answers in the background.
+      - SPEAKER_JUDGE_MODEL=${SPEAKER_JUDGE_MODEL:-}
       - SPEAKER_DATA_DIR=/data
       - PHOENIX_URL=${PHOENIX_URL:-http://phoenix:6006}
     secrets:

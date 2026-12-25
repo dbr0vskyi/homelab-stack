@@ -16,21 +16,37 @@ import secrets
 import shutil
 import stat
 import tempfile
+import threading
 import time
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from telegram.ext import ApplicationBuilder
 
-from homespeaker import agent, outbox, tracing
-from homespeaker.brain.client import Reply
+from homespeaker import agent, journal, outbox, tracing
+from homespeaker.brain.client import Reply, ask
+from homespeaker.brain.messages import Incoming, Source
+from homespeaker.clock import utc_now
+from homespeaker.evaluation import judge
+from homespeaker.evaluation.report import ReportedExchange
 from homespeaker.journal import Journal
+from homespeaker.judging import brain as brain_judging
 from homespeaker.judging import waiting
-from homespeaker.marked.answers import Details, details_of
+from homespeaker.marked.answers import (
+    Details,
+    Finding,
+    KeptToolCall,
+    Reason,
+    SignKind,
+    Verdict,
+    details_of,
+)
 from homespeaker.marked.store import AnswerStore
 from homespeaker.reading.held import Readings
 from homespeaker.settings import Settings
@@ -38,6 +54,8 @@ from homespeaker.telegram import bot, sessions
 from homespeaker.unanswered import WayIn
 from homespeaker.unanswered.store import ID_PATTERN, CaseStore
 from tests.fake_claude_brain import FakeClaude as BrainClaude
+from tests.fake_claude_brain import reply as brain_reply
+from tests.fake_claude_brain import service_on_socket
 from tests.fake_device import LabelledVoice, gateway, tone, wait_until
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 from tests.test_brain_client import Recording, serving
@@ -489,3 +507,427 @@ def test_a_delivered_late_answer_that_is_picked_waits_as_random(
     assert (left["answer"], left["chosen_for"]) == ("Late.", "random")
     assert marks("sent") == [name_of(left["asked_at"])]
     assert AnswerStore(Settings()).all()
+
+
+# The brain's judging. The judge is a `FakeClaude` that the test scripts.
+
+ASKED = datetime(2026, 12, 22, 6, 0, tzinfo=UTC)
+
+
+def said(
+    verdict: str = "pass", tokens: tuple[int, int] = (10, 5), why: str = "Fine."
+) -> dict[str, Any]:
+    """A reply of the judge."""
+    return words(json.dumps({"explanation": why, "verdict": verdict}), tokens)
+
+
+def judge_claude(
+    replies: int = 0,
+    verdict: str = "pass",
+    tokens: tuple[int, int] = (10, 5),
+    why: str = "Fine.",
+) -> FakeClaude:
+    return FakeClaude(*(said(verdict, tokens, why) for _ in range(replies)))
+
+
+def noon(monkeypatch: pytest.MonkeyPatch, days: int = 0) -> None:
+    """Set the clock to noon in Warsaw, this many days from today, so no test crosses midnight."""
+    now = datetime.now(ZoneInfo("Europe/Warsaw"))
+    shift = now.replace(hour=12, minute=0) + timedelta(days=days) - now
+    shifted = SimpleNamespace(now=lambda zone: datetime.now(zone) + shift)
+    monkeypatch.setattr("homespeaker.clock.datetime", shifted)
+
+
+def judge_pass(claude: FakeClaude) -> None:
+    brain_judging.pass_once(Settings(), claude.client)
+
+
+def answered(question: str, minute: int = 0, **changes: object) -> Details:
+    kept = details(question)
+    return kept.model_copy(update={"asked_at": ASKED + timedelta(minutes=minute), **changes})
+
+
+def wait_for_judge(
+    question: str, minute: int = 0, chosen_for: str = "random", **changes: object
+) -> None:
+    kept = answered(question, minute, **changes)
+    waiting.leave(Settings(), kept, f"Answer to {question}", waiting.ChosenFor(chosen_for))
+
+
+def keep(question: str, minute: int = 0, **changes: object) -> str:
+    """A kept answer."""
+    answer_id = AnswerStore(Settings()).keep(
+        answered(question, minute, **changes), answer=f"Answer to {question}", chat="chat-1"
+    )
+    assert answer_id is not None
+    return answer_id
+
+
+def thumbs_down(answer_id: str) -> None:
+    store = AnswerStore(Settings())
+    store.mark(answer_id, Verdict.BAD)
+    store.toggle_reason(answer_id, Reason.TOO_LONG)
+
+
+def bad_finding(answer_id: str) -> None:
+    finding = Finding(
+        verdict=Verdict.BAD,
+        kind=SignKind.CORRECTED,
+        reasons=[Reason.WRONG_FACTS],
+        sentence="They corrected the pangolin.",
+        read_at=utc_now(),
+    )
+    AnswerStore(Settings()).add_finding(answer_id, finding)
+
+
+def sent_data(claude: FakeClaude) -> list[dict[str, Any]]:
+    """What each judge call held."""
+    return [json.loads(request["messages"][0]["content"]) for request in claude.requests]
+
+
+def judged_questions(claude: FakeClaude) -> list[str]:
+    """The question of each judged answer, in the order judged: three calls each."""
+    return [data["question"] for data in sent_data(claude)][::3]
+
+
+def brain_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [one.getMessage() for one in caplog.records if one.levelno >= logging.WARNING]
+
+
+def until_warned(claude: FakeClaude, caplog: pytest.LogCaptureFixture) -> None:
+    """Run the brain's judging until it has warned."""
+    with brain_judging.judging(Settings(), claude.client):
+        asyncio.run(wait_until(lambda: brain_warnings(caplog)))
+
+
+# AJUD-AC8
+def test_a_judge_call_holds_what_a_kept_answer_holds_and_no_reaction() -> None:
+    judge_pass(judge_claude())  # judging begins before the answer is marked
+    calls = [
+        KeptToolCall(name="forecast", arguments={"day": 1}, result="Rain", result_cut=True),
+        KeptToolCall(name="clock", arguments={}, result="12:00", result_cut=False),
+    ]
+    answer_id = keep(
+        "And tomorrow?",
+        earlier=[ReportedExchange(question="Today?", answer="Sun.")],
+        tool_calls=calls,
+    )
+    thumbs_down(answer_id)
+    bad_finding(answer_id)
+    claude = judge_claude(3)
+
+    judge_pass(claude)
+
+    helpful, grounded, tone_data = sent_data(claude)
+    assert datetime.fromisoformat(tone_data.pop("asked_at")) == ASKED
+    held = {
+        "question": "And tomorrow?",
+        "earlier": [{"question": "Today?", "answer": "Sun."}],
+        "spoken": False,
+        "answer": "Answer to And tomorrow?",
+    }
+    assert tone_data == held
+    assert helpful.pop("notes") == []
+    assert set(helpful) == {*held, "asked_at"}
+    assert [(call["result"], call["result_known"]) for call in grounded["tool_calls"]] == [
+        (None, False),
+        ("12:00", True),
+    ]
+    sent = json.dumps(claude.requests)
+    for reaction in ("too_long", "corrected the pangolin", "bad_sign", "wrong_facts"):
+        assert reaction not in sent
+
+
+# AJUD-AC9, AJUD-AC8
+@pytest.mark.parametrize(
+    ("spoken", "answer", "as_spoken"),
+    [
+        (None, "Answer to Q?", False),
+        ("The first sentence.", "The first sentence.", True),
+        ("", "Answer to Q?", True),
+    ],
+    ids=["written", "cut short", "no sentence sent whole"],
+)
+def test_an_answer_read_aloud_is_judged_by_the_words_read(
+    spoken: str | None, answer: str, as_spoken: bool
+) -> None:
+    wait_for_judge("Q?", spoken=spoken, tool_calls=None)
+    claude = judge_claude(3)
+
+    judge_pass(claude)
+
+    helpful, grounded, _ = sent_data(claude)
+    assert (helpful["answer"], helpful["spoken"], helpful["earlier"]) == (answer, as_spoken, [])
+    assert grounded["tool_calls"] is None
+
+
+def left_out_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [one.getMessage() for one in caplog.records if "left out" in one.getMessage()]
+
+
+# AJUD-AC5, AJUD-AC7
+def test_ten_answers_are_judged_a_day_and_the_left_out_ones_are_counted(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    noon(monkeypatch)
+    caplog.set_level(logging.INFO)
+    judge_pass(judge_claude())
+    for number in range(11):
+        wait_for_judge(f"Q{number}?", number)
+    eleventh = keep("Q10?", 10)
+    claude = judge_claude(30)
+
+    judge_pass(claude)
+
+    assert len(claude.requests) == 30
+    assert waiting_files() == []
+    [line] = left_out_lines(caplog)
+    assert "day" in line
+    assert "1 left out" in line
+
+    # A restart keeps both the count of the day and that of what was left out.
+    wait_for_judge("Q11?", 11)
+    judge_pass(claude)
+    assert "2 left out" in left_out_lines(caplog)[1]
+
+    noon(monkeypatch, days=1)
+    judge_pass(claude)  # nothing was held over
+    assert len(claude.requests) == 30
+
+    thumbs_down(eleventh)  # a new sign chooses it again
+    claude.replies = [said() for _ in range(3)]
+    judge_pass(claude)
+    assert judged_questions(claude)[-1] == "Q10?"
+
+
+# AJUD-AC6, AJUD-AC7
+@pytest.mark.parametrize("journal_full", [False, True], ids=["journal", "full journal"])
+def test_judging_stops_for_the_month_once_it_cost_7_50_dollars(
+    journal_full: bool, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    noon(monkeypatch)
+    caplog.set_level(logging.INFO)
+    if journal_full:
+        monkeypatch.setattr(journal, "MAX_FILE_BYTES", -1)
+    # An answer costs 3.696 dollars: two cost 7.392, so the third is still judged.
+    for number in range(3):
+        wait_for_judge(f"Q{number}?", number)
+    claude = judge_claude(12, tokens=(308_000, 0))
+
+    judge_pass(claude)
+    judge_pass(claude)  # as after a restart
+
+    assert len(claude.requests) == 9
+    wait_for_judge("Q3?", 3)
+    judge_pass(claude)
+    assert len(claude.requests) == 9
+    [line] = left_out_lines(caplog)
+    assert "month" in line
+    assert "1 left out" in line
+
+    noon(monkeypatch, days=32)
+    wait_for_judge("Q4?", 4)
+    judge_pass(claude)
+    assert judged_questions(claude) == ["Q0?", "Q1?", "Q2?", "Q4?"]
+
+
+# AJUD-AC14
+def test_a_judge_model_without_a_price_judges_nothing_and_is_named(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SPEAKER_JUDGE_MODEL", "claude-without-a-price")
+    wait_for_judge("Q?")
+    claude = judge_claude()
+
+    until_warned(claude, caplog)
+
+    [warning] = brain_warnings(caplog)
+    assert "claude-without-a-price" in warning
+    assert claude.requests == []
+    assert len(waiting_files()) == 1
+
+
+def test_an_unreadable_ledger_entry_means_nothing_is_judged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entry = Settings().data_dir / "judging" / "answers" / "broken.json"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("cut short")
+    wait_for_judge("Q?")
+    claude = judge_claude()
+
+    until_warned(claude, caplog)
+
+    assert claude.requests == []
+    assert len(waiting_files()) == 1
+    assert len(brain_warnings(caplog)) == 1
+
+
+# AJUD-AC2, AJUD-AC11
+def test_bad_signs_choose_kept_and_waiting_answers_and_go_first() -> None:
+    judge_pass(judge_claude())
+    wait_for_judge("random?", 0)
+    thumbs_down(keep("thumb?", 2))
+    bad_finding(keep("finding?", 3))
+    AnswerStore(Settings()).mark(keep("good?", 1), Verdict.GOOD)
+    wait_for_judge("case?", 4, "bad_sign")
+    claude = judge_claude(12)
+
+    judge_pass(claude)
+
+    assert judged_questions(claude) == ["thumb?", "finding?", "case?", "random?"]
+    assert waiting_files() == []
+
+
+# AJUD-AC3, AJUD-AC11
+def test_a_judged_answer_is_not_judged_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    judge_pass(judge_claude())
+    answer_id = keep("Q?")
+    wait_for_judge("Q?")
+    claude = judge_claude(3)
+    judge_pass(claude)
+
+    thumbs_down(answer_id)
+    wait_for_judge("Q?", chosen_for="bad_sign")
+    monkeypatch.setenv("SPEAKER_JUDGE_MODEL", "claude-sonnet-5-6")
+    judge_pass(claude)
+
+    assert len(claude.requests) == 3
+    assert waiting_files() == []
+
+
+class PowerCut(BaseException):
+    """Ends the program in the middle of a call."""
+
+
+# AJUD-AC3
+@pytest.mark.parametrize("words_from", ["the waiting file", "the kept answer"])
+def test_a_judging_that_was_cut_short_asks_the_missing_qualities_only(words_from: str) -> None:
+    judge_pass(judge_claude())
+    keep("Q?")
+    wait_for_judge("Q?")
+    claude = judge_claude(4)
+
+    def cut() -> None:
+        if len(claude.requests) == 2:
+            raise PowerCut
+
+    claude.on_call = cut
+    with pytest.raises(PowerCut):
+        judge_pass(claude)
+    if words_from == "the kept answer":
+        shutil.rmtree(Settings().data_dir / "waiting")
+    claude.on_call = lambda: None
+
+    judge_pass(claude)
+    judge_pass(claude)
+
+    helpful, _, grounded, tone_data = sent_data(claude)
+    assert "notes" in helpful
+    assert "tool_calls" in grounded
+    assert set(tone_data) == {"question", "earlier", "asked_at", "spoken", "answer"}
+    assert waiting_files() == []
+
+
+# AJUD-AC10
+def test_what_was_marked_before_judging_began_is_not_judged() -> None:
+    old = keep("old?", 0)
+    thumbs_down(old)
+    bad_finding(old)
+    later = keep("later?", 1)
+    claude = judge_claude(3)
+
+    judge_pass(claude)
+    assert claude.requests == []
+
+    thumbs_down(later)
+    judge_pass(claude)
+    assert judged_questions(claude) == ["later?"]
+
+
+# AJUD-AC13
+def test_a_start_with_keeping_off_empties_the_folder_and_judges_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    thumbs_down(keep("Q?"))
+    for name in ("waiting/a.json", "waiting/a.tmp", "judging/cases/a", "judging/sent/a"):
+        put_old(name, 0)
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+    claude = judge_claude()
+
+    with brain_judging.judging(Settings(), claude.client):
+        for folder in ("waiting", "judging/cases", "judging/sent"):
+            assert list((Settings().data_dir / folder).iterdir()) == []
+
+    assert claude.requests == []
+
+
+# AJUD-AC15
+def test_a_verdict_changes_nothing() -> None:
+    judge_pass(judge_claude())
+    answer_id = keep("Q?")
+    thumbs_down(answer_id)
+    file = Settings().data_dir / "marked" / f"{answer_id}.json"
+    before = file.read_bytes()
+
+    judge_pass(judge_claude(3, verdict="fail"))
+
+    assert file.read_bytes() == before
+    assert CaseStore(Settings()).kept() == []
+    assert list(outbox.waiting(Settings())) == []
+
+
+# AJUD-AC1
+def test_the_brain_answers_and_stops_while_a_judge_call_is_under_way(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: InMemorySpanExporter())
+    brain = BrainClaude(monkeypatch)
+    brain.script = lambda body: brain_reply("Fine.")
+    under_way, release, returned = threading.Event(), threading.Event(), threading.Event()
+    claude = judge_claude(3)
+
+    def held() -> None:
+        under_way.set()
+        release.wait(30)
+        returned.set()
+
+    claude.on_call = held
+    monkeypatch.setattr(agent, "make_client", lambda settings: claude.client)
+    wait_for_judge("Q?")
+
+    async def scenario() -> str:
+        async with service_on_socket():
+            assert await asyncio.to_thread(under_way.wait, 10)
+            answer = await ask(Incoming("Hello.", "chat-1", Source.TELEGRAM))
+        return answer.text
+
+    try:
+        assert asyncio.run(scenario()) == "Fine."
+        assert not returned.is_set()  # the brain stopped without the call's reply
+    finally:
+        release.set()
+        returned.wait(10)
+
+
+# AC 15, BPRV-AC4
+def test_no_word_of_a_judged_answer_is_logged_above_debug(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    wait_for_judge("Narwhal?")
+    judge_pass(judge_claude(3, verdict="fail", why="The quokka is wrong."))
+
+    def fail() -> None:
+        msg = "Narwhal quokka"
+        raise OSError(msg)
+
+    wait_for_judge("Narwhal?", 1)
+    monkeypatch.setattr(judge, "load_prompts", fail)
+    until_warned(judge_claude(), caplog)
+
+    [warning] = brain_warnings(caplog)
+    assert "OSError" in warning
+    logged = " ".join(one.getMessage() for one in caplog.records if one.levelno > logging.DEBUG)
+    for word in ("narwhal", "quokka"):
+        assert word not in logged.lower()

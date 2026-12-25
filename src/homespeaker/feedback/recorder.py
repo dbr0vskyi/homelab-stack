@@ -15,11 +15,13 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime, timedelta
+from functools import partial
 
 from pydantic import AwareDatetime, BaseModel, TypeAdapter
 
 from homespeaker.feedback import annotations as trace_annotations
 from homespeaker.feedback import history
+from homespeaker.judging import ledger
 from homespeaker.judging.waiting import ChosenFor
 from homespeaker.marked import store
 from homespeaker.marked.answers import KeptAnswer, Reason, SignKind, Verdict
@@ -63,15 +65,13 @@ class _Seen(BaseModel):
 _STATE = TypeAdapter(dict[str, _Seen])
 
 
-def _not_known(asked_at: datetime, way_in: WayIn) -> ChosenFor | None:
-    return None
-
-
-def pass_once(settings: Settings, chosen_for: Lookup = _not_known) -> None:
+def pass_once(settings: Settings, chosen_for: Lookup | None = None) -> None:
     """Record what changed since the last pass. It blocks on the disk.
 
-    The first pass records nothing: what was there before is left out.
+    The first pass records nothing: what was there before is left out. Why an
+    answer was chosen comes from the ledger of the judging, unless `chosen_for` is given.
     """
+    chosen_for = chosen_for or partial(ledger.chosen_for, settings)
     kept = {answer.id: answer for answer in store.AnswerStore(settings).all()}
     file = settings.data_dir / SEEN
     try:
@@ -203,7 +203,7 @@ def _prune(settings: Settings) -> None:
 
 
 @contextmanager
-def recording(settings: Settings, chosen_for: Lookup = _not_known) -> Iterator[None]:
+def recording(settings: Settings, chosen_for: Lookup | None = None) -> Iterator[None]:
     """Record and send every `PASS_SECONDS` in a thread while the `with` block runs."""
     stopped = threading.Event()
 

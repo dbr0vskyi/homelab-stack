@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
@@ -27,7 +28,10 @@ from homespeaker import cli, tracing
 from homespeaker.brain.client import ask
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.clock import utc_now
+from homespeaker.evaluation import judge
 from homespeaker.feedback import annotations, history, recorder
+from homespeaker.judging import brain as brain_judging
+from homespeaker.judging import waiting
 from homespeaker.judging.waiting import ChosenFor, key_of
 from homespeaker.marked import store
 from homespeaker.marked.answers import Finding, Reason, SignKind, Verdict, details_of
@@ -36,6 +40,8 @@ from homespeaker.settings import Settings
 from homespeaker.unanswered import WayIn
 from tests.fake_claude_brain import FakeClaude, reply, service_on_socket
 from tests.fake_phoenix import FakeAnnotations
+from tests.test_agent import FakeClaude as JudgeClaude
+from tests.test_agent import words
 from tests.test_evaluation_in_phoenix import _connect_with, _reply
 
 KEY = "phoenix-fake-key-0123456789"  # gitleaks:allow
@@ -597,6 +603,107 @@ def test_a_line_names_why_the_answer_was_chosen_where_that_is_known() -> None:
     recorder.pass_once(Settings(), lambda asked_at, way_in: held.get(key_of(asked_at, way_in)))
 
     [line] = lines()
+    assert line["chosen_for"] == "random"
+
+
+# The results of the judge.
+
+
+def said(verdict: str, why: str) -> dict[str, Any]:
+    """A reply of the judge."""
+    return words(json.dumps({"explanation": why, "verdict": verdict}))
+
+
+def leave_to_judge(*, earlier_cut: bool = False) -> None:
+    details = details_of(
+        asked_at=utc_now() - timedelta(hours=1),
+        way_in=WayIn.TELEGRAM,
+        question="secretquestion?",
+        earlier=(),
+        tool_calls=(),
+        model_calls=(),
+        trace_id=TRACE,
+        earlier_cut=earlier_cut,
+    )
+    waiting.leave(Settings(), details, "secretanswer.", ChosenFor.RANDOM)
+
+
+# FREC-AC1, FREC-AC2, FREC-AC3
+@pytest.mark.parametrize("fewer", [False, True], ids=["all earlier", "fewer earlier"])
+def test_each_result_of_the_judge_reaches_the_trace_and_the_history(
+    phoenix: FakeAnnotations, fewer: bool
+) -> None:
+    leave_to_judge(earlier_cut=fewer)
+    claude = JudgeClaude(
+        said("pass", "It answers."),
+        said("fail", f"It quotes {KEY}."),
+        httpx2.Response(500, json={"type": "error"}),
+    )
+
+    brain_judging.pass_once(Settings(), claude.client)
+    annotations.Sender(Settings()).send()
+
+    on_trace = phoenix.on(TRACE)
+    assert set(on_trace) == {"helpful", "grounded", "tone"}
+    versions = {str(name): prompt.version for name, prompt in judge.load_prompts().items()}
+    for name, item in on_trace.items():
+        assert item["annotator_kind"] == "LLM"
+        assert item["metadata"]["model"] == "claude-opus-5-6"
+        assert item["metadata"]["prompt_version"] == versions[name]
+        assert item["metadata"]["chosen_for"] == "random"
+        assert item["metadata"]["fewer_earlier_exchanges"] is fewer
+    assert on_trace["helpful"]["result"] == {
+        "label": "pass",
+        "score": 1.0,
+        "explanation": "It answers.",
+    }
+    assert on_trace["grounded"]["result"]["explanation"] == "It quotes **********."
+    assert on_trace["tone"]["result"] == {"label": "error"}
+    assert told() == [("helpful", "pass"), ("grounded", "fail"), ("tone", "error")]
+    for line in lines():
+        assert line["judge_model"] == "claude-opus-5-6"
+        assert line["prompt_version"] == versions[line["name"]]
+        assert line["chosen_for"] == "random"
+        assert line["fewer_earlier"] is fewer
+        for word in ("secret", "answers", TRACE):
+            assert word not in json.dumps(line)
+
+
+# FREC-AC1
+def test_the_results_of_another_judge_stay_beside_the_new_ones(
+    phoenix: FakeAnnotations, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for model in ("claude-opus-5-6", "claude-sonnet-5-6"):
+        monkeypatch.setenv("SPEAKER_JUDGE_MODEL", model)
+        shutil.rmtree(Settings().data_dir / "judging", ignore_errors=True)
+        leave_to_judge()
+        claude = JudgeClaude(*(said("pass", "Fine.") for _ in range(3)))
+        brain_judging.pass_once(Settings(), claude.client)
+        annotations.Sender(Settings()).send()
+
+    assert len(phoenix.held) == 6
+
+
+def test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer() -> None:
+    recorder.pass_once(Settings())
+    answer_id = keep()
+    asked_at = answers().all()[0].asked_at
+    details = details_of(
+        asked_at=asked_at,
+        way_in=WayIn.TELEGRAM,
+        question="secretquestion?",
+        earlier=(),
+        tool_calls=(),
+        model_calls=(),
+    )
+    waiting.leave(Settings(), details, "secretanswer.", ChosenFor.RANDOM)
+    claude = JudgeClaude(*(said("pass", "Fine.") for _ in range(3)))
+    brain_judging.pass_once(Settings(), claude.client)
+
+    answers().mark(answer_id, Verdict.BAD)
+    recorder.pass_once(Settings())
+
+    [line] = [line for line in lines() if line["name"] == "thumb"]
     assert line["chosen_for"] == "random"
 
 

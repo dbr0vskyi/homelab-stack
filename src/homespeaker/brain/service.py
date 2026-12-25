@@ -75,6 +75,7 @@ from homespeaker.clock import utc_now
 from homespeaker.conversation import Exchange
 from homespeaker.feedback import recorder as feedback_recorder
 from homespeaker.journal import Journal
+from homespeaker.judging import brain as brain_judging
 from homespeaker.judging import waiting
 from homespeaker.logs import contents_hidden
 from homespeaker.marked.answers import Details, details_of
@@ -1017,8 +1018,10 @@ async def _serve(settings: Settings, model: BaseChatModel | None) -> int:
         tasks = asyncio.create_task(service.watch_tasks())
         logger.info("The agent is ready")
         try:
-            # In a thread of its own, so that no reply and no stop waits for Phoenix.
-            with feedback_recorder.recording(settings):
+            # In threads of their own, so that no reply and no stop waits for Phoenix
+            # or for the judge.
+            judged = brain_judging.judging(settings, agent.make_client(settings))
+            with feedback_recorder.recording(settings), judged:
                 await stop.wait()
         finally:
             listening.close()
