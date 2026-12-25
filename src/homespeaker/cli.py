@@ -7,6 +7,7 @@ import math
 import sys
 from collections.abc import Callable, Collection, Sequence
 from contextlib import AbstractContextManager, nullcontext
+from datetime import date, datetime, time, timedelta
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -796,6 +797,28 @@ def _findings(args: argparse.Namespace) -> int:
     return EXIT_UNKNOWN_ANSWER
 
 
+def _feedback(args: argparse.Namespace) -> int:
+    """`homespeaker feedback`: print what the history holds for a time."""
+    settings = _load_settings()
+    if settings is None:
+        return EXIT_BAD_SETTINGS
+    # Imported here for the same reason as in `_ask` (TRAM-B31).
+    from zoneinfo import ZoneInfo
+
+    from homespeaker.feedback import history, report
+
+    zone = ZoneInfo(settings.timezone)
+    until: date = args.until or datetime.now(zone).date()
+    since: date = args.since or until - timedelta(days=29)
+    # Both days are included, so the time ends where the day after `until` begins.
+    first = datetime.combine(since, time(), zone)
+    end = datetime.combine(until + timedelta(days=1), time(), zone)
+    with redacted_logs(settings):
+        for line in report.lines(history.read(settings), first, end):
+            print(line)
+    return EXIT_OK
+
+
 def _trams_next(args: argparse.Namespace) -> int:
     # Report a bad setting here, before the function reads the settings itself.
     if _load_settings() is None:
@@ -1001,6 +1024,23 @@ def build_parser() -> argparse.ArgumentParser:
     which_finding = delete_finding.add_mutually_exclusive_group(required=True)
     which_finding.add_argument("id", nargs="?", help="the id of one answer, as listed")
     which_finding.add_argument("--all", action="store_true", help="delete every finding")
+
+    feedback = commands.add_parser(
+        "feedback", help="print the verdicts, thumbs and findings of real answers"
+    )
+    feedback.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="the first day (default: 29 days before the last)",
+    )
+    feedback.add_argument(
+        "--until",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="the last day (default: today)",
+    )
+    feedback.set_defaults(handler=_feedback)
 
     trams = commands.add_parser("trams", help="Kraków tram departures")
     tram_commands = trams.add_subparsers(dest="trams_command", required=True)

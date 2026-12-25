@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from email.message import Message
 from typing import Any
 
@@ -20,6 +21,7 @@ import pytest
 
 from homespeaker import evaluation_in_phoenix
 from homespeaker.feedback import annotations as feedback_annotations
+from homespeaker.judging import traces
 
 # What the body of a refusal holds, so that a test can look for it.
 REFUSAL_BODY = "body-of-the-refusal"
@@ -244,6 +246,91 @@ class FakePhoenix:
             for example_id, content in dataset.examples.items()
         ]
         return {"dataset_id": dataset.id, "examples": examples}
+
+
+class FakeSpans:
+    """Stands in for `send_once` of the reading of traces: lists the spans it holds.
+
+    As `phoenix-reading-traces-and-annotations.rsrch.md` (F1, F3) says: a span has
+    flat dotted attributes, `start_time` is included and `end_time` is not,
+    `parent_id=null` gives the root spans, and a list goes on behind a `cursor`.
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.requests: list[Sent] = []
+        self.spans: list[dict[str, Any]] = []
+        # Small, so that every list has several pages.
+        self.page_size = 2
+        # Phoenix names the ids in `context`; without it they stand on the span.
+        self.ids_in_context = True
+        self.fault: int | Exception | None = None
+        monkeypatch.setattr(traces, "send_once", self.send_once)
+
+    def add(
+        self,
+        trace_id: str,
+        span_id: str,
+        name: str,
+        *,
+        started: datetime,
+        kind: str = "AGENT",
+        parent: str | None = None,
+        attributes: dict[str, Any] | None = None,
+    ) -> None:
+        self.spans.append(
+            {
+                "trace_id": trace_id,
+                "span_id": span_id,
+                "parent_id": parent,
+                "name": name,
+                "span_kind": kind,
+                "start_time": started.isoformat(),
+                "attributes": attributes or {},
+            }
+        )
+
+    def send_once(self, request: urllib.request.Request, *, timeout: float) -> bytes:
+        self.requests.append(
+            Sent(
+                method=request.get_method(),
+                url=request.full_url,
+                authorization=request.get_header("Authorization"),
+                body=None,
+                timeout=timeout,
+            )
+        )
+        if isinstance(self.fault, Exception):
+            raise self.fault
+        if self.fault is not None:
+            body = io.BytesIO(REFUSAL_BODY.encode())
+            raise urllib.error.HTTPError(request.full_url, self.fault, "Reason", Message(), body)
+        url = urllib.parse.urlsplit(request.full_url)
+        assert url.path == "/v1/projects/homespeaker/spans"
+        return json.dumps(self._page(urllib.parse.parse_qs(url.query))).encode()
+
+    def _page(self, query: dict[str, list[str]]) -> dict[str, Any]:
+        found = self.spans
+        if "start_time" in query:
+            first = datetime.fromisoformat(query["start_time"][0])
+            found = [one for one in found if datetime.fromisoformat(one["start_time"]) >= first]
+        if "end_time" in query:
+            end = datetime.fromisoformat(query["end_time"][0])
+            found = [one for one in found if datetime.fromisoformat(one["start_time"]) < end]
+        if "parent_id" in query:
+            assert query["parent_id"] == ["null"]
+            found = [one for one in found if one["parent_id"] is None]
+        if "trace_id" in query:
+            found = [one for one in found if one["trace_id"] in query["trace_id"]]
+        start = int(query.get("cursor", ["0"])[0])
+        end_at = start + min(self.page_size, int(query["limit"][0]))
+        data = [self._shown(one) for one in found[start:end_at]]
+        return {"data": data, "next_cursor": str(end_at) if end_at < len(found) else None}
+
+    def _shown(self, span: dict[str, Any]) -> dict[str, Any]:
+        if not self.ids_in_context:
+            return span
+        ids = {"trace_id": span["trace_id"], "span_id": span["span_id"]}
+        return {key: value for key, value in span.items() if key not in ids} | {"context": ids}
 
 
 class FakeAnnotations:

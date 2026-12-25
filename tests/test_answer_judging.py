@@ -34,10 +34,11 @@ from homespeaker.brain.client import Reply, ask
 from homespeaker.brain.messages import Incoming, Source
 from homespeaker.clock import utc_now
 from homespeaker.evaluation import judge
+from homespeaker.evaluation.interface import ToolCall
 from homespeaker.evaluation.report import ReportedExchange
 from homespeaker.journal import Journal
 from homespeaker.judging import brain as brain_judging
-from homespeaker.judging import waiting
+from homespeaker.judging import traces, waiting
 from homespeaker.marked.answers import (
     Details,
     Finding,
@@ -57,6 +58,7 @@ from tests.fake_claude_brain import FakeClaude as BrainClaude
 from tests.fake_claude_brain import reply as brain_reply
 from tests.fake_claude_brain import service_on_socket
 from tests.fake_device import LabelledVoice, gateway, tone, wait_until
+from tests.fake_phoenix import FakeSpans
 from tests.test_agent import API_KEY, FakeClaude, asks, use, words
 from tests.test_brain_client import Recording, serving
 from tests.test_brain_noting import pending, service
@@ -931,3 +933,116 @@ def test_no_word_of_a_judged_answer_is_logged_above_debug(
     logged = " ".join(one.getMessage() for one in caplog.records if one.levelno > logging.DEBUG)
     for word in ("narwhal", "quokka"):
         assert word not in logged.lower()
+
+
+# What the rejudging command reads from the traces that Phoenix holds.
+
+
+def traced(
+    phoenix: FakeSpans,
+    trace_id: str,
+    source: str = "telegram",
+    *,
+    question: str = "Q?",
+    answer: str | None = "A.",
+    minute: int = 0,
+) -> None:
+    """The root `turn` span of one trace."""
+    attributes: dict[str, Any] = {
+        "input.value": question,
+        "metadata.source": source,
+        "metadata.prompts.assistant": "v1",
+    }
+    if answer is not None:
+        attributes["output.value"] = answer
+    phoenix.add(
+        trace_id,
+        f"{trace_id}-root",
+        "turn",
+        started=ASKED + timedelta(minutes=minute),
+        attributes=attributes,
+    )
+
+
+def tool_span(
+    phoenix: FakeSpans, trace_id: str, name: str, second: int, parent: str = "root"
+) -> None:
+    phoenix.add(
+        trace_id,
+        f"{trace_id}-{name}",
+        name,
+        kind="TOOL",
+        parent=f"{trace_id}-{parent}",
+        started=ASKED + timedelta(seconds=second),
+        attributes={"input.value": '{"day": 1}', "output.value": f"{name} said"},
+    )
+
+
+def brain_run(phoenix: FakeSpans, trace_id: str, answer: str) -> None:
+    """The brain's own `turn`, below the entry of the hand-over."""
+    phoenix.add(
+        trace_id,
+        f"{trace_id}-run",
+        "turn",
+        parent=f"{trace_id}-ask_smart_agent",
+        started=ASKED + timedelta(seconds=2),
+        attributes={"output.value": answer, "metadata": '{"prompts": {"smart": "v2"}}'},
+    )
+    phoenix.add(
+        trace_id,
+        f"{trace_id}-model",
+        "main",
+        kind="LLM",
+        parent=f"{trace_id}-run",
+        started=ASKED + timedelta(seconds=3),
+        attributes={"llm.model_name": "model-a"},
+    )
+
+
+def read_traces() -> dict[str, traces.Answer]:
+    found = traces.answers(Settings(), ASKED - timedelta(days=1), ASKED + timedelta(days=1))
+    return {one.trace_id: one for one in found}
+
+
+@pytest.mark.parametrize("in_context", [True, False], ids=["ids in context", "ids on the span"])
+def test_the_real_answers_of_the_traces_are_read(
+    in_context: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    phoenix = FakeSpans(monkeypatch)
+    phoenix.ids_in_context = in_context
+    traced(phoenix, "plain", question="Background task: Count them.")
+    tool_span(phoenix, "plain", "clock", 1)
+    traced(phoenix, "spoken", "voice", minute=1)
+    traced(phoenix, "handed", "voice", answer="One moment.", minute=2)
+    tool_span(phoenix, "handed", "forecast", 1)
+    tool_span(phoenix, "handed", "ask_smart_agent", 2)
+    brain_run(phoenix, "handed", "Rain.")
+    tool_span(phoenix, "handed", "search", 3, parent="run")
+    traced(phoenix, "no run", "voice", minute=3)
+    tool_span(phoenix, "no run", "ask_smart_agent", 1)
+    traced(phoenix, "from the terminal", "terminal")
+    traced(phoenix, "failed", answer=None)
+    traced(phoenix, "too late", minute=60 * 48)
+
+    found = read_traces()
+
+    assert set(found) == {"plain", "spoken", "handed", "no run"}
+    plain = found["plain"]
+    assert (plain.way_in, plain.question, plain.answer) == (WayIn.TELEGRAM, "Count them.", "A.")
+    assert (plain.background, plain.spoken, plain.asked_at) == (True, False, ASKED)
+    assert plain.tool_calls == [ToolCall("clock", {"day": 1}, "clock said")]
+    assert (found["spoken"].spoken, found["spoken"].tool_calls) == (True, [])
+    assert (found["spoken"].way_in, found["spoken"].background) == (WayIn.SPEAKER, False)
+    handed = found["handed"]
+    assert (handed.answer, handed.spoken) == ("Rain.", None)
+    assert handed.tool_calls is not None
+    assert [(call.name, call.result) for call in handed.tool_calls] == [
+        ("forecast", "forecast said"),
+        ("ask_smart_agent", "Rain."),
+        ("search", "search said"),
+    ]
+    assert (handed.prompts, handed.models) == ({"assistant": "v1", "smart": "v2"}, ["model-a"])
+    assert (found["no run"].spoken, found["no run"].tool_calls) == (None, None)
+    assert {sent.authorization for sent in phoenix.requests} == {f"Bearer {PHOENIX_KEY}"}
+    assert all(PHOENIX_KEY not in sent.url for sent in phoenix.requests)

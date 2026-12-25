@@ -16,7 +16,7 @@ import tempfile
 import threading
 import urllib.error
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -705,6 +705,115 @@ def test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer() -> None:
 
     [line] = [line for line in lines() if line["name"] == "thumb"]
     assert line["chosen_for"] == "random"
+
+
+# The history command.
+
+NOON = datetime(2026, 12, 20, 11, 0, tzinfo=UTC)
+
+
+def noted(
+    number: int,
+    name: str = "helpful",
+    verdict: str | None = "pass",
+    *,
+    at: datetime = NOON,
+    chosen_for: ChosenFor | None = ChosenFor.RANDOM,
+    fewer_earlier: bool = False,
+    prompts: dict[str, str] | None = None,
+) -> None:
+    """A line of the history about answer `number`."""
+    quality = name not in ("thumb", "reaction")
+    history.add(
+        Settings(),
+        history.Line(
+            asked_at=at + timedelta(seconds=number),
+            way_in=WayIn.TELEGRAM,
+            name=name,
+            verdict=verdict,
+            chosen_for=chosen_for,
+            judge_model="judge-a" if quality else None,
+            prompt_version="j1" if quality else None,
+            prompts={"assistant": "v1"} if prompts is None else prompts,
+            fewer_earlier=fewer_earlier,
+        ),
+    )
+
+
+def printed(capsys: pytest.CaptureFixture[str], *options: str) -> str:
+    assert cli.main(["feedback", *(options or ("--since", "2026-12-20"))]) == 0
+    return capsys.readouterr().out
+
+
+# FREC-AC13
+def test_the_history_command_prints_the_share_of_passes_of_random_answers(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    noted(0, verdict="fail")  # judged again below: the latest result counts
+    for number in range(30):
+        noted(number, verdict="pass" if number < 24 else "fail", fewer_earlier=number < 4)
+    for number in range(30, 35):
+        noted(number, verdict="fail", chosen_for=ChosenFor.BAD_SIGN)
+    for number, verdict in enumerate(["unknown"] * 3 + ["error"] * 2, start=40):
+        noted(number, verdict=verdict)
+    for number in range(19):
+        noted(number, "tone")
+    for number in range(20):
+        noted(number, "grounded", prompts={})
+
+    out = printed(capsys)
+
+    assert (
+        "helpful, judge-a (prompt j1): 80% pass of 30, 4 with fewer earlier exchanges;"
+        " unknown 3, error 2" in out
+    )
+    assert "tone, judge-a (prompt j1): not enough yet; unknown 0, error 0" in out
+    assert "unknown prompt" in out
+    assert "grounded, judge-a (prompt j1): 100% pass of 20" in out
+    assert "assistant@v1" in out
+
+
+# FREC-AC14
+def test_the_history_command_prints_the_latest_thumbs_and_the_findings(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    noted(1, "thumb", "bad", chosen_for=None)
+    noted(1, "thumb", "good", chosen_for=None)
+    noted(2, "thumb", "bad", chosen_for=None)
+    noted(2, "thumb", None, chosen_for=None)  # taken back
+    noted(3, "thumb", "bad", chosen_for=None)
+    noted(1, "reaction", "bad", chosen_for=None)
+    noted(1, "reaction", "bad", chosen_for=None)
+    noted(2, "reaction", "good", chosen_for=None)
+    noted(9, "thumb", "good", chosen_for=None, prompts={"assistant": "v2"})
+
+    out = printed(capsys)
+
+    first, second = out.split("assistant@v2")
+    assert "thumbs: 1 good, 1 bad" in first
+    assert "findings: 1 good, 1 bad" in first
+    assert "thumbs: 1 good, 0 bad" in second
+    assert "findings: 0 good, 0 bad" in second
+
+
+# FREC-AC13, FREC-AC14
+def test_the_history_command_takes_the_days_of_the_time_zone(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPEAKER_TIMEZONE", "Europe/Warsaw")
+    # 23:30 UTC on the 19th is the 20th in Warsaw.
+    noted(0, "thumb", "good", at=datetime(2026, 12, 19, 23, 30, tzinfo=UTC))
+    noted(1, "thumb", "bad", at=datetime(2026, 12, 20, 23, 30, tzinfo=UTC))
+    today = utc_now()
+    noted(2, "thumb", "bad", at=today, prompts={"assistant": "now"})
+    noted(3, "thumb", "bad", at=today - 31 * DAY, prompts={"assistant": "before"})
+
+    one_day = printed(capsys, "--since", "2026-12-20", "--until", "2026-12-20")
+    assert "thumbs: 1 good, 0 bad" in one_day
+
+    by_default = printed(capsys, "--until", today.date().isoformat())
+    assert "assistant@before" not in by_default
+    assert "No feedback" in printed(capsys, "--since", "2020-01-01", "--until", "2020-01-02")
 
 
 # The recording thread.
