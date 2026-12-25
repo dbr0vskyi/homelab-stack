@@ -858,6 +858,12 @@ class BrainService:
             kind = "TimeoutError" if too_late and cause == "CancelledError" else cause
             failure = f"{STAGE}: {kind}"
         ended_ns = time.time_ns()
+        # The exchanges the assistant was given: a spoken question brings its own,
+        # a written one has at most the chat memory's last exchange (no summary).
+        if run.incoming.source is Source.VOICE:
+            earlier_exchanges = len(run.incoming.earlier)
+        else:
+            earlier_exchanges = 1 if run.earlier is not None else 0
         send = partial(
             tracing.send_run_trace,
             run.traced,
@@ -874,6 +880,7 @@ class BrainService:
             below=tracing.read_trace_context(run.incoming.trace_context),
             session=tracing.read_session_name(run.incoming.session_name),
             context=run.context,
+            earlier_exchanges=earlier_exchanges,
         )
         # In a thread: sending waits for Phoenix for some seconds at worst.
         await asyncio.get_running_loop().run_in_executor(_TRACE_THREADS, send)

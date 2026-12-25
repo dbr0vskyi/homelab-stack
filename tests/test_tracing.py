@@ -933,6 +933,40 @@ def test_the_own_entry_holds_the_cost_of_the_calls_with_a_reply(
     assert own_metadata(exported)["cost_usd"] == 0
 
 
+@pytest.mark.usefixtures("phoenix_key")
+def test_the_own_entry_holds_the_number_of_earlier_exchanges(
+    exported: InMemorySpanExporter,
+) -> None:
+    # TRACE-AC22
+    call = ModelCall("claude-sonnet-5-6", 10, 5, 1, 2)
+    turn = TurnResult("It is noon.", (), (call,), 1.0)
+
+    tracing.send_trace(QUESTION, turn, Settings(), earlier_exchanges=2)
+    assert own_metadata(exported)["earlier_exchanges"] == 2
+    exported.clear()
+    tracing.send_trace(QUESTION, turn, Settings())
+    assert own_metadata(exported)["earlier_exchanges"] == 0
+
+    exported.clear()
+    tracing.send_run_trace(
+        QUESTION,
+        Settings(),
+        started_ns=1,
+        ended_ns=9,
+        model_calls=[call],
+        tool_calls=[],
+        answer="It is noon.",
+        source=AskedFrom.TELEGRAM,
+        earlier_exchanges=2,
+    )
+    held = own_metadata(exported)["earlier_exchanges"]
+    assert held == 2
+    assert type(held) is int
+    exported.clear()
+    send_run([call])
+    assert own_metadata(exported)["earlier_exchanges"] == 0
+
+
 @pytest.mark.parametrize(("searches", "total"), [((1, 1), 2), ((0, 0), 0)], ids=["two", "none"])
 @pytest.mark.usefixtures("phoenix_key")
 def test_a_runs_entry_holds_its_number_of_web_searches(

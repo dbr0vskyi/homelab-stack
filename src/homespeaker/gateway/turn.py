@@ -344,6 +344,7 @@ class Turn:
             source=AskedFrom.VOICE,
             session=self.session,
             context=self.trace_context,
+            earlier_exchanges=len(self.earlier),
         )
 
     def _join_conversation(

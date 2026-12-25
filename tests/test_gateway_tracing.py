@@ -141,6 +141,7 @@ def test_without_the_phoenix_key_a_question_is_answered_and_nothing_is_sent(
         source: AskedFrom,
         session: str | None = None,
         context: tracing.TraceContext | None = None,
+        earlier_exchanges: int = 0,
     ) -> None:
         send_trace(
             question,
@@ -150,6 +151,7 @@ def test_without_the_phoenix_key_a_question_is_answered_and_nothing_is_sent(
             source=source,
             session=session,
             context=context,
+            earlier_exchanges=earlier_exchanges,
         )
         traced.set()
 
@@ -189,3 +191,25 @@ def test_the_next_turn_does_not_wait_for_a_trace_to_be_sent(
     asyncio.run(run())
 
     assert len(phoenix.named("turn")) == 2
+
+
+def test_a_turn_says_how_many_earlier_exchanges_the_agent_was_given(phoenix: Phoenix) -> None:
+    # TRACE-AC22
+    async def run() -> None:
+        async with gateway(FakeClaude(words("One."), words("Two."))) as rig:
+            await rig.ask()
+            await rig.device.turns_ended()
+            await wait_until(lambda: len(phoenix.named("turn")) == 1)
+            await rig.ask()
+            await rig.device.turns_ended(2)
+            await wait_until(lambda: len(phoenix.named("turn")) == 2)
+
+    asyncio.run(run())
+
+    by_answer = {
+        "Two." in span.to_json(): json.loads(str((span.attributes or {})["metadata"]))
+        for span in phoenix.named("turn")
+    }
+    assert by_answer[False]["earlier_exchanges"] == 0
+    assert by_answer[True]["earlier_exchanges"] == 1
+    assert "One." not in json.dumps(by_answer[True])

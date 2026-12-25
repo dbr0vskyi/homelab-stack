@@ -43,6 +43,7 @@ from homespeaker.brain.messages import Incoming, Reply, Request, Source, reply_f
 from homespeaker.brain.recorder import RunRecorder
 from homespeaker.brain.service import BrainService, run
 from homespeaker.brain.tasks import TaskStore
+from homespeaker.conversation import Exchange
 from homespeaker.costs import calls_cost, entries_cost
 from homespeaker.journal import Entry, Journal
 from homespeaker.records import ModelCall
@@ -677,6 +678,46 @@ def test_the_trace_of_a_run_says_where_its_question_came_from(
     }
     assert sources == {"a message": "telegram", "spoken": "voice", "a thought": "terminal"}
     assert CHAT not in json.dumps([dict(span.attributes or {}) for span in spans])
+
+
+# TRACE-AC22
+def test_the_trace_of_a_run_says_how_many_earlier_exchanges_the_assistant_was_given(
+    home: Path,
+    claude: FakeClaude,
+    exported: InMemorySpanExporter,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
+    claude.script = lambda body: reply("Done.")
+    spoken_before = (Exchange("Fjordone?", "Fjordtwo."), Exchange("Fjordthree?", "Fjordfour."))
+
+    async def scenario() -> None:
+        async with service(tmp_path) as running:
+            await running.handle(asked("first message"))
+            await running.handle(asked("second message"))
+            await running.handle(asked("third message"))
+            alone = Incoming("spoken alone", CHAT, Source.VOICE)
+            await running.handle(Request(alone, 30, False))
+            two = Incoming("spoken after two", CHAT, Source.VOICE, earlier=spoken_before)
+            await running.handle(Request(two, 30, False))
+
+    asyncio.run(scenario())
+
+    spans = exported.get_finished_spans()
+    given = {
+        str(held["input.value"]): json.loads(str(held["metadata"]))["earlier_exchanges"]
+        for held in (span.attributes or {} for span in spans if span.name == "turn")
+    }
+    # The chat's memory counts as one exchange however much it holds.
+    assert given == {
+        "first message": 0,
+        "second message": 1,
+        "third message": 1,
+        "spoken alone": 0,
+        "spoken after two": 2,
+    }
+    assert "Fjord" not in json.dumps([dict(span.attributes or {}) for span in spans])
 
 
 def seen(answered: Reply) -> object:

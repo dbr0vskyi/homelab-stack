@@ -159,6 +159,7 @@ def send_trace(
     source: AskedFrom = AskedFrom.TERMINAL,
     session: str | None = None,
     context: TraceContext | None = None,
+    earlier_exchanges: int = 0,
 ) -> None:
     """Send the trace of one ended turn, if the Phoenix key is set.
 
@@ -193,6 +194,7 @@ def send_trace(
             stages=stages,
             session=session,
             context=context,
+            earlier_exchanges=earlier_exchanges,
         ),
     )
 
@@ -212,6 +214,7 @@ def send_run_trace(
     session: str | None = None,
     below: TraceContext | None = None,
     context: TraceContext | None = None,
+    earlier_exchanges: int = 0,
 ) -> None:
     """Send the trace of one run of the brain, if the Phoenix key is set.
 
@@ -238,6 +241,7 @@ def send_run_trace(
             session=session,
             below=below,
             context=context,
+            earlier_exchanges=earlier_exchanges,
         ),
     )
 
@@ -289,6 +293,7 @@ def _build_spans(
     session: str | None = None,
     context: TraceContext | None = None,
     below: TraceContext | None = None,
+    earlier_exchanges: int = 0,
 ) -> tuple[ReadableSpan, ...]:
     """Turn the record of a turn or a run into finished spans, with no key in them."""
     # Imported here: `costs` imports `agent_evaluation`, which imports this module.
@@ -319,6 +324,7 @@ def _build_spans(
     # Phoenix shows each key of `metadata`, a JSON object, and filters by it.
     metadata: dict[str, object] = {"source": source, "cost_usd": calls_cost(replied)}
     metadata["prompts"] = prompts_of(model_calls)
+    metadata["earlier_exchanges"] = earlier_exchanges
     if of_run:
         metadata["web_searches"] = sum(call.web_searches for call in replied)
     if answered_at_limit:

@@ -1034,6 +1034,7 @@ def traced(
     question: str = "Q?",
     answer: str | None = "A.",
     minute: int = 0,
+    earlier: object = None,
 ) -> None:
     """The root `turn` span of one trace."""
     attributes: dict[str, Any] = {
@@ -1041,6 +1042,8 @@ def traced(
         "metadata.source": source,
         "metadata.prompts.assistant": "v1",
     }
+    if earlier is not None:
+        attributes["metadata.earlier_exchanges"] = earlier
     if answer is not None:
         attributes["output.value"] = answer
     phoenix.add(
@@ -1066,15 +1069,18 @@ def tool_span(
     )
 
 
-def brain_run(phoenix: FakeSpans, trace_id: str, answer: str) -> None:
+def brain_run(phoenix: FakeSpans, trace_id: str, answer: str, earlier: int | None = None) -> None:
     """The brain's own `turn`, below the entry of the hand-over."""
+    held: dict[str, object] = {"prompts": {"smart": "v2"}}
+    if earlier is not None:
+        held["earlier_exchanges"] = earlier
     phoenix.add(
         trace_id,
         f"{trace_id}-run",
         "turn",
         parent=f"{trace_id}-ask_smart_agent",
         started=ASKED + timedelta(seconds=2),
-        attributes={"output.value": answer, "metadata": '{"prompts": {"smart": "v2"}}'},
+        attributes={"output.value": answer, "metadata": json.dumps(held)},
     )
     phoenix.add(
         trace_id,
@@ -1093,29 +1099,31 @@ def read_traces() -> dict[str, traces.Answer]:
 
 
 @pytest.mark.parametrize("in_context", [True, False], ids=["ids in context", "ids on the span"])
+# TRACE-AC22
 def test_the_real_answers_of_the_traces_are_read(
     in_context: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PHOENIX_API_KEY", PHOENIX_KEY)
     phoenix = FakeSpans(monkeypatch)
     phoenix.ids_in_context = in_context
-    traced(phoenix, "plain", question="Background task: Count them.")
+    traced(phoenix, "plain", question="Background task: Count them.", earlier=2)
     tool_span(phoenix, "plain", "clock", 1)
     traced(phoenix, "spoken", "voice", minute=1)
     traced(phoenix, "handed", "voice", answer="One moment.", minute=2)
     tool_span(phoenix, "handed", "forecast", 1)
     tool_span(phoenix, "handed", "ask_smart_agent", 2)
-    brain_run(phoenix, "handed", "Rain.")
+    brain_run(phoenix, "handed", "Rain.", earlier=1)
     tool_span(phoenix, "handed", "search", 3, parent="run")
     traced(phoenix, "no run", "voice", minute=3)
     tool_span(phoenix, "no run", "ask_smart_agent", 1)
+    traced(phoenix, "odd", earlier="many", minute=4)
     traced(phoenix, "from the terminal", "terminal")
     traced(phoenix, "failed", answer=None)
     traced(phoenix, "too late", minute=60 * 48)
 
     found = read_traces()
 
-    assert set(found) == {"plain", "spoken", "handed"}
+    assert set(found) == {"plain", "spoken", "handed", "odd"}
     plain = found["plain"]
     assert (plain.way_in, plain.question, plain.answer) == (WayIn.TELEGRAM, "Count them.", "A.")
     assert (plain.background, plain.spoken, plain.asked_at) == (True, False, ASKED)
@@ -1131,6 +1139,10 @@ def test_the_real_answers_of_the_traces_are_read(
         ("search", "search said"),
     ]
     assert (handed.prompts, handed.models) == ({"assistant": "v1", "smart": "v2"}, ["model-a"])
+    # TRACE-AC22: the number of earlier exchanges is the root's, else the run's,
+    # and none for an older trace or a value that is no whole number.
+    assert (plain.earlier, found["spoken"].earlier, handed.earlier) == (2, None, 1)
+    assert found["odd"].earlier is None
     assert {sent.authorization for sent in phoenix.requests} == {f"Bearer {PHOENIX_KEY}"}
     assert all(PHOENIX_KEY not in sent.url for sent in phoenix.requests)
 
