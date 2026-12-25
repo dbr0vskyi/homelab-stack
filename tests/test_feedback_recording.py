@@ -298,12 +298,12 @@ def test_a_redirect_is_not_followed(key: None, monkeypatch: pytest.MonkeyPatch) 
     assert len(pending()) == 1
 
 
-# AC 8, FREC-AC6
 @pytest.mark.parametrize(
     "fault",
     [401, 403, 429, 503, urllib.error.URLError("refused"), TimeoutError()],
     ids=["401", "403", "429", "503", "unreachable", "time-out"],
 )
+# AC 8, FREC-AC6
 def test_an_outage_stops_the_round_and_is_warned_about_once(
     phoenix: FakeAnnotations, caplog: pytest.LogCaptureFixture, fault: int | Exception
 ) -> None:
