@@ -52,9 +52,14 @@ class ReadExchange:
 
 @dataclass
 class _Conversation:
-    exchanges: list[ReadExchange] = field(default_factory=list)
+    # The answered questions and the remarks that ended a talk, in the order they joined.
+    exchanges: list[ReadExchange | call.Remark] = field(default_factory=list)
     # When an exchange last joined, or a turn or message last came.
     quiet_since: float = -math.inf
+    # Whether an exchange joined during the turn before the latest `heard`, and
+    # whether one has joined since that `heard` (a remark follows only the first).
+    previous_added: bool = False
+    added: bool = False
 
 
 class Readings:
@@ -100,6 +105,7 @@ class Readings:
         conversation = self._conversations.get(key)
         if conversation is not None:
             conversation.quiet_since = self._clock()
+            conversation.previous_added, conversation.added = conversation.added, False
 
     def join(self, key: Hashable, exchange: ReadExchange) -> None:
         """Add an answered question to its conversation, or begin one with it (READ-B7)."""
@@ -109,6 +115,20 @@ class Readings:
         conversation = self._conversations.setdefault(key, _Conversation())
         conversation.exchanges.append(exchange)
         conversation.quiet_since = self._clock()
+        conversation.added = True
+
+    def say(self, key: Hashable, words: str, asked_at: datetime) -> None:
+        """Add the words that ended a talk, after a turn that added an exchange (READ-B32).
+
+        Nothing is added when the conversation is not held or the turn before added no
+        exchange. A remark restarts the quiet time and never counts as an added exchange.
+        """
+        self.check()
+        conversation = self._conversations.get(key)
+        if conversation is None or not conversation.previous_added or not self._holding():
+            return
+        conversation.exchanges.append(call.Remark(words, asked_at))
+        conversation.quiet_since = self._clock()
 
     def check(self) -> None:
         """End each conversation whose quiet time has passed, and read it (READ-B5, B6)."""
@@ -117,7 +137,8 @@ class Readings:
             if now - conversation.quiet_since < self._quiet_seconds:
                 continue
             del self._conversations[key]
-            if len(conversation.exchanges) >= 2:  # READ-B8
+            # An exchange and a remark count alike (READ-B8).
+            if len(conversation.exchanges) >= 2:
                 self._read_later(conversation.exchanges)
 
     def start(self) -> None:
@@ -147,7 +168,7 @@ class Readings:
             await asyncio.sleep(TICK_SECONDS)
             self.check()
 
-    def _read_later(self, exchanges: Sequence[ReadExchange]) -> None:
+    def _read_later(self, exchanges: Sequence[ReadExchange | call.Remark]) -> None:
         # A slow question's answer may have joined after the next one's (READ-B10).
         latest = sorted(exchanges, key=lambda one: one.asked_at)[-MAX_EXCHANGES:]
         reading = asyncio.create_task(self._read(latest))
@@ -155,7 +176,7 @@ class Readings:
             tasks.add(reading)
             reading.add_done_callback(tasks.discard)
 
-    async def _read(self, exchanges: Sequence[ReadExchange]) -> None:
+    async def _read(self, exchanges: Sequence[ReadExchange | call.Remark]) -> None:
         reading = asyncio.current_task()
         assert reading is not None  # noqa: S101 - for mypy: this always runs in a task
         try:
@@ -164,12 +185,15 @@ class Readings:
                 # From here on `close` lets the reading write what it found.
                 self._waiting.discard(reading)
                 for number, finding in findings.items():
-                    await asyncio.to_thread(self._keep, exchanges[number - 1], finding)
+                    answered = exchanges[number - 1]
+                    # A finding never names a remark (READ-B34); this is for mypy.
+                    if isinstance(answered, ReadExchange):
+                        await asyncio.to_thread(self._keep, answered, finding)
         except Exception as error:
             # The type only: the message may quote the conversation (READ-B24).
             logger.warning("A reading failed: %s", type(error).__name__)
 
-    async def _ask(self, exchanges: Sequence[ReadExchange]) -> dict[int, Finding]:
+    async def _ask(self, exchanges: Sequence[ReadExchange | call.Remark]) -> dict[int, Finding]:
         """The findings of one call, by the number of the answer that each judges.
 
         The call runs in a daemon thread, not with `asyncio.to_thread`: a program
@@ -199,7 +223,7 @@ class Readings:
         threading.Thread(target=run, daemon=True).start()
         return await asyncio.wait_for(reply, call.READING_SECONDS)
 
-    def _call(self, exchanges: Sequence[ReadExchange]) -> dict[int, Finding]:
+    def _call(self, exchanges: Sequence[ReadExchange | call.Remark]) -> dict[int, Finding]:
         """Make the call and journal it. It blocks, so it runs in the reading's thread."""
         started = time.time_ns()
         message = call.call(self._client, self._settings, exchanges)

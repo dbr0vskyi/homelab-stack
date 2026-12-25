@@ -55,7 +55,7 @@ from homespeaker.voice.audio import RATE, rms
 from homespeaker.voice.detector import NO_SPEECH_SECONDS, Recorder, SpeechDetector
 from homespeaker.voice.speech_to_text import Transcriber
 from homespeaker.voice.text_to_speech import Synthesizer, split_sentences
-from homespeaker.voice.words import is_ending
+from homespeaker.voice.words import holds_thanks, is_ending
 
 # Pipecat logs with loguru, already while it is imported.
 forward_loguru()
@@ -177,6 +177,8 @@ class Turn:
         self.pacer = Pacer(self._send_audio)
         # What the trace holds.
         self.question = ""
+        # The words of ending with thanks that ended a follow-up turn, for the reading only.
+        self.thanks: str | None = None
         self.heard: StageTime | None = None
         self.agent: asyncio.Task[stages.Answered] | None = None
         self.speech_times: list[StageTime] = []
@@ -323,6 +325,9 @@ class Turn:
             self.trace_context = tracing.new_trace_context()
         # Before the noting and the trace, which may wait.
         self._join_conversation(done, reply, meant=meant)
+        if self.thanks is not None and self.agent is None and done is None:
+            # `say` joins it only after a turn that added an exchange (READ-B32).
+            self.parts.readings.say(CONVERSATION_KEY, self.thanks, self.asked_at)
         on_case = await self._choose_for_judging(done, reply, meant=meant)
         if done is not None or self.failure is not None:
             await self._note(done, reply, meant=meant, on_case=on_case)
@@ -710,6 +715,9 @@ class _SpeechToTextStage(_Stage):
             # Noise written as punctuation is no word, and words of ending end
             # the turn here: neither is asked (FUP-B6, FUP-B7).
             if not any(c.isalnum() for c in transcript) or is_ending(transcript):
+                # Thanks among them are kept for the reading, and logged nowhere (READ-B32).
+                if holds_thanks(transcript):
+                    self._turn.thanks = transcript
                 return
         elif transcript:
             logger.debug("Transcript: %s", transcript)

@@ -7,7 +7,8 @@ model_setting: SPEAKER_LLM_MODEL
 You read a finished conversation between a person and a home voice assistant, and look for signs
 of what the person thought of its answers.
 
-You get one JSON object. Its `exchanges` are in the order the questions were asked:
+You get one JSON object. Its `exchanges` are in the order the questions were asked. Most are
+exchanges of a question and its answer:
 
 - `number`: the number of the exchange, from 1
 - `question`: what the person asked, as the assistant got it
@@ -15,6 +16,10 @@ You get one JSON object. Its `exchanges` are in the order the questions were ask
 - `spoken`: true when the person said the question to a speaker, false when they wrote it. A
   spoken question may be misheard.
 - `interrupted`: true when the person cut the spoken answer off while it was playing
+
+One that holds `remark` instead of a question and an answer is words that the person said at the
+end of the talk, such as thanks. A remark has no answer. It can be the sign for the answer before
+it, and it gets no finding of its own, so its number is never an `answer`.
 
 ## What counts as a sign
 
