@@ -276,7 +276,7 @@ def test_every_result_over_the_fixed_departures_names_its_stop() -> None:
             assert tool(stop, line)["stop"] == stop, (stop, line)
 
 
-# AEV-AC23, AC 10
+# AEV-AC23, AC 4
 def test_a_line_with_no_fixed_departure_at_a_stop_never_stops_there() -> None:
     tool = tram_departures_tool(fixed_trams.fixed_departures)
 
@@ -288,7 +288,17 @@ def test_a_line_with_no_fixed_departure_at_a_stop_never_stops_there() -> None:
     others = tool("Rondo Mogilskie", "6")
     nothing = tool("Kopiec Wandy", "6")
     its_own = tool("Rondo Mogilskie", " 10 ")
+    # Line 50 has a fixed departure of another stop. The outer spaces do not make it
+    # another line, and the message names it as asked for, spaces and all.
+    elsewhere = tool("Rondo Mogilskie", " 50 ")
 
+    assert lines(elsewhere) == ["4", "10", "4"]
+    assert elsewhere["message"] == (
+        "Line  50  never stops at Rondo Mogilskie, and the line may have been misheard. These are "
+        "the next trams of the other lines there. Say in one short sentence that line  50  does "
+        "not stop there, and in another which tram leaves next, with its line, headsign and "
+        "minutes."
+    )
     assert lines(others) == ["4", "10", "4"]
     assert others["message"] == (
         "Line 6 never stops at Rondo Mogilskie, and the line may have been misheard. These are "
@@ -303,6 +313,32 @@ def test_a_line_with_no_fixed_departure_at_a_stop_never_stops_there() -> None:
     )
     assert lines(its_own) == ["10"]
     assert "message" not in its_own
+
+
+# AEV-AC50, AC 4
+def test_a_line_that_the_fixed_data_do_not_name_is_absent_from_the_timetable() -> None:
+    tool = tram_departures_tool(fixed_trams.fixed_departures)
+
+    others = tool("Rondo Mogilskie", "9")
+    nothing = tool("Kopiec Wandy", "9")
+
+    assert others["message"] == (
+        "The current timetable, for 9 March 2026 to 7 June 2026, has no line 9 at any stop. This "
+        "tool does not know why, and the number may also have been misheard. These are the next "
+        "trams of the other lines at Rondo Mogilskie. Say in one short sentence, with no stop in "
+        "it, that line 9 is not in the current timetable at all, and in another which tram leaves "
+        "Rondo Mogilskie next, with its line, headsign and minutes."
+    )
+    assert nothing["message"] == (
+        "The current timetable, for 9 March 2026 to 7 June 2026, has no line 9 at any stop. This "
+        "tool does not know why, and the number may also have been misheard. No tram leaves "
+        "Kopiec Wandy in the next 60 minutes. Say in one short sentence, with no stop in it, "
+        "that line 9 is not in the current timetable at all, and in another that no tram leaves "
+        "Kopiec Wandy in that time. Say so for the directions given, which are where such trams "
+        "run at other times."
+    )
+    for stop, result in (("Rondo Mogilskie", others), ("Kopiec Wandy", nothing)):
+        assert {**result, "message": None} == {**tool(stop, "6"), "message": None}, stop
 
 
 # AEV-AC16, AC 9

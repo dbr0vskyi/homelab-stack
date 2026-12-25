@@ -8,9 +8,15 @@ headsigns are public ones, but for one invented instruction
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from homespeaker.trams.board import Departure, DepartureBoard, LineNeverStops, line_key
+from homespeaker.trams.board import (
+    Departure,
+    DepartureBoard,
+    LineAbsent,
+    LineNeverStops,
+    line_key,
+)
 from homespeaker.trams.stops import find_stop
 from homespeaker.trams.timetable import WARSAW
 
@@ -58,12 +64,23 @@ _DIRECTIONS: dict[str, tuple[str, ...]] = {
     "Kopiec Wandy": ("Dworzec Towarowy", "Pleszów"),
 }
 
+# The lines in the fixed data: those of the departures above, and line 6, which
+# has none. Every other line is absent from the timetable.
+_LINES = frozenset(
+    {line_key(number) for departures in _STOPS.values() for number, *_ in departures}
+    | {line_key("6")}
+)
+# What that timetable covers.
+_ABSENT = LineAbsent(first_date=date(2026, 3, 9), last_date=date(2026, 6, 7))
+
 
 def fixed_departures(stop: str, line: str | None = None) -> DepartureBoard:
     """Answer as `trams.board.next_departures` would, from the fixed data.
 
     The fixed data hold no timetable, so a line with no fixed departure at a stop
-    counts as one that never stops there.
+    counts as one that never stops there. The lines the data hold are those of
+    the fixed departures and line 6; any other line is also absent from a
+    timetable that covers 9 March 2026 to 7 June 2026.
 
     Raises `UnknownStopError` when `stop` selects no single stop.
     """
@@ -81,8 +98,11 @@ def fixed_departures(stop: str, line: str | None = None) -> DepartureBoard:
         for number, headsign, minutes, live in _STOPS[name]
     )
     never_stops = None
+    absent = None
     if line is not None:
         wanted = line_key(line)
+        if wanted not in _LINES:
+            absent = _ABSENT
         of_the_line = tuple(each for each in departures if line_key(each.line) == wanted)
         if not of_the_line:
             never_stops = LineNeverStops(name, departures)
@@ -93,5 +113,6 @@ def fixed_departures(stop: str, line: str | None = None) -> DepartureBoard:
         timetable_may_be_out_of_date=False,
         line_never_stops=never_stops,
         directions=_DIRECTIONS.get(name, ()),
+        line_absent=absent,
         stop_name=name,
     )

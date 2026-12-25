@@ -14,6 +14,7 @@ from homespeaker.settings import Settings
 from homespeaker.trams import (
     Departure,
     DepartureBoard,
+    LineAbsent,
     LineNeverStops,
     TimetableUnavailableError,
     UnknownStopError,
@@ -21,7 +22,7 @@ from homespeaker.trams import (
 )
 from homespeaker.trams.board import busiest_stops
 from homespeaker.trams.live import LIVE_URL
-from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW, load
+from homespeaker.trams.timetable import TIMETABLE_URL, WARSAW, Timetable, load
 from tests.fake_feeds import (
     Calendar,
     CalendarDate,
@@ -252,6 +253,108 @@ def test_no_line_and_a_line_with_a_departure_are_not_said_to_never_stop(world: W
     board = next_departures("Rondo Mogilskie", "4")
     assert clock(board) == ["10:05"]
     assert board.line_never_stops is None
+
+
+@pytest.mark.parametrize(
+    ("line", "absent"),
+    [
+        ("99", True),
+        ("7", True),
+        ("6", True),
+        ("9", False),
+        (" l5 ", False),
+        ("8", False),
+        ("4", False),
+        (None, False),
+    ],
+    ids=[
+        "no trip",
+        "no date",
+        "only date removed",
+        "other stops only",
+        "other stops only, other spelling",
+        "one added date elsewhere",
+        "stops there",
+        "no line",
+    ],
+)
+# ABSENT-AC1, AC 1
+def test_a_line_that_runs_nowhere_is_absent(world: World, line: str | None, absent: bool) -> None:
+    world.timetable(
+        to_wawel("t1", "10:05:00"),
+        Run("t2", [("b", "10:05:00"), ("d", "10:20:00")], line="9"),
+        Run("t3", [("b", "10:05:00"), ("d", "10:20:00")], line="8", service="added"),
+        to_wawel("t4", "10:05:00", line="7", service="never"),
+        to_wawel("t5", "10:05:00", line="6", service="once"),
+        Run("t6", [("b", "10:05:00"), ("d", "10:20:00")], line="L5"),
+        calendar=[*CALENDAR, ("once", "0100000", "20261222", "20261222")],
+        calendar_dates=[("once", "20261222", 2), ("added", "20270105", 1)],
+    )
+
+    board = next_departures("Rondo Mogilskie", line)
+
+    expected = LineAbsent(date(2026, 1, 1), date(2027, 12, 31)) if absent else None
+    assert board.line_absent == expected
+
+
+# ABSENT-AC2, AC 1: a removed date counts for neither end.
+def test_an_absent_line_comes_with_the_dates_covered(world: World) -> None:
+    world.timetable(
+        to_wawel("t1", "10:05:00"),
+        calendar=[
+            ("daily", "1111111", "20260301", "20270630"),
+            ("weekend", "0000011", "20260405", "20270101"),
+        ],
+        calendar_dates=[
+            ("daily", "20250101", 2),
+            ("extra", "20270815", 1),
+            ("daily", "20280101", 2),
+        ],
+    )
+    expected = LineAbsent(date(2026, 3, 1), date(2027, 8, 15))
+
+    assert next_departures("Rondo Mogilskie", "99").line_absent == expected
+
+    # The next day's download fails: the earlier copy answers, with its dates.
+    world.now = NOW + timedelta(days=1)
+    world.live()
+    world.web.answers[TIMETABLE_URL] = Reply(error=urllib.error.URLError("down"))
+
+    board = next_departures("Rondo Mogilskie", "99")
+
+    assert board.timetable_may_be_out_of_date
+    assert board.line_absent == expected
+
+
+# ABSENT-AC1, AC 1: only a line that never stops there is looked for in the whole timetable.
+def test_the_whole_timetable_is_not_asked_about_a_line_that_stops_there(world: World) -> None:
+    def fail(timetable: Timetable) -> list[tuple[str, str]]:
+        raise AssertionError("every line of the timetable was asked for")
+
+    world.monkeypatch.setattr(Timetable, "all_lines", fail)
+    world.timetable(to_wawel("t1", "10:05:00"), to_wawel("t2", "12:00:00", line="5"))
+
+    assert clock(next_departures("Rondo Mogilskie")) == ["10:05"]
+
+    leaves_soon = next_departures("Rondo Mogilskie", "4")
+    assert clock(leaves_soon) == ["10:05"]
+    assert leaves_soon.line_absent is None
+
+    leaves_later = next_departures("Rondo Mogilskie", "5")
+    assert leaves_later.departures == ()
+    assert leaves_later.line_absent is None
+
+
+# ABSENT-AC2, AC 1: a calendar of removed dates only has no first or last date to give.
+def test_a_calendar_of_removed_dates_only_still_answers(world: World) -> None:
+    world.timetable(
+        to_wawel("t1", "10:05:00"), calendar=[], calendar_dates=[("daily", "20261222", 2)]
+    )
+
+    board = next_departures("Rondo Mogilskie", "4")
+
+    assert board.departures == ()
+    assert board.line_absent is None
 
 
 # TRAM-AC11, AC 5
