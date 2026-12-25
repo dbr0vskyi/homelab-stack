@@ -1,5 +1,18 @@
 # Code report: feedback-follow-up
 
+## Rows
+
+| Row | Status | Note |
+|---|---|---|
+| AC 1 | done | `tests/test_conversation_reading_evaluation.py::test_a_cut_off_last_answer_with_nothing_after_it_expects_no_bad_verdict` |
+| AC 2 | done | `tests/test_conversation_reading.py::test_the_instructions_say_when_a_cut_off_answer_is_bad` |
+| AC 3 | done | `tests/test_gateway_reading.py::test_words_of_ending_with_thanks_join_as_a_remark_and_others_join_nothing` |
+| AC 4 | done | `tests/test_conversation_reading.py::test_a_remark_after_an_exchange_is_read_with_it_and_a_lone_one_is_not` |
+| AC 5 | done | `tests/test_conversation_reading_evaluation.py::test_reading_eval_reads_each_case_as_the_home_does_and_leaves_nothing` |
+| AC 6 | done | `tests/test_answer_judging.py::test_an_entry_whose_words_are_gone_is_finished_from_what_is_read_under_the_lock` |
+| AC 7 | done | `tests/test_answer_judging.py::test_rejudge_gives_the_judge_what_the_trace_holds` |
+| AC 8 | done | `tests/test_feedback_recording.py::test_a_rejudged_result_lands_on_its_trace_and_says_fewer_earlier_exchanges` |
+
 ## Verification
 
 Each phase ran only the test files its rows name, as plain commands:
