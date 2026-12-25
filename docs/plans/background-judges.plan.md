@@ -1,7 +1,7 @@
 ---
 task: background-judges
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/answer-judging.spec.md, docs/specs/feedback-recording.spec.md, docs/specs/marked-answers.spec.md, docs/specs/answer-findings.spec.md, docs/specs/agent-traces.spec.md, docs/specs/brain-records.spec.md, docs/specs/brain-client.spec.md, docs/specs/brain-privacy.spec.md, docs/specs/brain-service.spec.md, docs/specs/brain-tasks.spec.md, docs/specs/conversation-reading.spec.md, docs/specs/model-judge.spec.md, docs/specs/outbox.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/question-journal.spec.md, docs/specs/settings.spec.md]
 ---
 

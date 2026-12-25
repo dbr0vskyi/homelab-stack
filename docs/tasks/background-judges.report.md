@@ -34,6 +34,7 @@ What the test runs before it showed:
 - Phase 4: the test files of its rows passed (155 tests); ruff and mypy were clean.
 - Phase 5: `tests/test_answer_judging.py` and `tests/test_feedback_recording.py` passed (103 tests); ruff and mypy were clean.
 - Phase 6: the four test files of its rows passed (185 tests); ruff was clean on them.
+- Phase 7: `tests/test_brain_records.py` (`-k undelivered_trace_changes or cannot_be_built_changes`) passed (4 tests). It passed on its first run, so it was not seen failing first (see Deviations).
 - Join: `uv run pytest tests/test_feedback_recording.py tests/test_answer_judging.py` passed (105 tests).
 - Join: the first preview that finished had one failing test in each command (1 failed, 4396 passed), in `tests/test_brain_records.py`. After the fix listed below, `uv run pytest tests/test_brain_records.py` passed (53 tests), and `mypy` and the format check of the tests were clean. An earlier preview was stopped by the session's own time limit for a command and reported nothing. The next preview passed both commands.
 - After the gate asked for them: the tests named in the Rows table carried spec ids only, so comments with the task's `AC <n>` ids were added to them and to the other tests that prove the same criteria. No test logic changed.
@@ -56,11 +57,18 @@ What the test runs before it showed:
 - Join, rows 1.13 and 1.14: `tests/test_brain_records.py`, which no row names, has a stand-in for `TaskStore.begin` that did not take the new `trace_id` argument, so `test_a_start_adds_the_entry_that_a_stop_could_not_write[could not begin]` failed. The stand-in's signature now takes it; what the test asserts is unchanged. The plan missed this test.
 - Join, row 6.5: the sentence of the setup guide on the 48 hours of a waiting file was reworded, because it read as contradicting itself.
 - Join, rows 4.8 and 3.4: no test failed without the journal entry of a real judge call, so `test_each_result_of_the_judge_reaches_the_trace_and_the_history` now asserts the entries (JRN-AC24). `test_the_line_of_a_thumb_names_why_the_brain_judged_the_answer` now also asserts that without the Phoenix key nothing waits or is sent (FREC-AC7).
+- Phase 7 (rows 7.1 to 7.4): the two tests of `tests/test_brain_records.py` that carry BREC-AC16 and TRACE-AC5 passed on their first run, and were not seen failing first. The plan says they fail at the base commit, but phase 1 had already put `trace_id` in `Reply` (row 1.14), so the new assertions held from the start. The specs `brain-records.spec.md` (BREC-B22, its two scenarios, BREC-AC16) and `agent-traces.spec.md` (TRACE-B5, its second scenario, TRACE-AC5) were edited as the plan words them.
+- This visit (join): all rows already carried their marks, so no source, test or spec file was changed. I set the plan's status to `completed`, rewrote this report and ran the search of step 7 below.
 
 ## Specs outside the plan
 
-I searched the other specs for what the changed files give to someone outside (the reply, the trace, Phoenix, the outbox, the settings and the data folder) and read the matching behaviours.
+I searched the spec folder for what the changed files give to someone outside (the reply and its `trace_id` and `earlier_cut`, session names, the journal line, the tasks file, the data folder and the waiting folder, `SPEAKER_CASE_DAYS` and `SPEAKER_JUDGE_MODEL`, the commands) and read the behaviours the search found in specs outside the plan's front matter. None is made false.
 
-- `brain-records.spec.md`, BREC-B22 and BREC-AC16: with a Phoenix that cannot take a trace, the answer and the journal entry are still those of a run without a key, but the reply now holds a `trace_id` (BASK-B26, row 1.14) where a run without a key holds null. The behaviour's intent holds, since a failed delivery changes nothing. Read word for word, "the reply ... that they get with no key" no longer holds for this one field, and the plan is at fault for not naming the spec. The spec is not edited.
+- `telegram-bot.spec.md`, TGB-B16 and TGB-B43: the bot still gets no Phoenix key and sends the Claude API only checks and readings; all judging is the brain's.
+- `case-store.spec.md`, STORE-B2 and STORE-B5, and `question-cases.spec.md`, CASE-B1 to CASE-B6: the waiting folder is apart from the case store, and no check or case rule changes.
+- `answer-buttons.spec.md`, BTN-B3 and the `SPEAKER_CASE_DAYS=0` scenarios: the buttons are unchanged.
+- `voice-hand-over.spec.md`, HAND-B26: the gateway still sends the turn's session name with a handed-over question; `settle` draws a trace context only where no hand-over drew one.
+- `voice-gateway.spec.md` (environment of the gateway service) and `brain-evaluation.spec.md`, BEV-B18: the gateway's Compose environment is unchanged, and `homespeaker eval` does not run `_serve`, so it starts no judging or recording.
+- `judge-check.spec.md`: `evaluation/judge.py` and the rubrics are used as they are.
+- `feature-requests.spec.md`, `ability-issues.spec.md`, `brain-feature-requests.spec.md` and `trace-store.spec.md`: they name the data folder or `SPEAKER_CASE_DAYS` only for their own files.
 - `weather-forecast.spec.md`, FCST-B10: its gateway scenario was read as being about the forecast's cache in memory, not about the waiting folder.
-- No other behaviour read this way was made false.
