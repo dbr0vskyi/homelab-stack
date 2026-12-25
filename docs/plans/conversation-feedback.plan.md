@@ -1,7 +1,7 @@
 ---
 task: conversation-feedback
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/conversation-reading.spec.md, docs/specs/answer-findings.spec.md, docs/specs/conversation-reading-evaluation.spec.md, docs/specs/marked-answers.spec.md, docs/specs/answer-buttons.spec.md, docs/specs/question-journal.spec.md, docs/specs/owner-alerts.spec.md, docs/specs/telegram-bot.spec.md, docs/specs/prompts.spec.md, docs/specs/brain-evaluation.spec.md, docs/specs/voice-turn.spec.md]
 ---
 
