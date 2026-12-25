@@ -27,7 +27,7 @@
 ## Intent
 
 - Goal: the owner can see how good the assistant's real answers are, and compare prompt versions, by looking at the judge's scores, people's thumbs and conversation signs together, at a bounded cost and without anything in the home behaving differently
-- In scope: choosing real answers and judging them in the brain; the waiting folder; recording scores, thumbs and findings on traces and removing thumbs; the history and the command that prints it; the command that judges held traces again; the trace id in replies and outbox messages; a session for Telegram conversations; the judge's journal entries; the setup guide
+- In scope: choosing real answers and judging them in the brain; the waiting folder; recording scores, thumbs and findings on traces and removing thumbs; the history and the command that prints it; the command that judges held traces again; the trace id in replies and outbox messages; a session for Telegram conversations; the judge's journal entries; keeping words out of logs, issues and the daily message; the setup guide
 - Out of scope: blocking, changing or retrying an answer because of a score; turning a judge's score into a rating or a test case; new or changed rubrics and `ask`; sending scores to a chat, an issue or the daily message; a new secret for the bot; a trace context sent by the bot; Phoenix datasets or experiments of real answers
 - Assumptions:
   - A1: the real answers are those that the bot or the gateway sends to a person (the text agent's, the brain's, late answers and background tasks' answers), not those of `homespeaker ask`, `think`, `voice-check` or `eval`. If wrong: the terminal's commands need a way to leave answers to be judged
@@ -45,15 +45,16 @@
 - `docs/specs/conversation-reading.spec.md`: when a conversation ends (30 quiet minutes in a chat) and that a reading is not traced
 - `docs/specs/agent-traces.spec.md`: session names for spoken conversations only (TRACE-B11, TRACE-B12), trace contexts of a hand-over
 - `docs/specs/brain-client.spec.md`: what a message and a reply hold, late answers
-- `docs/specs/brain-records.spec.md`: the trace of a run and its journal entry
+- `docs/specs/brain-records.spec.md`: the calls a reply holds, the trace of a run and its journal entry
+- `docs/specs/brain-privacy.spec.md`: what the brain never writes or sends; leaves words out of log lines to `telegram-bot.spec.md`
 - `docs/specs/brain-service.spec.md`: the keys and settings that the brain's service gets
 - `docs/specs/brain.spec.md`: the chat's memory (BRAIN-B3) and the reply's previous exchange (BRAIN-B35)
 - `docs/specs/outbox.spec.md`: messages left for the bot
 - `docs/specs/question-cases.spec.md`: cases by rule, the check of answered questions, late results noted by the brain
 - `docs/specs/question-journal.spec.md`: journal entries of questions, checks and readings, prices
 - `docs/specs/owner-alerts.spec.md`: which journal calls count towards the cost alerts (TGB-B10)
-- `docs/specs/telegram-bot.spec.md`: the bot's secrets (TGB-B16)
-- `docs/specs/text-agent.spec.md`: a turn's trace and how it is sent to Phoenix
+- `docs/specs/telegram-bot.spec.md`: the bot's secrets (TGB-B16), no words in log lines of the bot or gateway handling a question
+- `docs/specs/text-agent.spec.md`: a turn's trace, how it is sent to Phoenix, no redirect followed (AGT-B50)
 - `docs/specs/trace-store.spec.md`: traces older than 30 days are deleted weekly (TRC-B16)
 - `docs/specs/settings.spec.md`: `SPEAKER_CASE_DAYS`, `SPEAKER_JUDGE_MODEL`, what the documents say of the judge (CFG-B17)
 - `docs/adr/judge-asks-the-model-with-our-own-calls.adr.md`: the judge calls the model itself and its calls are not traced; no criterion contradicts it
@@ -91,7 +92,7 @@
 - G4 spec gap: the history of feedback without words, its year of keeping and the command that prints shares, owned by the recording capability. Searched `docs/specs/` for "history", "share of passes": nothing on real answers. Findable
 - G5 spec gap: judging the traces that Phoenix holds again, with a cost told first and a question, owned by the judging capability. Searched `docs/specs/` for "Phoenix" with "judge": nothing. Findable
 - G6 research needed: how the traces of a chosen time and their content are read from Phoenix 23.2.0, and how an annotation is removed. The task gives only the posting of annotations; searched `docs/research/` file names for annotations or reading traces: none covers them. Findable
-- G7 spec update: a run's trace id in the reply and in the outbox message, null without tracing, and a session name with a Telegram message, owned by `brain-client.spec.md`. It states the trace context and session name of a message and no trace id. Findable
+- G7 spec update: a run's trace id in the reply and in the outbox message, null without tracing, and a session name with a Telegram message, owned by `brain-client.spec.md`; `brain-records.spec.md` also says what a reply holds and is read with it. The first states the trace context and session name of a message and neither states a trace id in a reply. Findable
 - G8 spec update: an outbox message holds the trace id, and an older bot sends it without buttons, owned by `outbox.spec.md`. OUT-B16 and OUT-B17 cover unreadable details, not a trace id. Findable
 - G9 spec update: a kept answer holds the trace id and prompt and model facts that the recording needs, also a spoken one kept for a finding, owned by `marked-answers.spec.md`. MARK-B6 to MARK-B13 name no trace id. Findable
 - G10 spec update: Telegram conversations get a random session name, a new one after 30 quiet minutes, never made from a number and never logged, owned by `agent-traces.spec.md`. TRACE-B11, TRACE-AC10, TRACE-B12 and TRACE-B13 say otherwise or name only the gateway. Findable
@@ -100,6 +101,7 @@
 - G13 spec update: the brain's service gets the settings that judging and recording use (such as `SPEAKER_JUDGE_MODEL`, `PHOENIX_URL`, the time zone), owned by `brain-service.spec.md`. BSVC-B10 and BSVC-B11 name other settings. Findable
 - G14 spec update: what `.env.example` and the setup guide say the judge's model does, and that 0 case days turns judging off, owned by `settings.spec.md`. CFG-B17 says it scores saved answers. Findable
 - G15 spec update: the setup guide on real answers sent to the judge, what is recorded and for how long, the limits, turning it off, and updating brain and bot together, owned by the new judging capability. Searched `docs/specs/` for "setup guide" with "judge": only CFG-B17. Findable
+- G16 spec update: no word of a judged or recorded question, answer or explanation in a log line above DEBUG, an issue or the daily message, owned by `brain-privacy.spec.md`, which the judging and recording capabilities link. Searched `docs/specs/` for "above DEBUG", "daily message": TGB-B16's neighbours in `telegram-bot.spec.md` cover the bot or gateway handling a question or press, `question-cases.spec.md` the check and note of a question, `conversation-reading.spec.md` a reading; none covers judging or recording. The redirects of criterion 15 are stated by AGT-B50, the key in the header is in G3. Findable
 
 ## Owner decisions
 
@@ -148,7 +150,7 @@
   - Default: a
   - If wrong: the owner cannot see from the command how much of the sample is missing
 - U16: What happens to marks and findings kept before this change?
-  - Options: a) nothing: only answers kept with a trace id are judged and recorded; b) they are written to the history, and bad ones judged within the limits
+  - Options: a) nothing: what was kept before the change is neither judged nor recorded, and what is kept after it is judged and written to the history also when it has no trace id; b) the earlier ones are also written to the history, and the bad ones judged within the limits
   - Default: a
   - If wrong: earlier feedback is missing from the history
 - U17: Who deletes the gateway's waiting files when no brain runs?
