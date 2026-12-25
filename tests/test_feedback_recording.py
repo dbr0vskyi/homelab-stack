@@ -1,0 +1,653 @@
+"""Recording thumbs and findings (docs/specs/feedback-recording.spec.md).
+
+Phoenix is a fake in memory, and time is a clock that the test moves. The recording
+thread is only run where a test is about the thread itself.
+"""
+
+# No `from __future__ import annotations` here: it would take the module's name, and
+# Python 3.14 reads annotations late without it.
+
+import asyncio
+import json
+import logging
+import shutil
+import stat
+import tempfile
+import threading
+import urllib.error
+from collections.abc import Iterator
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from homespeaker import cli, tracing
+from homespeaker.brain.client import ask
+from homespeaker.brain.messages import Incoming, Source
+from homespeaker.clock import utc_now
+from homespeaker.feedback import annotations, history, recorder
+from homespeaker.judging.waiting import ChosenFor, key_of
+from homespeaker.marked import store
+from homespeaker.marked.answers import Finding, Reason, SignKind, Verdict, details_of
+from homespeaker.records import Carried, ModelCall
+from homespeaker.settings import Settings
+from homespeaker.unanswered import WayIn
+from tests.fake_claude_brain import FakeClaude, reply, service_on_socket
+from tests.fake_phoenix import FakeAnnotations
+from tests.test_evaluation_in_phoenix import _connect_with, _reply
+
+KEY = "phoenix-fake-key-0123456789"  # gitleaks:allow
+API_KEY = "sk-ant-fake"
+TRACE = "ab" * 16
+OTHER_TRACE = "cd" * 16
+ACCOUNT = "1001"
+CHAT = f"chat-{ACCOUNT}"
+DAY = timedelta(days=1)
+
+# FREC-AC10: what a line of the history holds, and nothing else.
+FIELDS = {
+    "asked_at",
+    "way_in",
+    "name",
+    "verdict",
+    "reasons",
+    "kind",
+    "chosen_for",
+    "judge_model",
+    "prompt_version",
+    "prompts",
+    "models",
+    "fewer_earlier",
+}
+
+
+@pytest.fixture(autouse=True)
+def data_dir(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(clean_env / "data"))
+    return clean_env / "data"
+
+
+@pytest.fixture
+def key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PHOENIX_API_KEY", KEY)
+
+
+@pytest.fixture
+def phoenix(key: None, monkeypatch: pytest.MonkeyPatch) -> FakeAnnotations:
+    return FakeAnnotations(monkeypatch)
+
+
+class Clock:
+    """Seconds that pass only when the test says."""
+
+    def __init__(self) -> None:
+        self.seconds = 1000.0
+
+    def __call__(self) -> float:
+        return self.seconds
+
+
+def answers() -> store.AnswerStore:
+    return store.AnswerStore(Settings())
+
+
+def keep(*, trace_id: str | None = TRACE, question: str = "secretquestion?") -> str:
+    """A sent answer in the store, asked an hour ago."""
+    call = ModelCall(
+        model="model-a",
+        input_tokens=1,
+        output_tokens=1,
+        started_ns=0,
+        ended_ns=1,
+        carried=(Carried("assistant", "v1"),),
+    )
+    details = details_of(
+        asked_at=utc_now() - timedelta(hours=1),
+        way_in=WayIn.TELEGRAM,
+        question=question,
+        earlier=(),
+        tool_calls=(),
+        model_calls=(call,),
+        trace_id=trace_id,
+    )
+    answer_id = answers().keep(details, answer="secretanswer.", chat=CHAT)
+    assert answer_id is not None
+    return answer_id
+
+
+def finding(verdict: Verdict = Verdict.BAD) -> Finding:
+    return Finding(
+        verdict=verdict,
+        kind=SignKind.CORRECTED,
+        reasons=[Reason.WRONG_FACTS],
+        sentence=f"They corrected secretsentence with {KEY}.",
+        read_at=utc_now(),
+    )
+
+
+def lines() -> list[dict[str, Any]]:
+    file = Settings().data_dir / "feedback" / "history.jsonl"
+    if not file.exists():
+        return []
+    return [json.loads(line) for line in file.read_text().splitlines()]
+
+
+def told() -> list[tuple[str, str | None]]:
+    """Each line of the history as its name and verdict."""
+    return [(line["name"], line["verdict"]) for line in lines()]
+
+
+def pending() -> list[Path]:
+    return list((Settings().data_dir / "feedback" / "pending").glob("*.json"))
+
+
+def record_and_send(phoenix: FakeAnnotations) -> None:
+    """One round of the recording thread."""
+    recorder.pass_once(Settings())
+    annotations.Sender(Settings()).send()
+
+
+def warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
+
+
+# The history.
+
+
+def a_line(age: timedelta = timedelta()) -> history.Line:
+    return history.Line(
+        asked_at=utc_now() - age,
+        way_in=WayIn.TELEGRAM,
+        name="thumb",
+        verdict="bad",
+        reasons=[Reason.TOO_LONG],
+    )
+
+
+# FREC-AC10, FREC-AC11
+def test_a_line_holds_the_listed_fields_in_a_private_file() -> None:
+    history.add(Settings(), a_line())
+
+    [line] = lines()
+    # No field can hold a word, an account number or a trace id.
+    assert set(line) == FIELDS
+    assert (line["name"], line["verdict"], line["reasons"]) == ("thumb", "bad", ["too_long"])
+    file = Settings().data_dir / "feedback" / "history.jsonl"
+    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    assert history.read(Settings()) == [history.Line.model_validate(line)]
+
+
+# FREC-AC12
+def test_a_line_older_than_a_year_is_deleted() -> None:
+    history.add(Settings(), a_line(366 * DAY))
+    history.add(Settings(), a_line(364 * DAY))
+
+    history.prune(Settings())
+
+    [line] = history.read(Settings())
+    assert utc_now() - line.asked_at < 365 * DAY
+
+
+def test_a_line_that_cannot_be_written_is_warned_about_by_its_type(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    Settings().data_dir.mkdir(parents=True)
+    (Settings().data_dir / "feedback").write_text("in the way")
+
+    history.add(Settings(), a_line())
+
+    [warning] = warnings(caplog)
+    assert "Error" in warning
+    assert str(Settings().data_dir) not in warning
+
+
+# The annotations that wait.
+
+
+def thumb(
+    verdict: Verdict = Verdict.BAD, trace_id: str | None = TRACE, age: timedelta = DAY
+) -> None:
+    annotations.record(Settings(), annotations.thumb(trace_id, verdict, []), utc_now() - age)
+
+
+# FREC-AC7
+@pytest.mark.parametrize("missing", ["key", "trace id"])
+def test_without_a_key_or_a_trace_id_nothing_waits(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    fake = FakeAnnotations(monkeypatch)
+    if missing == "trace id":
+        monkeypatch.setenv("PHOENIX_API_KEY", KEY)
+
+    thumb(trace_id=None if missing == "trace id" else TRACE)
+    annotations.remove(
+        Settings(), None if missing == "trace id" else TRACE, "thumb", utc_now() - DAY
+    )
+    annotations.Sender(Settings()).send()
+
+    assert pending() == []
+    assert fake.requests == []
+
+
+def test_the_newest_wish_replaces_an_older_one(phoenix: FakeAnnotations) -> None:
+    thumb(Verdict.BAD)
+    thumb(Verdict.GOOD)
+    annotations.Sender(Settings()).send()
+
+    assert len(phoenix.requests) == 1
+    assert phoenix.on(TRACE)["thumb"]["result"] == {"label": "good", "score": 1}
+
+    thumb(Verdict.BAD)
+    annotations.remove(Settings(), TRACE, "thumb", utc_now() - DAY)
+    annotations.Sender(Settings()).send()
+
+    assert [sent.method for sent in phoenix.requests[1:]] == ["DELETE"]
+    assert phoenix.on(TRACE) == {}
+    assert pending() == []
+
+
+# FREC-AC8, FREC-AC9
+def test_the_key_is_in_the_header_alone_and_the_answer_is_waited_for_5_seconds(
+    phoenix: FakeAnnotations,
+) -> None:
+    thumb()
+    annotations.Sender(Settings()).send()
+    annotations.remove(Settings(), TRACE, "thumb", utc_now())
+    annotations.Sender(Settings()).send()
+
+    for sent in phoenix.requests:
+        assert sent.authorization == f"Bearer {KEY}"
+        assert KEY not in sent.url
+        assert KEY not in json.dumps(sent.body)
+        assert sent.timeout == 5
+
+
+# FREC-AC9
+def test_no_annotation_holds_a_number_of_the_chat_or_account(phoenix: FakeAnnotations) -> None:
+    recorder.pass_once(Settings())
+    answer_id = keep()
+    answers().mark(answer_id, Verdict.BAD)
+    answers().add_finding(answer_id, finding())
+
+    record_and_send(phoenix)
+
+    assert len(phoenix.requests) == 2
+    assert ACCOUNT not in json.dumps([sent.body for sent in phoenix.requests])
+
+
+# FREC-AC8
+def test_a_redirect_is_not_followed(key: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    opened = _connect_with(
+        monkeypatch, _reply(302, "Location: http://elsewhere.example/v1/trace_annotations\r\n")
+    )
+    thumb()
+
+    annotations.Sender(Settings()).send()
+
+    assert len(opened) == 1
+    assert len(pending()) == 1
+
+
+# FREC-AC6
+@pytest.mark.parametrize(
+    "fault",
+    [401, 403, 429, 503, urllib.error.URLError("refused"), TimeoutError()],
+    ids=["401", "403", "429", "503", "unreachable", "time-out"],
+)
+def test_an_outage_stops_the_round_and_is_warned_about_once(
+    phoenix: FakeAnnotations, caplog: pytest.LogCaptureFixture, fault: int | Exception
+) -> None:
+    thumb(trace_id=TRACE)
+    thumb(trace_id=OTHER_TRACE)
+    clock = Clock()
+    sender = annotations.Sender(Settings(), clock=clock)
+    phoenix.fault = fault
+
+    sender.send()
+    assert len(phoenix.requests) == 1
+    # Nothing is sent for 10 seconds, then for 20 more.
+    clock.seconds += 9
+    sender.send()
+    assert len(phoenix.requests) == 1
+    clock.seconds += 1
+    sender.send()
+    assert len(phoenix.requests) == 2
+    clock.seconds += 19
+    sender.send()
+    assert len(phoenix.requests) == 2
+    clock.seconds += 1
+    sender.send()
+    assert len(phoenix.requests) == 3
+    assert len(warnings(caplog)) == 1
+    assert "bad" not in warnings(caplog)[0]
+
+    phoenix.fault = None
+    clock.seconds += 40
+    sender.send()
+    assert pending() == []
+    assert set(phoenix.on(TRACE)) == set(phoenix.on(OTHER_TRACE)) == {"thumb"}
+
+    # A second outage is warned about again.
+    thumb(Verdict.GOOD)
+    phoenix.fault = fault
+    sender.send()
+    assert len(warnings(caplog)) == 2
+
+
+# FREC-AC6
+def test_the_pause_grows_to_an_hour_at_most(phoenix: FakeAnnotations) -> None:
+    thumb()
+    clock = Clock()
+    sender = annotations.Sender(Settings(), clock=clock)
+    phoenix.fault = 503
+    for _ in range(12):
+        sender.send()
+        clock.seconds += 3600
+    sent = len(phoenix.requests)
+    sender.send()
+
+    clock.seconds += 3599
+    sender.send()
+    assert len(phoenix.requests) == sent + 1
+    clock.seconds += 1
+    sender.send()
+    assert len(phoenix.requests) == sent + 2
+
+
+# FREC-AC6
+def test_a_trace_that_has_not_arrived_pauses_its_own_item_only(
+    phoenix: FakeAnnotations, caplog: pytest.LogCaptureFixture
+) -> None:
+    phoenix.not_arrived = {TRACE}
+    thumb(trace_id=TRACE)
+    thumb(trace_id=OTHER_TRACE)
+    clock = Clock()
+    sender = annotations.Sender(Settings(), clock=clock)
+
+    sender.send()
+    assert set(phoenix.on(OTHER_TRACE)) == {"thumb"}
+    assert len(pending()) == 1
+    assert warnings(caplog) == []
+
+    phoenix.not_arrived = set()
+    clock.seconds += 9
+    sender.send()
+    assert phoenix.on(TRACE) == {}
+    clock.seconds += 1
+    sender.send()
+    assert set(phoenix.on(TRACE)) == {"thumb"}
+
+
+# FREC-AC6
+def test_what_waits_is_sent_at_once_after_a_restart(phoenix: FakeAnnotations) -> None:
+    thumb()
+    phoenix.fault = urllib.error.URLError("refused")
+    annotations.Sender(Settings()).send()
+
+    phoenix.fault = None
+    annotations.Sender(Settings()).send()
+
+    assert set(phoenix.on(TRACE)) == {"thumb"}
+
+
+# FREC-AC6
+def test_what_is_for_a_trace_older_than_37_days_is_dropped(phoenix: FakeAnnotations) -> None:
+    thumb(trace_id=TRACE, age=38 * DAY)
+    thumb(trace_id=OTHER_TRACE, age=36 * DAY)
+
+    annotations.Sender(Settings()).send()
+
+    assert [sent.body["data"][0]["trace_id"] for sent in phoenix.requests] == [OTHER_TRACE]
+    assert pending() == []
+
+
+def test_a_wish_that_changes_while_it_is_sent_is_kept(phoenix: FakeAnnotations) -> None:
+    thumb(Verdict.BAD)
+    sender = annotations.Sender(Settings())
+    phoenix.during = lambda: thumb(Verdict.GOOD)
+    sender.send()
+    assert len(pending()) == 1
+
+    phoenix.during = lambda: None
+    sender.send()
+
+    assert phoenix.on(TRACE)["thumb"]["result"]["label"] == "good"
+    assert pending() == []
+
+
+# What the passes over the kept answers record.
+
+
+# FREC-AC16
+def test_what_was_there_at_the_first_pass_is_left_out(phoenix: FakeAnnotations) -> None:
+    answer_id = keep()
+    answers().mark(answer_id, Verdict.GOOD)
+    answers().add_finding(answer_id, finding())
+
+    record_and_send(phoenix)
+
+    assert phoenix.requests == []
+    assert lines() == []
+
+    answers().mark(answer_id, Verdict.BAD)
+    record_and_send(phoenix)
+
+    assert set(phoenix.on(TRACE)) == {"thumb"}
+    assert told() == [("thumb", "bad")]
+
+
+# FREC-AC4, FREC-AC10
+def test_a_thumb_follows_its_mark(phoenix: FakeAnnotations) -> None:
+    recorder.pass_once(Settings())
+    answer_id = keep()
+    answers().mark(answer_id, Verdict.BAD)
+    answers().toggle_reason(answer_id, Reason.TOO_LONG)
+    answers().toggle_reason(answer_id, Reason.WRONG_FACTS)
+    answers().add_finding(answer_id, finding())
+
+    record_and_send(phoenix)
+
+    assert phoenix.on(TRACE)["thumb"] == {
+        "trace_id": TRACE,
+        "name": "thumb",
+        "identifier": f"{TRACE}:thumb",
+        "annotator_kind": "HUMAN",
+        "result": {"label": "bad", "score": 0},
+        "metadata": {"reasons": ["wrong_facts", "too_long"]},
+    }
+    [marked_line] = [line for line in lines() if line["name"] == "thumb"]
+    assert marked_line["reasons"] == ["wrong_facts", "too_long"]
+    assert marked_line["way_in"] == "Telegram"
+    assert marked_line["prompts"] == {"assistant": "v1"}
+    assert marked_line["models"] == ["model-a"]
+
+    answers().mark(answer_id, Verdict.GOOD)
+    record_and_send(phoenix)
+    assert phoenix.on(TRACE)["thumb"]["result"] == {"label": "good", "score": 1}
+    assert phoenix.on(TRACE)["thumb"]["metadata"] == {"reasons": []}
+
+    answers().take_back(answer_id)
+    record_and_send(phoenix)
+    # The finding's annotation is no thumb: it stays.
+    assert set(phoenix.on(TRACE)) == {"reaction"}
+    assert [verdict for name, verdict in told() if name == "thumb"] == ["bad", "good", None]
+
+
+# FREC-AC4
+def test_a_deleted_mark_takes_its_annotation(phoenix: FakeAnnotations) -> None:
+    recorder.pass_once(Settings())
+    answer_id = keep()
+    answers().mark(answer_id, Verdict.BAD)
+    record_and_send(phoenix)
+
+    assert answers().delete_marked(answer_id)
+    record_and_send(phoenix)
+
+    assert phoenix.on(TRACE) == {}
+    assert told() == [("thumb", "bad"), ("thumb", None)]
+
+
+def test_an_answer_without_a_trace_gets_its_line_only(phoenix: FakeAnnotations) -> None:
+    recorder.pass_once(Settings())
+    answers().mark(keep(trace_id=None), Verdict.BAD)
+
+    record_and_send(phoenix)
+
+    assert phoenix.requests == []
+    assert told() == [("thumb", "bad")]
+
+
+# FREC-AC5, FREC-AC10
+def test_a_finding_is_recorded_as_a_reaction(phoenix: FakeAnnotations) -> None:
+    recorder.pass_once(Settings())
+    answer_id = keep()
+    answers().add_finding(answer_id, finding())
+
+    record_and_send(phoenix)
+    record_and_send(phoenix)
+
+    assert len(phoenix.requests) == 1
+    reaction = phoenix.on(TRACE)["reaction"]
+    assert reaction["identifier"] == f"{TRACE}:reaction"
+    assert reaction["annotator_kind"] == "LLM"
+    assert reaction["result"] == {
+        "label": "bad",
+        "score": 0,
+        "explanation": "They corrected secretsentence with **********.",
+    }
+    assert reaction["metadata"] == {"kind": "corrected", "reasons": ["wrong_facts"]}
+    [line] = lines()
+    assert (line["name"], line["verdict"], line["kind"]) == ("reaction", "bad", "corrected")
+    # FREC-AC11: nothing of the words, the chat or the trace.
+    for word in ("secret", ACCOUNT, TRACE):
+        assert word not in json.dumps(line)
+
+
+# FREC-AC5, FREC-AC10
+@pytest.mark.parametrize("which", ["id", "--all"])
+def test_a_finding_the_owner_deletes_takes_its_annotation(
+    phoenix: FakeAnnotations, which: str
+) -> None:
+    recorder.pass_once(Settings())
+    answer_id = keep()
+    answers().mark(answer_id, Verdict.BAD)
+    answers().add_finding(answer_id, finding())
+    record_and_send(phoenix)
+    before = lines()
+
+    assert cli.main(["findings", "delete", answer_id if which == "id" else which]) == 0
+    record_and_send(phoenix)
+
+    assert set(phoenix.on(TRACE)) == {"thumb"}
+    assert lines() == before
+
+
+# FREC-AC5
+@pytest.mark.parametrize("how", ["age", "keeping off"])
+def test_a_finding_that_ages_out_keeps_its_annotation(
+    phoenix: FakeAnnotations, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    recorder.pass_once(Settings())
+    answer_id = keep()
+    answers().add_finding(answer_id, finding())
+    record_and_send(phoenix)
+
+    if how == "age":
+
+        def later() -> datetime:
+            return utc_now() + 31 * DAY
+
+        store.AnswerStore(Settings(), now=later).tidy_findings()
+    else:
+        monkeypatch.setenv("SPEAKER_CASE_DAYS", "0")
+        store.AnswerStore(Settings()).tidy_findings(at_start=True)
+    assert not answers().holds(answer_id)
+    record_and_send(phoenix)
+
+    assert set(phoenix.on(TRACE)) == {"reaction"}
+    assert told() == [("reaction", "bad")]
+
+
+def test_an_answer_that_cannot_be_read_changes_nothing(phoenix: FakeAnnotations) -> None:
+    recorder.pass_once(Settings())
+    answer_id = keep()
+    answers().mark(answer_id, Verdict.BAD)
+    record_and_send(phoenix)
+    file = Settings().data_dir / "marked" / f"{answer_id}.json"
+    whole = file.read_text()
+
+    file.write_text("cut short")
+    record_and_send(phoenix)
+    file.write_text(whole)
+    record_and_send(phoenix)
+
+    assert set(phoenix.on(TRACE)) == {"thumb"}
+    assert told() == [("thumb", "bad")]
+
+
+def test_a_line_names_why_the_answer_was_chosen_where_that_is_known() -> None:
+    recorder.pass_once(Settings())
+    answer_id = keep()
+    answers().mark(answer_id, Verdict.BAD)
+    asked_at = answers().all()[0].asked_at
+    held = {key_of(asked_at, WayIn.TELEGRAM): ChosenFor.RANDOM}
+
+    recorder.pass_once(Settings(), lambda asked_at, way_in: held.get(key_of(asked_at, way_in)))
+
+    [line] = lines()
+    assert line["chosen_for"] == "random"
+
+
+# The recording thread.
+
+
+@pytest.fixture
+def home(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A home folder whose path is short enough for a Unix socket."""
+    folder = Path(tempfile.mkdtemp(prefix="hs-", dir="/tmp"))
+    monkeypatch.setenv("HOME", str(folder))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", API_KEY)
+    yield
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+# FREC-AC17, FREC-AC6
+@pytest.mark.parametrize("case_days", ["30", "0"])
+def test_the_brain_answers_and_stops_while_a_recording_is_under_way(
+    home: None,
+    phoenix: FakeAnnotations,
+    monkeypatch: pytest.MonkeyPatch,
+    case_days: str,
+) -> None:
+    monkeypatch.setenv("SPEAKER_CASE_DAYS", case_days)
+    monkeypatch.setattr(tracing, "make_exporter", lambda settings: InMemorySpanExporter())
+    claude = FakeClaude(monkeypatch)
+    claude.script = lambda body: reply("Fine.")
+    under_way, release, returned = threading.Event(), threading.Event(), threading.Event()
+
+    def held() -> None:
+        under_way.set()
+        release.wait(30)
+        returned.set()
+        # It never gets through, so the item is still pending whenever it is looked at.
+        raise urllib.error.URLError("refused")
+
+    phoenix.during = held
+    thumb()
+
+    async def scenario() -> str:
+        async with service_on_socket():
+            assert await asyncio.to_thread(under_way.wait, 10)
+            answer = await ask(Incoming("Hello.", "chat-1", Source.TELEGRAM))
+        return answer.text
+
+    try:
+        assert asyncio.run(scenario()) == "Fine."
+        # The brain has stopped, and the request has not come back.
+        assert not returned.is_set()
+        assert len(pending()) == 1
+    finally:
+        release.set()
+        returned.wait(10)

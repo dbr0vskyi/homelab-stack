@@ -24,6 +24,9 @@ from homespeaker.settings import Settings
 from homespeaker.unanswered.store import ID_PATTERN, new_case_id, write_whole
 
 FOLDER = "marked"
+# An empty file for each finding that the owner deleted, named by the answer's id:
+# the brain's recording then takes its annotation away (FREC-B10).
+DELETED_FINDINGS = "feedback/deleted-findings"
 # How often a running program looks for answers that are too old (MARK-B18).
 TIDY_SECONDS = 3600.0
 # How long an answer that is not marked stays, from its keeping and from a take-back.
@@ -219,6 +222,8 @@ class AnswerStore:
             if answer.finding is None:
                 return answer
             found = True
+            # Before the deletion, so that a finding is never gone without it.
+            write_whole(self._settings.data_dir / DELETED_FINDINGS / answer_id, "")
             if answer.verdict is None:
                 return None
             return answer.model_copy(update={"finding": None})

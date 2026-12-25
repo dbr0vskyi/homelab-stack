@@ -73,6 +73,7 @@ from homespeaker.brain.tasks import (
 )
 from homespeaker.clock import utc_now
 from homespeaker.conversation import Exchange
+from homespeaker.feedback import recorder as feedback_recorder
 from homespeaker.journal import Journal
 from homespeaker.judging import waiting
 from homespeaker.logs import contents_hidden
@@ -1016,7 +1017,9 @@ async def _serve(settings: Settings, model: BaseChatModel | None) -> int:
         tasks = asyncio.create_task(service.watch_tasks())
         logger.info("The agent is ready")
         try:
-            await stop.wait()
+            # In a thread of its own, so that no reply and no stop waits for Phoenix.
+            with feedback_recorder.recording(settings):
+                await stop.wait()
         finally:
             listening.close()
             path.unlink(missing_ok=True)

@@ -11,6 +11,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from email.message import Message
 from typing import Any
@@ -18,6 +19,7 @@ from typing import Any
 import pytest
 
 from homespeaker import evaluation_in_phoenix
+from homespeaker.feedback import annotations as feedback_annotations
 
 # What the body of a refusal holds, so that a test can look for it.
 REFUSAL_BODY = "body-of-the-refusal"
@@ -242,3 +244,65 @@ class FakePhoenix:
             for example_id, content in dataset.examples.items()
         ]
         return {"dataset_id": dataset.id, "examples": examples}
+
+
+class FakeAnnotations:
+    """Stands in for `send_once` of the annotations: keeps the trace annotations.
+
+    As `phoenix-reading-traces-and-annotations.rsrch.md` (F4, F5, F7) says: the same
+    trace, name and identifier overwrite one another, a trace that has not arrived
+    is 404, and a deletion narrows by name and identifier.
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.requests: list[Sent] = []
+        # The annotations held, by trace, name and identifier.
+        self.held: dict[tuple[str, str, str], dict[str, Any]] = {}
+        self.not_arrived: set[str] = set()
+        self.fault: int | Exception | None = None
+        # Run while a request is under way, before it is answered.
+        self.during: Callable[[], None] = lambda: None
+        monkeypatch.setattr(feedback_annotations, "send_once", self.send_once)
+
+    def on(self, trace_id: str) -> dict[str, dict[str, Any]]:
+        """The annotations of a trace by their name, where each name stands once."""
+        found = [item for key, item in self.held.items() if key[0] == trace_id]
+        by_name = {item["name"]: item for item in found}
+        assert len(by_name) == len(found)
+        return by_name
+
+    def send_once(self, request: urllib.request.Request, *, timeout: float) -> bytes:
+        data = request.data
+        assert data is None or isinstance(data, bytes)
+        sent = Sent(
+            method=request.get_method(),
+            url=request.full_url,
+            authorization=request.get_header("Authorization"),
+            body=None if data is None else json.loads(data),
+            timeout=timeout,
+        )
+        self.requests.append(sent)
+        self.during()
+        if isinstance(self.fault, Exception):
+            raise self.fault
+        if self.fault is not None:
+            raise self._refusal(request, self.fault)
+        url = urllib.parse.urlsplit(request.full_url)
+        query = urllib.parse.parse_qs(url.query)
+        if sent.method == "POST" and url.path == "/v1/trace_annotations" and url.query:
+            assert query == {"sync": ["true"]}
+            for item in sent.body["data"]:
+                if item["trace_id"] in self.not_arrived:
+                    raise self._refusal(request, 404)
+                self.held[item["trace_id"], item["name"], item["identifier"]] = item
+            return b'{"data": []}'
+        assert sent.method == "DELETE"
+        assert url.path == "/v1/projects/homespeaker/trace_annotations"
+        assert query["delete_all"] == ["true"]
+        [name], [identifier] = query["name"], query["identifier"]
+        self.held = {key: item for key, item in self.held.items() if key[1:] != (name, identifier)}
+        return b""
+
+    def _refusal(self, request: urllib.request.Request, status: int) -> urllib.error.HTTPError:
+        body = io.BytesIO(REFUSAL_BODY.encode())
+        return urllib.error.HTTPError(request.full_url, status, "Reason", Message(), body)
