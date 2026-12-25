@@ -1,0 +1,24 @@
+# Code report: feedback-follow-up
+
+## Verification
+
+Each phase ran only the test files its rows name, as plain commands:
+
+- Phase 1: `tests/test_conversation_reading.py`, `tests/test_conversation_reading_evaluation.py`: passed, 56 tests
+- Phase 2: `tests/test_conversation_reading.py`, `tests/test_gateway_reading.py`: passed, 73 tests
+- Phase 3: `tests/test_conversation_reading_evaluation.py`, `tests/test_judge_check.py`: passed, 83 tests
+- Phase 4: `tests/test_answer_judging.py`: passed, 65 tests (the two new AJUD-AC22 tests failed before the code change, for the right reason)
+- Phase 5: `tests/test_answer_judging.py`: passed, 66 tests
+- Phase 6: `tests/test_tracing.py`, `tests/test_gateway_tracing.py`, `tests/test_brain_records.py`, `tests/test_answer_judging.py`, `tests/test_feedback_recording.py`: passed, 227 tests
+- At the join: `uv run ruff check src tests` passed and `uv run ruff format --check src tests` reported 266 files already formatted.
+- The plan's three verification commands (the two `uv run pytest` lists and `make check`) are run once through the preview after this report is written. Their result is the gate's evidence.
+
+## Deviations
+
+- Plan rows: all 28 rows were built and marked by the phases. The join set the plan's status to `completed`.
+- Phase 2: the test with `Okay.` alone expects an answered exchange and no remark. `Okay.` alone is not words of ending (FUP-B7), so it is asked as a normal question. Following the plan's join rule, a remark joins only after a turn that added an exchange. A follow-up turn's `heard` could in principle run before the previous turn's join, so the gateway tests wait for `noted()` before the follow-up.
+- Phase 3: `MODEL` in `tests/test_conversation_reading_evaluation.py` is now the priced `claude-haiku-5-5`, with `UNPRICED` for the not-known test. The plan said to change the model only in the priced tests; the effect is the same with fewer edits. Each test reply states 100,000 input tokens so the price has no long-prompt tier.
+- Phase 5: in `src/homespeaker/judging/traces.py` the `tool_calls` None branch can no longer be reached, so it was folded into a plain list (inside row 5.2).
+- Phase 6: in `tests/test_gateway_tracing.py` the `send_and_tell` wrapper accepts `earlier_exchanges`, because it would break once `turn.py` passes it. In `tests/test_answer_judging.py` there is a new `odd` trace (a non-integer number gives none) and an `earlier` argument on the `traced` and `brain_run` helpers. In `tests/test_feedback_recording.py` the fake judge replies were raised from 6 to 15 for five traces.
+- Formatting: `ruff format` itself was denied by the shell in every phase and again at the join, so only `ruff format --check` ran. It reports every file formatted.
+- Specs read for step 7, outside the plan's front matter: `docs/specs/brain-evaluation.spec.md`, `docs/specs/answer-findings.spec.md`, `docs/specs/second-hearing.spec.md`, `docs/specs/voice-turn.spec.md`, `docs/specs/speaker-setup.spec.md`, `docs/specs/judge-check.spec.md`. I read their matching behaviours (the words of ending, earlier exchanges, the reading-eval and rejudge lines) and none is made false. TRACE-B22, FREC-B5, FREC-B27, AJUD-B35 and AJUD-B30 (the judge still gets the earlier exchanges as not known) also hold.

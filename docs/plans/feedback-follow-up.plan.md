@@ -1,7 +1,7 @@
 ---
 task: feedback-follow-up
 complexity: complex
-status: in-progress
+status: completed
 specs: [docs/specs/conversation-reading.spec.md, docs/specs/conversation-reading-evaluation.spec.md, docs/specs/answer-judging.spec.md, docs/specs/agent-traces.spec.md, docs/specs/feedback-recording.spec.md, docs/specs/follow-up-turn.spec.md, docs/specs/question-journal.spec.md]
 ---
 
