@@ -5,7 +5,7 @@ description = "Home voice assistant: voice gateway and agents for a Raspberry Pi
 license = "MIT"
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    "anthropic>=2.24.0",
+    "anthropic>=2.25.0",
     "opentelemetry-exporter-otlp-proto-common>=1.46.2",
     "opentelemetry-sdk>=1.46.2",
     "pydantic>=2.14.4",
@@ -17,12 +17,12 @@ dependencies = [
     # ESPHome's native API (the version the contract with the firmware names),
     # and loguru, which Pipecat logs with.
     "pipecat-ai[silero]>=1.19.0",
-    "aioesphomeapi==46.34.0",
+    "aioesphomeapi==46.35.1",
     "loguru>=0.7.3",
     "numpy>=2.5.5",
     "pipecat-resampler>=0.4.0",
     "python-telegram-bot>=22.8",
-    "deepagents>=0.7.55,<0.8",
+    "deepagents>=0.7.56,<0.8",
     "langgraph-checkpoint-sqlite>=3.2.0",
     "langchain-anthropic>=1.9.3",
     "langchain>=1.7.1",
